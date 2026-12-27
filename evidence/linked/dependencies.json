@@ -1,0 +1,18 @@
+{
+  "x86": {
+    "binkw32.dll": "feeb17a6f9a8287061fe350c08ff017d8d92bec46773448101ef1e771c9a0118",
+    "fmodex.dll": "1eeebe3793e1f2ec3b03aa4f0bdd373a60a657015a4d125d8febb62f6ace01b9",
+    "fmod_event.dll": "4caa42a14fd2dfb1fc26dbe04887c6ad90abe11bb1926002b8e19ab045bdbeb0",
+    "umbra.dll": "ded9549239269ab3365a32579157ff171f1654cecbb9d6e68bdcca017c9f7d4f",
+    "speedtreert.dll": "c3a26d2f68ff00424877b68e624aa03b57f06ca1d7f096a5021b9e6aa8d83018"
+  },
+  "x64": {
+    "PhysXLoader64.dll": "9e04e342233164cc5c6228694fb416292325ca31b8c847734f029af67e70ab62",
+    "PhysXCooking64.dll": "4e91e4859be23c127d1aba38cc7e94a9ad32b563ecee96f22e9616c118a54c87",
+    "NxCharacter64.dll": "e742ca44b24aad0787d73c5da530eed16fa945bd539b1ab00ed0408ab69d0949",
+    "PhysXDevice64.dll": "8d8ef32baa325d8e963114e65e0c09d51b05584839b9e907da954c1d8b3bf62e",
+    "PhysXCore64.dll": "0e88edff1575793a1d13a35f6439cf083be230801fcaf8f0c6e059b67a20830a",
+    "cudart64_30_9.dll": "b523e160527e43c3dc6f4a4d478b1ed78d83444d3106672339df3c2724b126b3",
+    "d3dx9_36.dll": "c683e8e543bdd678dfdea0b325a3de04a419eeb053e2f32702d8b472aaf54c6d"
+  }
+}
