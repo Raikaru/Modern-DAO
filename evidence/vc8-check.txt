@@ -1,0 +1,3 @@
+{'file': 'TOTAL', 'checked': 4832, 'resolved_before': 4732, 'resolved_after': 4733, 'improved': 1, 'regressed': 0, 'previously_flagged': 99, 'diffs_before': 46, 'diffs_after': 0, 'not_found_before': 123, 'not_found_after': 123, 'annotation_delta': 0, 'coff_shared': 54131, 'coff_old_only': 198, 'coff_new_only': 128, 'coff_changed_code': 79, 'coff_changed_reloc_names': 8}
+exact same outstanding errors 99
+flagged raw body same 99

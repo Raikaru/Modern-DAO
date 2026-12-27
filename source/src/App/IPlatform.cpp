@@ -5,6 +5,7 @@
 #include <windows.h>
 #include "ECMemory/ECMemory.h"
 #include "ECMemory/Pools.h"
+#include "ECMemory/PoolSize.h"
 #include <new>
 #define ECMEMORY_POOLSCOPE_EXTERNAL_CTOR
 #include "ECMemory/PoolScope.h"
@@ -16,13 +17,17 @@ Eclipse::IPlatform *g_platform;
 // FUNCTION: 0x00413660
 void *__cdecl operator new(size_t size)
 {
-    return ECMemory::Allocate(size, -1);
+    if (!ECMemory::PoolSizeFits(size))
+        return nullptr;
+    return ECMemory::Allocate(static_cast<unsigned int>(size), -1);
 }
 
 // The exe folds operator new[] with operator new (0x00413660).
 void *__cdecl operator new[](size_t size)
 {
-    return ECMemory::Allocate(size, -1);
+    if (!ECMemory::PoolSizeFits(size))
+        return nullptr;
+    return ECMemory::Allocate(static_cast<unsigned int>(size), -1);
 }
 
 // The source's out-of-line entries into the pool-ID stack (the address library names them like the callees).
@@ -45,13 +50,15 @@ void __cdecl PoolIdPop(unsigned int id)
 }
 
 // FUNCTION: 0x004136A0
-void *__cdecl ECMemory::ReallocateOrAllocate(void *ptr, unsigned int size)
+void *__cdecl ECMemory::ReallocateOrAllocate(void *ptr, size_t size)
 {
+    if (!PoolSizeFits(size))
+        return nullptr;
     if (ptr == 0)
     {
         return ::operator new(size);
     }
-    return Reallocate(ptr, size);
+    return Reallocate(ptr, static_cast<unsigned int>(size));
 }
 
 // FUNCTION: 0x004136C0

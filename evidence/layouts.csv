@@ -1,0 +1,29 @@
+declaration,x86_bytes,x64_bytes,x86_alignment,x64_alignment
+void *,4,8,4,8
+long,4,4,4,4
+size_t,4,8,4,8
+CreaturePropertyDepletable,124,144,4,8
+ECPrivate::Block,16,24,4,8
+Gff4::BlockRef,12,16,4,8
+Gff4::Field,12,12,4,4
+Gff4::TypeWord,4,4,4,4
+BINKPLANE,12,24,4,8
+BINKFRAMEPLANESET,48,96,4,8
+BINKFRAMEBUFFERS,120,216,4,8
+BINKSUMMARY,124,124,4,4
+BINK.soundTrackCount offset,208,208,,
+BINK.soundTrackIds offset,592,592,,
+CSpeedTreeRT::SGeometry,408,600,4,8
+CSpeedTreeRT::SGeometry::IndexedGeometry,96,184,4,8
+CSpeedTreeRT::SMapBank,32,64,4,8
+CSpeedTreeRT::SLodValues,36,36,4,4
+CSpeedWind,4,4,4,4
+Umbra::Commander,8,16,4,8
+FMOD_VECTOR,12,12,4,4
+FMOD_CREATESOUNDEXINFO,108,176,4,8
+FMOD_EVENT_INFO,52,64,4,8
+NxVec3,12,12,4,4
+NxPhysicsSDKDesc,28,28,4,4
+NxSceneDesc,164,224,4,8
+NxTriangleMeshDesc,52,80,4,8
+NxCookingParams,12,12,4,4

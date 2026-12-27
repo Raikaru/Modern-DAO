@@ -1,0 +1,16 @@
+GFF4 fixture payload 0000c842000034420000a041090000000c000000
+PASS 34 checks, pointer 4, property 124, block 16, current 10, copy 20
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+GFF4 fixture payload 0000c842000034420000a041090000000c000000
+PASS 36 checks, pointer 8, property 144, block 24, current 10, copy 20
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged
+MSVC 194435230  Win64 pointer 8  long 4  size_t 8  wchar_t 2  STL vector 24  test 25
+DirectInput8Create succeeded
+D3DXMatrixLookAtLH returned the expected left-handed view matrix
+Direct3D 9 created a device, cleared, read all 4096 pixels correctly and presented

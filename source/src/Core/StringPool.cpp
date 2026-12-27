@@ -171,7 +171,7 @@ void ECPrivate::StringPool::DebugReport(unsigned int command, unsigned int size,
                     if (command != 4)
                     {
                         wchar_t *contents = static_cast<wchar_t *>(block->AlignedPayload(block->shift));
-                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (S) : %ls, %ls\n", contents, contents, 0);
+                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (S) : %ls, %ls\n", contents, contents, static_cast<const wchar_t *>(nullptr));
                         LogPrintf(buffer);
                     }
                     ++count;
@@ -192,7 +192,7 @@ void ECPrivate::StringPool::DebugReport(unsigned int command, unsigned int size,
                     if (command != 4)
                     {
                         wchar_t *contents = static_cast<wchar_t *>(block->AlignedPayload(block->shift));
-                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (L) : %ls, %ls\n", contents, contents, 0);
+                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (L) : %ls, %ls\n", contents, contents, static_cast<const wchar_t *>(nullptr));
                         LogPrintf(buffer);
                     }
                     ++count;

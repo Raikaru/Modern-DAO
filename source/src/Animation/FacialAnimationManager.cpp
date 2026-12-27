@@ -28,10 +28,12 @@ typedef ECBase::ECHashMap<ECBase::ECString, OC3Ent::Face::FxAnimSet *> FacialAni
 
 typedef ECBase::ECHashMap<ECBase::ECString, FacialAnimation::FacialAnimationBlueprint *> FacialBlueprintMap;
 
-unsigned int FacialAnimation::FacialAnimationManager::s_allocatedBytes;
+#include <climits>
+
+size_t FacialAnimation::FacialAnimationManager::s_allocatedBytes;
 
 // FUNCTION: 0x0084C600
-void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(unsigned int size)
+void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(size_t size)
 {
     void *p = ::operator new(size);
     if (p != 0)
@@ -42,13 +44,13 @@ void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(unsigned int siz
 }
 
 // FUNCTION: 0x0084C620
-void *__cdecl FacialAnimation::FacialAnimationManager::AllocateDebug(unsigned int size, const char *)
+void *__cdecl FacialAnimation::FacialAnimationManager::AllocateDebug(size_t size, const char *)
 {
     return Allocate(size);
 }
 
 // FUNCTION: 0x0084C630
-void __cdecl FacialAnimation::FacialAnimationManager::Free(void *p, unsigned int size)
+void __cdecl FacialAnimation::FacialAnimationManager::Free(void *p, size_t size)
 {
     ::operator delete(p);
     s_allocatedBytes = s_allocatedBytes - size;
@@ -222,11 +224,12 @@ void FacialAnimation::FacialAnimationManager::GetMemoryFootprint(int *bytes, int
     Multithreading::ScopedLock lock(&mutexA8, false);
     lock.Lock(-1);
     *bytes += sizeof(*this);
-    unsigned int allocated = s_allocatedBytes;
-    if (static_cast<int>(allocated) > 0)
-    {
-        *bytes = allocated + *bytes;
-    }
+    // The allocator counts native bytes. The legacy reporting API still takes int.
+    const size_t allocated = s_allocatedBytes;
+    if (allocated <= static_cast<size_t>(INT_MAX) && *bytes <= INT_MAX - static_cast<int>(allocated))
+        *bytes += static_cast<int>(allocated);
+    else
+        *bytes = INT_MAX;
 
     {
         FacialBlueprintMap::Cursor it = blueprints.First();

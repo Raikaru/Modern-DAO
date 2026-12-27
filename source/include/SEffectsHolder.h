@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include "EffectsHolder.h"
 #include "CGameEffect.h"
 namespace Math
@@ -19,7 +20,7 @@ class SEffectsHolder : public EffectsHolder
     virtual void QueueEffectAnimation(CGameEffect *effect); /* new slot 7, not yet matched, named after
                                                                 CCObject::QueueEffectAnimation */
     virtual unsigned int Get() = 0;
-    virtual unsigned int GetObjectType() = 0;
+    virtual uintptr_t GetObjectType() = 0;
     virtual void RunEffectEventScript(CScriptEvent *event) = 0; // slot 10
     virtual ObjectTimer *GetObjectTimer() = 0;
     virtual void PlayAnimation(unsigned int animId); /* new slot 12, not yet matched, named

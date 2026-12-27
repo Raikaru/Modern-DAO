@@ -1,0 +1,40 @@
+{
+  "program_hashes": {
+    "x86": "0dec9c3122d7457a9ee176b394c7edc4e17b39a01384fadfa78aab1479c14889",
+    "x64": "876701784abba5826dffa9e4b22fce92283c848b723739ba5122af114c49016e"
+  },
+  "saves": {
+    "original_slot": {
+      "save_sha256": "4f0ec1f070bda7a2b8986ab58ff938bb644deb14cb11a9556f1c2015a71af323",
+      "input_unchanged": true,
+      "results": {
+        "x86": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged",
+        "x64": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged"
+      }
+    },
+    "vc8": {
+      "save_sha256": "42113426e48280f8d5415680b52fa5e9fb8fcc38dd07dc3531825a2838612304",
+      "input_unchanged": true,
+      "results": {
+        "x86": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged",
+        "x64": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged"
+      }
+    },
+    "x86": {
+      "save_sha256": "7afbad929adbb05f04ff87398d3f4af1ffc757da5eec5e4112d47e6703d8ea1c",
+      "input_unchanged": true,
+      "results": {
+        "x86": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged",
+        "x64": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged"
+      }
+    },
+    "compat32": {
+      "save_sha256": "5ccdc0ac0e61503961f2f996ed2228fe8052ad867b5097406a15e856354bd4c3",
+      "input_unchanged": true,
+      "results": {
+        "x86": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged",
+        "x64": "PASS actors 2, records 106 (SMPL 61, ATTR 41, DPLT 4), 652 payload bytes reconstructed, indexes, padding and guards unchanged"
+      }
+    }
+  }
+}

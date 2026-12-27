@@ -101,7 +101,7 @@ void *__cdecl AllocateWithNew(size_t size)
 }
 
 // FUNCTION: 0x00A084C0
-void *__cdecl AllocateDebugWithNew(unsigned int size, const char *)
+void *__cdecl AllocateDebugWithNew(size_t size, const char *)
 {
     return ::operator new(size);
 }

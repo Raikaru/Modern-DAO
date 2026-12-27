@@ -43,8 +43,8 @@ class FxMemoryAllocationPolicy
     Free userFree;                   // +0x10
 };
 
-void *AllocateDebugWithNew(unsigned int size, const char *system);
-void FreeWithDelete(void *, unsigned int);
+void *AllocateDebugWithNew(size_t size, const char *system);
+void FreeWithDelete(void *, size_t);
 void FxClearMemoryPools();
 void FxSetMemoryAllocationPolicy(const FxMemoryAllocationPolicy *);
 

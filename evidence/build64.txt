@@ -1,0 +1,29 @@
+Checked input manifest 84455ae7daf96e18e45cf76257cbc8367a72df3f72aeb1785f9dc05a919296f6
+Static nxustream2-2.8.1-O2Ob1.lib 21 objects 4796092 bytes
+Static expat-1.95.7-wchar-dtd-ns-O2Ob1.lib 3 objects 316262 bytes
+Static libjpeg-6b-jmemnobs-O2Ob1.lib 46 objects 438334 bytes
+Static zlib-1.2.3-O2Ob1.lib 10 objects 112220 bytes
+Static tinyxml-2.5.3-nostl-O2Ob1.lib 4 objects 259230 bytes
+764 source units 25 PCH variants using MSVC 2022 x64
+Verified inherited flag groups and PCH assignments for 764 units.
+PCH 25 to build
+PCH 25 done 0 failed 30 seconds
+C++ 764 to build
+C++ 50 done 0 failed 109 seconds
+C++ 100 done 0 failed 165 seconds
+C++ 150 done 0 failed 214 seconds
+C++ 200 done 0 failed 325 seconds
+C++ 250 done 0 failed 402 seconds
+C++ 300 done 0 failed 460 seconds
+C++ 350 done 0 failed 525 seconds
+C++ 400 done 0 failed 575 seconds
+C++ 450 done 0 failed 606 seconds
+C++ 500 done 0 failed 636 seconds
+C++ 550 done 0 failed 665 seconds
+C++ 600 done 0 failed 675 seconds
+C++ 650 done 0 failed 700 seconds
+C++ 700 done 0 failed 735 seconds
+C++ 750 done 0 failed 762 seconds
+C++ 764 done 0 failed 770 seconds
+{"architecture": "AMD64", "game_units": 764, "pch_objects": 25, "archive_members": {"expat-1.95.7-wchar-dtd-ns-O2Ob1.lib": 3, "libjpeg-6b-jmemnobs-O2Ob1.lib": 46, "nxustream2-2.8.1-O2Ob1.lib": 21, "tinyxml-2.5.3-nostl-O2Ob1.lib": 4, "zlib-1.2.3-O2Ob1.lib": 10}, "external_libraries": ["d3dx9.lib"], "link_exit": 96, "groups": {"Bink": 15, "FMOD": 67, "PhysX": 10, "SpeedTree": 61, "Umbra": 44}, "distinct_symbols": 197, "other_link_errors": []}
+x64 link failed. See out/link64.log and out/unresolved.csv.

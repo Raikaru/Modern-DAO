@@ -1,0 +1,423 @@
+{
+  "scope": "Root 0 is bin_ship. Extra roots follow in argument order. Only common file name variants are checked. No DLLs are loaded.",
+  "content": {
+    "loose_files": {
+      ".fev": {
+        "count": 689,
+        "bytes": 6356739
+      },
+      ".fsb": {
+        "count": 689,
+        "bytes": 1273537536
+      },
+      ".bik": {
+        "count": 7,
+        "bytes": 279870668
+      },
+      ".spt": {
+        "count": 0,
+        "bytes": 0
+      },
+      ".erf": {
+        "count": 52,
+        "bytes": 3735398607
+      },
+      ".rim": {
+        "count": 996,
+        "bytes": 1174663472
+      }
+    },
+    "same_path_and_stem_fev_fsb_pairs": 662,
+    "scope": "File metadata under data, packages and modules. Does not inspect archives."
+  },
+  "runtime_files": [
+    {
+      "root_index": 0,
+      "file": "NxCharacter.dll",
+      "role": "nxcharacter.dll",
+      "architecture": "x86",
+      "version": null,
+      "exports_required": 2,
+      "named_exports_found": 2,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {
+        "physxloader.dll": 1
+      },
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "NxCooking.dll",
+      "role": "nxcooking.dll",
+      "architecture": "x86",
+      "version": null,
+      "exports_required": 5,
+      "named_exports_found": 5,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.1.57",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "PhysXDevice.dll",
+      "role": "physxdevice.dll",
+      "architecture": "x86",
+      "version": "14.11.18.1",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "PhysXLoader.dll",
+      "role": "physxloader.dll",
+      "architecture": "x86",
+      "version": "2.8.4.10",
+      "exports_required": 3,
+      "named_exports_found": 3,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "binkw32.dll",
+      "role": "binkw32.dll",
+      "architecture": "x86",
+      "version": "1.8.21.0",
+      "exports_required": 15,
+      "named_exports_found": 0,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {
+        "mss32.dll": 18
+      }
+    },
+    {
+      "root_index": 0,
+      "file": "fmod_event.dll",
+      "role": "fmod_event.dll",
+      "architecture": "x86",
+      "version": "0.4.24.24",
+      "exports_required": 32,
+      "named_exports_found": 0,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {
+        "fmodex.dll": 123
+      },
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "fmodex.dll",
+      "role": "fmodex.dll",
+      "architecture": "x86",
+      "version": "0.4.24.24",
+      "exports_required": 35,
+      "named_exports_found": 0,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "speedtreert.dll",
+      "role": "speedtreert.dll",
+      "architecture": "x86",
+      "version": null,
+      "exports_required": 61,
+      "named_exports_found": 3,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 0,
+      "file": "umbra.dll",
+      "role": "umbra.dll",
+      "architecture": "x86",
+      "version": "1.2.1.0",
+      "exports_required": 44,
+      "named_exports_found": 1,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Common/PhysXDevice.dll",
+      "role": "physxdevice.dll",
+      "architecture": "x86",
+      "version": "14.11.18.1",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Common/PhysXDevice64.dll",
+      "role": "physxdevice.dll",
+      "architecture": "AMD64",
+      "version": "14.11.18.1",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Common/PhysXLoader.dll",
+      "role": "physxloader.dll",
+      "architecture": "x86",
+      "version": "2.8.4.10",
+      "exports_required": 3,
+      "named_exports_found": 3,
+      "candidate_by_name_and_machine": false,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/4F8D3BB436C7/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.8",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/5182B3C9EFEC/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.10",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/549B931E903E/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.11",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/6FE164B5308A/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.9",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/73BE2921551D/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.10",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/82D8704BAB07/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.11",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/B1E4CC1EB042/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.11",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/C22346819C37/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.11",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/F232A762B0C8/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.3.44",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.7.1/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.7.1.46",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.7.3/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.7.3.56",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.7.4/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.7.4.36",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.7.5/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.7.5.43",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.7.6/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.7.6.36",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.8.0/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.0.45",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.8.1/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.1.57",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.8.3/PhysXCooking.dll",
+      "role": "physxcooking.dll",
+      "architecture": "x86",
+      "version": "2.8.3.43",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    },
+    {
+      "root_index": 1,
+      "file": "Engine/v2.8.3/PhysXCore.dll",
+      "role": "physxcore.dll",
+      "architecture": "x86",
+      "version": "2.8.3.46",
+      "exports_required": null,
+      "named_exports_found": null,
+      "candidate_by_name_and_machine": null,
+      "vendor_imports": {},
+      "delay_imports": {}
+    }
+  ],
+  "without_named_amd64_candidate": [
+    "binkw32.dll",
+    "fmod_event.dll",
+    "fmodex.dll",
+    "nxcharacter.dll",
+    "nxcooking.dll",
+    "physxloader.dll",
+    "speedtreert.dll",
+    "umbra.dll"
+  ]
+}

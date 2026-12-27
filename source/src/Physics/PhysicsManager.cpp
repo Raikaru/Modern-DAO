@@ -99,19 +99,19 @@ void Physics::PhysicsManager::GetMemoryFootprint(int *total, int *other)
 }
 
 // Folded with GUI::ScaleformMemoryAllocator::Alloc (0x00510F10).
-void *Physics::PhysicsAllocator::malloc(NxU32 size)
+void *Physics::PhysicsAllocator::malloc(size_t size)
 {
     return ::operator new(size);
 }
 
 // Folded with FMODMemoryAllocCallback (0x0052D6C0).
-void *Physics::PhysicsAllocator::malloc(NxU32 size, NxMemoryType type)
+void *Physics::PhysicsAllocator::malloc(size_t size, NxMemoryType type)
 {
     return ::operator new(size);
 }
 
 // Folded with GUI::ScaleformDebugMemoryAllocator::Alloc (0x00510F50).
-void *Physics::PhysicsAllocator::mallocDEBUG(NxU32 size, const char *fileName, int line, const char *className,
+void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *fileName, int line, const char *className,
                                              NxMemoryType type)
 {
     return ::operator new(size);
@@ -380,7 +380,7 @@ void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *file, int 
 }
 
 // FUNCTION: 0x008192C0
-void *Physics::PhysicsAllocator::realloc(void *memory, unsigned int size)
+void *Physics::PhysicsAllocator::realloc(void *memory, size_t size)
 {
     return ECMemory::ReallocateOrAllocate(memory, size);
 }

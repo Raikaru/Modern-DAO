@@ -1,0 +1,44 @@
+{
+  "files": {
+    "DAOrigins.exe": {
+      "bytes": 9933312,
+      "sha256": "8f41e70eced5e58d6c1ca47d8e0d9bd3dc7259b533ac1563e2b54c065f8007bb"
+    },
+    "DAOrigins.pdb": {
+      "bytes": 53981184,
+      "sha256": "1fee57a947dfaffded43d595a25cc5c1dc873046a753c9df51c151ea8042e32b"
+    },
+    "DAOrigins.map": {
+      "bytes": 17732785,
+      "sha256": "5e99e2c269bd2549d3b18e3023507a94df102646e2fcc1daf360640f18fd0ca0"
+    }
+  },
+  "machine": "i386",
+  "linker": "14.44",
+  "entry": "0x00A2BA6F",
+  "pdb_guid": "d9386900-7705-4b48-af52-2c57c515e19c",
+  "pdb_age": 1,
+  "dll_count": 22,
+  "imports": 492,
+  "resources": 23,
+  "tls_bytes": 144,
+  "exports": 153,
+  "affinity_mask": 3,
+  "added_dlls": [],
+  "removed_dlls": [
+    "psapi.dll"
+  ],
+  "extra_middleware_imports": [],
+  "retail_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+  "imports_identical": false,
+  "resources_identical": true,
+  "runtime_exports_used": {
+    "binkw32.dll": 15,
+    "fmod_event.dll": 32,
+    "fmodex.dll": 35,
+    "nxcharacter.dll": 2,
+    "nxcooking.dll": 5,
+    "speedtreert.dll": 61,
+    "umbra.dll": 44
+  }
+}

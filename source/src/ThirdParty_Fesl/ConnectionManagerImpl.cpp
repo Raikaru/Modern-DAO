@@ -3,6 +3,7 @@
 
 // FLAGS: /O2 /Ob2 /Oy /GS- /Gy /GF /MT /GR- /DEASTL_USER_DEFINED_ALLOCATOR
 #include <EASTL/fixed_vector.h>
+#include <stdint.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include "ServiceHubImpl.h"
@@ -1580,7 +1581,7 @@ void TransactorImpl::SendRequest(TxnPacket *request, AchievementManagerImpl *rec
     words[3] = callback.storage.words[3];
     callback.dispatch = FUN_00431FA0;
     memcpy(callback.storage.words, words, sizeof(words));
-    SendWithCallback(request, callback, (void *)flags, timeout);
+    SendWithCallback(request, callback, reinterpret_cast<void *>(static_cast<intptr_t>(flags)), timeout);
 }
 
 // Copies a record's text, flag and strings into a type-7 record.

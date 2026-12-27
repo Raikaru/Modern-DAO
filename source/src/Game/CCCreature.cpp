@@ -8491,7 +8491,7 @@ void CCCreature::ForScript_RemoveItemProperty(CCItem *self, unsigned int propert
     ECBase::ECDynArray<ItemProperty> properties(*item->properties.GetValueAddress());
     int index;
     {
-        ItemProperty property(*(int *)&(self = (CCItem *)propertyId));
+        ItemProperty property(static_cast<int>(propertyId));
         index = properties.IndexOf(property);
     }
     if (index != -1)

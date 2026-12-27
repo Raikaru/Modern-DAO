@@ -36,7 +36,11 @@ int __cdecl NvAPI_Initialize()
 {
     if (g_nvapiState.initialized)
         return 0;
+#if defined(_WIN64)
+    HMODULE module = LoadLibraryA("nvapi64.dll");
+#else
     HMODULE module = LoadLibraryA("nvapi.dll");
+#endif
     int initStatus = 0;
     g_nvapiState.status = -2;
     if (module)

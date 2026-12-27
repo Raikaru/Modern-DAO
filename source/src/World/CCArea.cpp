@@ -4907,7 +4907,7 @@ inline Messages::ClassInfo *CCArea::GetClassInfo()
 }
 
 // FUNCTION: 0x006898D0
-inline unsigned int CCArea::GetObjectType()
+inline uintptr_t CCArea::GetObjectType()
 {
     return objectType;
 }

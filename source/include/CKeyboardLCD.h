@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <LocString.h>
 class CCParty;
-void *__cdecl operator new(unsigned int);
+#include <new>
+class CLCDBase;
 class CEzLcd; // Only a pointer is stored here; implementation includes
               // CEzLcd.h.
 
@@ -19,13 +20,13 @@ class CKeyboardLCD
     void UpdateCharacterInfo(CCParty *party, float dt, unsigned char force);
     void ShowLoading();
     CEzLcd *lcd;                         // +0x4
-    int characterNameText;               // +0x8
-    int healthText;                      // +0xC
-    int manaOrStaminaText;               // +0x10
+    CLCDBase *characterNameText;               // +0x8
+    CLCDBase *healthText;                      // +0xC
+    CLCDBase *manaOrStaminaText;               // +0x10
     float characterUpdateElapsedSeconds; // +0x14
-    int leftStatBitmapControl;           // +0x18
-    int rightStatBitmapControl;          // +0x1C
-    int firstPageBitmapControl;          // +0x20
+    CLCDBase *leftStatBitmapControl;           // +0x18
+    CLCDBase *rightStatBitmapControl;          // +0x1C
+    CLCDBase *firstPageBitmapControl;          // +0x20
     HBITMAP leftStatBitmap;              // +0x24
     HBITMAP rightStatBitmap;             // +0x28
     HBITMAP firstPageBitmap;             // +0x2C

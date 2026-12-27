@@ -1,0 +1,39 @@
+{
+  "files": {
+    "DAOrigins.exe": {
+      "bytes": 10149888,
+      "sha256": "4383b2cd156df1193a1b7545c53f211b02ac295f5f2f18da7d382e9c9e1b4993"
+    },
+    "DAOrigins.pdb": {
+      "bytes": 40496128,
+      "sha256": "680ad6de4d6bfd63b3bc904f3a7394fac43382c1061405347911f0ca1a985364"
+    },
+    "DAOrigins.map": {
+      "bytes": 17528865,
+      "sha256": "4c516fe58fe7cb9cabc624d8374b918879892fcf800caf12594da0dfd6cd65ad"
+    }
+  },
+  "machine": "i386",
+  "linker": "8.00",
+  "entry": "0x00A455D0",
+  "pdb_guid": "ce38f1b7-06b6-4d7b-9fbe-2bb6c8554cb9",
+  "pdb_age": 1,
+  "dll_count": 23,
+  "imports": 493,
+  "resources": 23,
+  "tls_bytes": 141,
+  "exports": 153,
+  "affinity_mask": 3,
+  "retail_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+  "imports_identical": true,
+  "resources_identical": true,
+  "runtime_exports_used": {
+    "binkw32.dll": 15,
+    "fmod_event.dll": 32,
+    "fmodex.dll": 35,
+    "nxcharacter.dll": 2,
+    "nxcooking.dll": 5,
+    "speedtreert.dll": 61,
+    "umbra.dll": 44
+  }
+}

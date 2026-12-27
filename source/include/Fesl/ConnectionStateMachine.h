@@ -42,7 +42,7 @@ class ConnectionStateMachine : public StateMachine, public ConnectionStateListen
         return FUN_0041E210(size);
     }
     // The scalar deleting destructor 0x00435C30 frees 0x1B8 bytes through FESL::Free.
-    static void operator delete(void *p, unsigned int size)
+    static void operator delete(void *p, size_t size)
     {
         FESL::Free(p, size);
     }

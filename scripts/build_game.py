@@ -1,4 +1,4 @@
-"""Compile the plain DAO units in a private staging tree using the modern x86 compiler."""
+"""Compile the plain DAO units in a private staging tree using the modern Microsoft compiler."""
 
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -11,7 +11,7 @@ import json
 import time
 import daocheck, pch_build, daodb
 from plan import check_plan
-from host import as_include, tool_command, includes
+from host import as_include, tool_command, includes, ARCH, CODEGEN, target_flags
 
 from host import BUILD as P, SDK, SOURCE as SRC
 
@@ -37,7 +37,7 @@ def stage():
                 continue
             b = p.read_bytes().replace(
                 b"C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/",
-                (as_include(SDK / "nxu") + "/").encode(),
+                (as_include((P if ARCH == "x64" else SDK) / "nxu") + "/").encode(),
             )
             update(STAGE / p.relative_to(SRC), b)
 
@@ -45,13 +45,14 @@ def stage():
 def compile_one(task):
     src, _group, flags, extra, obj = task
     obj.parent.mkdir(parents=True, exist_ok=True)
+    strict_pointers = ["/we4302", "/we4311", "/we4312", "/we4313"] if ARCH == "x64" else []
     cmd = [
         *tool_command("cl"),
         *incs,
         "/nologo",
         "/bigobj",
-        "/std:c++14",
-        "/arch:IA32",
+        *CODEGEN,
+        *strict_pointers,
         "/fp:precise",
         "/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS",
         "/D_CRT_SECURE_NO_WARNINGS",
@@ -60,7 +61,7 @@ def compile_one(task):
         "/c",
         *extra,
         "/Fo" + rel(obj),
-        *flags,
+        *target_flags(flags),
         src.as_posix(),
     ]
     log = obj.with_suffix(".log")
@@ -148,7 +149,7 @@ if __name__ == "__main__":
         "source units",
         len(creators),
         "PCH variants",
-        "using MSVC 2022 x86",
+        f"using MSVC 2022 {ARCH}",
         flush=True,
     )
     update(

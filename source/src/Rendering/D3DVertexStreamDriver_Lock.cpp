@@ -242,11 +242,10 @@ void Graphics::MemoryFootprintTally::Add(const void *resource, int bytes)
         else if (flags & 1)
             idx = 0;
     }
-    unsigned int k = reinterpret_cast<unsigned int>(resource);
-    if (!seen.Contains(&k))
+    if (!seen.Contains(&resource))
     {
         counts[idx] += bytes;
-        seen.Insert(k);
+        seen.Insert(resource);
     }
 }
 

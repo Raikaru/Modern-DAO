@@ -1652,7 +1652,7 @@ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
     if (url.Find(L"http", 0) >= 0)
     {
         const wchar_t *file = url.c_str();
-        if ((unsigned)ShellExecuteW(0, L"open", file, 0, 0, 5) > 0x20)
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(0, L"open", file, 0, 0, 5)) > 0x20)
         {
             return true;
         }

@@ -1,0 +1,25 @@
+{
+  "architecture": "AMD64",
+  "game_units": 764,
+  "pch_objects": 25,
+  "archive_members": {
+    "expat-1.95.7-wchar-dtd-ns-O2Ob1.lib": 3,
+    "libjpeg-6b-jmemnobs-O2Ob1.lib": 46,
+    "nxustream2-2.8.1-O2Ob1.lib": 21,
+    "tinyxml-2.5.3-nostl-O2Ob1.lib": 4,
+    "zlib-1.2.3-O2Ob1.lib": 10
+  },
+  "external_libraries": [
+    "d3dx9.lib"
+  ],
+  "link_exit": 96,
+  "groups": {
+    "Bink": 15,
+    "FMOD": 67,
+    "PhysX": 10,
+    "SpeedTree": 61,
+    "Umbra": 44
+  },
+  "distinct_symbols": 197,
+  "other_link_errors": []
+}

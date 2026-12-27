@@ -8,8 +8,21 @@
 #ifndef DAO_X87_H
 #define DAO_X87_H
 
+#if defined(_M_X64)
+#include <cmath>
+#include <emmintrin.h>
+#endif
+
 inline void DAO_SinCos(float angle, float *sinOut, float *cosOut)
 {
+#if defined(_M_X64)
+    // Compute both values before storing, including when the outputs alias.
+    const double radians = static_cast<double>(angle);
+    const float sine = static_cast<float>(std::sin(radians));
+    const float cosine = static_cast<float>(std::cos(radians));
+    *cosOut = cosine;
+    *sinOut = sine;
+#else
     __asm {
         fld angle
         fsincos
@@ -18,6 +31,7 @@ inline void DAO_SinCos(float angle, float *sinOut, float *cosOut)
         mov ebx, sinOut
         fstp dword ptr [ebx]
     }
+#endif
 }
 
 // DAO_FloatToInt: the original's truncating float-to-int through SSE from a
@@ -28,7 +42,12 @@ inline void DAO_SinCos(float angle, float *sinOut, float *cosOut)
 // GraphicsStructures::CreatePrimitiveMesh 0x00558A20.
 inline int DAO_FloatToInt(float f)
 {
+#if defined(_M_X64)
+    // Preserve CVTTSS2SI truncation, including its invalid-input result.
+    return _mm_cvttss_si32(_mm_set_ss(f));
+#else
     __asm cvttss2si eax, f
+#endif
 }
 
 #endif

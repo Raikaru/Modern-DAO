@@ -151,6 +151,7 @@ def run():
         P=str(build),
         SRC=str(SOURCE),
         SDK=str(args.sdk.resolve()),
+        DAO_BUILD_ARCH="x86",
         MSVC_BIN=str(args.compiler.resolve()),
         INCLUDE=env["INCLUDE"].rstrip(";")
         + ";"

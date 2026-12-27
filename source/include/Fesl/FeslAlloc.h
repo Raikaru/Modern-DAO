@@ -17,6 +17,6 @@ namespace FESL
 {
 
 void *__cdecl Alloc(unsigned int size, int tag, int group); // 0x0041CDF0
-void __cdecl Free(void *p, unsigned int size, ...); // 0x0041CE30; callers pass (p, size) or (p, tag, group)
+void __cdecl Free(void *p, size_t size, ...); // 0x0041CE30; callers pass (p, size) or (p, tag, group)
 
 } // namespace FESL

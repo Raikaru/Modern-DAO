@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include <stdint.h>
 #include "Multithreading/ThreadManager.h"
 #include "Multithreading/Task.h"
 #include "ECResMan/ReadRequest.h"
@@ -296,7 +297,7 @@ void *Multithreading::ThreadManager::CreateThread(const wchar_t *name, int poole
         taskQueues.push_back(queue);
         workerQueues.push_back(taskQueues.Back());
         queueByKind[kind] = taskQueues.Back();
-        return (void *)kind;
+        return reinterpret_cast<void *>(static_cast<intptr_t>(kind));
     }
     TaskQueue *&queue = taskQueues[0];
     workerQueues.push_back(queue);

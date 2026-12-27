@@ -5,6 +5,9 @@
 // FUNCTION: 0x005C8070
 void SmartData::TokenPath::SplitText(const ECBase::ECString &source, wchar_t sep, Segment *segments, int &count)
 {
+    // Token spans are signed 32-bit offsets, even when std::wstring uses 64-bit indices.
+    if (source.size() > 0x7fffffffU)
+        return;
     unsigned pos = 0;
     unsigned found = source.find(sep, 0);
     while (found != 0xffffffff)
@@ -14,7 +17,7 @@ void SmartData::TokenPath::SplitText(const ECBase::ECString &source, wchar_t sep
             int n = count;
             if (n < 9)
             {
-                const Segment segment = {pos, found - pos};
+                const Segment segment = {static_cast<int>(pos), static_cast<int>(found - pos)};
                 segments[n] = segment;
                 ++count;
             }

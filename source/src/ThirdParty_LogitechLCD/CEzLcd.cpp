@@ -1,5 +1,6 @@
 // FLAGS: /O2 /Ob1 /Oy /GS /EHa /Gy /GF /MT /GR
 #include "CEzLcd.h"
+#include "CLCDBitmap.h"
 #include <string.h>
 #pragma hdrstop
 
@@ -16,13 +17,13 @@ struct TimerInit
     }
 };
 
-inline void *operator new(unsigned int, CEzLcdPage *ptr)
+inline void *operator new(size_t, CEzLcdPage *ptr)
 {
     return ptr;
 }
 
 // FUNCTION: 0x00897440
-int CEzLcd::SetText(int visible, const wchar_t *flags)
+int CEzLcd::SetText(CLCDBase *visible, const wchar_t *flags)
 {
     if (page == 0)
         return 0x80004005;
@@ -30,7 +31,7 @@ int CEzLcd::SetText(int visible, const wchar_t *flags)
 }
 
 // FUNCTION: 0x00897460
-int CEzLcd::SetBitmap(int visible, HBITMAP__ *flags)
+int CEzLcd::SetBitmap(CLCDBase *visible, HBITMAP__ *flags)
 {
     if (page == 0)
         return 0x80004005;
@@ -38,7 +39,7 @@ int CEzLcd::SetBitmap(int visible, HBITMAP__ *flags)
 }
 
 // FUNCTION: 0x00897480
-int CEzLcd::SetOrigin(int x, int y, int flags)
+int CEzLcd::SetOrigin(CLCDBase *x, int y, int flags)
 {
     if (page == 0)
         return 0x80004005;
@@ -46,7 +47,7 @@ int CEzLcd::SetOrigin(int x, int y, int flags)
 }
 
 // FUNCTION: 0x008974A0
-int CEzLcd::SetVisible(int visible, int flags)
+int CEzLcd::SetVisible(CLCDBase *visible, int flags)
 {
     if (page == 0)
         return 0x80004005;
@@ -162,19 +163,19 @@ void CEzLcd::OnLCDButtonUp(unsigned value)
 }
 
 // FUNCTION: 0x008976F0
-int CEzLcd::AddText(int p1, int p2, int p3, int p4)
+CLCDBase *CEzLcd::AddText(int p1, int p2, int p3, int p4)
 {
     if (page == 0)
         return 0;
-    return reinterpret_cast<int>(page->AddText(p1, p2, p3, p4, 1));
+    return page->AddText(p1, p2, p3, p4, 1);
 }
 
 // FUNCTION: 0x00897720
-int CEzLcd::AddBitmap()
+CLCDBase *CEzLcd::AddBitmap()
 {
     if (page == 0)
         return 0;
-    return reinterpret_cast<int>(page->AddBitmap(0xA0, 0x2B));
+    return page->AddBitmap(0xA0, 0x2B);
 }
 
 // Moves a range of 4-byte elements to the tail of a buffer.

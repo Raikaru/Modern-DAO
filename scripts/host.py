@@ -1,4 +1,4 @@
-"""Launch the x86-targeting modern Microsoft compiler and linker."""
+"""Launch the modern Microsoft compiler and linker."""
 
 import os
 from pathlib import Path
@@ -8,6 +8,15 @@ SDK = Path(os.environ["SDK"])
 VC = Path(os.environ["MSVC_BIN"])
 SOURCE = Path(os.environ["SRC"])
 NATIVE = os.name == "nt"
+ARCH = os.environ.get("DAO_BUILD_ARCH", "x86")
+if ARCH not in ("x86", "x64"):
+    raise ValueError("Expected x86 or x64")
+X64 = ARCH == "x64"
+CODEGEN = ["/std:c++17", "/DNX64"] if X64 else ["/arch:IA32", "/std:c++14"]
+
+
+def target_flags(flags):
+    return [f for f in flags if not (X64 and f == "/Oy")]
 
 
 def as_include(path):
@@ -24,8 +33,8 @@ def includes():
     # The old DirectX SDK includes rpcsal.h. Append that SDK to INCLUDE
     # after the Windows SDK so its old RPC annotations cannot take precedence.
     return [
-        SDK / "nxh",
-        SDK / "nxu",
+        (BUILD if X64 else SDK) / "nxh",
+        (BUILD if X64 else SDK) / "nxu",
         SDK / "fmod",
         SDK / "tinyxml",
         SDK / "zlib-1.2.3",

@@ -419,7 +419,7 @@ void GFxLineCursor::operator+=(UInt count)
         const UPInt textPos = CharIter.GetCurTextIndex() + pParagraph->GetStartIndex();
         if (textPos <= pComposStr->GetPosition() && textPos + count >= pComposStr->GetPosition())
         {
-            UPInt documentChars = GTL::gpmin(pComposStr->GetPosition() - textPos, count);
+            UPInt documentChars = GTL::gpmin<UPInt>(pComposStr->GetPosition() - textPos, count);
 
             if (ComposStrCurPos + (count - documentChars) > pComposStr->GetLength())
             {

@@ -1,5 +1,6 @@
 // FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR /DWIN32 /DNDEBUG /D_WINDOWS
 #include "gfx/GFxPlayerImpl.h"
+#include <stdint.h>
 #include "gfx/GFxEditTextCharacter.h"
 #include "gfx/GFxIMEManager.h"
 
@@ -24,7 +25,7 @@ UInt GFxMovieRoot::HandleKoreanIME(const GFxIMEEvent &imeEvent)
         const GFxIMEWin32Event &winEvt = static_cast<const GFxIMEWin32Event &>(imeEvent);
         HWND hWND = (HWND)winEvt.hWND;
 
-        if (((UInt)GetKeyboardLayout(0) & 0xFFFF) == MAKELANGID(LANG_KOREAN, SUBLANG_KOREAN))
+        if ((reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) & 0xFFFF) == MAKELANGID(LANG_KOREAN, SUBLANG_KOREAN))
         {
             switch (winEvt.Message)
             {

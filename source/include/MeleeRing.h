@@ -17,7 +17,7 @@
 class MeleeRing
 {
   public:
-    static void *operator new(unsigned int size)
+    static void *operator new(size_t size)
     {
         return ::operator new(size);
     }

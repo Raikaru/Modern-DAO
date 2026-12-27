@@ -8,7 +8,7 @@
 #include "Physics/PhysicsUserRecord.h"
 #include "WideStringStream.h"
 
-void *__cdecl operator new(unsigned int);
+#include <new>
 
 namespace Physics
 {

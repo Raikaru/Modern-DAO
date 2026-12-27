@@ -89,7 +89,7 @@ bool GFxTextParagraphFormat::TabStopsEqual(const UInt *other) const
 // FUNCTION: 0x009A0420
 size_t GFxTextHTMLImageTagDesc::GetHash() const
 {
-    UInt words[4] = {VSpace, HSpace, ParaId, Alignment};
+    UInt words[4] = {static_cast<UInt>(VSpace), static_cast<UInt>(HSpace), ParaId, Alignment};
     UInt hash = GTL::gfixed_size_hash<UInt>::sdbm_hash(words, sizeof(words));
     hash ^= GFxString::BernsteinHashFunctionCIS(Url.ToCStr(), Url.GetSize());
     return GFxString::BernsteinHashFunctionCIS(Id.ToCStr(), Id.GetSize()) ^ hash;

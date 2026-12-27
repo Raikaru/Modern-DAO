@@ -44,7 +44,8 @@ UINT WINAPI _AtlGetThreadACPThunk()
     GetVersionExA(&info);
     ACPFunction fn = info.dwPlatformId == VER_PLATFORM_WIN32_NT && info.dwMajorVersion >= 5 ? _AtlGetThreadACPReal
                                                                                             : _AtlGetThreadACPFake;
-    InterlockedExchange((LONG *)&g_pfnGetConversionACP, (LONG)fn);
+    InterlockedExchangePointer(reinterpret_cast<PVOID volatile *>(&g_pfnGetConversionACP),
+                               reinterpret_cast<PVOID>(fn));
     return g_pfnGetConversionACP();
 }
 

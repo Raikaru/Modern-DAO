@@ -1,6 +1,7 @@
 #include "PCH/GUIPCH.h"
 #include "DefaultSetOps.h"
 #include "ECMemory/Pools.h"
+#include "ECMemory/PoolSize.h"
 #include "GUI/ScaleformManager.h"
 #include "GUI/ScaleformMemoryAllocator.h"
 #include "GUI/ScaleformDebugMemoryAllocator.h"
@@ -218,15 +219,17 @@ void GUI::ScaleformMemoryAllocator::Free(void *block)
 }
 
 // FUNCTION: 0x00510F10
-void *GUI::ScaleformMemoryAllocator::Alloc(unsigned int size)
+void *GUI::ScaleformMemoryAllocator::Alloc(UPInt size)
 {
     return ::operator new(size);
 }
 
 // FUNCTION: 0x00510F20
-void *GUI::ScaleformMemoryAllocator::AllocAligned(unsigned int size, unsigned int align, unsigned int extra)
+void *GUI::ScaleformMemoryAllocator::AllocAligned(UPInt size, UPInt align, UPInt extra)
 {
-    return ECMemory::AllocateSwapped(align, size + extra);
+    if (align >= 32 || !ECMemory::PoolSizeFits(size, extra))
+        return nullptr;
+    return ECMemory::AllocateSwapped(static_cast<int>(align), static_cast<unsigned int>(size + extra));
 }
 
 void GUI::ScaleformMemoryAllocator::FreeAligned(void *block)
@@ -235,7 +238,7 @@ void GUI::ScaleformMemoryAllocator::FreeAligned(void *block)
 }
 
 // Realloc is the exe's 0x008192C0, the body Physics::PhysicsAllocator::realloc also has (the linker folds the two).
-void *GUI::ScaleformMemoryAllocator::Realloc(void *memory, unsigned int size)
+void *GUI::ScaleformMemoryAllocator::Realloc(void *memory, UPInt size)
 {
     return ECMemory::ReallocateOrAllocate(memory, size);
 }
@@ -248,14 +251,14 @@ void GUI::ScaleformDebugMemoryAllocator::Free(char *p, int blocktype, const char
 }
 
 // FUNCTION: 0x00510F50
-void *GUI::ScaleformDebugMemoryAllocator::Alloc(unsigned int size, int blocktype, const char *pfilename, int line,
+void *GUI::ScaleformDebugMemoryAllocator::Alloc(UPInt size, int blocktype, const char *pfilename, int line,
                                                 const char *pclassname)
 {
     return ::operator new(size);
 }
 
 // FUNCTION: 0x00510F60
-void *GUI::ScaleformDebugMemoryAllocator::Realloc(void *p, unsigned int size, int blocktype, const char *pfilename,
+void *GUI::ScaleformDebugMemoryAllocator::Realloc(void *p, UPInt size, int blocktype, const char *pfilename,
                                                   int line, const char *pclassname)
 {
     return ECMemory::ReallocateOrAllocate(p, size);
@@ -268,11 +271,13 @@ void GUI::ScaleformDebugMemoryAllocator::FreeAligned(char *p, int blocktype, con
 }
 
 // FUNCTION: 0x00510F80
-void *GUI::ScaleformDebugMemoryAllocator::AllocAligned(unsigned int size, unsigned int align, unsigned int extra,
+void *GUI::ScaleformDebugMemoryAllocator::AllocAligned(UPInt size, UPInt align, UPInt extra,
                                                        int blocktype, const char *pfilename, int line,
                                                        const char *pclassname)
 {
-    return ECMemory::AllocateSwapped(align, size);
+    if (align >= 32 || !ECMemory::PoolSizeFits(size))
+        return nullptr;
+    return ECMemory::AllocateSwapped(static_cast<int>(align), static_cast<unsigned int>(size));
 }
 
 // GuiMovie.h's GetMovieView, emitted here (this is the first object that calls it).

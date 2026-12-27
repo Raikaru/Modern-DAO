@@ -15,7 +15,7 @@ class FBEclipseResource : public FrameBufferResource
     static bool IsRegistered(ECBase::ECString *key);
     int engineValue;
     float value;
-    int range[2];
+    float range[2];
     unsigned char held;
 };
 } // namespace Renderer

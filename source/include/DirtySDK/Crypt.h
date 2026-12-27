@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 // DirtySDK Crypt: ARC4, SHA-1, MD5 and the RSA/bignum helpers used by ProtoSSL.
 // All __cdecl unless marked. Read from the exe; the signatures were read from
 // the instructions and the call sites (parameter names are descriptive).
@@ -30,7 +31,7 @@ void __cdecl CryptRSAInit(CryptRSA *state, const void *modulus, int modulusLengt
 void __cdecl CryptRSAInitMaster(CryptRSA *state, const void *secret,
                                 int length); // 0x004516A0
 void __cdecl CryptRSAInitSignature(CryptRSA *state, const void *data,
-                                   unsigned int length); // 0x00451730
+                                   size_t length); // 0x00451730
 void __cdecl CryptRSAEncrypt(CryptRSA *state);           // 0x00451740
 
 // Register-convention functions (arguments in registers, set by their callers;

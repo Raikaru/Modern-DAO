@@ -660,7 +660,7 @@ void Eclipse::PlatformWin32::QueueKeyEvent(unsigned int vk, int lParam, bool isP
 extern const unsigned short g_consoleToggleKey;
 
 // FUNCTION: 0x00414970
-int __stdcall Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     unsigned hotkeyCode, hotkeyMods, releaseStateCode, releaseCode, releaseMods;
     InputWord hotkeyState;

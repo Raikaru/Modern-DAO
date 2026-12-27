@@ -876,7 +876,7 @@ void *FESL::Alloc(unsigned size, int, int)
 }
 
 // FUNCTION: 0x0041CE30
-void FESL::Free(void *p, unsigned int, ...)
+void FESL::Free(void *p, size_t, ...)
 {
     FeslFreeImpl(p);
 }

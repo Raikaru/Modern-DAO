@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 // DirtySDK utility functions: Base64, the ds_ string and time helpers,
 // MergeSort. All __cdecl. Read from the exe; the signatures were read from the
 // instructions and the call sites (parameter names are descriptive). Functions
@@ -21,7 +22,7 @@ int __cdecl ds_stricmp(const char *a, const char *b);     // 0x0044B900
 int __cdecl ds_strnicmp(const char *a, const char *b,
                         unsigned int count); // 0x0044B950
 char *__cdecl ds_strnzcpy(char *dest, const char *source,
-                          unsigned int count); // 0x0044B9B0
+                          size_t count); // 0x0044B9B0
 int __cdecl ds_strsubzcpy(char *dest, int size, const char *source,
                           int count);                              // 0x0044B9E0
 int __cdecl ds_strnzcat(char *dest, const char *source, int size); // 0x0044BA30

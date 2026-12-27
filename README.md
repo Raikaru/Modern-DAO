@@ -1,54 +1,60 @@
-# Dragon Age Origins · MSVC 2022 x86
+# Dragon Age Origins for Windows x64
 
-This source kit builds the base campaign with Visual Studio 2022. It starts from [DAODecomp 594ba3b](https://github.com/Raikaru/DAODecomp/tree/594ba3be1a8c93af7f4a84696b7559d992bb3d23) and the private VC8 reference source. Keep the game executable, game data, middleware and SDK files local. The project source license is in source/LICENSE.
+Phase 4 starts from the [integrated VS 2022 x86 source](BUILD-X86.md). This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
 
-## Integrated snapshot
+**Build status.** All 764 game translation units, 25 precompiled headers and five static libraries compile for AMD64. The x64 game link needs external providers for 197 functions. The [middleware report](MIDDLEWARE.md) identifies them and the remaining validation work. The runnable x64 tests cover selected code outside the full engine. Use an integrated x86 play kit for the base campaign.
 
-This private test build includes 41 changes from [Raikaru/DAODecomp](https://github.com/Raikaru/DAODecomp) through pull request 101. The matching source is at local commit `2a381cc048f9c586d330cccee171bd9af17d7eff`. The build also includes the private base-campaign compatibility changes described below. See [the exact PR heads](PR-snapshot.json), including 12 drafts. The branch has no effect on the PR status or the shared default branch.
+## Build from a fresh directory
 
-The VC8 comparison covers all 50 changed C++ units. Of 4,832 paired annotated functions, 4,733 passed the integrated checker and 4,732 passed before integration. One function improved and none regressed. Both snapshots have the same 99 other diagnostics and 123 unresolved annotations. See [the comparison](VC8-comparison.csv). These are local tests, with the full upstream merge gates still pending.
-
-## Build on Windows
-
-Use an **x86 Native Tools Command Prompt for VS 2022** with the Desktop development with C++ workload and a Windows SDK. The tested compiler is 19.44.35230 targeting x86, using the Windows 10.0.22621.0 SDK. The build uses cl, link and cvtres from the same installation. The test host ran those Microsoft tools through Wine 11.0. Native Windows execution is unverified.
-
-Use Python 3.11 or newer. Keep the extracted sources, SDK and build directory on one drive with short ASCII paths. Allow about 2 GB for a clean build after installing the SDKs. The original 1.05.13263.0 executable must have this SHA-256 digest.
-
-    b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9
-
-From the extracted kit directory, replace the example paths with your local paths.
+Use an x64 Native Tools prompt for Visual Studio 2022 with the Desktop development with C++ workload and a Windows SDK. Use Python 3.11 or newer. Keep paths short and ASCII, with the output directory outside the source. Supply the SDK source trees and headers in the [SDK layout](BUILD-X86.md#sdk-layout). The x64 compile does not consume any x86 import libraries or the original game executable. The PhysX 2.8.1 and NXU headers are adjusted only in the output directory.
 
     python -m pip install -r requirements.txt
-    python build.py --sdk ../sdk --reference ../original/daorigins.exe --build ../modern-result --check
-    python build.py --sdk ../sdk --reference ../original/daorigins.exe --build ../modern-result --jobs 4
-    python scripts/verify.py ../modern-result/out --reference ../original/daorigins.exe --bin-dir ../game/bin_ship
+    python build64.py --sdk ../sdk --build ../out64 --jobs 4
 
-Use an empty build folder. The driver reads the original executable for import names, Windows resources and metadata. It builds the five static libraries from source, compiles 764 game translation units with 25 precompiled headers, links an x86 GUI executable and verifies its symbols and resources. The driver leaves the installation untouched. The built executable, PDB, MAP, link log and verification report are in the out directory. Each source has a compile log beside its object. Keep matching symbols with each build.
+To reproduce the diagnostic link, supply the **x64** November 2007 DirectX SDK import library. This command intentionally exits with failure until the external symbols are provided.
 
-For a Linux host, pass --compiler with the actual Hostx64/x86 directory, put wine on PATH and configure the Microsoft INCLUDE and LIB environment variables using semicolon-separated Wine paths to the compiler headers, x86 libraries and Windows SDK. The same Microsoft tools run on both hosts.
+    python build64.py --sdk ../sdk --build ../out64 --part link --d3dx9 ../amd64/d3dx9.lib
 
-## SDK layout
+Look in `../out64/out/` for `link-summary.json`, `unresolved.csv` and `link64.log`. The driver checks the machine type on object files and archives. Pass additional licensed, compatible x64 import libraries or actual replacement implementations with repeated `--lib PATH` arguments. There is no use of forced linking, placeholder DLLs or generated x86 exports in this path. A successful link will still need verified data layouts, Windows resources, a runtime folder, and end-to-end game testing. Keep all supplied DLLs and SDKs private.
 
-Use the local Phase 1 SDK layout below. Modern compiler headers and libraries come from the developer prompt. Supply the x86 middleware libraries under the root passed to --sdk.
+Use `--resume` to recompile into the same output after a change. The compile groups must both match the current source manifest before `--part link` is accepted. Use a fresh build folder after SDK, compiler, target or configuration changes. For a Wine host, pass the target compiler directory to `--compiler` and configure INCLUDE and LIB as Windows paths in the intended prefix.
 
-| Directory | Contents |
-| --- | --- |
-| dx | November 2007 DirectX SDK headers, including d3d9.h and d3dx9.h |
-| nxh | PhysX 2.8.1 headers from Physics, Foundation, Cooking, PhysXLoader and NxCharacter |
-| nxu | PhysX 2.8.1 Tools/NxuStream2 sources and headers |
-| fmod | FMOD Ex 4.24.16 C and C++ headers including fmod_event.h |
-| eastl | EASTL and EABase include root at revision 59dbb36532c825de81ceadacaa08325644631c24 |
-| tinyxml | TinyXML 2.5.3 sources |
-| zlib-1.2.3 | zlib 1.2.3 sources |
-| jpeg-6b | IJG JPEG 6b sources and jconfig.vc |
-| expat-1.95.7/lib | Expat 1.95.7 library sources |
-| lib/dx | DirectX SDK x86 libraries |
-| lib/physx | PhysX 2.8.1 Win32 import libraries |
+## Run the tests
 
-## Port changes
+The property check needs only MSVC, its Windows SDK and Python. Use the corresponding developer prompt for each architecture. Choose fresh output directories.
 
-The kit preserves the VC8 source groupings and per-file flags for the compiler comparison. Both original compiler groups use the modern compiler with C++14, IA-32 and precise floating-point evaluation. The Windows SDK comes before the legacy DirectX SDK for system headers. Expat compiles as C. Shader, audio, physics and video interfaces still use the original 32-bit libraries. The MSVC runtime is statically linked.
+    python tests/run_checks.py --arch x86 --out ../test32
+    python tests/run_checks.py --arch x64 --out ../test64
 
-The port replaces private STL fields and iterator helpers with public operations, lets the modern library instantiate its own templates and keeps exact-key lookup semantics for the old hash maps. The HUD reads named AtlasInfo fields so the size of the string cannot shift texture coordinates. A pooled worker uses the shared queue without registering its sentinel as a queue type.
+The test collects the production property class and its dependencies from the game sources into one standalone compilation unit. It exercises health clamping, modifiers, cloning, modified-state tracking and GFF4 reads and writes against a hand-laid-out record with known bytes. Regeneration with an owner, full game serialization and real-time play are outside this test. The x64 run checks alignment above 4 GiB and rejects unrepresentable pool requests. Each run prints the 20-byte GFF4 payload for comparison.
 
-The compiler can produce warnings. Modern STL layouts and iteration order can differ, and the import table changes with the runtime. The compatibility check validates resources, required vendor imports, architecture, relocations and matching symbol identities. It cannot prove campaign-wide behavior. Encrypted add-ins stay locked. Use a fresh profile and copies of saves.
+The generated `gameplay.exe` can also check a copy of a real PC GFF V4.0 SAVE V1.1 file, up to 512 MiB. It opens the file read-only, uses the reconstructed image and template views, follows the player and party pool records, and round-trips simple, attribute and depletable properties. It inverts the property payload in scratch memory before rewriting it. The result must match every byte, including the untouched index, padding and guard bytes. Unsupported schemas fail the check. See the [tested files and results](evidence/save-tests.json). No saves are bundled.
+
+    ../test64/gameplay.exe "D:/test/savegame.das"
+    python tests/run_checks.py --arch x64 --out ../save-tests --save "D:/test/savegame.das"
+
+Repeat `--save` for multiple files. The Python runner verifies each input hash before and after execution.
+
+Use these extended tests to compare native declarations and verify basic graphics and input. Keep the DLL local to the test. The graphics test needs an interactive display.
+
+    python tests/run_checks.py --arch x86 --out ../layout32 --sdk ../sdk
+    python tests/run_checks.py --arch x64 --out ../layout64 --sdk ../sdk --build64 ../out64 --dx-lib ../amd64/d3dx9.lib --dx-runtime ../amd64/d3dx9_36.dll
+
+From the kit directory, compare the original game with the integrated x86 build and prepare a per-symbol report. Use the supplied second executable as the reference.
+
+    python tests/audit_middleware.py --retail ../original/daorigins.exe --built ../modern-result/out/DAOrigins.exe --bin-dir ../game/bin_ship --d3dx64 ../amd64/d3dx9_36.dll --out ../audit
+    python tests/map_api.py --api ../audit/x86-api.csv --link ../out64/out/unresolved.csv --out ../audit/amd64-api.csv
+
+For a candidate runtime, add `--check fmodex.dll ../amd64/fmodex64.dll` to the mapping command, replacing the two names as appropriate. Use the original DLL name followed by the candidate file path. Use the first link with all vendor libraries absent to generate the map. The mapping script requires a unique function or scoped method name across both targets. A DLL can pass a name check with an incompatible ABI.
+
+To count loose resources and identify likely local provider DLLs without loading them, use the following command. Add other SDK or runtime directories with repeated `--extra` options. The scanner recognizes common DLL names. Check differently named files with `map_api.py --check`.
+
+    python tests/runtime_inventory.py --map ../audit/amd64-api.csv --game ../game --extra ../PhysX --out ../audit/runtime.json
+
+## Changes in this kit
+
+* The build selects the x64 compiler and real AMD64 libraries. It rejects pointer truncation diagnostics C4302, C4311, C4312 and C4313 in game code. It preserves the per-file flag and precompiled header assignments inherited from the matching project.
+* The math helpers use portable sine and cosine plus the SSE truncating conversion on x64. Win32 window callbacks, allocator sizes, typed LCD handles, interlocked pointer exchange and render-resource identity use native widths.
+* PhysX, FaceFX, Scaleform and Expat callbacks use the matching size types. The engine retains 32-bit pool bookkeeping with a conservative maximum individual request of 2,147,483,647 bytes in the new guarded paths. The port does not promise arbitrary allocations over 4 GiB.
+* GFF4 player IDs remain 32-bit values in VM slots. The x64 path loads the x64 name for optional NVAPI. The vendor DLL requirements are unchanged on x86.
+* The private build supports base-game content. Encrypted add-ins remain locked. No proprietary game data, vendor DLLs, import libraries, installation media or compiler packages are in this source kit.

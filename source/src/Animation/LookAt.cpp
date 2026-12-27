@@ -479,8 +479,8 @@ unsigned int LookAt::FillAttackTargetSlot(AimInfo *aimInfo)
         aimInfo->position = position;
         return targetSlots[0] = owner->CGameObject_data.Get();
     }
-    // The original falls through without a return value when no projectile is
-    // found.
+    // No projectile overrides the combat target. Update only consumes the slot.
+    return targetSlots[0];
 }
 
 // FUNCTION: 0x006CAD80

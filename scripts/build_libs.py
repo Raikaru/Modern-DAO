@@ -6,7 +6,7 @@ import os
 import subprocess
 import library_sources as B
 import linklib as L
-from host import tool_command
+from host import tool_command, ARCH, CODEGEN, X64, target_flags
 
 from host import BUILD as P, SDK
 
@@ -80,10 +80,10 @@ def third_party():
     groups = [
         (
             "nxu",
-            SDK / "nxu",
+            (P if X64 else SDK) / "nxu",
             sorted(f.name for f in (SDK / "nxu").glob("*.cpp")),
             ["WIN32", "NDEBUG"],
-            [SDK / "nxh"],
+            [(P if X64 else SDK) / "nxh"],
         ),
         (
             "expat",
@@ -102,15 +102,14 @@ def third_party():
         wd = P / "third" / name
         wd.mkdir(parents=True, exist_ok=True)
         generated = (
-            Path(B.prepare_source(SDK / "nxu", B.PATCH_FILE, wd))
+            Path(B.prepare_source((P if X64 else SDK) / "nxu", B.PATCH_FILE, wd))
             if name == "nxu"
             else None
         )
         flags = (
-            list(B.BASE_OB1)
+            target_flags(B.BASE_OB1)
             + [
-                "/arch:IA32",
-                "/std:c++14",
+                *CODEGEN,
                 "/D_CRT_SECURE_NO_WARNINGS",
                 "/D_CRT_NONSTDC_NO_WARNINGS",
             ]
@@ -121,7 +120,7 @@ def third_party():
         # Expat is C. Its original literal concatenation macros rely on C lexical rules.
         if name == "expat":
             flags = [
-                flag for flag in flags if flag not in ("/EHsc", "/GR", "/std:c++14")
+                flag for flag in flags if flag not in ("/EHsc", "/GR", "/std:c++14", "/std:c++17")
             ] + ["/TC"]
 
         def build(fn):
@@ -146,7 +145,7 @@ def third_party():
         run(
             "static-" + name,
             tool(
-                "link", "/lib", "/nologo", "/machine:x86", "/out:" + rel(target), *objs
+                "link", "/lib", "/nologo", "/machine:" + ARCH, "/out:" + rel(target), *objs
             ),
         )
         print(
@@ -161,5 +160,6 @@ def third_party():
 
 
 if __name__ == "__main__":
-    imports()
+    if not X64:
+        imports()
     third_party()

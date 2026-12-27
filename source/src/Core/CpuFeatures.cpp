@@ -15,6 +15,10 @@
 // FUNCTION: 0x004D2480
 bool CpuFeatures::DetectSSE()
 {
+#if defined(_M_X64)
+    // SSE and SSE2 are required by the AMD64 ABI.
+    return true;
+#else
     __asm {
         mov eax, 1
         cpuid
@@ -33,11 +37,16 @@ has:
             return false;
     }
     return true;
+#endif
 }
 
 // FUNCTION: 0x004D2530
 bool CpuFeatures::DetectSSE2()
 {
+#if defined(_M_X64)
+    // SSE and SSE2 are required by the AMD64 ABI.
+    return true;
+#else
     __asm {
         mov eax, 1
         cpuid
@@ -56,6 +65,7 @@ has:
             return false;
     }
     return true;
+#endif
 }
 
 // FUNCTION: 0x004D25E0

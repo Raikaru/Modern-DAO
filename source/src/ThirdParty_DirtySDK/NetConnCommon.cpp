@@ -94,7 +94,7 @@ void NetConnIdle()
         if ((int)(NetTick() - g_netConnStatusFlags) >= 5)
         {
             g_netConnStatusFlags = tick;
-            for (NetConnIdleHook *hook = g_netConnIdleHooks; (int)hook < (int)(g_netConnIdleHooks + 32); ++hook)
+            for (NetConnIdleHook *hook = g_netConnIdleHooks; hook < g_netConnIdleHooks + 32; ++hook)
             {
                 if (hook->proc)
                     hook->proc(hook->ref, tick);
@@ -115,6 +115,6 @@ void NetConnIdleReset()
             p->ref = 0;
         }
         ++p;
-    } while ((int)p < (int)(g_netConnIdleHooks + 32));
+    } while (p < g_netConnIdleHooks + 32);
 }
 } // namespace DirtySDK

@@ -23,12 +23,12 @@ class CEzLcdPage : public CLCDManager
     // 0x008981B0 CEzLcdPage::OnLCDButtonUp.
     virtual void OnLCDButtonDown(int button);
     virtual void OnLCDButtonUp(int button);
-    int SetText(int, const wchar_t *);
-    int SetVisible(int, int);  // 0x00898520
-    CLCDBase *GetObjectW(int); // 0x00898360
-    int SetText(int, const wchar_t *, int);
-    int SetBitmap(int, HBITMAP);
-    int SetOrigin(int, int, int);
+    int SetText(CLCDBase *, const wchar_t *);
+    int SetVisible(CLCDBase *, int);  // 0x00898520
+    CLCDBase *GetObjectW(CLCDBase *); // 0x00898360
+    int SetText(CLCDBase *, const wchar_t *, int);
+    int SetBitmap(CLCDBase *, HBITMAP);
+    int SetOrigin(CLCDBase *, int, int);
 };
 struct HBITMAP__;
 class CEzLcd
@@ -57,14 +57,14 @@ class CEzLcd
     int wantedDeviceFamily;                  // +0x338: SetDeviceFamilyToUse's argument; Update retries it every 2 s
     CEzLcd();
     ~CEzLcd();
-    int SetText(int, const wchar_t *);
-    int SetBitmap(int, HBITMAP__ *);
-    int SetOrigin(int, int, int);
-    int SetVisible(int, int);
+    int SetText(CLCDBase *, const wchar_t *);
+    int SetBitmap(CLCDBase *, HBITMAP__ *);
+    int SetOrigin(CLCDBase *, int, int);
+    int SetVisible(CLCDBase *, int);
     int ButtonIsPressed(int);
     int SetAsLCDForegroundApp(int);
-    int AddText(int, int, int, int);
-    int AddBitmap();
+    CLCDBase *AddText(int, int, int, int);
+    CLCDBase *AddBitmap();
     int ModifyControlsOnPage(int);
     int SetDeviceFamilyToUse(int);
     void Update();

@@ -109,7 +109,7 @@ class AchievementManagerImpl : public AchievementManager, public IdleListener, p
         return FUN_0041E210(size);
     }
 
-    static void operator delete(void *p, unsigned int size)
+    static void operator delete(void *p, size_t size)
     {
         FESL::Free(p, size);
     }

@@ -25,7 +25,7 @@ class StateHandler
     }
 
     // Every handler's scalar deleting destructor frees through FESL::Free with the object size.
-    static void operator delete(void *p, unsigned int size)
+    static void operator delete(void *p, size_t size)
     {
         FESL::Free(p, size);
     }

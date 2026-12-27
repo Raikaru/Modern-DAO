@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/AudioPCH.h"
+#include <stdint.h>
 #include "Math/MathEpsilon.h"
 #include "Math/Vector3Normalized.h"
 #ifndef WIN32
@@ -1832,7 +1833,7 @@ FMOD_RESULT F_CALLBACK FMODFileOpenCallback(const char *name, int unicode, unsig
             unsigned int size = stream->file->Size();
             *filesize = size;
             stream->sizeBytes = size;
-            *userdata = (void *)0xdeafbeef;
+            *userdata = reinterpret_cast<void *>(uintptr_t{0xdeafbeefu});
             return FMOD_OK;
         }
     }

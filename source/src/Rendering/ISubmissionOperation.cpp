@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include <functional>
 #include "Renderer/SOSemanticOverride.h"
 #include "Renderer/SOMaterialSort.h"
 #include "Renderer/SOSMStartPartition.h"
@@ -410,19 +411,15 @@ bool Renderer::SOMaterialSort::Less::operator()(Graphics::IRenderableNode *a, Gr
     Graphics::MaterialObjectInstance *y = b->GetMaterialInstance();
     Graphics::MaterialTechnique *first = GetTechnique(x);
     Graphics::MaterialTechnique *second = GetTechnique(y);
-    int techniqueOrder = (int)first - (int)second;
-    if (techniqueOrder == 0)
-    {
-        int firstHandle = (int)x->GetMaterialObjectHandle()->Get();
-        int secondHandle = (int)y->GetMaterialObjectHandle()->Get();
-        int materialOrder = firstHandle - secondHandle;
-        if (materialOrder == 0)
-        {
-            return (int)a < (int)b;
-        }
-        return materialOrder < 0;
-    }
-    return techniqueOrder < 0;
+    // Compare full pointer identities in a strict total order.
+    const std::less<const void *> less;
+    if (first != second)
+        return less(first, second);
+    const auto *firstHandle = x->GetMaterialObjectHandle()->Get();
+    const auto *secondHandle = y->GetMaterialObjectHandle()->Get();
+    if (firstHandle != secondHandle)
+        return less(firstHandle, secondHandle);
+    return less(a, b);
 }
 
 // FUNCTION: 0x00470920

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 #include <stddef.h>
 #include <EASTL/fixed_vector.h>
 #include "ErrorQueue.h"
@@ -160,7 +161,7 @@ void TransactorImpl::SendRequest(Fesl::TxnPacket *request, Receiver *receiver,
     words[3] = callback.storage.words[3];
     callback.dispatch = Fesl::FUN_00431FA0;
     memcpy(callback.storage.words, words, sizeof(words));
-    SendWithCallback(request, callback, (void *)flags, timeout);
+    SendWithCallback(request, callback, reinterpret_cast<void *>(static_cast<intptr_t>(flags)), timeout);
 }
 
 template <class Receiver>

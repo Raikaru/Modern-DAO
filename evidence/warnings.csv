@@ -1,0 +1,54 @@
+code,compiler_log,diagnostic
+C4291,obj/src/Animation/ModelAnimation.cpp.log,"src/Animation/ModelAnimation.cpp(112): warning C4291: 'void *operator new(size_t,`anonymous-namespace'::EventOutSlot) noexcept': no matching operator delete found; memory will not be freed if initialization throws an exception"
+C4273,obj/src/App/CClientExoApp.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/App/ECLog.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4700,obj/src/Core/RandomGenerator.cpp.log,src/Core/RandomGenerator.cpp(152) : warning C4700: uninitialized local variable 'stackBytes' used
+C4273,obj/src/Core/TaskGroup.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4291,obj/src/GUI/GUIPaperdollScene.cpp.log,"src/GUI/GUIPaperdollScene.cpp(1038): warning C4291: 'void *operator new(size_t,Quaternion *) noexcept': no matching operator delete found; memory will not be freed if initialization throws an exception"
+C4291,obj/src/GUI/GUIPaperdollScene.cpp.log,"src/GUI/GUIPaperdollScene.cpp(1137): warning C4291: 'void *operator new(size_t,Quaternion *) noexcept': no matching operator delete found; memory will not be freed if initialization throws an exception"
+C4291,obj/src/GUI/GUIPaperdollScene.cpp.log,"src/GUI/GUIPaperdollScene.cpp(1149): warning C4291: 'void *operator new(size_t,Math::Float4 *) noexcept': no matching operator delete found; memory will not be freed if initialization throws an exception"
+C4291,obj/src/GUI/GUIPaperdollScene.cpp.log,"src/GUI/GUIPaperdollScene.cpp(1182): warning C4291: 'void *operator new(size_t,Math::Float4 *) noexcept': no matching operator delete found; memory will not be freed if initialization throws an exception"
+C4603,obj/src/Game/AI.cpp.log,src/Game/AI.cpp(5): warning C4603: 'NOMINMAX': macro is not defined or definition is different after precompiled header use
+C4273,obj/src/Game/CCCreature.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4805,obj/src/Game/CCCreature.cpp.log,src/Game/CCCreature.cpp(953): warning C4805: '!=': unsafe mix of type 'unsigned char' and type 'bool' in operation
+C4805,obj/src/Game/CCCreature.cpp.log,src/Game/CCCreature.cpp(13067): warning C4805: '!=': unsafe mix of type 'bool' and type 'unsigned char' in operation
+C4273,obj/src/GameModes/GameMode.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4603,obj/src/GameModes/GameModeController.cpp.log,src/GameModes/GameModeController.cpp(4): warning C4603: 'FADE_MAX': macro is not defined or definition is different after precompiled header use
+C4603,obj/src/GameModes/GameModeController.cpp.log,src/GameModes/GameModeController.cpp(5): warning C4603: 'FADE_MIN': macro is not defined or definition is different after precompiled header use
+C4273,obj/src/GameModes/GameModeLoading.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Input/PlayerSteering.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Network/CNetLayer.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Network/CNetLayerInternal.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Network/CNetLayerWindow.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4584,obj/src/Online/LockerManager.cpp.log,include/Fesl/AccountService.h(15): warning C4584: 'Fesl::AccountService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/Online/OnlineFeatures.cpp.log,include/Fesl/AchievementService.h(15): warning C4584: 'Fesl::AchievementService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/Online/OnlineFeatures.cpp.log,include/Fesl/RankingService.h(19): warning C4584: 'Fesl::RankingService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/Online/OnlineFeatures.cpp.log,include/Fesl/AccountService.h(15): warning C4584: 'Fesl::AccountService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4244,obj/src/Rendering/ConstructMorphMergeObjectTask.cpp.log,"MSVC/14.44.35207/include/xutility(4813): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data"
+C4244,obj/src/Rendering/D3DPixelShader.cpp.log,"MSVC/14.44.35207/include/xutility(4813): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data"
+C4244,obj/src/Rendering/D3DVertexShader.cpp.log,"MSVC/14.44.35207/include/xutility(4813): warning C4244: '=': conversion from 'wchar_t' to 'char', possible loss of data"
+C4834,obj/src/Rendering/FrameBufferEffect.cpp.log,src/Rendering/FrameBufferEffect.cpp(500): warning C4834: discarding return value of function with [[nodiscard]] attribute
+C4834,obj/src/Rendering/FrameBufferEffect.cpp.log,src/Rendering/FrameBufferEffect.cpp(501): warning C4834: discarding return value of function with [[nodiscard]] attribute
+C4273,obj/src/Rendering/LodManager.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Rendering/VfxManager.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4805,obj/src/Resources/AddInsManager.cpp.log,src/Resources/AddInsManager.cpp(230): warning C4805: '&': unsafe mix of type 'bool' and type 'int' in operation
+C4273,obj/src/Scripting/ClientScriptCommand.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/Scripting/ScriptCommand.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4805,obj/src/Scripting/ScriptCommand.cpp.log,src/Scripting/ScriptCommand.cpp(3877): warning C4805: '!=': unsafe mix of type 'int' and type 'const bool' in operation
+C4805,obj/src/Scripting/ScriptCommand.cpp.log,src/Scripting/ScriptCommand.cpp(3877): warning C4805: '!=': unsafe mix of type 'int' and type 'const bool' in operation
+C4273,obj/src/ThirdParty_DirtySDK/DirtyLibWin.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4584,obj/src/ThirdParty_Fesl/AchievementManagerImpl.cpp.log,include/Fesl/AchievementService.h(15): warning C4584: 'Fesl::AchievementService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp.log,include/Fesl/SystemService.h(17): warning C4584: 'Fesl::SystemService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp.log,include/Fesl/AccountService.h(15): warning C4584: 'Fesl::AccountService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/SystemService.h(17): warning C4584: 'Fesl::SystemService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/AchievementService.h(15): warning C4584: 'Fesl::AchievementService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/AccountService.h(15): warning C4584: 'Fesl::AccountService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/TheaterService.h(14): warning C4584: 'Fesl::TheaterService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/ChunkService.h(13): warning C4584: 'Fesl::ChunkService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/GameSummaryService.h(20): warning C4584: 'Fesl::GameSummaryService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/FeslCore.cpp.log,include/Fesl/RankingService.h(19): warning C4584: 'Fesl::RankingService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4584,obj/src/ThirdParty_Fesl/UserManagerImpl.cpp.log,include/Fesl/AccountService.h(15): warning C4584: 'Fesl::AccountService': base-class 'Fesl::TxnService' is already a base-class of 'Fesl::HubService'
+C4273,obj/src/World/CCModule.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/World/ChunkManager.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4273,obj/src/World/EclipseUmbraScene.cpp.log,include/TickCount.h(7): warning C4273: 'GetTickCount': inconsistent dll linkage
+C4291,obj/src/World/IRoomLayout.cpp.log,"src/World/IRoomLayout.cpp(420): warning C4291: 'void *operator new(size_t,Gff4::TemplateView *)': no matching operator delete found; memory will not be freed if initialization throws an exception"

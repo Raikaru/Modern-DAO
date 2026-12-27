@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 
 // ECMemory, the engine allocator namespace: the free functions 0x00413xxx and
 // 0x004B8xxx..0x004B93xx, A28600. Signatures are those of the matched
@@ -11,7 +12,7 @@ class ECString;
 
 namespace ECMemory
 {
-void *__cdecl ReallocateOrAllocate(void *ptr, unsigned int size); // 0x004136A0
+void *__cdecl ReallocateOrAllocate(void *ptr, size_t size); // 0x004136A0
 void *__cdecl AllocateSwapped(int poolId, unsigned int size);     // 0x004136D0
 void *__cdecl AllocateInPool(unsigned int size, int poolId, const wchar_t *file,
                              int line); // 0x00413700

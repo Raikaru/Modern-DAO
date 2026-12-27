@@ -1,0 +1,237 @@
+{
+  "retail": {
+    "arch": "x86",
+    "version": "1.5.13263.0",
+    "sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+    "imports": {
+      "winmm.dll": 1,
+      "netapi32.dll": 1,
+      "version.dll": 3,
+      "kernel32.dll": 152,
+      "user32.dll": 51,
+      "gdi32.dll": 21,
+      "advapi32.dll": 10,
+      "shell32.dll": 2,
+      "psapi.dll": 1,
+      "fmod_event.dll": 32,
+      "fmodex.dll": 35,
+      "dinput8.dll": 1,
+      "d3dx9_36.dll": 11,
+      "d3d9.dll": 1,
+      "ws2_32.dll": 36,
+      "nxcharacter.dll": 2,
+      "nxcooking.dll": 5,
+      "physxloader.dll": 3,
+      "speedtreert.dll": 61,
+      "binkw32.dll": 15,
+      "umbra.dll": 44,
+      "ole32.dll": 1,
+      "oleaut32.dll": 4
+    },
+    "delayed": {}
+  },
+  "built": {
+    "arch": "x86",
+    "version": "1.5.13263.0",
+    "sha256": "d684f513c45becdb8465cfdfae70294eb0aeb564642450a328bf34d452966e4d",
+    "imports": {
+      "winmm.dll": 1,
+      "netapi32.dll": 1,
+      "version.dll": 3,
+      "kernel32.dll": 152,
+      "user32.dll": 51,
+      "gdi32.dll": 21,
+      "advapi32.dll": 10,
+      "shell32.dll": 2,
+      "fmod_event.dll": 32,
+      "fmodex.dll": 35,
+      "dinput8.dll": 1,
+      "d3dx9_36.dll": 11,
+      "d3d9.dll": 1,
+      "ws2_32.dll": 36,
+      "nxcharacter.dll": 2,
+      "nxcooking.dll": 5,
+      "physxloader.dll": 3,
+      "speedtreert.dll": 61,
+      "binkw32.dll": 15,
+      "umbra.dll": 44,
+      "ole32.dll": 1,
+      "oleaut32.dll": 4
+    },
+    "delayed": {}
+  },
+  "direct_middleware": {
+    "Bink": 15,
+    "FMOD": 67,
+    "PhysX": 10,
+    "SpeedTree": 61,
+    "Umbra": 44
+  },
+  "middleware_imports": 197,
+  "vendor_dlls": 8,
+  "local_dlls": {
+    "binkw32.dll": {
+      "arch": "x86",
+      "version": "1.8.21.0",
+      "sha256": "feeb17a6f9a8287061fe350c08ff017d8d92bec46773448101ef1e771c9a0118",
+      "imports": {
+        "user32.dll": 28,
+        "gdi32.dll": 12,
+        "kernel32.dll": 37,
+        "winmm.dll": 12
+      },
+      "delayed": {
+        "mss32.dll": 18
+      }
+    },
+    "d3dx9_36.dll": {
+      "arch": "x86",
+      "version": "9.19.949.2111",
+      "sha256": "c12f0ab0338eb5031d3d04beaf7208ac848f7e037d21ff963d2af90221cbe935",
+      "imports": {
+        "msvcrt.dll": 96,
+        "gdi32.dll": 27,
+        "kernel32.dll": 80,
+        "advapi32.dll": 3
+      },
+      "delayed": {}
+    },
+    "fmod_event.dll": {
+      "arch": "x86",
+      "version": "0.4.24.24",
+      "sha256": "4caa42a14fd2dfb1fc26dbe04887c6ad90abe11bb1926002b8e19ab045bdbeb0",
+      "imports": {
+        "winmm.dll": 1,
+        "kernel32.dll": 34,
+        "fmodex.dll": 123,
+        "msvcr80.dll": 40
+      },
+      "delayed": {}
+    },
+    "fmodex.dll": {
+      "arch": "x86",
+      "version": "0.4.24.24",
+      "sha256": "1eeebe3793e1f2ec3b03aa4f0bdd373a60a657015a4d125d8febb62f6ace01b9",
+      "imports": {
+        "kernel32.dll": 3,
+        "advapi32.dll": 1,
+        "msacm32.dll": 1,
+        "msvcr80.dll": 1,
+        "ole32.dll": 1,
+        "user32.dll": 1,
+        "winmm.dll": 1,
+        "wsock32.dll": 1
+      },
+      "delayed": {}
+    },
+    "msvcp71.dll": {
+      "arch": "x86",
+      "version": "7.10.3077.0",
+      "sha256": "df96156f6a548fd6fe5672918de5ae4509d3c810a57bffd2a91de45a3ed5b23b",
+      "imports": {
+        "msvcr71.dll": 93,
+        "kernel32.dll": 16
+      },
+      "delayed": {}
+    },
+    "msvcr71.dll": {
+      "arch": "x86",
+      "version": "7.10.3052.4",
+      "sha256": "8094af5ee310714caebccaeee7769ffb08048503ba478b879edfef5f1a24fefe",
+      "imports": {
+        "kernel32.dll": 154
+      },
+      "delayed": {}
+    },
+    "nxcharacter.dll": {
+      "arch": "x86",
+      "version": null,
+      "sha256": "728d8351394ac2de11946a088dfd0a6111fb6d9687ba0e20cc5f16c45c94a025",
+      "imports": {
+        "physxloader.dll": 1,
+        "kernel32.dll": 71
+      },
+      "delayed": {}
+    },
+    "nxcooking.dll": {
+      "arch": "x86",
+      "version": null,
+      "sha256": "912e81e254e8125111dc84b0c118f08187985b9d7c23591fd7bd29ff41e698b1",
+      "imports": {
+        "ws2_32.dll": 12,
+        "kernel32.dll": 76
+      },
+      "delayed": {}
+    },
+    "physxcore.dll": {
+      "arch": "x86",
+      "version": "2.8.1.57",
+      "sha256": "256378634034b2bac142e21a34dc5cdbb154de8cfed5d6e95f085d41f341991b",
+      "imports": {
+        "kernel32.dll": 101,
+        "ws2_32.dll": 12,
+        "cudart32_65.dll": 28,
+        "setupapi.dll": 4,
+        "user32.dll": 1,
+        "advapi32.dll": 3
+      },
+      "delayed": {}
+    },
+    "physxdevice.dll": {
+      "arch": "x86",
+      "version": "14.11.18.1",
+      "sha256": "6274ab06cbb618682d74735fc1ac76e9c1eda77cfdf9324535d796963199be52",
+      "imports": {
+        "kernel32.dll": 84,
+        "user32.dll": 1,
+        "advapi32.dll": 5
+      },
+      "delayed": {}
+    },
+    "physxloader.dll": {
+      "arch": "x86",
+      "version": "2.8.4.10",
+      "sha256": "8b02ca2408004401b41f568d1c320387fce145a1d9333c34e6111d88009623e1",
+      "imports": {
+        "iphlpapi.dll": 1,
+        "kernel32.dll": 64,
+        "advapi32.dll": 3
+      },
+      "delayed": {}
+    },
+    "speedtreert.dll": {
+      "arch": "x86",
+      "version": null,
+      "sha256": "c3a26d2f68ff00424877b68e624aa03b57f06ca1d7f096a5021b9e6aa8d83018",
+      "imports": {
+        "msvcr80.dll": 53,
+        "msvcp80.dll": 45,
+        "kernel32.dll": 14
+      },
+      "delayed": {}
+    },
+    "umbra.dll": {
+      "arch": "x86",
+      "version": "1.2.1.0",
+      "sha256": "ded9549239269ab3365a32579157ff171f1654cecbb9d6e68bdcca017c9f7d4f",
+      "imports": {
+        "kernel32.dll": 89
+      },
+      "delayed": {}
+    }
+  },
+  "amd64_d3dx": {
+    "arch": "AMD64",
+    "version": "9.19.949.2111",
+    "sha256": "c683e8e543bdd678dfdea0b325a3de04a419eeb053e2f32702d8b472aaf54c6d",
+    "imports": {
+      "msvcrt.dll": 109,
+      "gdi32.dll": 27,
+      "kernel32.dll": 78,
+      "advapi32.dll": 3
+    },
+    "delayed": {}
+  },
+  "missing_d3dx_exports": [],
+  "errors": []
+}

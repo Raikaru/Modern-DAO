@@ -43,12 +43,12 @@ int Renderer::SQProgramBuilderXML2::SplitInstructions(wchar_t *text)
             len = len - skip;
             if (len != 0 && len * 2 <= 0x200)
             {
-                memset(dst, 0, 0x200);
-                memcpy(dst, tok + skip, len * 4);
+                memcpy(dst, tok + skip, len * sizeof(*dst));
+                dst[len] = L'\0';
                 count = count + 1;
                 dst += 0x200;
             }
-            if ((int)dst >= (int)(s_instructionLines + 0x2000))
+            if (dst >= s_instructionLines + 0x2000)
                 return count;
             tok = wcstok(0, L",");
         } while (tok != 0);

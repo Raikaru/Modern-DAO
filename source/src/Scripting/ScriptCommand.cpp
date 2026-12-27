@@ -2,6 +2,7 @@
 // 0x0064DC30 and 0x00653650), functions in exe order.
 
 #include "PCH/ScriptingPCH.h"
+#include <stdint.h>
 #include "Diagnostics.h"
 #include "InventoryFlagsGuard.h"
 #include "Math/MathEpsilon.h"
@@ -1159,6 +1160,18 @@ enum Enum
     Player = ScriptType::Player - ScriptType::EngineStructure
 };
 } // namespace StructureKind
+
+// Player is a 32-bit script value carried in an opaque VM slot. GFF uses
+// DWORDs for these IDs on both architectures, including the 0xffffffff ID.
+static void *PlayerSlot(unsigned int playerId)
+{
+    return reinterpret_cast<void *>(static_cast<uintptr_t>(playerId));
+}
+
+static unsigned int PlayerIdFromSlot(const void *slot)
+{
+    return static_cast<unsigned int>(reinterpret_cast<uintptr_t>(slot));
+}
 
 static inline ScriptVariableTable *GetVariables(CCArea *object)
 {
@@ -3113,7 +3126,7 @@ int CVirtualMachineCommands::SaveGameDefinedStructure(int type, void *structure,
     }
     if (type == StructureKind::Player)
     {
-        gff->WriteFieldDWORD(gffStruct, reinterpret_cast<int>(structure), "PlayerID");
+        gff->WriteFieldDWORD(gffStruct, PlayerIdFromSlot(structure), "PlayerID");
         return 1;
     }
     return 0;
@@ -3168,7 +3181,7 @@ int CVirtualMachineCommands::LoadGameDefinedStructure(int type, void **out, CRes
     }
     else if (type == StructureKind::Player)
     {
-        *out = reinterpret_cast<void *>(gff->ReadFieldDWORD(gffStruct, "PlayerID", &result, 0));
+        *out = PlayerSlot(gff->ReadFieldDWORD(gffStruct, "PlayerID", &result, 0));
         return 1;
     }
     return 0;
@@ -4881,7 +4894,7 @@ int CVirtualMachineCommands::GETLOCALPLAYER(int, int)
     // Exe quirk: pushes the player ID value cast to void *, whereas SETLOCALPLAYER pops an
     // int * and dereferences *structure; consistent only because CopyGameDefinedStructure
     // (0x00674AF0) returns source unchanged for type 5 (Player).
-    if (g_pVirtualMachine->StackPushEngineStructure(StructureKind::Player, reinterpret_cast<void *>(result)) == 0)
+    if (g_pVirtualMachine->StackPushEngineStructure(StructureKind::Player, PlayerSlot(result)) == 0)
         return Scripting::VMError::StackOverflow;
     return 0;
 }
@@ -12359,7 +12372,7 @@ void CVirtualMachineCommands::DescribeGameDefinedStructure(int type, void *struc
         label = new ECString;
         value = new ECString;
         ECString::Format(label, L"Player Number");
-        ECString::Format(value, L"%d", reinterpret_cast<int>(structure));
+        ECString::Format(value, L"%d", static_cast<int>(PlayerIdFromSlot(structure)));
         *outLabel = label;
         *outValue = value;
     }

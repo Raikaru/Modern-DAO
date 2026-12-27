@@ -1,0 +1,83 @@
+{
+  "host": "Wine 11, Xvfb, Mesa llvmpipe",
+  "scope": "Single base-campaign profile, Elven Ruins. File hashes were taken before launch and after saving. Inventory and movement were observed visually.",
+  "tests": {
+    "vc8": {
+      "exe_sha256": "4383b2cd156df1193a1b7545c53f211b02ac295f5f2f18da7d382e9c9e1b4993",
+      "input_das_sha256": "4f0ec1f070bda7a2b8986ab58ff938bb644deb14cb11a9556f1c2015a71af323",
+      "output_das_sha256": "42113426e48280f8d5415680b52fa5e9fb8fcc38dd07dc3531825a2838612304",
+      "log_events": [
+        "Loading - Start",
+        "Loading - End",
+        "Saving - Start",
+        "Saving - End",
+        "Shutdown - Utilities"
+      ],
+      "observed_gameplay": [
+        "Elven Ruins",
+        "walk",
+        "open inventory"
+      ],
+      "process_exit": 0,
+      "wine_d3d_unknown_state_warning": true,
+      "online_connection_failed": true
+    },
+    "compat32": {
+      "exe_sha256": "8f41e70eced5e58d6c1ca47d8e0d9bd3dc7259b533ac1563e2b54c065f8007bb",
+      "input_das_sha256": "42113426e48280f8d5415680b52fa5e9fb8fcc38dd07dc3531825a2838612304",
+      "output_das_sha256": "5ccdc0ac0e61503961f2f996ed2228fe8052ad867b5097406a15e856354bd4c3",
+      "log_events": [
+        "Loading - Start",
+        "Loading - End",
+        "Saving - Start",
+        "Saving - End",
+        "Shutdown - Utilities"
+      ],
+      "observed_gameplay": [
+        "Elven Ruins",
+        "walk",
+        "open inventory"
+      ],
+      "process_exit": 0,
+      "wine_d3d_unknown_state_warning": true,
+      "online_connection_failed": true
+    },
+    "x86": {
+      "exe_sha256": "d684f513c45becdb8465cfdfae70294eb0aeb564642450a328bf34d452966e4d",
+      "input_das_sha256": "42113426e48280f8d5415680b52fa5e9fb8fcc38dd07dc3531825a2838612304",
+      "output_das_sha256": "7afbad929adbb05f04ff87398d3f4af1ffc757da5eec5e4112d47e6703d8ea1c",
+      "log_events": [
+        "Loading - Start",
+        "Loading - End",
+        "Saving - Start",
+        "Saving - End",
+        "Shutdown - Utilities"
+      ],
+      "observed_gameplay": [
+        "Elven Ruins",
+        "walk",
+        "open inventory"
+      ],
+      "process_exit": 0,
+      "wine_d3d_unknown_state_warning": true,
+      "online_connection_failed": true
+    },
+    "retail": {
+      "exe_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+      "input_das_sha256": "7afbad929adbb05f04ff87398d3f4af1ffc757da5eec5e4112d47e6703d8ea1c",
+      "output_das_sha256": null,
+      "log_events": [
+        "Loading - Start",
+        "Loading - End",
+        "Shutdown - Utilities"
+      ],
+      "observed_gameplay": [
+        "Elven Ruins",
+        "walk"
+      ],
+      "process_exit": 0,
+      "wine_d3d_unknown_state_warning": true,
+      "online_connection_failed": true
+    }
+  }
+}
