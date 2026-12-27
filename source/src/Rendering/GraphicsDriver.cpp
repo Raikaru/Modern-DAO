@@ -1,6 +1,7 @@
 // Consolidated Graphics::GraphicsDriver translation unit, functions in exe order (0x0041D430..0x0053ACD0).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Graphics/GraphicsDriver.h"
 #include "Graphics/SwapChain.h"
 #include "Graphics/RenderTarget.h"
@@ -38,7 +39,7 @@ void Graphics::GraphicsDriver::PresentSurface(SwapChain *swapChain)
 
 // FUNCTION: 0x0053A7E0
 void Graphics::GraphicsDriver::PresentSurfaceRect(SwapChain *swapChain, int left, int right, int top, int bottom,
-                                                  HWND__ *window)
+                                                  ::dao::port::window::Surface window)
 {
     bool presented = swapChain->PresentSurfaceRect(left, right, top, bottom, window);
     g_graphics->SetDeviceReady(presented);
@@ -113,7 +114,7 @@ void Graphics::GraphicsDriver::SetShaderParameterData(Shader *shader, D3DDriver:
 }
 
 // FUNCTION: 0x0053A950
-void Graphics::GraphicsDriver::LockTexture(Texture2D *texture, int level, const tagRECT *rect, LockedRect *locked, int)
+void Graphics::GraphicsDriver::LockTexture(Texture2D *texture, int level, const ::dao::port::window::Bounds *rect, LockedRect *locked, int)
 {
     texture->GetDynamicData(level, rect, locked);
 }
@@ -160,7 +161,7 @@ void Graphics::GraphicsDriver::SetRenderTargetTexture(RenderTarget *target, int 
 }
 
 // FUNCTION: 0x0053AAB0
-void Graphics::GraphicsDriver::UploadTextureLevel(Texture2D *texture, int level, const tagRECT *rect,
+void Graphics::GraphicsDriver::UploadTextureLevel(Texture2D *texture, int level, const ::dao::port::window::Bounds *rect,
                                                   LockedRect *source, unsigned int flags)
 {
     LockedRect locked;

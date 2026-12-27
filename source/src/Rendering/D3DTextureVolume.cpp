@@ -2,6 +2,7 @@
 // Texture2D/CubeMap/Volume members, the scratch-texture cache), functions in exe order.
 
 #include "PCH/GraphicsPCH.h"
+#include "D3DDriver/NativeRect.h"
 
 #include "D3DDriver/D3DGraphicsDriverManager.h"
 #include "D3DDriver/D3DStateCache.h"
@@ -489,7 +490,7 @@ static inline void ClampMipDimension(unsigned &size)
 }
 
 // FUNCTION: 0x00876250
-void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics::LockedRect *out, unsigned mask)
+void D3DDriver::D3DTexture2D::LockLevel(int level, const ::dao::port::window::Bounds *rect, Graphics::LockedRect *out, unsigned mask)
 {
     if (pool == D3DPOOL_DEFAULT)
     {
@@ -502,11 +503,12 @@ void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics
         scratch->LockRect(0, out, 0, ToLockFlags(mask));
         return;
     }
-    deviceTexture->LockRect(level, out, rect, ToLockFlags(mask));
+    const NativeRect native(rect);
+    deviceTexture->LockRect(level, out, native.get(), ToLockFlags(mask));
 }
 
 // FUNCTION: 0x00876350
-void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const tagRECT *rect,
+void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const ::dao::port::window::Bounds *rect,
                                             Graphics::LockedRect *locked, unsigned mask)
 {
     if (pool == D3DPOOL_DEFAULT)
@@ -518,7 +520,8 @@ void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const
         tex->LockRect(0, locked, 0, ToLockFlags(mask));
         return;
     }
-    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, rect, ToLockFlags(mask));
+    const NativeRect native(rect);
+    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, native.get(), ToLockFlags(mask));
 }
 
 // FUNCTION: 0x00876450

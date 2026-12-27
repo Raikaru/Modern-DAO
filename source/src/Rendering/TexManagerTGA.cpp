@@ -1,4 +1,5 @@
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Graphics/Format.h"
 #include "Graphics/ResourcePool.h"
 #include "TexManager.h"
@@ -191,7 +192,7 @@ bool TexManager::FillTGADataOp::Execute()
         return false;
     }
     Graphics::LockedRect locked;
-    RECT rect;
+    ::dao::port::window::Bounds rect;
     rect.bottom = header->height;
     rect.top = 0;
     rect.left = 0;

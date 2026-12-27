@@ -2,7 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/AppPCH.h"
-#include <windows.h>
+#include "Port/Window.h"
 #include "ECMemory/ECMemory.h"
 #include "ECMemory/Pools.h"
 #include "ECMemory/PoolSize.h"
@@ -121,7 +121,7 @@ Eclipse::IPlatform::~IPlatform()
 }
 
 // the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
-HWND__ *Eclipse::IPlatform::GetMainWindow()
+::dao::port::window::Surface Eclipse::IPlatform::GetMainWindow()
 {
     return 0;
 }
@@ -163,7 +163,7 @@ bool Eclipse::IPlatform::SetPendingDisplayMode(int, int, bool)
 }
 
 // the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
-void Eclipse::IPlatform::SetCursorClientPosition(POINT)
+void Eclipse::IPlatform::SetCursorClientPosition(::dao::port::window::Point)
 {
 }
 

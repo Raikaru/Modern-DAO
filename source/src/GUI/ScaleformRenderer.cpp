@@ -66,7 +66,7 @@ void Renderer::ScaleformRenderer::SetVertexShader(int index)
 namespace Renderer
 {
 // FUNCTION: 0x00A1FAD0
-void __cdecl MipDownsample2xA8(long *width, long *height, unsigned char *pixels)
+void __cdecl MipDownsample2xA8(int *width, int *height, unsigned char *pixels)
 {
     int w = *width >> 1;
     int h = *height >> 1;

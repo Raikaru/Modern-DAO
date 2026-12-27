@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Graphics/Format.h"
 #include "Graphics/PrimitiveType.h"
 #include "IntLimits.h"
@@ -57,7 +58,6 @@
 #include "IGUISystem.h"
 #include "GRenderer.h"
 #include "Graphics/MaterialStateEntry.h"
-#include <windows.h>
 #include "ECBase/ECString.h"
 #include <vector>
 #include "Math/Matrix4x4f.h"
@@ -500,7 +500,7 @@ void Eclipse::IGraphicsInternal::EnableGameRendering()
 }
 
 // FUNCTION: 0x00527B30
-bool Eclipse::IGraphicsInternal::ChangeDisplayMode(HWND__ *hwnd, int height, int width, bool fullscreen)
+bool Eclipse::IGraphicsInternal::ChangeDisplayMode(::dao::port::window::Surface hwnd, int height, int width, bool fullscreen)
 {
     WaitForRenderThread();
     int curW = windowWidth;
@@ -637,7 +637,7 @@ void Eclipse::IGraphicsInternal::RenderScene(Graphics::ISceneInstance *scene)
 }
 
 // FUNCTION: 0x00527E90
-void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, HWND__ *e)
+void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
 {
     renderer->PresentSurfaceRect(a, b, c, d, e);
 }
@@ -1248,7 +1248,7 @@ void Eclipse::IGraphicsInternal::FlushDeferredDeletes()
 // FUNCTION: 0x00529C30 ECBase::ECDynArray<GuiMovieEntry>::~ECDynArray
 
 // FUNCTION: 0x00529C70
-bool Eclipse::IGraphicsInternal::StartRenderer(HWND__ *window, unsigned width, unsigned height, bool fullscreen,
+bool Eclipse::IGraphicsInternal::StartRenderer(::dao::port::window::Surface window, unsigned width, unsigned height, bool fullscreen,
                                                bool useHAL, int a6)
 {
     GraphicsStructures::CreateManager();

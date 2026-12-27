@@ -2,13 +2,13 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Renderer/ThreadedGraphicsDriver.h"
 #include "Graphics/LockFlags.h"
 #include "Graphics/RenderStream.h"
 #include "ECBase/ECString.h"
 #include "Graphics/RenderTarget.h"
 #include "Graphics/Texture2D.h"
-#include <windows.h>
 #include "Renderer/GraphicsCommandRing.h"
 #include "Eclipse/IGraphicsInternal.h"
 #include "Graphics/Batch.h"
@@ -29,7 +29,7 @@ inline void Renderer::GraphicsCommandRing::Reserve(int bytes)
 }
 
 // FUNCTION: 0x00A21F10
-Graphics::SwapChain * ::Renderer::ThreadedGraphicsDriver::CreateSwapChain(HWND__ *hwnd, int p2, int p3, bool p4, int p5,
+Graphics::SwapChain * ::Renderer::ThreadedGraphicsDriver::CreateSwapChain(::dao::port::window::Surface hwnd, int p2, int p3, bool p4, int p5,
                                                                           bool p6)
 {
     return wrappedDriver->CreateSwapChain(hwnd, p2, p3, p4, p5, p6);
@@ -171,7 +171,7 @@ DisplaySettings Renderer::ThreadedGraphicsDriver::GetDisplaySettings()
 }
 
 // FUNCTION: 0x00A22060
-HWND__ * ::Renderer::ThreadedGraphicsDriver::GetWindowHandle()
+::dao::port::window::Surface Renderer::ThreadedGraphicsDriver::GetWindowHandle()
 {
     return wrappedDriver->GetWindowHandle();
 }
@@ -270,7 +270,7 @@ D3DDriver::ShaderParameter * ::Renderer::ThreadedGraphicsDriver::vfunction70(
 }
 
 // FUNCTION: 0x00A22170
-void ::Renderer::ThreadedGraphicsDriver::LockTexture(Graphics::Texture2D *texture, int level, const tagRECT *rect,
+void ::Renderer::ThreadedGraphicsDriver::LockTexture(Graphics::Texture2D *texture, int level, const ::dao::port::window::Bounds *rect,
                                                      Graphics::LockedRect *locked, int)
 {
     texture->LockMutex();
@@ -547,7 +547,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearStencil(unsigned int stencil)
 }
 
 // FUNCTION: 0x00A22B40
-void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const tagRECT *rect)
+void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const ::dao::port::window::Bounds *rect)
 {
     commandRing->Reserve(0x14);
     commandRing->PushInt(CmdSetScissorRect);
@@ -709,7 +709,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnbindRenderTarget(unsigned int index)
 
 // FUNCTION: 0x00A23270
 void ::Renderer::ThreadedGraphicsDriver::StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst,
-                                                     const tagRECT *srcRect, const tagRECT *dstRect, int filter)
+                                                     const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int filter)
 {
     commandRing->Reserve(0x18);
     commandRing->PushInt(CmdStretchRect);
@@ -741,7 +741,7 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *sur
 
 // FUNCTION: 0x00A23410
 void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain *surface, int a, int b, int c, int d,
-                                                            HWND__ *e)
+                                                            ::dao::port::window::Surface e)
 {
     commandRing->Reserve(0x1c);
     commandRing->PushInt(CmdPresentSurfaceRect);
@@ -915,7 +915,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, v
 
 // FUNCTION: 0x00A23AE0
 void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D *texture, int level,
-                                                            const tagRECT *rect, Graphics::LockedRect *source,
+                                                            const ::dao::port::window::Bounds *rect, Graphics::LockedRect *source,
                                                             unsigned int flags)
 {
     texture->UnlockMutex();

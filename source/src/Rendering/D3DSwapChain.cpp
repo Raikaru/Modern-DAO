@@ -47,7 +47,7 @@ bool D3DDriver::D3DSwapChain::Present()
 }
 
 // FUNCTION: 0x008791A0
-bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, int bottom, HWND hwndOverride)
+bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, int bottom, ::dao::port::window::Surface hwndOverride)
 {
     RECT src;
     RECT dst;
@@ -59,7 +59,7 @@ bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, i
     src.top = 0;
     src.left = 0;
     src.right = right - left;
-    HRESULT hr = this->d3dSwapChain->Present(&src, &dst, hwndOverride, 0, 0);
+    HRESULT hr = this->d3dSwapChain->Present(&src, &dst, static_cast<HWND>(hwndOverride), 0, 0);
     if (hr == D3DERR_DEVICELOST)
         return false;
     return true;

@@ -1,7 +1,7 @@
 #pragma once
+#include "Port/Window.h"
 #include "ECBase/ECString.h"
-struct HWND__;
-struct tagPOINT;
+
 class Rect;
 
 namespace Eclipse
@@ -14,8 +14,7 @@ class IPlatform
     virtual bool IsWindowActive();
     virtual bool CreateMainWindow();
     virtual bool DestroyMainWindow();
-    virtual HWND__ *GetMainWindow(); // slot 4: the main window handle (HWND;
-                                     // CTlkTable::CreateGlobal passes it to SetWindowTextW)
+    virtual ::dao::port::window::Surface GetMainWindow(); // slot 4, borrowed window
     virtual void CreateSplashScreen();
     virtual bool PumpSplashScreenMessages();
     virtual void DestroySplashScreen();
@@ -28,7 +27,7 @@ class IPlatform
     virtual void ReleaseCursor();
     virtual void SetCursorByName(const ECBase::ECString &name);
     virtual bool GetCursorEdge(int *out);
-    virtual void SetCursorClientPosition(tagPOINT point);
+    virtual void SetCursorClientPosition(::dao::port::window::Point point);
     virtual void ApplyPendingDisplayMode();
     virtual Rect GetClientRect() = 0;
     virtual bool SetPendingDisplayMode(int a, int b, bool windowed);

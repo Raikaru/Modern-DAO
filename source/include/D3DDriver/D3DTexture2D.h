@@ -1,4 +1,5 @@
 #pragma once
+#include "Port/Window.h"
 #include <d3d9.h>
 #include "Graphics/Texture2D.h"
 #include "D3DDriver/D3DTextureMixIn.h"
@@ -26,7 +27,7 @@ class D3DTexture2D : public Graphics::Texture2D, private D3DTextureMixIn, privat
     virtual int GetBytesPerPixel();             // slot 10, bytesPerPixel (folded 0x0052AE60)
     virtual void CollectResourceFootprint(Graphics::MemoryFootprintTally *tally); // slot 19, 0x008760E0
     virtual bool HasDeviceTexture();                                              // slot 20, 0x00874E50
-    virtual void LockLevel(int level, const tagRECT *rect, Graphics::LockedRect *locked,
+    virtual void LockLevel(int level, const ::dao::port::window::Bounds *rect, Graphics::LockedRect *locked,
                            unsigned flags); // slot 21, 0x00876250
     virtual void UnlockLevel(int level);    // slot 22, 0x00876450
     virtual void GetMemoryFootprint(int *size,

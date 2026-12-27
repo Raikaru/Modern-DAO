@@ -1,5 +1,7 @@
 #define NOMINMAX
 #include "Port/ApplicationProvider.h"
+#include "Port/AdapterProvider.h"
+#include "D3DDriver/NativeRect.h"
 #include "Port/FileProvider.h"
 #include "Port/SettingsProvider.h"
 #include "Port/Threads.h"
@@ -51,6 +53,22 @@ static bool displayTests()
     EXPECT(host.bounds(window.handle, Area::Outer, outer));
     EXPECT(client.width() > 0 && client.width() == outer.width());
     EXPECT(client.height() > 0 && client.height() == outer.height());
+    const auto frame = host.frame(160, 100, WS_POPUP, false);
+    EXPECT(frame.width() == 160 && frame.height() == 100);
+    EXPECT(!host.resize(nullptr, 10, 10) && !host.resize(window.handle, -1, 20));
+    EXPECT(host.resize(window.handle, frame.width(), frame.height()));
+    EXPECT(host.bounds(window.handle, Area::Client, client) && client.width() == 160 && client.height() == 100);
+    const auto mode = host.desktopMode();
+    EXPECT((mode.width && mode.height) || (!mode.width && !mode.height));
+    const D3DDriver::NativeRect absent(nullptr);
+    EXPECT(!absent.get());
+    const Bounds clip{-20, 5, 47, 64};
+    const D3DDriver::NativeRect copied(&clip);
+    EXPECT(copied.get() && copied.get()->left == -20 && copied.get()->top == 5 &&
+           copied.get()->right == 47 && copied.get()->bottom == 64);
+    const auto bytes = ::dao::port::adapter::videoMemoryBytes();
+    std::printf("Display %u x %u, adapter estimate %u MiB\n", mode.width, mode.height,
+                ::dao::port::adapter::memoryMiB(bytes));
     host.title(window.handle, L"Port contract");
     wchar_t title[32]{};
     EXPECT(::GetWindowTextW(window.handle, title, 32) == 13);

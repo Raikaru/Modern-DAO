@@ -1,6 +1,7 @@
 // Original translation unit of Renderer.obj (0x00458E90..0x0045AFC0).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "GraphicsStructures/SceneCamera.h"
 #include "Graphics/Format.h"
 #include "Graphics/RenderTargetDepth.h"
@@ -337,7 +338,7 @@ void Renderer::Renderer::PresentSurface()
 }
 
 // FUNCTION: 0x00459460
-void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, HWND__ *e)
+void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
 {
     if (surface0C != 0)
     {
@@ -373,7 +374,7 @@ void Renderer::Renderer::ResetDisplay()
 }
 
 // FUNCTION: 0x00459570
-bool Renderer::Renderer::AttachWindow(HWND__ *hwnd, int *width, int *height, bool flag)
+bool Renderer::Renderer::AttachWindow(::dao::port::window::Surface hwnd, int *width, int *height, bool flag)
 {
     Graphics::GetSubmitDriver()->DestroySwapChain(surface0C);
     g_graphics->WaitForRenderThread();
@@ -621,7 +622,7 @@ void Renderer::SaveQueuedScreenshots()
 } // namespace Renderer
 
 // FUNCTION: 0x0045A7E0
-Renderer::Renderer::Renderer(Graphics::GraphicsDriver *dev, HWND__ *window, int width, int height,
+Renderer::Renderer::Renderer(Graphics::GraphicsDriver *dev, ::dao::port::window::Surface window, int width, int height,
                              unsigned char drawPhysicsDebug, unsigned char createSwapChain, unsigned char clearDepth,
                              unsigned char clearStencil, bool copyBackBuffer)
     : device(dev), synch14(0), synch20(0), physicsDebugMaterial(0), vec2C(0), consoleFont(0), flag41(1), flag44(1),
@@ -748,7 +749,7 @@ inline Multithreading::SynchSafePointer<Graphics::Texture> Renderer::Renderer::G
 namespace Renderer
 {
 // FUNCTION: 0x0045ADB0
-Renderer *__cdecl CreateRenderer(Graphics::GraphicsDriver *driver, HWND__ *window, const ECBase::ECString &name,
+Renderer *__cdecl CreateRenderer(Graphics::GraphicsDriver *driver, ::dao::port::window::Surface window, const ECBase::ECString &name,
                                  int width, int height, int unused1, int unused2, int depth, int stencil, int offscreen,
                                  bool flags)
 {

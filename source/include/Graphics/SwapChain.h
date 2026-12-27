@@ -1,5 +1,5 @@
 #pragma once
-#include <windows.h>
+#include "Port/Window.h"
 #include "Graphics/Rect.h"
 #include "ECFileAccess/ImageTextInfoFwd.h"
 
@@ -11,7 +11,7 @@ class SwapChain
     virtual ~SwapChain()
     {
     }
-    virtual bool PresentSurfaceRect(int left, int right, int top, int bottom, HWND hwndOverride) = 0;
+    virtual bool PresentSurfaceRect(int left, int right, int top, int bottom, ::dao::port::window::Surface hwndOverride) = 0;
     virtual bool Present() = 0;
     virtual bool BindSwapSurface() = 0;
     virtual void SaveToFile(const wchar_t *path, int format, int mode, Rect rect, ECFileAccess::ImageTextInfo *info,

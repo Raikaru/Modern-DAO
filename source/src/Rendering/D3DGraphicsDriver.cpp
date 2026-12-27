@@ -3,6 +3,7 @@
 
 // FLAGS: /O2 /Ob1 /Oy /GS /EHsc /Gy /GF /MT /GR /IC:/toolchains/dxsdk-nov2007/x/Include
 #include "PCH/GraphicsPCH.h"
+#include "D3DDriver/NativeRect.h"
 #include "Port/Time.h"
 #include "Port/WindowProvider.h"
 #include "Graphics/Format.h"
@@ -301,9 +302,10 @@ void D3DDriver::D3DGraphicsDriver::SetClearStencil(unsigned int value)
 }
 
 // FUNCTION: 0x008685D0
-void D3DDriver::D3DGraphicsDriver::SetScissorRect(const tagRECT *rect)
+void D3DDriver::D3DGraphicsDriver::SetScissorRect(const ::dao::port::window::Bounds *rect)
 {
-    device->SetScissorRect(rect);
+    const NativeRect native(rect);
+    device->SetScissorRect(native.get());
 }
 
 // FUNCTION: 0x008685F0
@@ -897,10 +899,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
 
 // FUNCTION: 0x00869840
 void D3DDriver::D3DGraphicsDriver::StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst,
-                                               const tagRECT *srcRect, const tagRECT *dstRect, int filter)
+                                               const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int filter)
 {
-    device->StretchRect(static_cast<D3DRenderTarget *>(src)->GetColorSurface(), srcRect,
-                        static_cast<D3DRenderTarget *>(dst)->GetColorSurface(), dstRect,
+    const NativeRect from(srcRect), to(dstRect);
+    device->StretchRect(static_cast<D3DRenderTarget *>(src)->GetColorSurface(), from.get(),
+                        static_cast<D3DRenderTarget *>(dst)->GetColorSurface(), to.get(),
                         static_cast<D3DTEXTUREFILTERTYPE>(samplerStateValueTable[filter]));
 }
 
@@ -1171,9 +1174,10 @@ unsigned int D3DDriver::VertexElementSizeOf(int type)
 }
 
 // FUNCTION: 0x00869F30
-Graphics::SwapChain *D3DDriver::D3DGraphicsDriver::CreateSwapChain(HWND hwnd, int width, int height,
+Graphics::SwapChain *D3DDriver::D3DGraphicsDriver::CreateSwapChain(::dao::port::window::Surface surface, int width, int height,
                                                                    bool useDepthStencil, int, bool copyBackBuffer)
 {
+    const HWND hwnd = static_cast<HWND>(surface);
     D3DSURFACE_DESC desc;
     D3DPRESENT_PARAMETERS pp = {};
     IDirect3DSwapChain9 *swap;
@@ -1299,11 +1303,6 @@ Graphics::IndexRenderStream *D3DDriver::D3DGraphicsDriver::CreateIndexStream(con
     return new D3DIndexStreamDriver(ib, size, usage, fmt, initial, this);
 }
 
-static inline float AspectCorrection(float displayWidth, float bufferWidth, float displayHeight, float bufferHeight)
-{
-    return (displayWidth / bufferWidth) / (displayHeight / bufferHeight);
-}
-
 // FUNCTION: 0x0086A500
 void D3DDriver::D3DGraphicsDriver::UpdateAspectCorrection()
 {
@@ -1312,26 +1311,9 @@ void D3DDriver::D3DGraphicsDriver::UpdateAspectCorrection()
     const CreationParameters *settings = parameterCopy;
     if (settings != 0 && settings->pp.Windowed == 0 && !disabled)
     {
-        DEVMODEW displayMode;
-        displayMode.dmSize = sizeof(displayMode);
-        displayMode.dmDriverExtra = 0;
-        BOOL found = EnumDisplaySettingsW(NULL, ENUM_REGISTRY_SETTINGS, &displayMode);
-        if (found != 0 && (displayMode.dmFields & DM_PELSWIDTH) != 0 && (displayMode.dmFields & DM_PELSHEIGHT) != 0)
-        {
-            unsigned w = parameterCopy->pp.BackBufferWidth;
-            unsigned h = parameterCopy->pp.BackBufferHeight;
-            if ((displayMode.dmFields & DM_DISPLAYORIENTATION) != 0)
-            {
-                if (displayMode.dmOrientation == 0 || displayMode.dmOrientation == 2)
-                    correction = AspectCorrection(displayMode.dmPelsWidth, w, displayMode.dmPelsHeight, h);
-                else
-                    correction = AspectCorrection(displayMode.dmPelsHeight, h, displayMode.dmPelsWidth, w);
-            }
-            else
-            {
-                correction = AspectCorrection(displayMode.dmPelsWidth, w, displayMode.dmPelsHeight, h);
-            }
-        }
+        const auto mode = ::dao::port::window::display().desktopMode();
+        correction = ::dao::port::window::aspectRatio(mode, settings->pp.BackBufferWidth,
+                                                      settings->pp.BackBufferHeight);
     }
     float d = 1.0f - correction;
     d = fabs(d);
@@ -1589,7 +1571,7 @@ inline void D3DDriver::D3DGraphicsDriver::SetResetFailed(bool failed)
 // FUNCTION: 0x0086B4C0 D3DDriver::D3DGraphicsDriver::GetResetFailed
 
 // FUNCTION: 0x0086B4D0
-inline HWND D3DDriver::D3DGraphicsDriver::GetWindowHandle()
+inline ::dao::port::window::Surface D3DDriver::D3DGraphicsDriver::GetWindowHandle()
 {
     return hwnd;
 }

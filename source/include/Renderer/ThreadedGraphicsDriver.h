@@ -1,4 +1,5 @@
 #pragma once
+#include "Port/Window.h"
 // Renderer::ThreadedGraphicsDriver: the graphics driver the game thread talks
 // to. It forwards creation and query calls to the wrapped driver (the D3D
 // driver; a forwarding override is one `jmp`, its arguments untouched) and
@@ -24,12 +25,12 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
     virtual ~ThreadedGraphicsDriver();                                        // 0x00A23CA0 (deleting),
                                                                               // 0x00A222D0
 
-    virtual Graphics::SwapChain *CreateSwapChain(HWND__ *hwnd, int p2, int p3, bool p4, int p5,
+    virtual Graphics::SwapChain *CreateSwapChain(::dao::port::window::Surface hwnd, int p2, int p3, bool p4, int p5,
                                                  bool p6);          // 0x00A21F10
     virtual Graphics::SwapChain *CreateDefaultSwapChain(bool p);    // 0x00A21F20
     virtual void DestroySwapChain(Graphics::SwapChain *swapChain);  // 0x00A22310
     virtual DisplaySettings GetDisplaySettings();                   // 0x00A22040
-    virtual HWND__ *GetWindowHandle();                              // 0x00A22060
+    virtual ::dao::port::window::Surface GetWindowHandle();                              // 0x00A22060
     virtual void vfunction8();                                      // 0x00A22280
     virtual void vfunction9();                                      // 0x00A22290
     virtual bool Present();                                         // 0x00A228C0
@@ -39,7 +40,7 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
     virtual void SetClearStencil(unsigned int stencil);             // 0x00A22AB0
     virtual Graphics::IViewport *CreateViewport();                  // 0x00A21F30
     virtual void DestroyViewport(Graphics::IViewport *viewport);    // 0x00A223A0
-    virtual void SetScissorRect(const tagRECT *rect);               // 0x00A22B40
+    virtual void SetScissorRect(const ::dao::port::window::Bounds *rect);               // 0x00A22B40
     virtual void BeginScene();                                      // 0x00A22800
     virtual void EndScene();                                        // 0x00A22860
     virtual bool IsInScene();                                       // 0x00A220A0
@@ -116,8 +117,8 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
                                                               int formatIndex); // 0x00A22130
     virtual void DestroyRenderTarget(Graphics::RenderTarget *target);           // 0x00A22670
     virtual void UnbindRenderTarget(unsigned int index);                        // 0x00A23200
-    virtual void StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst, const tagRECT *srcRect,
-                             const tagRECT *dstRect, int filter); // 0x00A23270
+    virtual void StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst, const ::dao::port::window::Bounds *srcRect,
+                             const ::dao::port::window::Bounds *dstRect, int filter); // 0x00A23270
     virtual GraphicsStructures::FontGlyphBatch *CreateFontGlyphBatch(const ECBase::ECString *name, int height,
                                                                      int width,
                                                                      int flags);   // 0x00A22070
@@ -132,7 +133,7 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
     } // 0x00A222A0 (folded GetDword_0x4)
     virtual void BindSwapSurface(Graphics::SwapChain *swapChain); // 0x00A23330
     virtual void PresentSurfaceRect(Graphics::SwapChain *swapChain, int left, int right, int top, int bottom,
-                                    HWND__ *window);                                                // 0x00A23410
+                                    ::dao::port::window::Surface window);                                                // 0x00A23410
     virtual void PresentSurface(Graphics::SwapChain *swapChain);                                    // 0x00A233A0
     virtual void SetRenderTargetTexture(Graphics::RenderTarget *target, int index, bool a, bool b); // 0x00A234F0
     virtual void ApplyViewport(Graphics::IViewport *viewport);                                      // 0x00A235C0
@@ -180,9 +181,9 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
     virtual void UnlockBuffer(Graphics::RenderStream *buffer);   // 0x00A22EA0
     virtual IUmbraRenderer *GetUmbraRenderer();                  // 0x00A222B0
     virtual void DestroyUmbraRenderer(IUmbraRenderer *renderer); // 0x00A222C0
-    virtual void LockTexture(Graphics::Texture2D *texture, int level, const tagRECT *rect, Graphics::LockedRect *locked,
+    virtual void LockTexture(Graphics::Texture2D *texture, int level, const ::dao::port::window::Bounds *rect, Graphics::LockedRect *locked,
                              int unused); // 0x00A22170
-    virtual void UploadTextureLevel(Graphics::Texture2D *texture, int level, const tagRECT *rect,
+    virtual void UploadTextureLevel(Graphics::Texture2D *texture, int level, const ::dao::port::window::Bounds *rect,
                                     Graphics::LockedRect *source,
                                     unsigned int flags); // 0x00A23AE0
     virtual void SetGammaRamp(const unsigned short *red, const unsigned short *green,

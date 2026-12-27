@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Renderer/GraphicsCommandRing.h"
 #include "Port/Threads.h"
 #include "Renderer/RenderCommandProcessorTask.h"
@@ -56,7 +57,7 @@ Renderer::RenderCommandProcessorTask::RenderCommandProcessorTask(Renderer::Threa
 // FUNCTION: 0x00A1EDA0
 void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring)
 {
-    RECT rect;
+    ::dao::port::window::Bounds rect;
     unsigned command = Read<unsigned>(ring);
     switch (command)
     {
@@ -106,7 +107,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
         int right = Read<int>(ring);
         int top = Read<int>(ring);
         int bottom = Read<int>(ring);
-        HWND window = Read<HWND>(ring);
+        ::dao::port::window::Surface window = Read<::dao::port::window::Surface>(ring);
         wrappedDriver->PresentSurfaceRect(swapChain, left, right, top, bottom, window);
         break;
     }
@@ -195,8 +196,8 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
     case CmdStretchRect: {
         Graphics::RenderTarget *source = Read<Graphics::RenderTarget *>(ring);
         Graphics::RenderTarget *destination = Read<Graphics::RenderTarget *>(ring);
-        const RECT *sourceRect = Read<const RECT *>(ring);
-        const RECT *destinationRect = Read<const RECT *>(ring);
+        const ::dao::port::window::Bounds *sourceRect = Read<const ::dao::port::window::Bounds *>(ring);
+        const ::dao::port::window::Bounds *destinationRect = Read<const ::dao::port::window::Bounds *>(ring);
         int filter = Read<int>(ring);
         wrappedDriver->StretchRect(source, destination, sourceRect, destinationRect, filter);
         break;

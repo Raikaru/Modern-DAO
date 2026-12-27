@@ -170,23 +170,15 @@ void Eclipse::PlatformWin32::DestroySplashScreen()
 // FUNCTION: 0x00413B10
 HWND Eclipse::PlatformWin32::MakeWindow(int width, int height)
 {
-    RECT desk;
-    RECT win;
-    HWND hWnd = GetDesktopWindow();
-    ::GetClientRect(hWnd, &desk);
-    SetRect(&win, 0, 0, width, height);
+    using namespace ::dao::port::window;
     const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    AdjustWindowRectEx(&win, style, FALSE, WS_EX_APPWINDOW);
-    const LONG &top = win.top;
-    const LONG &bottom = win.bottom;
-    const LONG &right = win.right;
-    const LONG &left = win.left;
-    int y = (((top - bottom) - desk.top) + desk.bottom) / 2;
-    int x = (((left - right) - desk.left) + desk.right) / 2;
-    int w = right - left;
-    int h = bottom - top;
-    return CreateWindowExW(WS_EX_APPWINDOW, L"DragonAge", L"DragonAge", style, x, y, w, h, NULL, NULL, instanceHandle,
-                           NULL);
+    auto &host = display();
+    Bounds desktop{};
+    host.bounds(nullptr, Area::Desktop, desktop);
+    const auto window = host.frame(width, height, style, true);
+    const auto position = centered(desktop, window.width(), window.height());
+    return CreateWindowExW(WS_EX_APPWINDOW, L"DragonAge", L"DragonAge", style, position.x, position.y,
+                           window.width(), window.height(), nullptr, nullptr, instanceHandle, nullptr);
 }
 
 // FUNCTION: 0x00413BD0
@@ -321,8 +313,6 @@ void Eclipse::PlatformWin32::CreateSplashScreen()
         HBITMAP hbm;
         BITMAP bm;
         WNDCLASSEXW wc;
-        RECT desktopRect;
-        RECT splashRect;
         memset(&wc, 0, sizeof(wc));
         wc.cbSize = sizeof(wc);
         wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -344,18 +334,17 @@ void Eclipse::PlatformWin32::CreateSplashScreen()
                 GetObjectW(hbm, sizeof(bm), &bm);
                 int width = bm.bmWidth;
                 int height = bm.bmHeight;
-                SetRect(&splashRect, 0, 0, width, height);
+                using namespace ::dao::port::window;
                 const DWORD style = WS_POPUP | WS_DISABLED;
-                AdjustWindowRect(&splashRect, style, FALSE);
-                HWND desk = GetDesktopWindow();
-                ::GetClientRect(desk, &desktopRect);
-                int Y = ((desktopRect.bottom - desktopRect.top) - (splashRect.bottom - splashRect.top)) / 2;
-                int X = ((desktopRect.right - desktopRect.left) - (splashRect.right - splashRect.left)) / 2;
-                HWND hwnd =
-                    CreateWindowExW(0, L"DASplash", L"DragonAge", style, X, Y, splashRect.right - splashRect.left,
-                                    splashRect.bottom - splashRect.top, 0, 0, instanceHandle, 0);
-                g_splashScreen.windowX = X;
-                g_splashScreen.windowY = Y;
+                auto &host = display();
+                Bounds desktop{};
+                host.bounds(nullptr, Area::Desktop, desktop);
+                const auto splash = host.frame(width, height, style, false);
+                const auto position = centered(desktop, splash.width(), splash.height());
+                HWND hwnd = CreateWindowExW(0, L"DASplash", L"DragonAge", style, position.x, position.y,
+                                            splash.width(), splash.height(), nullptr, nullptr, instanceHandle, nullptr);
+                g_splashScreen.windowX = position.x;
+                g_splashScreen.windowY = position.y;
                 g_splashScreen.hwnd = hwnd;
                 BITMAPINFO bmi = {0};
                 bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
@@ -536,10 +525,10 @@ void Eclipse::PlatformWin32::ReleaseCursor()
 }
 
 // FUNCTION: 0x00414750
-void Eclipse::PlatformWin32::SetCursorClientPosition(POINT point)
+void Eclipse::PlatformWin32::SetCursorClientPosition(::dao::port::window::Point point)
 {
-    if (::dao::port::window::display().warp(mainWindow, {int(point.x), int(point.y)}))
-        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({int(point.x), int(point.y)});
+    if (::dao::port::window::display().warp(mainWindow, point))
+        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(point);
 }
 
 // FUNCTION: 0x004147B0
@@ -964,7 +953,7 @@ Eclipse::PlatformWin32::~PlatformWin32()
 }
 
 // folded in the exe with Stub::GetDword_0x48 (0x0081F0F0)
-HWND Eclipse::PlatformWin32::GetMainWindow()
+::dao::port::window::Surface Eclipse::PlatformWin32::GetMainWindow()
 {
     return mainWindow;
 }

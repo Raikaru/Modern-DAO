@@ -1,4 +1,5 @@
 #pragma once
+#include "Port/Window.h"
 #include "Graphics/TextureInternal.h"
 
 namespace Graphics
@@ -13,7 +14,7 @@ class TextureCubeMap : public TextureInternal
     virtual ~TextureCubeMap();       // 0x00554720
     virtual int GetEdgeLength() = 0; // slot 7
     virtual int GetPool() = 0;       // slot 9
-    virtual void LockFace(unsigned face, unsigned level, const tagRECT *rect, LockedRect *locked, unsigned flags) = 0; // slot 21
+    virtual void LockFace(unsigned face, unsigned level, const ::dao::port::window::Bounds *rect, LockedRect *locked, unsigned flags) = 0; // slot 21
     virtual void UnlockFace(int face, unsigned level) = 0;                                                    // slot 22
 };
 } // namespace Graphics

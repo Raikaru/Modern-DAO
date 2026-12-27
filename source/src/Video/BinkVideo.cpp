@@ -6,6 +6,7 @@
 // functions have unwind frames); CreateDrawResources is throw(), so it destroys
 // its strings, shader pointers and stream array with no unwind frame.
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Graphics/Format.h"
 #include "Graphics/PrimitiveType.h"
 #include "Graphics/ResourcePool.h"
@@ -139,7 +140,7 @@ void BinkVideo::LockPlaneTextures(FrameBuffers *frameBuffers)
 {
     const int currentFrame = frameBuffers->info.FrameNum;
     Graphics::LockedRect lr;
-    RECT rc = {};
+    ::dao::port::window::Bounds rc = {};
     for (int i = 0; i < frameBuffers->info.TotalFrames; ++i)
     {
         FrameTextures &textures = frameBuffers->textures[i];

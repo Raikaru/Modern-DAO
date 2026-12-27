@@ -1,7 +1,8 @@
 #pragma once
+#include "Port/Window.h"
 #include "General/Token.h"
 #include "Graphics/IMemoryFootprint.h"
-struct tagRECT;
+
 namespace Graphics
 {
 class RenderTarget;
@@ -54,11 +55,11 @@ class TextureInternal : public General::Token, public IMemoryFootprint
     virtual int GetBytesPerPixel() = 0;                        // slot 10
     virtual int vf2C();                                        // slot 11, returns format (+0x10) as slot 8 does
     virtual bool WriteLevel(void *src, int level, int unused); // slot 12
-    virtual bool ReadRect(const tagRECT *rect, char *buffer, int level,
+    virtual bool ReadRect(const ::dao::port::window::Bounds *rect, char *buffer, int level,
                           int unused); // slot 13
-    virtual bool WriteRect(const tagRECT *rect, char *buffer, int level,
+    virtual bool WriteRect(const ::dao::port::window::Bounds *rect, char *buffer, int level,
                            int unused); // slot 14
-    virtual bool CopyRectFrom(Texture2D *source, const tagRECT *sourceRect, const tagRECT *destinationRect, int level,
+    virtual bool CopyRectFrom(Texture2D *source, const ::dao::port::window::Bounds *sourceRect, const ::dao::port::window::Bounds *destinationRect, int level,
                               int unused); // slot 15, 0x00554500
     virtual bool LockTopLevel(int *width, int *height, int *pitch,
                               void **bits); // slot 16

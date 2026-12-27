@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Window.h"
 #include "Port/Threads.h"
 #include "Graphics/Format.h"
 #include "Graphics/ResourcePool.h"
@@ -13,7 +14,6 @@
 #include "Math/PointUA4f.h"
 #include "Math/Vector4f.h"
 #include "Math/VectorUA4f.h"
-#include <windows.h>
 #include "TexManager.h"
 #include "TexManager/DDS.h"
 #include "TexManager/DDSResourceHelper.h"
@@ -303,7 +303,7 @@ void TexManager::TextureManager::ColorizeMipLevels(TexturePtr &texture)
     for (int i = 0; i < levels; ++i)
     {
         Graphics::LockedRect lr;
-        RECT r;
+        ::dao::port::window::Bounds r;
         r.bottom = mipHeight;
         r.top = 0;
         r.left = 0;
@@ -950,7 +950,7 @@ TexManager::TextureManager::TextureManager()
 
     Graphics::GraphicsDriver *driver = Graphics::GetDirectDriver();
     submitResource = driver->CreateTexture2D(1, 1, 1, 0, Graphics::FormatA8R8G8B8, Graphics::PoolManaged);
-    RECT rect = {0, 0, 1, 1};
+    ::dao::port::window::Bounds rect = {0, 0, 1, 1};
     Graphics::LockedRect locked;
     submitResource->LockLevel(0, &rect, &locked, 0);
     memset(locked.pBits, 0, sizeof(D3DCOLOR));
@@ -990,7 +990,7 @@ SSP TexManager::TextureManager::CreateRenderTarget(const ECBase::ECString &name,
     }
     if (flagB)
     {
-        RECT rect;
+        ::dao::port::window::Bounds rect;
         rect.left = 0;
         rect.top = 0;
         rect.bottom = height;

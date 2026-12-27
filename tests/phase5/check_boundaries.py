@@ -53,6 +53,7 @@ HOST = re.compile(
     r"GetNumberFormatW|WideCharToMultiByte|MultiByteToWideChar|ShellExecuteW|MessageBoxW|"
     r"RegOpenKeyExW|RegQueryValueExW|RegCloseKey|GetProcessMemoryInfo|GetProcessHeap|"
     r"HeapLock|HeapUnlock|HeapAlloc|OutputDebugStringW|_wfopen(?:_s)?|_wgetcwd|"
+    r"SetWindowPos|AdjustWindowRect(?:Ex)?|GetWindowInfo|EnumDisplaySettingsW|GetDesktopWindow|"
     r"WaitForSingleObject(?:Ex)?|CreateMutexW|ReleaseMutex|CreateSemaphoreW|ReleaseSemaphore|"
     r"(?:Initialize|Enter|TryEnter|Leave|Delete)CriticalSection(?:AndSpinCount)?|"
     r"Interlocked(?:Increment|Decrement|Exchange)|GetProcessAffinityMask|SetProcessAffinityMask|"
@@ -61,7 +62,11 @@ HOST = re.compile(
     r"(?:CopyFile|DeleteFile|RemoveDirectory|CreateDirectory|SetCurrentDirectory|GetCurrentDirectory|"
     r"GetModuleFileName|GetFullPathName|SHGetFolderPath|CreateProcess|WritePrivateProfileString|"
     r"GetPrivateProfileString)W)\s*\(")
-CONTRACTS = ("DADM.h", "Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
+DISPLAY_CONTRACTS = ("Eclipse/IPlatform.h", "Eclipse/IGraphics.h", "Eclipse/IGraphicsInternal.h",
+                     "Renderer/Renderer.h", "Renderer/ThreadedGraphicsDriver.h", "Graphics/GraphicsDriver.h",
+                     "Graphics/GraphicsDriverManager.h", "Graphics/SwapChain.h", "Graphics/Texture2D.h",
+                     "Graphics/TextureCubeMap.h", "Graphics/TextureInternal.h")
+CONTRACTS = DISPLAY_CONTRACTS + ("DADM.h", "Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
     "EclipsePrivate/CContent.h", "EclipsePrivate/CContentBank.h",
     "EclipsePrivate/CContentRenderer.h", "GraphicsStructures/ObjectNode.h",
     "GraphicsStructures/PhysicsSpriteParticle.h", "GraphicsStructures/SpeedTreeInstance.h",
@@ -146,7 +151,12 @@ def inventory(root):
     raw_input = "ECInput/RawInput.h" if (headers / "ECInput/RawInput.h").exists() else "ECInput/RawInputWin32.h"
     extra = (raw_input,) if (headers / raw_input).is_file() else ()
     for name in CONTRACTS + extra:
-        _, _, uses = inspect_source(read_text(headers / name))
+        code, includes, uses = inspect_source(read_text(headers / name))
+        if name in DISPLAY_CONTRACTS and (
+            re.search(r"\b(?:HWND__|HWND|tagRECT|RECT|tagPOINT|POINT)\b", code)
+            or any(WIN_HEADER.fullmatch(h) for h in includes)
+        ):
+            violations.append(f"include/{name} exposes native window or rectangle types")
         if uses:
             violations.append(f"include/{name} exposes {', '.join(uses)}")
     return {

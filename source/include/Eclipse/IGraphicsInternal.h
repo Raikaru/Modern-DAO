@@ -1,4 +1,5 @@
 #pragma once
+#include "Port/Window.h"
 // Eclipse::IGraphicsInternal: the engine's graphics object (g_graphics; vftable
 // 0x00AF6D2C, RTTI base Eclipse::IGraphics, size 0x188, built by CreateGraphics
 // 0x0052BD90 through the constructor 0x0052AC20). One declaration for the whole
@@ -51,7 +52,6 @@ namespace Renderer
 {
 class ThreadedGraphicsDriver;
 }
-struct HWND__;
 
 namespace Graphics
 {
@@ -76,9 +76,9 @@ class IGraphicsInternal : public IGraphics
   public:
     IGraphicsInternal();
     virtual void EnableGameRendering();
-    virtual bool StartRenderer(HWND__ *window, unsigned int width, unsigned int height, bool fullscreen, bool useHAL,
+    virtual bool StartRenderer(::dao::port::window::Surface window, unsigned int width, unsigned int height, bool fullscreen, bool useHAL,
                                int);
-    virtual bool ChangeDisplayMode(HWND__ *hwnd, int height, int width, bool fullscreen);
+    virtual bool ChangeDisplayMode(::dao::port::window::Surface hwnd, int height, int width, bool fullscreen);
     virtual bool StopRenderer();
     virtual bool DestroyRegisteredObjects();
     virtual void ApplyLightQuality();
@@ -99,7 +99,7 @@ class IGraphicsInternal : public IGraphics
     virtual void UpdateFrame(bool stepWorld);
     virtual void RenderFrame(bool present);
     virtual void EndFrame(bool present);
-    virtual void PresentRect(int a, int b, int c, int d, HWND__ *e);
+    virtual void PresentRect(int a, int b, int c, int d, ::dao::port::window::Surface e);
     virtual Renderer::Renderer *GetRenderer();
     virtual void AdvanceApplicationTime(float dt);
     virtual void SetSceneTime(double time);

@@ -7,7 +7,8 @@
 #include "D3DDeviceCombo.h"
 #include "D3DDeviceInfo.h"
 #include "Graphics/GraphicsCapabilitiesDriver.h"
-#include <ddraw.h>
+#include "Port/AdapterProvider.h"
+#include "Port/WindowProvider.h"
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
@@ -329,73 +330,7 @@ void __stdcall ChooseBehaviorFlags(CreationParameters *out, D3DCAPS9 *src)
 // FUNCTION: 0x00865660
 void D3DGraphicsDriverManager::QueryVideoMemory()
 {
-    videoMemoryMiB = 0;
-    IDirectDraw7 *ddRaw = 0;
-    DWORD total;
-    DWORD freeMem;
-    HMODULE module = LoadLibraryW(L"ddraw.dll");
-    if (module != 0)
-    {
-        FARPROC createEx = GetProcAddress(module, "DirectDrawCreateEx");
-        if (createEx != 0)
-        {
-            FARPROC enumEx = GetProcAddress(module, "DirectDrawEnumerateExA");
-            if (enumEx != 0)
-            {
-                typedef HRESULT(WINAPI * CreateEx)(GUID *, IDirectDraw7 **, REFIID, IUnknown *);
-                CreateEx directDrawCreateEx = reinterpret_cast<CreateEx>(createEx);
-                if (SUCCEEDED(directDrawCreateEx(0, &ddRaw, IID_IDirectDraw7, 0)))
-                {
-                    ddRaw->SetCooperativeLevel(0, DDSCL_NORMAL);
-                    total = 0;
-
-                    unsigned int best = 0xffffffff;
-                    DDSCAPS2 caps;
-                    ZeroMemory(&caps, sizeof(caps));
-                    caps.dwCaps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_VIDEOMEMORY;
-                    ddRaw->GetAvailableVidMem(&caps, &total, &freeMem);
-                    if (total > 0 && total < best)
-                        best = total;
-
-                    caps.dwCaps = DDSCAPS_LOCALVIDMEM | DDSCAPS_VIDEOMEMORY | DDSCAPS_3DDEVICE | DDSCAPS_TEXTURE;
-                    ddRaw->GetAvailableVidMem(&caps, &total, &freeMem);
-                    if (total > 0 && total < best)
-                        best = total;
-
-                    caps.dwCaps = DDSCAPS_LOCALVIDMEM | DDSCAPS_VIDEOMEMORY | DDSCAPS_TEXTURE;
-                    ddRaw->GetAvailableVidMem(&caps, &total, &freeMem);
-                    if (total > 0 && total < best)
-                        best = total;
-
-                    caps.dwCaps = DDSCAPS_LOCALVIDMEM | DDSCAPS_VIDEOMEMORY | DDSCAPS_OFFSCREENPLAIN;
-                    ddRaw->GetAvailableVidMem(&caps, &total, &freeMem);
-                    if (total > 0 && total < best)
-                        best = total;
-
-                    unsigned int rounded;
-                    if (best == 0xffffffff)
-                    {
-                        rounded = 0;
-                    }
-                    else if (best <= 0x1000000)
-                    {
-                        rounded = (best + 0x7fffff) & 0xff800000;
-                    }
-                    else if (best <= 0x4000000)
-                    {
-                        rounded = (best + 0x1ffffff) & 0xfe000000;
-                    }
-                    else
-                    {
-                        rounded = (best + 0x3ffffff) & 0xfc000000;
-                    }
-                    videoMemoryMiB = rounded >> 20;
-
-                    ddRaw->Release();
-                }
-            }
-        }
-    }
+    videoMemoryMiB = ::dao::port::adapter::memoryMiB(::dao::port::adapter::videoMemoryBytes());
 }
 
 // FUNCTION: 0x00865830
@@ -408,10 +343,11 @@ void D3DGraphicsDriverManager::DestroyDriver()
 // FUNCTION: 0x00865850 IExternalDeviceCaps::~IExternalDeviceCaps
 
 // FUNCTION: 0x00865860
-D3DGraphicsDriver *D3DGraphicsDriverManager::AcquireGraphicsDriver(HWND hwnd, unsigned int *width, unsigned int *height,
+D3DGraphicsDriver *D3DGraphicsDriverManager::AcquireGraphicsDriver(::dao::port::window::Surface surface, unsigned int *width, unsigned int *height,
                                                                    unsigned char samples, bool windowed, bool depth,
                                                                    unsigned char stencil, bool useHAL, int p9, int p10)
 {
+    const HWND hwnd = static_cast<HWND>(surface);
     if (driver)
     {
         ++driverRefCount;
@@ -532,13 +468,11 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
             p->pp.BackBufferWidth = 200;
         if (p->pp.BackBufferHeight < 200)
             p->pp.BackBufferHeight = 200;
-        RECT client = dev->windowedRect;
-        RECT window = dev->initialWindowRect;
-        SetRect(&client, 0, 0, p->pp.BackBufferWidth, p->pp.BackBufferHeight);
-        SetRect(&window, 0, 0, p->pp.BackBufferWidth, p->pp.BackBufferHeight);
-        AdjustWindowRectEx(&window, dev->windowStyle, FALSE, WS_EX_APPWINDOW);
-        dev->windowedRect = client;
-        dev->initialWindowRect = window;
+        const int width = static_cast<int>(p->pp.BackBufferWidth);
+        const int height = static_cast<int>(p->pp.BackBufferHeight);
+        const auto outer = ::dao::port::window::display().frame(width, height, dev->windowStyle, true);
+        dev->windowedRect = {0, 0, width, height};
+        dev->initialWindowRect = {outer.left, outer.top, outer.right, outer.bottom};
     }
     if (!flag && dev->device != 0 && !dev->HasDisplaySettingsChanged(p))
     {
@@ -574,19 +508,13 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
     }
     if (p->pp.Windowed != 0)
     {
-        RECT rc = dev->initialWindowRect;
-        WINDOWINFO wi;
-        memset(&wi, 0, sizeof(wi));
-        wi.cbSize = sizeof(wi);
-        GetWindowInfo(hwnd, &wi);
-        SetWindowPos(hwnd, HWND_NOTOPMOST, wi.rcWindow.left, wi.rcWindow.top, rc.right - rc.left, rc.bottom - rc.top,
-                     SWP_ASYNCWINDOWPOS);
+        const RECT &rc = dev->initialWindowRect;
+        ::dao::port::window::display().resize(hwnd, rc.right - rc.left, rc.bottom - rc.top);
     }
     else
     {
-        RECT full;
-        SetRect(&full, 0, 0, p->pp.BackBufferWidth, p->pp.BackBufferHeight);
-        dev->fullscreenRect = full;
+        dev->fullscreenRect = {0, 0, static_cast<LONG>(p->pp.BackBufferWidth),
+                               static_cast<LONG>(p->pp.BackBufferHeight)};
     }
     delete p;
     return result;

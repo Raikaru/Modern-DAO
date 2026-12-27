@@ -51,6 +51,31 @@ class WindowsDisplay final : public Display
         const auto styleBits = windowed ? previous : (WS_POPUP | WS_VISIBLE | WS_SYSMENU);
         ::SetWindowLongW(native(surface), GWL_STYLE, static_cast<LONG>(styleBits));
     }
+    Mode desktopMode() override
+    {
+        DEVMODEW mode{};
+        mode.dmSize = sizeof(mode);
+        const DWORD size = DM_PELSWIDTH | DM_PELSHEIGHT;
+        if (!::EnumDisplaySettingsW(nullptr, ENUM_REGISTRY_SETTINGS, &mode) || (mode.dmFields & size) != size)
+            return {};
+        const bool rotated = (mode.dmFields & DM_DISPLAYORIENTATION) &&
+                             (mode.dmDisplayOrientation == DMDO_90 || mode.dmDisplayOrientation == DMDO_270);
+        return {mode.dmPelsWidth, mode.dmPelsHeight, rotated};
+    }
+    Bounds frame(int width, int height, std::uint32_t style, bool applicationWindow) override
+    {
+        RECT r{0, 0, width, height};
+        if (!::AdjustWindowRectEx(&r, style, FALSE, applicationWindow ? WS_EX_APPWINDOW : 0))
+            return {0, 0, width, height};
+        return from(r);
+    }
+    bool resize(Surface surface, int width, int height) override
+    {
+        if (!surface || width <= 0 || height <= 0)
+            return false;
+        return ::SetWindowPos(native(surface), HWND_NOTOPMOST, 0, 0, width, height,
+                              SWP_ASYNCWINDOWPOS | SWP_NOMOVE) != FALSE;
+    }
     void move(Surface surface, Point p) override
     {
         ::SetWindowPos(native(surface), HWND_NOTOPMOST, p.x, p.y, 0, 0, SWP_NOSIZE);

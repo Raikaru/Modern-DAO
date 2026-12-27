@@ -1,3 +1,4 @@
+#include "Port/Adapter.h"
 #include "Port/Application.h"
 #include "Port/Audio.h"
 #include "Port/Files.h"
@@ -141,6 +142,16 @@ static void updaterTests()
 static void windowTests()
 {
     using namespace dao::port::window;
+    using dao::port::adapter::memoryMiB;
+    constexpr std::uint64_t mib = 1024 * 1024;
+    static_assert(memoryMiB(0) == 0 && memoryMiB(1) == 8, "missing and tiny adapters");
+    static_assert(memoryMiB(16 * mib) == 16 && memoryMiB(16 * mib + 1) == 32, "small memory step");
+    static_assert(memoryMiB(64 * mib) == 64 && memoryMiB(64 * mib + 1) == 128, "large memory step");
+    static_assert(memoryMiB(0xfffffff0u) == 4096 && memoryMiB(8 * 1024 * mib) == 8192, "wide arithmetic");
+    EXPECT(aspectRatio({1920, 1080, false}, 1280, 720) == 1.0f);
+    EXPECT(std::fabs(aspectRatio({1920, 1080, false}, 1024, 768) - 4.f/3.f) < 1e-6f);
+    EXPECT(std::fabs(aspectRatio({1920, 1080, true}, 1024, 768) - .75f) < 1e-6f);
+    EXPECT(aspectRatio({1920, 1080, true}, 0, 0) == 1.0f && aspectRatio({}, 640, 480) == 1.0f);
     constexpr Bounds area{10, 50, 1930, 1130};
     constexpr auto p = centered(area, 1280, 720);
     static_assert(p.x == 330 && p.y == 230, "window center");

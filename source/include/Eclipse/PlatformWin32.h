@@ -24,7 +24,7 @@ class PlatformWin32 : public IPlatform
     }
     virtual bool CreateMainWindow();  // 0x00416760
     virtual bool DestroyMainWindow(); // 0x00413A70
-    virtual HWND__ *GetMainWindow();
+    virtual ::dao::port::window::Surface GetMainWindow();
     virtual void CreateSplashScreen();                               // 0x00413EF0
     virtual bool PumpSplashScreenMessages();                         // 0x00413AA0
     virtual void DestroySplashScreen();                              // 0x00413B00
@@ -37,7 +37,7 @@ class PlatformWin32 : public IPlatform
     virtual void ReleaseCursor();                                    // 0x00414700
     virtual void SetCursorByName(const ECBase::ECString &name);      // 0x00415490
     virtual bool GetCursorEdge(int *out);                            // 0x004139C0
-    virtual void SetCursorClientPosition(POINT point);               // 0x00414750
+    virtual void SetCursorClientPosition(::dao::port::window::Point point);               // 0x00414750
     virtual void ApplyPendingDisplayMode();                          // 0x00413CB0
     virtual Rect GetClientRect();                                    // 0x00413DD0
     virtual bool SetPendingDisplayMode(int a, int b, bool windowed); // 0x00413D70

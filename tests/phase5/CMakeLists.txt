@@ -23,7 +23,7 @@ if(WIN32)
     target_link_libraries(updater_channel PRIVATE advapi32 ws2_32)
     target_link_libraries(input PRIVATE user32 dinput8 dxguid)
     provider_test(windows_host)
-    target_link_libraries(windows_host PRIVATE user32 advapi32 shell32)
+    target_link_libraries(windows_host PRIVATE user32 advapi32 shell32 dxguid)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
