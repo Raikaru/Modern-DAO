@@ -1,0 +1,111 @@
+// Compile the game's own source files, with no game libraries or SDKs.
+#include "Multithreading/AtomicInt.h"
+#include "Multithreading/Event.h"
+#include "Multithreading/Mutex.h"
+#include "Multithreading/Semaphore.h"
+#include "Renderer/GraphicsCommandRing.h"
+#include <array>
+#include <cstdlib>
+#include <cstdio>
+#include <memory>
+#include <thread>
+#include <vector>
+
+#define EXPECT(condition) do { if (!(condition)) { \
+    std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); std::exit(1); } } while (false)
+
+static void taskWorkers()
+{
+    using namespace Multithreading;
+    constexpr unsigned tasks = 4096;
+    constexpr unsigned workers = 4;
+    std::array<unsigned, workers> counts{};
+    std::array<unsigned, workers> sums{};
+    std::vector<std::thread> work;
+    AtomicInt pending;
+    pending.Exchange(tasks - 1);
+    Semaphore start(0, workers);
+    EXPECT(!start.Wait(0));
+    for (unsigned n = 0; n < workers; ++n)
+    {
+        work.emplace_back([&, n] {
+            EXPECT(start.Wait(5000));
+            for (int i = pending.PostDecrement(); i >= 0; i = pending.PostDecrement())
+            {
+                ++counts[n];
+                sums[n] += static_cast<unsigned>(i);
+            }
+        });
+    }
+    EXPECT(start.Release(workers));
+    for (auto &thread : work)
+        thread.join();
+
+    unsigned sum = 0, count = 0;
+    for (unsigned n = 0; n < workers; ++n)
+    {
+        sum += sums[n];
+        count += counts[n];
+    }
+    EXPECT(count == tasks && sum == tasks * (tasks - 1) / 2);
+    EXPECT(pending.Get() == -1 - static_cast<int>(workers));
+    pending.Exchange(-1);
+    EXPECT(pending.PostDecrement() == -1 && pending.Get() == -2);
+}
+
+static void hostWrappers()
+{
+    using namespace Multithreading;
+    Mutex recursive(true, 0), plain(false, 0);
+    EXPECT(recursive.Lock(-1) && recursive.Lock(0));
+    EXPECT(recursive.Unlock() && recursive.Unlock());
+    EXPECT(plain.Lock(-1) && !plain.Lock(0));
+    bool acquired = false;
+    std::thread observer([&] {
+        acquired = plain.Lock(0);
+        if (acquired)
+            plain.Unlock();
+    });
+    observer.join();
+    EXPECT(!acquired && plain.Unlock());
+    Event single(1, 0), manual(0, 1);
+    EXPECT(single.Wait(0) && !single.Wait(0));
+    EXPECT(single.Set() && single.Set() && single.Wait(0) && !single.Wait(0));
+    EXPECT(!manual.Wait(0) && manual.Set() && manual.Wait(0) && manual.Wait(0));
+    EXPECT(manual.Reset() && !manual.Wait(0));
+}
+
+static void commandQueue()
+{
+    // One writer and one reader exchange distinct command payloads. Publishing
+    // and retiring the count are the only synchronization between them.
+    std::unique_ptr<Renderer::GraphicsCommandRing> ring(new Renderer::GraphicsCommandRing);
+    EXPECT(ring->Pending() == 0);
+    ring->writeCursor = ring->commandBuffer;
+    ring->readCursor = ring->commandBuffer;
+    constexpr int commands = 16384;
+    std::thread consumer([&] {
+        for (int i = 0; i < commands; ++i)
+        {
+            while (ring->Pending() == 0)
+                std::this_thread::yield();
+            EXPECT(*ring->readCursor++ == static_cast<unsigned>(i));
+            ring->Retire();
+        }
+    });
+    for (int i = 0; i < commands; ++i)
+    {
+        ring->PushInt(i);
+        ring->Publish();
+    }
+    consumer.join();
+    EXPECT(ring->Pending() == 0 && ring->readCursor == ring->writeCursor);
+}
+
+int main()
+{
+    taskWorkers();
+    hostWrappers();
+    commandQueue();
+    std::puts("Engine counters, events, locks, semaphore and render command queue passed.");
+}

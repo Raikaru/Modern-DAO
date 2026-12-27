@@ -1,10 +1,11 @@
 #pragma once
+#include <atomic>
+#include <cstdint>
 
 namespace Multithreading
 {
-// A 4-byte integer changed with the Interlocked functions. Exchange 0x004EBB40
-// is InterlockedExchange(&value, v). TaskGroup's constructor (0x004D7EA0)
-// stores 0 into it before calling Exchange(-1).
+// TaskGroup publishes the queue length before workers claim indices.
+// PostDecrement must return the index that belonged to the caller.
 class AtomicInt
 {
   public:
@@ -13,8 +14,10 @@ class AtomicInt
     }
     int PostDecrement(); // 0x004EBB50
     void Exchange(long v);
-    long Get() const;    // 0x004621C0 (folded one-instruction getter, `mov eax,[ecx];
-                         // ret`): TaskGroup::Wait reads +0x1C/+0x20 through it
-    long volatile value; // +0
+    long Get() const; // 0x004621C0
+
+  private:
+    std::atomic<std::int32_t> value;
 };
+static_assert(sizeof(AtomicInt) == 4, "Task counters must stay 32-bit");
 } // namespace Multithreading

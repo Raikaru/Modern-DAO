@@ -45,3 +45,11 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME game_data COMMAND game_data ${data_args})
     endif()
 endif()
+
+provider_test(engine_core)
+target_compile_definitions(engine_core PRIVATE DAO_STANDALONE_CORE=1)
+target_sources(engine_core PRIVATE
+    ../../source/src/Core/AtomicInt.cpp
+    ../../source/src/Core/Event.cpp
+    ../../source/src/Core/Mutex.cpp
+    ../../source/src/Core/Semaphore.cpp)

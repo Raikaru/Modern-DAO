@@ -198,7 +198,7 @@ void ::Renderer::ThreadedGraphicsDriver::GetClearColor(float *r, float *g, float
 // FUNCTION: 0x00A220A0
 bool ::Renderer::ThreadedGraphicsDriver::IsInScene()
 {
-    int n = commandRing->pendingCommands;
+    int n = commandRing->Pending();
     return (n > 0) ? (n > 0) : false;
 }
 
@@ -307,7 +307,6 @@ int ::Renderer::ThreadedGraphicsDriver::GetMaxAnisotropy()
         ring->readCursor = ring->commandBuffer;
         ring->bufferEnd = ring->commandBuffer + sizeof(ring->commandBuffer) / sizeof(unsigned int);
         ring->freeBytes = sizeof(ring->commandBuffer);
-        ring->pendingCommands = 0;
     }
     else
     {
@@ -367,7 +366,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroySwapChain(Graphics::SwapChain *s
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroySwapChain);
     commandRing->PushPtr(swapChain);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A223A0
@@ -381,7 +380,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyViewport(Graphics::IViewport *vi
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyViewport);
     commandRing->PushPtr(viewport);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22430
@@ -395,7 +394,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyStream(Graphics::RenderStream *s
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyStream);
     commandRing->PushPtr(stream);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A224C0
@@ -409,7 +408,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyBatch(Graphics::Batch *batch)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyBatch);
     commandRing->PushPtr(batch);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22550
@@ -423,7 +422,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyShader(Graphics::Shader *shader)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyShader);
     commandRing->PushPtr(shader);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A225E0
@@ -437,7 +436,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyTexture(Graphics::TextureInterna
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyTexture);
     commandRing->PushPtr(texture);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22670
@@ -451,7 +450,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyRenderTarget(Graphics::RenderTar
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyRenderTarget);
     commandRing->PushPtr(renderTarget);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22700
@@ -465,7 +464,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyFontGlyphBatch(GraphicsStructure
     commandRing->Reserve(8);
     commandRing->PushInt(CmdDestroyFontGlyphBatch);
     commandRing->PushPtr(batch);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22790
@@ -474,7 +473,7 @@ void ::Renderer::ThreadedGraphicsDriver::Clear(unsigned int flags)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdClear);
     commandRing->PushInt(flags);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22800
@@ -482,7 +481,7 @@ void ::Renderer::ThreadedGraphicsDriver::BeginScene()
 {
     commandRing->Reserve(4);
     commandRing->PushInt(CmdBeginScene);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22860
@@ -490,7 +489,7 @@ void ::Renderer::ThreadedGraphicsDriver::EndScene()
 {
     commandRing->Reserve(4);
     commandRing->PushInt(CmdEndScene);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A228C0
@@ -498,7 +497,7 @@ bool ::Renderer::ThreadedGraphicsDriver::Present()
 {
     commandRing->Reserve(4);
     commandRing->PushInt(CmdPresent);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
     return true;
 }
 
@@ -516,7 +515,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearColor(float r, float g, float b
     commandRing->PushFloat(g);
     commandRing->PushFloat(b);
     commandRing->PushFloat(a);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22A20
@@ -530,7 +529,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearDepth(float z)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdSetClearDepth);
     commandRing->PushFloat(z);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22AB0
@@ -544,7 +543,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearStencil(unsigned int stencil)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdSetClearStencil);
     commandRing->PushInt(stencil);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22B40
@@ -556,7 +555,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const tagRECT *rect)
     commandRing->PushInt(rect->top);
     commandRing->PushInt(rect->right);
     commandRing->PushInt(rect->bottom);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22BF0
@@ -580,7 +579,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
             commandRing->PushInt(batch->GetPrimitiveCount());
             commandRing->PushInt(instances);
             commandRing->PushInt(offset);
-            InterlockedIncrement(&commandRing->pendingCommands);
+            commandRing->Publish();
             return;
         }
         commandRing->Reserve(0x20);
@@ -592,7 +591,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
         commandRing->PushInt(batch->GetPrimitiveCount());
         commandRing->PushInt(instances);
         commandRing->PushInt(offset);
-        InterlockedIncrement(&commandRing->pendingCommands);
+        commandRing->Publish();
         return;
     }
     commandRing->Reserve(0x18);
@@ -602,7 +601,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
     commandRing->PushPtr(indexStream);
     commandRing->PushInt(instances);
     commandRing->PushInt(offset);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22E60
@@ -648,7 +647,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
     commandRing->PushInt(stream->lockState.offset);
     commandRing->PushInt(size);
     commandRing->PushInt(stream->lockState.flags);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22F80
@@ -657,7 +656,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader
     commandRing->Reserve(8);
     commandRing->PushInt(CmdSetPixelShader);
     commandRing->PushPtr(shader);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A22FF0
@@ -666,7 +665,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shade
     commandRing->Reserve(8);
     commandRing->PushInt(CmdSetVertexShader);
     commandRing->PushPtr(shader);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23060
@@ -676,7 +675,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int 
     commandRing->PushInt(CmdSetRenderState);
     unsigned int packed = static_cast<unsigned char>(state) | (static_cast<unsigned char>(value) << 8);
     commandRing->PushInt(packed);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A230E0
@@ -686,7 +685,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state,
     commandRing->PushInt(CmdSetSamplerState);
     commandRing->PushInt(static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8));
     commandRing->PushInt(value);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23170
@@ -696,7 +695,7 @@ void ::Renderer::ThreadedGraphicsDriver::CopyBackBufferToSurface(Graphics::Rende
     commandRing->PushInt(CmdCopyBackBufferToSurface);
     commandRing->PushPtr(target);
     commandRing->PushInt(backBufferIndex);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23200
@@ -705,7 +704,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnbindRenderTarget(unsigned int index)
     commandRing->Reserve(8);
     commandRing->PushInt(CmdUnbindRenderTarget);
     commandRing->PushInt(index);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23270
@@ -719,7 +718,7 @@ void ::Renderer::ThreadedGraphicsDriver::StretchRect(Graphics::RenderTarget *src
     commandRing->PushPtr(srcRect);
     commandRing->PushPtr(dstRect);
     commandRing->PushInt(filter);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23330
@@ -728,7 +727,7 @@ void ::Renderer::ThreadedGraphicsDriver::BindSwapSurface(Graphics::SwapChain *su
     commandRing->Reserve(8);
     commandRing->PushInt(CmdBindSwapSurface);
     commandRing->PushPtr(surface);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A233A0
@@ -737,7 +736,7 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *sur
     commandRing->Reserve(8);
     commandRing->PushInt(CmdPresentSurface);
     commandRing->PushPtr(surface);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23410
@@ -759,7 +758,7 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain 
 
     commandRing->PushPtr(e);
 
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A234F0
@@ -772,7 +771,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderTargetTexture(Graphics::Render
     commandRing->PushInt(index);
     commandRing->PushInt(a ? 1 : 0);
     commandRing->PushInt(b ? 1 : 0);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
     texture->flags |= 0x100;
 }
 
@@ -782,7 +781,7 @@ void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *view
     commandRing->Reserve(8);
     commandRing->PushInt(CmdApplyViewport);
     commandRing->PushPtr(viewport);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23630
@@ -792,7 +791,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *t
     commandRing->PushInt(CmdSetTexture);
     commandRing->PushPtr(texture);
     commandRing->PushInt(stage);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A236C0
@@ -806,7 +805,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
     commandRing->PushPtr(parameter);
     commandRing->PushInt(size);
     commandRing->PushBytes(data, size);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23780
@@ -820,7 +819,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, c
     commandRing->PushInt(count);
     commandRing->PushInt(vertex ? 1 : 0);
     commandRing->PushInt(isFloat ? 1 : 0);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23850
@@ -843,7 +842,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterFloat4(Graphics::Shad
     commandRing->PushFloat(data[1]);
     commandRing->PushFloat(data[2]);
     commandRing->PushFloat(data[3]);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23960
@@ -871,7 +870,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterBool(Graphics::Shader
     commandRing->PushPtr(shader);
     commandRing->PushPtr(parameter);
     commandRing->PushInt(value ? 1 : 0);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23A40
@@ -931,7 +930,7 @@ void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D 
     commandRing->PushInt(rect->top);
     commandRing->PushInt(flags);
     commandRing->PushInt(lockedSpan);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23BF0
@@ -946,7 +945,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetGammaRamp(const unsigned short *red,
     memcpy(buf + 256, red, 256 * sizeof(*buf));
     memcpy(buf + 512, red, 256 * sizeof(*buf));
     commandRing->PushPtr(buf);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23CC0
@@ -968,7 +967,7 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFile(Graphics::SwapChain *swapCha
     commandRing->PushInt(rect.height);
     commandRing->PushPtr(info);
     commandRing->PushInt(asynchronous ? 1 : 0);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }
 
 // FUNCTION: 0x00A23E20
@@ -986,5 +985,5 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFileOther(Graphics::RenderTarget 
     commandRing->PushInt(rect.width);
     commandRing->PushInt(rect.height);
     commandRing->PushPtr(info);
-    InterlockedIncrement(&commandRing->pendingCommands);
+    commandRing->Publish();
 }

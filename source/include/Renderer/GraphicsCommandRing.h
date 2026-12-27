@@ -1,4 +1,6 @@
 #pragma once
+#include <atomic>
+#include <cstdint>
 #include <string.h>
 
 namespace Renderer
@@ -52,6 +54,13 @@ enum GraphicsCommandId
 class GraphicsCommandRing
 {
   public:
+    // Publish a command only after writing its payload. The consumer must
+    // finish reading that payload before retiring it. Keep the original
+    // interlocked operations' sequentially consistent ordering.
+    void Publish() { pendingCommands.fetch_add(1); }
+    void Retire() { pendingCommands.fetch_sub(1); }
+    int Pending() const { return pendingCommands.load(); }
+
     void Reserve(int bytes);
     void SkipBytes(unsigned int byteCount);
     // Producer side: write one dword at the cursor and advance it.
@@ -80,7 +89,7 @@ class GraphicsCommandRing
     unsigned int *readCursor;             // +0x600004
     unsigned int *bufferEnd;              // +0x600008, one past commandBuffer
     int freeBytes;                        // +0x60000C
-    volatile long pendingCommands;        // +0x600010
+    std::atomic<std::int32_t> pendingCommands{0}; // +0x600010 in Win32
     char pad_600014[0x4];                 // +0x600014 to the end, unproven
 };
 } // namespace Renderer

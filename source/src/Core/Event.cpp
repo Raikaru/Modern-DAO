@@ -1,4 +1,6 @@
+#if defined(_WIN32) && !defined(DAO_STANDALONE_CORE)
 #include "PCH/CorePCH.h"
+#endif
 #include "Multithreading/Event.h"
 #include "Port/Sync.h"
 

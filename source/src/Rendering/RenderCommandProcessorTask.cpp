@@ -3,6 +3,7 @@
 
 #include "PCH/GraphicsPCH.h"
 #include "Renderer/GraphicsCommandRing.h"
+#include "Port/Threads.h"
 #include "Renderer/RenderCommandProcessorTask.h"
 #include "Graphics/Shader.h"
 #include "Graphics/RenderStream.h"
@@ -32,7 +33,7 @@ void Renderer::GraphicsCommandRing::SkipBytes(unsigned int byteCount)
 void Renderer::RenderCommandProcessorTask::DrainAndReset()
 {
     Renderer::GraphicsCommandRing *ring = this->threadedDriver->commandRing;
-    while (ring->pendingCommands > 0)
+    while (ring->Pending() > 0)
     {
         Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
         if (threadManager->IsShuttingDown())
@@ -376,18 +377,18 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
         break;
     }
     }
-    InterlockedDecrement(&ring->pendingCommands);
+    ring->Retire();
 }
 
 // FUNCTION: 0x00A1F980
 int Renderer::RenderCommandProcessorTask::Execute(float unused)
 {
-    if (GetCurrentThreadId() != g_renderThreadId)
+    if (::dao::port::threads::current() != g_renderThreadId)
         return 3;
     GraphicsCommandRing *ring = this->threadedDriver->commandRing;
-    if (ring->pendingCommands <= 0)
+    if (ring->Pending() <= 0)
         Multithreading::Yield();
-    while (ring->pendingCommands > 0)
+    while (ring->Pending() > 0)
     {
         this->PlayCommand(ring);
     }

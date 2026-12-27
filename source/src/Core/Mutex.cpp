@@ -1,8 +1,10 @@
+#if defined(_WIN32) && !defined(DAO_STANDALONE_CORE)
 #include "PCH/CorePCH.h"
+#endif
 #include "Multithreading/Mutex.h"
 
 // FUNCTION: 0x004CB280
-Multithreading::Mutex::Mutex(bool recursive, int unused)
+Multithreading::Mutex::Mutex(bool recursive, int)
 {
     ::dao::port::sync::initialize(criticalSection);
     this->recursive = recursive;

@@ -1,5 +1,7 @@
+#if defined(_WIN32) && !defined(DAO_STANDALONE_CORE)
 #include "PCH/CorePCH.h"
-#include "Multithreading/TaskQueue.h"
+#endif
+#include "Multithreading/Semaphore.h"
 #include "Port/Sync.h"
 
 // FUNCTION: 0x004E64D0
