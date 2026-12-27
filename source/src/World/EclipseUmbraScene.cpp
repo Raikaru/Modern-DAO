@@ -31,6 +31,12 @@
 #include "Port/Time.h"
 #include "Eclipse/IGraphicsInternal.h"
 
+namespace dao { namespace port { namespace visibility {
+Objects &objects() { return selectedObjects(); }
+}}} // namespace dao::port::visibility
+
+namespace visibility = ::dao::port::visibility;
+
 typedef ECBase::ECList<GraphicsStructures::Object *> SceneObjectList;
 
 typedef ECBase::ECDynArray<Graphics::IRenderableNode *> RenderableNodes;
@@ -167,23 +173,12 @@ void EclipseUmbraScene::ClearObjectVisibleFlag(Graphics::IBaseObject *object)
     object->ClearFlagBits(0x20);
 }
 
-// FUNCTION: 0x00466840
-void EclipseUmbraScene::ReleaseUmbraBinding(UmbraBinding *binding)
+// The old release paths at 0x00466840, 0x004675D0 and 0x0053AE30
+// owned the same resources. Destruction also covers nodes removed early.
+UmbraBinding::~UmbraBinding()
 {
-    if (binding != 0)
-    {
-        Umbra::ReferenceCount *ref = binding->shadowObject;
-        if (ref != 0)
-        {
-            UserPointer *user = static_cast<UserPointer *>(ref->getUserPointer());
-            if (user != 0)
-            {
-                delete user;
-            }
-            ref->release();
-            binding->shadowObject = 0;
-        }
-    }
+    visibility::release(visibility::objects(), object, shadowObject, model,
+                        [](void *metadata) { delete static_cast<UserPointer *>(metadata); });
 }
 
 // FUNCTION: 0x00466880
@@ -396,7 +391,7 @@ void EclipseUmbraScene::SetCutoff(float value, bool force)
                 UmbraBinding *binding = node->umbraBlock;
                 if (binding != 0 && binding->enabled)
                 {
-                    binding->object->set(Umbra::Object::Occluder, !(node->flags & 1) && !(node->flags & 0x10));
+                    visibility::objects().occluder(binding->object, !(node->flags & 1) && !(node->flags & 0x10));
                 }
             }
         }
@@ -424,7 +419,7 @@ void EclipseUmbraScene::SetMeshObjectsUmbraProperty0(bool value)
                     UmbraBinding *binding = (*begin)->umbraBlock;
                     if (binding != 0 && binding->enabled)
                     {
-                        binding->object->set(Umbra::Object::Enabled, value);
+                        visibility::objects().enabled(binding->object, value);
                     }
                 }
             }
@@ -473,7 +468,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
         if (node->flags & 0x200)
             continue;
         UmbraBinding *binding = node->umbraBlock;
-        Umbra::Object *object = binding->object;
+        Umbra::Object *object = visibility::native(binding->object);
         if (!object)
             continue;
         node->UpdateDistanceFade(fadeStep);
@@ -542,16 +537,6 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
 
 namespace Renderer
 {
-static inline void ReleasePrimaryObject(Umbra::ReferenceCount *ref)
-{
-    if (ref)
-    {
-        delete static_cast<UserPointer *>(ref->getUserPointer());
-        ref->setUserPointer(0);
-        ref->release();
-    }
-}
-
 // FUNCTION: 0x004675D0
 void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
 {
@@ -566,13 +551,6 @@ void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
     UmbraBinding *binding = node->umbraBlock;
     if (binding != 0)
     {
-        ReleasePrimaryObject(binding->object);
-        ReleaseUmbraBinding(node->umbraBlock);
-        Umbra::OBBModel *model = node->umbraBlock->model;
-        if (model != 0)
-        {
-            model->release();
-        }
         delete node->umbraBlock;
         node->umbraBlock = 0;
     }
@@ -585,8 +563,6 @@ void EclipseUmbraScene::RemoveObject(Graphics::IBaseObject *objectInterface)
     unsigned int flags = object->GetFlags();
     if ((flags & 0x100) != 0 && object->umbraProxy != 0)
     {
-        ReleasePrimaryObject(object->umbraProxy->object);
-        ReleaseUmbraBinding(object->umbraProxy);
         delete object->umbraProxy;
         object->umbraProxy = 0;
         return;
@@ -803,9 +779,9 @@ void EclipseUmbraScene::AddNode(Graphics::IRenderableNode *node)
         RemoveNode(node);
     }
     UmbraBinding *binding = new UmbraBinding();
-    binding->shadowObject = secondary;
-    binding->object = object;
-    binding->model = model;
+    binding->shadowObject = visibility::adopt(secondary);
+    binding->object = visibility::adopt(object);
+    binding->model = visibility::adopt(model);
     binding->enabled = enabled;
     node->umbraBlock = binding;
 }
@@ -828,8 +804,8 @@ void EclipseUmbraScene::AddObject(Graphics::IBaseObject *objectInterface)
         BindUser(first, 0, objectInterface);
         BindUser(second, 0, objectInterface);
         UmbraBinding *binding = new UmbraBinding();
-        binding->object = first;
-        binding->shadowObject = second;
+        binding->object = visibility::adopt(first);
+        binding->shadowObject = visibility::adopt(second);
         binding->model = 0;
         first->set(Umbra::Object::Occluder, true);
         second->set(Umbra::Object::Occluder, false);

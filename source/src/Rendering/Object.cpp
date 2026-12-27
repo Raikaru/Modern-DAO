@@ -64,8 +64,7 @@
 #include "Graphics/MaterialObject.h"
 #include "Graphics/Material.h"
 #include "Renderer/UmbraBinding.h"
-#include "Umbra/OBBModel.h"
-#include "Umbra/Matrix4x4.h"
+#include "Port/Visibility.h"
 #include "GraphicsStructures/LightmapRecord.h"
 #include "GraphicsStructures/ObjectNodeEmitterBlueprint.h"
 #include "FacialAnimation/FacialAnimationManager.h"
@@ -79,6 +78,8 @@
 #include "Gff4/FlatFile.h"
 #include "GraphicsStructures/UserParamMap.h"
 #include <stdlib.h>
+
+namespace visibility = ::dao::port::visibility;
 
 ECBase::ECString GraphicsStructures::Object::s_rootBoneName(L"Root");
 
@@ -859,15 +860,15 @@ void GraphicsStructures::Object::SyncUmbraProxyVisibility()
     }
     bool visible = (flags & 1) != 0 && (flags & 2) == 0;
     bool shadow = (flags & 0x4000) == 0x4000;
-    p->object->set(Umbra::Object::Enabled, visible);
+    visibility::objects().enabled(p->object, visible);
     if (p->enabled != 0)
     {
-        p->object->set(Umbra::Object::Occluder, shadow);
+        visibility::objects().occluder(p->object, shadow);
     }
     if (p->shadowObject != 0)
     {
         bool both = visible && shadow;
-        p->shadowObject->set(Umbra::Object::Enabled, both);
+        visibility::objects().enabled(p->shadowObject, both);
     }
 }
 
@@ -3200,7 +3201,7 @@ bool GraphicsStructures::Object::UpdateTransforms(ECBase::ECDynArray<Graphics::I
         float radius;
         if (GetWorldBoundingSphere(&center, &radius))
         {
-            Umbra::Object *proxy = umbraProxy->object;
+            visibility::Proxy proxy = umbraProxy->object;
             Math::Matrix4x4f m2;
             Math::Vector4f rs;
             rs.x = radius;
@@ -3210,10 +3211,10 @@ bool GraphicsStructures::Object::UpdateTransforms(ECBase::ECDynArray<Graphics::I
             m2.m30 = center.x;
             m2.m31 = center.y;
             m2.m32 = center.z;
-            Umbra::Matrix4x4 cell = Renderer::ToUmbraMatrix(m2);
-            proxy->setObjectToCellMatrix(cell);
+            const auto cell = visibility::fromRows(m2);
+            visibility::objects().pose(proxy, cell);
             if (umbraProxy->shadowObject != 0)
-                umbraProxy->shadowObject->setObjectToCellMatrix(cell);
+                visibility::objects().pose(umbraProxy->shadowObject, cell);
         }
     }
     return result;
@@ -4596,25 +4597,7 @@ GraphicsStructures::Object::~Object()
         scene->RemoveObject(this, 0);
         scene = 0;
     }
-    Renderer::UmbraBinding *p = umbraProxy;
-    if (p)
-    {
-        if (p->object)
-        {
-            operator delete(p->object->getUserPointer());
-            p->object->release();
-        }
-        if (p->model)
-        {
-            p->model->release();
-        }
-        if (p->shadowObject)
-        {
-            operator delete(p->shadowObject->getUserPointer());
-            p->shadowObject->release();
-        }
-        delete p;
-    }
+    delete umbraProxy;
     umbraProxy = 0;
     if (animationTask)
     {

@@ -6,7 +6,9 @@
 #define NOMINMAX
 #endif
 #include "GraphicsStructures/ObjectNodeMesh.h"
-#include "Umbra/Matrix4x4.h"
+#include "Port/Visibility.h"
+#include "Renderer/UmbraBinding.h"
+#include "Math/Matrix4x4f.h"
 #include "GraphicsStructures/ObjectNodeMeshBlueprint.h"
 #include "GraphicsStructures/Morph.h"
 #include "GraphicsStructures/Mesh.h"
@@ -39,6 +41,8 @@
 #include "Renderer/SubmissionQueueProgram.h"
 #include <string.h>
 #include <d3d9.h>
+
+namespace visibility = ::dao::port::visibility;
 
 extern Eclipse::IGraphicsInternal *g_graphics;
 extern ECBase::ECString g_emptyString;
@@ -319,14 +323,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateWorldTransform(Math::Matrix4x4f *
     {
         boundSphere = new Math::Sphere(center, GetRadius(sphere));
     }
-    Umbra::Object *obj;
+    visibility::Proxy obj;
     if (umbraBlock && GetMeshChunkFlag_0x1D0() && (obj = umbraBlock->object))
     {
         Math::Matrix4x4f m;
         Math::Matrix4x4f transposed;
         m = *GetWorldMatrix();
-        Umbra::Matrix4x4 values = Renderer::ToUmbraMatrix(*m.Transpose(&transposed));
-        obj->setObjectToCellMatrix(values);
+        const auto values = visibility::fromRows(*m.Transpose(&transposed));
+        visibility::objects().pose(obj, values);
     }
 }
 
@@ -839,7 +843,7 @@ bool ObjectNodeMesh::RebuildRenderMesh(unsigned count, void *vertexData, VertexE
                                            startIndex, 0, declaration, vertices, 1, false);
     instanceCount = count;
     if (umbraBlock)
-        umbraBlock->object->set(Umbra::Object::Unbounded, true);
+        visibility::objects().unbounded(umbraBlock->object, true);
     return true;
 }
 

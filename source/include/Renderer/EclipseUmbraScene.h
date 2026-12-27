@@ -53,7 +53,6 @@ class EclipseUmbraScene
     void ClearObjectVisibleFlag(Graphics::IBaseObject *object);           // 0x00466820
     void ClearObjectsVisibleFlag();                                       // 0x00467000
     Umbra::OBBModel *CreateObbModel(const Math::AABB &bounds);            // 0x00466EB0
-    void ReleaseUmbraBinding(UmbraBinding *binding);                      // 0x00466840
     void RemoveNode(Graphics::IRenderableNode *node);                     // 0x004675D0
     void RemoveObject(Graphics::IBaseObject *objectInterface);            // 0x00467670
     void SetCutoff(float value, bool force);                              // 0x004670C0

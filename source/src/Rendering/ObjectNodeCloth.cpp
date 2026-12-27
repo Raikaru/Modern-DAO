@@ -318,7 +318,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     }
 
     ObjectNode *node = this;
-    node->UpdateUmbraObjectBounds(&umbraBlock->object);
+    node->UpdateUmbraObjectBounds(umbraBlock->object);
     scale = clothBounds.radius;
     const Math::Vector4f scaleVector(scale, scale, scale);
     Math::Matrix4x4f::FromQuaternionTranslationScale(&windWorldMatrix, &Quaternion::UnitW()->x, &clothBounds.center.x,

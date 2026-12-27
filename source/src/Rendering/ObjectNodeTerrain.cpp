@@ -34,10 +34,14 @@
 #include "ECBase/ECString.h"
 #include "Multithreading/SynchSafePointer.h"
 #include "Renderer/EclipseUmbraScene.h"
-#include "Umbra/Matrix4x4.h"
+#include "Port/Visibility.h"
+#include "Renderer/UmbraBinding.h"
+#include "Math/Matrix4x4f.h"
 #include "Renderer/VertexStreamList.h"
 #include "TexManager/TextureManager.h"
 #include <new>
+
+namespace visibility = ::dao::port::visibility;
 
 int g_terrainMaskTextureCounter;
 
@@ -164,8 +168,8 @@ void GraphicsStructures::ObjectNodeTerrain::SetTransform(Math::Sphere *sphere)
     Renderer::UmbraBinding *block = umbraBlock;
     if (block != 0)
     {
-        Umbra::Object *umbraObject = block->object;
-        umbraObject->set(Umbra::Object::Unbounded, false);
+        visibility::Proxy umbraObject = block->object;
+        visibility::objects().unbounded(umbraObject, false);
         Math::Matrix4x4f transform;
         Math::Matrix4x4f scaled;
         Math::Vector4f scale;
@@ -180,8 +184,8 @@ void GraphicsStructures::ObjectNodeTerrain::SetTransform(Math::Sphere *sphere)
         transform.m30 = worldBounds.center.x;
         transform.m31 = worldBounds.center.y;
         transform.m32 = worldBounds.center.z;
-        Umbra::Matrix4x4 copy = Renderer::ToUmbraMatrix(transform);
-        umbraObject->setObjectToCellMatrix(copy);
+        const auto copy = visibility::fromRows(transform);
+        visibility::objects().pose(umbraObject, copy);
     }
 }
 

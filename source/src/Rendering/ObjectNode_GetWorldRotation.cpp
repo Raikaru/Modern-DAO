@@ -12,7 +12,9 @@
 #include <vector>
 #include <string>
 #include "GraphicsStructures/ObjectNode.h"
-#include "Umbra/Matrix4x4.h"
+#include "Port/Visibility.h"
+#include "Renderer/UmbraBinding.h"
+#include "Math/Matrix4x4f.h"
 #include "Renderer/EclipseUmbraScene.h"
 #include "Physics/PhysicsObject.h"
 #include "Physics/RigidBodyPrototype.h"
@@ -20,6 +22,8 @@
 #include "GraphicsStructures/ObjectNodeEmitter.h"
 #include "GraphicsStructures/ObjectNodeEmitterBlueprint.h"
 #include "GraphicsStructures/Morph.h"
+
+namespace visibility = ::dao::port::visibility;
 
 extern ECBase::ECString g_emptyString;
 
@@ -287,32 +291,21 @@ void GraphicsStructures::ObjectNode::SetFaceFXTransform(const Quaternion &rotati
 }
 
 // FUNCTION: 0x0055E040
-void GraphicsStructures::ObjectNode::UpdateUmbraObjectBounds(Umbra::Object **umbraObjectRef)
+void GraphicsStructures::ObjectNode::UpdateUmbraObjectBounds(visibility::Proxy object)
 {
-    if (umbraObjectRef != 0 && boundSphere != 0)
+    if (!object || !boundSphere)
+        return;
+    visibility::objects().unbounded(object, false);
+    const float radius = boundSphere->radius;
+    if (radius > 0.0f)
     {
-        Umbra::Object *obj = *umbraObjectRef;
-        if (obj != 0)
-        {
-            obj->set(Umbra::Object::Unbounded, false);
-            Math::Sphere *s = boundSphere;
-            float scale = s->radius;
-            if (scale > 0.0f)
-            {
-                float radii[4];
-                radii[0] = scale;
-                radii[1] = scale;
-                radii[2] = scale;
-                Math::Matrix4x4f transform;
-                Math::Matrix4x4f::FromScale(&transform, radii);
-                transform.m30 = s->center.x;
-                transform.m31 = s->center.y;
-                transform.m32 = s->center.z;
-                Umbra::Matrix4x4 objectToCell = Renderer::ToUmbraMatrix(transform);
-                obj->setObjectToCellMatrix(objectToCell);
-                return;
-            }
-        }
+        float radii[4] = {radius, radius, radius, 0.0f};
+        Math::Matrix4x4f transform;
+        Math::Matrix4x4f::FromScale(&transform, radii);
+        transform.m30 = boundSphere->center.x;
+        transform.m31 = boundSphere->center.y;
+        transform.m32 = boundSphere->center.z;
+        visibility::objects().pose(object, visibility::fromRows(transform));
     }
 }
 

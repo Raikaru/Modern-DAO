@@ -369,6 +369,53 @@ static void simulationTests()
     EXPECT(scene.finish() == 5);
 }
 
+namespace dao { namespace port { namespace visibility {
+struct ProxyToken { int marker; };
+struct ModelToken { bool released = false; };
+}}}
+
+struct ObjectProbe final : visibility::Objects
+{
+    int releases = 0;
+    void enabled(visibility::Proxy, bool) override {}
+    void unbounded(visibility::Proxy, bool) override {}
+    void occluder(visibility::Proxy, bool) override {}
+    void pose(visibility::Proxy, const visibility::Transform &) override {}
+    void *releaseProxy(visibility::Proxy p) override
+    {
+        EXPECT(p && p->marker == ++releases);
+        return &p->marker;
+    }
+    void releaseModel(visibility::Model m) override
+    {
+        EXPECT(!m->released && releases == 2);
+        m->released = true;
+    }
+};
+
+static void visibilityTests()
+{
+    using namespace visibility;
+    const Transform transform{{1, 2, 3, 4}, {5, 6, 7, 8}, {9, 10, 11, 12}, {13, 14, 15, 16}};
+    const auto copy = fromRows(transform);
+    EXPECT(copy.row0.y == 2 && copy.row1.w == 8 && copy.row2.x == 9 && copy.row3.z == 15);
+    ObjectProbe backend;
+    ProxyToken first{1}, second{2};
+    ModelToken box;
+    Proxy a = &first, b = &second;
+    Model model = &box;
+    int disposed = 0;
+    auto dispose = [&](void *metadata) { EXPECT(*static_cast<int *>(metadata) == ++disposed); };
+    release(backend, a, b, model, dispose);
+    release(backend, a, b, model, dispose);
+    EXPECT(!a && !b && !model && box.released && backend.releases == 2 && disposed == 2);
+    ObjectProbe single;
+    disposed = 0;
+    a = &first;
+    release(single, a, b, model, dispose);
+    EXPECT(!a && single.releases == 1 && disposed == 1);
+}
+
 #include "sync_contract.h"
 
 int main()
@@ -383,6 +430,7 @@ int main()
     movieTests();
     audioTests();
     simulationTests();
+    visibilityTests();
     auto lens = visibility::perspective(16, 9, 0.5f, 10);
     EXPECT(!lens.orthographic && lens.left == -8 && lens.top == 4.5f && lens.bottom == -4.5f);
     auto ortho = visibility::orthographic(-1, 4, -2, 6, 0.1f, 1000);

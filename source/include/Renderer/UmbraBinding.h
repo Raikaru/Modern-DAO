@@ -1,21 +1,18 @@
 #pragma once
-
-namespace Umbra
-{
-class Object;
-class OBBModel;
-} // namespace Umbra
+#include "Port/Visibility.h"
 
 namespace Renderer
 {
 struct UmbraBinding
 {
-    UmbraBinding() : object(0), shadowObject(0), model(0), enabled(false)
-    {
-    }
-    Umbra::Object *object;
-    Umbra::Object *shadowObject; // +0x04, in the shadow cell
-    Umbra::OBBModel *model;      // +0x08, owned when the node supplies its own bounds
-    bool enabled;                // +0x0C
+    UmbraBinding() = default;
+    ~UmbraBinding();
+    UmbraBinding(const UmbraBinding &) = delete;
+    UmbraBinding &operator=(const UmbraBinding &) = delete;
+
+    ::dao::port::visibility::Proxy object = nullptr;
+    ::dao::port::visibility::Proxy shadowObject = nullptr;
+    ::dao::port::visibility::Model model = nullptr;
+    bool enabled = false;
 };
 } // namespace Renderer

@@ -3,32 +3,61 @@
 #include "Umbra/Camera.h"
 #include "Umbra/Commander.h"
 #include "Umbra/Matrix4x4.h"
+#include "Umbra/Object.h"
+#include "Umbra/OBBModel.h"
 
 namespace dao { namespace port { namespace visibility {
+inline Umbra::Matrix4x4 matrix(const Transform &pose)
+{
+    Umbra::Matrix4x4 result;
+    result.row0 = {pose.row0.x, pose.row0.y, pose.row0.z, pose.row0.w};
+    result.row1 = {pose.row1.x, pose.row1.y, pose.row1.z, pose.row1.w};
+    result.row2 = {pose.row2.x, pose.row2.y, pose.row2.z, pose.row2.w};
+    result.row3 = {pose.row3.x, pose.row3.y, pose.row3.z, pose.row3.w};
+    return result;
+}
+
+inline Proxy adopt(Umbra::Object *object) { return reinterpret_cast<Proxy>(object); }
+inline Model adopt(Umbra::OBBModel *model) { return reinterpret_cast<Model>(model); }
+inline Umbra::Object *native(Proxy object) { return reinterpret_cast<Umbra::Object *>(object); }
+
+class UmbraObjects final : public Objects
+{
+  public:
+    void enabled(Proxy object, bool value) override { native(object)->set(Umbra::Object::Enabled, value); }
+    void unbounded(Proxy object, bool value) override { native(object)->set(Umbra::Object::Unbounded, value); }
+    void occluder(Proxy object, bool value) override { native(object)->set(Umbra::Object::Occluder, value); }
+    void pose(Proxy object, const Transform &transform) override
+    {
+        native(object)->setObjectToCellMatrix(matrix(transform));
+    }
+    void *releaseProxy(Proxy object) override
+    {
+        auto *proxy = native(object);
+        auto *user = proxy->getUserPointer();
+        proxy->setUserPointer(nullptr);
+        proxy->release();
+        return user;
+    }
+    void releaseModel(Model model) override { reinterpret_cast<Umbra::OBBModel *>(model)->release(); }
+};
+
+inline Objects &selectedObjects()
+{
+    static UmbraObjects backend;
+    return backend;
+}
+
 class UmbraView final : public View
 {
     Umbra::Camera &camera;
     Umbra::Commander &commands;
 
-    template <class Destination>
-    static void copyRow(Destination &to, const Row &from)
-    {
-        to.x = from.x;
-        to.y = from.y;
-        to.z = from.z;
-        to.w = from.w;
-    }
-
   public:
     UmbraView(Umbra::Camera &cam, Umbra::Commander &sink) : camera(cam), commands(sink) {}
-    void pose(const Transform &matrix) override
+    void pose(const Transform &transform) override
     {
-        Umbra::Matrix4x4 native;
-        copyRow(native.row0, matrix.row0);
-        copyRow(native.row1, matrix.row1);
-        copyRow(native.row2, matrix.row2);
-        copyRow(native.row3, matrix.row3);
-        camera.setCameraToCellMatrix(native);
+        camera.setCameraToCellMatrix(matrix(transform));
     }
     void projection(const Frustum &f) override
     {
