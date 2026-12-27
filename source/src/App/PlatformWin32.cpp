@@ -13,7 +13,7 @@
 #include "KeyTexts.h"
 #include "CClientOptions.h"
 #include "CpuFeatures.h"
-#include "ECInput/RawInputWin32.h"
+#include "ECInput/RawInput.h"
 #include "Eclipse/IGraphicsInternal.h"
 #include "Graphics/GraphicsDriver.h"
 #include "Graphics/ISceneInstance.h"
@@ -60,9 +60,9 @@ Messages::ClassInfo Messages::GameMessage::s_classInfo = {-1, 0};
 
 Messages::ClassInfo CommitOptionsMessage::s_classInfo = {-1, 0};
 
-// Inline RawInputWin32::SetPendingEvent COMDAT emitted ahead of SplashScreen::Destroy (0x00413870) from
+// Inline RawInput::SetPendingEvent COMDAT emitted ahead of SplashScreen::Destroy (0x00413870) from
 // OnWindowMessage's calls.
-// FUNCTION: 0x00413840 ECInput::RawInputWin32::SetPendingEvent
+// FUNCTION: 0x00413840 ECInput::RawInput::SetPendingEvent
 
 // FUNCTION: 0x00413870
 void Eclipse::SplashScreen::Destroy()
@@ -489,13 +489,6 @@ ECBase::ECString Eclipse::PlatformWin32::GetExecutableVersion()
 
 Eclipse::SplashScreen g_splashScreen;
 
-// FUNCTION: 0x004145A0 Input::DeviceStates::GetRawInputDevice
-ECInput::RawInputWin32 *Input::DeviceStates::GetRawInputDevice()
-{
-    unsigned index = GetRawInputDevice(0);
-    return static_cast<ECInput::RawInputWin32 *>(rawInputs[index]);
-}
-
 // FUNCTION: 0x00414600
 bool ECBase::ECString::operator<(const ECString &other)
 {
@@ -504,7 +497,7 @@ bool ECBase::ECString::operator<(const ECString &other)
     return compare(0, size(), s, n) < 0;
 }
 
-using ECInput::RawInputWin32;
+using ECInput::RawInput;
 
 typedef Input::DeviceStates DeviceStates;
 
@@ -519,12 +512,11 @@ void Eclipse::PlatformWin32::HoldCursor()
     if (!clientArea(host, mainWindow, client) || !host.clipping(previous))
         return;
     auto *raw = DeviceStates::Get()->GetRawInputDevice();
-    const Bounds target = pixel(client, {int(raw->cursor.first), int(raw->cursor.second)});
+    const Bounds target = pixel(client, raw->CursorPosition());
     if (!host.clip(&target))
         return;
     clipRect = {previous.left, previous.top, previous.right, previous.bottom};
-    POINT none{-1, -1};
-    raw->SetHeldCursorPoint(none);
+    raw->SetHeldCursorPoint({-1, -1});
     host.cursorVisible(false);
     cursorHeld = true;
 }
@@ -538,7 +530,7 @@ void Eclipse::PlatformWin32::ReleaseCursor()
                                          int(clipRect.bottom)};
     auto &host = ::dao::port::window::display();
     host.clip(cursorClipped ? &previous : nullptr);
-    DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(lastMousePosition);
+    DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({int(lastMousePosition.x), int(lastMousePosition.y)});
     host.cursorVisible(true);
     cursorHeld = false;
 }
@@ -547,7 +539,7 @@ void Eclipse::PlatformWin32::ReleaseCursor()
 void Eclipse::PlatformWin32::SetCursorClientPosition(POINT point)
 {
     if (::dao::port::window::display().warp(mainWindow, {int(point.x), int(point.y)}))
-        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(point);
+        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({int(point.x), int(point.y)});
 }
 
 // FUNCTION: 0x004147B0
@@ -574,7 +566,7 @@ void Eclipse::PlatformWin32::QueueKeyEvent(unsigned int vk, int lParam, bool isP
     WORD chars[2];
 
     unsigned char ch = 0;
-    RawInputWin32 *raw = DeviceStates::Get()->GetRawInputDevice();
+    RawInput *raw = DeviceStates::Get()->GetRawInputDevice();
     unsigned int modifiers = raw->GetModifierMask();
     GetKeyboardState(keyState);
     const WORD scanCode = (lParam >> 16) & 0xff;
@@ -600,7 +592,6 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
     InputWord hotkeyState;
     unsigned hotkeyStateCode;
     InputWord releaseState;
-    POINT heldPoint, clientPoint, leavePoint;
     InputWord hotkeyWord, releaseWord;
     LRESULT result;
     switch (msg)
@@ -611,7 +602,7 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
             hotkeyStateCode = 0x20000;
             hotkeyState.SetKeyboard(hotkeyStateCode);
             hotkeyMods = 0;
-            hotkeyCode = DIK_SYSRQ;
+            hotkeyCode = ::dao::port::input::printScreen;
             ECInput::Event event(hotkeyWord.MakeKeyboard(hotkeyCode, hotkeyMods), &hotkeyState, 0, 0);
             DeviceStates::Get()->GetRawInputDevice()->SetPendingEvent(event);
         }
@@ -636,7 +627,7 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
             releaseStateCode = 0x10000;
             releaseState.SetKeyboard(releaseStateCode);
             releaseMods = 0;
-            releaseCode = DIK_SYSRQ;
+            releaseCode = ::dao::port::input::printScreen;
             ECInput::Event event(releaseWord.MakeKeyboard(releaseCode, releaseMods), &releaseState, 0, 0);
             DeviceStates::Get()->GetRawInputDevice()->SetPendingEvent(event);
         }
@@ -690,7 +681,7 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
         }
         else
         {
-            DeviceStates::Get()->GetRawInputDevice()->skipKeyboardRead = true;
+            DeviceStates::Get()->GetRawInputDevice()->SkipKeyboardBatch();
             if (g_ClientOptions && self->fullscreen)
                 self->ClipCursorToWindow();
         }
@@ -701,7 +692,7 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
         {
             SetCursor(self->currentCursor);
             self->cursorInside = true;
-            DeviceStates::Get()->GetRawInputDevice()->cursorInside = true;
+            DeviceStates::Get()->GetRawInputDevice()->SetCursorInside(true);
             self->SetCursorByName(L"standard");
             TRACKMOUSEEVENT event;
             ZeroMemory(&event, sizeof(event));
@@ -746,15 +737,11 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
         self->lastMousePosition.y = GET_Y_LPARAM(lp);
         if (self->cursorHeld)
         {
-            heldPoint.x = -1;
-            heldPoint.y = -1;
-            DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(heldPoint);
+            DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({-1, -1});
         }
         else
         {
-            clientPoint.x = GET_X_LPARAM(lp);
-            clientPoint.y = GET_Y_LPARAM(lp);
-            DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(clientPoint);
+            DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({int(self->lastMousePosition.x), int(self->lastMousePosition.y)});
         }
         result = 0;
         break;
@@ -772,10 +759,8 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
         break;
     case WM_MOUSELEAVE: {
         self->cursorInside = false;
-        leavePoint.x = -1;
-        leavePoint.y = -1;
-        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(leavePoint);
-        DeviceStates::Get()->GetRawInputDevice()->cursorInside = false;
+        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint({-1, -1});
+        DeviceStates::Get()->GetRawInputDevice()->SetCursorInside(false);
         result = 0;
         break;
     }

@@ -50,7 +50,7 @@
 #include "EclipseGFxImageLoader.h"
 #include "SmartData/TokenManager.h"
 #include "Input/DeviceStates.h"
-#include "ECInput/RawInputWin32.h"
+#include "ECInput/RawInput.h"
 #include "GFxJpegSupport.h"
 #include "gfx/GJPEGUtil.h"
 #include "GJPEGSystem_jpeglib.h"

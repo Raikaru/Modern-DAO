@@ -28,6 +28,7 @@ class DependencyChecks(unittest.TestCase):
             BINK *handle = nullptr;
             Umbra::Object *object;
             NxActor *body;
+            DIK_LSHIFT;
             ::ReadFile(fd, args);
         '''), set(scan.TOKENS) | {"Selected Windows calls"})
         self.assertEqual(self.groups('::ResetEvent(token);'), {"Selected Windows calls"})

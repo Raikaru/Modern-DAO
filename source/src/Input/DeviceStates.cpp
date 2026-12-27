@@ -3,7 +3,7 @@
 #include "PCH/CorePCH.h"
 #include <limits>
 #include "Input/DeviceStates.h"
-#include "ECInput/RawInputWin32.h"
+#include "ECInput/RawInput.h"
 
 float DAT_00c3b430 = std::numeric_limits<float>::infinity();
 double DAT_00c3b348 = std::numeric_limits<double>::infinity();
@@ -55,11 +55,18 @@ Input::DeviceStates::~DeviceStates()
 
 // FUNCTION: 0x0087DBD0 ECBase::ECDynArray<ECInput::IRawInput *>::InsertAt
 
+// FUNCTION: 0x004145A0 Input::DeviceStates::GetRawInputDevice
+ECInput::RawInput *Input::DeviceStates::GetRawInputDevice()
+{
+    unsigned index = GetRawInputDevice(0);
+    return static_cast<ECInput::RawInput *>(rawInputs[index]);
+}
+
 // FUNCTION: 0x0087DC50
 void Input::DeviceStates::AddRawInputDevice()
 {
     unsigned int index = GetRawInputDevice(0);
-    rawInputs.InsertAt(new ECInput::RawInputWin32(), index);
+    rawInputs.InsertAt(new ECInput::RawInput(), index);
 }
 
 // FUNCTION: 0x0087DD00

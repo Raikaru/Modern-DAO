@@ -12,7 +12,7 @@
 #include "ECInput/Event.h"
 namespace ECInput
 {
-class RawInputWin32;
+class RawInput;
 }
 
 class Input::DeviceStates : public ECBase::ECList<ECInput::Event>
@@ -21,7 +21,7 @@ class Input::DeviceStates : public ECBase::ECList<ECInput::Event>
     DeviceStates();                          // 0x0087DD00
     ~DeviceStates();                         // 0x0087DB00
     static DeviceStates *Get();              // 0x00402C30
-    ECInput::RawInputWin32 *GetRawInputDevice(); // 0x004145A0
+    ECInput::RawInput *GetRawInputDevice(); // 0x004145A0
     // the raw input device's index, reserved once under one guard (0x00C1D270):
     // GetRawInputDevice 0x004145A0 and AddRawInputDevice 0x0087DC50 inline it
     inline unsigned GetRawInputDevice(int)

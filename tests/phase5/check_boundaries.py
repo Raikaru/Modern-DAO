@@ -18,6 +18,7 @@ IGNORED = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^">\n]+)[>"]', re.M)
 
 TOKENS = {
+    "DirectInput": r"\b(?:DIK_[A-Z0-9_]+|DIMOFS_[A-Z0-9_]+|DIDEVICEOBJECTDATA|DIMOUSESTATE2|IDirectInput\w*|DirectInput8Create)\b",
     "Bink": r"\b(?:BINK[A-Z_0-9]*|Bink[A-Z]\w*)\b",
     "FMOD": r"\b(?:FMOD|FMOD_[A-Za-z0-9_]+)\b",
     "PhysX": r"\b(?:Nx[A-Z]\w*|NX_[A-Z0-9_]+|GetNxActor|nxCloth)\b",
@@ -25,6 +26,7 @@ TOKENS = {
     "Umbra": r"\bUmbra\s*::",
 }
 INCLUDES = {
+    "DirectInput": r"(?:.*/)?dinput\.h",
     "Bink": r"(?:.*/)?(?:bink|binkvideo|binkw32)\.h",
     "FMOD": r"(?:.*/)?(?:fmod(?:_\w+)?|C\w+_FMOD)\.h(?:pp)?",
     "PhysX": r"(?:.*/)?Nx[A-Z]\w*\.h",
@@ -56,7 +58,7 @@ HOST = re.compile(
     r"(?:CopyFile|DeleteFile|RemoveDirectory|CreateDirectory|SetCurrentDirectory|GetCurrentDirectory|"
     r"GetModuleFileName|GetFullPathName|SHGetFolderPath|CreateProcess|WritePrivateProfileString|"
     r"GetPrivateProfileString)W)\s*\(")
-CONTRACTS = ("AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
+CONTRACTS = ("Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
     "EclipsePrivate/CContent.h", "EclipsePrivate/CContentBank.h",
     "EclipsePrivate/CContentRenderer.h", "GraphicsStructures/ObjectNode.h",
     "GraphicsStructures/PhysicsSpriteParticle.h", "GraphicsStructures/SpeedTreeInstance.h",
@@ -138,7 +140,9 @@ def inventory(root):
             native.extend(h for h in includes if h.startswith("Port/Providers/"))
         if native or uses or WIN_TYPE.search(code):
             violations.append(f"Port/{path.name} exposes host or SDK details")
-    for name in CONTRACTS:
+    raw_input = "ECInput/RawInput.h" if (headers / "ECInput/RawInput.h").exists() else "ECInput/RawInputWin32.h"
+    extra = (raw_input,) if (headers / raw_input).is_file() else ()
+    for name in CONTRACTS + extra:
         _, _, uses = inspect_source(read_text(headers / name))
         if uses:
             violations.append(f"include/{name} exposes {', '.join(uses)}")
