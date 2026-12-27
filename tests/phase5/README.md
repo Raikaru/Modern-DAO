@@ -6,7 +6,7 @@ From the root of the port, use CMake 3.20 or newer and a C++17 compiler. The syn
     cmake --build build-host --config Release
     ctest --test-dir build-host -C Release --output-on-failure
 
-With Visual Studio 2022 use `-A x64` or `-A Win32` and separate build directories. Python 3.10 or newer enables four additional tests for UTF-8 encoding, source dependencies, violations introduced in a scratch tree and deployment checks. Run `python -B tests/phase5/check_boundaries.py --report` from the port root to list the files involved. The default command fails on new violations. Report mode prints an inventory even when checking a historical tree with `--root`.
+With Visual Studio 2022 use `-A x64` or `-A Win32` and separate build directories. Python 3.10 or newer enables tests for UTF-8 encoding, source dependencies, violations introduced in a scratch tree and deployment checks. On Windows and Linux a generated archive fixture also exercises both file access paths without an installation. Run `python -B tests/phase5/check_boundaries.py --report` from the port root to list the files involved. The default command fails on new violations. Report mode prints an inventory even when checking a historical tree with `--root`.
 
 To include the optional read-only tests, configure again with the paths to a local installation, a save copy and a copy of the Settings directory. Keep the quotes around paths containing spaces.
 
@@ -14,7 +14,13 @@ To include the optional read-only tests, configure again with the paths to a loc
     cmake --build build-host --config Release
     ctest --test-dir build-host -C Release --output-on-failure
 
-`game_data` checks ERF index ranges, the campaign file and an optional GFF4 save header. It does not hash every payload or validate the semantics of every record. `profile` compares single-key lookups against the entries in `DragonAge.ini` and `KeyBindings.ini`. Give it a game-created ASCII or UTF-8 profile with unique keys. It reports counts and line numbers only.
+`game_data` checks ERF index ranges, the campaign file and an optional GFF4 save header. Add `-DDAO_COMPARE_STREAMS=ON` at configure time to compare every byte through both the engine's random-access provider and its binary stream. This reads the selected archives and GFF files twice and writes no game data. Agreement checks the file providers, leaving the interpretation of individual resources to the engine.
+
+After linking, check for accidental Windows macro expansion of C++ virtual functions. Pass each available MSVC map to the source check.
+
+    python -B tests/phase5/check_boundaries.py --link-map ../engine64/out/DAOrigins64.map --link-map ../engine32/out/DAOrigins.map
+
+`profile` compares single-key lookups against the entries in `DragonAge.ini` and `KeyBindings.ini`. Give it a game-created ASCII or UTF-8 profile with unique keys. It reports counts and line numbers only.
 
 ## Selecting a provider
 

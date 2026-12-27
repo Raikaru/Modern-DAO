@@ -6,6 +6,8 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -26,7 +28,35 @@ struct Report
     unsigned long long entries = 0;
     unsigned long long bytes = 0;
     unsigned long long indexBytes = 0;
+    unsigned long long comparedArchiveBytes = 0;
+    unsigned long long comparedGffBytes = 0;
+    bool compare = false;
 };
+
+// Compare the random-access provider used by the resource manager with the
+// binary C stream used by codecs and saves. Rewind the already-used handle
+// and check the last partial block as well as each provider's EOF behavior.
+bool sameBytes(File &file, const std::wstring &path, std::uint32_t size)
+{
+    auto close = [](std::FILE *file) { std::fclose(file); };
+    std::unique_ptr<std::FILE, decltype(close)> stream(io::openStream(path.c_str(), io::Mode::Read), close);
+    if (!stream || file.seekFile(io::begin, 0) != 0 || size == io::invalidPosition)
+        return false;
+
+    constexpr std::uint32_t chunk = 256 * 1024;
+    std::vector<unsigned char> handleBytes(chunk), streamBytes(chunk);
+    for (auto remaining = size; remaining;)
+    {
+        const auto amount = remaining < chunk ? remaining : chunk;
+        if (file.readBytes(handleBytes.data(), amount) != amount ||
+            std::fread(streamBytes.data(), 1, amount, stream.get()) != amount ||
+            std::memcmp(handleBytes.data(), streamBytes.data(), amount))
+            return false;
+        remaining -= amount;
+    }
+    return file.seekFile(io::current, 0) == size && file.readBytes(handleBytes.data(), 1) == 0 &&
+           std::fgetc(stream.get()) == EOF && std::feof(stream.get()) && !std::ferror(stream.get());
+}
 
 std::uint32_t word(const unsigned char *p)
 {
@@ -70,6 +100,12 @@ bool archive(const std::wstring &path, std::uint32_t expectedSize, Report &repor
         file.seekFile(io::end, -1) != expectedSize - 1 || file.readBytes(last, 2) != 1 ||
         file.readBytes(last, 1) != 0)
         return false;
+    if (report.compare)
+    {
+        if (!sameBytes(file, path, expectedSize))
+            return false;
+        report.comparedArchiveBytes += expectedSize;
+    }
     ++report.files;
     report.entries += entries;
     report.bytes += expectedSize;
@@ -88,29 +124,40 @@ bool scan(const std::wstring &directory, Report &report)
     return enumerated && valid && report.files > before;
 }
 
-bool gff(const std::wstring &path, const char *type)
+bool gff(const std::wstring &path, const char *type, Report &report)
 {
     File file(path);
     unsigned char header[28]{};
-    return file.isOpen() && file.readBytes(header, 28) == 28 &&
-           !std::memcmp(header, "GFF V4.0PC  ", 12) && !std::memcmp(header + 12, type, 4) &&
-           word(header + 20) != 0 && word(header + 24) <= file.fileSize();
+    if (!file.isOpen() || file.readBytes(header, 28) != 28 || std::memcmp(header, "GFF V4.0PC  ", 12) ||
+        std::memcmp(header + 12, type, 4) || !word(header + 20) || word(header + 24) > file.fileSize())
+        return false;
+    if (report.compare)
+    {
+        const auto size = file.fileSize();
+        if (!sameBytes(file, path, size))
+            return false;
+        report.comparedGffBytes += size;
+    }
+    return true;
 }
 
-int run(const std::wstring &root, const std::wstring &save)
+int run(const std::wstring &root, const std::wstring &save, bool compare)
 {
     Report report;
+    report.compare = compare;
     if (root.empty() || !scan(root + L"\\packages\\core\\data", report) ||
         !scan(root + L"\\modules\\single player\\data", report) ||
-        !gff(root + L"\\modules\\single player\\singleplayer.cif", "CIF ") ||
-        (!save.empty() && !gff(save, "SAVE")))
+        !gff(root + L"\\modules\\single player\\singleplayer.cif", "CIF ", report) ||
+        (!save.empty() && !gff(save, "SAVE", report)))
     {
-        std::fputs("Expected readable base-campaign ERF V2.0 directories and GFF V4.0 headers.\n", stderr);
+        std::fputs("Base-campaign ERF, GFF or stream comparison failed.\n", stderr);
         return 1;
     }
     std::printf("{\"archives\":%u,\"archive_bytes\":%llu,\"directory_entries\":%llu,"
-                "\"index_bytes_read\":%llu,\"campaign_header\":true,\"save_checked\":%s}\n",
-                report.files, report.bytes, report.entries, report.indexBytes, save.empty() ? "false" : "true");
+                "\"index_bytes_read\":%llu,\"campaign_header\":true,\"save_checked\":%s,"
+                "\"archive_bytes_compared\":%llu,\"gff_bytes_compared\":%llu}\n",
+                report.files, report.bytes, report.entries, report.indexBytes, save.empty() ? "false" : "true",
+                report.comparedArchiveBytes, report.comparedGffBytes);
     return 0;
 }
 } // namespace
@@ -118,16 +165,22 @@ int run(const std::wstring &root, const std::wstring &save)
 #ifdef _WIN32
 int wmain(int argc, wchar_t **argv)
 {
-    return argc == 2 || argc == 3 ? run(argv[1], argc == 3 ? argv[2] : L"") : 2;
+    const bool compare = argc > 1 && !std::wcscmp(argv[1], L"--compare-streams");
+    const int first = compare ? 2 : 1;
+    if (argc < first + 1 || argc > first + 2)
+        return 2;
+    return run(argv[first], argc == first + 2 ? argv[first + 1] : L"", compare);
 }
 #else
 int main(int argc, char **argv)
 {
-    if (argc != 2 && argc != 3)
+    const bool compare = argc > 1 && !std::strcmp(argv[1], "--compare-streams");
+    const int first = compare ? 2 : 1;
+    if (argc < first + 1 || argc > first + 2)
         return 2;
-    const auto save = argc == 3 ? dao::port::paths::wide(argv[2]) : std::wstring{};
-    if (argc == 3 && save.empty())
+    const auto save = argc == first + 2 ? dao::port::paths::wide(argv[first + 1]) : std::wstring{};
+    if (argc == first + 2 && save.empty())
         return 2;
-    return run(dao::port::paths::wide(argv[1]), save);
+    return run(dao::port::paths::wide(argv[first]), save, compare);
 }
 #endif
