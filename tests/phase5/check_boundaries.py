@@ -185,12 +185,45 @@ def inventory(root):
     }
 
 
+def engine_symbols(link_map):
+    # A Windows header introduced between a base and a derived declaration
+    # can rename *only one* virtual, even when both units still compile.
+    # Match C++ methods, leaving imported C API names alone.
+    method = re.compile(rb'\?(RegisterClass|GetClassInfo|SendMessage|PostMessage|GetObject|PlaySound)([AW]?)@')
+    found = set()
+    renamed = set()
+    with link_map.open("rb") as source:
+        for line in source:
+            match = method.search(line)
+            if not match:
+                continue
+            # The LCD SDK's own class explicitly declares GetObjectW.
+            if line[match.start():].startswith(b"?GetObjectW@CEzLcdPage@@"):
+                continue
+            name, suffix = match.groups()
+            if suffix:
+                renamed.add((name + suffix).decode("ascii"))
+            else:
+                found.add(name.decode("ascii"))
+    issues = [f"{link_map.name} has macro-expanded engine method {n}" for n in sorted(renamed)]
+    for name in ("RegisterClass", "GetClassInfo"):
+        if name not in found:
+            issues.append(f"{link_map.name} lacks expected engine method {name}")
+    return issues
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=ROOT)
     p.add_argument("--report", action="store_true", help="Emit the inventory even for a legacy tree")
+    p.add_argument("--link-map", type=Path, action="append", default=[],
+                   help="Check a completed MSVC game link map for renamed engine methods. Repeat for each build.")
     args = p.parse_args()
     data = inventory(args.root)
+    for path in args.link_map:
+        data["violations"].extend(engine_symbols(path))
+    if args.link_map:
+        data["link_maps_inspected"] = [path.name for path in args.link_map]
     if args.report:
         print(json.dumps(data, indent=2))
     elif data["violations"]:

@@ -1,11 +1,5 @@
 #pragma once
-#include "NoWinClassMacros.h"
-
-#undef GetClassInfo // windows.h macros: they would rename the engine's
-                    // GetClassInfo/RegisterClass virtuals (to ...A)
-#undef RegisterClass
 #include "ECBase/ECString.h"
-#undef FindResource
 #ifndef DAO_ADOPT_AREA_LOAD_TYPES
 #include "Resource.h"
 #include "ECResMan/ResMan.h"
@@ -25,6 +19,11 @@ extern CClientExoApp *g_clientExoApp;
 #else
 class Resource;
 #endif
+
+// ResMan can introduce Windows macros through its lock implementation.
+// Restore the game names after all dependencies, including on a PCH build.
+#include "NoWinClassMacros.h"
+#undef FindResource
 
 class Resources
 {

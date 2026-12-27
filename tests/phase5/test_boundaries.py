@@ -35,6 +35,18 @@ class DependencyChecks(unittest.TestCase):
         self.assertEqual(self.groups('::ResetEvent(token);'), {"Selected Windows calls"})
         self.assertEqual(self.groups('FMOD::Event *p;'), {"FMOD"})
 
+    def test_msvc_symbol_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "game.map"
+            path.write_bytes(b"?GetClassInfo@Scene@@\n?RegisterClass@Scene@@\n"
+                             b"__imp_RegisterClassW\n?GetObjectW@CEzLcdPage@@\n")
+            self.assertEqual(scan.engine_symbols(path), [])
+            with path.open("ab") as dest:
+                dest.write(b"?RegisterClassA@Other@@\n?PlaySoundW@Audio@@\n")
+            self.assertEqual(len(scan.engine_symbols(path)), 2)
+            path.write_bytes(b"?RegisterClass@Scene@@\n")
+            self.assertIn("GetClassInfo", scan.engine_symbols(path)[0])
+
     def test_authorized_sources(self):
         self.assertTrue(scan.allowed("Winsock", "Network/CNetLayerInternalWin32.cpp"))
         self.assertFalse(scan.allowed("Winsock", "Network/CNetLayerInternal.cpp"))
