@@ -1,0 +1,23 @@
+{
+  "compared_to": "Phase 4 Win32 fallback at 02c7ac0 (VS 2022)",
+  "prior_build": "8f41e70eced5e58d6c1ca47d8e0d9bd3dc7259b533ac1563e2b54c065f8007bb",
+  "rebuilt": "bda491bf88903f045b27ed09229000bef426fce68f9969af999edb00a755f820",
+  "code_sha256": "38c5a912c3b4a7607788a7c0d83a54879e31b043f422fcacf5ffc0d3c57e671e",
+  "identical_sections": [
+    ".rsrc",
+    ".reloc"
+  ],
+  "debug_differences_in_rdata": 24,
+  "other_differences_in_rdata": 0,
+  "recompiled_units": 764,
+  "recompiled_pch": 25,
+  "load_config_affinity": 3,
+  "text_changed_bytes": 1,
+  "reason": "ObjectNodeClothBlueprint::GetNodeSize now reports the same compiler size used for the scene arena cursor.",
+  "old_allocation_bytes": 1472,
+  "new_allocation_bytes": 1440,
+  "rtti_changed_bytes_in_data": 16,
+  "other_differences_in_data": 0,
+  "imports": 492,
+  "resource_verification_passed": true
+}

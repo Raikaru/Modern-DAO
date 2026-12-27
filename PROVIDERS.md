@@ -1,14 +1,15 @@
 # Running the PhysX and SpeedTree tests
 
-The AMD64 build can load the tested PC physics and vegetation data in standalone programs. The x64 game still needs FMOD, Umbra and Bink before it can link. **No x64 gameplay, rendering or frame rate has been verified.**
+This report describes the interim physics and vegetation tests. For the current build, see [the complete AMD64 link and runtime checks](LINKED.md).
 
 | Link configuration | Unresolved symbols | Evidence |
 | --- | ---: | --- |
 | Original x64 compile with the DirectX library | 197 | [Baseline](evidence/link-summary.json) |
 | NVIDIA PhysX 2.8.4 x64, including its NxuStream2 | 187 | [Physics only](evidence/providers/physics-link.json) |
 | Same build plus the x64 SpeedTree bridge | 126 | [Combined link](evidence/providers/link-summary.json) · [Remaining imports](evidence/providers/unresolved.csv) |
+| Including the media and visibility adapters | 0 | [Verified game link](evidence/linked/audit.json) |
 
-The final linker report contains 67 FMOD, 44 Umbra and 15 Bink symbols. Each of the original 10 missing PhysX and 61 missing SpeedTree symbols disappeared. No other link error was reported. This is a real MSVC link attempt with 764 game units, 25 precompiled header objects and 84 objects in five static libraries. The linker still exits with failure.
+The intermediate linker report contained 67 FMOD, 44 Umbra and 15 Bink symbols. All 10 PhysX and 61 SpeedTree symbols were resolved. The new [media and visibility adapters](LINKED.md) resolve the other 126 and allow the game to run.
 
 ## Quick tree check
 
@@ -54,7 +55,7 @@ From an **x64** prompt, compile the engine, run the headless tests and compare t
 
 For optional CPU measurements, add `--workers --two-cpus` to **both** `providers.py test` commands. Each new run needs a fresh output folder. Run them sequentially and allow several minutes on a lightly loaded system. The second pass restricts only the benchmark process to two available logical processors. The [timing report](PHYSX-CPU.md) explains the comparisons.
 
-To reproduce the diagnostic link, supply the AMD64 import library from the November 2007 DirectX SDK. This command is expected to fail until the remaining middleware exists.
+To reproduce the diagnostic link, supply the AMD64 import library from the November 2007 DirectX SDK. This historical command deliberately omits the media and visibility libraries and should report 126 missing symbols.
 
     python build64.py --sdk ..\sdk --build ..\engine64 --part link --d3dx9 ..\amd64\d3dx9.lib --physx284 ..\v2.8.4_win --speedtree-bridge ..\providers\x64\SpeedTreeBridge.lib
 
@@ -88,4 +89,4 @@ The comparison ran with VS 2022 MSVC 19.44.35230, Windows SDK 10.0.22621.0 and W
 * **Input checks.** The Win32 and AMD64 SDK tests accepted a synthetic cloth and rejected 119 invalid inputs. The independent metadata and NXU tests passed with both compilers and GCC with address and undefined behavior sanitizers. Run `g++ -std=c++17 -fsanitize=address,undefined -Isource/include tests/provider_formats.cpp -o formats` and then `./formats` on a Linux host.
 * **x86 fallback.** The five changed game units and their affected PCH group were rebuilt, totaling 23 units and one PCH. The incremental [verified x86 relink](evidence/providers/x86-check.json) matched the earlier VS 2022 executable's code, data, resources and relocations byte for byte. Differences within `.rdata` were confined to debug metadata. This was a link and binary comparison. The game itself was not replayed for this change.
 
-After the other middleware is connected, test real level transitions on Windows. Check character movement, clothing, vegetation rendering, streaming, saving and reloading, and the worker's lifetime alongside the renderer.
+See the [subsequent gameplay checks](LINKED.md#what-ran-in-the-packaged-build) for movement, combat, dialogue, saving and reloading. Further work includes native Windows testing of outdoor vegetation, clothing, streaming and transitions between levels.

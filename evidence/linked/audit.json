@@ -1,0 +1,69 @@
+{
+  "format": "PE32+",
+  "machine": "AMD64",
+  "large_address_aware": true,
+  "aslr": true,
+  "high_entropy_va": true,
+  "nx": true,
+  "forced": false,
+  "link": {
+    "architecture": "AMD64",
+    "game_units": 764,
+    "pch_objects": 25,
+    "archive_members": {
+      "expat-1.95.7-wchar-dtd-ns-O2Ob1.lib": 3,
+      "libjpeg-6b-jmemnobs-O2Ob1.lib": 46,
+      "nxustream2-2.8.4-O2Ob1.lib": 21,
+      "tinyxml-2.5.3-nostl-O2Ob1.lib": 4,
+      "zlib-1.2.3-O2Ob1.lib": 10
+    },
+    "external_libraries": [
+      "d3dx9.lib",
+      "visibility.lib",
+      "media.lib",
+      "SpeedTreeBridge.lib",
+      "PhysXLoader64.lib",
+      "PhysXCooking64.lib",
+      "NxCharacter64.lib"
+    ],
+    "link_exit": 0,
+    "groups": {},
+    "distinct_symbols": 0,
+    "other_link_errors": []
+  },
+  "matched_imports": {
+    "DAOrigins64.exe": {
+      "d3dx9_36.dll": 11,
+      "dao-media64.dll": 82,
+      "dao-visibility64.dll": 44,
+      "nxcharacter64.dll": 2,
+      "physxcooking64.dll": 5,
+      "physxloader64.dll": 3
+    },
+    "dao-media-x86.exe": {
+      "binkw32.dll": 15,
+      "fmod_event.dll": 32,
+      "fmodex.dll": 35
+    },
+    "dao-visibility-x86.exe": {
+      "umbra.dll": 43
+    },
+    "dao-speedtree-x86.exe": {
+      "speedtreert.dll": 58
+    }
+  },
+  "resolved_by_adapter": {
+    "FMOD": 67,
+    "Umbra": 44,
+    "Bink": 15
+  },
+  "verified_private_files": 12,
+  "built_sha256": {
+    "DAOrigins64.exe": "077bbb573486ba7e14d5b5efba53f00ffb884430dd0181f8363d8b0d70bf5485",
+    "dao-media64.dll": "fb2049bc92e87e0f4ff211effc40d8fd55a25b01ba4eacb6185ea4b5052437e0",
+    "dao-visibility64.dll": "003b47dd6d3066c17171e211c8def4b11606281561d45e2751918f85324da142",
+    "dao-media-x86.exe": "cab9bc2c52044fc1a3be7ff57b06eb11e5847b65bb3c8237ca269c4dafe454c8",
+    "dao-visibility-x86.exe": "639c6c7276f59d31cbeec6e795d828bd1f0e901a10845e7546126af4a8cf9fd3",
+    "dao-speedtree-x86.exe": "ff115c1be60deaff3a929a097c4683eec8860fa51b996c5099c660d5eadaca43"
+  }
+}

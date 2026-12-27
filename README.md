@@ -2,9 +2,9 @@
 
 Phase 4 starts from the [integrated VS 2022 x86 source](BUILD-X86.md). This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
 
-**The x64 game still cannot link.** All 764 game translation units, 25 precompiled headers and five static libraries compile for AMD64. [PhysX 2.8.4 and the SpeedTree bridge](PROVIDERS.md) reduce the unresolved symbols from 197 to 126 across FMOD, Umbra and Bink. The new tests run headlessly against local game data. The [original middleware inventory](MIDDLEWARE.md) and the reports directly under `evidence/` describe the baseline. The [new results](evidence/providers/measurements.json) are under `evidence/providers/`. Use the x86 build for the base campaign.
+**The AMD64 game links and reaches gameplay.** [Build and verify the port](LINKED.md) or [set up the prebuilt package](PLAY64.md). MSVC resolves all 197 previously missing middleware symbols. This is an experimental base-campaign build tested under Wine. Keep backups and use copies of saves.
 
-For the current build and runnable tests, start with [the provider guide](PROVIDERS.md). It explains how to use the x64 NVIDIA SDK, build the Win32 SpeedTree helper and compare it with direct calls to the original DLL.
+The game and renderer run as x64, using native PhysX 2.8.4.6. Three Win32 helpers run the original SpeedTree, FMOD, Bink and Umbra libraries. See [the current results](evidence/linked/), [the earlier physics and vegetation work](PROVIDERS.md) and [the original middleware inventory](MIDDLEWARE.md). The commands below reproduce the original baseline and standalone tests.
 
 ## Reproduce the original middleware baseline
 
@@ -17,7 +17,7 @@ To reproduce the diagnostic link, supply the **x64** November 2007 DirectX SDK i
 
     python build64.py --sdk ../sdk --build ../out64 --part link --d3dx9 ../amd64/d3dx9.lib
 
-Look in `../out64/out/` for `link-summary.json`, `unresolved.csv` and `link64.log`. The driver checks the machine type on object files and archives. Pass additional licensed, compatible x64 import libraries or actual replacement implementations with repeated `--lib PATH` arguments. There is no use of forced linking, placeholder DLLs or generated x86 exports in this path. A successful link will still need verified data layouts, Windows resources, a runtime folder, and end-to-end game testing. Keep all supplied DLLs and SDKs private.
+Look in `../out64/out/` for `link-summary.json`, `unresolved.csv` and `link64.log`. The driver checks the machine type on object files and archives. See [the working link command](LINKED.md#x64-native-tools-prompt) for the full provider list. Keep all supplied DLLs and SDKs private.
 
 Use `--resume` to recompile into the same output after a change. The compile groups must both match the current source manifest before `--part link` is accepted. Use a fresh build folder after SDK, compiler, target or configuration changes. For a Wine host, pass the target compiler directory to `--compiler` and configure INCLUDE and LIB as Windows paths in the intended prefix.
 

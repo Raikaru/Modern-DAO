@@ -1,0 +1,129 @@
+{
+  "code_commit": "80cfac59ab563fe7a9b4888987229f29e18de81b",
+  "host": "Wine 11, WoW64, private Xvfb, Mesa llvmpipe, metered ALSA null sink",
+  "scope": "One offline base campaign area. Log events and file hashes are automated checks. Gameplay observations were made from the live application. No audible-quality, timing, or native Windows pass.",
+  "staging": {
+    "image_count": 18,
+    "zip_extracted": true,
+    "launcher": "Play64.cmd",
+    "checksums_verified": true,
+    "refused": [
+      "reserved output name",
+      "path traversal",
+      "Win32 DLL in AMD64 slot",
+      "wrong version",
+      "missing SDK",
+      "existing folder"
+    ],
+    "original_profile_byte_identical": true
+  },
+  "first_launch": {
+    "exe_sha256": "077bbb573486ba7e14d5b5efba53f00ffb884430dd0181f8363d8b0d70bf5485",
+    "exit": 0,
+    "log_events": [
+      "Initialize - Physics",
+      "Initialize - Facial Animation",
+      "Initialize - Graphics",
+      "Initialize - Scripting Engine",
+      "Initialize - Sound",
+      "Speaker mode: Stereo",
+      "Shutdown - Utilities"
+    ],
+    "online_connection_failed": true,
+    "audio_output": {
+      "intervals": 68,
+      "nonzero_intervals": 59,
+      "peak": 16282
+    },
+    "observed": [
+      "Empty profile",
+      "Intro playback",
+      "Welcome dialog",
+      "Offline menu",
+      "Quit"
+    ]
+  },
+  "gameplay": {
+    "exe_sha256": "077bbb573486ba7e14d5b5efba53f00ffb884430dd0181f8363d8b0d70bf5485",
+    "exit": 0,
+    "log_events": [
+      "Initialize - Physics",
+      "Initialize - Facial Animation",
+      "Initialize - Graphics",
+      "Initialize - Scripting Engine",
+      "Initialize - Sound",
+      "Speaker mode: Stereo",
+      "Loading - Start",
+      "Loading - End",
+      "Saving - Start",
+      "Saving - End",
+      "Loading - Start",
+      "Loading - End",
+      "Saving - Start",
+      "Saving - End",
+      "Shutdown - Utilities"
+    ],
+    "online_connection_failed": true,
+    "audio_output": {
+      "intervals": 561,
+      "nonzero_intervals": 547,
+      "peak": 26712
+    },
+    "observed": [
+      "Load Game from a copy of the Win32 Elven Ruins slot",
+      "Both portraits and the companion inventory model rendered",
+      "Switch characters, walk, F5, walk farther and F9 to restore the earlier position",
+      "Enter the next chamber and defeat the two giant spiders",
+      "Select conversation responses, observe facial animation and return to exploration",
+      "Quicksave after the encounter and return to the main menu, then quit"
+    ]
+  },
+  "saves": {
+    "original_slot": {
+      "bytes": 337556,
+      "sha256": "4f0ec1f070bda7a2b8986ab58ff938bb644deb14cb11a9556f1c2015a71af323"
+    },
+    "first_quicksave_reloaded_on_x64": {
+      "bytes": 337444,
+      "sha256": "3733b27d1edffc8b5cedbf624be7369af6d558aa905b50d1ad0f43882e88f6ba"
+    },
+    "post_combat_quicksave": {
+      "bytes": 340084,
+      "sha256": "dbe6843c8f43f741d124255b2d26933d15c6df1bf0744406cc0ee87047afa859"
+    },
+    "post_combat_file_unchanged_after_Win32_loads": true
+  },
+  "retail_readback": {
+    "exe_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+    "exit": 0,
+    "log_events": [
+      "Initialize - Physics",
+      "Initialize - Facial Animation",
+      "Initialize - Graphics",
+      "Initialize - Scripting Engine",
+      "Initialize - Sound",
+      "Speaker mode: Stereo",
+      "Loading - Start",
+      "Loading - End",
+      "Shutdown - Utilities"
+    ],
+    "online_connection_failed": true
+  },
+  "fallback_readback": {
+    "exe_sha256": "bda491bf88903f045b27ed09229000bef426fce68f9969af999edb00a755f820",
+    "exit": 0,
+    "log_events": [
+      "Initialize - Physics",
+      "Initialize - Facial Animation",
+      "Initialize - Graphics",
+      "Initialize - Scripting Engine",
+      "Initialize - Sound",
+      "Speaker mode: Stereo",
+      "Loading - Start",
+      "Loading - End",
+      "Shutdown - Utilities"
+    ],
+    "online_connection_failed": true
+  },
+  "readback_observed": "The only slot in the control profile was a copy of the post-combat quicksave made by the packaged AMD64 build. Retail used Load Game. The rebuilt Win32 port used Resume. Both opened the Elven Ruins chamber with Tamlen selected."
+}
