@@ -170,7 +170,7 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "TickCount.h"
+#include "Port/Time.h"
 
 ECBase::ECString DAT_00c354d8[3] = {L"ArmorM1", L"RobeM1", "ClothesM1"};
 #include "KeyTexts.h"
@@ -9133,7 +9133,7 @@ bool CCCreature::PlayAnimationEventSound(AnimEvent *event)
             }
             else
             {
-                DWORD now = GetTickCount();
+                const auto now = ::dao::port::Time::ticks();
                 if (SwingIsMainHand(event))
                 {
                     if (now - 560u > mainHandSwingSoundTime)
@@ -9150,7 +9150,7 @@ bool CCCreature::PlayAnimationEventSound(AnimEvent *event)
             }
             break;
         case 0x11: {
-            DWORD now = GetTickCount();
+            const auto now = ::dao::port::Time::ticks();
             if (now - 260u > alternatingSoundTime)
             {
                 if (alternatingSoundUsesA)

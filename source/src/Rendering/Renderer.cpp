@@ -821,5 +821,5 @@ Renderer::MoviePlayerInternal *Renderer::Renderer::GetMoviePlayer()
 
 // MoviePlayerInternal expands the hash reset in ClearPreloaded. The preload
 // table destructor and range erase use the normal out-of-line STL calls.
-typedef ECBase::ECHashMap<ECBase::ECString, BINK *>::Base PreloadedMap;
-template ECBase::ECHashMap<ECBase::ECString, BINK *>::~ECHashMap();
+typedef ECBase::ECHashMap<ECBase::ECString, ::dao::port::movie::Stream *>::Base PreloadedMap;
+template ECBase::ECHashMap<ECBase::ECString, ::dao::port::movie::Stream *>::~ECHashMap();

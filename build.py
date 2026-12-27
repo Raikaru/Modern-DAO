@@ -47,6 +47,11 @@ def arguments():
         "--jobs", default=4, type=int, help="Number of parallel compiler processes"
     )
     parser.add_argument(
+        "--compact-pch",
+        action="store_true",
+        help="Build one precompiled header group at a time to reduce disk usage",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="Check prerequisites without starting a build",
@@ -152,6 +157,7 @@ def run():
         SRC=str(SOURCE),
         SDK=str(args.sdk.resolve()),
         DAO_BUILD_ARCH="x86",
+        DAO_COMPACT_PCH="1" if args.compact_pch else "0",
         MSVC_BIN=str(args.compiler.resolve()),
         INCLUDE=env["INCLUDE"].rstrip(";")
         + ";"

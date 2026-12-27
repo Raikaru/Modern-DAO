@@ -179,7 +179,7 @@ if __name__ == "__main__":
         ).encode(),
     )
     check_plan(tasks, list(creators.values()))
-    if ARCH == "x64" and os.environ.get("DAO_COMPACT_PCH") == "1":
+    if os.environ.get("DAO_COMPACT_PCH") == "1":
         compact_build(list(creators.values()), tasks)
     else:
         run(list(creators.values()), "PCH")

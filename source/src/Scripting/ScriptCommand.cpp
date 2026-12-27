@@ -260,7 +260,7 @@
 #include "EffectsManager.h"
 #include "KDCreatureNode.h"
 #include "Core/ListQueue.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 // KeyTexts.h: this unit's copies of the four key text maps
 // FUNCTION: 0x00AD0CF0 `dynamic initializer for 'g_keyboardKeyTexts''
@@ -1601,7 +1601,7 @@ int CVirtualMachineCommands::PROBE(int, int)
 // FUNCTION: 0x0064E960
 int CVirtualMachineCommands::GETLOWRESTIMER(int, int)
 {
-    DWORD t = GetTickCount();
+    const auto t = ::dao::port::Time::ticks();
     int r = g_pVirtualMachine->StackPushInteger(t);
     return (r != 0) ? 0 : VMError::StackOverflow;
 }
