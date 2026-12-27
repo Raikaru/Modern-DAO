@@ -5,6 +5,7 @@
 #define FADE_MIN(x) ((x) < 1.0f ? (x) : 1.0f)
 
 #include "PCH/GamePCH.h"
+#include "Port/CalendarProvider.h"
 #include <windows.h>
 #include "KeyTexts.h"
 #undef CreateDirectory
@@ -843,14 +844,13 @@ bool GameModeController::HandleMessage(const TakeScreenshotMessage &msg)
             }
         }
     }
-    SYSTEMTIME t;
-    GetLocalTime(&t);
+    const auto t = ::dao::port::calendar::local();
     ECBase::ECString full, filename;
     if (event > 0)
         ECBase::ECString::Format(&filename, L"%ls_%d%ls", prefix.c_str(), event, g_screenshotJpgExtension.c_str());
     else
-        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.wYear, t.wMonth,
-                                 t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
+        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.year, t.month,
+                                 t.day, t.hour, t.minute, t.second, t.millisecond,
                                  g_screenshotJpgExtension.c_str());
     ECBase::ECString::Format(&full, L"%ls%ls", path.c_str(), filename.c_str());
     ECBase::ECString date;

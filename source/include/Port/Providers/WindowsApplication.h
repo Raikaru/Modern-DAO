@@ -4,6 +4,7 @@
 #include <process.h>
 #include <vector>
 #include <windows.h>
+#include <shellapi.h>
 
 namespace dao { namespace port {
 class WindowsNamedMutex final : public NamedMutex
@@ -65,6 +66,15 @@ class WindowsApplication final : public Application
     }
 
     void requestQuit() override { ::PostQuitMessage(0); }
+    void warning(const wchar_t *message, const wchar_t *title) override
+    {
+        ::MessageBoxW(nullptr, message, title, MB_SYSTEMMODAL | MB_ICONWARNING);
+    }
+    bool openWebPage(const wchar_t *url) override
+    {
+        return webAddress(url) &&
+               reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOW)) > 32;
+    }
 };
 
 inline Application &application()

@@ -35,6 +35,8 @@ struct Host final : Application
     int runs = 0, quits = 0;
     bool launch(const wchar_t *, const wchar_t *) override { ++runs; return allow; }
     void requestQuit() override { ++quits; }
+    void warning(const wchar_t *, const wchar_t *) override {}
+    bool openWebPage(const wchar_t *url) override { return webAddress(url); }
 };
 
 static void hostTests()
@@ -45,6 +47,11 @@ static void hostTests()
     EXPECT(paths::parentDirectory(L"app").empty());
     EXPECT(paths::parentDirectory(L"").empty());
     Host host;
+    EXPECT(host.openWebPage(L"https://example.org/help?language=fr"));
+    EXPECT(host.openWebPage(L"HTTP://example.org/"));
+    EXPECT(!host.openWebPage(nullptr) && !host.openWebPage(L"http"));
+    EXPECT(!host.openWebPage(L"file:///http.txt") && !host.openWebPage(L"https://"));
+    EXPECT(!host.openWebPage(L"c:\\http\\file") && !host.openWebPage(L"http://bad space"));
     EXPECT(!launch(host, L"", L"", true) && host.runs == 0);
     EXPECT(!launch(host, L"app", L"args", true) && host.quits == 0);
     host.allow = true;
@@ -416,11 +423,17 @@ static void visibilityTests()
     EXPECT(!a && single.releases == 1 && disposed == 1);
 }
 
+#define DAO_TEXT_PROVIDER_HEADER "Port/Providers/StandardText.h"
+#define DAO_CALENDAR_PROVIDER_HEADER "Port/Providers/StandardCalendar.h"
+#include "text_contract.h"
+#define DAO_POOL_PROVIDER_HEADER "Port/Providers/StandardPool.h"
+#define DAO_MACHINE_PROVIDER_HEADER "Port/Providers/StandardMachine.h"
+#include "pool_contract.h"
 #include "sync_contract.h"
 
 int main()
 {
-    if (!syncContract())
+    if (!poolContract() || !textAndCalendar() || !syncContract())
         return 1;
     hostTests();
     windowTests();

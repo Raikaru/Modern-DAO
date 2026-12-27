@@ -59,6 +59,7 @@ class WindowsDisplay final : public Display
     {
         ::ShowWindow(native(surface), show ? SW_SHOW : SW_HIDE);
     }
+    void showNormal(Surface surface) override { ::ShowWindow(native(surface), SW_SHOWNORMAL); }
     void activate(Surface surface) override { ::SetForegroundWindow(native(surface)); }
     void title(Surface surface, const wchar_t *text) override { ::SetWindowTextW(native(surface), text); }
     bool pointer(Surface surface, Point &client) override

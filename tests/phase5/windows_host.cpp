@@ -212,11 +212,13 @@ static bool processTests()
     return true;
 }
 
+#include "text_contract.h"
+#include "pool_contract.h"
 #include "sync_contract.h"
 
 int main()
 {
-    if (!syncContract() || !processTests())
+    if (!poolContract() || !textAndCalendar() || !syncContract() || !processTests())
         return 1;
     if (!threadTests() || !displayTests() || !fileTests() || !watchTests() || !profileTests())
         return 1;

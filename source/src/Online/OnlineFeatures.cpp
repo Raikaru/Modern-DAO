@@ -3,6 +3,8 @@
 
 #include "PCH/OnlinePCH.h"
 #include "Port/Time.h"
+#include "Port/ApplicationProvider.h"
+#include "Port/MachineProvider.h"
 #include "DateTimeLocalization.h"
 #include "DirtySDK/LockerApi.h"
 #include "FeslCore.h"
@@ -60,7 +62,6 @@
 #include "Messages/Private/MessageHandler.h"
 #include "Messages/Private/MemberFunctionMessageHandler.h"
 #include <new>
-#include <psapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1650,19 +1651,7 @@ void OnlineFeatures::ApplyOnlineOptions()
 // FUNCTION: 0x004796B0
 bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
 {
-    if (url.Find(L"http", 0) >= 0)
-    {
-        const wchar_t *file = url.c_str();
-        if (reinterpret_cast<INT_PTR>(ShellExecuteW(0, L"open", file, 0, 0, 5)) > 0x20)
-        {
-            return true;
-        }
-        else
-        {
-            return false;
-        }
-    }
-    return false;
+    return ::dao::port::application().openWebPage(url.c_str());
 }
 
 // FUNCTION: 0x00479760 ATL::CW2AEX<128>::CW2AEX
@@ -3064,37 +3053,17 @@ void OnlineFeatures::SendHardwareTelemetry()
     ECBase::ECString version(static_cast<long>(EngineServices::GetBuildVersion()->GetBuildNumber()), 0);
     {
         SendOnlineTelemetry(TelemetryCategoryGame, TelemetryEventGameVersion, version, 0);
-        HKEY key;
-        DWORD size = 256;
-        DWORD type = REG_SZ;
+        const auto machine = ::dao::port::machine::details();
+        if (machine.cpuMHz)
         {
-            wchar_t data[256];
-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0,
-                              KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
-            {
-                LONG result = RegQueryValueExW(key, L"~MHz", 0, &type, (LPBYTE)data, &size);
-                RegCloseKey(key);
-                if (result == ERROR_SUCCESS && size - 1 <= 255)
-                {
-                    DWORD mhz = *(DWORD *)data;
-                    ECBase::ECString text;
-                    ECBase::ECString::Format(&text, L"%u", mhz);
-                    SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventCpuSpeed, text, 0);
-                }
-            }
-            size = 256;
-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\DirectX", 0, KEY_QUERY_VALUE, &key) ==
-                ERROR_SUCCESS)
-            {
-                type = REG_SZ;
-                LONG result = RegQueryValueExW(key, L"Version", 0, &type, (LPBYTE)data, &size);
-                RegCloseKey(key);
-                if (result == ERROR_SUCCESS && size - 1 <= 255)
-                {
-                    ECBase::ECString text(data);
-                    SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventDirectXVersion, text, 0);
-                }
-            }
+            ECBase::ECString text;
+            ECBase::ECString::Format(&text, L"%u", machine.cpuMHz);
+            SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventCpuSpeed, text, 0);
+        }
+        if (!machine.graphicsRuntime.empty())
+        {
+            ECBase::ECString text(machine.graphicsRuntime.c_str());
+            SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventDirectXVersion, text, 0);
         }
         unsigned long gpu = D3DDriver::D3DGraphicsDriverManager::Get()->GetVideoMemoryMiB();
         if (gpu > 0)
@@ -3111,9 +3080,7 @@ void OnlineFeatures::SendHardwareTelemetry()
             ECBase::ECString::Format(&text, L"%ix%i", width, height);
             SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventResolution, text, 0);
         }
-        PROCESS_MEMORY_COUNTERS counters;
-        GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
-        double total = static_cast<double>(counters.WorkingSetSize) + counters.PagefileUsage;
+        const double total = ::dao::port::machine::processBytes();
         ECBase::ECString memory(total, 0);
         memory = memory.Left(memory.find(L'.', 0));
         SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventProcessMemory, memory, 0);

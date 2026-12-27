@@ -5,7 +5,7 @@
 #include "Graphics/Format.h"
 #include "Graphics/RenderTargetDepth.h"
 #include <limits>
-#include <windows.h>
+#include "Port/WindowProvider.h"
 #include <vector>
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"
@@ -378,7 +378,7 @@ bool Renderer::Renderer::AttachWindow(HWND__ *hwnd, int *width, int *height, boo
     Graphics::GetSubmitDriver()->DestroySwapChain(surface0C);
     g_graphics->WaitForRenderThread();
     surface0C = 0;
-    ShowWindow(hwnd, 1);
+    ::dao::port::window::display().showNormal(hwnd);
     if (ownSwapChain == 0)
     {
         device->SetDisplayMode(width, height, flag);

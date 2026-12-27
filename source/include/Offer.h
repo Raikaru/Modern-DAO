@@ -3,8 +3,7 @@
 #include "ECBase/ECDynArray.h"
 #include "ECBase/ECString.h"
 #include <stddef.h>
-struct _SYSTEMTIME;
-typedef _SYSTEMTIME SYSTEMTIME;
+#include "Port/Calendar.h"
 
 class Offer
 {
@@ -16,7 +15,7 @@ class Offer
           const ECBase::ECString &p8, const ECBase::ECString &p9, const ECBase::ECString &p10,
           const ECBase::ECString &p11, const ECBase::ECString &p12, const ECBase::ECString &p13,
           const ECBase::ECString &p14, bool bioWare, bool emailUsed, unsigned char p17); // 0x00498C10
-    bool ParseDate(SYSTEMTIME *systemTime);                                              // 0x00498130
+    bool ParseDate(::dao::port::calendar::Date *date);                                              // 0x00498130
     ~Offer();                                                                            // 0x00497460
 
     // Field names follow OfferManager::ParseEntitlementListResponse 0x0049E6D0, which reads each

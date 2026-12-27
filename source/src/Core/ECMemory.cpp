@@ -3,7 +3,7 @@
 
 #include "PCH/CorePCH.h"
 #include <stdlib.h>
-#include <windows.h>
+#include "Port/PoolProvider.h"
 #include <new>
 #include "ECMemory/ECMemory.h"
 #include "ECMemory/Pools.h"
@@ -141,7 +141,7 @@ void LogPrintf(const wchar_t *fmt, ...)
             fflush(s_file);
             return;
         }
-        OutputDebugStringW(buf);
+        ::dao::port::memory::debug(buf);
     }
 }
 
@@ -199,11 +199,10 @@ bool __cdecl ECMemory::EnsureInitialized()
     table[2].alignShift = 1;
     table[2].granule = 0x80000;
 
-    HANDLE heap = GetProcessHeap();
-    SIZE_T remaining = 0x35200000;
-    if (heap != 0)
+    ::dao::port::memory::Reservation heap;
+    std::size_t remaining = 0x35200000;
+    if (heap)
     {
-        HeapLock(heap);
         unsigned int i = 0;
         do
         {
@@ -213,7 +212,7 @@ bool __cdecl ECMemory::EnsureInitialized()
             }
             if (table[i].size != 0)
             {
-                LPVOID p = HeapAlloc(heap, 0, table[i].size);
+                void *p = heap.reserve(table[i].size);
                 if (p != 0)
                 {
                     ECPrivate::Pool *pool = g_memoryManager->poolSlots[g_memoryManager->currentPoolIndex];
@@ -224,7 +223,7 @@ bool __cdecl ECMemory::EnsureInitialized()
                     }
                     if (!pool->Initialize(table[i].id, table[i].name, p, table[i].size, table[i].alignShift, 0))
                     {
-                        HeapUnlock(heap);
+                        heap.unlock();
                         result = false;
                     }
                 }
@@ -238,20 +237,20 @@ bool __cdecl ECMemory::EnsureInitialized()
 
         if (result)
         {
-            LPVOID big = 0;
+            void *big = nullptr;
             do
             {
                 if (remaining <= 0x100000)
                 {
                     break;
                 }
-                big = HeapAlloc(heap, 0, remaining);
+                big = heap.reserve(remaining);
                 if (big == 0)
                 {
                     remaining -= 0x100000;
                 }
             } while (big == 0);
-            HeapUnlock(heap);
+            heap.unlock();
             if (big == 0 || !g_memoryManager->poolSlots[0]->Initialize(0, L"Main Pool", big, remaining, 4, 0))
             {
                 result = false;

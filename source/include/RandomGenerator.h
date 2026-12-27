@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string.h>
-#include <windows.h>
+#include <cstdint>
 #include <stddef.h>
 #include "ECBase/ECString.h"
 
@@ -30,6 +30,6 @@ class RandomGenerator
     unsigned int seeded;             // +0x60
     char *entropyBuffer;             // +0x64
     unsigned short entropyFill;      // +0x68
-    LARGE_INTEGER counters[4];       // +0x70
+    std::uint64_t counters[4];       // +0x70
     unsigned int tickCount;          // +0x90
 };

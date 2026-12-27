@@ -22,6 +22,12 @@ struct SteadyTime
         return duration_cast<std::chrono::microseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
+    static bool counter(std::uint64_t &value) noexcept
+    {
+        value = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        return true;
+    }
+
     static Tick ticks() noexcept
     {
         return static_cast<Tick>(microseconds() / 1000);

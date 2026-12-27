@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include <windows.h>
+#include "Port/TextProvider.h"
 #include <xstring>
 
 extern const unsigned int kReadPriorityHigh;
@@ -594,7 +594,7 @@ unsigned int ScriptDebugger::GetTypeSize(const ECBase::ECString &type)
         return 4;
 
     char kind[2];
-    WideCharToMultiByte(0, 0, type.c_str(), 2, kind, 2, 0, 0);
+    ::dao::port::text::writeTag(type.c_str(), kind, 2);
     if (kind[0] == 'i' || kind[0] == 'f' || kind[0] == 'o' || kind[0] == 's' || kind[0] == 'e')
         return 4;
     if (kind[0] == 't')
@@ -615,7 +615,7 @@ ECBase::ECString ScriptDebugger::GetTypeName(const ECBase::ECString &type)
     char buf[3];
     if (type.size())
     {
-        WideCharToMultiByte(0, 0, type.c_str(), 3, buf, 3, 0, 0);
+        ::dao::port::text::writeTag(type.c_str(), buf, 3);
         if (buf[0] == 'v')
             return ECBase::ECString(L"void");
         if (buf[0] == 'i')
@@ -645,7 +645,7 @@ ECBase::ECString ScriptDebugger::FormatValue(int slot, const ECBase::ECString &t
     if (type.size() == 0)
         return s;
 
-    WideCharToMultiByte(0, 0, type.c_str(), 2, kind, 2, 0, 0);
+    ::dao::port::text::writeTag(type.c_str(), kind, 2);
     if (kind[0] == 'i')
     {
         CVirtualMachine *vm = owner;
@@ -822,7 +822,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name, 
     if (type && type->c_str())
     {
         char tag1[2];
-        WideCharToMultiByte(0, 0, type->c_str(), 2, tag1, 2, 0, 0);
+        ::dao::port::text::writeTag(type->c_str(), tag1, 2);
         if (tag1[0] == 'o' || tag1[0] == 'e' || tag1[0] == 't')
         {
             state = 1;
@@ -891,7 +891,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name, 
 
     if (type && type->c_str())
     {
-        WideCharToMultiByte(0, 0, type->c_str(), 2, engine, 2, 0, 0);
+        ::dao::port::text::writeTag(type->c_str(), engine, 2);
         const char kind = engine[0];
         if (kind == 'o' || kind == 'e')
         {
@@ -940,7 +940,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name, 
             else if (kind == 'e' && expanded[slotIndex] == 1)
             {
                 char tag3[3];
-                WideCharToMultiByte(0, 0, type->c_str(), 3, tag3, 3, 0, 0);
+                ::dao::port::text::writeTag(type->c_str(), tag3, 3);
                 owner->implementer->DescribeGameDefinedStructure(tag3[1] - '0', owner->stack.values[stackSlot].p,
                                                                  &count, labels, values);
                 for (int i = 0; i < count; ++i)
@@ -960,7 +960,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name, 
     seenInFrame[slotIndex] = 1;
     if (type && type->c_str())
     {
-        WideCharToMultiByte(0, 0, type->c_str(), 2, engine, 2, 0, 0);
+        ::dao::port::text::writeTag(type->c_str(), engine, 2);
         if (engine[0] == 't')
         {
             expanded[slotIndex] = 1;

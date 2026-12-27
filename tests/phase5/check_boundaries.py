@@ -44,6 +44,10 @@ OWNERS = {
 # rather than generic names such as ECFileAccess::CreateDirectory.
 HOST = re.compile(
     r"(?<!\w::)(?<!->)(?<!\.)\b(?:GetTickCount(?:64)?|CreateEventW|ResetEvent|SetEvent|CloseHandle|"
+    r"QueryPerformanceCounter|GetSystemInfo|GetSystemTime|GetLocalTime|SystemTimeToVariantTime|"
+    r"GetNumberFormatW|WideCharToMultiByte|MultiByteToWideChar|ShellExecuteW|MessageBoxW|"
+    r"RegOpenKeyExW|RegQueryValueExW|RegCloseKey|GetProcessMemoryInfo|GetProcessHeap|"
+    r"HeapLock|HeapUnlock|HeapAlloc|OutputDebugStringW|"
     r"WaitForSingleObject(?:Ex)?|CreateMutexW|ReleaseMutex|CreateSemaphoreW|ReleaseSemaphore|"
     r"(?:Initialize|Enter|TryEnter|Leave|Delete)CriticalSection(?:AndSpinCount)?|"
     r"Interlocked(?:Increment|Decrement|Exchange)|GetProcessAffinityMask|SetProcessAffinityMask|"
@@ -52,7 +56,7 @@ HOST = re.compile(
     r"(?:CopyFile|DeleteFile|RemoveDirectory|CreateDirectory|SetCurrentDirectory|GetCurrentDirectory|"
     r"GetModuleFileName|GetFullPathName|SHGetFolderPath|CreateProcess|WritePrivateProfileString|"
     r"GetPrivateProfileString)W)\s*\(")
-CONTRACTS = ("AnimBase.h", "CCCreature.h", "SoundEventInstance.h", "SoundManager.h",
+CONTRACTS = ("AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
     "EclipsePrivate/CContent.h", "EclipsePrivate/CContentBank.h",
     "EclipsePrivate/CContentRenderer.h", "GraphicsStructures/ObjectNode.h",
     "GraphicsStructures/PhysicsSpriteParticle.h", "GraphicsStructures/SpeedTreeInstance.h",

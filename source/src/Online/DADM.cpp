@@ -3,6 +3,7 @@
 
 #include "PCH/OnlinePCH.h"
 #include "Port/Time.h"
+#include "Port/MachineProvider.h"
 #include "Port/UpdateProvider.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
@@ -777,30 +778,12 @@ DADM::DADM()
       contentOperationFailed(0), addInWarningShown(0), failureLimitReached(0), tcpPort(8000), udpPort(8001),
       disconnectCount(0), connectFailureCount(0)
 {
-    DWORD size;
-    DWORD type;
-    HKEY key;
-    DWORD tcp;
-    DWORD udp;
     addressLen = sizeof(sockaddr_in);
-    type = REG_DWORD;
-    size = sizeof(DWORD);
-    LONG r1;
-    LONG r2;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\BioWare\\Dragon Age", 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
-    {
-        r1 = RegQueryValueExW(key, L"DAUGameTCPPort", 0, &type, (LPBYTE)&tcp, &size);
-        r2 = RegQueryValueExW(key, L"DAUGameUDPPort", 0, &type, (LPBYTE)&udp, &size);
-        RegCloseKey(key);
-        if (r1 == 0)
-        {
-            tcpPort = ClampPort(tcp, 1, 65535);
-        }
-        if (r2 == 0)
-        {
-            udpPort = ClampPort(udp, 1, 65535);
-        }
-    }
+    const auto ports = ::dao::port::machine::ports();
+    if (ports.hasTcp)
+        tcpPort = ClampPort(ports.tcp, 1, 65535);
+    if (ports.hasUdp)
+        udpPort = ClampPort(ports.udp, 1, 65535);
 }
 
 // FUNCTION: 0x004A6BA0

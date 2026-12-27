@@ -49,6 +49,7 @@ class Display
     virtual void restoreStyle(Surface surface, bool windowed, std::uint32_t style) = 0;
     virtual void move(Surface surface, Point position) = 0;
     virtual void visible(Surface surface, bool show) = 0;
+    virtual void showNormal(Surface surface) = 0;
     virtual void activate(Surface surface) = 0;
     virtual void title(Surface surface, const wchar_t *text) = 0;
     virtual bool pointer(Surface surface, Point &client) = 0;

@@ -1,5 +1,6 @@
 #include "PCH/CorePCH.h"
 #include "Port/Time.h"
+#include "Port/MachineProvider.h"
 #include "RandomGenerator.h"
 #include <stddef.h>
 #include <new>
@@ -112,30 +113,31 @@ ECBase::ECString RandomGenerator::GenerateEntropyString(unsigned short count)
 // FUNCTION: 0x004E7380
 void RandomGenerator::AddTimingEntropy()
 {
-    LARGE_INTEGER counter;
-    QueryPerformanceCounter(&counter);
+    std::uint64_t counter = 0;
+    ::dao::port::Time::counter(counter);
+    const auto lower = static_cast<std::uint32_t>(counter);
     switch (Next() & 3)
     {
     case 0: {
-        unsigned int delta = counters[0].LowPart - counter.LowPart;
+        unsigned int delta = static_cast<std::uint32_t>(counters[0]) - lower;
         AddEntropy(&delta, sizeof(delta));
         counters[0] = counter;
         return;
     }
     case 1: {
-        unsigned int delta = counters[1].LowPart - counter.LowPart;
+        unsigned int delta = static_cast<std::uint32_t>(counters[1]) - lower;
         AddEntropy(&delta, sizeof(delta));
         counters[1] = counter;
         return;
     }
     case 2: {
-        unsigned short delta = counters[2].LowPart - counter.LowPart;
+        unsigned short delta = static_cast<std::uint32_t>(counters[2]) - lower;
         AddEntropy(&delta, sizeof(delta));
         counters[2] = counter;
         return;
     }
     case 3: {
-        unsigned char delta = counters[3].LowPart - counter.LowPart;
+        unsigned char delta = static_cast<std::uint32_t>(counters[3]) - lower;
         AddEntropy(&delta, sizeof(delta));
         counters[3] = counter;
         return;
@@ -146,16 +148,15 @@ void RandomGenerator::AddTimingEntropy()
 // FUNCTION: 0x004E7490
 void RandomGenerator::AddSystemEntropy()
 {
-    LARGE_INTEGER counter;
-    SYSTEM_INFO info;
+    std::uint64_t counter = 0;
     // The original copies the existing stack contents into the entropy pool.
     char stackBytes[kEntropyBufferSize];
     memcpy(entropyBuffer, stackBytes, sizeof(stackBytes));
-    if (QueryPerformanceCounter(&counter) != 0)
+    if (::dao::port::Time::counter(counter))
     {
         AddEntropy(&counter, sizeof(counter));
     }
-    GetSystemInfo(&info);
+    const auto info = ::dao::port::machine::processorInfo();
     AddEntropy(&info, sizeof(info));
 }
 
@@ -194,8 +195,8 @@ RandomGenerator::RandomGenerator()
     memcpy(&seed3, entropy.CheckedSubstring(12, 4).c_str(), sizeof(seed3));
     Seed(seed0, seed1, seed2, seed3);
 
-    LARGE_INTEGER counter;
-    QueryPerformanceCounter(&counter);
+    std::uint64_t counter = 0;
+    ::dao::port::Time::counter(counter);
     for (int i = 0; i < 4; ++i)
         counters[i] = counter;
     tickCount = ::dao::port::Time::ticks();

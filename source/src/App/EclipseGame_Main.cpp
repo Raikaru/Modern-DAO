@@ -5,6 +5,8 @@
 
 #include <new>
 #include "Port/Time.h"
+#include "Port/ApplicationProvider.h"
+#include "Port/MachineProvider.h"
 #include "Diagnostics.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
@@ -660,19 +662,9 @@ bool EclipseGame::AreCoreRimFilesLoaded()
 ECBase::ECString EclipseGame::ReadInstalledCode()
 {
     ECBase::ECString result;
-    HKEY key;
-    DWORD len = 0x100;
-    DWORD type = REG_SZ;
-    wchar_t value[256];
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\BioWare\\Dragon Age", 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
-    {
-        LONG status = RegQueryValueExW(key, L"Language", 0, &type, (LPBYTE)value, &len);
-        RegCloseKey(key);
-        if (status == ERROR_SUCCESS && len - 1 <= 0xff)
-        {
-            result.Assign(value);
-        }
-    }
+    const auto language = ::dao::port::machine::language();
+    if (!language.empty())
+        result.Assign(language.c_str());
     return result;
 }
 
@@ -1734,7 +1726,7 @@ bool EclipseGame::Initialize()
         CTlkTable::CreateGlobal(g_clientExoApp);
         LocString message(408344u);
         LocString caption(0x295d2u);
-        MessageBoxW(0, message.GetText()->c_str(), caption.GetText()->c_str(), MB_SYSTEMMODAL | MB_ICONWARNING);
+        ::dao::port::application().warning(message.GetText()->c_str(), caption.GetText()->c_str());
         return false;
     }
 
@@ -1752,7 +1744,7 @@ bool EclipseGame::Initialize()
         CTlkTable::CreateGlobal(g_clientExoApp);
         LocString message(399578u);
         LocString caption(0x295d2u);
-        MessageBoxW(0, message.GetText()->c_str(), caption.GetText()->c_str(), MB_SYSTEMMODAL | MB_ICONWARNING);
+        ::dao::port::application().warning(message.GetText()->c_str(), caption.GetText()->c_str());
         return false;
     }
 

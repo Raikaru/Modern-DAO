@@ -6,7 +6,7 @@
 #include "LocString.h"
 #include <stdlib.h>
 #include <time.h>
-#include <windows.h>
+#include "Port/TextProvider.h"
 
 extern CClientOptions *g_ClientOptions;
 extern CRules *g_rules;
@@ -166,24 +166,8 @@ bool __cdecl DateTimeLocalization::FormatNumber(ECString *number, ECString *out,
     ReadColumn(0x2fca2941, &thou);
     ReadColumn(0xc10b603e, &dec);
 
-    wchar_t thousandSeparator[2] = {0};
-    wchar_t decimalSeparator[2] = {0};
-    thousandSeparator[0] = *thou.c_str();
-    decimalSeparator[0] = *dec.c_str();
-
-    NUMBERFMTW fmt;
-    memset(&fmt.LeadingZero, 0, sizeof(fmt) - sizeof(fmt.NumDigits));
-    fmt.NumDigits = decimals;
-    fmt.LeadingZero = 1;
-    fmt.Grouping = 3;
-    fmt.NegativeOrder = 1;
-    fmt.lpThousandSep = thousandSeparator;
-    fmt.lpDecimalSep = decimalSeparator;
-
-    const wchar_t *lpValue = number->c_str();
     wchar_t buf[256];
-    int n = GetNumberFormatW(locale, 0, lpValue, &fmt, buf, 0xff);
-    if (n > 0)
+    if (::dao::port::text::formatNumber(locale, number->c_str(), decimals, *thou.c_str(), *dec.c_str(), buf, 255))
     {
         outp->Assign(buf);
     }

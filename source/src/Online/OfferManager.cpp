@@ -9,7 +9,7 @@
 #include <sstream>
 #include "SmartData/AttributeFormatters.h"
 #include "Offer.h"
-#include <windows.h>
+#include "Port/CalendarProvider.h"
 #include "AddInItem.h"
 #include "PrereqItem.h"
 #include <tinyxml.h>
@@ -181,28 +181,8 @@ template <> Offer *ECBase::ECDynArray<Offer>::At(unsigned int index)
 // FUNCTION: 0x00498830
 void Offer::MarkStaleIfOlderThanADay()
 {
-    SYSTEMTIME now;
-    SYSTEMTIME date;
-    double nowVariant;
-    double dateVariant;
-    int r;
-
-    isOlderThanADay = 0;
-    GetSystemTime(&now);
-    if (ParseDate(&date))
-    {
-        SystemTimeToVariantTime(&now, &nowVariant);
-        SystemTimeToVariantTime(&date, &dateVariant);
-        if (nowVariant - dateVariant > 1.0)
-        {
-            r = 1;
-        }
-        else
-        {
-            r = 0;
-        }
-        isOlderThanADay = r;
-    }
+    ::dao::port::calendar::Date date{};
+    isOlderThanADay = ParseDate(&date) && ::dao::port::calendar::olderThanDay(date, ::dao::port::calendar::utc());
 }
 
 wchar_t *AddInItem::s_trimChars = L"\t\n ";
@@ -255,48 +235,47 @@ Offer::Offer(const ECBase::ECString &p1, const ECBase::ECString &p2, const ECBas
 }
 
 // FUNCTION: 0x00498130
-bool Offer::ParseDate(SYSTEMTIME *systemTime)
+bool Offer::ParseDate(::dao::port::calendar::Date *date)
 {
-    if (!systemTime || !grantDate.length())
+    if (!date || !grantDate.length())
     {
         return false;
     }
 
     ECBase::ECString::size_type pos = grantDate.find(L'-', 0);
-    systemTime->wYear = grantDate.CheckedSubstring(0, pos).WideToLong();
+    date->year = grantDate.CheckedSubstring(0, pos).WideToLong();
     ECBase::ECString::size_type start = pos + 1;
     bool result = true;
-    result &= (systemTime->wYear != 0) & (pos != ECBase::ECString::npos);
+    result &= (date->year != 0) & (pos != ECBase::ECString::npos);
     pos = grantDate.find(L'-', start);
     ECBase::ECString month = grantDate.CheckedSubstring(start, pos - start);
     if (month.find(L'0', 0) == 0)
     {
         month = month.Right(month.length() - 1);
     }
-    systemTime->wMonth = month.WideToLong();
+    date->month = month.WideToLong();
     start = pos + 1;
-    result &= (systemTime->wMonth != 0) & (pos != ECBase::ECString::npos);
+    result &= (date->month != 0) & (pos != ECBase::ECString::npos);
     pos = grantDate.find(L'T', start);
     ECBase::ECString day = grantDate.CheckedSubstring(start, pos - start);
     if (day.find(L'0', 0) == 0)
     {
         day = day.Right(day.length() - 1);
     }
-    systemTime->wDay = day.WideToLong();
+    date->day = day.WideToLong();
     start = pos + 1;
-    result &= (systemTime->wDay != 0) & (pos != ECBase::ECString::npos);
+    result &= (date->day != 0) & (pos != ECBase::ECString::npos);
     pos = grantDate.find(L':', start);
     ECBase::ECString hour = grantDate.CheckedSubstring(start, pos - start);
     if (hour.find(L'0', 0) == 0)
     {
         hour = hour.Right(hour.length() - 1);
     }
-    systemTime->wHour = hour.WideToLong();
-    result &= (systemTime->wHour != 0) & (pos != ECBase::ECString::npos);
-    systemTime->wMinute = 0;
-    systemTime->wSecond = 0;
-    systemTime->wMilliseconds = 0;
-    systemTime->wDayOfWeek = 0;
+    date->hour = hour.WideToLong();
+    result &= (date->hour != 0) & (pos != ECBase::ECString::npos);
+    date->minute = 0;
+    date->second = 0;
+    date->millisecond = 0;
     return result;
 }
 

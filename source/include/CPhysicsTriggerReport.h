@@ -1,9 +1,5 @@
 #pragma once
 #include "Physics/IPhysicsTriggerReport.h"
-#include "Physics/TriggerEventObjImp.h"
-#include <windows.h>
-
-class NxActor;
 
 class CPhysicsTriggerReport : public Physics::IPhysicsTriggerReport
 {

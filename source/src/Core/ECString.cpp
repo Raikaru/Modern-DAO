@@ -2,7 +2,7 @@
 // See "Function emission order inside an object" in dev/compiler_tips.md.
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"
-#include <windows.h>
+#include "Port/TextProvider.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -418,46 +418,19 @@ ECBase::ECString &ECBase::ECString::FloatToWide(float value)
 void ECBase::ECString::AssignUtf8(const char *s)
 {
     erase();
-    if (!s || !*s)
-        return;
-    int len = strlen(s);
-    if (len <= 0)
-        return;
-    int count = MultiByteToWideChar(CP_UTF8, 0, s, len, 0, 0);
-    if (count <= 0)
-        return;
-    wchar_t *buf = new wchar_t[count + 1];
-    if (buf)
+    if (s && *s)
     {
-        wmemset(buf, 0, count + 1);
-        if (MultiByteToWideChar(CP_UTF8, 0, s, len, buf, count) > 0)
-            assign(buf);
-        delete[] buf;
+        const auto decoded = ::dao::port::text::fromUtf8(s, strlen(s));
+        if (!decoded.empty())
+            assign(decoded.c_str());
     }
 }
 
 // FUNCTION: 0x004C2CC0
 ECBase::PoolCharString ECBase::ECString::ToUtf8()
 {
-    PoolCharString tmp;
-    tmp.erase();
-    const int count = *c_str() ? static_cast<int>(size()) : 0;
-    if (count > 0)
-    {
-        int len = WideCharToMultiByte(CP_UTF8, 0, c_str(), count, 0, 0, 0, 0);
-        if (len > 0)
-        {
-            char *buf = new char[len + 1];
-            if (buf)
-            {
-                memset(buf, 0, len + 1);
-                if (WideCharToMultiByte(CP_UTF8, 0, c_str(), count, buf, len, 0, 0) > 0)
-                    tmp.assign(buf);
-                delete[] buf;
-            }
-        }
-    }
-    return PoolCharString(tmp.c_str());
+    const auto encoded = ::dao::port::text::toUtf8(c_str(), size());
+    return PoolCharString(encoded.c_str());
 }
 
 // FUNCTION: 0x004C2E50

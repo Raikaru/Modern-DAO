@@ -1,41 +1,16 @@
 #pragma once
 #include "Port/Locations.h"
 #include <algorithm>
-#include <codecvt>
+#include "Port/TextProvider.h"
 #include <cstdlib>
 #include <filesystem>
-#include <locale>
 #include <system_error>
 
 namespace dao { namespace port { namespace paths {
 // Game paths use backslashes even on a POSIX host. Encode the wide path
 // explicitly as UTF-8 so the process locale cannot corrupt resource names.
-inline std::string utf8(const std::wstring &value)
-{
-    try
-    {
-        std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-        return converter.to_bytes(value);
-    }
-    catch (const std::range_error &)
-    {
-        return {};
-    }
-}
-
-inline std::wstring wide(const std::string &value)
-{
-    try
-    {
-        std::wstring_convert<std::codecvt_utf8<wchar_t>> converter;
-        auto result = converter.from_bytes(value);
-        return converter.converted() == value.size() ? result : std::wstring{};
-    }
-    catch (const std::range_error &)
-    {
-        return {};
-    }
-}
+inline std::string utf8(const std::wstring &value) { return text::toUtf8(value.data(), value.size()); }
+inline std::wstring wide(const std::string &value) { return text::fromUtf8(value.data(), value.size()); }
 
 inline std::string native(const wchar_t *filename)
 {

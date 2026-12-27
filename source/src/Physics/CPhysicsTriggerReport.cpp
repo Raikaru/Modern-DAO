@@ -3,6 +3,7 @@
 
 #include "PCH/CorePCH.h"
 #include "CPhysicsTriggerReport.h"
+#include "Physics/TriggerEventObjImp.h"
 #include "CCPlaceable.h"
 #include "CCObject.h"
 #include "CClientExoApp.h"
