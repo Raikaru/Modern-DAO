@@ -5,6 +5,29 @@ namespace dao { namespace port { namespace vegetation {
 using Vector = std::array<float, 3>;
 using Matrix = std::array<float, 16>;
 
+// Per-view level of detail. A disabled branch or leaf uses level -1.
+// Both scalar and batched providers produce these values in instance order.
+struct Detail
+{
+    int branchLod = -1;
+    float branchAlpha = -1;
+    int frondLod = -1;
+    float frondAlpha = -1;
+    int leafLod0 = -1, leafLod1 = -1;
+    float leafAlpha0 = -1, leafAlpha1 = -1, billboardFade = 0;
+};
+
+struct TreeToken;
+using TreeRef = TreeToken *;
+template <class Instance>
+struct DetailRequest
+{
+    TreeRef model;
+    float level;
+    Detail values;
+    Instance *instance;
+};
+
 struct Camera
 {
     Vector position{};

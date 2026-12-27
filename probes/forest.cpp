@@ -2,7 +2,7 @@
 // The input models and LOD results come from the DLL. Only the camera path,
 // placements and the renderer-free containers around the methods are fixtures.
 #include "protocol.h"
-#include "SpeedTreeBatch.h"
+#include "Port/Providers/SpeedTreeLods.h"
 #include "Math/Vector4f.h"
 #include "ECBase/ECDynArray.h"
 #include <cmath>
@@ -55,7 +55,7 @@ public:
     bool IsActive();
     void SetVisible(bool);
 #ifdef DAO_SPEEDTREE_BATCH
-    void SetLod(float, const CSpeedTreeRT::SLodValues *);
+    void SetLod(float, const ::dao::port::vegetation::Detail *);
 #else
     void SetLod(float);
 #endif
@@ -71,7 +71,7 @@ struct SpeedTreeForest
     ECBase::ECDynArray<ModelGroup *> modelGroups;
     unsigned drawFlags = 0;
 #ifdef DAO_SPEEDTREE_BATCH
-    void UpdateGroupLods(ModelGroup *, std::vector<dao_tree::LodQuery> &);
+    void UpdateGroupLods(ModelGroup *, std::vector<::dao::port::vegetation::DetailRequest<SpeedTreeInstance>> &);
 #else
     void UpdateGroupLods(ModelGroup *);
 #endif

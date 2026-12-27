@@ -707,7 +707,7 @@ void SpeedTreeModel::UpdateAlphaMultiplier()
 
 // FUNCTION: 0x0052CD60
 #ifdef DAO_SPEEDTREE_BATCH
-void GraphicsStructures::SpeedTreeInstance::SetLod(float lod, const CSpeedTreeRT::SLodValues *calculated)
+void GraphicsStructures::SpeedTreeInstance::SetLod(float lod, const ::dao::port::vegetation::Detail *calculated)
 #else
 void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
 #endif
@@ -719,13 +719,13 @@ void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
         billboardFade = 1.0f;
         return;
     }
-    CSpeedTreeRT::SLodValues s;
+    ::dao::port::vegetation::Detail s;
 #ifdef DAO_SPEEDTREE_BATCH
     if (calculated)
         s = *calculated;
     else
 #endif
-        model->GetLodValues(s, lod);
+        s = ::dao::port::vegetation::evaluate(*model, lod);
     branchAlpha = s.branchAlpha;
     frondAlpha = s.frondAlpha;
     branchLod = s.branchLod;
@@ -3864,7 +3864,7 @@ SpeedTreeForest::ModelGroup *SpeedTreeForest::GetModelGroup(SpeedTreeModel *mode
 
 // FUNCTION: 0x00536010
 #ifdef DAO_SPEEDTREE_BATCH
-void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch, std::vector<dao_tree::LodQuery> &queries)
+void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch, std::vector<::dao::port::vegetation::DetailRequest<SpeedTreeInstance>> &queries)
 #else
 void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
 #endif
@@ -3906,7 +3906,7 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
 #ifdef DAO_SPEEDTREE_BATCH
                 const float level =
                     1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0);
-                queries.push_back({inst->model, level, {}, entry});
+                queries.push_back({::dao::port::vegetation::borrow(inst->model), level, {}, entry});
 #else
                 inst->SetLod(1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0));
                 if (!(fabsf(inst->lod) < 0.001f))
@@ -3986,14 +3986,14 @@ void SpeedTreeForest::UpdateLods()
 #ifdef DAO_SPEEDTREE_BATCH
     // Gather all active instances before crossing the process boundary.
     // The end offsets preserve empty groups and the original draw order.
-    std::vector<dao_tree::LodQuery> queries;
+    std::vector<::dao::port::vegetation::DetailRequest<SpeedTreeInstance>> queries;
     std::vector<size_t> ends(n);
     for (i = 0; i < n; ++i)
     {
         UpdateGroupLods(arr[i], queries);
         ends[i] = queries.size();
     }
-    dao_tree::EvaluateLods(queries.data(), queries.size());
+    ::dao::port::vegetation::evaluate(queries.data(), queries.size());
     size_t next = 0;
 #endif
     for (i = 0; i < n; ++i)

@@ -36,6 +36,6 @@ def forest_lods(out: Path):
     methods += unit("#define SPEEDTREE_LOD_MAX", "// FUNCTION: 0x00536200")
     methods += unit("// FUNCTION: 0x00536390", "// FUNCTION: 0x00536430")
     methods += "}\n"
-    if "dao_tree::EvaluateLods" not in methods or "model->GetLodValues" not in methods:
+    if "vegetation::evaluate(queries.data()" not in methods or "vegetation::evaluate(*model, lod)" not in methods:
         raise ValueError("Review LOD call paths in " + str(path))
     (out / "forest_lods.inl").write_text(methods, encoding="utf-8")

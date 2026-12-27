@@ -2,6 +2,8 @@
 // a transport benchmark for synthetic groups, not a game frame-rate test.
 #include "protocol.h"
 #include "SpeedTreeBatch.h"
+#include "Port/Providers/SpeedTreeLods.h"
+static_assert(sizeof(dao::port::vegetation::Detail) == sizeof(dao_tree::Lod), "LOD comparison size");
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -60,12 +62,12 @@ int main(int argc, char **argv)
             for (int r = 0; r < rounds; ++r) {
                 for (Word i = 0; i < n; ++i) {
                     float level = float(((i * 3253 + 109 * r) % 4096) + 1) / 4096;
-                    group[i] = {models[i % models.size()].get(), level, {}, nullptr};
+                    group[i] = {dao::port::vegetation::borrow(models[i % models.size()].get()), level, {}, nullptr};
                 }
                 auto single = [&] {
                     auto start = Timer::now();
                     for (Word i = 0; i < n; ++i)
-                        group[i].model->GetLodValues(scalar[i], group[i].level);
+                        dao::port::vegetation::native(group[i].model)->GetLodValues(scalar[i], group[i].level);
                     direct.push_back(ms(start));
                 };
                 auto batch = [&] {
@@ -82,7 +84,7 @@ int main(int argc, char **argv)
             printf("%u,%d,%u,%.6f,%.6f\n", n, rounds, n * rounds, direct[rounds / 2], batched[rounds / 2]);
         }
         for (size_t i = 0; i < group.size(); ++i) {
-            group[i].values = Lod();
+            group[i].values = {};
             if (i % 2 == 0) group[i] = {nullptr, 0.f, {}, nullptr};
         }
         EvaluateLods(group.data(), group.size());

@@ -1,6 +1,6 @@
 #pragma once
 #ifdef DAO_SPEEDTREE_BATCH
-#include "SpeedTreeBatch.h"
+#include "Port/Vegetation.h"
 #include <vector>
 #endif
 // GraphicsStructures::SpeedTreeForest: one forest of SpeedTree models, drawn as
@@ -83,7 +83,7 @@ class SpeedTreeForest : public Graphics::IRenderableNode
     void UpdateCameraMoved();                                                      // 0x0052E520
     void UpdateLightProbe();                                                       // 0x00531FA0
 #ifdef DAO_SPEEDTREE_BATCH
-    void UpdateGroupLods(ModelGroup *group, std::vector<dao_tree::LodQuery> &queries);
+    void UpdateGroupLods(ModelGroup *group, std::vector<::dao::port::vegetation::DetailRequest<SpeedTreeInstance>> &queries);
 #else
     void UpdateGroupLods(ModelGroup *group);                                       // 0x00536010
 #endif

@@ -4,6 +4,7 @@
 #include "channel.h"
 #include "decode.h"
 #include "SpeedTreeBatch.h"
+#include "Port/Providers/SpeedTreeLods.h"
 #include <map>
 #include <mutex>
 
@@ -308,7 +309,7 @@ void dao_tree::EvaluateLods(LodQuery *queries, std::size_t count)
         for (Word i = 0; i < n; ++i) {
             if (queries[i].level <= 0)
                 continue; // SetLod chooses a billboard without consulting the DLL.
-            request.Put(s->trees.at(queries[i].model).id);
+            request.Put(s->trees.at(dao::port::vegetation::native(queries[i].model)).id);
             request.Put(queries[i].level);
             ++active;
         }
@@ -316,8 +317,11 @@ void dao_tree::EvaluateLods(LodQuery *queries, std::size_t count)
             std::memcpy(request.data.data(), &active, sizeof(active));
             auto reply = s->Call(Request::LodBatch, 0, std::move(request));
             for (Word i = 0; i < n; ++i)
-                if (!(queries[i].level <= 0))
-                    reply.Read(&queries[i].values, sizeof(queries[i].values));
+                if (!(queries[i].level <= 0)) {
+                    Lod native;
+                    reply.Read(&native, sizeof(native));
+                    queries[i].values = dao::port::vegetation::detail(native);
+                }
             reply.End();
         }
         count -= n;

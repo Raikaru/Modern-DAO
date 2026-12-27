@@ -1,6 +1,6 @@
 #pragma once
 #include "Port/Vegetation.h"
-#include "CSpeedTreeRT.h"
+#include "Port/Providers/SpeedTreeLods.h"
 #include "CSpeedWind.h"
 #include <algorithm>
 

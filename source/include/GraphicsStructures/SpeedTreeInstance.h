@@ -1,6 +1,6 @@
 #pragma once
 #ifdef DAO_SPEEDTREE_BATCH
-#include "CSpeedTreeRT.h"
+#include "Port/Vegetation.h"
 #endif
 #include "Math/Vector4f.h"
 #include "Physics/ISimulatable.h"
@@ -57,7 +57,7 @@ class SpeedTreeInstance : public Physics::ISimulatable
                             GraphicsStructures::Object::GetPhysicsDescriptionNames
                           */
 #ifdef DAO_SPEEDTREE_BATCH
-    void SetLod(float lod, const CSpeedTreeRT::SLodValues *calculated = nullptr);
+    void SetLod(float lod, const ::dao::port::vegetation::Detail *calculated = nullptr);
 #else
     void SetLod(float lod);
 #endif
