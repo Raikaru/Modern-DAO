@@ -1,6 +1,6 @@
 #pragma once
 
-#include <windows.h>
+#include "Port/FileProvider.h"
 #ifdef CreateDirectory
 #undef CreateDirectory
 #endif
@@ -12,7 +12,7 @@ class ECString;
 
 namespace ECFileAccess
 {
-class FileAccess
+class FileAccess : public ::dao::port::files::Storage
 {
   public:
     virtual ~FileAccess(); // slot 0, 0x004C8E10
@@ -20,7 +20,7 @@ class FileAccess
     unsigned long Seek(unsigned char origin, long distance, long distanceHigh);
     unsigned int Size();
     int Truncate();
-    DWORD Read(void *buf, unsigned int size, unsigned int count);
+    ::dao::port::files::ByteCount Read(void *buf, unsigned int size, unsigned int count);
     unsigned int Write(const void *buffer, unsigned int elementSize, unsigned int count);
     bool WriteUtf16Bom();
     bool Flush();
@@ -31,11 +31,5 @@ class FileAccess
                int accessHint); // 0x004C9170
     unsigned int WriteWString(const ECBase::ECString &s,
                               unsigned int count); // 0x004C9300
-    HANDLE handle;                                 // +0x04
-    OVERLAPPED ov[2];                              // +0x08
-    HANDLE events[2];                              // +0x30
-    void *bufs[2];                                 // +0x38
-    unsigned int bufferSize;                       // +0x40
-    int index;                                     // +0x44
 };
 } // namespace ECFileAccess

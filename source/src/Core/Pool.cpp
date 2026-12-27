@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include "Port/Time.h"
 #include "ECPrivate/MemoryManager.h"
 #include "Multithreading/ScopedLock.h"
 #include "ECPrivate/Block.h"
@@ -602,7 +603,7 @@ void ECPrivate::Pool::DebugReport(unsigned int command, unsigned int size, unsig
                 (tagB == 0x7fffffff || block->tagB == tagB))
             {
                 PrintBlock(block, L"Block");
-                Sleep(0);
+                ::dao::port::Time::delay(0);
             }
         }
         break;

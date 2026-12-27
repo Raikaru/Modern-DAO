@@ -29,7 +29,7 @@
 #include "IGUISystem.h"
 #include "GUI/DragonAgeGUISystem.h"
 #include "TutorialControl.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 #include "Game/ScriptConstants.h"
 
 // KeyTexts.h: this unit's copies of the four key text maps
@@ -149,7 +149,7 @@ void GameMode::SendTimeInModesTelemetry()
 void GameMode::Leave(int arg)
 {
     int idx = modeNumber;
-    DWORD now = GetTickCount();
+    DWORD now = ::dao::port::Time::ticks();
     s_timeInModes[idx] = s_timeInModes[idx] + (now - enterTime);
     ClearTokenObject(L"GameMode");
 }
@@ -285,7 +285,7 @@ void GameMode::Enter()
         proxy->savingAllowed = 1;
         proxy->PublishSavingEnabled();
     }
-    DWORD t = GetTickCount();
+    DWORD t = ::dao::port::Time::ticks();
     idleTime = s_idleCursorSeconds;
     enterTime = t;
     Input::AxisPoint out;

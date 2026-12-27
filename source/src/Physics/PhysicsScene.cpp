@@ -19,6 +19,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "Physics/PhysicsScene.h"
+#include "Port/SimulationProvider.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/PhysicsAllocator.h"
 #include "Physics/PhysicsActorPairFiltering.h"
@@ -637,12 +638,7 @@ void Physics::PhysicsScene::FetchResults()
 {
     if (nxScene != 0 && simulationEnabled && resultsPending)
     {
-        nxScene->fetchResults(NX_RIGID_BODY_FINISHED, true, 0);
-        NxReal maxTimestep;
-        NxU32 maxIterations;
-        NxTimeStepMethod method;
-        NxU32 substeps;
-        nxScene->getTiming(maxTimestep, maxIterations, method, &substeps);
+        const auto substeps = ::dao::port::simulation::bind(*nxScene).finish();
         if (substeps != 0)
         {
             controllerManager->updateControllers();
@@ -2069,7 +2065,6 @@ static float s_twoPi = 6.2831855f; // 0x00C1280C: nothing in the exe reads it
 // FUNCTION: 0x0082CCC0
 void Physics::PhysicsScene::Simulate()
 {
-    static const float s_minStepSeconds = 0.01666666753590107f;
     static __declspec(align(16)) float s_upVector[4] = {0, 0, 1, 1};
     static unsigned char s_applySdkParameters = 0;
     static unsigned char s_enableSse = 0;
@@ -2090,8 +2085,7 @@ void Physics::PhysicsScene::Simulate()
         p.setParameter(NX_ADAPTIVE_FORCE, s_sdkParam68);
         p.setParameter(NX_COLL_VETO_JOINTED, s_sdkParam69);
         p.setParameter(NX_CCD_EPSILON, g_sdkParam73);
-        nxScene->setTiming(s_maxTimestep, s_maxIterations,
-                           s_accumulateTimeSteps == 1 ? NX_TIMESTEP_VARIABLE : NX_TIMESTEP_FIXED);
+        ::dao::port::simulation::bind(*nxScene).configure(s_maxTimestep, s_maxIterations, s_accumulateTimeSteps);
         NxMaterial *m = nxScene->getMaterialFromIndex(0);
         m->setRestitution(g_defaultMaterialValue24);
         m->setDynamicFriction(g_defaultMaterialValue14);
@@ -2119,52 +2113,16 @@ void Physics::PhysicsScene::Simulate()
     contactReport.contacts.Clear(false);
     if (simulationEnabled)
     {
-        float dt = PhysicsManager::Get()->GetTimer()->GetDeltaSeconds();
-        if (s_accumulateTimeSteps)
-        {
-            accumulatedStepTime = accumulatedStepTime + dt;
-            if (paused)
-            {
-                mutex.Lock(-1);
-                PhysicsManager::Get()->Lock(true);
-                nxScene->simulate(0.0f);
-                nxScene->flushStream();
-                accumulatedStepTime = 0.0f;
-                resultsPending = true;
-                return;
-            }
-            if (accumulatedStepTime > 0.10000000149011612)
-            {
-                Lock(true);
-                nxScene->simulate(0.1f);
-                nxScene->flushStream();
-                accumulatedStepTime = 0.0f;
-                resultsPending = true;
-                return;
-            }
-            if (accumulatedStepTime > s_minStepSeconds)
-            {
-                Lock(true);
-                nxScene->simulate(accumulatedStepTime);
-                nxScene->flushStream();
-                accumulatedStepTime = 0.0f;
-                resultsPending = true;
-                return;
-            }
-            return;
-        }
-        else
-        {
-            mutex.Lock(-1);
-            PhysicsManager::Get()->Lock(true);
-            if (paused)
-                dt = 0.0f;
-            else if (dt > 1.0f)
-                dt = 1.0f;
-            nxScene->simulate(dt);
-            nxScene->flushStream();
-        }
-        resultsPending = true;
+        const float dt = PhysicsManager::Get()->GetTimer()->GetDeltaSeconds();
+        auto simulation = ::dao::port::simulation::bind(*nxScene);
+        if (::dao::port::simulation::run(
+                simulation, dt, s_accumulateTimeSteps, paused, accumulatedStepTime,
+                [this] {
+                    mutex.Lock(-1);
+                    PhysicsManager::Get()->Lock(true);
+                },
+                [this] { Lock(true); }))
+            resultsPending = true;
     }
 }
 
@@ -2384,8 +2342,7 @@ Physics::PhysicsScene::PhysicsScene(NxScene *scene, PhysicsWorld *owner, bool en
         CreateMaterial(prototype);
     }
 
-    nxScene->setTiming(s_maxTimestep, s_maxIterations,
-                       s_accumulateTimeSteps == 1 ? NX_TIMESTEP_VARIABLE : NX_TIMESTEP_FIXED);
+    ::dao::port::simulation::bind(*nxScene).configure(s_maxTimestep, s_maxIterations, s_accumulateTimeSteps);
     NxGroupsMask mask;
     SetQueryMask(mask, 0);
     PushFilter(false, mask, mask);

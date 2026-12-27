@@ -10,7 +10,7 @@
 #include <list>
 #include <string.h>
 #include "CNetLayerIdQueue.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 extern const int kNetDeflateLevel;
 
@@ -94,7 +94,7 @@ int CNetLayerWindow::IsInWrappedRange(unsigned int lo, unsigned int x, unsigned 
 void CNetLayerWindow::StartIdleTimer()
 {
     idleTimerActive = 1;
-    unsigned int now = GetTickCount();
+    unsigned int now = ::dao::port::Time::ticks();
     idleTimerStart = now;
     const unsigned int timeout = idleTimeout;
     const unsigned __int64 start = now;
@@ -120,7 +120,7 @@ int CNetLayerWindow::IsBeforeIdleDeadline(unsigned int now)
 void CNetLayerWindow::StartAckTimer()
 {
     ackTimerActive = 1;
-    ackDeadline = GetTickCount() + ackInterval;
+    ackDeadline = ::dao::port::Time::ticks() + ackInterval;
     if (ackDeadline > 0xffffdfffu)
         ackDeadline = 0;
 }
@@ -138,7 +138,7 @@ int CNetLayerWindow::IsAckTimerExpired(unsigned int now)
 void CNetLayerWindow::StartSendTimer()
 {
     sendTimerActive = 1;
-    DWORD t = GetTickCount();
+    DWORD t = ::dao::port::Time::ticks();
     sendDeadline = t + sendInterval;
     if (sendDeadline > 0xffffdfffu)
         sendDeadline = 0;
@@ -150,7 +150,7 @@ void CNetLayerWindow::StartSlotTimer(unsigned int slot)
     if (slot < windowSize)
     {
         slotTimerActive[slot] = 1;
-        slotDeadlines[slot] = GetTickCount() + resendTimeout;
+        slotDeadlines[slot] = ::dao::port::Time::ticks() + resendTimeout;
         if (slotDeadlines[slot] > 0xffffdfffu)
             slotDeadlines[slot] = 0;
     }
@@ -494,7 +494,7 @@ int CNetLayerWindow::Service(unsigned int code)
     unsigned int minDeadline = 0;
     unsigned short seq = 0;
     unsigned int chosenId = 0;
-    unsigned int now = GetTickCount();
+    unsigned int now = ::dao::port::Time::ticks();
     unsigned int state = 0;
     if (windowSize > 0)
     {
@@ -798,7 +798,7 @@ int CNetLayerWindow::ReceiveFrame(void *frame, unsigned int size)
         }
     }
 
-    unsigned long now = GetTickCount() + resendTimeout;
+    unsigned long now = ::dao::port::Time::ticks() + resendTimeout;
     unsigned int totalElapsed = 0;
     unsigned int count = 0;
     int inRange = IsInWrappedRange(sendBase, ack, nextSendSeq);

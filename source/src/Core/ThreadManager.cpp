@@ -8,6 +8,7 @@
 #include "ECResMan/ReadRequest.h"
 #include "Eclipse/DAThreadManager.h"
 #include "Multithreading/Thread.h"
+#include "Port/Threads.h"
 #include "Multithreading/TaskQueue.h"
 #undef Yield
 #include "Multithreading/TaskDeque.h"
@@ -22,14 +23,6 @@ unsigned int g_renderThreadId;
 
 Multithreading::ThreadManager *g_threadManager;
 
-struct ThreadNameInfo
-{
-    unsigned int dwType;
-    char *szName;
-    unsigned int dwThreadID;
-    unsigned int dwFlags;
-};
-
 namespace Multithreading
 {
 unsigned int GetCurrentThreadId();
@@ -38,7 +31,7 @@ unsigned int GetCurrentThreadId();
 // FUNCTION: 0x004BBD40
 unsigned int Multithreading::GetCurrentThreadId()
 {
-    return ::GetCurrentThreadId();
+    return ::dao::port::threads::current();
 }
 
 // FUNCTION: 0x004BBD50
@@ -56,19 +49,7 @@ bool Multithreading::ThreadManager::WaitEvent()
 // FUNCTION: 0x004BBD70
 void Multithreading::ThreadManager::SetThreadName(unsigned int threadId, const char *name)
 {
-    ThreadNameInfo info;
-    info.dwType = 0x1000;
-    info.szName = _strdup(name);
-    info.dwThreadID = threadId;
-    info.dwFlags = 0;
-    __try
-    {
-        RaiseException(0x406d1388, 0, 4, (ULONG_PTR *)&info);
-    }
-    // VC8 emits the filter funclet at 0x004BBDDB.
-    __except (EXCEPTION_CONTINUE_EXECUTION)
-    {
-    }
+    ::dao::port::threads::describe(threadId, name);
 }
 
 // FUNCTION: 0x004BBE00

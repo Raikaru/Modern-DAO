@@ -3,6 +3,8 @@
 
 // FLAGS: /O2 /Ob1 /Oy /GS /EHsc /Gy /GF /MT /GR /IC:/toolchains/dxsdk-nov2007/x/Include
 #include "PCH/GraphicsPCH.h"
+#include "Port/Time.h"
+#include "Port/WindowProvider.h"
 #include "Graphics/Format.h"
 #include "Graphics/ResourcePool.h"
 #include "Graphics/RenderTargetDepth.h"
@@ -1087,19 +1089,10 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplaySettings(const CreationParameters *
 // FUNCTION: 0x00869BD0
 void D3DDriver::D3DGraphicsDriver::ApplyWindowStyle()
 {
-    if (windowed)
-    {
-        SetWindowLongW(hwnd, GWL_STYLE, windowStyle);
-    }
-    else
-    {
-        SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_SYSMENU);
-    }
-    bool ok = g_graphics->IsGameRenderingEnabled();
-    if (ok)
-    {
-        ShowWindow(hwnd, SW_SHOW);
-    }
+    auto &host = ::dao::port::window::display();
+    host.restoreStyle(hwnd, windowed, windowStyle);
+    if (g_graphics->IsGameRenderingEnabled())
+        host.visible(hwnd, true);
 }
 
 // FUNCTION: 0x00869C30
@@ -1458,11 +1451,7 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplayMode(int *width, int *height, bool 
     bool result = manager->FindBestCreationParameters(&copy, &copy, t, hwnd, this, true);
     *width = copy.pp.BackBufferWidth;
     *height = copy.pp.BackBufferHeight;
-    HWND desk = GetDesktopWindow();
-    RECT rc;
-    GetClientRect(desk, &rc);
-    SetWindowPos(hwnd, HWND_NOTOPMOST, (rc.right - *width - rc.left) / 2, (rc.bottom - *height - rc.top) / 2, 0, 0,
-                 SWP_NOSIZE);
+    ::dao::port::window::positionWindow(::dao::port::window::display(), hwnd, *width, *height);
     stateCache.Reset(this);
     UpdateAspectCorrection();
     return result;
@@ -1514,7 +1503,7 @@ bool D3DDriver::D3DGraphicsDriver::ResetDevice()
     HRESULT hr = dev->TestCooperativeLevel();
     while (hr != D3DERR_DEVICENOTRESET && hr != D3D_OK)
     {
-        Sleep(100);
+        ::dao::port::Time::delay(100);
         hr = dev->TestCooperativeLevel();
     }
     CreationParameters *params = parameterCopy;
@@ -1795,14 +1784,14 @@ D3DDriver::D3DGraphicsDriver::D3DGraphicsDriver(const CreationParameters *params
     parameterCopy = new CreationParameters;
     *parameterCopy = *params;
     device = 0;
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    windowedRect = rc;
-    RECT rc2;
-    GetWindowRect(hwnd, &rc2);
-    initialWindowRect = rc2;
+    auto &host = ::dao::port::window::display();
+    ::dao::port::window::Bounds client{}, outer{};
+    host.bounds(hwnd, ::dao::port::window::Area::Client, client);
+    host.bounds(hwnd, ::dao::port::window::Area::Outer, outer);
+    windowedRect = {client.left, client.top, client.right, client.bottom};
+    initialWindowRect = {outer.left, outer.top, outer.right, outer.bottom};
     memset(&fullscreenRect, 0, sizeof(fullscreenRect));
-    windowStyle = GetWindowLongW(hwnd, GWL_STYLE);
+    windowStyle = host.style(hwnd);
     RECT bounds;
     bounds.left = 0;
     bounds.top = 0;

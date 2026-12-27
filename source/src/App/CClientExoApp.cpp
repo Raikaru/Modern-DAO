@@ -79,7 +79,8 @@
 #include "GraphicsDriver.h"
 #include "Diagnostics.h"
 #include <time.h>
-#include "TickCount.h"
+#include "Port/Time.h"
+#include "Port/WindowProvider.h"
 
 // File-scope constants in .rdata (0x00B00080..0x00B00093) immediately preceding SaveGameMessage's vftable.
 // External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
@@ -1017,7 +1018,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
             if (s.EnsureResolved() != 0)
             {
                 const wchar_t *lp = s.GetText()->c_str();
-                SetWindowTextW(obj->GetMainWindow(), lp);
+                ::dao::port::window::display().title(obj->GetMainWindow(), lp);
             }
         }
     }
@@ -1121,11 +1122,11 @@ void CClientExoApp::SetPaused(bool paused, bool userInitiated)
     if (paused)
     {
         if (userInitiated)
-            pausedSince = GetTickCount();
+            pausedSince = ::dao::port::Time::ticks();
     }
     else if (pausedSince != 0)
     {
-        pausedTotal += GetTickCount() - pausedSince;
+        pausedTotal += ::dao::port::Time::ticks() - pausedSince;
     }
 }
 
@@ -1486,7 +1487,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
 
     ECFileAccess::FileAccess *file =
         new ECFileAccess::FileAccess(path + L"\\" + name + L"\\" + filename, kFileAccessRead, kFileOpenExisting, 2);
-    if (!file || file->handle == INVALID_HANDLE_VALUE)
+    if (!file || !file->isOpen())
     {
         filename.Assign(L"campaign.cif");
         delete file;
@@ -1496,7 +1497,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
 
     if (file != 0)
     {
-        if (file->handle != INVALID_HANDLE_VALUE)
+        if (file->isOpen())
         {
             unsigned int size = file->Size();
             void *data = ::operator new(size);
@@ -1862,7 +1863,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
         path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 1) + L"\\" + filename);
     }
     ECFileAccess::FileAccess *file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
+    if (file == 0 || !file->isOpen())
     {
         if (file != 0)
         {
@@ -1871,7 +1872,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
         path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 0) + L"\\" + filename);
         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
     }
-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
+    if (file == 0 || !file->isOpen())
     {
         if (file != 0)
         {
@@ -1882,7 +1883,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
     }
 
-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
+    if (file == 0 || !file->isOpen())
     {
         if (fromSave)
         {

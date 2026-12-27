@@ -5,6 +5,7 @@
 // destructor 0x004672D0, UpdateEmitters 0x00467380, RemoveNode 0x004675D0.
 #include "Renderer/ICameraInternal.h"
 #include "Renderer/UmbraBinding.h"
+#include "Port/Visibility.h"
 #include "ECBase/ECDynArray.h"
 #include "Math/Vector4f.h"
 
@@ -60,7 +61,7 @@ class EclipseUmbraScene
     void UpdateUmbraCamera(ICameraInternal *cam); // 0x00466A20
 
     // 0x00466CDC calls this helper with the scene in ECX and two matrix buffers.
-    void Inverse(Umbra::Matrix4x4 &out, const Math::Matrix4x4f &in); // 0x004662D0
+    void Inverse(::dao::port::visibility::Transform &out, const Math::Matrix4x4f &in); // 0x004662D0
 
     // VC8 pads 12 bytes after the vptr (+0x04..+0x0F) due to 16-byte alignment of
     // Math::Vector4f viewPosition.

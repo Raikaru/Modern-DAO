@@ -421,7 +421,7 @@ void D3DDriver::D3DRenderTarget::SaveToFile(const wchar_t *path, int format, Gra
     {
     case 3: {
         ECFileAccess::PNGFileAccess png(path, kFileAccessReadWrite, kFileOpenExisting, 2);
-        if (png.handle != INVALID_HANDLE_VALUE)
+        if (png.isOpen())
         {
             png.WriteDescriptionAndEndChunks();
         }
@@ -429,7 +429,7 @@ void D3DDriver::D3DRenderTarget::SaveToFile(const wchar_t *path, int format, Gra
     }
     case 4: {
         ECFileAccess::JPGFileAccess jpg(path, kFileAccessReadWrite, kFileOpenExisting, 2);
-        if (jpg.handle != INVALID_HANDLE_VALUE)
+        if (jpg.isOpen())
         {
             jpg.WriteExifIfAny(info);
             jpg.PostScreenshotToOnlineFeatures(info);

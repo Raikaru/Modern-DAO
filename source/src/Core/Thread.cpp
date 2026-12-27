@@ -3,6 +3,7 @@
 #include "Multithreading/Task.h"
 #include "Multithreading/Thread.h"
 #include "Multithreading/ScopedLock.h"
+#include "Port/Time.h"
 #undef Yield
 
 namespace Multithreading
@@ -10,7 +11,7 @@ namespace Multithreading
 // FUNCTION: 0x004E6160
 void Yield()
 {
-    ::SwitchToThread();
+    ::dao::port::Time::yield();
 }
 } // namespace Multithreading
 
@@ -22,11 +23,11 @@ void Sleep(unsigned int ms);
 // FUNCTION: 0x004E6170
 void Multithreading::Sleep(unsigned int ms)
 {
-    ::Sleep(ms);
+    ::dao::port::Time::delay(ms);
 }
 
 // FUNCTION: 0x004E6180
-DWORD WINAPI Multithreading::Thread::ThreadProc(LPVOID param)
+int Multithreading::Thread::ThreadProc(void *param)
 {
     return static_cast<Multithreading::Thread *>(param)->Run();
 }
@@ -43,15 +44,13 @@ Multithreading::Thread::Thread(unsigned int index, const ECBase::ECString &n, bo
     waitingForFinalTask = false;
     self = this;
     threadId = 0;
-    threadHandle = CreateThread(0, 0, ThreadProc, this, suspended == 1 ? CREATE_SUSPENDED : 0, &threadId);
+    threadHandle = ::dao::port::threads::start<ThreadProc>(this, suspended, threadId);
 }
 
 // FUNCTION: 0x004E6240
 bool Multithreading::Thread::Resume()
 {
-    if (threadHandle != 0)
-        return ResumeThread(threadHandle) != 0xffffffff ? true : false;
-    return false;
+    return ::dao::port::threads::resume(threadHandle);
 }
 
 // FUNCTION: 0x004E6260
@@ -68,18 +67,14 @@ bool Multithreading::Thread::Finish()
 // FUNCTION: 0x004E62E0
 bool Multithreading::Thread::WaitForExit()
 {
-    DWORD r = WaitForSingleObject(this->threadHandle, 10000);
-    if (r == 0)
-        return true;
-    return false;
+    return ::dao::port::threads::wait(threadHandle, 10000);
 }
 
 // FUNCTION: 0x004E6300
 Multithreading::Thread::~Thread()
 {
     Finish();
-    if (threadHandle != 0)
-        CloseHandle(threadHandle);
+    ::dao::port::threads::close(threadHandle);
 }
 
 // FUNCTION: 0x004E63A0

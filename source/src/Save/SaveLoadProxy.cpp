@@ -186,7 +186,7 @@ ECBase::ECString SaveLoadProxy::ScreenshotPath(const ECBase::ECString &character
     if (checkExists)
     {
         ECFileAccess::FileAccess fa(result, kFileAccessRead, kFileOpenExisting, 2);
-        if (fa.handle == INVALID_HANDLE_VALUE)
+        if (!fa.isOpen())
         {
             result.Assign(L"");
         }
@@ -210,7 +210,7 @@ void SaveLoadProxy::SetLastPlayedGame(const ECBase::ECString &path)
 bool SaveLoadProxy::CanOpenForRead(ECBase::ECString *path)
 {
     ECFileAccess::FileAccess local(*path, kFileAccessRead, kFileOpenExisting, 2);
-    return local.handle != INVALID_HANDLE_VALUE;
+    return local.isOpen();
 }
 
 // FUNCTION: 0x006CB950 ECBase::ECDynArray<SaveFileInfo*>::At
@@ -737,7 +737,7 @@ static inline SaveLoadProxy::SaveEntry &FolderEntryOrDefault(ECBase::ECDynArray<
 // The caller supplies an empty buffer and keeps it alive while the GFF reader uses its data.
 static inline void ReadSaveMetadata(ECFileAccess::FileAccess &file, unsigned char *&data, unsigned &size)
 {
-    if (file.handle != INVALID_HANDLE_VALUE)
+    if (file.isOpen())
     {
         size = file.Size();
         data = new unsigned char[size];

@@ -2,6 +2,7 @@
 
 // FLAGS: /O2 /Ob1 /Oy /GS /EHsc /Gy /GF /MT /GR /IC:/toolchains/dxsdk-nov2007/x/Include
 #include "PCH/GraphicsPCH.h"
+#include "Port/WindowProvider.h"
 #include "D3DDriver/D3DSaveSurfaceTask.h"
 #include "ECFileAccess/FileAccess.h"
 #include "ECFileAccess/PNGFileAccess.h"
@@ -92,10 +93,11 @@ void D3DDriver::D3DSwapChain::OnDeviceReset(IDirect3DDevice9 *target)
         return;
     }
     {
-        RECT rc;
-        GetWindowRect(hwnd, &rc);
-        int w = rc.right - rc.left;
-        int h = rc.bottom - rc.top;
+        ::dao::port::window::Bounds bounds{};
+        if (!::dao::port::window::display().bounds(hwnd, ::dao::port::window::Area::Outer, bounds))
+            return;
+        int w = bounds.width();
+        int h = bounds.height();
 
         D3DPRESENT_PARAMETERS pp;
         memset(&pp, 0, sizeof(pp));
@@ -205,7 +207,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
     {
     case 3: {
         ECFileAccess::PNGFileAccess png(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
-        if (png.handle != INVALID_HANDLE_VALUE)
+        if (png.isOpen())
         {
             png.WriteDescriptionAndEndChunks();
         }
@@ -213,7 +215,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
     }
     case 4: {
         ECFileAccess::JPGFileAccess jpg(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
-        if (jpg.handle != INVALID_HANDLE_VALUE)
+        if (jpg.isOpen())
         {
             jpg.WriteExifIfAny(imageTextInfo);
             jpg.PostScreenshotToOnlineFeatures(imageTextInfo);
@@ -421,13 +423,13 @@ void D3DDriver::D3DSwapChain::SaveToFile(const wchar_t *path, int format, int mo
         {
         case 3: {
             ECFileAccess::PNGFileAccess file(path, kFileAccessReadWrite, kFileOpenExisting, 2);
-            if (file.handle != INVALID_HANDLE_VALUE)
+            if (file.isOpen())
                 file.WriteDescriptionAndEndChunks();
             break;
         }
         case 4: {
             ECFileAccess::JPGFileAccess file(path, kFileAccessReadWrite, kFileOpenExisting, 2);
-            if (file.handle != INVALID_HANDLE_VALUE)
+            if (file.isOpen())
             {
                 file.WriteExifIfAny(info);
                 file.PostScreenshotToOnlineFeatures(info);

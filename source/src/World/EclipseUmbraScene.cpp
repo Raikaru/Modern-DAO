@@ -23,11 +23,12 @@
 #include "Math/Vector3.h"
 #include "Math/Vector3f.h"
 #include "Renderer/EclipseUmbraCommander.h"
+#include "Port/VisibilityProvider.h"
 #include "Renderer/IPartitionUmbraCommander.h"
 #include "Renderer/OrthogonalCamera.h"
 #include "Renderer/ShadowMaps.h"
 #include "SpeedTree.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 #include "Eclipse/IGraphicsInternal.h"
 
 typedef ECBase::ECList<GraphicsStructures::Object *> SceneObjectList;
@@ -59,7 +60,7 @@ unsigned __int64 EclipseUmbraScene::s_nonOpaquePassMask;
 } // namespace Renderer
 
 // FUNCTION: 0x004662D0
-void Renderer::EclipseUmbraScene::Inverse(Umbra::Matrix4x4 &out, const Math::Matrix4x4f &in)
+void Renderer::EclipseUmbraScene::Inverse(::dao::port::visibility::Transform &out, const Math::Matrix4x4f &in)
 {
     const float m30 = in.m[12];
     const float m31 = in.m[13];
@@ -197,8 +198,9 @@ void EclipseUmbraScene::BuildSceneDatabase()
     } commander;
 
     Eclipse::IGraphicsInternal *graphics = g_graphics;
-    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), 3, 1.0f, 1.0f);
-    camera->resolveVisibility(&commander, 1, 0.0f);
+    auto view = ::dao::port::visibility::bind(*camera, commander);
+    view.viewport(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), true);
+    view.resolve();
 }
 
 // FUNCTION: 0x00466930
@@ -249,7 +251,8 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
     Vector3f f = Vector3::Normalized(forward);
     Vector3f r = Vector3::Normalized(up.Cross(f));
     Vector3f u = f.Cross(r);
-    Umbra::Matrix4x4 inverse;
+    auto view = ::dao::port::visibility::bind(*camera, *umbraCommander);
+    ::dao::port::visibility::Transform inverse;
     Math::Matrix4x4f matrix;
     matrix.SetRow(0, Math::Vector4f(r.x, u.x, f.x, 0));
     matrix.SetRow(1, Math::Vector4f(r.y, u.y, f.y, 0));
@@ -259,40 +262,21 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
     {
         Math::Matrix4x4f copy = matrix;
         Inverse(inverse, copy);
-        camera->setCameraToCellMatrix(inverse);
+        view.pose(inverse);
     }
     float nearPlane = cam->GetNear() < 0.0001f ? 0.0001f : cam->GetNear();
     float farPlane = 10.0 > cam->GetFar() ? 10.0f : cam->GetFar();
     float width = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m00);
     float height = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m11);
-    Umbra::Frustum frustum;
     if (cam->IsOrthogonal())
     {
-        OrthogonalCamera *orthogonal = cam->AsOrthogonalCamera();
-        frustum.ortho = 1;
-        frustum.left = orthogonal->left;
-        frustum.right = orthogonal->right;
-        frustum.top = orthogonal->bottom;
-        frustum.bottom = orthogonal->top;
-        frustum.farPlane = fabs(orthogonal->farDistance);
-        frustum.nearPlane = fabs(orthogonal->nearDistance);
+        auto *ortho = cam->AsOrthogonalCamera();
+        view.projection(::dao::port::visibility::orthographic(ortho->left, ortho->right, ortho->top, ortho->bottom,
+                                                             fabs(ortho->nearDistance), fabs(ortho->farDistance)));
     }
     else
-    {
-        frustum.ortho = 0;
-        frustum.left = -width * 0.5f;
-        frustum.right = width * 0.5f;
-        frustum.top = height * 0.5f;
-        frustum.bottom = -height * 0.5f;
-        frustum.nearPlane = nearPlane;
-        frustum.farPlane = farPlane;
-    }
-    camera->setFrustum(frustum);
-    int flags = 0;
-    if (g_rendererSceneEnabled)
-        flags = 3;
-    Eclipse::IGraphicsInternal *graphics = g_graphics;
-    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), flags, 1.0f, 1.0f);
+        view.projection(::dao::port::visibility::perspective(width, height, nearPlane, farPlane));
+    view.viewport(g_graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), g_rendererSceneEnabled != 0);
 }
 
 // FUNCTION: 0x00466EB0
@@ -370,7 +354,7 @@ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
         view->GetPosition(&viewPosition.x);
         ClearObjectsVisibleFlag();
         UpdateUmbraCamera(view);
-        camera->resolveVisibility(umbraCommander, 1, 0.0f);
+        ::dao::port::visibility::bind(*camera, *umbraCommander).resolve();
         if (ShadowMaps::IsEnabled())
             ShadowMaps::UpdatePartitionCells(shadowCell);
         umbraCommander->DrawVisibleOnDirectDriver();
@@ -473,7 +457,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
 {
     GraphicsStructures::ObjectNodeEmitter **begin;
     GraphicsStructures::ObjectNodeEmitter **end;
-    unsigned long now = GetTickCount();
+    unsigned long now = ::dao::port::Time::ticks();
     const unsigned long &ticks = now - lastEmitterUpdate;
     const float milliseconds = ticks;
     const double secondsPerTick = 0.001f;

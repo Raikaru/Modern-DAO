@@ -1,4 +1,5 @@
 #include "PCH/OnlinePCH.h"
+#include "Port/Time.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
 #include <limits>
@@ -31,7 +32,7 @@ void HttpManager::CreateSession()
     if (proto == 0)
     {
         proto = DirtySDK::ProtoHttpCreate(0x2000);
-        tick = GetTickCount();
+        tick = ::dao::port::Time::ticks();
         DirtySDK::ProtoHttpControl(proto, 0x74696d65, 0x61a8, 0, 0);
         DirtySDK::ProtoHttpControl(proto, 0x7370616d, httpVerbosity, 0, 0);
     }
@@ -208,7 +209,7 @@ void HttpManager::UpdateUpload()
         {
             if (done > 0)
             {
-                int elapsed = GetTickCount() - tick;
+                int elapsed = ::dao::port::Time::ticks() - tick;
                 ECBase::ECString::Format(&msg, L"%s: upload complete (%d bytes)", label.c_str(), sent);
                 OnlineDebugOutput(0, msg.ToNarrow().c_str());
                 int bytes = sent;
@@ -349,7 +350,7 @@ void HttpManager::UpdateDownload()
         }
         if (n < 0 && n != -3)
         {
-            int elapsed = GetTickCount() - tick;
+            int elapsed = ::dao::port::Time::ticks() - tick;
             const wchar_t *labelText = label.c_str();
             ECBase::ECString::Format(&text, L"%s: download complete (%d bytes)", labelText, downloadedBytes);
             OnlineDebugOutput(0, text.ToNarrow().c_str());

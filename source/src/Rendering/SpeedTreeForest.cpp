@@ -13,6 +13,7 @@
 #include "Graphics/PrimitiveType.h"
 #include "CSpeedTreeRT.h"
 #include "CSpeedWind.h"
+#include "Port/VegetationProvider.h"
 #include "ECSpeedTreeAllocator.h"
 
 #include "GraphicsStructures/SpeedTreeForest.h"
@@ -1153,9 +1154,9 @@ namespace SpeedTree
 // FUNCTION: 0x0052D810
 void UpdateCameraAngles()
 {
-    float azimuth;
-    float pitch;
-    CSpeedTreeRT::GetCameraAngles(azimuth, pitch);
+    const auto angles = ::dao::port::vegetation::view().angles();
+    float azimuth = angles.azimuth;
+    const float pitch = angles.pitch;
     if (azimuth < 0.0f)
     {
         azimuth = azimuth + 360.0;
@@ -1526,9 +1527,7 @@ void SpeedTreeWorld::Update()
     float diff = now - lastWindTime;
     if (diff > 0.001f && windWorld != 0)
     {
-        float pos[3];
-        float dir[3];
-        CSpeedTreeRT::GetCamera(pos, dir);
+        const auto pos = ::dao::port::vegetation::view().camera().position;
         Math::Vector4f v(pos[0], pos[1], pos[2]);
         windWorld->Advance(now, &v.x, true, true);
         lastWindTime = now;
@@ -1590,50 +1589,26 @@ void GraphicsStructures::SpeedTreeLibrary::UpdateWinds(float dt)
     if (!g_windsEnabled)
         return;
     windTime += dt;
-    for (unsigned i = 0; i < 5; i++)
+    const auto direction = ::dao::port::vegetation::view().camera().direction;
+    for (unsigned i = 0; i < 5; ++i)
     {
-        CSpeedWind *wind = &winds[i];
-        Vector3 camera, direction;
-        CSpeedTreeRT::GetCamera(&camera.x, &direction.x);
-        wind->Advance(windPhases[i] + windTime, true, false, direction.x, direction.y, direction.z);
-        int n = wind->GetNumWindMatrices();
-        for (int j = 0; j < n; j++)
+        const auto wind = ::dao::port::vegetation::bind(winds[i]).sample(windPhases[i] + windTime, direction);
+        for (unsigned j = 0; j < wind.matrices.size(); ++j)
         {
-            Math::Matrix4x4f m;
-            m = wind->GetWindMatrix(j);
-            windMatrices[i][j * 4] = Math::VectorUA4f(m.row[0].m128_f32);
-            windMatrices[i][j * 4 + 1] = Math::VectorUA4f(m.row[1].m128_f32);
-            windMatrices[i][j * 4 + 2] = Math::VectorUA4f(m.row[2].m128_f32);
-            windMatrices[i][j * 4 + 3] = Math::VectorUA4f(m.row[3].m128_f32);
+            Math::Matrix4x4f matrix;
+            matrix = wind.matrices[j].data();
+            for (unsigned row = 0; row < 4; ++row)
+                windMatrices[i][j * 4 + row] = Math::VectorUA4f(matrix.row[row].m128_f32);
         }
-        for (unsigned j = n; j < 7; j++)
+        for (unsigned j = 0; j < wind.rock.size(); ++j)
         {
-            windMatrices[i][j * 4] = Math::VectorUA4f(1, 0, 0, 0);
-            windMatrices[i][j * 4 + 1] = Math::VectorUA4f(0, 1, 0, 0);
-            windMatrices[i][j * 4 + 2] = Math::VectorUA4f(0, 0, 1, 0);
-            windMatrices[i][j * 4 + 3] = Math::VectorUA4f(0, 0, 0, 1);
+            rockAngles[i][j] = wind.rock[j];
+            rustleAngles[i][j] = wind.rustle[j];
+            leafAngles[i][j] = Math::VectorUA4f(wind.rock[j] * 0.01745328f, wind.rustle[j] * 0.01745328f, 0, 0);
         }
-        wind->GetNumLeafAngleMatrices();
-        wind->GetRockAngles(&rockAngles[i][0]);
-        wind->GetRustleAngles(&rustleAngles[i][0]);
-        int count = wind->GetNumLeafAngleMatrices();
-        for (int j = count; j < 20; j++)
-        {
-            rustleAngles[i][j] = 0.0;
-            rockAngles[i][j] = 0.0;
-        }
-        windSwayTime[i] += pow(wind->GetFinalStrength(), 1.0f) * 40.0 * dt;
-        float t = windSwayTime[i];
+        windSwayTime[i] += pow(wind.strength, 1.0f) * 40.0 * dt;
+        const float t = windSwayTime[i];
         windSway[i] = Math::VectorUA4f(cos(t * 0.05f) * (sin(t * 0.075f) * 0.0015f), cos(t * 0.1f) * 0.0015f, 0, 0);
-        count = wind->GetNumLeafAngleMatrices();
-        float *out = &leafAngles[i][0].x;
-        for (int j = 0; j < count; j++)
-        {
-            *out++ = rockAngles[i][j] * 0.01745328f;
-            *out = rustleAngles[i][j] * 0.01745328f;
-            out += 3;
-        }
-        memset(out, 0, 0x50 - count);
     }
 }
 
@@ -2040,8 +2015,11 @@ void GraphicsStructures::SpeedTreeModel::UpdateShaderConstants()
     const double frondScale = (double)(float)(lightShaderParams.lightScalarFrond * lightShaderParams.lightScalarGlobal);
     frondDiffuseScale.y *= frondScale;
     frondDiffuseScale.z *= frondScale;
-    Vector3 cameraPosition, cameraDirection;
-    CSpeedTreeRT::GetCamera(&cameraPosition.x, &cameraDirection.x);
+    const auto direction = ::dao::port::vegetation::view().camera().direction;
+    Vector3 cameraDirection;
+    cameraDirection.x = direction[0];
+    cameraDirection.y = direction[1];
+    cameraDirection.z = direction[2];
     Vector3f cameraVector(Vector3f::Uninitialized);
     cameraVector.x = cameraDirection.x;
     cameraVector.y = cameraDirection.y;
@@ -2341,7 +2319,9 @@ void SpeedTree::SetCameraAndLodFactor(Graphics::ICamera *camera)
             dir.x = matrix.row2.x;
             dir.y = matrix.row2.y;
             dir.z = matrix.row2.z;
-            CSpeedTreeRT::SetCamera(&g_speedTreeCameraPosition.x, &dir.x);
+            ::dao::port::vegetation::view().camera(
+                {{g_speedTreeCameraPosition.x, g_speedTreeCameraPosition.y, g_speedTreeCameraPosition.z},
+                 {dir.x, dir.y, dir.z}});
         }
         SpeedTree::UpdateCameraAngles();
     }

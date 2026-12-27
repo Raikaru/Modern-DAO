@@ -1,6 +1,6 @@
 #pragma once
 
-#include <windows.h>
+#include "Port/Threads.h"
 #include <ECBase/ECString.h>
 #include <Multithreading/Mutex.h>
 
@@ -11,13 +11,13 @@ class Thread
   public:
     virtual ~Thread(); // slot 0, 0x004E6380
     virtual int Run(); // new slot 1, matched, 0x004E63A0
-    static DWORD WINAPI ThreadProc(LPVOID param);
+    static int ThreadProc(void *param);
     Thread(unsigned int index, const ECBase::ECString &n, bool firstThread, bool b, bool suspended);
     bool Resume();
     bool Finish();
     bool WaitForExit();
-    HANDLE threadHandle;      // +0x4
-    DWORD threadId;           // +0x8
+    ::dao::port::threads::Handle threadHandle;      // +0x4
+    ::dao::port::threads::Id threadId;           // +0x8
     ECBase::ECString name;    // +0xC
     Mutex mutex;              // +0x28
     Thread *self;             // +0x48

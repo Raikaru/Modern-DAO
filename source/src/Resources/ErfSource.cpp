@@ -162,7 +162,7 @@ bool ECResMan::ErfSource::OpenFile()
         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, disposition);
     }
     ECFileAccess::FileAccess *f = file;
-    return f != 0 && f->handle != INVALID_HANDLE_VALUE;
+    return f != 0 && f->isOpen();
 }
 
 // FUNCTION: 0x004D0930

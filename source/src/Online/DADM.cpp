@@ -2,6 +2,8 @@
 // (tools/tu_restore.py).
 
 #include "PCH/OnlinePCH.h"
+#include "Port/Time.h"
+#include "Port/UpdateProvider.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
 #include <limits>
@@ -235,132 +237,42 @@ bool DADM::QueueStartServiceTask()
     return queued;
 }
 
-static inline BOOL QueryProcessStatus(SC_HANDLE service, SERVICE_STATUS_PROCESS &status)
-{
-    DWORD needed;
-    return QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, (BYTE *)&status, sizeof(status), &needed);
-}
-
-static inline DWORD ServicePollInterval(const SERVICE_STATUS_PROCESS &status)
-{
-    DWORD wait = status.dwWaitHint / 10;
-    if (wait < 1000)
-        wait = 1000;
-    else if (wait > 10000)
-        wait = 10000;
-    return wait;
-}
-
 // FUNCTION: 0x004A4DC0
 bool DADM::StartService()
 {
-    SC_HANDLE manager = OpenSCManagerW(
-        0, 0, STANDARD_RIGHTS_READ | SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE | SC_MANAGER_QUERY_LOCK_STATUS);
-    if (!manager)
+    using ::dao::port::updater::Outcome;
+    ::dao::port::updater::Backend service;
+    const auto result = ::dao::port::updater::ensureRunning<::dao::port::Time>(service);
+    switch (result.outcome)
     {
-        LOG(0x6c4, L"OpenSCManager failed (%d)", GetLastError());
-        return false;
-    }
-    SC_HANDLE service = OpenServiceW(
-        manager, L"DAUpdaterSvc", STANDARD_RIGHTS_READ | SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START);
-    if (!service)
-    {
-        LOG(0x6ce, L"OpenService failed (%d)", GetLastError());
-        CloseServiceHandle(manager);
-        return false;
-    }
-    SERVICE_STATUS_PROCESS status;
-    if (!QueryProcessStatus(service, status))
-    {
-        LOG(0x6dc, L"QueryServiceStatusEx failed (%d)", GetLastError());
-        CloseServiceHandle(service);
-        CloseServiceHandle(manager);
-        return false;
-    }
-    if (status.dwCurrentState != SERVICE_STOPPED)
-    {
-        if (status.dwCurrentState != SERVICE_STOP_PENDING)
-        {
-            LOG(0x6e5, L"Cannot start the service because it is already running");
-            CloseServiceHandle(service);
-            CloseServiceHandle(manager);
-            return true;
-        }
-        do
-        {
-            DWORD start = GetTickCount();
-            DWORD checkpoint = status.dwCheckPoint;
-            Sleep(ServicePollInterval(status));
-            if (!QueryProcessStatus(service, status))
-            {
-                LOG(0x70d, L"QueryServiceStatusEx failed (%d)", GetLastError());
-                CloseServiceHandle(service);
-                CloseServiceHandle(manager);
-                return false;
-            }
-            if (status.dwCheckPoint > checkpoint)
-            {
-                start = GetTickCount();
-                checkpoint = status.dwCheckPoint;
-            }
-            else if (GetTickCount() - start > status.dwWaitHint)
-            {
-                LOG(0x71d, L"Timeout waiting for service to stop");
-                CloseServiceHandle(service);
-                CloseServiceHandle(manager);
-                return false;
-            }
-        } while (status.dwCurrentState == SERVICE_STOP_PENDING);
-    }
-    if (!StartServiceW(service, 0, 0))
-    {
-        LOG(0x72a, L"StartService failed (%d)", GetLastError());
-        CloseServiceHandle(service);
-        CloseServiceHandle(manager);
-        return false;
-    }
-    LOG(0x731, L"Service start pending...");
-    if (!QueryProcessStatus(service, status))
-    {
-        LOG(0x73b, L"QueryServiceStatusEx failed (%d)", GetLastError());
-        CloseServiceHandle(service);
-        CloseServiceHandle(manager);
-        return false;
-    }
-    DWORD start = GetTickCount();
-    DWORD checkpoint = status.dwCheckPoint;
-    while (status.dwCurrentState == SERVICE_START_PENDING)
-    {
-        Sleep(ServicePollInterval(status));
-        if (!QueryProcessStatus(service, status))
-        {
-            LOG(0x75e, L"QueryServiceStatusEx failed (%d)", GetLastError());
-            break;
-        }
-        if (status.dwCheckPoint > checkpoint)
-        {
-            start = GetTickCount();
-            checkpoint = status.dwCheckPoint;
-        }
-        else if (GetTickCount() - start > status.dwWaitHint)
-            break;
-    }
-    bool result = false;
-    if (status.dwCurrentState == SERVICE_RUNNING)
-    {
+    case Outcome::AlreadyActive:
+        LOG(0x6e5, L"Updater service is already active.");
+        break;
+    case Outcome::Started:
         LOG(0x777, L"Service started successfully.");
-        result = true;
+        break;
+    case Outcome::ManagerFailed:
+        LOG(0x6c4, L"Could not connect to the service manager (%u)", result.error);
+        break;
+    case Outcome::OpenFailed:
+        LOG(0x6ce, L"Could not open the updater service (%u)", result.error);
+        break;
+    case Outcome::QueryFailed:
+        LOG(0x6dc, L"Could not query the updater service (%u)", result.error);
+        break;
+    case Outcome::StopTimeout:
+        LOG(0x71d, L"Timeout waiting for service to stop");
+        break;
+    case Outcome::StartFailed:
+        LOG(0x72a, L"Could not start the updater service (%u)", result.error);
+        break;
+    case Outcome::StartTimeout:
+    case Outcome::UnexpectedState:
+        LOG(0x780, L"Updater service state %u, exit code %u, checkpoint %u, wait hint %u",
+            result.status.code, result.status.exitCode, result.status.checkpoint, result.status.waitHint);
+        break;
     }
-    else
-    {
-        LOG(0x780,
-            L"Service not started. Current State: %d - Exit Code: %d - Check "
-            L"Point: %d - Wait Hint: %d",
-            status.dwCurrentState, status.dwWin32ExitCode, status.dwCheckPoint, status.dwWaitHint);
-    }
-    CloseServiceHandle(service);
-    CloseServiceHandle(manager);
-    return result;
+    return result.active();
 }
 
 // FUNCTION: 0x004A52B0

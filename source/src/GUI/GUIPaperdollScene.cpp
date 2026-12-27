@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GamePCH.h"
+#include "Port/Time.h"
 #include "GUIPaperdollScene.h"
 #include "GraphicsStructures/SceneCamera.h"
 #include "GUI/ComposeMorphTask.h"
@@ -501,7 +502,7 @@ void GUI::GUIPaperdoll::CommandCreateCreature::Finish()
         {
             do
             {
-                Sleep(10);
+                ::dao::port::Time::delay(10);
                 g_lodManager.Update(0.0f);
                 a = pendingCreature->GetAnimation();
             } while (a->HasAnyLodSlot());

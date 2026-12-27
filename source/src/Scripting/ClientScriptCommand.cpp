@@ -116,7 +116,7 @@
 #include "VfxManager.h"
 #include "CVirtualMachineCommands.h"
 #include "CVirtualMachineCmdImplementer.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 namespace ScriptType = Scripting::ScriptType;
 
@@ -1640,7 +1640,7 @@ int CClientVirtualMachineCommands::GETTIME(int commandId, int argumentCount)
 {
     DWORD ticks = 0;
     if (g_clientExoApp != 0 && g_clientExoApp->worldTimer != 0)
-        ticks = GetTickCount();
+        ticks = ::dao::port::Time::ticks();
     return g_VirtualMachine->StackPushInteger(ticks) ? 0 : VMError::StackOverflow;
 }
 

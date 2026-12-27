@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/OnlinePCH.h"
+#include "Port/Time.h"
 #include "DateTimeLocalization.h"
 #include "DirtySDK/LockerApi.h"
 #include "FeslCore.h"
@@ -836,7 +837,7 @@ void OnlineFeatures::SaveTermsOfService(char *text)
         new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(full), kFileAccessWrite, kFileCreateAlways, 2);
     if (file != 0)
     {
-        if (file->handle != INVALID_HANDLE_VALUE)
+        if (file->isOpen())
         {
             ECBase::ECString data(text);
             file->Write(text, data.size(), 1);
@@ -3184,7 +3185,7 @@ void OnlineFeatures::OnLoginFailed(int code, int count, const Fesl::FieldError *
 // FUNCTION: 0x00481030
 unsigned char OnlineFeatures::LoadProfileFile(ECFileAccess::FileAccess *file, const ECBase::ECString *)
 {
-    if (file->handle != INVALID_HANDLE_VALUE)
+    if (file->isOpen())
     {
         Gff4::RootedFile *old = profileFile;
         if (old != 0)
@@ -3258,7 +3259,7 @@ bool OnlineFeatures::LoadProfile()
                 ECLog::Log(EngineServices::GetLog(), L".\\OnlineFeatures.cpp", 0x14d4, 0x2e,
                            L"LoadProfile() : Failed to load profile save file: %ls", path.c_str());
             }
-            if (file.handle != INVALID_HANDLE_VALUE)
+            if (file.isOpen())
             {
                 if (file.Size() == 0)
                 {
@@ -3632,7 +3633,7 @@ void OnlineFeatures::Shutdown()
                 while (isConnected != 0)
                 {
                     FUN_0042EBD0();
-                    Sleep(100);
+                    ::dao::port::Time::delay(100);
                 }
                 eng->RemoveConnectionListener(this);
             }
@@ -4654,7 +4655,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
 {
     ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"Profile.dap";
     ECFileAccess::FileAccess file(path, kFileAccessWrite, kFileOpenExisting, 2);
-    if (file.handle == INVALID_HANDLE_VALUE)
+    if (!file.isOpen())
     {
         // Create the default profile and its achievement records.
         if (!profileFile)
@@ -4743,7 +4744,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
         if (!profileFile->Write(bytes))
             return false;
         ECFileAccess::FileAccess output(path, kFileAccessWrite, kFileCreateAlways, 2);
-        if (output.handle == INVALID_HANDLE_VALUE)
+        if (!output.isOpen())
             return false;
         output.Write(bytes.DataOrNull(), bytes.size(), 1);
     }

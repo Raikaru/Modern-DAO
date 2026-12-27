@@ -5,7 +5,7 @@
 #include "Multithreading/ThreadManager.h"
 #include "Multithreading/TaskQueue.h"
 #include "Multithreading/Thread.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 extern Multithreading::ThreadManager *g_threadManager;
 
@@ -50,9 +50,9 @@ void Multithreading::TaskGroup::Wait()
             Multithreading::Yield();
         } while (this->queueRemovalAcknowledged == 0);
     }
-    DWORD start = GetTickCount();
+    DWORD start = ::dao::port::Time::ticks();
     int v = outstandingTaskCount.Get();
-    while (v > 0 && GetTickCount() - start <= 0x3e8)
+    while (v > 0 && ::dao::port::Time::ticks() - start <= 0x3e8)
     {
         Multithreading::Yield();
         v = outstandingTaskCount.Get();

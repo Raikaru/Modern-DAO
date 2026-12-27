@@ -179,7 +179,7 @@ void GUI::GUIScreenshots::SaveChangedDescriptions()
         {
             ECFileAccess::PNGFileAccess png(basePath + *(*fileList)[i].GetValueAddress(), kFileAccessReadWrite,
                                             kFileOpenExisting, 2);
-            if (png.handle != INVALID_HANDLE_VALUE && png.descriptionWritten == 1)
+            if (png.isOpen() && png.descriptionWritten == 1)
             {
                 png.WriteTextChunk(L"Description", *(*descriptions.GetValueAddress())[i].GetValueAddress());
             }
@@ -345,7 +345,7 @@ void GUI::GUIScreenshots::RefreshData()
         {
             ECFileAccess::DirectoryEntry entry(it.second ? *it.first : files.defaultValue);
             ECFileAccess::PNGFileAccess png(dir + entry.name, kFileAccessRead, kFileOpenExisting, 2);
-            if (png.handle != INVALID_HANDLE_VALUE && png.descriptionWritten == 1)
+            if (png.isOpen() && png.descriptionWritten == 1)
             {
                 ECBase::ECString desc;
                 png.ReadTextChunk(L"Description", &desc);

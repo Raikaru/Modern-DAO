@@ -4,30 +4,23 @@
 // FUNCTION: 0x004CB280
 Multithreading::Mutex::Mutex(bool recursive, int unused)
 {
-    if (InitializeCriticalSectionAndSpinCount(&criticalSection, 100))
-    {
-        this->recursive = recursive;
-        this->lockCount = 0;
-    }
+    ::dao::port::sync::initialize(criticalSection);
+    this->recursive = recursive;
+    lockCount = 0;
 }
 
 // FUNCTION: 0x004CB2B0
 bool Multithreading::Mutex::Lock(int timeout)
 {
-    if (TryEnterCriticalSection(&criticalSection) == 0)
+    // The original API treats every timeout other than -1 as a try-lock.
+    if (!::dao::port::sync::enter(criticalSection, timeout == -1))
+        return false;
+    if (!recursive && lockCount)
     {
-        if (timeout != -1)
-        {
-            return false;
-        }
-        EnterCriticalSection(&criticalSection);
-    }
-    if (recursive == 0 && lockCount > 0)
-    {
-        LeaveCriticalSection(&criticalSection);
+        ::dao::port::sync::leave(criticalSection);
         return false;
     }
-    lockCount = lockCount + 1;
+    ++lockCount;
     return true;
 }
 
@@ -35,7 +28,7 @@ bool Multithreading::Mutex::Lock(int timeout)
 bool Multithreading::Mutex::Unlock()
 {
     lockCount = lockCount - 1;
-    LeaveCriticalSection(&criticalSection);
+    ::dao::port::sync::leave(criticalSection);
     return true;
 }
 
@@ -46,7 +39,7 @@ Multithreading::Mutex::~Mutex()
     {
         Unlock();
     }
-    DeleteCriticalSection(&criticalSection);
+    ::dao::port::sync::destroy(criticalSection);
 }
 
 // folded in the exe with Stub::NoOp_4 (0x00455850)

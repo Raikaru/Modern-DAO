@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include "Port/Time.h"
 #include <windows.h>
 #include "GdaStore.h"
 #include "ECBase/ECString.h"
@@ -155,7 +156,7 @@ GdaStore::~GdaStore()
 // FUNCTION: 0x004E0BF0
 void GdaStore::Load()
 {
-    Sleep(100);
+    ::dao::port::Time::delay(100);
     DeleteIndexedTables();
     ECResMan::NameList names((ECBase::ECString()));
     ECResMan::Manager()->ListNames(&names, L"", L"GDA", 0, g_emptyString);
@@ -195,7 +196,7 @@ void GdaStore::Load()
 // FUNCTION: 0x004E0EA0
 int GdaStore::LoadEnvironmentTables()
 {
-    Sleep(100);
+    ::dao::port::Time::delay(100);
     ECResMan::NameList names((ECBase::ECString()));
     ECResMan::Manager()->ListNames(&names, L"", L"GDA", 0, L"ENV:");
     names.sort();

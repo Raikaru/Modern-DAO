@@ -1110,7 +1110,7 @@ bool SaveGame::Read(const ECBase::ECString &path)
     unsigned int size = 0;
     {
         ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
-        if (file.handle != INVALID_HANDLE_VALUE)
+        if (file.isOpen())
         {
             size = file.Size();
             buffer = new unsigned char[size];
@@ -1315,14 +1315,14 @@ void SaveGame::Write(int slot, int kind, ECBase::ECString *saveName, ECBase::ECS
     ECBase::ECString folder = SlotFolder(characterFolderName, slot, kind);
     ECBase::ECString dasPath = folder + L"\\" + fileName + L".das";
     ECFileAccess::FileAccess dasFile(dasPath, kFileAccessWrite, kFileCreateAlways, 2);
-    if (dasFile.handle == INVALID_HANDLE_VALUE)
+    if (!dasFile.isOpen())
     {
         return;
     }
 
     ECBase::ECString metPath = dasPath + L".met";
     ECFileAccess::FileAccess metFile(metPath, kFileAccessWrite, kFileCreateAlways, 2);
-    if (metFile.handle == INVALID_HANDLE_VALUE)
+    if (!metFile.isOpen())
     {
         return;
     }

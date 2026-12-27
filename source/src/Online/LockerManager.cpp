@@ -4,6 +4,7 @@
 // 0x00ACE920).
 
 #include "PCH/OnlinePCH.h"
+#include "Port/Time.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
 #include <limits>
@@ -261,7 +262,7 @@ int LockerManager::ReadChunk(LockerTransfer *transfer, int count)
 bool LockerManager::WriteChunk(LockerTransfer *transfer, int count)
 {
     ECFileAccess::FileAccess *fa = transferFile;
-    if (fa != 0 && fa->handle != INVALID_HANDLE_VALUE)
+    if (fa != 0 && fa->isOpen())
     {
         unsigned int n = fa->Write(transfer->buffers[transfer->bufferIndex], count, 1);
         if (n != count)
@@ -402,7 +403,7 @@ bool LockerManager::StartDownload()
 
     transferFile =
         new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(path), kFileAccessWrite, disposition, 2);
-    if (transferFile == 0 || transferFile->handle == INVALID_HANDLE_VALUE)
+    if (transferFile == 0 || !transferFile->isOpen())
     {
         ECBase::ECString error(*LocString(0x5b699).GetText());
         OnlineDebugOutput(0, error.ToNarrow().c_str());
@@ -418,7 +419,7 @@ bool LockerManager::StartDownload()
 
     currentOperation = 3;
     transfer.total = directory->files[request.state].info.fileSize;
-    transfer.startTime = GetTickCount();
+    transfer.startTime = ::dao::port::Time::ticks();
     DirtySDK::LockerApiStartDownload(transfer.api, request.state);
     ECBase::ECString message, name;
     name.AssignUtf8(directory->files[request.state].info.fileName);
@@ -686,7 +687,7 @@ bool LockerManager::StartUpload()
 
         transferFile = new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(fullPath), kFileAccessRead,
                                                     kFileOpenExisting, 2);
-        if (transferFile != 0 && transferFile->handle != INVALID_HANDLE_VALUE && transferFile->Size() > 0)
+        if (transferFile != 0 && transferFile->isOpen() && transferFile->Size() > 0)
         {
             unsigned int sz = transferFile->Size();
             transfer.total = sz;
@@ -767,7 +768,7 @@ bool LockerManager::StartUpload()
     {
         features->pendingUploadFileName = req.fileName;
     }
-    transfer.startTime = GetTickCount();
+    transfer.startTime = ::dao::port::Time::ticks();
     DirtySDK::LockerApiStartUpload(transfer.api, &entry, transfer.userName, overwrite, 0);
     return true;
 }
@@ -955,7 +956,7 @@ void LockerManager::FinishUpload(LockerTransfer *locker, int result)
                 if (path.size() != 0 && kind >= 5 && kind <= 7)
                 {
                     ECFileAccess::JPGFileAccess jpg(path, kFileAccessReadWrite, kFileOpenExisting, 2);
-                    if (jpg.handle != INVALID_HANDLE_VALUE)
+                    if (jpg.isOpen())
                     {
                         ECFileAccess::ImageTextInfo info(jpg.imageText);
                         SetInfoEntry(info, L"Status", LocString(0x5c000));

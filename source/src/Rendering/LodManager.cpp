@@ -25,7 +25,7 @@
 #include "Renderer/LodConstants.h"
 #include "Math/MathEpsilon.h"
 #include "Math/Vector3f.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 const int g_modelLodOrder[4][4] = {
     {0, 1, 2, 3},
@@ -509,7 +509,7 @@ void LodManager::RebuildBands()
 // FUNCTION: 0x00618F80
 void LodManager::ClassifyDistancesTimed()
 {
-    unsigned long startTick = GetTickCount();
+    unsigned long startTick = ::dao::port::Time::ticks();
     bool timedOut = false;
     int band = 0;
     do
@@ -532,7 +532,7 @@ void LodManager::ClassifyDistancesTimed()
                 ++count;
                 if (classifyTimeLimit != 0)
                 {
-                    unsigned long now = GetTickCount();
+                    unsigned long now = ::dao::port::Time::ticks();
                     timedOut = now - startTick > classifyTimeLimit;
                 }
             } while (count < listSize);

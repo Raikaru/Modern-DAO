@@ -10,7 +10,8 @@
 #include "NameSlot.h"
 #include "Multithreading/Mutex.h"
 #include "ScriptVariableNames.h"
-#include <windows.h>
+#include "Port/Time.h"
+#include "Port/ApplicationProvider.h"
 
 EngineServices *g_services;
 
@@ -22,23 +23,13 @@ ECFileAccess::Aliases *__fastcall GetServiceAliases(EngineServices *services)
 // FUNCTION: 0x004BFF10
 void EngineServices::InitPerformanceFrequency()
 {
-    LARGE_INTEGER freq;
-    if (QueryPerformanceFrequency(&freq) == 1)
-    {
-        performanceFrequency = freq.QuadPart;
-    }
+    performanceFrequency = 1000000;
 }
 
 // FUNCTION: 0x004BFF40
 __int64 EngineServices::GetMicroseconds()
 {
-    LARGE_INTEGER counter;
-    if (QueryPerformanceCounter(&counter) == 1)
-    {
-        unsigned __int64 scaled = counter.QuadPart * 1000000;
-        return scaled / performanceFrequency;
-    }
-    return 0;
+    return ::dao::port::Time::microseconds();
 }
 
 // FUNCTION: 0x004BFF90
@@ -178,31 +169,7 @@ EngineServices::~EngineServices()
 // FUNCTION: 0x004C0260
 void EngineServices::LaunchProcess(const ECBase::ECString &app, const ECBase::ECString &cmd, bool postQuit)
 {
-    PROCESS_INFORMATION pi;
-    STARTUPINFOW si;
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-    // The executable clears these bytes of si again after setting cb.
-    memset(&si, 0, sizeof(pi));
-    unsigned len = cmd.size();
-    wchar_t *buf = new wchar_t[len + 1];
-    const wchar_t *s = cmd.c_str();
-    wchar_t *d = buf;
-    wchar_t c;
-    do
-    {
-        c = *s;
-        *d = c;
-        ++s;
-        ++d;
-    } while (c != 0);
-    buf[cmd.size()] = 0;
-    BOOL ok = CreateProcessW(app.c_str(), buf, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
-    if (ok && postQuit)
-    {
-        PostQuitMessage(0);
-    }
-    delete[] buf;
+    ::dao::port::launch(::dao::port::application(), app.c_str(), cmd.c_str(), postQuit);
 }
 
 extern const unsigned int g_crc32Table[256];

@@ -283,7 +283,7 @@ bool DirectorySource::Scan(ECBase::ECDynArray<ECBase::ECString> *skip)
                 watcher = new ECFileAccess::FileAccess(folder, kFileAccessListDirectory, kFileOpenExisting, 2);
                 if (watcher)
                 {
-                    if (watcher->handle != INVALID_HANDLE_VALUE)
+                    if (watcher->isOpen())
                     {
                         result = true;
                         watcher->BeginDirectoryWatch(0x1000);
@@ -453,7 +453,7 @@ bool DirectorySource::Add(ECBase::ECString *resName, unsigned int size)
         if (fileSize == 0)
         {
             ECFileAccess::FileAccess file(folder + *resName, kFileAccessRead, kFileOpenExisting, 2);
-            if (file.handle != INVALID_HANDLE_VALUE)
+            if (file.isOpen())
             {
                 fileSize = file.Size();
             }

@@ -51,7 +51,7 @@
 #include <new>
 #include "EC/RoomBoundsMap.h"
 #include "Diagnostics.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 #include "Game/ScriptConstants.h"
 
 extern ECBase::ECString g_emptyString;
@@ -766,7 +766,7 @@ template <> inline EC::ChunkViewer **ECBase::ECDynArray<EC::ChunkViewer *>::Begi
 void EC::ChunkManager::Update()
 {
     s_instance = this;
-    const unsigned int now = GetTickCount();
+    const unsigned int now = ::dao::port::Time::ticks();
     const unsigned int elapsedMs = now - lastUpdateTicks;
     const float dt = (elapsedMs * 0.001f) > 0.1f ? 0.1f : (elapsedMs * 0.001f);
     lastUpdateTicks = now;

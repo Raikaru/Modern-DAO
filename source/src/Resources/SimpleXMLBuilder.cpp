@@ -50,7 +50,7 @@ XMLParser2::SimpleXMLBuilderHelper::SimpleXMLBuilderHelper(const ECBase::ECStrin
     else
     {
         ECFileAccess::FileAccess f(name, kFileAccessRead, kFileOpenExisting, 2);
-        if (f.handle != INVALID_HANDLE_VALUE)
+        if (f.isOpen())
         {
             unsigned int sz = f.Size();
             xmlFileBuffer = ::operator new(sz);

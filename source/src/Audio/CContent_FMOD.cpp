@@ -14,6 +14,8 @@
 #include "EclipsePrivate/CContentBank_FMOD.h"
 #include "EclipsePrivate/CContent_FMOD.h"
 #include "EclipsePrivate/CMusicThemeContent_FMOD.h"
+#include "Port/AudioProvider.h"
+#include "Port/Threads.h"
 #include "EclipsePrivate/CategoryData.h"
 #include "EclipsePrivate/ReverbChannelGroup.h"
 #include "FMODFileHandle.h"
@@ -321,12 +323,7 @@ bool EclipsePrivate::CContentRenderer_FMOD::GetSpeakerModeName(ECBase::ECString 
 // FUNCTION: 0x005BE630
 void *EclipsePrivate::CContentRenderer_FMOD::GetOutputHandle()
 {
-    void *handle = 0;
-    if (g_fmodSystem != 0)
-    {
-        g_fmodSystem->getOutputHandle(&handle);
-    }
-    return handle;
+    return ::dao::port::audio::mixer(g_fmodSystem, g_fmodEventSystem, speakerMode).deviceToken();
 }
 
 // FUNCTION: 0x005BE650
@@ -334,11 +331,11 @@ bool EclipsePrivate::CContentRenderer_FMOD::StopEvent(FMOD::Event *event)
 {
     if (event != 0)
     {
-        if (GetCurrentThreadId() == s_initThreadId)
+        if (::dao::port::threads::current() == s_initThreadId)
         {
             int fadeOutMs = 400;
             event->setPropertyByIndex(FMOD_EVENTPROPERTY_FADEOUT, &fadeOutMs, true);
-            return event->stop() == FMOD_OK;
+            return ::dao::port::audio::voice(event).stop();
         }
     }
     return false;
@@ -406,11 +403,8 @@ void EclipsePrivate::CContentRenderer_FMOD::SetListenerPosition(const Math::Vect
     listenerPosition = *position;
     if (g_fmodUp != 0 && g_fmodEventSystem != 0)
     {
-        FMOD_VECTOR p;
-        p.x = position->x;
-        p.y = position->y;
-        p.z = position->z;
-        g_fmodEventSystem->set3DListenerAttributes(0, &p, 0, 0, 0);
+        ::dao::port::audio::mixer(g_fmodSystem, g_fmodEventSystem, speakerMode)
+            .listenerPosition({position->x, position->y, position->z});
     }
 }
 
@@ -429,19 +423,9 @@ void EclipsePrivate::CContentRenderer_FMOD::SetListenerOrientation(const Math::V
         listenerForward = forwardVector;
         if (g_fmodUp)
         {
-            FMOD_VECTOR fmodForward;
-            FMOD_VECTOR fmodUp;
-            fmodForward.x = forwardVector.x;
-            fmodForward.y = forwardVector.y;
-            fmodForward.z = forwardVector.z;
-            fmodUp.x = upVector.x;
-            fmodUp.y = upVector.y;
-            fmodUp.z = upVector.z;
-            FMOD::EventSystem *sys = g_fmodEventSystem;
-            if (sys != 0)
-            {
-                sys->set3DListenerAttributes(0, 0, 0, &fmodForward, &fmodUp);
-            }
+            ::dao::port::audio::mixer(g_fmodSystem, g_fmodEventSystem, speakerMode)
+                .listenerOrientation({forwardVector.x, forwardVector.y, forwardVector.z},
+                                     {upVector.x, upVector.y, upVector.z});
         }
     }
 }
@@ -602,7 +586,7 @@ bool EclipsePrivate::CContent_FMOD::SetEventProperties(EventProperties *a)
                 event->getPropertyByIndex(i, &v, true);
                 if (v != a->fadeInMs)
                 {
-                    event->stop(true);
+                    ::dao::port::audio::voice(event).stop(true);
                     event->setPropertyByIndex(i, &a->fadeInMs, true);
                 }
                 break;
@@ -612,7 +596,7 @@ bool EclipsePrivate::CContent_FMOD::SetEventProperties(EventProperties *a)
                 event->getPropertyByIndex(i, &v, true);
                 if (v != a->fadeOutMs)
                 {
-                    event->stop(true);
+                    ::dao::port::audio::voice(event).stop(true);
                     event->setPropertyByIndex(i, &a->fadeOutMs, true);
                 }
                 break;
@@ -768,7 +752,7 @@ bool EclipsePrivate::CContent_FMOD::Play(bool startPaused)
         Set3DVelocity(&velocity);
         if (startPaused)
         {
-            event->setPaused(true);
+            ::dao::port::audio::voice(event).pause(true);
         }
         bypassReverb = 0;
         FMOD::EventGroup *group;
@@ -781,7 +765,7 @@ bool EclipsePrivate::CContent_FMOD::Play(bool startPaused)
                 bypassReverb = 1;
             }
         }
-        if (event->start())
+        if (!::dao::port::audio::voice(event).start())
         {
             event = 0;
             return false;
@@ -904,7 +888,7 @@ bool EclipsePrivate::CContent_FMOD::Stop(bool immediate)
     {
         IsPlaying(true);
     }
-    if (event->stop(immediate) == FMOD_OK)
+    if (::dao::port::audio::voice(event).stop(immediate))
     {
         return true;
     }
@@ -970,7 +954,7 @@ bool EclipsePrivate::CContent_FMOD::FreeEvent()
     FMOD::EventGroup *group;
     if (event->getParentGroup(&group) == FMOD_OK)
     {
-        event->stop();
+        ::dao::port::audio::voice(event).stop();
         if (group->freeEventData(event, true) == FMOD_OK)
         {
             event = 0;
@@ -996,11 +980,7 @@ void EclipsePrivate::CContent_FMOD::Set3DOrientation(const Math::Vector4f *forwa
     orientation = orient;
     if (HasEvent(true))
     {
-        FMOD_VECTOR pos;
-        pos.x = orient.x;
-        pos.y = orient.y;
-        pos.z = orient.z;
-        event->set3DAttributes(0, 0, &pos);
+        ::dao::port::audio::voice(event).orientation({orient.x, orient.y, orient.z});
     }
 }
 
@@ -1010,8 +990,7 @@ void EclipsePrivate::CContent_FMOD::Set3DVelocity(const Math::Vector4f *v)
     velocity = *v;
     if (HasEvent(true))
     {
-        FMOD_VECTOR local = {v->x, v->y, v->z};
-        event->set3DAttributes(0, &local, 0);
+        ::dao::port::audio::voice(event).velocity({v->x, v->y, v->z});
     }
 }
 
@@ -1283,8 +1262,8 @@ void EclipsePrivate::CMusicThemeContent_FMOD::StopMusicEvent(FMOD::Event *event,
 {
     if (event != 0)
     {
-        event->setPaused(false);
-        event->stop(immediate);
+        ::dao::port::audio::voice(event).pause(false);
+        ::dao::port::audio::voice(event).stop(immediate);
     }
 }
 
@@ -1304,26 +1283,19 @@ void EclipsePrivate::CMusicThemeContent_FMOD::StopAllEvents(bool immediate)
 void EclipsePrivate::CMusicThemeContent_FMOD::SetPaused(bool paused)
 {
     if (mainEvent != 0)
-        ((mainEvent))->setPaused(paused);
+        ::dao::port::audio::voice(mainEvent).pause(paused);
     if (combatEvent != 0)
-        ((combatEvent))->setPaused(paused);
+        ::dao::port::audio::voice(combatEvent).pause(paused);
     if (deathEvent != 0)
-        ((deathEvent))->setPaused(paused);
+        ::dao::port::audio::voice(deathEvent).pause(paused);
     if (stingerEvent != 0)
-        ((stingerEvent))->setPaused(paused);
+        ::dao::port::audio::voice(stingerEvent).pause(paused);
 }
 
 // FUNCTION: 0x005BFF70
 void EclipsePrivate::CMusicThemeContent_FMOD::SetMusicEventVolume(FMOD::Event *event, float volume)
 {
-    if (event != 0)
-    {
-        float cur = 1.0f;
-        if (event->getVolume(&cur) == FMOD_OK && cur != volume)
-        {
-            event->setVolume(volume);
-        }
-    }
+    ::dao::port::audio::voice(event).changeGain(volume);
 }
 
 // FUNCTION: 0x005BFFC0
@@ -1344,14 +1316,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::SetVolume(float volume)
 // FUNCTION: 0x005C0060
 void EclipsePrivate::CMusicThemeContent_FMOD::SetMusicEventPitch(FMOD::Event *event, float pitch)
 {
-    if (event != 0)
-    {
-        float cur = 1.0f;
-        if (event->getPitch(&cur, FMOD_EVENT_PITCHUNITS_RAW) == FMOD_OK && cur != pitch)
-        {
-            event->setPitch(pitch, FMOD_EVENT_PITCHUNITS_RAW);
-        }
-    }
+    ::dao::port::audio::voice(event).changePitch(pitch);
 }
 
 // FUNCTION: 0x005C00B0
@@ -1635,7 +1600,7 @@ bool EclipsePrivate::CContent_FMOD::Pause()
     {
         return false;
     }
-    return event->setPaused(true) == FMOD_OK;
+    return ::dao::port::audio::voice(event).pause(true);
 }
 
 // FUNCTION: 0x005C0850
@@ -1643,7 +1608,7 @@ bool EclipsePrivate::CContent_FMOD::Resume()
 {
     if (!HasEvent(false))
         return false;
-    return event->setPaused(false) == FMOD_OK;
+    return ::dao::port::audio::voice(event).pause(false);
 }
 
 // FUNCTION: 0x005C0880
@@ -1652,11 +1617,7 @@ void EclipsePrivate::CContent_FMOD::Set3DPosition(const Math::Vector4f *pos)
     CContent::Set3DPosition(pos);
     if (HasEvent(true))
     {
-        FMOD_VECTOR v;
-        v.x = pos->x;
-        v.y = pos->y;
-        v.z = pos->z;
-        event->set3DAttributes(&v, 0, 0);
+        ::dao::port::audio::voice(event).position({pos->x, pos->y, pos->z});
     }
 }
 
@@ -1667,7 +1628,7 @@ void EclipsePrivate::CContent_FMOD::SetOcclusion(float directOcclusion, float re
     this->reverbOcclusion = reverbOcclusion;
     if (HasEvent(true))
     {
-        event->set3DOcclusion(directOcclusion, reverbOcclusion);
+        ::dao::port::audio::voice(event).occlusion(directOcclusion, reverbOcclusion);
     }
 }
 
@@ -1821,7 +1782,7 @@ FMOD_RESULT F_CALLBACK FMODFileOpenCallback(const char *name, int unicode, unsig
         ECResMan::Manager()->ResolveFilePath(&fileName);
         ECBase::ECString path = ECFileAccess::Aliases::Get()->Path(fileName);
         stream->file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
-        if (stream->file->handle == INVALID_HANDLE_VALUE)
+        if (!stream->file->isOpen())
         {
             delete stream->file;
             stream->file = 0;
@@ -2005,11 +1966,7 @@ void EclipsePrivate::CContentRenderer_FMOD::Update(float dt)
                 g_reverbChannelGroups[i]->ReverbChannelGroup_UpdateFade(dt);
             }
         }
-        FMOD::EventSystem *ev = g_fmodEventSystem;
-        if (ev != 0)
-        {
-            ev->update();
-        }
+        ::dao::port::audio::mixer(g_fmodSystem, g_fmodEventSystem, speakerMode).update();
     }
 }
 
@@ -2111,7 +2068,7 @@ bool EclipsePrivate::CContent_FMOD::GetEventFromSystem(FMOD_EVENT_MODE mode)
     FMOD::Event *old = event;
     unkDC = 0;
     if (old != 0)
-        old->stop(false);
+        ::dao::port::audio::voice(old).stop(false);
     event = loadedEvent;
     return true;
 }
@@ -2142,13 +2099,13 @@ bool EclipsePrivate::CContent_FMOD::GetLengthMs(unsigned long long *out, bool al
     }
     if (allowPlayback)
     {
-        event->setPaused(true);
-        if (event->start() == FMOD_OK)
+        ::dao::port::audio::voice(event).pause(true);
+        if (::dao::port::audio::voice(event).start())
         {
             g_fmodSystem->update();
             bool ok = GetChannelGroupSoundLengthMs(channelGroup, &lengthMs);
-            event->stop(true);
-            event->setPaused(false);
+            ::dao::port::audio::voice(event).stop(true);
+            ::dao::port::audio::voice(event).pause(false);
             GetEventFromSystem(FMOD_EVENT_DEFAULT);
             if (ok)
             {
@@ -2418,8 +2375,8 @@ bool EclipsePrivate::CMusicThemeContent_FMOD::LoadTheme()
     {
         if (stingerGroup->getEvent("from_main", FMOD_EVENT_NONBLOCKING, &fromMainStinger) == FMOD_OK)
         {
-            fromMainStinger->setPaused(true);
-            if (fromMainStinger->start() != FMOD_OK)
+            ::dao::port::audio::voice(fromMainStinger).pause(true);
+            if (!::dao::port::audio::voice(fromMainStinger).start())
             {
                 fromMainStinger = 0;
             }
@@ -2427,9 +2384,8 @@ bool EclipsePrivate::CMusicThemeContent_FMOD::LoadTheme()
         res = stingerGroup->getEvent("to_main", FMOD_EVENT_NONBLOCKING, &toMainStinger);
         if (res == FMOD_OK)
         {
-            toMainStinger->setPaused(true);
-            res = toMainStinger->start();
-            if (res != FMOD_OK)
+            ::dao::port::audio::voice(toMainStinger).pause(true);
+            if (!::dao::port::audio::voice(toMainStinger).start())
             {
                 toMainStinger = 0;
             }
@@ -2518,7 +2474,7 @@ bool EclipsePrivate::CMusicThemeContent_FMOD::SwitchTrack(ECBase::ECString *name
     if (stingerGroup != 0 && previousEvent != 0 && flag)
     {
         if (stingerEvent != 0)
-            stingerEvent->stop(true);
+            ::dao::port::audio::voice(stingerEvent).stop(true);
         stingerEvent = 0;
         if (*name == L"combat")
         {
@@ -2536,13 +2492,13 @@ bool EclipsePrivate::CMusicThemeContent_FMOD::SwitchTrack(ECBase::ECString *name
         {
             float val = -60.0f;
             stingerEvent->setPropertyByIndex(FMOD_EVENTPROPERTY_REVERBWETLEVEL, &val, true);
-            stingerEvent->setPaused(true);
-            stingerEvent->start();
+            ::dao::port::audio::voice(stingerEvent).pause(true);
+            ::dao::port::audio::voice(stingerEvent).start();
             SetEventReverbInstance(stingerEvent, -1);
         }
     }
 
-    currentEvent->setPaused(true);
+    ::dao::port::audio::voice(currentEvent).pause(true);
     fadeInProgress = 1.0f;
     playState = 3;
     return true;
@@ -3186,7 +3142,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
         }
         if (currentEvent != 0)
         {
-            currentEvent->start();
+            ::dao::port::audio::voice(currentEvent).start();
             // GOG constructs and discards the diagnostic string here.
             ECBase::ECString(L"Music failed to start");
         }
@@ -3215,10 +3171,10 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
                     }
                     else
                     {
-                        currentEvent->setPaused(false);
-                        currentEvent->stop(true);
-                        stingerEvent->setPaused(false);
-                        stingerEvent->stop(true);
+                        ::dao::port::audio::voice(currentEvent).pause(false);
+                        ::dao::port::audio::voice(currentEvent).stop(true);
+                        ::dao::port::audio::voice(stingerEvent).pause(false);
+                        ::dao::port::audio::voice(stingerEvent).stop(true);
                         currentEvent = previousEvent;
                         currentTrack = previousTrack;
                         playState = 8;
@@ -3229,7 +3185,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
                 if (waitTimer < s_trackWaitSeconds)
                     return;
                 waitTimer = 0.0f;
-                stingerEvent->stop(false);
+                ::dao::port::audio::voice(stingerEvent).stop(false);
             }
             syncPositionMs = 0;
             if ((currentTrack == L"main" || currentTrack == L"combat") &&
@@ -3319,21 +3275,21 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
                     if (stingerEvent != 0)
                     {
                         SetEventReverbInstance(stingerEvent, -1);
-                        stingerEvent->setPaused(false);
+                        ::dao::port::audio::voice(stingerEvent).pause(false);
                         if (mode)
-                            stingerEvent->stop(false);
+                            ::dao::port::audio::voice(stingerEvent).stop(false);
                     }
                 }
                 else
                 {
                     if (stingerEvent != 0)
-                        stingerEvent->stop(false);
+                        ::dao::port::audio::voice(stingerEvent).stop(false);
                 }
             }
             fadeInProgress = 0.0001f;
             UpdateVolumeAndPitch(0.0f);
             SetEventReverbInstance(currentEvent, -1);
-            currentEvent->setPaused(false);
+            ::dao::port::audio::voice(currentEvent).pause(false);
             FMOD::ChannelGroup *group;
             if (currentEvent->getChannelGroup(&group) == FMOD_OK)
             {
@@ -3361,7 +3317,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
             }
         }
         if (previousEvent != 0)
-            previousEvent->stop(false);
+            ::dao::port::audio::voice(previousEvent).stop(false);
         playState = 7;
         return;
 
@@ -3370,7 +3326,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
         {
             if (IsMusicEventPlaying(stingerEvent, false))
                 return;
-            stingerEvent->stop(false);
+            ::dao::port::audio::voice(stingerEvent).stop(false);
             stingerEvent = 0;
         }
         playState = 8;
@@ -3416,7 +3372,7 @@ void EclipsePrivate::CMusicThemeContent_FMOD::Update(float dt, bool mode)
             if (pendingTrack.size() == 0)
                 pendingTrack.Assign(L"main");
             returnToMainOnEnd = false;
-            currentEvent->stop(false);
+            ::dao::port::audio::voice(currentEvent).stop(false);
             currentEvent = 0;
         }
         if (pendingTrack.size() != 0 && !returnToMainOnEnd)
@@ -3602,7 +3558,6 @@ void EclipsePrivate::CContentRenderer::Update(float)
 // FUNCTION: 0x005C54B0
 bool EclipsePrivate::CContentRenderer_FMOD::Init(SoundSettings *settings, bool loadMusicProject, void *outputData)
 {
-    void *output = outputData;
     FMOD_Memory_Initialize(0, 0, FMODMemoryAllocCallback, FMODMemoryReallocCallback, FMODMemoryFreeCallback,
                            FMOD_MEMORY_XBOX360_PHYSICAL);
     FMOD::EventSystem_Create(&g_fmodEventSystem);
@@ -3668,25 +3623,8 @@ bool EclipsePrivate::CContentRenderer_FMOD::Init(SoundSettings *settings, bool l
     advanced.eventqueuesize = 0x400;
     advanced.defaultDecodeBufferSize = 0xc80;
     g_fmodSystem->setAdvancedSettings(&advanced);
-    if (g_fmodSystem->setOutput(FMOD_OUTPUTTYPE_DSOUND) != FMOD_OK)
-        output = 0;
-    result = g_fmodEventSystem->init(settings->output.maxEventChannels,
-                                     FMOD_INIT_SOFTWARE_OCCLUSION | FMOD_INIT_VOL0_BECOMES_VIRTUAL, output,
-                                     FMOD_EVENT_INIT_NORMAL);
-    if (result == FMOD_ERR_OUTPUT_ALLOCATED)
-    {
-        g_fmodSystem->setSoftwareFormat(48000, FMOD_SOUND_FORMAT_PCM16, 0, 0, FMOD_DSP_RESAMPLER_LINEAR);
-        result = g_fmodEventSystem->init(settings->output.maxEventChannels, FMOD_INIT_SOFTWARE_OCCLUSION, output,
-                                         FMOD_EVENT_INIT_NORMAL);
-        if (result == FMOD_ERR_OUTPUT_ALLOCATED)
-        {
-            g_fmodSystem->setSpeakerMode(FMOD_SPEAKERMODE_STEREO);
-            speakerMode = FMOD_SPEAKERMODE_STEREO;
-            result = g_fmodEventSystem->init(settings->output.maxEventChannels, FMOD_INIT_SOFTWARE_OCCLUSION, output,
-                                             FMOD_EVENT_INIT_NORMAL);
-        }
-    }
-    if (result == FMOD_OK)
+    auto output = ::dao::port::audio::mixer(g_fmodSystem, g_fmodEventSystem, speakerMode, outputData);
+    if (::dao::port::audio::initialize(output, settings->output.maxEventChannels) == ::dao::port::audio::Status::Ready)
     {
         EclipsePrivate::ReverbChannelGroup *a = CreateReverbChannelGroup(L"0_master", 0, 0, false);
         if (a)
@@ -3706,6 +3644,6 @@ bool EclipsePrivate::CContentRenderer_FMOD::Init(SoundSettings *settings, bool l
                                 -1);
     musicProjectEnabled = loadMusicProject;
     LoadAudioCategories();
-    s_initThreadId = GetCurrentThreadId();
+    s_initThreadId = ::dao::port::threads::current();
     return true;
 }

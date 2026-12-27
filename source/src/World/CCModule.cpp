@@ -82,7 +82,7 @@
 #include "Eclipse/IGraphicsInternal.h"
 #include "GraphicsStructures/GraphicsStructuresManager.h"
 #include "TexManager/TextureManager.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 template <> TagIndexEntry ECBase::ECDynArray<TagIndexEntry>::s_default = TagIndexEntry();
 template <> WStringMap<int> ECBase::ECDynArray<WStringMap<int> >::s_default(0);
@@ -1149,7 +1149,7 @@ void __cdecl ECResMan::ReloadChangedResources(bool flag)
 CCModule::~CCModule()
 {
     ECBase::ECString msg;
-    ECBase::ECString::Format(&msg, L"%u", GetTickCount() - loadTickCount);
+    ECBase::ECString::Format(&msg, L"%u", ::dao::port::Time::ticks() - loadTickCount);
     EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414D45, 0x54525354, msg, 0);
     if (overrideArea)
     {
@@ -1502,7 +1502,7 @@ int CCModule::Load()
     overrideArea = new SharedCharacterStage(&sharedCharAreaName);
     unk170 = 0;
     vf64();
-    loadTickCount = GetTickCount();
+    loadTickCount = ::dao::port::Time::ticks();
     return 0;
 }
 

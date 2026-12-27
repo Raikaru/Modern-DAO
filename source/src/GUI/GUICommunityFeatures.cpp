@@ -1179,7 +1179,7 @@ void GUI::GUICommunityFeatures::ReadScreenshotInfoAt(int index)
         return;
     }
     ECFileAccess::JPGFileAccess jpg(*info->filename.GetValueAddress(), kFileAccessReadWrite, kFileOpenExisting, 2);
-    if (jpg.handle != INVALID_HANDLE_VALUE && jpg.isDragonAgeImage == 1)
+    if (jpg.isOpen() && jpg.isDragonAgeImage == 1)
     {
         ECFileAccess::ImageTextInfo imageText((ECBase::ECString()));
         ExifValue(imageText, L"Hero") = *info->hero.GetValueAddress();
@@ -1233,7 +1233,7 @@ bool GUI::GUICommunityFeatures::HandleMessage(const ::LoadScreenshotInfoMessage 
             {
                 ECFileAccess::JPGFileAccess f(*info->filename.GetValueAddress(), kFileAccessReadWrite,
                                               kFileOpenExisting, 2);
-                if (f.handle != INVALID_HANDLE_VALUE && f.isDragonAgeImage)
+                if (f.isOpen() && f.isDragonAgeImage)
                 {
                     info->hero.Set(ExifValue(f.imageText, L"Hero"));
                     info->heroClassID.Set(ExifValue(f.imageText, L"HeroClassID"));
@@ -1270,7 +1270,7 @@ void GUI::GUICommunityFeatures::ReadPendingScreenshot()
         }
     }
     ECFileAccess::JPGFileAccess file(pendingUploadFileName, kFileAccessReadWrite, kFileOpenExisting, 2);
-    if (file.handle != INVALID_HANDLE_VALUE && file.isDragonAgeImage)
+    if (file.isOpen() && file.isDragonAgeImage)
     {
         ExifValue(file.imageText, L"Status") = *LocString(0x5c000).GetText();
         if (ExifValue(file.imageText, "Type") == *LocString(0x61bbc).GetText())

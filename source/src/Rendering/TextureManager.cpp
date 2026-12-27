@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include "Port/Threads.h"
 #include "Graphics/Format.h"
 #include "Graphics/ResourcePool.h"
 #include "Graphics/RenderTargetDepth.h"
@@ -590,7 +591,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
         return cached;
     }
 
-    unsigned int threadId = ::GetCurrentThreadId();
+    unsigned int threadId = ::dao::port::threads::current();
     if (!lowerName.empty())
     {
         for (int i = 0; i < 2; ++i)
@@ -648,7 +649,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
             bool canAsync = false;
             if (allowAsync != 0)
             {
-                bool isGraphicsThread = (::GetCurrentThreadId() == g_graphicsThreadId);
+                bool isGraphicsThread = (::dao::port::threads::current() == g_graphicsThreadId);
                 bool loadingScreen = g_graphics->IsLoadingScreenOn();
                 bool inMenu =
                     g_clientExoApp != 0 && (g_clientExoApp->GetGameMode() == 0 || g_clientExoApp->GetGameMode() == 1);
@@ -786,7 +787,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
 {
     Multithreading::SynchSafePointer<Graphics::Texture> result(0);
     ECFileAccess::FileAccess file(*path, kFileAccessRead, kFileOpenExisting, 2);
-    if (file.handle != INVALID_HANDLE_VALUE)
+    if (file.isOpen())
     {
         unsigned int size = file.Size();
         unsigned int size2 = file.Size();

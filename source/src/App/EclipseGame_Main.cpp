@@ -4,6 +4,7 @@
 // 0x004EAC33 and 0x0073B0A0): COMDATs are emitted with the first object that uses them.
 
 #include <new>
+#include "Port/Time.h"
 #include "Diagnostics.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
@@ -49,6 +50,7 @@
 #include "GUI/DragonAgeGUISystem.h"
 #include "Eclipse/PlatformWin32.h"
 #include "ECFileAccess/FileAccess.h"
+#include "Port/FileProvider.h"
 #include "Graphics/IMoviePlayer.h"
 #include "MusicController.h"
 #include "AddInsManager.h"
@@ -395,7 +397,7 @@ void EclipseGame::LoadAddInsXml(bool skipRescan)
     ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
     ECFileAccess::FileAccess fa(path, kFileAccessRead, kFileOpenExisting, 2);
 
-    if (fa.handle == INVALID_HANDLE_VALUE)
+    if (!fa.isOpen())
     {
         GetAddInManager()->CreateDefaultAddInsXml();
     }
@@ -900,7 +902,7 @@ bool EclipseGame::InitializeSound()
 {
     if (!g_ClientOptions->soundDisabled.Get())
     {
-        HWND window = platform->GetMainWindow();
+        auto window = platform->GetMainWindow();
         bool stereo = g_ClientOptions->useStereoSound.Get();
         if (SoundManager::Get()->Initialize(false, stereo, window))
         {
@@ -1059,7 +1061,7 @@ void EclipseGame::ProcessCommandLineOption(ECBase::ECString *key, ECBase::ECStri
     if (key->EqualsNoCase(L"cwd") == 1)
     {
         if (applyDirs)
-            SetCurrentDirectoryW(value->c_str());
+            ::dao::port::files::setWorkingDirectory(value->c_str());
     }
     else if (key->EqualsNoCase(L"writedir") == 1)
     {
@@ -1327,7 +1329,7 @@ EclipseGame::EclipseGame(Eclipse::PlatformWin32 *platform)
 {
     EngineServices::CreateServices(this);
     InitDebugHooks();
-    tickCount = GetTickCount();
+    tickCount = ::dao::port::Time::ticks();
     Eclipse::CreateGraphics();
     CClientExoApp::CreateInstance();
 }
@@ -1635,7 +1637,7 @@ bool EclipseGame::InitializeGraphics()
         ECBase::ECString submissionQueue(*opts->debugOptions.defaultSubmissionQueue.GetValueAddress());
         g_graphics->SetDefaultSubmissionQueue(submissionQueue);
         Eclipse::IGraphicsInternal *gfx = g_graphics;
-        HWND window = platform->GetMainWindow();
+        auto window = platform->GetMainWindow();
         bool started = gfx->StartRenderer(window, width, height, fullscreen, useHAL, 0);
         Renderer::ClearColor clearColor;
         if (blueScreen != 0)

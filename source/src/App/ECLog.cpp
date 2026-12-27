@@ -23,7 +23,7 @@
 #include <sstream>
 #include <vector>
 #include "Diagnostics.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 extern ECBase::ECString g_emptyString;
 
@@ -135,12 +135,12 @@ void ECLog::OpenLogFile()
     logFileIndex = 1;
     ECBase::ECString name = logFolder + logName + L'_' + (long)logFileIndex + L".log";
     file = new ECFileAccess::FileAccess(name, kFileAccessWrite, kFileOpenAlways, 2);
-    if (file != 0 && file->handle != INVALID_HANDLE_VALUE)
+    if (file != 0 && file->isOpen())
     {
         file->Seek(kFileSeekEnd, 0, 0);
     }
     wcsncpy(s_logFilePath, name.c_str(), name.length() > 0x104 ? 0x104 : name.length());
-    if (file != 0 && file->handle != INVALID_HANDLE_VALUE)
+    if (file != 0 && file->isOpen())
     {
         {
             ECBase::ECString ts = g_emptyString;
@@ -302,7 +302,7 @@ void ECLog::LoadIni()
 // FUNCTION: 0x004BFD00
 ECLog::ECLog()
 {
-    tick = GetTickCount();
+    tick = ::dao::port::Time::ticks();
     entryLimit = 0xfde8;
     entryCount = 0;
     logFileIndex = 0;

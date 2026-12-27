@@ -20,7 +20,7 @@
 #include "INetLayer.h"
 #include <zlib.h>
 #include "VC8StringOperations.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 struct hostent;
 
 extern const unsigned int kNetInvalidEndpointId;
@@ -741,7 +741,7 @@ int CNetLayer::vfunction50(unsigned int code)
 int CNetLayer::KeepHostEndpointAlive()
 {
     char address[16];
-    if (GetTickCount() - lastKeepAliveTick >= 3000)
+    if (::dao::port::Time::ticks() - lastKeepAliveTick >= 3000)
     {
         if (joinInProgress == 0)
         {
@@ -756,7 +756,7 @@ int CNetLayer::KeepHostEndpointAlive()
                 internal->IsSocketOpen(kNetProtocolUdp);
             }
         }
-        lastKeepAliveTick = GetTickCount();
+        lastKeepAliveTick = ::dao::port::Time::ticks();
     }
     return 1;
 }
@@ -779,7 +779,7 @@ int CNetLayer::UpdateSessionEntryPing(unsigned int index)
         sessionEntries[index].pingDeadlineTick = 0xffffffff;
         return 1;
     }
-    DWORD now = GetTickCount();
+    DWORD now = ::dao::port::Time::ticks();
     for (unsigned int k = 0; k < 4; k++)
     {
         if (now > sessionEntries[index].pingDeadlineTick)
@@ -953,7 +953,7 @@ int CNetLayer::JoinSession(unsigned int index, int, int, int, ECBase::ECString *
             joinStatus = 0;
             field431e8 = 0;
             joinEndpointId = sessionEntries[index].endpointId;
-            joinDeadlineTick = GetTickCount() + seconds * 1000;
+            joinDeadlineTick = ::dao::port::Time::ticks() + seconds * 1000;
             if (joinedSession == 0)
             {
                 joinedSession = new CNetLayerSessionInfo();
@@ -997,7 +997,7 @@ int CNetLayer::PollJoin()
         {
             return joinResult;
         }
-        DWORD now = GetTickCount();
+        DWORD now = ::dao::port::Time::ticks();
         if (joinDeadlineTick <= now)
         {
             joinResultReady = 0;
@@ -1075,7 +1075,7 @@ int CNetLayer::BeginResolveHost(ECBase::ECString *host, int seconds)
     resolvingHost = 1;
     resolveFinished = 0;
     resolveResult = 0;
-    resolveDeadlineTick = GetTickCount() + seconds * 1000;
+    resolveDeadlineTick = ::dao::port::Time::ticks() + seconds * 1000;
     unsigned int pos = host->find(L':', 0);
     if (pos != 0xffffffff)
     {
@@ -1093,7 +1093,7 @@ int CNetLayer::PollResolveHost(unsigned int *outAddress)
 {
     if (resolvingHost == 0)
         return 0;
-    unsigned int now = GetTickCount();
+    unsigned int now = ::dao::port::Time::ticks();
     if (resolveDeadlineTick <= now)
     {
         resolveFinished = 1;
@@ -1134,9 +1134,9 @@ int CNetLayer::Update(unsigned int mask)
         if (sessionListingActive == one)
         {
             KeepHostEndpointAlive();
-            if (GetTickCount() - lastListingPollTick >= 10000)
+            if (::dao::port::Time::ticks() - lastListingPollTick >= 10000)
             {
-                lastListingPollTick = GetTickCount();
+                lastListingPollTick = ::dao::port::Time::ticks();
                 if (historyHostCount > 0 && historyHosts != 0)
                     RegisterListedHostEndpoints(1);
                 if (favoriteHostCount > 0 && favoriteHosts != 0)
@@ -1153,9 +1153,9 @@ int CNetLayer::Update(unsigned int mask)
     }
     else if (mask == 0x800000)
     {
-        if (GetTickCount() - lastEndpointPurgeTick >= 30000)
+        if (::dao::port::Time::ticks() - lastEndpointPurgeTick >= 30000)
         {
-            lastEndpointPurgeTick = GetTickCount();
+            lastEndpointPurgeTick = ::dao::port::Time::ticks();
             PurgeStaleEndpoints();
         }
     }

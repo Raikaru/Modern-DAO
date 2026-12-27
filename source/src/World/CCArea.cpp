@@ -797,7 +797,7 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
                 ECBase::ECString path = layout->layoutName + L".bin";
                 unsigned int size = 0;
                 ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
-                if (file.handle != INVALID_HANDLE_VALUE)
+                if (file.isOpen())
                 {
                     file.Read(&size, 4, 1);
                     if (size != 0)

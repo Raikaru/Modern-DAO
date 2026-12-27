@@ -4,6 +4,9 @@
 // and by PlatformWin32::`scalar deleting destructor' (0x00416AA0) preceding std::string::c_str (0x00416AC0) + WinMain.
 
 #include "PCH/AppPCH.h"
+#include "Port/Time.h"
+#include "Port/WindowProvider.h"
+#include "Port/ApplicationProvider.h"
 #include "Eclipse/SplashScreen.h"
 #include "Eclipse/PlatformWin32.h"
 #include "KeyTexts.h"
@@ -70,7 +73,7 @@ void Eclipse::SplashScreen::Destroy()
     }
     if (this->hwnd != 0)
     {
-        ShowWindow(this->hwnd, SW_HIDE);
+        ::dao::port::window::display().visible(this->hwnd, false);
         DestroyWindow(this->hwnd);
         this->hwnd = 0;
     }
@@ -96,77 +99,45 @@ void Eclipse::SplashScreen::Destroy()
 // FUNCTION: 0x004138F0
 bool Eclipse::PlatformWin32::HideMainWindow()
 {
-    ShowWindow(mainWindow, SW_HIDE);
+    ::dao::port::window::display().visible(mainWindow, false);
     return true;
 }
 
 // FUNCTION: 0x00413900
 void Eclipse::PlatformWin32::ClipCursorToWindow()
 {
-    RECT windowRect;
-    RECT clientRect;
-    RECT clipRect;
-    GetWindowRect(mainWindow, &windowRect);
-    ::GetClientRect(mainWindow, &clientRect);
-    const LONG right = windowRect.right;
-    const LONG border = ((clientRect.left - (windowRect.left + clientRect.right)) + right) / 2;
-    clipRect.left = windowRect.left + border;
-    clipRect.right = right - border;
-    clipRect.bottom = windowRect.bottom - border;
-    clipRect.top = ((clientRect.top - clientRect.bottom) - border) + windowRect.bottom;
+    using namespace ::dao::port::window;
+    Bounds region{};
+    auto &host = display();
+    if (!clientArea(host, mainWindow, region))
+        return;
     if (cursorHeld)
     {
-        this->clipRect = clipRect;
+        clipRect = {region.left, region.top, region.right, region.bottom};
         cursorClipped = true;
         return;
     }
-    ClipCursor(&clipRect);
-    cursorClipped = true;
+    cursorClipped = host.clip(&region);
 }
 
 // FUNCTION: 0x004139A0
 void Eclipse::PlatformWin32::UnclipCursor()
 {
-    if (cursorClipped)
-    {
-        if (!cursorHeld)
-        {
-            ClipCursor(NULL);
-        }
-        cursorClipped = false;
-    }
+    if (cursorClipped && !cursorHeld)
+        ::dao::port::window::display().clip(nullptr);
+    cursorClipped = false;
 }
 
 // FUNCTION: 0x004139C0
 bool Eclipse::PlatformWin32::GetCursorEdge(int *out)
 {
-    POINT pt;
-    if (GetCursorPos(&pt) == TRUE)
-    {
-        if (ScreenToClient(mainWindow, &pt) != 0)
-        {
-            if (pt.x <= 0)
-            {
-                out[0] = -1;
-            }
-            else
-            {
-                int n = g_graphics->GetWindowWidth() - 1;
-                out[0] = (pt.x >= n);
-            }
-            if (pt.y <= 0)
-            {
-                out[1] = -1;
-            }
-            else
-            {
-                int n = g_graphics->GetWindowHeight() - 1;
-                out[1] = (pt.y >= n);
-            }
-            return true;
-        }
-    }
-    return false;
+    using namespace ::dao::port::window;
+    Point position{};
+    if (!out || !display().pointer(mainWindow, position))
+        return false;
+    out[0] = edge(position.x, g_graphics->GetWindowWidth());
+    out[1] = edge(position.y, g_graphics->GetWindowHeight());
+    return true;
 }
 
 // FUNCTION: 0x00413A70
@@ -184,12 +155,8 @@ bool Eclipse::PlatformWin32::DestroyMainWindow()
 // FUNCTION: 0x00413AA0
 bool Eclipse::PlatformWin32::PumpSplashScreenMessages()
 {
-    MSG msg;
-    while (PeekMessageW(&msg, g_splashScreen.hwnd, 0, 0, PM_REMOVE))
-    {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
+    if (g_splashScreen.hwnd)
+        ::dao::port::window::display().pump(g_splashScreen.hwnd);
     return true;
 }
 
@@ -262,7 +229,7 @@ void Eclipse::PlatformWin32::ApplyPendingDisplayMode()
         busy = Graphics::GetCurrentDriver()->IsInScene();
         if (busy)
         {
-            Sleep(10);
+            ::dao::port::Time::delay(10);
         }
     }
     if (HideMainWindow() == true)
@@ -295,7 +262,7 @@ bool Eclipse::PlatformWin32::SetPendingDisplayMode(int a, int b, bool windowed)
 // FUNCTION: 0x00413DA0
 void Eclipse::PlatformWin32::SetForegroundWindow()
 {
-    ::SetForegroundWindow(mainWindow);
+    ::dao::port::window::display().activate(mainWindow);
 }
 
 // FUNCTION: 0x00413DB0
@@ -308,14 +275,13 @@ void Eclipse::PlatformWin32::ShowMainWindow()
 // FUNCTION: 0x00413DD0
 Rect Eclipse::PlatformWin32::GetClientRect()
 {
-    RECT rc;
-    ::GetClientRect(mainWindow, &rc);
+    ::dao::port::window::Bounds bounds{};
+    ::dao::port::window::display().bounds(mainWindow, ::dao::port::window::Area::Client, bounds);
     Rect client;
-    client.x = rc.left;
-    int w = rc.right - rc.left;
-    client.y = rc.top;
-    client.w = w;
-    client.h = rc.bottom - rc.top;
+    client.x = bounds.left;
+    client.y = bounds.top;
+    client.w = bounds.width();
+    client.h = bounds.height();
     return client;
 }
 
@@ -411,7 +377,7 @@ void Eclipse::PlatformWin32::CreateSplashScreen()
                 const UINT linesCopied = GetDIBits(hdc, hbm, 0, height, g_splashScreen.pixels, &bmi, DIB_RGB_COLORS);
                 if (linesCopied > 0)
                 {
-                    ShowWindow(hwnd, SW_SHOW);
+                    ::dao::port::window::display().visible(hwnd, true);
                 }
             }
         }
@@ -542,61 +508,43 @@ typedef Input::DeviceStates DeviceStates;
 // FUNCTION: 0x00414630
 void Eclipse::PlatformWin32::HoldCursor()
 {
-    if (!cursorHeld)
-    {
-        RECT cr;
-        RECT wr;
-        GetWindowRect(mainWindow, &wr);
-        ::GetClientRect(mainWindow, &cr);
-        GetClipCursor(&clipRect);
-        int half = ((wr.right - wr.left) - (cr.right - cr.left)) / 2;
-        RawInputWin32 *raw = DeviceStates::Get()->GetRawInputDevice();
-        RECT rc;
-        int curX = raw->cursor.first;
-        int curY = raw->cursor.second;
-        rc.top = ((curY - cr.bottom) - half) + cr.top;
-        rc.left = curX + wr.left + half;
-        rc.top += wr.bottom;
-        rc.bottom = rc.top + 1;
-        rc.right = rc.left + 1;
-        ClipCursor(&rc);
-        POINT point;
-        point.x = -1;
-        point.y = -1;
-        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(point);
-        ShowCursor(FALSE);
-        cursorHeld = true;
-    }
+    if (cursorHeld)
+        return;
+    using namespace ::dao::port::window;
+    auto &host = display();
+    Bounds client{}, previous{};
+    if (!clientArea(host, mainWindow, client) || !host.clipping(previous))
+        return;
+    auto *raw = DeviceStates::Get()->GetRawInputDevice();
+    const Bounds target = pixel(client, {int(raw->cursor.first), int(raw->cursor.second)});
+    if (!host.clip(&target))
+        return;
+    clipRect = {previous.left, previous.top, previous.right, previous.bottom};
+    POINT none{-1, -1};
+    raw->SetHeldCursorPoint(none);
+    host.cursorVisible(false);
+    cursorHeld = true;
 }
 
 // FUNCTION: 0x00414700
 void Eclipse::PlatformWin32::ReleaseCursor()
 {
-    if (cursorHeld)
-    {
-        if (cursorClipped)
-        {
-            ClipCursor(&clipRect);
-        }
-        else
-        {
-            ClipCursor(0);
-        }
-        DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(lastMousePosition);
-        ShowCursor(TRUE);
-        cursorHeld = false;
-    }
+    if (!cursorHeld)
+        return;
+    ::dao::port::window::Bounds previous{int(clipRect.left), int(clipRect.top), int(clipRect.right),
+                                         int(clipRect.bottom)};
+    auto &host = ::dao::port::window::display();
+    host.clip(cursorClipped ? &previous : nullptr);
+    DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(lastMousePosition);
+    host.cursorVisible(true);
+    cursorHeld = false;
 }
 
 // FUNCTION: 0x00414750
 void Eclipse::PlatformWin32::SetCursorClientPosition(POINT point)
 {
-    POINT pt = point;
-    if (ClientToScreen(mainWindow, &pt))
-    {
-        SetCursorPos(pt.x, pt.y);
+    if (::dao::port::window::display().warp(mainWindow, {int(point.x), int(point.y)}))
         DeviceStates::Get()->GetRawInputDevice()->SetHeldCursorPoint(point);
-    }
 }
 
 // FUNCTION: 0x004147B0
@@ -604,32 +552,15 @@ bool Eclipse::PlatformWin32::PumpMessages(int *exitCode)
 {
     DeviceStates::Get()->GetRawInputDevice()->ClearTypedInput();
     if (fullscreen)
-    {
         ClipCursorToWindow();
-    }
     else
-    {
         UnclipCursor();
-    }
-    MSG msg;
-    BOOL r = PeekMessageW(&msg, 0, 0, 0, PM_REMOVE);
-    while (true)
-    {
-        if (r == 0)
-        {
-            return false;
-        }
-        if (msg.message == WM_QUIT)
-        {
-            break;
-        }
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-        r = PeekMessageW(&msg, 0, 0, 0, PM_REMOVE);
-    }
-    Multithreading::ThreadManager *tm = Multithreading::ThreadManager::Get();
-    tm->RequestShutdown();
-    *exitCode = msg.wParam;
+    const auto quit = ::dao::port::window::display().pump();
+    if (!quit.requested)
+        return false;
+    Multithreading::ThreadManager::Get()->RequestShutdown();
+    if (exitCode)
+        *exitCode = quit.code;
     return true;
 }
 
@@ -746,7 +677,7 @@ LRESULT CALLBACK Eclipse::PlatformWin32::OnWindowMessage(PlatformWin32 *self, HW
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     case WM_DESTROY:
-        PostQuitMessage(0);
+        ::dao::port::application().requestQuit();
         return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_ACTIVATE:
         if (!wp)
@@ -1019,7 +950,7 @@ bool Eclipse::PlatformWin32::CreateMainWindow()
     }
     ECBase::ECString s;
     s = "Dragon Age";
-    SetWindowTextW(mainWindow, s.c_str());
+    ::dao::port::window::display().title(mainWindow, s.c_str());
     LoadCursors();
     return true;
 }

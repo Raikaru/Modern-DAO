@@ -17,7 +17,7 @@
 #include "CNetLayer.h"
 #include "dao_x87.h"
 #include "INetLayer.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 extern const unsigned short kNetInvalidBufferId;
 
@@ -318,7 +318,7 @@ int CNetLayerInternal::TouchEndpoint(unsigned int endpointId)
 {
     if (endpointId < endpointCapacity && endpointKinds[endpointId] != 0)
     {
-        endpointLastSeenTicks[endpointId] = GetTickCount();
+        endpointLastSeenTicks[endpointId] = ::dao::port::Time::ticks();
         return 1;
     }
     return 0;
@@ -359,7 +359,7 @@ void CNetLayerInternal::PurgeIdleEndpoints(unsigned int idleSeconds)
     {
         do
         {
-            if (endpointKinds[i] != 0 && endpointPins[i] == 0 && GetTickCount() - endpointLastSeenTicks[i] >= limit)
+            if (endpointKinds[i] != 0 && endpointPins[i] == 0 && ::dao::port::Time::ticks() - endpointLastSeenTicks[i] >= limit)
             {
                 endpointKinds[i] = 0;
                 endpointLastSeenTicks[i] = 0;

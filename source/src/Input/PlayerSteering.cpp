@@ -8,7 +8,7 @@
 #include "GameModeExplore.h"
 #include "Input.h"
 #include "MovementPath.h"
-#include "TickCount.h"
+#include "Port/Time.h"
 
 // KeyTexts.h: this unit's copies of the four key text maps
 // FUNCTION: 0x00AD2560 `dynamic initializer for 'g_keyboardKeyTexts''
@@ -297,7 +297,7 @@ void PlayerSteering::UpdateDirection(float dt)
 bool PlayerSteering::MoveToPoint(Math::Vector4f *position, int unused)
 {
     Math::Vector4f v(_mm_sub_ps(lastMovePoint.v, position->v));
-    const unsigned long now = GetTickCount();
+    const unsigned long now = ::dao::port::Time::ticks();
     float zero = 0.0f;
     float d2 = v.x * v.x + v.y * v.y + zero * zero;
     if (now - lastMoveTick >= 1000 || !(d2 < 0.01f))

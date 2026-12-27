@@ -5,7 +5,7 @@
 #include "PCH/CorePCH.h"
 #include "ECBase/ECList.h"
 #include "IniFile.h"
-#include <windows.h>
+#include "Port/SettingsProvider.h"
 
 const wchar_t *g_iniUnassigned = L"(UNASSIGNED)"; // 0x00BF4890
 
@@ -13,8 +13,9 @@ const wchar_t *g_iniUnassigned = L"(UNASSIGNED)"; // 0x00BF4890
 bool IniFile::ReadIniString(ECBase::ECString &out, const ECBase::ECString &file, const ECBase::ECString &section,
                             const ECBase::ECString &key)
 {
-    wchar_t buffer[256];
-    DWORD length = GetPrivateProfileStringW(section.c_str(), key.c_str(), L"", buffer, 0x200, file.c_str());
+    wchar_t buffer[256]{};
+    const auto length = ::dao::port::settings().read(file.c_str(), section.c_str(), key.c_str(), buffer,
+                                                     sizeof(buffer) / sizeof(buffer[0]));
     if (length == 0xFF || length == 0xFE)
     {
         return false;
@@ -36,7 +37,7 @@ bool IniFile::WriteIniString(const ECBase::ECString &value, const ECBase::ECStri
     {
         text = value.c_str();
     }
-    return WritePrivateProfileStringW(section.c_str(), key.c_str(), text, file.c_str()) != 0;
+    return ::dao::port::settings().write(file.c_str(), section.c_str(), key.c_str(), text);
 }
 
 // FUNCTION: 0x004E2830

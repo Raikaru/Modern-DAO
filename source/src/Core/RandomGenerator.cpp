@@ -1,4 +1,5 @@
 #include "PCH/CorePCH.h"
+#include "Port/Time.h"
 #include "RandomGenerator.h"
 #include <stddef.h>
 #include <new>
@@ -197,5 +198,5 @@ RandomGenerator::RandomGenerator()
     QueryPerformanceCounter(&counter);
     for (int i = 0; i < 4; ++i)
         counters[i] = counter;
-    tickCount = GetTickCount();
+    tickCount = ::dao::port::Time::ticks();
 }
