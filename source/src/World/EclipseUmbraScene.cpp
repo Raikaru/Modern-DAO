@@ -351,7 +351,7 @@ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
         UpdateUmbraCamera(view);
         ::dao::port::visibility::bind(*camera, *umbraCommander).resolve();
         if (ShadowMaps::IsEnabled())
-            ShadowMaps::UpdatePartitionCells(shadowCell);
+            ShadowMaps::UpdatePartitionCells(visibility::borrow(shadowCell));
         umbraCommander->DrawVisibleOnDirectDriver();
     }
 }

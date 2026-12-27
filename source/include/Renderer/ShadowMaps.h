@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/IRenderableNode.h"
-namespace Umbra { class Cell; }
+#include "Port/Visibility.h"
 namespace Math
 {
 struct Float4;
@@ -38,7 +38,6 @@ unsigned int GetPartitionMask(int index);      // 0x004518A0
 void GetFrameStamp(Graphics::IRenderableNode::Head *out); // 0x004518C0
 void BlurPartition(int index);                 // 0x004518E0
 void BindBackbuffer();                         // 0x00451910
-void ReleaseCommander();                       // 0x00451930
 void ResetPartitions();                        // 0x00452910
 void SetCamera(ICameraInternal *camera);       // 0x00452960
 void SetLightDirection(const Math::Float4 &direction); // 0x00452A90
@@ -50,7 +49,7 @@ void Update(Graphics::ISceneInstance *scene,
             ICameraInternal *camera);                                      // 0x00453900
 void Shutdown();                                                           // 0x00453AB0
 void CollectCasters(ECBase::ECDynArray<Graphics::IRenderableNode *> *out); // 0x00453E50
-void UpdatePartitionCells(Umbra::Cell *cell);                                     // 0x00453F20
+void UpdatePartitionCells(::dao::port::visibility::Cell cell);                                     // 0x00453F20
 void CreateBlurFilters();                                                  // 0x00454510
 void CreateTargets();                                                      // 0x00454F60
 void SetPartitions(PartitionDescription *descriptions,

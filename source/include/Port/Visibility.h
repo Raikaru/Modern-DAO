@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 
 namespace dao { namespace port { namespace visibility {
 struct Row
@@ -82,4 +83,26 @@ class View
     virtual void viewport(int width, int height, bool cull) = 0;
     virtual void resolve() = 0;
 };
+
+// A shadow query completes before resolve returns. The camera is owned by
+// one cascade, the cell is borrowed from the world, and the sink stays local.
+struct CellToken;
+using Cell = CellToken *;
+class ShadowSink
+{
+  public:
+    virtual ~ShadowSink() = default;
+    virtual void visible(void *metadata) = 0;
+};
+
+class ShadowCamera
+{
+  public:
+    virtual ~ShadowCamera() = default;
+    virtual void resize(int size) = 0;
+    virtual void attach(Cell cell) = 0;
+    virtual void configure(const Transform &pose, const Frustum &projection) = 0;
+    virtual void resolve(ShadowSink &sink) = 0;
+};
+std::unique_ptr<ShadowCamera> createShadowCamera();
 }}} // namespace dao::port::visibility

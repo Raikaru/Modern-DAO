@@ -18,6 +18,7 @@
 #include "Math/Vector4f.h"
 #include "Math/Matrix4x4f.h"
 #include "Renderer/IPartitionUmbraCommander.h"
+#include "Port/VisibilityProvider.h"
 #include "Renderer/EclipseUmbraScene.h"
 #include "Renderer/ICameraInternal.h"
 #include "Graphics/ISceneInstance.h"
@@ -545,3 +546,71 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
         return;
     }
 }
+
+// FUNCTION: 0x004552A0
+void Renderer::IPartitionUmbraCommander::command(unsigned int command)
+{
+    switch (command)
+    {
+    case 0x30: {
+        const auto *instance = getInstance();
+        if (sink && instance)
+            sink->visible(instance->getUserPointer());
+        return;
+    }
+    case 0x60: {
+        const char *src = getTextMessage();
+        wchar_t buf[255];
+        mbstowcs(buf, src, _countof(buf));
+        return;
+    }
+    case 0x62: {
+        Vector3f points[2];
+        Umbra::Vector4 color(0.0f, 0.0f, 0.0f, 0.0f);
+        getLine3D(UmbraLinePoint(points[0]), UmbraLinePoint(points[1]), color);
+        g_pUmbraRenderer->DrawLine(&points[0], &points[1], &color);
+        return;
+    }
+    }
+}
+
+namespace dao { namespace port { namespace visibility {
+class UmbraShadowCamera final : public ShadowCamera
+{
+    Renderer::IPartitionUmbraCommander commands;
+    Umbra::Camera *camera;
+
+  public:
+    UmbraShadowCamera() : camera(Umbra::Camera::create())
+    {
+        if (!camera)
+            throw std::bad_alloc();
+        camera->setBitMask(1);
+    }
+    ~UmbraShadowCamera() override { camera->release(); }
+    void resize(int size) override { camera->setParameters(size, size, 1, 1.0f, 1.0f); }
+    void attach(Cell cell) override { camera->setCell(native(cell)); }
+    void configure(const Transform &pose, const Frustum &projection) override
+    {
+        auto view = bind(*camera, commands);
+        view.pose(pose);
+        view.projection(projection);
+    }
+    void resolve(ShadowSink &sink) override
+    {
+        // Match the synchronous callback lifetime even on an exceptional exit.
+        struct ResetSink
+        {
+            Renderer::IPartitionUmbraCommander &commands;
+            ~ResetSink() { commands.sink = nullptr; }
+        } reset{commands};
+        commands.sink = &sink;
+        bind(*camera, commands).resolve();
+    }
+};
+
+std::unique_ptr<ShadowCamera> createShadowCamera()
+{
+    return std::unique_ptr<ShadowCamera>(new UmbraShadowCamera());
+}
+}}} // namespace dao::port::visibility

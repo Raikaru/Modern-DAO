@@ -17,6 +17,9 @@ inline Umbra::Matrix4x4 matrix(const Transform &pose)
     return result;
 }
 
+inline Cell borrow(Umbra::Cell *cell) { return reinterpret_cast<Cell>(cell); }
+inline Umbra::Cell *native(Cell cell) { return reinterpret_cast<Umbra::Cell *>(cell); }
+
 inline Proxy adopt(Umbra::Object *object) { return reinterpret_cast<Proxy>(object); }
 inline Model adopt(Umbra::OBBModel *model) { return reinterpret_cast<Model>(model); }
 inline Umbra::Object *native(Proxy object) { return reinterpret_cast<Umbra::Object *>(object); }

@@ -9,11 +9,8 @@
 #include "Math/PointUA4f.h"
 #include "Renderer/FBRenderTargetResource.h"
 #include "Renderer/ICameraInternal.h"
-#include "Umbra/Camera.h"
-#include "Umbra/Matrix4x4.h"
 #include "Renderer/ShadowMaps.h"
 #include "Renderer/ShadowMaps/ShaderBuffer.h"
-#include "Umbra/ReferenceCount.h"
 #include "ECMemory/Pools.h"
 #include "SpeedTree.h"
 #include "Renderer/LightManagerDefault.h"
@@ -24,12 +21,34 @@
 #include "Renderer/FrameBufferEffects.h"
 #include "Renderer/FrameBufferStage.h"
 #include "Math/Plane.h"
-#include "Renderer/IPartitionUmbraCommander.h"
+#include "Renderer/VisibilityUser.h"
+#include "Renderer/ShadowMaps/Partition.h"
+#include "Graphics/IBaseObject.h"
+#include "GraphicsStructures/Object.h"
+#include "Port/Visibility.h"
 #include "WideStringStream.h"
-#include "Renderer/IUmbraRenderer.h"
 #include "Renderer/FBIRunSemantic.h"
 
-Renderer::IPartitionUmbraCommander *g_pIPartitionUmbraCommander;
+namespace visibility = ::dao::port::visibility;
+namespace Renderer { namespace ShadowMaps {
+// A query first stamps each visible caster, then updates the geometry bounds.
+class CasterResults final : public visibility::ShadowSink
+{
+  public:
+    explicit CasterResults(Partition *target) : partition(target)
+    {
+        GetFrameStamp(&mark);
+        mark.partitionMask = target->partitionMask;
+    }
+    void visible(void *metadata) override;
+
+  private:
+    void MarkObjectInPartition(Graphics::IBaseObject *object);
+    void MarkNodeInPartition(Graphics::IRenderableNode *node, Graphics::IBaseObject *bounds);
+    Partition *partition;
+    Graphics::IRenderableNode::Head mark;
+};
+}} // namespace Renderer::ShadowMaps
 
 extern int g_graphicsDetailLevel;
 
@@ -38,8 +57,6 @@ float g_shadowRangeOverrideSq = -1.0f;
 extern ECBase::ECString g_emptyString;
 
 extern bool g_shadowPartitionActive;
-
-extern Renderer::IUmbraRenderer *g_pUmbraRenderer;
 
 namespace Renderer
 {
@@ -135,10 +152,10 @@ Graphics::IRenderableNode::Head::Head() : partitionMask(0)
 }
 
 // FUNCTION: 0x00451790
-void Renderer::ShadowMaps::Partition::SetUmbraCameraParameters(float *settings, PartitionDescription *desc)
+void Renderer::ShadowMaps::Partition::SetShadowCameraParameters(float *settings, PartitionDescription *desc)
 {
     int size = desc->mapSize;
-    umbraCamera->setParameters(size, size, 1, 1.0f, 1.0f);
+    shadowCamera->resize(size);
 }
 
 namespace Renderer
@@ -164,9 +181,9 @@ bool Renderer::ShadowMaps::Partition::HasCasters() const
 }
 
 // FUNCTION: 0x004517E0
-void Renderer::ShadowMaps::Partition::SetCell(Umbra::Cell *cell)
+void Renderer::ShadowMaps::Partition::SetCell(visibility::Cell cell)
 {
-    umbraCamera->setCell(cell);
+    shadowCamera->attach(cell);
 }
 
 // FUNCTION: 0x004517F0
@@ -260,16 +277,6 @@ void BindBackbuffer()
     if ((s_flags & 3) != 0)
     {
         BindMainRenderTarget(0);
-    }
-}
-
-// FUNCTION: 0x00451930
-void ReleaseCommander()
-{
-    if (g_pIPartitionUmbraCommander)
-    {
-        delete g_pIPartitionUmbraCommander;
-        g_pIPartitionUmbraCommander = 0;
     }
 }
 
@@ -611,41 +618,46 @@ void StopPartition()
 
 } // namespace Renderer
 
-// FUNCTION: 0x00452E10
-void Renderer::IPartitionUmbraCommander::EnsureInstance()
-{
-    if (g_pIPartitionUmbraCommander == 0)
-    {
-        g_pIPartitionUmbraCommander = new IPartitionUmbraCommander();
-    }
-}
-
-namespace Renderer
-{
-namespace ShadowMaps
-{
+namespace Renderer { namespace ShadowMaps {
 // FUNCTION: 0x00452E90
 void ResolveCasterVisibility(Partition *partition)
 {
-    if (g_pIPartitionUmbraCommander)
+    if (partition && partition->shadowCamera)
     {
-        if (partition)
+        CasterResults results(partition);
+        partition->shadowCamera->resolve(results);
+    }
+}
+
+void CasterResults::visible(void *metadata)
+{
+    auto *up = static_cast<UserPointer *>(metadata);
+    if (!up)
+        return;
+    if (up->object)
+    {
+        const unsigned &flags = up->object->GetFlags();
+        if ((flags & 0x100) != 0)
         {
-            Umbra::Camera *camera = partition->umbraCamera;
-            if (camera)
+            MarkObjectInPartition(up->object);
+            return;
+        }
+    }
+    if (up->node != 0)
+    {
+        GraphicsStructures::Object *o = static_cast<GraphicsStructures::Object *>(up->node->GetOwnerRenderable());
+        if (o != 0)
+        {
+            Graphics::IBaseObject *bounds = o;
+            unsigned flags = bounds->GetFlags();
+            if ((flags & 0x10000) != 0)
             {
-                GetFrameStamp(&g_pIPartitionUmbraCommander->mark);
-                g_pIPartitionUmbraCommander->partition = partition;
-                g_pIPartitionUmbraCommander->mark.partitionMask = partition->partitionMask;
-                camera->resolveVisibility(g_pIPartitionUmbraCommander, 1, 0.0f);
+                MarkNodeInPartition(up->node, bounds);
             }
         }
     }
 }
-
-} // namespace ShadowMaps
-
-} // namespace Renderer
+}} // namespace Renderer::ShadowMaps
 
 // FUNCTION: 0x00452EF0
 Math::Vector4f *Math::Vector4f::NormalizedW(const Vector4f &source)
@@ -677,34 +689,12 @@ unsigned char Renderer::ShadowMaps::Partition::SetUpLightCamera(float *arg)
     const float reach = len > 80.0f ? len : 80.0f;
     const Vector3f pos = center - Vector3f(s_lightDirection.x, s_lightDirection.y, s_lightDirection.z) * reach;
 
-    Umbra::Matrix4x4 m;
-    m.row0.x = nrm.x;
-    m.row0.y = nrm.y;
-    m.row0.z = nrm.z;
-    m.row0.w = 0.0f;
-    m.row1.x = 0.0f;
-    m.row1.y = up.y;
-    m.row1.z = up.z;
-    m.row1.w = 0.0f;
-    m.row2.x = light.x;
-    m.row2.y = light.y;
-    m.row2.z = light.z;
-    m.row2.w = 0.0f;
-    m.row3.x = pos.x;
-    m.row3.y = pos.y;
-    m.row3.z = pos.z;
-    m.row3.w = 1.0f;
-    Umbra::Matrix4x4 copy = m;
-    umbraCamera->setCameraToCellMatrix(copy);
-    Umbra::Frustum fr;
-    fr.left = -len;
-    fr.right = len;
-    fr.top = len;
-    fr.bottom = -len;
-    fr.nearPlane = 0.001f;
-    fr.farPlane = reach + reach;
-    fr.ortho = 1;
-    umbraCamera->setFrustum(fr);
+    const visibility::Transform pose = {{nrm.x, nrm.y, nrm.z, 0.0f},
+                                        {0.0f, up.y, up.z, 0.0f},
+                                        {light.x, light.y, light.z, 0.0f},
+                                        {pos.x, pos.y, pos.z, 1.0f}};
+    const visibility::Frustum projection = {-len, len, len, -len, 0.001f, reach + reach, true};
+    shadowCamera->configure(pose, projection);
     ResolveCasterVisibility(this);
     return true;
 }
@@ -867,8 +857,7 @@ void UpdateSplits(ICameraInternal *camera)
 Renderer::ShadowMaps::Partition::~Partition()
 {
     Reset();
-    umbraCamera->release();
-    umbraCamera = 0;
+    shadowCamera.reset();
 }
 
 namespace Renderer
@@ -962,7 +951,6 @@ void Shutdown()
         s_temporaryTarget = 0;
         delete[] s_partitionDescriptions;
         s_partitionDescriptions = 0;
-        ReleaseCommander();
         s_flags &= ~1u;
         s_partitionCount = 0;
         s_activePartitionCount = 0;
@@ -977,16 +965,14 @@ void Shutdown()
 Renderer::ShadowMaps::Partition::Partition()
     : projection(Math::Matrix4x4f::GetIdentity()->m), projectionView(Math::Matrix4x4f::GetIdentity()->m),
       textureMatrix(Math::Matrix4x4f::GetIdentity()->m), sliceStart(0), sliceEnd(1), partitionMask(0),
-      partitionIndex(-1), previousBoundsValid(false), casterCount(0), umbraCamera(0), sliceCenter(0.0f, 0.0f, 0.0f),
+      partitionIndex(-1), previousBoundsValid(false), casterCount(0), shadowCamera(visibility::createShadowCamera()),
+      sliceCenter(0.0f, 0.0f, 0.0f),
       shadowTarget(0), clearFilter(0), blurStage(0), depthReachFactor(3), invisibleCasters(0)
 {
-    Umbra::Camera *cam = Umbra::Camera::create();
-    umbraCamera = cam;
-    cam->setBitMask(1);
 }
 
 // FUNCTION: 0x00453E20
-bool Renderer::ShadowMaps::Partition::SetCellAndCamera(float *settings, Umbra::Cell *cell)
+bool Renderer::ShadowMaps::Partition::SetCellAndCamera(float *settings, visibility::Cell cell)
 {
     SetCell(cell);
     invisibleCasters.Clear(false);
@@ -1016,7 +1002,7 @@ void CollectCasters(ECBase::ECDynArray<Graphics::IRenderableNode *> *out)
 }
 
 // FUNCTION: 0x00453F20
-void UpdatePartitionCells(Umbra::Cell *cell)
+void UpdatePartitionCells(visibility::Cell cell)
 {
     static int s_freezePartitionCells = 0;
     if (cell != 0 && s_freezePartitionCells == 0 && s_partitionCount == 2)
@@ -1096,7 +1082,7 @@ void Renderer::ShadowMaps::CreateBlurFilters()
 }
 
 // FUNCTION: 0x00454BD0
-void Renderer::IPartitionUmbraCommander::MarkObjectInPartition(Graphics::IBaseObject *object)
+void Renderer::ShadowMaps::CasterResults::MarkObjectInPartition(Graphics::IBaseObject *object)
 {
     float radius;
     Math::Vector4f center(0.0f, 0.0f, 0.0f);
@@ -1163,7 +1149,7 @@ void Renderer::IPartitionUmbraCommander::MarkObjectInPartition(Graphics::IBaseOb
 }
 
 // FUNCTION: 0x00454D70
-void Renderer::IPartitionUmbraCommander::MarkNodeInPartition(Graphics::IRenderableNode *node,
+void Renderer::ShadowMaps::CasterResults::MarkNodeInPartition(Graphics::IRenderableNode *node,
                                                              Graphics::IBaseObject *bounds)
 {
     Math::Vector4f v;
@@ -1296,53 +1282,6 @@ void CreateTargets()
 
 } // namespace Renderer
 
-// FUNCTION: 0x004552A0
-void Renderer::IPartitionUmbraCommander::command(unsigned int command)
-{
-    switch (command)
-    {
-    case 0x30: {
-        const Umbra::Commander::Instance *inst = getInstance();
-        UserPointer *up = static_cast<UserPointer *>(inst->getUserPointer());
-        if (up->object)
-        {
-            const unsigned &flags = up->object->GetFlags();
-            if ((flags & 0x100) != 0)
-            {
-                MarkObjectInPartition(up->object);
-                return;
-            }
-        }
-        if (up->node != 0)
-        {
-            GraphicsStructures::Object *o = static_cast<GraphicsStructures::Object *>(up->node->GetOwnerRenderable());
-            if (o != 0)
-            {
-                Graphics::IBaseObject *bounds = o;
-                unsigned flags = bounds->GetFlags();
-                if ((flags & 0x10000) != 0)
-                {
-                    MarkNodeInPartition(up->node, bounds);
-                }
-            }
-        }
-        return;
-    }
-    case 0x60: {
-        const char *src = getTextMessage();
-        wchar_t buf[255];
-        mbstowcs(buf, src, _countof(buf));
-        return;
-    }
-    case 0x62: {
-        Vector3f points[2];
-        Umbra::Vector4 color(0.0f, 0.0f, 0.0f, 0.0f);
-        getLine3D(UmbraLinePoint(points[0]), UmbraLinePoint(points[1]), color);
-        g_pUmbraRenderer->DrawLine(&points[0], &points[1], &color);
-        return;
-    }
-    }
-}
 
 namespace Renderer
 {
@@ -1366,7 +1305,7 @@ void SetPartitions(PartitionDescription *descs, unsigned int count)
         do
         {
             s_partitionDescriptions[i] = descs[i];
-            s_partitions[i].SetUmbraCameraParameters(&s_unusedArgument, &s_partitionDescriptions[i]);
+            s_partitions[i].SetShadowCameraParameters(&s_unusedArgument, &s_partitionDescriptions[i]);
             ++i;
         } while (i < s_partitionCount);
     }
@@ -1414,7 +1353,6 @@ void Create()
         SetPartitions(descs, 2);
         s_nearPartitionIndex = 0;
         s_farPartitionIndex = 1;
-        IPartitionUmbraCommander::EnsureInstance();
         s_flags |= 5;
         AddClearedResource(s_partitions[0].shadowTarget);
         AddClearedResource(s_partitions[1].shadowTarget);
