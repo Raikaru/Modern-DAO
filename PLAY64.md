@@ -1,6 +1,6 @@
 # Dragon Age Origins • Phase 5 Windows x64 test kit
 
-Use this experimental build for testing the base PC campaign. The game executable is AMD64. It needs your installed game and three small Win32 helpers. Supply the commercial DLLs, SDKs and game data separately. The package contains no saves or profile settings. Keep this test build private.
+Use this experimental build for testing the base PC campaign. The game executable is AMD64. It needs your installed game and three small Win32 helpers. You need the original game data and DLLs, the DirectX runtime and the PhysX files listed below. The package contains no saves or profile settings. Keep this test build private.
 
 ## What you need
 
@@ -24,7 +24,7 @@ The Windows ZIP contains six new compiler outputs, their checksums, the setup pr
 
        py -3 stage64.py --game "D:\Games\Dragon Age Origins" --physx284 "D:\SDK\v2.8.4_win"
 
-4. Open `DAOPhase5\Play64.cmd` under the game directory. This starts the game from the correct working directory with a separate profile under `DAOPhase5\UserData\BioWare\Dragon Age`. Use this launcher every time. An offline services warning is expected. Use the base campaign.
+4. Open `DAOPhase5\Play64.cmd` under the game directory. This starts the game from the correct working directory with a separate profile under `DAOPhase5\UserData\BioWare\Dragon Age`. Use this launcher every time. The build continues offline when the local updater is missing. A warning about online services may still appear. Use the base campaign.
 
 A new `DAOPhase5` folder is created alongside `bin_ship`. Setup copies verified files locally without downloading anything or overwriting a previous build. Use `--folder DAOPhase5_Test2` to stage another copy. Avoid running as administrator. If a path is protected, use a writable game copy.
 

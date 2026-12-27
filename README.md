@@ -4,7 +4,7 @@
 
 **The AMD64 game links and reaches gameplay.** [Build and verify the port](LINKED.md) or [set up the prebuilt package](PLAY64.md). MSVC resolves all 197 previously missing middleware symbols. This is an experimental base-campaign build tested under Wine. Keep backups and use copies of saves.
 
-The game and renderer run as x64, using native PhysX 2.8.4.6. Three Win32 helpers run the original SpeedTree, FMOD, Bink and Umbra libraries. See [the current results](evidence/linked/), [the earlier physics and vegetation work](PROVIDERS.md) and [the original middleware inventory](MIDDLEWARE.md). The commands below reproduce the original baseline and standalone tests.
+The game and renderer run as x64, using native PhysX 2.8.4.6. Three Win32 helpers run the original SpeedTree, FMOD, Bink and Umbra libraries. See [the Phase 5 results](evidence/phase5/README.md), [the earlier physics and vegetation work](PROVIDERS.md) and [the original middleware inventory](MIDDLEWARE.md). The commands below reproduce the original baseline and standalone tests.
 
 The `evidence/phase5` directory records this pass. Earlier evidence under `evidence/linked`, `evidence/providers` and the top level describes the Phase 4 and Win32 baselines. The port and its test packages are private.
 

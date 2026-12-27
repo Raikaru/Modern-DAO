@@ -1,6 +1,6 @@
 # Building and testing the AMD64 game
 
-The first [link experiment](evidence/link-summary.json) had 197 unresolved symbols. Adding NVIDIA PhysX and the SpeedTree bridge left [126](evidence/providers/link-summary.json). The two new AMD64 DLLs cover the remaining names, and MSVC links `DAOrigins64.exe` normally. For the prebuilt ZIP, read [the setup instructions](PLAY64.md). See [the Phase 5 results](PHASE5.md) for current tests. The Phase 4 records include [the PE and link audit](evidence/linked/audit.json), [middleware comparisons](evidence/linked/comparison.json) and [playtest](evidence/linked/playtest.json).
+The first [link experiment](evidence/link-summary.json) had 197 unresolved symbols. Adding NVIDIA PhysX and the SpeedTree bridge left [126](evidence/providers/link-summary.json). The two new AMD64 DLLs cover the remaining names, and MSVC links `DAOrigins64.exe` normally. For the prebuilt ZIP, read [the setup instructions](PLAY64.md). See [the Phase 5 results](evidence/phase5/README.md) for the current checks and [the dependency inventory](PHASE5.md) for the abstraction work. The Phase 4 records include [the PE and link audit](evidence/linked/audit.json), [middleware comparisons](evidence/linked/comparison.json) and [playtest](evidence/linked/playtest.json).
 
 ## Process layout
 
