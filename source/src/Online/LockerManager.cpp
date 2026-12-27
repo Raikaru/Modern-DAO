@@ -39,7 +39,6 @@
 #include "Multithreading/ScopedLock.h"
 #include "LocString.h"
 #include <stddef.h>
-#include <windows.h>
 #include "ECBase/ECDynArray.h"
 #include "ATL/CW2AEX.h"
 #include "Fesl/ConnectionManagerImpl.h"

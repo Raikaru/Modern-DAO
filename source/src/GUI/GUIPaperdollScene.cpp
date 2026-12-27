@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GamePCH.h"
+#include "Port/FileProvider.h"
 #include "Port/Time.h"
 #include "GUIPaperdollScene.h"
 #include "GraphicsStructures/SceneCamera.h"
@@ -9,7 +10,6 @@
 #include "GUI/GUIPaperdoll.h"
 #include <new>
 #include <tinyxml.h>
-#include <windows.h>
 
 #include "AnimBase/ModelObject.h"
 #include "AnimBaseWield.h"
@@ -2560,7 +2560,7 @@ void GUI::GUIPaperdoll::WriteCharFile(const ECBase::ECString &path)
     unsigned char *data;
     int size;
     file.BuildImage('  CP', &data, &size);
-    FILE *output = _wfopen(path.c_str(), L"wb");
+    FILE *output = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
     if (output)
     {
         fwrite(data, 1, size, output);

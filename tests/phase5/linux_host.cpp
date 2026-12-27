@@ -14,6 +14,8 @@ namespace io = host::files;
 #define EXPECT(condition) do { if (!(condition)) { \
     std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return false; } } while (false)
 
+#include "file_stream.h"
+
 namespace {
 struct TempDirectory
 {
@@ -116,6 +118,7 @@ bool testFiles()
     EXPECT(!io::copyFile(name.c_str(), copy.c_str(), true));
     EXPECT(io::copyFile(name.c_str(), copy.c_str(), false));
     EXPECT(!io::removeFolder(folder.c_str()));
+    EXPECT(checkStreams(copy.c_str()));
     EXPECT(io::removeFile(copy.c_str()) && io::removeFile(name.c_str()));
     EXPECT(io::removeFolder(folder.c_str()));
     return true;

@@ -1,6 +1,5 @@
 #pragma once
 #include <stddef.h>
-#include <windows.h>
 #include <xmmintrin.h>
 #include <vector>
 #include "ECBase/ECString.h"

@@ -19,6 +19,8 @@
 #define EXPECT(condition) do { if (!(condition)) { \
     std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return false; } } while (false)
 
+#include "file_stream.h"
+
 namespace host = dao::port;
 
 struct Temporary
@@ -94,6 +96,7 @@ static bool fileTests()
     }));
     EXPECT(hits == 1);
 
+    EXPECT(checkStreams(scratch.path));
     wchar_t before[MAX_PATH]{}, after[MAX_PATH]{};
     EXPECT(::GetCurrentDirectoryW(MAX_PATH, before) > 0);
     const auto path = host::moviePath(L"logos\\intro scene.bik");

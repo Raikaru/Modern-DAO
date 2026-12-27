@@ -33,5 +33,5 @@ class Thread
 // Free functions defined in Thread.cpp, declared here once for all users.
 namespace Multithreading
 {
-void Yield();
+void YieldCurrentThread();
 } // namespace Multithreading

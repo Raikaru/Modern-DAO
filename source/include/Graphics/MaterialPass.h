@@ -1,7 +1,6 @@
 #pragma once
 #include "Graphics/VertexStreamMask.h"
 #include "Graphics/IMemoryFootprint.h"
-#include <windows.h>
 #include <xutility>
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"

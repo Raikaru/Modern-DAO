@@ -1,5 +1,5 @@
 #pragma once
-#include <windows.h>
+#include "Port/Timing.h"
 #include <string.h>
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"
@@ -44,7 +44,7 @@ class HttpManager
     DirtySDK::ProtoHttpRef *proto;  // +0x00
     int unk4;                       // +0x04
     int downloadedBytes;            // +0x08
-    DWORD tick;                     // +0x0C
+    ::dao::port::Tick tick;                     // +0x0C
     char *data;                     // +0x10: upload buffer
     int total;                      // +0x14: total upload bytes
     int sent;                       // +0x18: bytes uploaded

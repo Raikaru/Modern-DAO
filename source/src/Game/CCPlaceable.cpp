@@ -12,7 +12,6 @@
 #include "SaveSchema.h"
 #define NOMINMAX
 #include "dao_vc8_intrin.h"
-#include <windows.h>
 #include <float.h>
 #include <math.h>
 #include <xmmintrin.h>

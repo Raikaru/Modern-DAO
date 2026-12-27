@@ -6,7 +6,6 @@
 
 #include "PCH/GamePCH.h"
 #include "Port/CalendarProvider.h"
-#include <windows.h>
 #include "KeyTexts.h"
 #undef CreateDirectory
 #include <time.h>

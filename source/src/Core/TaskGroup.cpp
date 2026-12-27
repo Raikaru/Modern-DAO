@@ -1,7 +1,5 @@
 #include "PCH/CorePCH.h"
 #include "Multithreading/TaskGroup.h"
-#include <windows.h>
-#undef Yield
 #include "Multithreading/ThreadManager.h"
 #include "Multithreading/TaskQueue.h"
 #include "Multithreading/Thread.h"
@@ -47,14 +45,14 @@ void Multithreading::TaskGroup::Wait()
     {
         do
         {
-            Multithreading::Yield();
+            Multithreading::YieldCurrentThread();
         } while (this->queueRemovalAcknowledged == 0);
     }
-    DWORD start = ::dao::port::Time::ticks();
+    ::dao::port::Tick start = ::dao::port::Time::ticks();
     int v = outstandingTaskCount.Get();
     while (v > 0 && ::dao::port::Time::ticks() - start <= 0x3e8)
     {
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
         v = outstandingTaskCount.Get();
     }
 }

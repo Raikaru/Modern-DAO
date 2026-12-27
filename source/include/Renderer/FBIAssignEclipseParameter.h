@@ -1,7 +1,6 @@
 #pragma once
 #include "Renderer/FrameBufferInstruction.h"
 #include "Renderer/FBEclipseResource.h"
-#include <windows.h>
 namespace Renderer
 {
 

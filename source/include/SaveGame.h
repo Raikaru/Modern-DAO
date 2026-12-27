@@ -47,8 +47,8 @@ class SaveGame
                       int kind);                                 // 0x006461B0
     bool Read(const ECBase::ECString &path);                     // 0x00645650
     bool LoadAddInNames(ECBase::ECDynArray<AddInNames> *addIns); // 0x00647280
-    void CreateFile();                                           // 0x006489A0
-    void CreateMetaFile();                                       // 0x00648050
+    void CreateSaveFile();                                           // 0x006489A0
+    void CreateSaveMetadata();                                       // 0x00648050
     void WriteMetadata(ECBase::ECString *saveName);              // 0x00648110
     void Write(int slot, int kind, ECBase::ECString *saveName,
                ECBase::ECString *copyToPath);                                // 0x00646280

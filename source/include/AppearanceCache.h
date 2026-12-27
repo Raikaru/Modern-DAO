@@ -1,7 +1,6 @@
 #pragma once
 // slot 0 CreateEntry 0x0074A320; the entries it makes are
 // AppearanceCache::AppearanceEntry
-#include <windows.h>
 
 #include "TwoDimArrayCache.h"
 #include <xstring>

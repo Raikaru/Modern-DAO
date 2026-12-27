@@ -13,6 +13,12 @@
 #include <vector>
 
 namespace dao { namespace port { namespace files {
+inline std::FILE *openStream(const wchar_t *name, Mode mode)
+{
+    const auto path = paths::native(name);
+    return path.empty() ? nullptr : std::fopen(path.c_str(), mode == Mode::Read ? "rb" : "wb");
+}
+
 using ByteCount = std::uint32_t;
 
 class Storage

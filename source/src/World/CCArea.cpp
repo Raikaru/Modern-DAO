@@ -21,7 +21,6 @@
 #include "CClientExoApp.h"
 #include "CGameObjectArray.h"
 #include "CGameObject.h"
-#include <windows.h>
 #include "ECFileAccess/FileAccess.h"
 #include "Graphics/ISceneInstance.h"
 #include "Physics/IPhysicsScene.h"

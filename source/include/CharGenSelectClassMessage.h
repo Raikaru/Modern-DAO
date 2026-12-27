@@ -1,6 +1,5 @@
 #pragma once
 #include "Messages/GameMessage.h"
-#include <windows.h>
 namespace Messages { struct ClassInfo; }
 class CharGenSelectClassMessage : public Messages::GameMessage
 {

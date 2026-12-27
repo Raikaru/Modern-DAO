@@ -88,7 +88,6 @@
 #include <string.h>
 #include <time.h>
 #include <vector>
-#include <windows.h>
 #include <xmmintrin.h>
 
 extern const float kSpeedTreeLodMinFactor = 0.01f; // 0x00AF6E40

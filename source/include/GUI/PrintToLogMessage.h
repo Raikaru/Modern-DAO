@@ -1,7 +1,6 @@
 #pragma once
 #include "ECBase/ECString.h"
 #include "GUI/GUIMessage.h"
-#include <windows.h>
 #include "VC8StringOperations.h"
 namespace Messages
 {

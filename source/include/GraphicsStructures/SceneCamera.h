@@ -3,7 +3,6 @@
 #include "Math/Vector3.h"
 #include "Math/Vector3f.h"
 #include <xmmintrin.h>
-#include <windows.h>
 #include "ECBase/ECString.h"
 #include "Graphics/ICamera.h"
 #include "Graphics/ISceneInstance.h"

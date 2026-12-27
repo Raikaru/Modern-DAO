@@ -9,7 +9,6 @@
 #include "EngineServices.h"
 #include "ECLog.h"
 #include <string.h>
-#include <mmsystem.h>
 
 // GFF3 type codes used by the reader and writer below. They differ from GFF4.
 enum Gff3FieldType

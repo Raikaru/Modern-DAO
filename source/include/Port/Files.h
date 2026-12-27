@@ -11,6 +11,10 @@ constexpr unsigned createNew = 1, createAlways = 2, openExisting = 3, openAlways
 constexpr unsigned char begin = 0, current = 1, end = 2;
 constexpr std::uint32_t invalidPosition = 0xffffffffu;
 
+// Some codecs and save writers still require a C stream. They own the
+// returned FILE and close it with fclose.
+enum class Mode { Read, Write };
+
 struct Open
 {
     unsigned access;

@@ -112,7 +112,6 @@ namespace Multithreading
 void __cdecl Sleep(unsigned int ms);
 
 } // namespace Multithreading
-#undef Yield
 
 namespace Eclipse
 {
@@ -144,7 +143,7 @@ void Eclipse::UpdateAndRenderLoadingGUITask::WaitUntilFinished()
 {
     while (!finished)
     {
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
     }
 }
 

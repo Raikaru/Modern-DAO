@@ -111,6 +111,7 @@ class ChunkManager;
 // GetTeam's result to ScriptArray's object-array constructor.
 typedef Map<int, ECBase::ECDynArray<unsigned int> *> TeamMap;
 
+#include "NoWinClassMacros.h"
 class CCArea : public CGameObject, public CResARE, public SEffectsHolder, public SmartData::SmartObject
 {
     // bases at offsets: CGameObject +0x0, CResARE +0x18, SEffectsHolder +0xCC,

@@ -198,7 +198,7 @@ bool Resources::WaitLoaded(Resources *self)
     {
         do
         {
-            Multithreading::Yield();
+            Multithreading::YieldCurrentThread();
             s = self->State();
         } while (s == 1);
     }

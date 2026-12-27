@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/OnlinePCH.h"
+#include "Port/FileProvider.h"
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
 #include <limits>
@@ -1571,7 +1572,7 @@ bool OfferManager::LoadOffers()
 
     ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"offers.xml";
     TiXmlDocument doc;
-    FILE *fp = _wfopen(path.c_str(), L"rb");
+    FILE *fp = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Read);
     if (fp != 0)
     {
         loaded = doc.LoadFile(fp, TIXML_ENCODING_UNKNOWN);

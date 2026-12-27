@@ -27,7 +27,6 @@
 #include <new>
 #include "dao_vc8_intrin.h"
 #include "Graphics/MaterialStateEntry.h"
-#include <windows.h>
 #include <vector>
 #include <string.h>
 #include "Renderer/RenderContext.h"

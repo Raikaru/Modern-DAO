@@ -42,7 +42,6 @@
 #include "GUI/TournamentScoreboardEntry.h"
 #include <string>
 #include "CVirtualMachine.h"
-#include <windows.h>
 #include "RandomGenerator.h"
 #include <stdlib.h>
 #include <math.h>
@@ -9364,7 +9363,7 @@ int CVirtualMachineCommands::ISHERO(int, int)
 // FUNCTION: 0x00660AA0
 int CVirtualMachineCommands::GETHERO(int, int)
 {
-    DWORD id = 0xffffffff;
+    unsigned id = 0xffffffffu;
     CCParty *party = g_clientExoApp->GetParty();
     if (party != 0)
         id = party->GetHero();
@@ -9760,7 +9759,7 @@ int CVirtualMachineCommands::SETTACTICENTRY(int, int)
 // FUNCTION: 0x00661870
 int CVirtualMachineCommands::GETPCSPEAKER(int, int)
 {
-    DWORD id = 0xffffffff;
+    unsigned id = 0xffffffffu;
     if (selfValid == 1)
         id = g_clientExoApp->GetControlledCreatureId();
     int r = g_pVirtualMachine->StackPushObject(id);

@@ -19,7 +19,6 @@
 #include "FormPackage.h"
 #include <algorithm>
 
-#undef Yield
 
 // FUNCTION: 0x00706360
 void __cdecl SpellRimSlots::Refresh()
@@ -38,13 +37,13 @@ void __cdecl SpellRimSlots::WaitUntilLoaded(ECBase::ECString *name)
     ECResMan::ResMan *mgr = ECResMan::Manager();
     while (mgr->GetRimLoadState(*name) == 1)
     {
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
     }
     ECBase::ECString s(*name);
     ECResMan::GpuRimName(&s);
     while (mgr->GetRimLoadState(s) == 1)
     {
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
     }
 }
 

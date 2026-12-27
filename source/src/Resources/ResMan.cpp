@@ -246,7 +246,7 @@ Resource *ECResMan::ResMan::FindResource(const ECBase::ECString &name, int prior
             if (wait)
             {
                 while (resource->UpdateLoadState() == 1)
-                    Multithreading::Yield();
+                    Multithreading::YieldCurrentThread();
             }
             if (resource->source->Lock(false))
             {
@@ -950,7 +950,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
     {
         while (GetRimLoadState(name) == 1)
         {
-            Multithreading::Yield();
+            Multithreading::YieldCurrentThread();
         }
         if (!gpu)
         {
@@ -958,7 +958,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
             GpuRimName(&gpuName);
             while (GetRimLoadState(gpuName) == 1)
             {
-                Multithreading::Yield();
+                Multithreading::YieldCurrentThread();
             }
         }
     }

@@ -34,7 +34,6 @@
 #include "CExoGFF.h"
 #include "Gff4/Template.h"
 #include "SoundManager.h"
-#include <windows.h>
 #include "CGameObject.h"
 #include "dao_vc8_intrin.h"
 #include "Gff4/TypeWord.h"

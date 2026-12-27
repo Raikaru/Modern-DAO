@@ -14,7 +14,6 @@
 #include "SmartData/Attribute.h"
 #include "CGameObject.h"
 #include "Graphics/ISceneInstance.h"
-#include <windows.h>
 #include <xmmintrin.h>
 #include "EclipseGame.h"
 #include "Eclipse/IGraphicsInternal.h"

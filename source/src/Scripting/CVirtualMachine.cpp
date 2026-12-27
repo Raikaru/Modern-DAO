@@ -14,7 +14,6 @@
 #include <string>
 #include "Resources.h"
 #include "ScriptStackValue.h"
-#include <windows.h>
 #include "ScriptCache.h"
 #include "ScriptDebugger.h"
 #include "ResumeRecord.h"

@@ -2,15 +2,13 @@
 
 #include "PCH/CorePCH.h"
 #include "CNetLayer.h"
-#include <winsock2.h>
-#include <windows.h>
+#include "CNetLayerInternal.h"
 #ifdef SendMessage
 #undef SendMessage
 #endif
 #include <string.h>
 #include "CClientExoApp.h"
 #include "CNetLayerBufferPool.h"
-#include "CNetLayerInternal.h"
 #include "CNetLayerPlayerInfo.h"
 #include "CNetLayerSessionInfo.h"
 #include "CNetLayerSessionListEntry.h"
@@ -779,7 +777,7 @@ int CNetLayer::UpdateSessionEntryPing(unsigned int index)
         sessionEntries[index].pingDeadlineTick = 0xffffffff;
         return 1;
     }
-    DWORD now = ::dao::port::Time::ticks();
+    ::dao::port::Tick now = ::dao::port::Time::ticks();
     for (unsigned int k = 0; k < 4; k++)
     {
         if (now > sessionEntries[index].pingDeadlineTick)
@@ -997,7 +995,7 @@ int CNetLayer::PollJoin()
         {
             return joinResult;
         }
-        DWORD now = ::dao::port::Time::ticks();
+        ::dao::port::Tick now = ::dao::port::Time::ticks();
         if (joinDeadlineTick <= now)
         {
             joinResultReady = 0;

@@ -284,7 +284,7 @@ void CClientExoApp::NewSaveGame()
         saveGame = 0;
     }
     saveGame = new SaveGame();
-    saveGame->CreateFile();
+    saveGame->CreateSaveFile();
 }
 
 // FUNCTION: 0x005D4810

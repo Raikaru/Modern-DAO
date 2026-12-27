@@ -130,7 +130,6 @@
 #include "GameModeData.h"
 #include "Messages/Private/MessageHandler.h"
 #include "LodManager.h"
-#include <windows.h>
 #include "SmartData/ObserverNotification.h"
 #include "ECBase/ECHashParams.h"
 #include "ECBase/ECHashMap.h"

@@ -34,7 +34,6 @@
 #include "SmartData/TokenManager.h"
 #include "Gff4/BlockRef.h"
 #include "CClientOptions.h"
-#include <windows.h>
 #include <string.h>
 #include <wchar.h>
 #include <stdarg.h>

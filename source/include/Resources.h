@@ -1,12 +1,10 @@
 #pragma once
 #include "NoWinClassMacros.h"
 
-#include <windows.h>
 #undef GetClassInfo // windows.h macros: they would rename the engine's
                     // GetClassInfo/RegisterClass virtuals (to ...A)
 #undef RegisterClass
 #include "ECBase/ECString.h"
-#undef Yield
 #undef FindResource
 #ifndef DAO_ADOPT_AREA_LOAD_TYPES
 #include "Resource.h"
@@ -15,7 +13,7 @@
 
 namespace Multithreading
 {
-void Yield();
+void YieldCurrentThread();
 unsigned int GetCurrentThreadId();
 } // namespace Multithreading
 extern const int kReadPriorityLow;

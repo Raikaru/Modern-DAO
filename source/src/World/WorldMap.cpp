@@ -5,7 +5,6 @@
 #include "SmartData/Attribute.h"
 
 #include "dao_vc8_intrin.h"
-#include <windows.h>
 #undef GetObject
 #include <string.h>
 #include <xmmintrin.h>

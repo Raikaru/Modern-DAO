@@ -685,7 +685,7 @@ void GameModeLoading::SendLoadFrameRateTelemetry()
     EclipseGame *g = GetEclipseGame();
     const int frames = g->frameCount;
     g->frameCount = 0;
-    const DWORD elapsed = ::dao::port::Time::ticks() - loadStartTick;
+    const ::dao::port::Tick elapsed = ::dao::port::Time::ticks() - loadStartTick;
     const float rate = (float)frames / SecondsFromMilliseconds(elapsed);
     if (EclipseGame::Get() != 0)
     {
@@ -1830,7 +1830,7 @@ void GameModeLoading::UpdateAreaListSwap()
         EclipseGame *game = GetEclipseGame();
         int frames = game->frameCount;
         game->frameCount = 0;
-        const DWORD elapsed = ::dao::port::Time::ticks() - loadStartTick;
+        const ::dao::port::Tick elapsed = ::dao::port::Time::ticks() - loadStartTick;
         const float fps = frames / SecondsFromMilliseconds(elapsed);
         if (EclipseGame::Get())
         {

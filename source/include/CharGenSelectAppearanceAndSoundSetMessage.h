@@ -1,7 +1,6 @@
 #pragma once
 #include "ECBase/ECString.h"
 #include "Messages/GameMessage.h"
-#include <windows.h>
 
 #include "VC8StringOperations.h"
 namespace Messages { struct ClassInfo; }

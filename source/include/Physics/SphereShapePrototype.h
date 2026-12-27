@@ -1,6 +1,5 @@
 #pragma once
 #include "Physics/ShapePrototype.h"
-#include <windows.h>
 
 namespace Physics
 {

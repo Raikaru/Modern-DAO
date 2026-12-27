@@ -16,7 +16,6 @@
 #include "CameraControllerExplore.h"
 #include "GameModeController.h"
 #include "LodManager.h"
-#include <windows.h>
 #include "InputModes.h"
 #include "ECBase/ECString.h"
 #include "EclipseGame.h"
@@ -149,7 +148,7 @@ void GameMode::SendTimeInModesTelemetry()
 void GameMode::Leave(int arg)
 {
     int idx = modeNumber;
-    DWORD now = ::dao::port::Time::ticks();
+    ::dao::port::Tick now = ::dao::port::Time::ticks();
     s_timeInModes[idx] = s_timeInModes[idx] + (now - enterTime);
     ClearTokenObject(L"GameMode");
 }
@@ -285,7 +284,7 @@ void GameMode::Enter()
         proxy->savingAllowed = 1;
         proxy->PublishSavingEnabled();
     }
-    DWORD t = ::dao::port::Time::ticks();
+    ::dao::port::Tick t = ::dao::port::Time::ticks();
     idleTime = s_idleCursorSeconds;
     enterTime = t;
     Input::AxisPoint out;

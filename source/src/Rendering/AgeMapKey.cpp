@@ -13,7 +13,6 @@
 #include "GraphicsStructures/EmitterUpdateTask.h"
 #include <limits>
 #include <d3d9.h>
-#include <windows.h>
 #include "dao_x87.h"
 #include "Graphics/Batch.h"
 #include "GraphicsStructures/AgeMapKey.h"

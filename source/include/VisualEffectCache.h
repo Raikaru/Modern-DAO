@@ -1,7 +1,6 @@
 #pragma once
 // slot 0 CreateEntry 0x007EAE20; its entries are
 // VisualEffectCache::VisualEffectEntry
-#include <windows.h>
 
 #include "TwoDimArrayCache.h"
 #include "WStringArray.h"

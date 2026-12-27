@@ -38,7 +38,7 @@ void Renderer::RenderCommandProcessorTask::DrainAndReset()
         Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
         if (threadManager->IsShuttingDown())
             return;
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
     }
     ring->readCursor = ring->commandBuffer;
     ring->writeCursor = ring->commandBuffer;
@@ -387,7 +387,7 @@ int Renderer::RenderCommandProcessorTask::Execute(float unused)
         return 3;
     GraphicsCommandRing *ring = this->threadedDriver->commandRing;
     if (ring->Pending() <= 0)
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
     while (ring->Pending() > 0)
     {
         this->PlayCommand(ring);

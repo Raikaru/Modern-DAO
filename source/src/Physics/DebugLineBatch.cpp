@@ -15,7 +15,6 @@
 #include "GraphicsStructures/VertexElement.h"
 #include "Renderer/VertexStreamList.h"
 #include "D3DDriver/D3DGraphicsDriverManager.h"
-#include <windows.h>
 #include "Math/Vector4f.h"
 #include "Math/Vector3f.h"
 #include "dao_x87.h"

@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
-#include <windows.h>
 #include "ECMemory/Pools.h"
 #include "ECPrivate/MemoryManager.h"
 #include "ECPrivate/Block.h"

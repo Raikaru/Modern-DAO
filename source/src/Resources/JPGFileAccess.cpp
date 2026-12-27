@@ -3,7 +3,6 @@
 
 #include "PCH/CorePCH.h"
 #include "ECFileAccess/JPGFileAccess.h"
-#include <windows.h>
 #include "ECFileAccess/FileAccess.h"
 #include "ECFileAccess/ImageTextInfo.h"
 #include <string.h>

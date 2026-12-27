@@ -1,6 +1,5 @@
 #pragma once
 #include "Renderer/FrameBufferInstruction.h"
-#include <windows.h>
 
 namespace Graphics
 {

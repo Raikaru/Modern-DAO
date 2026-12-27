@@ -2,19 +2,6 @@
 #include "NoWinClassMacros.h"
 // The engine string from its real header.
 #include "ECBase/ECString.h"
-#pragma push_macro("HandleMessage")
-#undef HandleMessage
-#pragma push_macro("WIN32_LEAN_AND_MEAN")
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#pragma pop_macro("WIN32_LEAN_AND_MEAN")
-// The engine names these members; <windows.h> maps them to its A/W functions.
-#undef GetClassInfo
-#undef RegisterClass
-
-#pragma pop_macro("HandleMessage")
 #include <Messages/Private/MessageHandler.h>
 #include "Messages/MessageReceiver.h"
 #include "Messages/GameMessage.h"

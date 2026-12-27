@@ -1,7 +1,6 @@
 #pragma once
 #include "ECBase/ECString.h"
 #include "Renderer/ClearColor.h"
-#include <windows.h>
 #include "Multithreading/ScopedLock.h"
 #include "Graphics/IMemoryFootprint.h"
 #include <xutility>

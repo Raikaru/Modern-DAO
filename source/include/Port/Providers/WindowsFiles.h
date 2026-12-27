@@ -1,10 +1,19 @@
 #pragma once
 #include "Port/Files.h"
+#include <cstdio>
 #include <windows.h>
 #include <cwchar>
 #include <new>
 
 namespace dao { namespace port { namespace files {
+inline std::FILE *openStream(const wchar_t *name, Mode mode)
+{
+    if (!name || !*name)
+        return nullptr;
+    std::FILE *stream = nullptr;
+    return ::_wfopen_s(&stream, name, mode == Mode::Read ? L"rb" : L"wb") ? nullptr : stream;
+}
+
 using ByteCount = DWORD;
 
 // Keep the existing field order for the Windows build. A non-null hEvent in

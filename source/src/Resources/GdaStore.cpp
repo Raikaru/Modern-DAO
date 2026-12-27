@@ -3,7 +3,6 @@
 
 #include "PCH/CorePCH.h"
 #include "Port/Time.h"
-#include <windows.h>
 #include "GdaStore.h"
 #include "ECBase/ECString.h"
 #include "ECResMan/NameList.h"

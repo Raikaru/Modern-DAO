@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/DataPCH.h"
+#include "Port/FileProvider.h"
 #include "Gff4/ReadAtOffset.h"
 #include "Gff4/ZeroWordDefault.h"
 #include "SaveGame.h"
@@ -995,7 +996,7 @@ void SaveGame::ExportStorySoFar(int slot, int kind)
             eventList->LinkEndChild(event);
         }
     }
-    FILE *file = _wfopen(fullPath.c_str(), L"wb");
+    FILE *file = ::dao::port::files::openStream(fullPath.c_str(), ::dao::port::files::Mode::Write);
     if (file == 0 || !doc.SaveFile(file))
     {
         ECBase::ECString message;
@@ -1709,7 +1710,7 @@ unsigned int SaveGame::BuildAddInTemplate(Gff4::RootedFile *file)
 }
 
 // FUNCTION: 0x00648050
-void SaveGame::CreateMetaFile()
+void SaveGame::CreateSaveMetadata()
 {
     if (metaFile)
     {
@@ -1729,7 +1730,7 @@ void SaveGame::CreateMetaFile()
 void SaveGame::WriteMetadata(ECBase::ECString *saveName)
 {
     Gff4::BlockRef root;
-    CreateMetaFile();
+    CreateSaveMetadata();
     GetMetaRootStruct(&root);
     if (root.block != 0)
     {
@@ -1924,7 +1925,7 @@ bool SaveGame::ParseData()
 }
 
 // FUNCTION: 0x006489A0
-void SaveGame::CreateFile()
+void SaveGame::CreateSaveFile()
 {
     if (saveFile != 0)
     {

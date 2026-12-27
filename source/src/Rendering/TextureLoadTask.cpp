@@ -107,7 +107,7 @@ void TexManager::PendingLoads::WaitAndClear()
         TextureLoadTask *task = GetValue(cursor);
         while (!task->done)
         {
-            Multithreading::Yield();
+            Multithreading::YieldCurrentThread();
         }
         pool.Release(&task);
         Next(cursor);

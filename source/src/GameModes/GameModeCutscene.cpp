@@ -5,7 +5,6 @@
 
 #include <xlocale>
 #include "KeyTexts.h"
-#include <windows.h>
 #undef FindResource
 #include "GameModeCutscene.h"
 #include "GameModeCutsceneData.h"

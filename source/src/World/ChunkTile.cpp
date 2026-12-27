@@ -8,7 +8,6 @@
 
 #include "dao_vc8_intrin.h"
 #include "IntLimits.h"
-#include <windows.h>
 #include <xmmintrin.h>
 #include <ctype.h>
 #include <math.h>
@@ -333,13 +332,13 @@ bool EC::CExteriorChunk::LoadDetailRim(int detail, bool blocking)
             do
             {
                 state = manager->GetRimLoadState(rim);
-                Multithreading::Yield();
+                Multithreading::YieldCurrentThread();
             } while (state == 3);
             if (gpuRegistered)
                 while (gpuState == 3)
                 {
                     gpuState = manager->GetRimLoadState(gpu);
-                    Multithreading::Yield();
+                    Multithreading::YieldCurrentThread();
                 }
             // Fall through to request the RIM with its assigned pools.
         default:

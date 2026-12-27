@@ -1,5 +1,4 @@
 #pragma once
-#include <windows.h>
 #include <xmmintrin.h>
 #include <string>
 #include "Math/Vector3.h"

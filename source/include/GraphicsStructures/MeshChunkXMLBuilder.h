@@ -1,5 +1,4 @@
 #pragma once
-#include <windows.h>
 #include <vector>
 #include "ECBase/ECString.h"
 #include "Gff4/TemplateView.h"

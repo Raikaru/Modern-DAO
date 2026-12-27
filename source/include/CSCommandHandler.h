@@ -4,7 +4,6 @@
 #include "ChunkPool.h"
 #include "Command.h"
 #include "ECBase/ECDynArray.h"
-#include <windows.h>
 #undef GetObject // CDataArrays::GetObject, not wingdi.h's GetObjectA
 #include <C2DASource.h>
 #include "CombatAnimTable.h"

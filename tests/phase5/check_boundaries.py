@@ -37,7 +37,7 @@ INCLUDES = {
 }
 # This list intentionally describes who still owns concrete integration.
 OWNERS = {
-    "Winsock": ("Network/CNetLayerInternalWin32.cpp", "Network/CNetLayerInternal.cpp", "Network/CNetLayer.cpp"),
+    "Winsock": ("Network/CNetLayerInternalWin32.cpp", "Network/CNetLayerInternal.cpp"),
     "Bink": ("Video/BinkVideo.cpp",),
     "FMOD": ("Audio/CContent_FMOD.cpp",),
     "PhysX": ("Physics/",),
@@ -52,7 +52,7 @@ HOST = re.compile(
     r"QueryPerformanceCounter|GetSystemInfo|GetSystemTime|GetLocalTime|SystemTimeToVariantTime|"
     r"GetNumberFormatW|WideCharToMultiByte|MultiByteToWideChar|ShellExecuteW|MessageBoxW|"
     r"RegOpenKeyExW|RegQueryValueExW|RegCloseKey|GetProcessMemoryInfo|GetProcessHeap|"
-    r"HeapLock|HeapUnlock|HeapAlloc|OutputDebugStringW|"
+    r"HeapLock|HeapUnlock|HeapAlloc|OutputDebugStringW|_wfopen(?:_s)?|_wgetcwd|"
     r"WaitForSingleObject(?:Ex)?|CreateMutexW|ReleaseMutex|CreateSemaphoreW|ReleaseSemaphore|"
     r"(?:Initialize|Enter|TryEnter|Leave|Delete)CriticalSection(?:AndSpinCount)?|"
     r"Interlocked(?:Increment|Decrement|Exchange)|GetProcessAffinityMask|SetProcessAffinityMask|"

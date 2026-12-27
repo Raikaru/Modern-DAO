@@ -1,6 +1,5 @@
 #pragma once
 
-#include <windows.h>
 #include "ECBase/ECString.h"
 #include "CResRef.h"
 #include "ResRef.h"

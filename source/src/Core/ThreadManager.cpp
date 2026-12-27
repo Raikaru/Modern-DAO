@@ -10,13 +10,12 @@
 #include "Multithreading/Thread.h"
 #include "Port/Threads.h"
 #include "Multithreading/TaskQueue.h"
-#undef Yield
 #include "Multithreading/TaskDeque.h"
 #include <algorithm>
 
 namespace Multithreading
 {
-void Yield();
+void YieldCurrentThread();
 
 } // namespace Multithreading
 unsigned int g_renderThreadId;
@@ -362,7 +361,7 @@ bool Multithreading::ThreadManager::DrainWorkerQueues()
         Thread *thread = threads[0];
         if (thread->isFirstThread && thread->waitingForFinalTask)
             break;
-        Yield();
+        YieldCurrentThread();
     }
     return true;
 }

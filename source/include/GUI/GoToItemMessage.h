@@ -1,7 +1,6 @@
 #pragma once
 #include "Messages/Message.h"
 #include "ECBase/ECString.h"
-#include <windows.h>
 namespace Messages { struct ClassInfo; }
 namespace GUI
 {

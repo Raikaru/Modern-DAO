@@ -2,7 +2,6 @@
 #include "IGameRenderOperation.h"
 #include "Math/VectorUA4f.h"
 
-#include <windows.h>
 #include <GraphicsStructures/VertexElement.h>
 
 namespace Graphics

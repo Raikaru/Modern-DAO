@@ -228,7 +228,7 @@ void Resource::StartLoad(int a, Multithreading::Task *b, bool wait)
                 while (r == 1)
                 {
                     ECResMan::Manager()->Unlock();
-                    Multithreading::Yield();
+                    Multithreading::YieldCurrentThread();
                     ECResMan::Manager()->Lock(0);
                     r = other->UpdateLoadState();
                 }
@@ -315,7 +315,7 @@ bool Resource::ReplaceBuffer(unsigned int length, unsigned int fileSize, unsigne
     while (st == 1)
     {
         ECResMan::Manager()->Unlock();
-        Multithreading::Yield();
+        Multithreading::YieldCurrentThread();
         ECResMan::Manager()->Lock(0);
         st = UpdateLoadState();
     }

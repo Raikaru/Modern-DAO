@@ -2,7 +2,6 @@
 #include "Multithreading/Task.h"
 #include "Graphics/IBaseObject.h"
 
-#include <windows.h>
 
 class ModelDeleteTask : public Multithreading::Task
 {

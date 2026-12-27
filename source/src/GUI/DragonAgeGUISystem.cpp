@@ -159,7 +159,6 @@
 #include <math.h>
 #include <string.h>
 #include <vector>
-#include <windows.h>
 #include <xmmintrin.h>
 // KeyTexts.h: this unit's copies of the four key text maps
 // FUNCTION: 0x00AD04A0 `dynamic initializer for 'g_keyboardKeyTexts''

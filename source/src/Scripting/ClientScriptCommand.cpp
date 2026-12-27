@@ -9,7 +9,6 @@
 #include <vector>
 #include "CVirtualMachine.h"
 #include "CVirtualMachineStack.h"
-#include <windows.h>
 #include "ECBase/ECString.h"
 #include "Animation/AnimationManager.h"
 #include <stdlib.h>
@@ -1638,7 +1637,7 @@ int CClientVirtualMachineCommands::GETOBJECTTAG(int commandId, int argumentCount
 // FUNCTION: 0x006D5CB0
 int CClientVirtualMachineCommands::GETTIME(int commandId, int argumentCount)
 {
-    DWORD ticks = 0;
+    ::dao::port::Tick ticks = 0;
     if (g_clientExoApp != 0 && g_clientExoApp->worldTimer != 0)
         ticks = ::dao::port::Time::ticks();
     return g_VirtualMachine->StackPushInteger(ticks) ? 0 : VMError::StackOverflow;

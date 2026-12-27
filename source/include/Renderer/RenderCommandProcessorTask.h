@@ -1,8 +1,6 @@
 #pragma once
 
 #include <stddef.h>
-#include <windows.h>
-#undef Yield
 #include <string.h>
 #include "Multithreading/ThreadManager.h"
 #include "Multithreading/Task.h"
@@ -34,7 +32,7 @@ struct __declspec(align(16)) CommandVector
 
 namespace Multithreading
 {
-void Yield();
+void YieldCurrentThread();
 }
 
 namespace Renderer

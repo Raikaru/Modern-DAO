@@ -5,7 +5,6 @@
 #include "ECLog.h"
 #include "Multithreading/Mutex.h"
 #include "ECFileAccess/FileAccess.h"
-#include <windows.h>
 #include "Port/LocationProvider.h"
 #include <string.h>
 #include <stdio.h>

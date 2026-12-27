@@ -1,6 +1,5 @@
 #pragma once
 #include "Renderer/FrameBufferResource.h"
-#include <windows.h>
 #include "Multithreading/SynchSafePointer.h"
 namespace Graphics
 {

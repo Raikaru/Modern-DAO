@@ -673,7 +673,7 @@ bool AddInsManager::CreateDefaultAddInsXml()
     doc.Parse("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<!--   AddIn "
               "information -->\n<AddInsList>\n</AddInsList>",
               0, TIXML_ENCODING_UNKNOWN);
-    FILE *fp = _wfopen(path.c_str(), L"wb");
+    FILE *fp = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
     if (!fp || !doc.SaveFile(fp))
     {
         ECBase::ECString msg(L"SaveAddIns() : Failed to create new default AddIns.xml file.");
@@ -1601,7 +1601,7 @@ bool AddInsManager::SaveAddIns()
     bool result = false;
     ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
     TiXmlDocument doc;
-    FILE *file = _wfopen(path.c_str(), L"rb");
+    FILE *file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Read);
     if (file)
     {
         result = doc.LoadFile(file, TIXML_ENCODING_UNKNOWN);
@@ -1652,7 +1652,7 @@ bool AddInsManager::SaveAddIns()
                     }
                 }
             }
-            file = _wfopen(path.c_str(), L"wb");
+            file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
             if (!file || !doc.SaveFile(file))
             {
                 ECString diagnostic(L"SaveAddIns() : Failed to save AddIns.xml file.");
@@ -1760,7 +1760,7 @@ bool AddInsManager::LoadAddIns()
 
     ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
     TiXmlDocument document;
-    FILE *file = _wfopen(path.c_str(), L"rb");
+    FILE *file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Read);
     if (file)
     {
         result = document.LoadFile(file, TIXML_ENCODING_UNKNOWN);

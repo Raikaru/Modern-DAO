@@ -4,12 +4,11 @@
 #include "Multithreading/Thread.h"
 #include "Multithreading/ScopedLock.h"
 #include "Port/Time.h"
-#undef Yield
 
 namespace Multithreading
 {
 // FUNCTION: 0x004E6160
-void Yield()
+void YieldCurrentThread()
 {
     ::dao::port::Time::yield();
 }

@@ -3,7 +3,6 @@
 
 #include "PCH/CorePCH.h"
 #include "CNetLayerWindow.h"
-#include <windows.h>
 #include "CNetLayer.h"
 #include "CNetLayerBufferPool.h"
 #include <zlib.h>
@@ -138,7 +137,7 @@ int CNetLayerWindow::IsAckTimerExpired(unsigned int now)
 void CNetLayerWindow::StartSendTimer()
 {
     sendTimerActive = 1;
-    DWORD t = ::dao::port::Time::ticks();
+    ::dao::port::Tick t = ::dao::port::Time::ticks();
     sendDeadline = t + sendInterval;
     if (sendDeadline > 0xffffdfffu)
         sendDeadline = 0;

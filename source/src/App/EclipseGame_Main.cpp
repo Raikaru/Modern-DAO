@@ -86,10 +86,8 @@
 #include <math.h>
 #include "ECResMan.h"
 #include "MessageRegistry.h"
-#include <direct.h>
 #include "Port/LocationProvider.h"
 #include <wctype.h>
-#include <windows.h>
 #include <string.h>
 #include "Multithreading/Mutex.h"
 #include "ECResMan/ResourceSource.h"
@@ -1835,15 +1833,17 @@ void EclipseGame::SetUpFileAliases()
     }
 
     installDirectory.Assign(L".\\");
-    wchar_t cwdBuf[MAX_PATH];
-    if (_wgetcwd(cwdBuf, MAX_PATH) != 0)
+    const auto working = ::dao::port::paths::absolute(L".");
+    if (!working.empty())
     {
-        ECBase::ECString cwdStr(cwdBuf);
+        ECBase::ECString cwdStr(working.c_str());
         ECBase::ECString modPath = cwdStr + L"\\modules";
         ECBase::ECList<ECFileAccess::DirectoryEntry> files((ECFileAccess::DirectoryEntry()));
         if (!ECFileAccess::FindAllFiles(&modPath, &files, false))
         {
             int lastSeparator = cwdStr.rfind(L'\\');
+            if (lastSeparator < 0)
+                lastSeparator = cwdStr.rfind(L'/');
             if (lastSeparator >= 0)
             {
                 cwdStr = cwdStr.Left(lastSeparator + 1);

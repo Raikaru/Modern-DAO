@@ -9,7 +9,6 @@
 #include <new>
 #include <string.h>
 #include <wchar.h>
-#include <windows.h>
 #include "ECMemory/PoolScope.h"
 #include "ECMemory/Pools.h"
 

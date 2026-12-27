@@ -602,7 +602,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
                 do
                 {
                     lock.Unlock();
-                    Multithreading::Yield();
+                    Multithreading::YieldCurrentThread();
                     lock.Lock(-1);
                 } while (g_threadLoadingNames[i].EqualsNoCase(lowerName));
                 TexturePtr found = FindCachedTexture(lowerName);
