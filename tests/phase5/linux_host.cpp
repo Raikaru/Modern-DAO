@@ -1,5 +1,6 @@
 #include "Port/FileProvider.h"
 #include "Port/LocationProvider.h"
+#include "Port/SettingsProvider.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +26,46 @@ struct TempDirectory
             std::filesystem::remove_all(path, ec);
     }
 };
+
+bool testProfile()
+{
+    TempDirectory temporary;
+    EXPECT(temporary.path);
+    const auto path = host::paths::wide(temporary.path) + L"\\h\u00e9ros.ini";
+    const auto name = host::paths::native(path.c_str());
+    auto &ini = host::settings();
+    auto write = [&](const wchar_t *section, const wchar_t *option, const wchar_t *value) {
+        return ini.write(path.c_str(), section, option, value);
+    };
+    auto bytes = [&] {
+        std::ifstream input(name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    wchar_t text[8] = {L'x'};
+    EXPECT(ini.read(path.c_str(), L"Game", L"Missing", text, 8) == 0 && !text[0]);
+    EXPECT(write(L"Game", L"Difficulty", L"2"));
+    EXPECT(bytes() == "[Game]\r\nDifficulty=2\r\n");
+    const std::string prefix = "\xef\xbb\xbf[Game]\r\n; Comment\r\nDifficulty =";
+    std::ofstream(name, std::ios::binary) << prefix << " \"normal\" \r\n[Controls]\r\nHelp=H";
+    EXPECT(ini.read(path.c_str(), L"GAME", L"difficulty", text, 4) == 3 && std::wstring(text) == L"nor");
+    EXPECT(ini.read(path.c_str(), L"GAME", L"difficulty", text, 8) == 6 && std::wstring(text) == L"normal");
+    EXPECT(write(L"game", L"DIFFICULTY", L"1"));
+    EXPECT(write(L"game", L"Name", L"\u00c9toile"));
+    EXPECT(write(L"New", L"Mode", L"Offline"));
+    EXPECT(ini.read(path.c_str(), L"Game", L"name", text, 8) == 6 && std::wstring(text) == L"\u00c9toile");
+    EXPECT(bytes() == prefix + "1\r\nName=\xc3\x89toile\r\n[Controls]\r\nHelp=H\r\n[New]\r\nMode=Offline\r\n");
+    EXPECT(!write(L"Game", L"A\nB", L"foo"));
+    EXPECT(!write(L"Game", L"A", L"bar\n[B]"));
+    EXPECT(write(L"Game", L"name", L""));
+    EXPECT(!ini.read(path.c_str(), L"game", L"NAME", text, 8) && !text[0]);
+    const auto alias = path + L".link";
+    EXPECT(!::symlink(name.c_str(), host::paths::native(alias.c_str()).c_str()));
+    EXPECT(!ini.write(alias.c_str(), L"Game", L"name", L"Changed"));
+    std::ofstream(name, std::ios::binary).write("A\0B", 3);
+    EXPECT(!write(L"Game", L"Difficulty", L"1"));
+    EXPECT(bytes() == std::string("A\0B", 3));
+    return true;
+}
 
 bool testFiles()
 {
@@ -83,7 +124,7 @@ bool testFiles()
 
 int main()
 {
-    if (!testFiles())
+    if (!testFiles() || !testProfile())
         return 1;
     std::puts("Linux host providers passed.");
 }
