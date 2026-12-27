@@ -1,5 +1,10 @@
 #pragma once
 namespace dao { namespace port { namespace audio {
+// Borrowed identity of an event owned by the active audio renderer. Only
+// that renderer can resolve the handle. Null denotes no active voice.
+struct EventToken;
+using EventHandle = EventToken *;
+
 struct Point
 {
     float x, y, z;

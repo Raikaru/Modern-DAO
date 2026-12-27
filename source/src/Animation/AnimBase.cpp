@@ -1735,11 +1735,11 @@ void AnimBase::SetCurrentAnimationByName(const ECBase::ECString *name, float spe
 }
 
 // FUNCTION: 0x00A60260
-void AnimBase::KeepClipEventHandle(const ECBase::ECString &clipName, FMOD::Event *handle)
+void AnimBase::KeepClipEventHandle(const ECBase::ECString &clipName, ::dao::port::audio::EventHandle handle)
 {
     if (handle)
     {
-        typedef std::multimap<ECBase::ECString, FMOD::Event *> Handles;
+        typedef std::multimap<ECBase::ECString, ::dao::port::audio::EventHandle> Handles;
         std::pair<Handles::iterator, Handles::iterator> range;
         range = clipSoundHandles.equal_range(clipName);
         if (range.first != clipSoundHandles.end())
@@ -1750,14 +1750,14 @@ void AnimBase::KeepClipEventHandle(const ECBase::ECString &clipName, FMOD::Event
                     return;
             }
         }
-        clipSoundHandles.insert(std::pair<ECBase::ECString, FMOD::Event *>(clipName, handle));
+        clipSoundHandles.insert(std::pair<ECBase::ECString, ::dao::port::audio::EventHandle>(clipName, handle));
     }
 }
 
 // FUNCTION: 0x00A603C0
 void AnimBase::ReleaseClipAttachments(const ECBase::ECString &clip)
 {
-    typedef std::multimap<ECBase::ECString, FMOD::Event *> M;
+    typedef std::multimap<ECBase::ECString, ::dao::port::audio::EventHandle> M;
     std::pair<M::iterator, M::iterator> r;
     r = clipSoundHandles.equal_range(clip);
     if (r.first != clipSoundHandles.end())
@@ -1766,7 +1766,7 @@ void AnimBase::ReleaseClipAttachments(const ECBase::ECString &clip)
         {
             for (; r.first != r.second; ++r.first)
             {
-                FMOD::Event *ev = (*r.first).second;
+                ::dao::port::audio::EventHandle ev = (*r.first).second;
                 SoundManager::Get()->StopEvent(ev);
             }
         }

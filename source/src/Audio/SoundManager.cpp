@@ -10,7 +10,7 @@
 #endif
 #include <limits>
 #include "SoundManager.h"
-#include "EclipsePrivate/CContentRenderer_FMOD.h"
+#include "EclipsePrivate/CContentRenderer.h"
 #include "Quaternion.h"
 #include "CRules.h"
 #include "SoundEventInstance.h"
@@ -18,11 +18,11 @@
 #include "EclipsePrivate/CContentBank.h"
 #include "MusicController.h"
 #include "SoundPlayParams.h"
-#include "EclipsePrivate/CContent_FMOD.h"
+#include "EclipsePrivate/CContent.h"
 #include "SoundDuck.h"
 #include "ECResMan/ResMan.h"
 #include "MusicThemeWrapper.h"
-#include "EclipsePrivate/CMusicThemeContent_FMOD.h"
+#include "EclipsePrivate/CMusicThemeContent.h"
 extern const wchar_t *g_voiceCategoryNames[4];
 
 static inline const ECBase::ECString *StringArgument(const ECBase::ECString &value)
@@ -105,7 +105,7 @@ void SoundManager::GetMemoryStats(int *current, int *maximum)
 }
 
 // FUNCTION: 0x005B5F00
-unsigned char SoundManager::StopEvent(FMOD::Event *event)
+unsigned char SoundManager::StopEvent(::dao::port::audio::EventHandle event)
 {
     if (renderer != 0)
     {
@@ -632,7 +632,7 @@ void SoundEventInstance::SetOcclusion(float direct, float reverb)
 }
 
 // FUNCTION: 0x005B6A40
-FMOD::Event *SoundEventInstance::GetEvent()
+::dao::port::audio::EventHandle SoundEventInstance::GetEvent()
 {
     if (content != 0)
         return content->GetEvent();
@@ -2886,7 +2886,7 @@ bool SoundManager::Initialize(bool loadMusicProject, bool forceStereo, void *out
     settings.output.forceStereo = forceStereo;
     LoadSoundSettings();
     if (renderer == 0)
-        renderer = EclipsePrivate::CreateContentRenderer_FMOD();
+        renderer = EclipsePrivate::CreateContentRenderer();
     if (renderer != 0)
     {
         if (projects == 0)

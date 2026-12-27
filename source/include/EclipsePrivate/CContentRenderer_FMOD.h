@@ -8,10 +8,6 @@ namespace EclipsePrivate
 {
 class CContent;
 }
-namespace FMOD
-{
-class Event;
-}
 namespace ECBase
 {
 template <class T> class ECDynArray;
@@ -20,7 +16,6 @@ struct SoundSettings;
 namespace EclipsePrivate
 {
 class CContentBank;
-class CMusicThemeContent_FMOD;
 struct CategoryData;
 } // namespace EclipsePrivate
 namespace FMOD
@@ -31,7 +26,6 @@ class EventProject;
 
 namespace EclipsePrivate
 {
-CContentRenderer *CreateContentRenderer_FMOD(); // 0x005BDD40
 
 class CContentRenderer_FMOD : public EclipsePrivate::CContentRenderer
 {
@@ -49,7 +43,7 @@ class CContentRenderer_FMOD : public EclipsePrivate::CContentRenderer
                                         const Math::Vector4f *up);              // override slot 7, 0x005BE7F0
     virtual EclipsePrivate::CContentBank *CreateContentBank();                  // override slot 9, 0x005BE4B0
     virtual EclipsePrivate::CContent *CreateContent();                          // override slot 10, 0x005C0260
-    virtual EclipsePrivate::CMusicThemeContent_FMOD *CreateMusicThemeContent(); // override slot 11, 0x005C4910
+    virtual EclipsePrivate::CMusicThemeContent *CreateMusicThemeContent(); // override slot 11, 0x005C4910
     virtual bool SetCategory(const ECBase::ECString &name, const float *gain, const float *volume,
                              const float *pitch); // override slot 12, 0x005C3A80
     virtual bool SetCategoryPaused(const ECBase::ECString &categoryName,
@@ -67,7 +61,7 @@ class CContentRenderer_FMOD : public EclipsePrivate::CContentRenderer
                                       bool streamsOnly);                  // override slot 20, 0x005C0310
     virtual bool GetReverbDebugText(ECBase::ECString *out);               // override slot 21, 0x005C17A0
     virtual void GetCategoryDebugText(ECBase::ECString *out);             // override slot 22, 0x005C3130
-    virtual bool StopEvent(FMOD::Event *event);                           // override slot 23, 0x005BE650
+    virtual bool StopEvent(::dao::port::audio::EventHandle event);                           // override slot 23, 0x005BE650
     virtual void *GetOutputHandle();                                      // override slot 24, 0x005BE630
     virtual bool GetSpeakerModeName(ECBase::ECString *outName);           // override slot 25, 0x005BE540
     EclipsePrivate::CategoryData *AddCategory(FMOD::EventCategory *node); // 0x005C4980

@@ -25,10 +25,9 @@
 #include "EngineServices.h"
 #include "SoundSettings.h"
 #include "Diagnostics.h"
-#include "GraphicsStructures/SpeedTreeForest.h"
 #include <vector>
 
-extern FMOD::System *g_fmodSystem;
+FMOD::System *g_fmodSystem;
 
 FMOD::EventSystem *g_fmodEventSystem;
 
@@ -158,6 +157,19 @@ ECBase::ECString ReverbChannelGroup::GetName()
 }
 
 } // namespace EclipsePrivate
+
+// FUNCTION: 0x005BDD40
+EclipsePrivate::CContentRenderer *EclipsePrivate::CreateContentRenderer()
+{
+    return new CContentRenderer_FMOD();
+}
+
+// The linker folded this callback into an identical body (0x0052D6C0).
+// FUNCTION: 0x0052D6C0
+void *F_CALLBACK FMODMemoryAllocCallback(unsigned int size, FMOD_MEMORY_TYPE type)
+{
+    return ::operator new(size);
+}
 
 // FUNCTION: 0x005BE1E0
 void *F_CALLBACK FMODMemoryReallocCallback(void *ptr, unsigned int size, FMOD_MEMORY_TYPE type)
@@ -327,18 +339,10 @@ void *EclipsePrivate::CContentRenderer_FMOD::GetOutputHandle()
 }
 
 // FUNCTION: 0x005BE650
-bool EclipsePrivate::CContentRenderer_FMOD::StopEvent(FMOD::Event *event)
+bool EclipsePrivate::CContentRenderer_FMOD::StopEvent(::dao::port::audio::EventHandle event)
 {
-    if (event != 0)
-    {
-        if (::dao::port::threads::current() == s_initThreadId)
-        {
-            int fadeOutMs = 400;
-            event->setPropertyByIndex(FMOD_EVENTPROPERTY_FADEOUT, &fadeOutMs, true);
-            return ::dao::port::audio::voice(event).stop();
-        }
-    }
-    return false;
+    return event && ::dao::port::threads::current() == s_initThreadId &&
+           ::dao::port::audio::stopWithFade(event, 400);
 }
 
 // FUNCTION: 0x005BE6A0
@@ -675,9 +679,9 @@ void EclipsePrivate::CContent_FMOD::SetReverbPresetName(const ECBase::ECString &
 }
 
 // FUNCTION: 0x005BEFF0
-FMOD::Event *EclipsePrivate::CContent_FMOD::GetEvent()
+::dao::port::audio::EventHandle EclipsePrivate::CContent_FMOD::GetEvent()
 {
-    return event;
+    return ::dao::port::audio::borrow(event);
 }
 
 // FUNCTION: 0x005BF000
@@ -3062,7 +3066,7 @@ bool EclipsePrivate::CMusicThemeContent_FMOD::CollectSyncPoints(FMOD::ChannelGro
 }
 
 // FUNCTION: 0x005C4910
-EclipsePrivate::CMusicThemeContent_FMOD *EclipsePrivate::CContentRenderer_FMOD::CreateMusicThemeContent()
+EclipsePrivate::CMusicThemeContent *EclipsePrivate::CContentRenderer_FMOD::CreateMusicThemeContent()
 {
     return new CMusicThemeContent_FMOD();
 }
@@ -3460,7 +3464,7 @@ EclipsePrivate::CContentBank *EclipsePrivate::CContentRenderer::CreateContentBan
     return 0;
 }
 
-EclipsePrivate::CMusicThemeContent_FMOD *EclipsePrivate::CContentRenderer::CreateMusicThemeContent()
+EclipsePrivate::CMusicThemeContent *EclipsePrivate::CContentRenderer::CreateMusicThemeContent()
 {
     return 0;
 }
@@ -3542,7 +3546,7 @@ void EclipsePrivate::CContentRenderer::SetReverbPresets(ECBase::ECDynArray<ECBas
 {
 }
 
-bool EclipsePrivate::CContentRenderer::StopEvent(FMOD::Event *)
+bool EclipsePrivate::CContentRenderer::StopEvent(::dao::port::audio::EventHandle)
 {
     return false;
 }

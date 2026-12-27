@@ -4,10 +4,7 @@
 #include "ECBase/ECString.h"
 #include "Math/Vector4f.h"
 #include "Math/VectorXYZ4f.h"
-namespace FMOD
-{
-class Event;
-}
+#include "Port/Audio.h"
 
 struct EventProperties;
 
@@ -117,7 +114,7 @@ class CContent
                                                                EclipsePrivate::CContent_FMOD::GetSoundDefIndex */
     virtual bool IsAmbientVO(const ECBase::ECString *path); /* new slot 43, not yet matched, named after
                                                           EclipsePrivate::CContent_FMOD::IsAmbientVO */
-    virtual FMOD::Event *GetEvent();                        /* new slot 44, not yet matched, named after
+    virtual ::dao::port::audio::EventHandle GetEvent();                        /* new slot 44, not yet matched, named after
                                                      EclipsePrivate::CContent_FMOD::GetEvent */
     CContent();
     float directOcclusion;         // +0x10

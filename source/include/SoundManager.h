@@ -8,10 +8,7 @@
 #include "SoundSettings.h"
 
 #include <utility>
-namespace FMOD
-{
-class Event;
-}
+#include "Port/Audio.h"
 
 namespace EclipsePrivate
 {
@@ -103,7 +100,7 @@ class SoundManager
     bool GetCPUUsage(float *dsp, float *stream, float *update,
                      float *total);                  // 0x005B5EA0
     void GetMemoryStats(int *current, int *maximum); // 0x005B5EC0
-    unsigned char StopEvent(FMOD::Event *event);     // 0x005B5F00
+    unsigned char StopEvent(::dao::port::audio::EventHandle event);     // 0x005B5F00
     bool LoadSoundSettings();                        // 0x005B5F20
     bool GetSpeakerModeName(ECBase::ECString *name); // 0x005B60D0
     void *GetOutputHandle();                         // 0x005B60F0

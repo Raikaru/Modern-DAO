@@ -25,10 +25,7 @@
 #include "PartyTactics.h"
 #include "PortraitProperties.h"
 
-namespace FMOD
-{
-class Event;
-}
+#include "Port/Audio.h"
 class ResRef;
 class MovementPath;
 namespace Physics
@@ -457,7 +454,7 @@ class CCCreature : public CCObject, public ItemPossessor
     int PlayAttackAnimationRow(int row);                                          // 0x006A41A0
     bool PlayMissEvadeReaction(AnimEvent *event, AttackRecord *handRecord);       // 0x006AAE20
     bool PlayMovementSoundInstance(SoundEventInstance *inst, const ECBase::ECString *eventName,
-                                   FMOD::Event **out);            // 0x006AA940
+                                   ::dao::port::audio::EventHandle *out);            // 0x006AA940
     void PlaySoundSet(int soundSetId, float volume, bool flag);   // 0x006B5740
     void PlaySoundSetVoice(int strId, unsigned char force);       // 0x0069FE50
     bool PushAside(CCCreature *other, const Math::Vector4f *dir); // 0x006AC0A0

@@ -130,6 +130,3 @@ class SpeedTreeForest : public Graphics::IRenderableNode
     }
 };
 } // namespace GraphicsStructures
-
-// Free functions defined in SpeedTreeForest.cpp, declared here once for all users.
-void *__stdcall FMODMemoryAllocCallback(unsigned int, unsigned int);

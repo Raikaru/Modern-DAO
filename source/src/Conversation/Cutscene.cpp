@@ -66,7 +66,7 @@
 #include "Physics/IPhysicsScene.h"
 #include "Pathfinding/World.h"
 #include "Location.h"
-#include "EclipsePrivate/CContent_FMOD.h"
+#include "EclipsePrivate/CContent.h"
 #include "ECLog.h"
 #include "EngineServices.h"
 #include "FacialAnimation/FacialAnimationManager.h"

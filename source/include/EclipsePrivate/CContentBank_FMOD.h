@@ -2,6 +2,11 @@
 
 #include "CContentBank.h"
 
+namespace FMOD
+{
+class EventProject;
+}
+
 namespace EclipsePrivate
 {
 class CContentBank_FMOD : public CContentBank
@@ -18,5 +23,8 @@ class CContentBank_FMOD : public CContentBank
     virtual unsigned GetMemoryUsedKB();
     virtual bool GetGroupProperty(ECBase::ECString *group, ECBase::ECString *property, int *value);
     void Unload();
+
+  private:
+    FMOD::EventProject *handle; // +0x4C in the Win32 bank
 };
 } // namespace EclipsePrivate

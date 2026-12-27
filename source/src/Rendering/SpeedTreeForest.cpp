@@ -82,7 +82,6 @@
 
 #include <algorithm>
 #include <d3d9.h>
-#include <fmod.hpp>
 #include <math.h>
 #include <new>
 #include <sstream>
@@ -1023,13 +1022,6 @@ void CInstancePhysicsNode::ClearPhysicsActor()
 Physics::ISimulatable *CInstancePhysicsNode::GetOwnerSimulatable()
 {
     return owner;
-}
-
-// The linker folded this callback into an identical body (0x0052D6C0).
-// FUNCTION: 0x0052D6C0
-void *F_CALLBACK FMODMemoryAllocCallback(unsigned int size, FMOD_MEMORY_TYPE type)
-{
-    return ::operator new(size);
 }
 
 // the exe folds this trivial body with Stub::ReturnZero_4 (0x009BD510)

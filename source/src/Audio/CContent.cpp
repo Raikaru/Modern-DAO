@@ -7,15 +7,12 @@
 #define WIN32
 #endif
 #include <limits>
-#include <fmod.hpp>
-#include "EclipsePrivate/CContentRenderer_FMOD.h"
+#include "EclipsePrivate/CContentRenderer.h"
 #include "EclipsePrivate/CContent.h"
 
 static float DAT_00c324fc = std::numeric_limits<float>::infinity();
 
 static double DAT_00c32500 = std::numeric_limits<double>::infinity();
-
-FMOD::System *g_fmodSystem;
 
 // FUNCTION: 0x005BDCE0
 EclipsePrivate::CContentRenderer::~CContentRenderer()
@@ -38,12 +35,6 @@ void EclipsePrivate::CContentRenderer::SetListenerOrientation(const Math::Vector
 // The exe shares this with other identical functions (0x00738C90).
 void EclipsePrivate::CContentRenderer::vf20(int, int)
 {
-}
-
-// FUNCTION: 0x005BDD40
-EclipsePrivate::CContentRenderer *EclipsePrivate::CreateContentRenderer_FMOD()
-{
-    return new CContentRenderer_FMOD();
 }
 
 // FUNCTION: 0x005BDDB0
@@ -126,7 +117,7 @@ int EclipsePrivate::CContent::GetParameterIndex(ECBase::ECString *)
 }
 
 // the exe folds this trivial body with bytes 33c0c3cccccc (0x004137B0)
-FMOD::Event *EclipsePrivate::CContent::GetEvent()
+::dao::port::audio::EventHandle EclipsePrivate::CContent::GetEvent()
 {
     return 0;
 }

@@ -118,4 +118,18 @@ class FmodVoice final : public Voice
     }
 };
 inline FmodVoice voice(FMOD::Event *event) { return FmodVoice(event); }
+
+inline EventHandle borrow(FMOD::Event *event)
+{
+    return reinterpret_cast<EventHandle>(event);
+}
+
+inline bool stopWithFade(EventHandle token, int milliseconds)
+{
+    if (!token)
+        return false;
+    auto *event = reinterpret_cast<FMOD::Event *>(token);
+    event->setPropertyByIndex(FMOD_EVENTPROPERTY_FADEOUT, &milliseconds, true);
+    return voice(event).stop();
+}
 }}} // namespace dao::port::audio

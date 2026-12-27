@@ -26,11 +26,6 @@
 #include "ECBase/ECDynArray.h"
 #include "Map.h"
 
-namespace FMOD
-{
-class EventProject;
-}
-
 namespace EclipsePrivate
 {
 class CContentBank
@@ -48,6 +43,5 @@ class CContentBank
     int users;                                     // +0x20
     Map<int, ECBase::ECDynArray<int> *> soundSets; // +0x24
     Map<int, int> lastPlayed;                      // +0x38
-    FMOD::EventProject *handle;                    // +0x4C
 };
 } // namespace EclipsePrivate

@@ -5786,7 +5786,7 @@ bool CCCreature::FadeOutFinishedAnimation(AnimationEvent *event)
 
 // FUNCTION: 0x006AA940
 inline bool CCCreature::PlayMovementSoundInstance(SoundEventInstance *inst, const ECBase::ECString *eventName,
-                                                  FMOD::Event **out)
+                                                  ::dao::port::audio::EventHandle *out)
 {
     if (inst == 0)
         return false;
@@ -9086,7 +9086,7 @@ bool CCCreature::PlayAnimationEventSound(AnimEvent *event)
 
     for (unsigned int index = 0; index < paths.size(); ++index)
     {
-        FMOD::Event *handle = 0;
+        ::dao::port::audio::EventHandle handle = 0;
         switch (id)
         {
         case 1:
