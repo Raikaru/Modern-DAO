@@ -1,0 +1,116 @@
+#pragma once
+#include "NoWinClassMacros.h"
+// GameModeController (sizeof 0xD8): owns the game modes and switches between
+// them. 0 virtual slots of its own, 5 overrides.
+#include "SmartData/Attribute.h"
+#include "SmartData/SmartObject.h"
+#include "ECBase/ECString.h"
+#include "Messages/ClassInfo.h"
+#include "Math/SineFade.h"
+#include "GameModeRequest.h"
+#include "ECBase/ECDynArray.h"
+#include <stddef.h>
+class CameraControllerExplore;
+class CameraRig;
+class GameMode;
+class Orders;
+class GameModeData;
+class GameModeRequest;
+namespace GUI
+{
+class GUIMessage;
+}
+namespace Messages
+{
+class GameMessage;
+}
+class LoadGameMessage;
+class OpenConsoleMessage;
+class PauseMessage;
+class RawInputMessage;
+class SaveGameMessage;
+class SelectNextCharacterMessage;
+class SelectPreviousCharacterMessage;
+class SetGameModeMessage;
+class ShutDownToStartMenuMessage;
+class TakeScreenshotMessage;
+class UnpauseMessage;
+class UserTogglePauseMessage;
+
+class GameModeController : public SmartData::SmartObject
+{
+  public:
+    DAO_DECLARE_CLASS_INFO_OUT_OF_LINE()         // StaticClassInfo 0x0063FF40
+    virtual Messages::ClassInfo *GetClassInfo(); // override slot 0, 0x00640C20
+    virtual SmartData::SmartObject *Clone();     // override slot 1, 0x00641780
+    virtual void RegisterClass();                // override slot 2, 0x00642B80
+    virtual void RegisterMessageHandlers();      // override slot 3, 0x00642AD0
+    virtual ~GameModeController();               // override slot 4, 0x00640E40
+    // virtual ~GameModeController();  // override slot 2 of the table at +8,
+    // 0x00640C50 (not declared: secondary table) virtual ~GameModeController();
+    // // override slot 1 of the table at +28, 0x00640C30 (not declared: secondary
+    // table) virtual ~GameModeController();  // override slot 0 of the table at
+    // +32, 0x00640C40 (not declared: secondary table)
+    void ClearRequests(); // 0x00641700
+    void DestroyModes();  // 0x0063FFA0
+    // 0x00641050: the compiler-generated copy constructor (Clone)
+    GameModeController();              // 0x00641370
+    int GetGameMode();                 // 0x00640060
+    bool HasLoadingRequest();          // 0x00640360
+    int Initialize(int startMode);     // 0x00641870
+    bool IsLoading();                  // 0x00640070
+    void OnPausedChanged(bool paused); // 0x006402F0
+    static ECBase::ECString s_screenshotPrefix;
+    void SetGameMode(int mode, int force, GameModeData *data); // 0x006414A0
+    void SetRoofFade(bool on, float length, bool flag);        // 0x00640250
+    void ShowRoofsForScene(bool restore);                      // 0x006403F0
+    void Shutdown();                                           // 0x00642010
+    void SwitchMode();                                         // 0x00641D30
+    bool TakeRequest(GameModeRequest *out, bool *taken,
+                     bool *fromQueue); // 0x00640C60
+    void Update(float dt);             // 0x00641F90
+    void PreUpdate();                  // 0x005BDCF0 (folded no-op)
+
+    GameMode **modes;                                 // +0x58
+    CameraRig *cameraRig;                             // +0x5C
+    CameraControllerExplore *cameraController;        // +0x60
+    SmartData::Attribute<int> currentModeAttribute;   // +0x64
+    GameMode *currentModeObject;                      // +0x74
+    int currentMode;                                  // +0x78
+    int requestedFromMode;                            // +0x7C
+    int requestForce;                                 // +0x80
+    int clearedAtSwitch;                              // +0x84
+    int previousMode;                                 // +0x88
+    GameModeRequest baseRequest;                      // +0x8C
+    ECBase::ECDynArray<GameModeRequest> requestQueue; // +0x9C
+    Orders *orders;                                   // +0xAC: one byte the constructor allocates and the
+                                                      // destructor frees
+    Math::SineFade roofFade;                          // +0xB0
+    // The roof cutoff CCArea::Update 0x0068AF30 passes to SetCutoff: the faded value and the flag (a bool, passed
+    // without conversion). One 8-byte block: the copy constructor 0x00641050 copies it as two dwords.
+    struct RoofCutoff
+    {
+        float value; // +0x0
+        bool flag;   // +0x4
+    };
+    RoofCutoff roofCutoff; // +0xD0
+
+    // Overloads the handler templates are named by
+    // (Messages/Private/MemberFunctionMessageHandler.h); the registrations in the
+    // sources use the library-named HandleMessage_<Message> members.
+  public:
+    bool HandleMessage(const ::GUI::GUIMessage &message);
+    bool HandleMessage(const ::Messages::GameMessage &message);
+    bool HandleMessage(const ::LoadGameMessage &message);
+    bool HandleMessage(const ::OpenConsoleMessage &message);
+    bool HandleMessage(const ::PauseMessage &message);
+    bool HandleMessage(const ::RawInputMessage &message);
+    bool HandleMessage(const ::SaveGameMessage &message);
+    bool HandleMessage(const ::SelectNextCharacterMessage &message);
+    bool HandleMessage(const ::SelectPreviousCharacterMessage &message);
+    bool HandleMessage(const ::SetGameModeMessage &message);
+    bool HandleMessage(const ::ShutDownToStartMenuMessage &message);
+    bool HandleMessage(const ::TakeScreenshotMessage &message);
+    bool HandleMessage(const ::UnpauseMessage &message);
+    bool HandleMessage(const ::UserTogglePauseMessage &message);
+};

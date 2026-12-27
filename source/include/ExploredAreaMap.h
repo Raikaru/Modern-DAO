@@ -1,0 +1,53 @@
+#pragma once
+struct Vector3f;
+namespace Math
+{
+class Vector4f;
+}
+
+class MinimapRenderOperation;
+class MinimapRefreshOperation;
+
+// ExploredAreaMap: fog-of-war bitmap for the current area's minimap (CCArea
+// +0x4F8). Size 0x30 (CCArea::Load 0x0068BACF pushes 0x30 before operator new).
+// No virtual functions.
+class ExploredAreaMap
+{
+  public:
+    ExploredAreaMap();                                          // 0x007C9890
+    ~ExploredAreaMap();                                         // 0x007C9940
+    void Init(float p1, float p2, float p3, float p4);          // 0x007C9580
+    void SetBits(const unsigned char *data, unsigned int size); // 0x007C9620
+    void OrBits(const unsigned char *data, unsigned int size);  // 0x007C9640
+    unsigned char *GetBits(unsigned int *outSize);              // 0x007C9680
+    int IsCellInGrid(const int *cell);                          // 0x007C9690
+    void CellToBit(const int *cell, int *outByte, int *outBit); // 0x007C96C0
+    void CellToClip(const int *cell, Vector3f &clip);           // 0x007C9700
+    void WorldToCell(const float *worldXY, int *cell);          // 0x007C9740
+    void CellToWorld(const int *cell, Vector3f &out);           // 0x007C9800
+    void MarkCell(const int *cell);                             // 0x007C99C0
+    bool IsCellExplored(const int *cell);                       // 0x007C9A00
+    bool NoExploredCellNear(const Math::Vector4f &position);    // 0x007C9A50
+    void UpdateMapNoteVisible(unsigned int objectId);           // 0x007C9BF0
+    void MarkPosition(const float *position);                   // 0x007C9D20
+    void RequestMaskRepaint();                                  // 0x007C9D70
+    void MakeCurrent();                                         // 0x007C9DE0
+    void SetAllExplored(unsigned char explored);                // 0x007C9E00
+    void UpdateMapNoteVisibility();                             // 0x007C9E30
+
+    static ExploredAreaMap *s_current;   // 0x00C38DEC
+    static float s_noExploredCellRadius; // 0x00C38DF4
+    static float s_exploreRadius;        // 0x00C38DF0
+
+    float left;                                // +0x00
+    float bottom;                              // +0x04
+    float right;                               // +0x08
+    float top;                                 // +0x0C
+    unsigned char *bits;                       // +0x10
+    int bitsSize;                              // +0x14
+    int width;                                 // +0x18
+    int height;                                // +0x1C
+    int lastCell[2];                           // +0x20
+    MinimapRenderOperation *renderOperation;   // +0x28
+    MinimapRefreshOperation *refreshOperation; // +0x2C
+};

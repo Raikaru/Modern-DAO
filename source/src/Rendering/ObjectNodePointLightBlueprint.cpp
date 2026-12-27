@@ -1,0 +1,106 @@
+// The original translation unit of the object 0x0055F1E0..0x0055F460 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GraphicsPCH.h"
+#include <new>
+#include "GraphicsStructures/ObjectNodePointLight.h"
+#include "GraphicsStructures/ObjectNodeAmbientLight.h"
+#include "GraphicsStructures/ObjectNodeLightProbe.h"
+
+// FUNCTION: 0x0055F1E0
+void GraphicsStructures::ObjectNodePointLightBlueprint::GetMemoryFootprint(int *outBytes, int *outSecondBytes)
+{
+    int baseFirst;
+    int baseSecond;
+    *outBytes = 0;
+    *outSecondBytes = 0;
+    *outBytes += sizeof(ObjectNodePointLightBlueprint);
+    ObjectNodeBlueprint::GetMemoryFootprint(&baseFirst, &baseSecond);
+    *outBytes += baseFirst;
+    *outSecondBytes += baseSecond;
+}
+
+// FUNCTION: 0x0055F220
+GraphicsStructures::ObjectNodePointLight *GraphicsStructures::ObjectNodePointLightBlueprint::ConstructNode(
+    void *memory, Object *owner, ObjectNodeBlueprint *blueprint)
+{
+    return new (memory) ObjectNodePointLight(owner, blueprint);
+}
+
+// FUNCTION: 0x0055F280
+GraphicsStructures::ObjectNodeAmbientLight *GraphicsStructures::ObjectNodeAmbientLightBlueprint::ConstructNode(
+    void *memory, Object *owner, ObjectNodeBlueprint *blueprint)
+{
+    return new (memory) ObjectNodeAmbientLight(owner, blueprint);
+}
+
+// FUNCTION: 0x0055F2E0
+GraphicsStructures::ObjectNodeLightProbe *GraphicsStructures::ObjectNodeLightProbeBlueprint::ConstructNode(
+    void *memory, Object *owner, ObjectNodeBlueprint *blueprint)
+{
+    return new (memory) ObjectNodeLightProbe(owner, blueprint);
+}
+
+// FUNCTION: 0x0055F380
+GraphicsStructures::ObjectNodePointLightBlueprint::ObjectNodePointLightBlueprint() : color(0.0f, 0.0f, 0.0f, 0.0f)
+{
+    radius = 0.0f;
+    affectDomain = 0;
+    flicker[0] = 0.0f;
+    isStatic = false;
+    version = 0;
+    flicker[1] = 1.0f;
+    useVariationTint = false;
+    flicker[2] = 0.0f;
+}
+
+// FUNCTION: 0x0055F3E0
+unsigned GraphicsStructures::ObjectNodePointLightBlueprint::GetNodeSize()
+{
+    return sizeof(ObjectNodePointLight);
+}
+
+// FUNCTION: 0x0055F3F0
+unsigned char GraphicsStructures::ObjectNodePointLightBlueprint::GetUseVariationTint()
+{
+    return useVariationTint;
+}
+
+// FUNCTION: 0x0055F400
+GraphicsStructures::ObjectNodePointLightBlueprint::~ObjectNodePointLightBlueprint()
+{
+}
+
+// FUNCTION: 0x0055F410
+GraphicsStructures::ObjectNodeAmbientLightBlueprint::ObjectNodeAmbientLightBlueprint() : color(0.0f, 0.0f, 0.0f, 0.0f)
+{
+}
+
+// FUNCTION: 0x0055F440
+unsigned GraphicsStructures::ObjectNodeAmbientLightBlueprint::GetNodeSize()
+{
+    return sizeof(ObjectNodeAmbientLight);
+}
+
+// FUNCTION: 0x0055F450
+GraphicsStructures::ObjectNodeAmbientLightBlueprint::~ObjectNodeAmbientLightBlueprint()
+{
+}
+
+// Overrides with the same code as a sibling class's (the linker folded each pair).
+namespace GraphicsStructures
+{
+using namespace Graphics;
+void GraphicsStructures::ObjectNodeAmbientLightBlueprint::GetMemoryFootprint(int *size, int *extra)
+{
+    int a;
+    int b;
+    *size = 0;
+    *extra = 0;
+    *size += 0x150;
+    ObjectNodeBlueprint::GetMemoryFootprint(&a, &b);
+    *size += a;
+    *extra += b;
+}
+
+} // namespace GraphicsStructures

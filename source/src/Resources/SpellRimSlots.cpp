@@ -1,0 +1,330 @@
+// The object 0x00706360..0x007070F0: the spell-form rim slots, the rim reference counts and KeyedEntryList, whose
+// functions interleave in the exe. One .CRT$XCU block holds the initializers of g_rimRefCounts (0x00AD18A0),
+// KeyedEntryList::s_entries (0x00AD18C0) and FormPackage::s_slots (0x00AD18E0), in that order.
+
+#include "PCH/GamePCH.h"
+#include "SpellRimSlots.h"
+#include "ECResMan/ResMan.h"
+#include "ECResMan.h"
+#include "CScriptEvent.h"
+#include "FormSlot.h"
+#include "ECBase/ECString.h"
+#include "Animation/KeyedEntryList.h"
+#include "ECBase/ECDynArray.h"
+#include "WStringMap.h"
+#include "Graphics/IBaseObject.h"
+#include "Multithreading/Thread.h"
+#include "RimRefCount.h"
+#include "CCObject.h"
+#include "FormPackage.h"
+#include <algorithm>
+
+#undef Yield
+
+// FUNCTION: 0x00706360
+void __cdecl SpellRimSlots::Refresh()
+{
+    unsigned int i = 0;
+    do
+    {
+        FormPackage::s_slots[i].loaded = ECResMan::Manager()->IsRimRegistered(&FormPackage::s_slots[i].rimName);
+        ++i;
+    } while (i < 9);
+}
+
+// FUNCTION: 0x00706390
+void __cdecl SpellRimSlots::WaitUntilLoaded(ECBase::ECString *name)
+{
+    ECResMan::ResMan *mgr = ECResMan::Manager();
+    while (mgr->GetRimLoadState(*name) == 1)
+    {
+        Multithreading::Yield();
+    }
+    ECBase::ECString s(*name);
+    ECResMan::GpuRimName(&s);
+    while (mgr->GetRimLoadState(s) == 1)
+    {
+        Multithreading::Yield();
+    }
+}
+
+// FUNCTION: 0x00706470 std::_Find<KeyedEntryList::Entry *,KeyedEntryList::Entry>
+
+// FUNCTION: 0x007064B0
+void __cdecl FormPackage::WaitLoadedForAbility(int ability)
+{
+    for (unsigned i = 0; i < 9; ++i)
+    {
+        if (s_slots[i].abilityId == ability && s_slots[i].loaded)
+        {
+            SpellRimSlots::WaitUntilLoaded(&s_slots[i].rimName);
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x007064F0
+void __cdecl SpellRimSlots::WaitForTemplateRim(const ECBase::ECString *name)
+{
+    if (name->empty())
+    {
+        return;
+    }
+    for (unsigned int i = 0; i < 9; ++i)
+    {
+        if (FormPackage::s_slots[i].loaded && FormPackage::s_slots[i].templateName.EqualsNoCase(*name))
+        {
+            WaitUntilLoaded(&FormPackage::s_slots[i].rimName);
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x00706540 std::_Remove_copy<KeyedEntryList::Entry *,std::_Vector_iterator<KeyedEntryList::Entry,std::allocator<KeyedEntryList::Entry> >,KeyedEntryList::Entry>
+
+// FUNCTION: 0x007065D0
+void KeyedEntryList::GetFirstAndLast(Entry **outFirst, Entry **outLast)
+{
+    if (!entries.empty())
+    {
+        *outFirst = &entries.front();
+        *outLast = &entries.back() + 1;
+        return;
+    }
+    *outFirst = 0;
+    *outLast = 0;
+}
+
+// FUNCTION: 0x00706680 std::remove<std::_Vector_iterator<KeyedEntryList::Entry,std::allocator<KeyedEntryList::Entry> >,KeyedEntryList::Entry>
+
+// FUNCTION: 0x00706700
+bool KeyedEntryList::ReleaseIfListed(Graphics::IBaseObject *object)
+{
+    Entry *first;
+    Entry *last;
+    s_entries.GetFirstAndLast(&first, &last);
+    Entry *entry = first;
+    Entry *end = last;
+    if (entry >= end)
+    {
+        return false;
+    }
+    do
+    {
+        if (entry->obj == object)
+        {
+            entry->obj->ClearFlagBits(1);
+            return true;
+        }
+        ++entry;
+    } while (entry < end);
+    return false;
+}
+
+// FUNCTION: 0x00706750
+void KeyedEntryList::RemoveValue(Entry *value)
+{
+    entries.erase(std::remove(entries.begin(), entries.end(), *value), entries.end());
+}
+
+// FUNCTION: 0x007067C0
+Graphics::IBaseObject *KeyedEntryList::TakeByKey(unsigned key, unsigned *extra)
+{
+    Entry *first;
+    Entry *last;
+    s_entries.GetFirstAndLast(&first, &last);
+    for (Entry *entry = first; entry < last; ++entry)
+    {
+        if (entry->key == key)
+        {
+            *extra = entry->value;
+            Graphics::IBaseObject *model = entry->obj;
+            s_entries.RemoveValue(entry);
+            if (model != 0)
+            {
+                model->SetFlagBits(1);
+            }
+            return model;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00AD18A0 `dynamic initializer for 'g_rimRefCounts''
+// FUNCTION: 0x00AD7440 `dynamic atexit destructor for 'g_rimRefCounts''
+WStringMap<int> g_rimRefCounts(0);
+
+// FUNCTION: 0x00706830 std::_Tree<std::_Tmap_traits<ECBase::ECString,int> >::insert
+
+// FUNCTION: 0x00706A30 std::map<ECBase::ECString,int>::operator[]
+
+// FUNCTION: 0x00706B10 ECBase::ECDynArray<KeyedEntryList::Entry>::Clear
+
+// FUNCTION: 0x00706C00
+void __cdecl SpellRimSlots::ReleaseAll()
+{
+    KeyedEntryList::Entry *first;
+    KeyedEntryList::Entry *last;
+    KeyedEntryList::s_entries.GetFirstAndLast(&first, &last);
+    for (KeyedEntryList::Entry *e = first; e < last; ++e)
+    {
+        delete e->obj;
+    }
+    KeyedEntryList::s_entries.entries.Clear(false);
+
+    WStringMap<int>::Iterator it;
+    g_rimRefCounts.Begin(it);
+    while (it.valid)
+    {
+        if (g_rimRefCounts.Value(it) > 0)
+        {
+            ECResMan::Manager()->ReleaseRim(g_rimRefCounts.Key(it));
+        }
+        g_rimRefCounts.Next(it);
+    }
+    g_rimRefCounts.map.clear();
+}
+
+// FUNCTION: 0x00706D50
+void RimRefCount::Acquire(ECBase::ECString *name)
+{
+    ECBase::ECString &rimName = *name;
+    if (g_rimRefCounts.map[rimName] == 0)
+    {
+        ECResMan::Manager()->LoadRim(rimName, true, 0, 0, 0x50, -1, -1);
+    }
+    ++g_rimRefCounts.map[rimName];
+}
+
+// FUNCTION: 0x00706D90
+void RimRefCount::Release(ECBase::ECString *name)
+{
+    const ECBase::ECString &rimName = *name;
+    if (g_rimRefCounts.map[rimName] > 0)
+    {
+        --g_rimRefCounts.map[rimName];
+        if (g_rimRefCounts.map[rimName] == 0)
+        {
+            ECResMan::Manager()->ReleaseRim(rimName);
+        }
+    }
+}
+
+// FUNCTION: 0x00706DE0
+void KeyedEntryList::Replace(unsigned key, Graphics::IBaseObject *object, unsigned extra)
+{
+    Entry *first;
+    Entry *last;
+    if (object != 0)
+    {
+        Entry entry;
+        entry.key = key;
+        entry.value = extra;
+        entry.obj = object;
+        s_entries.GetFirstAndLast(&first, &last);
+        Entry *value = first;
+        Entry *end = last;
+        while (value < end)
+        {
+            if (value->key == key)
+            {
+                Graphics::IBaseObject *old = value->obj;
+                if (old != object && old != 0)
+                {
+                    delete old;
+                }
+                s_entries.RemoveValue(value);
+                break;
+            }
+            ++value;
+        }
+        s_entries.entries.push_back(entry);
+    }
+}
+
+// FUNCTION: 0x00706E70
+void FormPackage::AcquireForAbility(int ability)
+{
+    for (unsigned i = 0; i < 9; ++i)
+    {
+        if (s_slots[i].abilityId == ability && s_slots[i].loaded)
+        {
+            RimRefCount::Acquire(&s_slots[i].rimName);
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x00706EB0
+void __cdecl FormPackage::ReleaseForAbility(int ability)
+{
+    for (unsigned i = 0; i < 9; ++i)
+    {
+        if (s_slots[i].abilityId == ability && s_slots[i].loaded)
+        {
+            RimRefCount::Release(&s_slots[i].rimName);
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x00706EF0
+void __cdecl SpellRimSlots::ReleaseById(unsigned int id)
+{
+    for (unsigned int i = 0; i < 9; ++i)
+    {
+        if (FormPackage::s_slots[i].abilityId == id && FormPackage::s_slots[i].templateName.size() == 0 &&
+            FormPackage::s_slots[i].loaded)
+        {
+            RimRefCount::Release(&FormPackage::s_slots[i].rimName);
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x00706F30
+void __cdecl FormPackage::ReleaseForCreatureTemplate(CCObject *creature)
+{
+    ECBase::ECString local(creature->wsA);
+    if (local.size() != 0)
+    {
+        unsigned i = 0;
+        do
+        {
+            if (s_slots[i].loaded && s_slots[i].templateName.EqualsNoCase(local))
+            {
+                RimRefCount::Release(&s_slots[i].rimName);
+                break;
+            }
+            ++i;
+        } while (i < 9);
+    }
+}
+
+// FUNCTION: 0x00707000
+void __cdecl SpellRimSlots::OnScriptEvent(CScriptEvent *event)
+{
+    if (event->type == 0x3f0)
+    {
+        unsigned int id = event->GetInteger(0);
+        ReleaseById(id);
+    }
+}
+
+// FUNCTION: 0x00AD18C0 `dynamic initializer for 'KeyedEntryList::s_entries''
+// FUNCTION: 0x00AD7430 `dynamic atexit destructor for 'KeyedEntryList::s_entries''
+KeyedEntryList KeyedEntryList::s_entries;
+
+// FUNCTION: 0x00AD18E0 FormPackage::`dynamic initializer for 's_slots''
+// FUNCTION: 0x00AD7410 FormPackage::`dynamic atexit destructor for 's_slots''
+FormSlot FormPackage::s_slots[9] = {
+    {0x186F0, L"GolemForm.rim", L"", false},
+    {0x186F1, L"MouseForm.rim", L"", false},
+    {0x186F3, L"BurningForm.rim", L"", false},
+    {0x186F4, L"SpiritForm.rim", L"", false},
+    {0x4270, L"SpiderForm.rim", L"", false},
+    {0x4272, L"BearForm.rim", L"", false},
+    {0x5B, L"SummonBear.rim", L"bear_black.utc", false},
+    {0x5D, L"SummonSpider.rim", L"spider_poisonous.utc", false},
+    {0x3EC, L"SummonWolf.rim", L"wolf.utc", false},
+};

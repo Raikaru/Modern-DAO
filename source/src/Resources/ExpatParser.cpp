@@ -1,0 +1,255 @@
+// The original translation unit of the object 0x008514F0..0x00851E00 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/ResourcesPCH.h"
+#include "XMLParser2/ExpatParser.h"
+#include "ECMemory/Pools.h"
+#include "XMLParser3000/ExpatParser.h"
+#include "ECBase/ECString.h"
+#include "XMLParser2/ExpatApi.h"
+#include "Online/NameValueMap.h"
+#include "XMLParser3000/XMLNodeBuilder.h"
+#include "XMLParser2/XMLParser.h"
+#include "XMLParser2/IXMLParser.h"
+
+// FUNCTION: 0x008514F0
+XMLParser2::ExpatParser::ExpatParser()
+{
+    parser = XML_ParserCreate_MM(0, &s_memorySuite, 0);
+}
+
+// FUNCTION: 0x00851510
+XMLParser2::ExpatParser::~ExpatParser()
+{
+    XML_ParserFree(parser);
+}
+
+XML_Memory_Handling_Suite XMLParser2::ExpatParser::s_memorySuite = {
+    &::operator new,
+    &ECMemory::ReallocateOrAllocate,
+    &::operator delete,
+};
+
+// FUNCTION: 0x00851520
+bool XMLParser2::ExpatParser::Parse(void *buffer, int length)
+{
+    XML_Status result = XML_Parse(parser, static_cast<const char *>(buffer), length, XML_TRUE);
+    if (result == XML_STATUS_ERROR)
+    {
+        XML_Error code = XML_GetErrorCode(parser);
+        int line = XML_GetCurrentLineNumber(parser);
+        ECBase::ECString msg(L"Failed to parse XML file: ");
+        msg.append(XML_ErrorString(code));
+        msg.append(L"  Line Number: ");
+        msg.append(static_cast<long>(line));
+    }
+    else if (result == XML_STATUS_OK)
+    {
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00851610
+XML_Parser XMLParser2::XMLParser::GetExpatParser()
+{
+    return expat->parser;
+}
+
+// FUNCTION: 0x00851620
+bool XMLParser2::XMLParser::Parse()
+{
+    return expat->Parse(buffer, length);
+}
+
+// FUNCTION: 0x00851640
+void __cdecl XMLParser2::DestroyXMLParser(IXMLParser *parser)
+{
+    delete parser;
+}
+
+// Emit the canonical inline destructor in its owning translation unit.
+// FUNCTION: 0x00851660 XMLParser2::IXMLParser::~IXMLParser
+
+// FUNCTION: 0x00851670 XMLParser2::IXMLParser::`scalar deleting destructor'
+
+// FUNCTION: 0x00851690
+XMLParser2::XMLParser::XMLParser(void *buffer, unsigned int length)
+{
+    this->buffer = buffer;
+    this->length = length;
+    this->expat = new ExpatParser;
+}
+
+// FUNCTION: 0x00851710
+XMLParser2::XMLParser::~XMLParser()
+{
+    delete this->expat;
+}
+
+// FUNCTION: 0x00851740
+XMLParser2::IXMLParser *__cdecl XMLParser2::CreateXMLParser(void *buffer, unsigned int length)
+{
+    return new XMLParser2::XMLParser(buffer, length);
+}
+
+// FUNCTION: 0x008517B0 XMLParser2::XMLParser::`scalar deleting destructor'
+
+// FUNCTION: 0x008517D0 ECBase::ECDynArray<XMLParser3000::XMLNodeBuilder *>::Back
+
+// FUNCTION: 0x00851830
+void XMLParser3000::ExpatParser::CharacterData(const wchar_t *text, int len)
+{
+    XMLParser3000::XMLNodeBuilder *builder = builderStack.Back();
+    if (builder)
+    {
+        builder->AppendText(text, len);
+    }
+}
+
+// FUNCTION: 0x00851850
+void XMLParser3000::ExpatParser::EndElement(const wchar_t *name)
+{
+    // EndElement and EndChildElement use the XMLNodeBuilder slots at +0x14 and
+    // +0x0C.
+    typedef XMLParser3000::XMLNodeBuilder Node;
+    Node *builder = builderStack.Back();
+    if (builder == 0)
+    {
+        builderStack.pop_back();
+        return;
+    }
+    builder->EndElement(name);
+    builderStack.pop_back();
+    bool handled = false;
+    unsigned char allDestroy = 1;
+    for (int i = static_cast<int>(builderStack.size()) - 1; i >= 0 && !handled; --i)
+    {
+        Node *parent = builderStack[i];
+        bool destroy = false;
+        if (parent != 0)
+        {
+            handled = parent->EndChildElement(name, builder, &destroy);
+        }
+        else
+        {
+            handled = true;
+        }
+        allDestroy = (allDestroy && destroy) ? 1 : 0;
+    }
+    if (allDestroy == 1)
+    {
+        delete builder;
+    }
+    if (!handled)
+    {
+        ECBase::ECString msg(L"XML file contains an orphaned node:");
+        msg.append(name);
+    }
+}
+
+// FUNCTION: 0x008519D0
+void XMLCALL XMLParser3000::ExpatParser::CharacterDataHandler(void *userData, const XML_Char *s, int len)
+{
+    if (s_active)
+    {
+        static_cast<ExpatParser *>(userData)->CharacterData(s, len);
+    }
+}
+
+// FUNCTION: 0x008519F0
+void XMLCALL XMLParser3000::ExpatParser::EndElementHandler(void *userData, const XML_Char *name)
+{
+    if (s_active)
+    {
+        static_cast<ExpatParser *>(userData)->EndElement(name);
+    }
+}
+
+// FUNCTION: 0x00851A10
+XMLParser3000::ExpatParser::ExpatParser() : builderStack(0)
+{
+    parser = XML_ParserCreate_MM(0, &s_memorySuite2, 0);
+    s_active = 1;
+}
+
+// FUNCTION: 0x00851A40
+XMLParser3000::ExpatParser::~ExpatParser()
+{
+    XML_ParserFree(parser);
+    builderStack.Resize(0);
+    s_active = 0;
+}
+
+// FUNCTION: 0x00851AB0
+void XMLParser3000::ExpatParser::StartElement(const wchar_t *name, const wchar_t **attrs)
+{
+    Online::NameValueMap map((ECBase::ECString()));
+    for (int i = 0; attrs[i] != 0; i += 2)
+    {
+        ECBase::ECString key(attrs[i]);
+        ECBase::ECString &val = map[key];
+        val.Assign(attrs[i + 1]);
+    }
+
+    ECBase::ECDynArray<XMLNodeBuilder *> &stack = builderStack;
+    int count = !stack.RawFirst() ? 0 : (stack.RawLast() - stack.RawFirst());
+    XMLNodeBuilder *builder = 0;
+    while (count > 0 && builder == 0)
+    {
+        --count;
+        XMLNodeBuilder *current = *stack.GetOrDefault(count);
+        if (current != 0)
+        {
+            builder = current->StartChildElement(name, &map);
+        }
+    }
+    if (builder == 0)
+    {
+        ECBase::ECString msg(L"Unknown node in the XML file:");
+        msg.append(name);
+    }
+    builderStack.push_back(builder);
+}
+
+// FUNCTION: 0x00851CC0
+void XMLCALL XMLParser3000::ExpatParser::StartElementHandler(void *userData, const XML_Char *name,
+                                                             const XML_Char **attrs)
+{
+    if (s_active)
+    {
+        static_cast<ExpatParser *>(userData)->StartElement(name, attrs);
+    }
+}
+
+// FUNCTION: 0x00851CE0
+bool XMLParser3000::ExpatParser::Parse(const char *buffer, int length, XMLNodeBuilder *rootBuilder)
+{
+    XML_SetElementHandler(parser, StartElementHandler, EndElementHandler);
+    XML_SetCharacterDataHandler(parser, CharacterDataHandler);
+    XML_SetUserData(parser, this);
+    builderStack.push_back(rootBuilder);
+    XML_Status result = XML_Parse(parser, buffer, length, XML_TRUE);
+    if (result == XML_STATUS_OK)
+    {
+        return true;
+    }
+    if (result == XML_STATUS_ERROR)
+    {
+        XML_Error code = XML_GetErrorCode(parser);
+        int line = XML_GetCurrentLineNumber(parser);
+        ECBase::ECString msg(L"Failed to parse XML file: ");
+        msg.append(XML_ErrorString(code));
+        msg.append(L"  Line Number: ");
+        msg.append(static_cast<long>(line));
+    }
+    return false;
+}
+
+XML_Memory_Handling_Suite XMLParser3000::ExpatParser::s_memorySuite2 = {
+    &::operator new,
+    &ECMemory::ReallocateOrAllocate,
+    &::operator delete,
+};
+
+unsigned char XMLParser3000::ExpatParser::s_active;

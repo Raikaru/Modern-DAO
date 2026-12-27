@@ -1,0 +1,693 @@
+#include "PCH/GUIPCH.h"
+#include "OnlineFeatures.h"
+#include "GUI/GUIInventory.h"
+#include "GUI/GUIPaperdoll.h"
+#include "GUI/ForceInventoryRefreshMessage.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GUI/ScaleformManager.h"
+#include "CCItem.h"
+#include "CCParty.h"
+#include "CCPlaceable.h"
+#include "CClientExoApp.h"
+#include "EclipseGame.h"
+#include "ItemMove.h"
+#include "ItemIteratorHandle.h"
+#include "PortraitRenderer.h"
+#undef GetObject
+#include "SmartData/TokenManager.h"
+#include "PartyBackpackChangedMessage.h"
+#include "PartyPlotItemsChangedMessage.h"
+#include "ContainerChangedMessage.h"
+#include "SelectedGUICharacterChangedMessage.h"
+#include "SetItemListFilterMessage.h"
+#include "ClearNewlyAcquiredFlagMessage.h"
+#include "SetBackpackSortMessage.h"
+#include "MessageRegistry.h"
+#include "Messages/DataStream.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "Game/ScriptConstants.h"
+
+Messages::ClassInfo PartyPlotItemsChangedMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ContainerChangedMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SelectedGUICharacterChangedMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ClearNewlyAcquiredFlagMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GUIInventory::s_classInfo = {-1, 0};
+
+namespace GUI
+{
+void __fastcall WriteHeroStatsXml(GUIPaperdoll *paperdoll);
+}
+
+extern GUI::ScaleformManager *g_scaleformManager;
+
+typedef SmartData::Attribute<FilteredGroupedItemView *, SmartData::IndexedPointerMemberLookup> ItemViewAttribute;
+
+static inline Backpack *GetBackpack(Inventory *inventory)
+{
+    return inventory->backpack.Get();
+}
+
+static inline PlotItems *GetPlotItems(Inventory *inventory)
+{
+    return inventory->plotItems.Get();
+}
+
+static inline CCCreature *GetHeroCreature(CClientExoApp *app)
+{
+    return app->GetCreatureById(app->GetParty()->GetHero());
+}
+
+// FUNCTION: 0x007306D0
+Messages::Message *PartyBackpackChangedMessage::Create()
+{
+    return new PartyBackpackChangedMessage();
+}
+
+// FUNCTION: 0x00730730
+Messages::Message *PartyPlotItemsChangedMessage::Create()
+{
+    return new PartyPlotItemsChangedMessage();
+}
+
+// FUNCTION: 0x00730790
+Messages::Message *ContainerChangedMessage::Create()
+{
+    return new ContainerChangedMessage();
+}
+
+// FUNCTION: 0x007307F0
+Messages::Message *SelectedGUICharacterChangedMessage::Create()
+{
+    return new SelectedGUICharacterChangedMessage();
+}
+
+// FUNCTION: 0x00730850
+Messages::Message *SetItemListFilterMessage::Create()
+{
+    return new SetItemListFilterMessage();
+}
+
+// FUNCTION: 0x007308D0
+Messages::Message *ClearNewlyAcquiredFlagMessage::Create()
+{
+    return new ClearNewlyAcquiredFlagMessage();
+}
+
+// FUNCTION: 0x00730950
+Messages::Message *SetBackpackSortMessage::Create()
+{
+    return new SetBackpackSortMessage();
+}
+
+// FUNCTION: 0x007309D0
+Messages::ClassInfo *PartyPlotItemsChangedMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730A00
+Messages::Message *PartyPlotItemsChangedMessage::Clone()
+{
+    return new PartyPlotItemsChangedMessage(*this);
+}
+
+// FUNCTION: 0x00730A70
+void PartyPlotItemsChangedMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00730A90
+ECBase::ECString *PartyPlotItemsChangedMessage::GetName()
+{
+    static ECBase::ECString s_name(L"PartyPlotItemsChangedMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00730B00
+Messages::ClassInfo *ContainerChangedMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730B30
+Messages::Message *ContainerChangedMessage::Clone()
+{
+    return new ContainerChangedMessage(*this);
+}
+
+// FUNCTION: 0x00730BA0
+void ContainerChangedMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00730BC0
+ECBase::ECString *ContainerChangedMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ContainerChangedMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00730C30
+Messages::ClassInfo *SetItemListFilterMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730C60
+Messages::Message *SetItemListFilterMessage::Clone()
+{
+    return new SetItemListFilterMessage(*this);
+}
+
+// FUNCTION: 0x00730CD0
+void SetItemListFilterMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00730CF0
+ECBase::ECString *SetItemListFilterMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetItemListFilterMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void SetItemListFilterMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&filterKey);
+}
+
+// FUNCTION: 0x00730D60
+Messages::ClassInfo *SetBackpackSortMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730D90
+Messages::Message *SetBackpackSortMessage::Clone()
+{
+    return new SetBackpackSortMessage(*this);
+}
+
+// FUNCTION: 0x00730E00
+void SetBackpackSortMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00730E20
+ECBase::ECString *SetBackpackSortMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetBackpackSortMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void SetBackpackSortMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&sortMode);
+}
+
+// FUNCTION: 0x00730E90
+Messages::ClassInfo *SelectedGUICharacterChangedMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730EC0
+Messages::Message *SelectedGUICharacterChangedMessage::Clone()
+{
+    return new SelectedGUICharacterChangedMessage(*this);
+}
+
+// FUNCTION: 0x00730F30
+void SelectedGUICharacterChangedMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00730F50
+ECBase::ECString *SelectedGUICharacterChangedMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SelectedGUICharacterChangedMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00730FC0
+Messages::ClassInfo *ClearNewlyAcquiredFlagMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00730FF0
+Messages::Message *ClearNewlyAcquiredFlagMessage::Clone()
+{
+    return new ClearNewlyAcquiredFlagMessage(*this);
+}
+
+// FUNCTION: 0x00731060
+void ClearNewlyAcquiredFlagMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00731080
+ECBase::ECString *ClearNewlyAcquiredFlagMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ClearNewlyAcquiredFlagMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void ClearNewlyAcquiredFlagMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&itemId);
+}
+
+// FUNCTION: 0x007310F0
+GUI::GUIInventory::~GUIInventory()
+{
+    if (paperdoll != 0)
+    {
+        paperdoll->UnregisterToken();
+        delete paperdoll;
+    }
+}
+
+// FUNCTION: 0x00731220 [thunk]:GUI::GUIInventory::`vector deleting destructor'
+
+// FUNCTION: 0x00731230 [thunk]:GUI::GUIInventory::`vector deleting destructor'
+
+// FUNCTION: 0x00731240 [thunk]:GUI::GUIInventory::`vector deleting destructor'
+
+// FUNCTION: 0x00731250
+Messages::ClassInfo *GUI::GUIInventory::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00731280
+void GUI::GUIInventory::OnShow()
+{
+    if (paperdoll != 0)
+    {
+        delete paperdoll;
+        paperdoll = 0;
+    }
+    if (!isContainer.Get())
+    {
+        paperdoll = new GUIPaperdoll(0x10e, 0x1cb);
+        paperdoll->RegisterTokens();
+        paperdoll->RefreshTokens();
+        paperdoll->RegisterClass();
+    }
+    if (backpackView.Get() == 0)
+    {
+        FilteredGroupedItemView *view = new FilteredGroupedItemView(GetBackpack(g_clientExoApp->GetParty()->inventory));
+        backpackView.Set(view);
+        backpackNotifier.Refresh();
+    }
+    ItemViewAttribute *plotItemsView = &plotItems;
+    if (plotItemsView->Get() == 0)
+    {
+        FilteredGroupedItemView *view =
+            new FilteredGroupedItemView(GetPlotItems(g_clientExoApp->GetParty()->inventory));
+        plotItemsView->Set(view);
+        plotItemsNotifier.Refresh();
+    }
+    containerHasPlotItems.Set(false);
+    if (isContainer.Get())
+    {
+        ItemViewAttribute *view = &containerView;
+        if (view->Get() == 0)
+        {
+            CCPlaceable *container = static_cast<CCPlaceable *>(GetTokenObject(L"Container"));
+            if (container != 0)
+            {
+                view->Set(new FilteredGroupedItemView(container->inventory.Get()));
+                container->PlayOpenContainerSound();
+                view->Get()->SetFilterByKey(6);
+                int plotCount = view->Get()->GetEntryCount();
+                view->Get()->SetFilterByKey(0);
+                int totalCount = view->Get()->GetEntryCount();
+                if (plotCount == totalCount)
+                    containerHasPlotItems.Set(true);
+                containerNotifier.Refresh();
+            }
+        }
+    }
+    selectedCharNotifier.Refresh();
+    GUIScene::OnShow();
+    GuiMovie *movie = g_scaleformManager->FindMovie(*filename.GetValueAddress());
+    CClientExoApp *app = g_clientExoApp;
+    if (app->guiSystem != 0)
+    {
+        CCCreature *creature = app->GetCreatureById(DragonAgeGUISystem::FromClient(*app)->selectedChar.Get());
+        if (paperdoll != 0)
+        {
+            paperdoll->Refresh(creature, false, true);
+            paperdoll->BindToMovie(movie);
+            paperdoll->SetMode(0);
+        }
+    }
+}
+
+// FUNCTION: 0x007315E0
+void GUI::GUIInventory::Close()
+{
+    if (paperdoll != 0 && g_clientExoApp->GetParty() != 0 && g_onlineFeatures.isLoggedIn)
+    {
+        CClientExoApp *app = g_clientExoApp;
+        CCCreature *creature = app->GetCreatureById(g_clientExoApp->GetParty()->GetHero());
+        if (creature != 0)
+        {
+            GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+            if (gui != 0)
+            {
+                unsigned int a = creature->CGameObject_data.Get();
+                if (a == gui->selectedChar.Get() && g_clientExoApp->GetParty()->heroEquipmentChanged)
+                {
+                    paperdoll->UpdateCharacterPortrait();
+                    PortraitRenderer *r = creature->portraitRenderer;
+                    if (r != 0)
+                        r->SavePortraitImage(0);
+                    g_clientExoApp->GetParty()->heroEquipmentChanged = false;
+                }
+            }
+        }
+    }
+    if (paperdoll != 0)
+    {
+        WriteHeroStatsXml(paperdoll);
+        paperdoll->ShutdownInstance();
+        paperdoll->BindToMovie(0);
+        paperdoll->UnregisterToken();
+        if (paperdoll != 0)
+        {
+            delete paperdoll;
+            paperdoll = 0;
+        }
+    }
+    GUIScene::Close();
+    backpackNotifier.StopObservingAll();
+    FilteredGroupedItemView *o1 = backpackView.Get();
+    if (o1 != 0)
+        delete o1;
+    backpackView.Set(0);
+    plotItemsNotifier.StopObservingAll();
+    FilteredGroupedItemView *o2 = plotItems.Get();
+    if (o2 != 0)
+        delete o2;
+    plotItems.Set(0);
+    containerNotifier.StopObservingAll();
+    FilteredGroupedItemView *o3 = containerView.Get();
+    if (o3 != 0)
+        delete o3;
+    containerView.Set(0);
+    selectedCharNotifier.StopObservingAll();
+
+    if (g_clientExoApp->GetParty() != 0)
+    {
+        CCParty *party = g_clientExoApp->GetParty();
+        ECBase::ECDynArray<unsigned int> *ids = &party->activePartyIds;
+        for (unsigned int i = 0; i < ids->size(); ++i)
+        {
+            CCCreature *c = g_clientExoApp->GetCreatureById(party->activePartyIds[i]);
+            if (c != 0)
+            {
+                SmartData::Attribute<Equipment *, SmartData::IndexedPointerMemberLookup> *eqa = &c->equipment;
+                Equipment *eq = eqa->Get();
+                CCItem *a = eq->slots.ItemIn(ScriptConst::INVENTORY_SLOT_MAIN);
+                eq = eqa->Get();
+                CCItem *b = eq->slots.ItemIn(ScriptConst::INVENTORY_SLOT_OFFHAND);
+                if (b != 0 && b->GetBaseItemType() != 3 && a == 0)
+                {
+                    c->Unequip(b);
+                    c->Equip(b, 0, -1);
+                }
+            }
+        }
+    }
+    isContainer.Set(false);
+    activeFilterKey = 0;
+    ClearTokenObject(L"Container");
+}
+
+// The linker folds this body with GUICharacterRecord::UpdatePaperdoll (0x0073BF60).
+void GUI::GUIInventory::UpdatePaperdoll(float dt)
+{
+    if (paperdoll != 0)
+    {
+        paperdoll->Update(dt);
+    }
+}
+
+// FUNCTION: 0x00731920
+bool GUI::GUIInventory::HandleMessage(const ForceInventoryRefreshMessage &)
+{
+    if (backpackView.Get() != 0)
+    {
+        (*backpackView.GetValueAddress())->Refresh(0);
+        backpackView.NotifyObservers();
+    }
+    return true;
+}
+
+// Folded with the ForceInventoryRefreshMessage overload at 0x00731920.
+bool GUI::GUIInventory::HandleMessage(const PartyBackpackChangedMessage &)
+{
+    if (backpackView.Get() != 0)
+    {
+        (*backpackView.GetValueAddress())->Refresh(0);
+        backpackView.NotifyObservers();
+    }
+    return true;
+}
+
+// FUNCTION: 0x00731960
+bool GUI::GUIInventory::HandleMessage(const PartyPlotItemsChangedMessage &)
+{
+    if (plotItems.Get() != 0)
+    {
+        (*plotItems.GetValueAddress())->Refresh(0);
+        plotItems.NotifyObservers();
+    }
+    return true;
+}
+
+// FUNCTION: 0x007319A0
+bool GUI::GUIInventory::HandleMessage(const ContainerChangedMessage &)
+{
+    if (containerView.Get() != 0)
+    {
+        (*containerView.GetValueAddress())->Refresh(0);
+        containerView.NotifyObservers();
+    }
+    return true;
+}
+
+// FUNCTION: 0x007319E0
+bool GUI::GUIInventory::HandleMessage(const SelectedGUICharacterChangedMessage &)
+{
+    ItemViewAttribute *view = &backpackView;
+    if (view->Get() != 0)
+    {
+        DragonAgeGUISystem *system = DragonAgeGUISystem::FromClient(*g_clientExoApp);
+        if (g_clientExoApp->GetParty() != 0)
+        {
+            CCCreature *creature = GetHeroCreature(g_clientExoApp);
+            if (paperdoll != 0 && heroSelected != 0 && g_clientExoApp->GetParty()->heroEquipmentChanged != 0 &&
+                g_onlineFeatures.isLoggedIn)
+            {
+                paperdoll->UpdateCharacterPortrait();
+                if (creature != 0 && creature->portraitRenderer != 0)
+                    creature->portraitRenderer->SavePortraitImage(0);
+                g_clientExoApp->GetParty()->heroEquipmentChanged = 0;
+            }
+            heroSelected = 0;
+            if (system != 0 && creature != 0 && creature->CGameObject_data.Get() == system->selectedChar.Get())
+                heroSelected = 1;
+        }
+        if (system != 0)
+        {
+            (*view->GetValueAddress())->SetCreatureId(system->selectedChar.Get());
+            view->NotifyObservers();
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00731B10
+bool GUI::GUIInventory::HandleMessage(const SetItemListFilterMessage &message)
+{
+    if (backpackView.Get() != 0)
+    {
+        (*backpackView.GetValueAddress())->SetFilterByKey(message.filterKey);
+        backpackView.NotifyObservers();
+    }
+    if (EclipseGame::Get() != 0 && activeFilterKey != message.filterKey)
+        activeFilterKey = message.filterKey;
+    return true;
+}
+
+// FUNCTION: 0x00731B70
+bool GUI::GUIInventory::HandleMessage(const ClearNewlyAcquiredFlagMessage &message)
+{
+    CCItem *item = g_clientExoApp->GetItemById(message.itemId);
+    if (item != 0)
+    {
+        item->newlyAcquired.Set(false);
+        unsigned int group = item->stackingGroupId.Get();
+        Inventory *inventory = g_clientExoApp->GetParty()->inventory;
+        ItemLocation *location = item->location;
+        if (location == inventory->backpack.Get())
+        {
+            ItemIteratorHandle it(inventory->backpack.Get());
+            while (it.IsValid())
+            {
+                if (IteratorCurrent(it)->stackingGroupId.Get() == group)
+                    IteratorCurrent(it)->newlyAcquired.Set(false);
+                IteratorNext(it);
+            }
+        }
+        else
+        {
+            if (location != inventory->plotItems.Get())
+                return true;
+            ItemIteratorHandle it(inventory->plotItems.Get());
+            while (it.IsValid())
+            {
+                if (IteratorCurrent(it)->stackingGroupId.Get() == group)
+                    IteratorCurrent(it)->newlyAcquired.Set(false);
+                IteratorNext(it);
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00731D60
+bool GUI::GUIInventory::HandleMessage(const SetBackpackSortMessage &message)
+{
+    if (backpackView.Get() != 0)
+    {
+        CCParty *party = g_clientExoApp->GetParty();
+        if (party != 0)
+        {
+            party->SetBackpackSort(message.sortMode);
+            (*backpackView.GetValueAddress())->Refresh(0);
+            backpackView.NotifyObservers();
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00731DB0 MessageRegistry::RegisterHandler<GUI::GUIInventory,PartyBackpackChangedMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00731E30 MessageRegistry::RegisterHandler<GUI::GUIInventory,PartyPlotItemsChangedMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00731EB0 MessageRegistry::RegisterHandler<GUI::GUIInventory,ContainerChangedMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00731F30 MessageRegistry::RegisterHandler<GUI::GUIInventory,SelectedGUICharacterChangedMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00731FB0 MessageRegistry::RegisterHandler<GUI::GUIInventory,SetItemListFilterMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00732030 MessageRegistry::RegisterHandler<GUI::GUIInventory,GUI::ForceInventoryRefreshMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x007320B0 MessageRegistry::RegisterHandler<GUI::GUIInventory,ClearNewlyAcquiredFlagMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x00732130 MessageRegistry::RegisterHandler<GUI::GUIInventory,SetBackpackSortMessage,{GUI::GUIInventory::HandleMessage,0}>
+
+// FUNCTION: 0x007321B0 GUI::GUIInventory::`scalar deleting destructor'
+
+// FUNCTION: 0x007321D0
+void GUI::GUIInventory::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, PartyBackpackChangedMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, PartyPlotItemsChangedMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, ContainerChangedMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, SelectedGUICharacterChangedMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, SetItemListFilterMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, GUI::ForceInventoryRefreshMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, ClearNewlyAcquiredFlagMessage, &GUI::GUIInventory::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIInventory, SetBackpackSortMessage, &GUI::GUIInventory::HandleMessage>();
+}
+
+// FUNCTION: 0x00732230
+void GUI::GUIInventory::RegisterClass()
+{
+    StaticClassInfo();
+    if (s_classInfo.id == -1)
+    {
+        if (GUIScene::StaticClassInfo()->id == -1)
+            SmartData::SmartObject::RegisterClass();
+        GUIInventory::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00732280 MessageFactoryRegistry::RegisterText<PartyBackpackChangedMessage>
+// FUNCTION: 0x00732340 MessageFactoryRegistry::RegisterText<PartyPlotItemsChangedMessage>
+// FUNCTION: 0x00732400 MessageFactoryRegistry::RegisterText<ContainerChangedMessage>
+// FUNCTION: 0x007324C0 MessageFactoryRegistry::RegisterText<SelectedGUICharacterChangedMessage>
+// FUNCTION: 0x00732580 MessageFactoryRegistry::RegisterText<SetItemListFilterMessage>
+// FUNCTION: 0x00732640 MessageFactoryRegistry::RegisterText<ClearNewlyAcquiredFlagMessage>
+// FUNCTION: 0x00732700 MessageFactoryRegistry::RegisterText<SetBackpackSortMessage>
+
+// FUNCTION: 0x007327C0 GUI::GUIInventory::GUIInventory(const GUI::GUIInventory &)
+
+// FUNCTION: 0x00732970
+SmartData::SmartObject *GUI::GUIInventory::Clone()
+{
+    return new GUIInventory(*this);
+}
+
+// FUNCTION: 0x007329E0
+GUI::GUIInventory::GUIInventory()
+    : GUIScene(L"Inventory", L"inventory", 3, 8, 0), paperdoll(0),
+      backpackNotifier(L"Party.Backpack", new PartyBackpackChangedMessage, this),
+      plotItemsNotifier(L"Party.PlotItems", new PartyPlotItemsChangedMessage, this),
+      containerNotifier(L"Container.Inventory", new ContainerChangedMessage, this),
+      selectedCharNotifier(L"GUI.SelectedChar", new SelectedGUICharacterChangedMessage, this), activeFilterKey(0),
+      backpackView(0), plotItems(0), containerView(0), isContainer(false), containerHasPlotItems(false),
+      canAddItemsToContainer(false)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"GUIInventory", this);
+    AddNamedMember(L"PartyBackpackView", &backpackView);
+    AddNamedMember(L"PartyPlotItemsView", &plotItems);
+    AddNamedMember(L"ContainerView", &containerView);
+    AddNamedMember(L"ShowContainer", &isContainer);
+    AddNamedMember(L"ContainerHasPlotItems", &containerHasPlotItems);
+    AddNamedMember(L"CanAddItemsToContainer", &canAddItemsToContainer);
+    MessageFactoryRegistry::Get()->RegisterText<PartyBackpackChangedMessage>(L"PartyBackpackChangedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<PartyPlotItemsChangedMessage>(L"PartyPlotItemsChangedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<ContainerChangedMessage>(L"ContainerChangedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SelectedGUICharacterChangedMessage>(
+        L"SelectedGUICharacterChangedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SetItemListFilterMessage>(L"SetItemListFilterMessage");
+    MessageFactoryRegistry::Get()->RegisterText<ClearNewlyAcquiredFlagMessage>(L"ClearNewlyAcquiredFlagMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SetBackpackSortMessage>(L"SetBackpackSortMessage");
+    heroSelected = 0;
+}
+
+// FUNCTION: 0x00AD7850 `PartyPlotItemsChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7860 `ContainerChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7870 `SetItemListFilterMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7880 `SetBackpackSortMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7890 `SelectedGUICharacterChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD78A0 `ClearNewlyAcquiredFlagMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

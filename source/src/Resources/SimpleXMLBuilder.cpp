@@ -1,0 +1,104 @@
+#include "PCH/ResourcesPCH.h"
+
+#include "XMLParser2/SimpleXMLBuilderHelper.h"
+#include "ECFileAccess/FileAccess.h"
+#include "XMLParser2/SimpleXMLBuilder.h"
+#include <new>
+#include <vector>
+
+extern const unsigned int kReadPriorityHigh;
+extern const unsigned int kFileOpenExisting;
+extern const unsigned int kFileAccessRead;
+
+// FUNCTION: 0x00852030
+XMLParser2::SimpleXMLBuilderHelper::~SimpleXMLBuilderHelper()
+{
+    void *p = xmlFileBuffer;
+    if (p)
+    {
+        ::operator delete(p);
+        xmlFileBuffer = 0;
+    }
+}
+
+// FUNCTION: 0x00852060
+bool XMLParser2::SimpleXMLBuilder::Parse()
+{
+    if (xmlParser != 0)
+    {
+        if (xmlParser->Parse())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00852080
+XMLParser2::SimpleXMLBuilderHelper::SimpleXMLBuilderHelper(const ECBase::ECString &name, bool fromResources)
+    : xmlFileBuffer(0)
+{
+    xmlParser = 0;
+    if (fromResources == true)
+    {
+        xmlResource = Resources::Find(name, kReadPriorityHigh);
+        if (xmlResource.resource != 0)
+        {
+            xmlParser = XMLParser2::CreateXMLParser(xmlResource.Data(), xmlResource.Size());
+        }
+    }
+    else
+    {
+        ECFileAccess::FileAccess f(name, kFileAccessRead, kFileOpenExisting, 2);
+        if (f.handle != INVALID_HANDLE_VALUE)
+        {
+            unsigned int sz = f.Size();
+            xmlFileBuffer = ::operator new(sz);
+            f.Read(xmlFileBuffer, 1, sz);
+            if (xmlFileBuffer != 0 && sz > 0)
+            {
+                xmlParser = XMLParser2::CreateXMLParser(xmlFileBuffer, sz);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x008521B0 XMLParser2::SimpleXMLBuilderHelper::`scalar deleting destructor'
+
+// FUNCTION: 0x008521D0
+XMLParser2::SimpleXMLBuilder::~SimpleXMLBuilder()
+{
+    XMLParser2::DestroyXMLParser(xmlParser);
+    void *p = xmlFileBuffer;
+    ::operator delete(p);
+}
+
+// FUNCTION: 0x00852270 [thunk]:XMLParser2::SimpleXMLBuilder::`vector deleting destructor'
+
+// FUNCTION: 0x00852280
+void XMLParser2::SimpleXMLBuilder::EndElement(const wchar_t *name)
+{
+    XMLBuilderBase::EndElement(name);
+    if (!stack.IsEmpty())
+    {
+        if (stack.Back() == name)
+        {
+            stack.pop_back();
+        }
+    }
+}
+
+// FUNCTION: 0x008522C0 XMLParser2::SimpleXMLBuilder::`scalar deleting destructor'
+
+// FUNCTION: 0x008522E0
+XMLParser2::SimpleXMLBuilder::SimpleXMLBuilder(const ECBase::ECString &name, bool fromResources, void *)
+    : SimpleXMLBuilderHelper(name, fromResources), XMLBuilderBase(xmlParser), text(name), stack(0)
+{
+}
+
+// FUNCTION: 0x00852370
+void XMLParser2::SimpleXMLBuilder::StartElement(const wchar_t *name, const wchar_t **attributes)
+{
+    stack.push_back(name);
+    XMLBuilderBase::StartElement(name, attributes);
+}

@@ -1,0 +1,406 @@
+// The original translation unit of the object 0x004655A0..0x00465F20 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GraphicsPCH.h"
+#include "Renderer/ICameraInternal.h"
+#include "D3DDriver/D3DViewport.h"
+#include "Math/Vector3f.h"
+#include <vector>
+#include "Renderer/FrameBufferEffects.h"
+#include "Renderer/SubmissionQueueProgram.h"
+#include "D3DDriver/D3DGraphicsDriverManager.h"
+#include "Math/Vector3.h"
+#include <math.h>
+#include <ostream>
+#include "Math/Vector4f.h"
+#include "Math/VectorUA4f.h"
+#include <dao_x87.h>
+#include <xmmintrin.h>
+
+// VC8 lays out file-scope .bss in reverse order -> GOG 0x00C1EF38 (X), 0x00C1EF3C (Y)
+long g_lastProjectedScreenY;
+
+long g_lastProjectedScreenX;
+
+// FUNCTION: 0x004655A0
+const ECBase::ECString *Renderer::ICameraInternal::GetName()
+{
+    return &name;
+}
+
+// FUNCTION: 0x004655B0
+void Renderer::ICameraInternal::SetViewport(int x, int y, int width, int height)
+{
+    if (width < 1)
+    {
+        width = 1;
+    }
+    if (height < 1)
+    {
+        height = 1;
+    }
+    viewport->Set(x, y, width, height, 0.0f, 1.0f);
+}
+
+// FUNCTION: 0x00465600
+void Renderer::ICameraInternal::ApplyViewport()
+{
+    FrameBufferEffects::OnResize(viewport->GetLeft(), viewport->GetTop(), viewport->GetWidth(), viewport->GetHeight(),
+                                 0);
+    D3DDriver::D3DGraphicsDriverManager *mgr = D3DDriver::D3DGraphicsDriverManager::Get();
+    mgr->GetCurrentDriver()->ApplyViewport(viewport);
+}
+
+// FUNCTION: 0x00465670
+void Renderer::ICameraInternal::SetNearFar(float nearValue, float farValue)
+{
+    projectionDirty = true;
+    nearDistance = nearValue;
+    farDistance = farValue;
+}
+
+// FUNCTION: 0x00465690
+void Renderer::ICameraInternal::SetFloat138(float value)
+{
+    zoomBlend = value;
+}
+
+// FUNCTION: 0x004656A0
+float Renderer::ICameraInternal::GetFloat138()
+{
+    return zoomBlend;
+}
+
+// FUNCTION: 0x004656B0
+float Renderer::ICameraInternal::GetFloat13C()
+{
+    return cutoff;
+}
+
+// FUNCTION: 0x004656C0
+void Renderer::ICameraInternal::SetFloat13C(float value)
+{
+    cutoff = value;
+}
+
+// FUNCTION: 0x004656D0
+Quaternion *Renderer::ICameraInternal::GetOrientation(Quaternion *outQuat)
+{
+    return view.ToQuaternion(outQuat, 1.0f);
+}
+
+// FUNCTION: 0x004656F0
+Renderer::SubmissionQueue *Renderer::ICameraInternal::GetSubmissionQueue(int)
+{
+    return queue;
+}
+
+// FUNCTION: 0x00465700
+void Renderer::ICameraInternal::ProjectToScreenInt(const Math::Vector4f &world, long *x, long *y, char *inFront)
+{
+    {
+        float screenX, screenY;
+        ProjectToScreen(world, &screenX, &screenY, inFront);
+        *x = static_cast<long>(screenX);
+        *y = static_cast<long>(screenY);
+    }
+    g_lastProjectedScreenX = *x;
+    g_lastProjectedScreenY = *y;
+}
+
+// FUNCTION: 0x00465750
+float Renderer::ICameraInternal::GetNear()
+{
+    return nearDistance;
+}
+
+// FUNCTION: 0x00465760
+float Renderer::ICameraInternal::GetFar()
+{
+    return farDistance;
+}
+
+// Take the address of the inline accessor to emit its COMDAT.
+// FUNCTION: 0x00465770 Vector3f::Zero
+
+// The inline destructor of the camera base: its out-of-line copy is emitted
+// with the ICamera vftable that the constructor builds.
+// FUNCTION: 0x004657A0 Graphics::ICamera::~ICamera
+
+// FUNCTION: 0x004657D0
+Renderer::ICameraInternal::~ICameraInternal()
+{
+    if (queue)
+    {
+        delete queue;
+    }
+    Graphics::GetSubmitDriver()->DestroyViewport(viewport);
+}
+
+// FUNCTION: 0x00465850
+void Renderer::ICameraInternal::SetVec120(float *value)
+{
+    shakeOffset.simd = _mm_load_ps(value);
+}
+
+// FUNCTION: 0x00465870
+float *Renderer::ICameraInternal::GetVec120()
+{
+    return &shakeOffset.x;
+}
+
+// From
+// src/Rendering/0x00465880_Renderer_ICameraInternal_SetPositionOrientation.cpp
+// FUNCTION: 0x00465880
+void Renderer::ICameraInternal::SetPositionOrientation(const float *position, const float *rotation)
+{
+    float negPos[4];
+    Math::Matrix4x4f trans;
+    Math::Matrix4x4f rot;
+    Math::Matrix4x4f prod;
+    negPos[0] = -position[0];
+    negPos[1] = -position[1];
+    negPos[2] = -position[2];
+    Math::Matrix4x4f::FromTranslation(&trans, negPos);
+    Math::Matrix4x4f::FromQuaternion(rot.m, rotation);
+    Math::Matrix4x4f *m = Math::Matrix4x4f::Multiply(&prod, &rot, &trans);
+    view = *m;
+    Math::Matrix4x4f *r = view.InverseRigid(&prod);
+    cameraToWorld = *r;
+    GetPosition(&cachedPosition.x);
+}
+
+// FUNCTION: 0x00465960
+void Renderer::ICameraInternal::SetViewMatrix(float *matrix)
+{
+    Math::Matrix4x4f *v = &view;
+    v->row[0] = _mm_load_ps(matrix);
+    v->row[1] = _mm_load_ps(matrix + 4);
+    v->row[2] = _mm_load_ps(matrix + 8);
+    v->row[3] = _mm_load_ps(matrix + 12);
+    Math::Matrix4x4f inv;
+    __m128 *r = v->InverseRigid(&inv)->row;
+    Math::Matrix4x4f *c = &cameraToWorld;
+    c->row[0] = r[0];
+    c->row[1] = r[1];
+    c->row[2] = r[2];
+    c->row[3] = r[3];
+    GetPosition(&cachedPosition.x);
+}
+
+// From
+// src/Rendering/0x004659E0_Renderer_ICameraInternal_SetProjectionMatrix.cpp
+// FUNCTION: 0x004659E0
+void Renderer::ICameraInternal::SetProjectionMatrix(const Math::Matrix4x4f *matrix)
+{
+    projection.row[0] = matrix->row[0];
+    projection.row[1] = matrix->row[1];
+    projection.row[2] = matrix->row[2];
+    projection.row[3] = matrix->row[3];
+    projectionDirty = false;
+}
+
+// FUNCTION: 0x00465A20
+float *Renderer::ICameraInternal::GetPosition(float *out)
+{
+    const float z = cameraToWorld.m[11];
+    const float y = cameraToWorld.m[7];
+    out[0] = cameraToWorld.m[3];
+    out[1] = y;
+    out[2] = z;
+    return out;
+}
+
+// FUNCTION: 0x00465A60
+float *Renderer::ICameraInternal::GetForward(float *out)
+{
+    const float z = cameraToWorld.m[10];
+    const float y = cameraToWorld.m[6];
+    out[0] = -cameraToWorld.m[2];
+    out[1] = -y;
+    out[2] = -z;
+    return out;
+}
+
+// From
+// src/Rendering/0x00465AA0_Renderer_ICameraInternal_GetProjectionMatrix.cpp
+// FUNCTION: 0x00465AA0
+Math::Matrix4x4f Renderer::ICameraInternal::GetProjectionMatrix()
+{
+    if (projectionDirty)
+    {
+        BuildProjection();
+        projectionDirty = false;
+    }
+    Math::Matrix4x4f result;
+    result = projection;
+    return result;
+}
+
+// FUNCTION: 0x00465AF0
+Math::Matrix4x4f Renderer::ICameraInternal::GetViewMatrix()
+{
+    Math::Matrix4x4f result;
+    result = view;
+    return result;
+}
+
+// FUNCTION: 0x00465B30
+float *Renderer::ICameraInternal::GetUp(float *out)
+{
+    const float z = cameraToWorld.m[9];
+    const float y = cameraToWorld.m[5];
+    out[0] = cameraToWorld.m[1];
+    out[1] = y;
+    out[2] = z;
+    return out;
+}
+
+// FUNCTION: 0x00465B70
+float *Renderer::ICameraInternal::GetRight(float *out)
+{
+    const float z = cameraToWorld.m[8];
+    const float y = cameraToWorld.m[4];
+    out[0] = cameraToWorld.m[0];
+    out[1] = y;
+    out[2] = z;
+    return out;
+}
+
+// FUNCTION: 0x00465BB0
+void Renderer::ICameraInternal::ProjectToScreen(const Math::Vector4f &world, float *x, float *y, char *inFront)
+{
+    Math::Vector4f v;
+    v.x = 0.0f;
+    v.y = 0.0f;
+    v.z = 0.0f;
+    v.w = 1.0f;
+    Math::Vector4f tmp;
+    v = *Math::Matrix4x4f::MultiplyVector4(&tmp, view, world);
+    if (projectionDirty)
+    {
+        BuildProjection();
+        projectionDirty = false;
+    }
+    v = *Math::Matrix4x4f::MultiplyVector4(&tmp, projection, v);
+    float zero = 0.0f;
+    int front = (v.z >= zero);
+    *inFront = (char)front;
+    v.NormalizeW();
+    int w = viewport->GetWidth();
+    double dw = w;
+    *x = (v.x * 0.5 + 0.5) * dw;
+    int h = viewport->GetHeight();
+    double dh = h;
+    *y = (0.5 - v.y * 0.5) * dh;
+}
+
+// From
+// src/Rendering/0x00465D00_Renderer_ICameraInternal_LoadSubmissionProgram.cpp
+// FUNCTION: 0x00465D00
+void Renderer::ICameraInternal::LoadSubmissionProgram()
+{
+    if (!queue)
+        return;
+    const int kind = queue->kind;
+    if (kind == 1)
+    {
+        ECBase::ECString name(g_graphics->defaultSubmissionQueue);
+        if (!name.empty())
+        {
+            SubmissionQueueProgram *program = static_cast<SubmissionQueueProgram *>(queue);
+            program->Load(&name, true);
+        }
+    }
+}
+
+// FUNCTION: 0x00465DA0
+Renderer::ICameraInternal::ICameraInternal(const ECBase::ECString &nm, int queueType)
+    : cachedPosition(0.0f, 0.0f, 0.0f), cachedOrientation(0.0f, 0.0f, 0.0f, 1.0f), projectionDirty(true), name(nm),
+      shakeOffset(Vector3f::Zero())
+{
+    nearDistance = 0.001f;
+    farDistance = 1000.0f;
+    zoomBlend = 0.0f;
+    cutoff = 0.0f;
+    queue = SubmissionQueue::Create(queueType);
+    LoadSubmissionProgram();
+    D3DDriver::D3DGraphicsDriverManager *mgr = D3DDriver::D3DGraphicsDriverManager::Get();
+    viewport = mgr->GetCurrentDriver()->CreateViewport();
+    SetViewport(0, 0, 1, 1);
+    float q[4];
+    q[0] = 0.0f;
+    q[1] = 0.0f;
+    q[2] = 0.0f;
+    q[3] = 1.0f;
+    SetPositionOrientation(&Vector3f::Zero().x, q);
+}
+
+int Graphics::ICamera::GetCameraType()
+{
+    return 3;
+}
+
+// the exe folds this trivial body with Stub::ReturnFalse (0x005C5E80)
+bool Renderer::ICameraInternal::IsOrthogonal()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnFalse (0x005C5E80)
+bool Renderer::ICameraInternal::IsPerspective()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
+Renderer::OrthogonalCamera *Renderer::ICameraInternal::AsOrthogonalCamera()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
+Renderer::PerspectiveCamera *Renderer::ICameraInternal::AsPerspectiveCamera()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
+Graphics::ISceneInstance *Graphics::ICamera::CreateGuiScene()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
+Graphics::ISceneInstance *Graphics::ICamera::GetScene()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void Graphics::ICamera::SetScene(Graphics::ISceneInstance *)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void Graphics::ICamera::SetNearFar(float, float)
+{
+}
+
+// the exe folds this trivial body with Stub::ReturnZero_4 (0x009BD510)
+Renderer::SubmissionQueue *Graphics::ICamera::GetSubmissionQueue(int)
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::SetDword_0x8 (0x0041CD70)
+void Renderer::ICameraInternal::SetSubmissionQueue(SubmissionQueue *q)
+{
+    queue = q;
+}
+
+// folded in the exe with GFxSpriteDef::GetWidth (0x0096BDE0)
+float Graphics::ICamera::GetAspectRatio()
+{
+    return 1.0f;
+}

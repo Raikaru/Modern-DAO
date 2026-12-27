@@ -1,0 +1,648 @@
+#include "PCH/AnimationPCH.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
+#include "AnimBaseWield.h"
+#include "AnimModelLods.h"
+#include "Math/Matrix4x4fArray.h"
+#include "Graphics/ISceneInstance.h"
+#include "AnimBase/ModelObject.h"
+#include "GraphicsStructures/ObjectNodeWeapontrail.h"
+#include "Physics/PhysicsObject.h"
+#include "Math/Math.h"
+#include "Game/ScriptConstants.h"
+
+extern CRules *g_rules;
+
+enum
+{
+    FirstWeaponSlot = 3,
+    WeaponSlotEnd = 5
+};
+
+template <class T> static inline bool IsWeaponSlot(T slot)
+{
+    return slot >= FirstWeaponSlot && slot < WeaponSlotEnd;
+}
+
+// FUNCTION: 0x00A66880
+AnimBaseWield::AnimBaseWield() : AnimBase()
+{
+    flags = flags | 2;
+    for (int i = 0; i < 2; ++i)
+    {
+        weaponLods[i] = new AnimModelLods(this);
+        weaponAttachIndex[i] = -1;
+    }
+}
+
+// FUNCTION: 0x00A66930
+void AnimBaseWield::RemoveFromScene()
+{
+    RemoveWeaponsFromScene();
+    AnimBase::RemoveFromScene();
+}
+
+// FUNCTION: 0x00A66950
+void AnimBaseWield::ResetWeaponLods(unsigned char slot)
+{
+    if (IsWeaponSlot(slot))
+    {
+        unsigned char idx = slot - FirstWeaponSlot;
+        weaponLods[idx]->Reset();
+    }
+}
+
+// FUNCTION: 0x00A66980
+void AnimBaseWield::SetModelVisibleFlag()
+{
+    AnimBase::SetModelVisibleFlag();
+}
+
+// FUNCTION: 0x00A66990
+void AnimBaseWield::UpdateModelLoads()
+{
+    AnimBase::UpdateModelLoads();
+    AnimModelLods **p = weaponLods;
+    for (int i = 2; i != 0; --i)
+    {
+        (*p)->PollLoads();
+        ++p;
+    }
+}
+
+// FUNCTION: 0x00A669C0
+char AnimBaseWield::LodLevelFromBand(int a, bool b)
+{
+    char r = AnimBase::LodLevelFromBand(a, b);
+    if (r)
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            weaponLods[i]->ReloadModel(b);
+        }
+    }
+    return r;
+}
+
+// FUNCTION: 0x00A66A00
+void AnimBaseWield::ReleaseModelLod(int lod)
+{
+    AnimBase::ReleaseModelLod(lod);
+    AnimModelLods **p = weaponLods;
+    for (int i = 2; i != 0; --i)
+    {
+        (*p)->ReleaseModelLod(lod);
+        ++p;
+    }
+}
+
+// FUNCTION: 0x00A66A40
+void AnimBaseWield::RequestModelLod(int lod, bool keep, bool async)
+{
+    AnimBase::RequestModelLod(lod, keep, async);
+    AnimModelLods **p = weaponLods;
+    for (int i = 2; i != 0; --i)
+    {
+        (*p)->RequestModelLod(lod, keep, async);
+        ++p;
+    }
+}
+
+static inline Graphics::IBaseObject *WeaponModel(AnimModelLods *lod)
+{
+    Graphics::IBaseObject *model = 0;
+    if (lod)
+        model = lod->currentModel;
+    return model;
+}
+
+// FUNCTION: 0x00A66A90
+void AnimBaseWield::AddToScene(Graphics::ISceneInstance *scene)
+{
+    if (scene != 0)
+    {
+        AnimModelLods **p = weaponLods;
+        int n = 2;
+        do
+        {
+            if (WeaponModel(*p))
+            {
+                scene->AddObject(WeaponModel(*p), true);
+            }
+            ++p;
+            --n;
+        } while (n != 0);
+    }
+    AnimBase::AddToScene(scene);
+}
+
+// FUNCTION: 0x00A66AF0
+void AnimBaseWield::RemoveWeaponsFromScene()
+{
+    Graphics::ISceneInstance *scene = GetSceneInstance();
+    if (scene != 0)
+    {
+        AnimModelLods **p = weaponLods;
+        for (int i = 2; i != 0; --i)
+        {
+            if (WeaponModel(*p))
+            {
+                scene->RemoveObject(WeaponModel(*p), 0);
+            }
+            ++p;
+        }
+    }
+}
+
+// FUNCTION: 0x00A66B40
+Graphics::IBaseObject *AnimBaseWield::GetWeapon(int slot)
+{
+    if (IsWeaponSlot(slot))
+    {
+        Graphics::IBaseObject *model = 0;
+        AnimModelLods *lods = weaponLods[slot - FirstWeaponSlot];
+        if (lods != 0)
+        {
+            model = lods->currentModel;
+        }
+        return model;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00A66B70
+bool AnimBaseWield::AttachWeaponToNode(unsigned int slot, unsigned int attachmentRow, unsigned short appearance,
+                                       char gender, unsigned int baseItem, unsigned int weaponItem)
+{
+    static float s_defaultWeaponOffset = 0.02f;
+    static float s_femaleWeaponOffsetScale = 0.2f;
+    if (IsWeaponSlot(slot))
+    {
+        Graphics::IBaseObject *weapon = GetWeapon(slot);
+        if (weapon != 0)
+        {
+            GraphicsStructures::Object *object = Animation::ModelObject(weapon);
+            if (object != 0)
+            {
+                ECBase::ECString name;
+                g_rules->GetString(0x5b, attachmentRow, 0x90028895, &name);
+                Graphics::IBaseObject *model = modelLods->currentModel;
+                if (model != 0)
+                {
+                    Graphics::IAnimatable *animatable = model->AsAnimatable();
+                    if (animatable != 0)
+                    {
+                        GraphicsStructures::ObjectNode *target = animatable->FindNodeByName(&name);
+                        if (target != 0)
+                        {
+                            float offset = 0.0f;
+                            bool hasOffset = false;
+                            g_rules->GetBool(0x5b, attachmentRow, 0x15a045b8, &hasOffset);
+                            if (hasOffset)
+                            {
+                                offset = 0.0f;
+                                g_rules->GetFloat(2, appearance, 0x15a045b8, &offset);
+                                if (gender == ScriptConst::GENDER_FEMALE)
+                                {
+                                    offset = s_femaleWeaponOffsetScale * offset;
+                                }
+                                float baseOffset = s_defaultWeaponOffset;
+                                g_rules->GetFloat(6, baseItem, 0x15a045b8, &baseOffset);
+                                float weaponOffset = 0.0f;
+                                g_rules->GetFloat(6, weaponItem, 0x15a045b8, &weaponOffset);
+                                offset = baseOffset + offset + weaponOffset;
+                            }
+                            Math::VectorUA4f translation;
+                            translation.x = 0.0f;
+                            translation.y = 0.0f;
+                            translation.z = 0.0f;
+                            translation.w = 1.0f;
+                            if (!Math::IsWithinTolerance(offset, 0.0f, Math::EPSILON))
+                            {
+                                Quaternion rotation;
+                                rotation.x = 0.0f;
+                                rotation.y = 0.0f;
+                                rotation.z = 0.0f;
+                                rotation.w = 1.0f;
+                                target->UpdateAndGetWorldRotation(&rotation);
+                                Quaternion inverse;
+                                Quaternion orientation;
+                                Math::Vector4f rotated;
+                                Math::Vector4f scaled;
+                                Math::Vector4f axis;
+                                const Math::Vector4f *displacement = Vector3::Scale3(
+                                    &scaled,
+                                    Quaternion::RotateVector(&rotated, rotation.Conjugate(&inverse),
+                                                             GetOrientation(&orientation)->GetYAxis(&axis)),
+                                    offset);
+                                memcpy(&translation.x, displacement, sizeof(Vector3));
+                                translation.w = 1.0f;
+                            }
+                            object->ReleaseDependencies();
+                            object->AttachToObjectNode(static_cast<GraphicsStructures::Object *>(animatable), target,
+                                                       &name, &translation, 0);
+                            weaponAttachIndex[slot - FirstWeaponSlot] = attachmentRow;
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A66E70
+bool AnimBaseWield::DetachWeapon(int slot)
+{
+    if (IsWeaponSlot(slot))
+    {
+        Graphics::IBaseObject *weapon = GetWeapon(slot);
+        if (weapon != 0)
+        {
+            GraphicsStructures::Object *object = Animation::ModelObject(weapon);
+            if (object != 0)
+            {
+                Graphics::IBaseObject *model = modelLods->currentModel;
+                if (model != 0 && model->AsAnimatable() != 0)
+                {
+                    object->ReleaseDependencies();
+                    weaponAttachIndex[slot - FirstWeaponSlot] = -1;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A66ED0
+void AnimBaseWield::UnloadWeapons()
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        DetachWeapon(i + FirstWeaponSlot);
+        weaponLods[i]->Reset();
+    }
+}
+
+// FUNCTION: 0x00A66F10
+void AnimBaseWield::SetModelFlags(unsigned int bits)
+{
+    AnimModelLods **p = weaponLods;
+    int n = 2;
+    do
+    {
+        if (*p != 0)
+        {
+            Graphics::IBaseObject *m = (*p)->currentModel;
+            if (m != 0)
+            {
+                m->SetFlagBits(bits);
+            }
+        }
+        ++p;
+        --n;
+    } while (n != 0);
+    AnimBase::SetModelFlags(bits);
+}
+
+// FUNCTION: 0x00A66F60
+void AnimBaseWield::ClearModelFlags(unsigned int bits)
+{
+    AnimModelLods **p = weaponLods;
+    int n = 2;
+    do
+    {
+        AnimModelLods *l = *p;
+        if (l != 0)
+        {
+            Graphics::IBaseObject *m = l->currentModel;
+            if (m != 0)
+            {
+                m->ClearFlagBits(bits);
+            }
+        }
+        ++p;
+        --n;
+    } while (n != 0);
+    AnimBase::ClearModelFlags(bits);
+}
+
+// FUNCTION: 0x00A66FB0
+bool AnimBaseWield::SetOpacity(float alpha, bool flag)
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        if (weaponLods[i] != 0 && weaponLods[i]->currentModel != 0)
+        {
+            ApplyModelOpacity(weaponLods[i]->currentModel, alpha, flag);
+        }
+    }
+    return AnimBase::SetOpacity(alpha, flag);
+}
+
+// FUNCTION: 0x00A67010
+void AnimBaseWield::SetTintColor(const Vector3 *color, bool skipCompare)
+{
+    if (skipCompare || Vector3::NotEquals(color, &tintColor))
+    {
+        AnimModelLods **p = weaponLods;
+        int n = 2;
+        do
+        {
+            if (*p != 0)
+            {
+                Graphics::IBaseObject *model = (*p)->currentModel;
+                if (model != 0)
+                {
+                    model->SetTintColor(color);
+                }
+            }
+            ++p;
+            --n;
+        } while (n != 0);
+    }
+    AnimBase::SetTintColor(color, false);
+}
+
+// FUNCTION: 0x00A67080
+void AnimBaseWield::SetColorAlpha(float a)
+{
+    AnimModelLods **p = weaponLods;
+    int i = 2;
+    do
+    {
+        if (*p != 0)
+        {
+            Graphics::IBaseObject *m = (*p)->currentModel;
+            if (m != 0)
+            {
+                m->SetTintAlpha(&a);
+            }
+        }
+        ++p;
+        --i;
+    } while (i != 0);
+    AnimBase::SetColorAlpha(a);
+}
+
+// FUNCTION: 0x00A670D0
+void AnimBaseWield::SetColor(float *colour)
+{
+    if (Math::VectorUA4f::NotEquals4(colour, &color.x))
+    {
+        AnimModelLods **p = weaponLods;
+        int n = 2;
+        do
+        {
+            AnimModelLods *lods = *p;
+            if (lods != 0)
+            {
+                Graphics::IBaseObject *m = lods->currentModel;
+                if (m != 0)
+                {
+                    m->slot70(colour);
+                }
+            }
+            ++p;
+            --n;
+        } while (n != 0);
+    }
+    AnimBase::SetColor(colour);
+}
+
+// FUNCTION: 0x00A67130
+unsigned int AnimBaseWield::GetModelStateBits()
+{
+    unsigned int bits = AnimBase::GetModelStateBits();
+    AnimModelLods **p = weaponLods;
+    for (int i = 2; i != 0; --i)
+    {
+        AnimModelLods *lods = *p;
+        if (lods != 0)
+        {
+            Graphics::IBaseObject *model = lods->currentModel;
+            if (model != 0)
+            {
+                Physics::PhysicsObject *physics = Animation::ModelObject(model)->physicsObject;
+                if (physics != 0)
+                {
+                    bits |= physics->GetCombinedGroupsMask();
+                }
+            }
+        }
+        ++p;
+    }
+    return bits;
+}
+
+// FUNCTION: 0x00A67180
+bool AnimBaseWield::SetFlaggedMeshValue(int v)
+{
+    bool result = true;
+    AnimModelLods **p = weaponLods;
+    int n = 2;
+    do
+    {
+        if (*p != 0 && (*p)->currentModel != 0)
+        {
+            bool ok = AnimBase::SetMeshes28((*p)->currentModel, v);
+            result = result & ok;
+        }
+        ++p;
+        --n;
+    } while (n != 0);
+    bool r = AnimBase::SetFlaggedMeshValue(v);
+    r &= result;
+    return r;
+}
+
+// FUNCTION: 0x00A671D0
+void AnimBaseWield::ForwardModel37(IRoomLayout *arg)
+{
+    AnimModelLods **p = weaponLods;
+    int i = 2;
+    do
+    {
+        if (*p != 0)
+        {
+            Graphics::IBaseObject *model = (*p)->currentModel;
+            if (model != 0)
+            {
+                AnimBase::CallModelSlot37(model, arg);
+            }
+        }
+        ++p;
+    } while (--i != 0);
+    AnimBase::ForwardModel37(arg);
+}
+
+// FUNCTION: 0x00A67220
+void AnimBaseWield::Unload()
+{
+    UnloadWeapons();
+    AnimBase::Unload();
+}
+
+// FUNCTION: 0x00A67230
+AnimBaseWield::~AnimBaseWield()
+{
+    Unload();
+    for (int i = 0; i < 2; ++i)
+    {
+        AnimModelLods *p = weaponLods[i];
+        if (p)
+        {
+            delete p;
+        }
+    }
+}
+
+// FUNCTION: 0x00A672D0 AnimBaseWield::`scalar deleting destructor'
+
+// FUNCTION: 0x00A672F0
+bool AnimBaseWield::LoadWeapon(const ECBase::ECString *name, unsigned char slot, int objectId, int actorObjectId,
+                               int groupsMask)
+{
+    bool loaded;
+    if (IsWeaponSlot(slot))
+    {
+        unsigned char idx = slot - FirstWeaponSlot;
+        {
+            loaded = weaponLods[idx]->LoadModel(name, L"weapon", objectId, actorObjectId, groupsMask, 0);
+        }
+        weaponAttachIndex[idx] = -1;
+        if (loaded)
+        {
+            AddModelToScene(weaponLods[idx]->currentModel);
+            static ECBase::ECDynArray<Graphics::IRenderableNode *> s_meshList(0);
+            s_meshList.Resize(0);
+            AnimModelLods *lod = weaponLods[idx];
+            Graphics::IBaseObject *weapon = lod->currentModel;
+            weapon->GetNodesOfKind(1, &s_meshList);
+
+            int count = s_meshList.InlineSize();
+            for (int i = 0; i < count; ++i)
+            {
+                Graphics::IRenderableNode **p;
+                if (s_meshList.RawFirst() != 0)
+                {
+                    if (i < s_meshList.InlineSize())
+                        p = s_meshList.RawFirst() + i;
+                    else
+                        p = &ECBase::ECDynArray<Graphics::IRenderableNode *>::s_default;
+                }
+                else
+                    p = &ECBase::ECDynArray<Graphics::IRenderableNode *>::s_default;
+                Graphics::IRenderableNode *obj = *p;
+                Graphics::MaterialObjectInstance *mo = obj->GetMaterialInstance();
+                if (mo != 0)
+                {
+                    mo->SetTextureParameter(L"mml_tGoreMap", "Gore_Default");
+                }
+            }
+            weaponLods[idx]->currentModel->SetTintColor(&tintColor);
+        }
+    }
+    else
+    {
+        loaded = false;
+    }
+    return loaded;
+}
+
+// FUNCTION: 0x00A67510
+bool AnimBaseWield::ApplyWeaponTint(TintBlock *tint, unsigned char slot)
+{
+    if (IsWeaponSlot(slot))
+    {
+        Graphics::IBaseObject *weapon = GetWeapon(slot);
+        if (weapon != 0)
+        {
+            ECBase::ECDynArray<Graphics::IRenderableNode *> list(0);
+            weapon->GetNodesOfKind(1, &list);
+            for (unsigned int i = 0; i < list.InlineSize(); ++i)
+            {
+                SetTintMaskColors(list[i], tint);
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00A675D0
+bool AnimBaseWield::SetWeaponHeraldryMap(unsigned char slot, const ECBase::ECString &heraldryMap)
+{
+    if (IsWeaponSlot(slot) && !heraldryMap.empty())
+    {
+        if (GetWeapon(slot) != 0)
+        {
+            ECBase::ECDynArray<Graphics::IRenderableNode *> list(0);
+            Graphics::IBaseObject *w = GetWeapon(slot);
+            w->GetNodesOfKind(1, &list);
+            for (unsigned int i = 0; i < list.InlineSize(); i++)
+            {
+                list[i]->GetMaterialInstance()->SetTextureParameter(L"mml_tHeraldryMap", heraldryMap);
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00A676F0
+void AnimBaseWield::SetWeaponTrailsEnabled(bool enabled)
+{
+    int slot = FirstWeaponSlot;
+    do
+    {
+        Graphics::IBaseObject *w = GetWeapon(slot);
+        if (w != 0)
+        {
+            GraphicsStructures::Object *weapon = Animation::ModelObject(w);
+            if (weapon != 0)
+            {
+                static ECBase::ECDynArray<Graphics::IRenderableNode *> s_nodeList(0);
+                s_nodeList.Resize(0);
+                weapon->GetNodesOfKind(0x15, &s_nodeList);
+                for (unsigned j = 0; j < s_nodeList.size(); ++j)
+                {
+                    Graphics::IRenderableNode *elem = s_nodeList[j];
+                    GraphicsStructures::ObjectNodeWeapontrail *n =
+                        static_cast<GraphicsStructures::ObjectNodeWeapontrail *>(elem);
+                    if (n->enabled != enabled)
+                    {
+                        n->curved = true;
+                        n->enabled = enabled;
+                        n->resetPending = enabled;
+                        bool disabled = !enabled;
+                        n->fading = disabled;
+                        if (disabled)
+                        {
+                            n->fadeProgress = 0.0f;
+                        }
+                    }
+                }
+            }
+        }
+        ++slot;
+    } while (slot < WeaponSlotEnd);
+}
+
+// Built at startup (0x00AD4B50, 0x00AD4C20, 0x00AD4CA0).
+static ECBase::ECString s_animBaseWieldEquipmentNodeNames[7] = {
+    L"<chest>", L"GlovesM1", L"BootsM1", L"<main_weapon>", L"<offhand_weapon>", L"HelmetM1", L"CloakM1"};
+static ECBase::ECString s_animBaseWieldChestNodeNames[3] = {L"ArmorM1", L"RobeM1", "ClothesM1"};
+static ECBase::ECString s_animBaseWieldHeadNodeNames[6] = {L"FaceM1",  L"EyesM1", L"HairM1",
+                                                           L"BeardM1", L"NeckM1", L"LashesM1"};
+
+// FUNCTION: 0x00AD4B50 `dynamic initializer for 's_animBaseWieldEquipmentNodeNames''
+// FUNCTION: 0x00AD4C20 `dynamic initializer for 's_animBaseWieldChestNodeNames''
+// FUNCTION: 0x00AD4CA0 `dynamic initializer for 's_animBaseWieldHeadNodeNames''
+// FUNCTION: 0x00AD9450 `dynamic atexit destructor for 's_animBaseWieldEquipmentNodeNames''
+// FUNCTION: 0x00AD9470 `dynamic atexit destructor for 's_animBaseWieldChestNodeNames''
+// FUNCTION: 0x00AD9490 `dynamic atexit destructor for 's_animBaseWieldHeadNodeNames''
+// FUNCTION: 0x00AD94C0 `AnimBaseWield::LoadWeapon'::`9'::`dynamic atexit destructor for 's_meshList''
+// FUNCTION: 0x00AD94D0 `AnimBaseWield::SetWeaponTrailsEnabled'::`10'::`dynamic atexit destructor for 's_nodeList''

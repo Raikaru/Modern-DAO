@@ -1,0 +1,878 @@
+// The original translation unit of the object 0x004B24A0..0x004B50F0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "Math/MathEpsilon.h"
+#include "Math/MathPi.h"
+#include <limits>
+#include "PRCGUIShared.h"
+#include "AddInsManager.h"
+#include "Gff4/FlatFile.h"
+#include "BuyDownloadMessage.h"
+#include "CClientExoApp.h"
+#include "ContentManager.h"
+#include "DisplayInformationDialogMessage.h"
+#include "EclipseGame.h"
+#include "Game/ScriptConstants.h"
+#include "GUI/DialogBoxClosedMessage.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GUI/GUILogin.h"
+#include "InstallContentMessage.h"
+#include "MessageRegistry.h"
+#include "Messages/DataStream.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "OfferManager.h"
+#include "PopupData.h"
+#include "OnlineFeatures.h"
+#include "OpenTechnicalHelpMessage.h"
+#include "RefreshBalanceAndEntitlementsMessage.h"
+#include "RetryDownloadOrInstallMessage.h"
+#include "SetAddInSeenMessage.h"
+#include "SetOfferSeenMessage.h"
+#include "SmartData/TokenManager.h"
+#include "UpdateGameMessage.h"
+
+// File-scope math constants in .rdata (0x00AEE570..0x00AEE57B).
+// External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
+extern const float kPrcGuiSharedZero = 0.0f; // 0x00AEE578
+
+Messages::ClassInfo PRCGUIShared::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::DialogBoxClosedMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RefreshBalanceAndEntitlementsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo OpenTechnicalHelpMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo BuyDownloadMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo InstallContentMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo DisplayInformationDialogMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RetryDownloadOrInstallMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SetOfferSeenMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SetAddInSeenMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo UpdateGameMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x004B24A0
+Messages::ClassInfo *GUI::DialogBoxClosedMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B24D0
+void GUI::DialogBoxClosedMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x004B24F0
+Messages::ClassInfo *RefreshBalanceAndEntitlementsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2520
+void RefreshBalanceAndEntitlementsMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2540
+Messages::ClassInfo *OpenTechnicalHelpMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2570
+void OpenTechnicalHelpMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2590
+BuyDownloadMessage::BuyDownloadMessage()
+{
+}
+
+// FUNCTION: 0x004B25F0
+Messages::ClassInfo *BuyDownloadMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2620
+void BuyDownloadMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2640 BuyDownloadMessage::BuyDownloadMessage(const BuyDownloadMessage &)
+
+// Read: the exe folds this body with GUI::GoToCodexMessage::Read (0x006092D0)
+void BuyDownloadMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// FUNCTION: 0x004B26B0
+Messages::ClassInfo *InstallContentMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B26E0
+void InstallContentMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// the exe folds this body with 0x00774030
+void InstallContentMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadBool(&confirmed);
+}
+
+// FUNCTION: 0x004B2700
+Messages::ClassInfo *DisplayInformationDialogMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2730
+void DisplayInformationDialogMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void DisplayInformationDialogMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&dialogId);
+}
+
+// FUNCTION: 0x004B2750
+Messages::ClassInfo *RetryDownloadOrInstallMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2780
+void RetryDownloadOrInstallMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void RetryDownloadOrInstallMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&downloadIndex);
+}
+
+// FUNCTION: 0x004B27A0
+Messages::ClassInfo *SetOfferSeenMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B27D0
+void SetOfferSeenMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void SetOfferSeenMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&offerIndex);
+}
+
+// FUNCTION: 0x004B27F0
+Messages::ClassInfo *SetAddInSeenMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2820
+void SetAddInSeenMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void SetAddInSeenMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&addInIndex);
+}
+
+// FUNCTION: 0x004B2840
+Messages::ClassInfo *UpdateGameMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2870
+void UpdateGameMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2890
+inline Messages::ClassInfo *PRCGUIShared::StaticClassInfo(){
+    DAO_CLASS_INFO_BODY(SmartData::SmartObject::StaticClassInfo())}
+
+// FUNCTION: 0x004B28F0
+PRCGUIShared::~PRCGUIShared()
+{
+}
+
+// FUNCTION: 0x004B2910
+Messages::ClassInfo *PRCGUIShared::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004B2920
+bool PRCGUIShared::HandleMessage(const RefreshBalanceAndEntitlementsMessage &)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *of = EclipseGame::Get()->GetOnlineFeatures();
+        if (of->isLoggedIn != 0)
+        {
+            of = EclipseGame::Get()->GetOnlineFeatures();
+            ContentManager *content = of->contentManager;
+            if (content != 0)
+            {
+                content->RequestWalletBalance();
+            }
+            of = EclipseGame::Get()->GetOnlineFeatures();
+            DADM *d = &of->dadm;
+            if (d != 0)
+            {
+                d->RequestEntitlementRefresh();
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x004B2980
+bool PRCGUIShared::HandleMessage(const UpdateGameMessage &)
+{
+    if (g_clientExoApp != 0)
+    {
+        IGUISystem *sys = g_clientExoApp->guiSystem;
+        if (sys != 0)
+        {
+            GUI::DialogBoxClosedMessage msg;
+            Messages::Send(&msg, sys);
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x004B2A10
+bool PRCGUIShared::HandleMessage(const InstallContentMessage &message)
+{
+    if (g_clientExoApp != 0)
+    {
+        IGUISystem *guiSystem = g_clientExoApp->guiSystem;
+        if (guiSystem != 0)
+        {
+            GUI::DialogBoxClosedMessage msg;
+            Messages::Send(&msg, guiSystem);
+            if (message.confirmed != 0)
+            {
+                if (EclipseGame::Get() != 0)
+                {
+                    EclipseGame *game = EclipseGame::Get();
+                    OnlineFeatures *of = game->GetOnlineFeatures();
+                    if (&of->dadm != 0)
+                    {
+                        of->dadm.ApplyPendingInstall();
+                    }
+                }
+            }
+            else
+            {
+                installPopupShown = 0;
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x004B2AD0
+bool PRCGUIShared::HandleMessage(const OpenTechnicalHelpMessage &)
+{
+    if (g_clientExoApp != 0)
+    {
+        if (EclipseGame::Get() != 0)
+        {
+            ECBase::ECString url(*LocString(0x6150a).GetText());
+            EclipseGame::Get()->GetOnlineFeatures()->OpenWebPage(url);
+            IGUISystem *guiSystem = g_clientExoApp->guiSystem;
+            if (guiSystem != 0)
+            {
+                GUI::DialogBoxClosedMessage msg;
+                Messages::Send(&msg, guiSystem);
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x004B2C00
+void PRCGUIShared::ShowDialogBoxOk(unsigned int stringId)
+{
+    PopupData popup;
+    popup.first.SetStringId(stringId);
+    popup.showInputBox = 0;
+    popup.locs28[0].SetStringId(0x4f76b);
+    popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+    GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+    if (gui != 0)
+    {
+        gui->ShowPopup(&popup);
+    }
+}
+
+// FUNCTION: 0x004B2CE0
+bool PRCGUIShared::ShowInstallContentPopup()
+{
+    bool result = true;
+    if (installPopupShown == 0)
+    {
+        PopupData popup;
+        popup.first.SetStringId(0x6033e);
+        popup.showInputBox = 0;
+        popup.locs28[0].SetStringId(0x61511);
+        popup.slots[0].Assign(L"PRCGUIShared.InstallContent 1");
+        popup.locs28[1].SetStringId(0x61554);
+        popup.slots[1].Assign(L"PRCGUIShared.InstallContent 0");
+        if (g_clientExoApp != 0)
+        {
+            GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+            if (gui != 0)
+            {
+                result = gui->ShowPopup(&popup);
+                installPopupShown = 1;
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x004B2DF0
+void __fastcall DADM::ShowDownloadFailedPopup(PRCGUIShared *)
+{
+    PopupData popup;
+
+    popup.first.SetStringId(0x61484);
+    popup.showInputBox = 0;
+    popup.locs28[0].SetStringId(0x4f76b);
+    popup.slots[0].Assign(L"PRCGUIShared.OpenTechnicalHelp");
+    popup.locs28[1].SetStringId(0x4f76c);
+    popup.slots[1].Assign(L"GUI.DialogBoxClosed");
+    if (g_clientExoApp != 0)
+    {
+        GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+        if (gui != 0)
+        {
+            gui->ShowPopup(&popup);
+        }
+    }
+}
+
+// FUNCTION: 0x004B2EF0
+Messages::Message *RefreshBalanceAndEntitlementsMessage::Create()
+{
+    RefreshBalanceAndEntitlementsMessage *p = new RefreshBalanceAndEntitlementsMessage();
+    return p;
+}
+
+// FUNCTION: 0x004B2F50
+Messages::Message *BuyDownloadMessage::Create()
+{
+    return new BuyDownloadMessage();
+}
+
+// FUNCTION: 0x004B2FC0
+Messages::Message *InstallContentMessage::Create()
+{
+    return new InstallContentMessage();
+}
+
+// FUNCTION: 0x004B3040
+Messages::Message *DisplayInformationDialogMessage::Create()
+{
+    return new DisplayInformationDialogMessage();
+}
+
+// FUNCTION: 0x004B30C0
+Messages::Message *RetryDownloadOrInstallMessage::Create()
+{
+    return new RetryDownloadOrInstallMessage();
+}
+
+// FUNCTION: 0x004B3140
+Messages::Message *OpenTechnicalHelpMessage::Create()
+{
+    return new OpenTechnicalHelpMessage();
+}
+
+// FUNCTION: 0x004B31A0
+Messages::Message *SetOfferSeenMessage::Create()
+{
+    return new SetOfferSeenMessage();
+}
+
+// FUNCTION: 0x004B3220
+Messages::Message *SetAddInSeenMessage::Create()
+{
+    return new SetAddInSeenMessage();
+}
+
+// FUNCTION: 0x004B32A0
+Messages::Message *UpdateGameMessage::Create()
+{
+    return new UpdateGameMessage;
+}
+
+// FUNCTION: 0x004B3330
+Messages::Message *GUI::DialogBoxClosedMessage::Clone()
+{
+    DialogBoxClosedMessage *p = new DialogBoxClosedMessage(*this);
+    return p;
+}
+
+// FUNCTION: 0x004B33A0
+ECBase::ECString *GUI::DialogBoxClosedMessage::GetName()
+{
+    static ECBase::ECString s_name(L"DialogBoxClosedMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3410
+Messages::Message *RefreshBalanceAndEntitlementsMessage::Clone()
+{
+    RefreshBalanceAndEntitlementsMessage *p = new RefreshBalanceAndEntitlementsMessage(*this);
+    return p;
+}
+
+// From
+// src/Messaging/0x004B3480_RefreshBalanceAndEntitlementsMessage_GetName.cpp
+// FUNCTION: 0x004B3480
+ECBase::ECString *RefreshBalanceAndEntitlementsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RefreshBalanceAndEntitlementsMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B34F0
+Messages::Message *OpenTechnicalHelpMessage::Clone()
+{
+    return new OpenTechnicalHelpMessage(*this);
+}
+
+// FUNCTION: 0x004B3560
+ECBase::ECString *OpenTechnicalHelpMessage::GetName()
+{
+    static ECBase::ECString s_name(L"OpenTechnicalHelpMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B35D0
+Messages::Message *BuyDownloadMessage::Clone()
+{
+    return new BuyDownloadMessage(*this);
+}
+
+// FUNCTION: 0x004B3640
+ECBase::ECString *BuyDownloadMessage::GetName()
+{
+    static ECBase::ECString s_name(L"BuyDownloadMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B36B0
+Messages::Message *InstallContentMessage::Clone()
+{
+    return new InstallContentMessage(*this);
+}
+
+// FUNCTION: 0x004B3720
+ECBase::ECString *InstallContentMessage::GetName()
+{
+    static ECBase::ECString s_name(L"InstallContentMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3790
+Messages::Message *DisplayInformationDialogMessage::Clone()
+{
+    return new DisplayInformationDialogMessage(*this);
+}
+
+// FUNCTION: 0x004B3800
+ECBase::ECString *DisplayInformationDialogMessage::GetName()
+{
+    static ECBase::ECString s_name(L"DisplayInformationDialogMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3870
+Messages::Message *RetryDownloadOrInstallMessage::Clone()
+{
+    return new RetryDownloadOrInstallMessage(*this);
+}
+
+// FUNCTION: 0x004B38E0
+ECBase::ECString *RetryDownloadOrInstallMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RetryDownloadOrInstallMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3950
+Messages::Message *SetOfferSeenMessage::Clone()
+{
+    return new SetOfferSeenMessage(*this);
+}
+
+// FUNCTION: 0x004B39C0
+ECBase::ECString *SetOfferSeenMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetOfferSeenMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3A30
+Messages::Message *SetAddInSeenMessage::Clone()
+{
+    return new SetAddInSeenMessage(*this);
+}
+
+// FUNCTION: 0x004B3AA0
+ECBase::ECString *SetAddInSeenMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetAddInSeenMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3B10
+Messages::Message *UpdateGameMessage::Clone()
+{
+    return new UpdateGameMessage(*this);
+}
+
+// FUNCTION: 0x004B3B80
+ECBase::ECString *UpdateGameMessage::GetName()
+{
+    static ECBase::ECString s_name(L"UpdateGameMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x004B3BF0
+SmartData::SmartObject *PRCGUIShared::Clone()
+{
+    return new PRCGUIShared(*this);
+}
+
+// FUNCTION: 0x004B3C90
+bool PRCGUIShared::HandleMessage(const DisplayInformationDialogMessage &message)
+{
+    ShowDialogBoxOk(message.dialogId);
+    return true;
+}
+
+// FUNCTION: 0x004B3E90
+bool PRCGUIShared::HandleMessage(const RetryDownloadOrInstallMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *of = EclipseGame::Get()->GetOnlineFeatures();
+        ContentManager *cm = of->contentManager;
+        if (cm != 0)
+        {
+            ECBase::ECDynArray<PRCDownloadingContent *> *downloads = cm->downloadingContentList.GetValueAddress();
+            int count = downloads->InlineSize();
+            if (message.downloadIndex >= 0 && message.downloadIndex < count)
+            {
+                int requestId = (*downloads->At(message.downloadIndex))->dadmRequestId.Get();
+                int status = (*downloads->At(message.downloadIndex))->downloadStatus.Get();
+                if (requestId != -1)
+                {
+                    OnlineFeatures *of2 = EclipseGame::Get()->GetOnlineFeatures();
+                    DADM *dadm = &of2->dadm;
+                    if (dadm != 0)
+                    {
+                        switch (status)
+                        {
+                        case 6:
+                        case 13:
+                            dadm->RetryInstall(requestId);
+                            break;
+                        case 1:
+                        case 10:
+                            dadm->RetryDownload(requestId);
+                            break;
+                        }
+                    }
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x004B3FF0
+bool PRCGUIShared::HandleMessage(const SetOfferSeenMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OfferManager *offerManager = EclipseGame::Get()->GetOnlineFeatures()->offerMgr;
+        ContentManager *content = EclipseGame::Get()->GetOnlineFeatures()->contentManager;
+        ECBase::ECString name(L"");
+        if (content != 0)
+        {
+            ECBase::ECDynArray<PRCOffer *> offers(*content->offersList.GetValueAddress());
+            if (offers.InlineSize() > message.offerIndex)
+            {
+                (*offers.At(message.offerIndex))->detailsViewed.Set(true);
+                name = *(*offers.At(message.offerIndex))->id.GetValueAddress();
+            }
+            content->offersList.NotifyObservers();
+        }
+        if (offerManager != 0 && name.size() != 0)
+        {
+            ECBase::ECDynArray<AddInItem> *items = offerManager->GetAddInItems();
+            if (items != 0)
+            {
+                int count = items->GetCount();
+                for (int i = 0; i < count; ++i)
+                {
+                    if (items->At(i)->uid == name)
+                    {
+                        items->At(i)->hasBeenSeen = 1;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x004B4190
+bool PRCGUIShared::HandleMessage(const SetAddInSeenMessage &message)
+{
+    if (GetEclipseGame() != 0 && EclipseGame::Get() != 0)
+    {
+        AddInsManager *manager = GetEclipseGame()->GetAddInManager();
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        ContentManager *content = online->contentManager;
+        ECBase::ECString name(L"");
+        if (content != 0)
+        {
+            AttrInstalled &installed = content->installedContentList;
+            ECBase::ECDynArray<PRCInstalledContent *> entries(*installed.GetValueAddress());
+            if (entries.InlineSize() > message.addInIndex)
+            {
+                if (!(*entries.At(message.addInIndex))->detailsViewed.Get())
+                {
+                    content->MarkStatusDirty();
+                }
+                (*entries.At(message.addInIndex))->detailsViewed.Set(true);
+                name = *(*entries.At(message.addInIndex))->microContentId.GetValueAddress();
+                installed.NotifyObservers();
+            }
+        }
+        int count = manager->InlineSize();
+        for (int i = 0; i < count; ++i)
+        {
+            if (manager->GetOrDefault(i)->uid == name)
+            {
+                manager->GetOrDefault(i)->detailsViewed = 1;
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x004B4480
+bool PRCGUIShared::HandleMessage(const BuyDownloadMessage &message)
+{
+    bool result = false;
+    if (EclipseGame::Get() != 0)
+    {
+        ContentManager *contentManager = EclipseGame::Get()->GetOnlineFeatures()->contentManager;
+        if (contentManager != 0)
+        {
+            contentManager->SelectPurchaseOffer(message.name);
+            int status = contentManager->ValidatePurchase();
+            int sceneId;
+            PopupData popup;
+            switch (status)
+            {
+            case 1:
+                if (g_clientExoApp != 0 && g_clientExoApp->guiSystem != 0)
+                {
+                    sceneId = ScriptConst::GUI_LOGIN;
+                    OnlineFeatures *features = EclipseGame::Get()->GetOnlineFeatures();
+                    features->queuedSceneIds.push_back(sceneId);
+                    GUI::GUILogin *login = GUI::GUILogin::FromSystem(*g_clientExoApp->guiSystem);
+                    if (login != 0)
+                    {
+                        login->forwardingPurchaseId.Set(message.name);
+                    }
+                }
+                break;
+            case 6:
+                ShowDialogBoxOk(0x5c04e);
+                break;
+            case 3:
+                ShowDialogBoxOk(0x60ac8);
+                break;
+            case 8:
+                ShowDialogBoxOk(0x636e6);
+                break;
+            case 9:
+                ShowDialogBoxOk(0x636e7);
+                break;
+            case 4:
+            case 10:
+                ShowDialogBoxOk(0x5cfe4);
+                break;
+            case 11:
+                ShowDialogBoxOk(0x6033e);
+                break;
+            case 5:
+                ShowDialogBoxOk(0x5cfe3);
+                break;
+            case 0:
+                if (g_clientExoApp != 0 && g_clientExoApp->guiSystem != 0)
+                {
+                    sceneId = 0x32;
+                    OnlineFeatures *features = EclipseGame::Get()->GetOnlineFeatures();
+                    features->queuedSceneIds.push_back(sceneId);
+                    result = true;
+                }
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x004B4700 MessageFactoryRegistry::RegisterText<RefreshBalanceAndEntitlementsMessage>
+
+// FUNCTION: 0x004B47C0 MessageFactoryRegistry::RegisterText<BuyDownloadMessage>
+
+// FUNCTION: 0x004B4880 MessageFactoryRegistry::RegisterText<InstallContentMessage>
+
+// FUNCTION: 0x004B4940 MessageFactoryRegistry::RegisterText<DisplayInformationDialogMessage>
+
+// FUNCTION: 0x004B4A00 MessageFactoryRegistry::RegisterText<RetryDownloadOrInstallMessage>
+
+// FUNCTION: 0x004B4AC0 MessageFactoryRegistry::RegisterText<OpenTechnicalHelpMessage>
+
+// FUNCTION: 0x004B4B80 MessageFactoryRegistry::RegisterText<SetOfferSeenMessage>
+
+// FUNCTION: 0x004B4C40 MessageFactoryRegistry::RegisterText<SetAddInSeenMessage>
+
+// FUNCTION: 0x004B4D00 MessageFactoryRegistry::RegisterText<UpdateGameMessage>
+
+// FUNCTION: 0x004B3CB0 MessageRegistry::RegisterHandler<PRCGUIShared,RefreshBalanceAndEntitlementsMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B3D10 MessageRegistry::RegisterHandler<PRCGUIShared,InstallContentMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B3D70 MessageRegistry::RegisterHandler<PRCGUIShared,DisplayInformationDialogMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B3DD0 MessageRegistry::RegisterHandler<PRCGUIShared,OpenTechnicalHelpMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B3E30 MessageRegistry::RegisterHandler<PRCGUIShared,UpdateGameMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B3F90 MessageRegistry::RegisterHandler<PRCGUIShared,RetryDownloadOrInstallMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B43C0 MessageRegistry::RegisterHandler<PRCGUIShared,SetOfferSeenMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B4420 MessageRegistry::RegisterHandler<PRCGUIShared,SetAddInSeenMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B46A0 MessageRegistry::RegisterHandler<PRCGUIShared,BuyDownloadMessage,{PRCGUIShared::HandleMessage,0}>
+
+// FUNCTION: 0x004B4DC0
+void PRCGUIShared::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<PRCGUIShared, RefreshBalanceAndEntitlementsMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, BuyDownloadMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, InstallContentMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<PRCGUIShared, DisplayInformationDialogMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<PRCGUIShared, RetryDownloadOrInstallMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, OpenTechnicalHelpMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, SetOfferSeenMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, SetAddInSeenMessage, &PRCGUIShared::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<PRCGUIShared, UpdateGameMessage, &PRCGUIShared::HandleMessage>();
+}
+
+// FUNCTION: 0x004B4E30
+void PRCGUIShared::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        SmartData::SmartObject::RegisterClass();
+        PRCGUIShared::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x004B4E50
+PRCGUIShared::PRCGUIShared()
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"PRCGUIShared", this);
+    MessageFactoryRegistry::Get()->RegisterText<RefreshBalanceAndEntitlementsMessage>(
+        L"RefreshBalanceAndEntitlementsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<BuyDownloadMessage>(L"BuyDownloadMessage");
+    MessageFactoryRegistry::Get()->RegisterText<InstallContentMessage>(L"InstallContentMessage");
+    MessageFactoryRegistry::Get()->RegisterText<DisplayInformationDialogMessage>(L"DisplayInformationDialogMessage");
+    MessageFactoryRegistry::Get()->RegisterText<RetryDownloadOrInstallMessage>(L"RetryDownloadOrInstallMessage");
+    MessageFactoryRegistry::Get()->RegisterText<OpenTechnicalHelpMessage>(L"OpenTechnicalHelpMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SetOfferSeenMessage>(L"SetOfferSeenMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SetAddInSeenMessage>(L"SetAddInSeenMessage");
+    MessageFactoryRegistry::Get()->RegisterText<UpdateGameMessage>(L"UpdateGameMessage");
+    if (StaticClassInfo()->id == -1)
+    {
+        this->SmartData::SmartObject::RegisterClass();
+        this->PRCGUIShared::RegisterMessageHandlers();
+    }
+    installPopupShown = 0;
+}
+
+float DAT_00c2b570 = std::numeric_limits<float>::infinity();
+
+double DAT_00c2b568 = std::numeric_limits<double>::infinity();
+
+// FUNCTION: 0x00ACEBB0 `dynamic initializer for 'DAT_00c2b570''
+
+// FUNCTION: 0x00ACEBC0 `dynamic initializer for 'DAT_00c2b568''
+
+// FUNCTION: 0x00AD56E0 `GUI::DialogBoxClosedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD56F0 `RefreshBalanceAndEntitlementsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5700 `OpenTechnicalHelpMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5710 `BuyDownloadMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5720 `InstallContentMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5730 `DisplayInformationDialogMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5740 `RetryDownloadOrInstallMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5750 `SetOfferSeenMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5760 `SetAddInSeenMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD5770 `UpdateGameMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

@@ -1,0 +1,675 @@
+#include "PCH/GUIPCH.h"
+#include "GUI/GUICharGenBase.h"
+#include "AIMaster.h"
+#include "AutoLevelUpMessage.h"
+#include "CCModule.h"
+#include "CClientExoApp.h"
+#include "CScriptEvent.h"
+#include "CharGenAssignAbilityMessage.h"
+#include "CharGenAssignAttributeMessage.h"
+#include "CharGenEndMessage.h"
+#include "CharGenStartMessage.h"
+#include "LoadSeededCharactersMessage.h"
+#include "MessageRegistry.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "ResetMessage.h"
+#include "UpdatePaperDollFromSeededCharacterMessage.h"
+#include "GUI/GUIScene.h"
+#include "SmartData/Attribute.h"
+#include "SmartData/SmartObject.h"
+#include "Messages/Private/MessageHandler.h"
+#include "ECBase/ECString.h"
+#include <vector>
+#include <string>
+#include <list>
+#include "Messages/MessageReceiver.h"
+#include "GUI/GUICharGen.h"
+#include "GUI/GUIPaperdoll.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GameModeLoading.h"
+#include "GameModeLoadingData.h"
+#include "GameModeController.h"
+#include "Game/ScriptConstants.h"
+#include "CCParty.h"
+#include "CCCreature.h"
+#include "SaveGame.h"
+#include "EclipseGame.h"
+#include "OnlineFeatures.h"
+#include "SmartData/TokenManager.h"
+#include "Messages/DataStream.h"
+#include "PerformAbilityMessage.h"
+
+namespace GUI
+{
+void __fastcall WriteHeroStatsXml(GUIPaperdoll *paperdoll);
+
+}
+
+Messages::ClassInfo GUI::GUICharGenBase::s_classInfo = {-1, 0};
+
+Messages::ClassInfo LoadSeededCharactersMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FBC10
+Messages::Message *LoadSeededCharactersMessage::Create()
+{
+    return new LoadSeededCharactersMessage();
+}
+
+// From
+// src/Messaging/0x007FBC70_UpdatePaperDollFromSeededCharacterMessage_Create.cpp
+// FUNCTION: 0x007FBC70
+Messages::Message *UpdatePaperDollFromSeededCharacterMessage::Create()
+{
+    return new UpdatePaperDollFromSeededCharacterMessage();
+}
+
+// FUNCTION: 0x007FBCF0
+Messages::ClassInfo *LoadSeededCharactersMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FBD20
+Messages::Message *LoadSeededCharactersMessage::Clone()
+{
+    return new LoadSeededCharactersMessage(*this);
+}
+
+// FUNCTION: 0x007FBD90
+void LoadSeededCharactersMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007FBDB0
+ECBase::ECString *LoadSeededCharactersMessage::GetName()
+{
+    static ECBase::ECString s_name(L"LoadSeededCharactersMessage");
+    return &s_name;
+}
+
+Messages::ClassInfo UpdatePaperDollFromSeededCharacterMessage::s_classInfo = {-1, 0};
+
+// From
+// src/Messaging/0x007FBE40_UpdatePaperDollFromSeededCharacterMessage_GetType.cpp
+// FUNCTION: 0x007FBE40
+Messages::ClassInfo *UpdatePaperDollFromSeededCharacterMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// From
+// src/Messaging/0x007FBE70_UpdatePaperDollFromSeededCharacterMessage_Clone.cpp
+// FUNCTION: 0x007FBE70
+Messages::Message *UpdatePaperDollFromSeededCharacterMessage::Clone()
+{
+    return new UpdatePaperDollFromSeededCharacterMessage(*this);
+}
+
+// From
+// src/Messaging/0x007FBEE0_UpdatePaperDollFromSeededCharacterMessage_InitType.cpp
+// FUNCTION: 0x007FBEE0
+void UpdatePaperDollFromSeededCharacterMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// From
+// src/Messaging/0x007FBF00_UpdatePaperDollFromSeededCharacterMessage_GetName.cpp
+// FUNCTION: 0x007FBF00
+ECBase::ECString *UpdatePaperDollFromSeededCharacterMessage::GetName()
+{
+    static ECBase::ECString s_name(L"UpdatePaperDollFromSeededCharacterMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void UpdatePaperDollFromSeededCharacterMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&characterIndex);
+}
+
+Messages::ClassInfo CharGenStartMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FBF70
+Messages::ClassInfo *CharGenStartMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FBFB0
+void CharGenStartMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// the exe folds this body with 0x007738C0
+void CharGenStartMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&isLevelUp);
+}
+
+// FUNCTION: 0x007FC010
+ECBase::ECString *CharGenStartMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CharGenStartMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void CharGenStartMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenStartMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenStartMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void CharGenStartMessage::vf20(int, int, int, int)
+{
+}
+
+Messages::ClassInfo CharGenEndMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FC080
+Messages::ClassInfo *CharGenEndMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FC0C0
+void CharGenEndMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x007FC120
+void PerformAbilityMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&abilityId);
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&itemId);
+}
+
+// the exe folds this body with 0x007FC120
+void CharGenEndMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&isLevelUp);
+    input->ReadUInt32(&confirmed);
+}
+
+// FUNCTION: 0x007FC160
+ECBase::ECString *CharGenEndMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CharGenEndMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void CharGenEndMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void CharGenEndMessage::vf0C()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenEndMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenEndMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void CharGenEndMessage::vf20(int, int, int, int)
+{
+}
+
+Messages::ClassInfo CharGenAssignAttributeMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FC1D0
+Messages::ClassInfo *CharGenAssignAttributeMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FC210
+void CharGenAssignAttributeMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// the exe folds this body with 0x00773BD0
+void CharGenAssignAttributeMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&attributeId);
+    input->ReadInt32(&attributeDelta);
+}
+
+// FUNCTION: 0x007FC270
+ECBase::ECString *CharGenAssignAttributeMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CharGenAssignAttributeMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void CharGenAssignAttributeMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenAssignAttributeMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenAssignAttributeMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void CharGenAssignAttributeMessage::vf20(int, int, int, int)
+{
+}
+
+Messages::ClassInfo CharGenAssignAbilityMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FC2E0
+Messages::ClassInfo *CharGenAssignAbilityMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FC320
+void CharGenAssignAbilityMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x007FC380
+void CharGenAssignAbilityMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&creatureId);
+    stream->ReadInt32(&abilityId);
+    stream->ReadInt32(&abilityType);
+}
+
+// FUNCTION: 0x007FC3C0
+ECBase::ECString *CharGenAssignAbilityMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CharGenAssignAbilityMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void CharGenAssignAbilityMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenAssignAbilityMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenAssignAbilityMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void CharGenAssignAbilityMessage::vf20(int, int, int, int)
+{
+}
+
+Messages::ClassInfo ResetMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007FC430
+Messages::ClassInfo *ResetMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007FC470
+void ResetMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x007FC4D0
+ECBase::ECString *ResetMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ResetMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void ResetMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void ResetMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void ResetMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void ResetMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x007FC540
+bool GUI::GUICharGenBase::HandleMessage(const ResetMessage &)
+{
+    g_clientExoApp->NewSaveGame();
+    return true;
+}
+
+// FUNCTION: 0x007FC550
+Messages::Message *CharGenStartMessage::Create()
+{
+    CharGenStartMessage *result = 0;
+    CharGenStartMessage *p = new CharGenStartMessage();
+    result = p;
+    return result;
+}
+
+// FUNCTION: 0x007FC5D0
+Messages::Message *ResetMessage::Create()
+{
+    return new ResetMessage();
+}
+
+// FUNCTION: 0x007FC630
+Messages::Message *CharGenEndMessage::Create()
+{
+    return new CharGenEndMessage();
+}
+
+// FUNCTION: 0x007FC6B0
+Messages::Message *CharGenAssignAttributeMessage::Create()
+{
+    CharGenAssignAttributeMessage *p = new CharGenAssignAttributeMessage();
+    return p;
+}
+
+// FUNCTION: 0x007FC730
+Messages::Message *CharGenAssignAbilityMessage::Create()
+{
+    return new CharGenAssignAbilityMessage();
+}
+
+// FUNCTION: 0x007FC7B0
+Messages::Message *AutoLevelUpMessage::Create()
+{
+    return new AutoLevelUpMessage();
+}
+
+// FUNCTION: 0x007FC830
+Messages::Message *CharGenStartMessage::Clone()
+{
+    return new CharGenStartMessage(*this);
+}
+
+// FUNCTION: 0x007FC8A0
+Messages::Message *CharGenEndMessage::Clone()
+{
+    return new CharGenEndMessage(*this);
+}
+
+// FUNCTION: 0x007FC920
+Messages::Message *CharGenAssignAttributeMessage::Clone()
+{
+    return new CharGenAssignAttributeMessage(*this);
+}
+
+// FUNCTION: 0x007FC9A0
+Messages::Message *CharGenAssignAbilityMessage::Clone()
+{
+    return new CharGenAssignAbilityMessage(*this);
+}
+
+// FUNCTION: 0x007FCA20
+Messages::Message *ResetMessage::Clone()
+{
+    return new ResetMessage(*this);
+}
+
+// FUNCTION: 0x007FCA90
+bool GUI::GUICharGenBase::HandleMessage(const CharGenEndMessage &message)
+{
+    CCModule *mod = g_clientExoApp->GetModule();
+    if (mod != 0)
+    {
+        if (message.isLevelUp == 0)
+        {
+            GameModeController *controller = g_clientExoApp->gameModeController;
+            GameModeLoading *loading = GameModeLoading::FromController(*controller);
+            GameModeLoadingData *data = new GameModeLoadingData(7, &loading->arrivalPoint);
+            g_clientExoApp->SetGameMode(ScriptConst::GM_LOADING, 1, data);
+        }
+        else
+        {
+            if (message.creatureId == g_clientExoApp->GetParty()->GetHero() && message.confirmed == 1)
+            {
+                ECBase::ECString zero("0");
+                GetEclipseGame()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414d45, 0x4c415554, zero, 0);
+            }
+        }
+        ObjectId moduleId = mod->CGameObject_data.Get();
+        CScriptEvent *ev = new CScriptEvent();
+        ev->creator = moduleId;
+        ev->SetObject(0, message.creatureId);
+        ev->type = ScriptConst::EVENT_TYPE_CHARGEN_END;
+        ev->SetInteger(0, message.isLevelUp);
+        ev->SetInteger(1, message.confirmed);
+        g_clientExoApp->aiMaster->DeliverNow(moduleId, moduleId, 10, ev);
+        if (g_clientExoApp != 0 && g_clientExoApp->saveGame != 0)
+        {
+            if (g_clientExoApp->GetParty() != 0)
+            {
+                CClientExoApp *app = g_clientExoApp;
+                CCCreature *cr = app->GetCreatureById(g_clientExoApp->GetParty()->GetHero());
+                if (cr != 0)
+                {
+                    if (!cr->canLevelUp.Get() && message.creatureId == g_clientExoApp->GetParty()->GetHero() &&
+                        message.confirmed == 1 && message.isLevelUp != 0)
+                    {
+                        g_clientExoApp->saveGame->RecordStorySoFarLevelUp();
+                    }
+                    else if (message.isLevelUp == 0)
+                    {
+                        g_clientExoApp->saveGame->RecordStorySoFarLevelUp();
+                        IGUISystem *gs = g_clientExoApp->guiSystem;
+                        if (gs != 0)
+                        {
+                            GUI::GUICharGen *sc = dynamic_cast<GUI::GUICharGen *>(gs->Scene(ScriptConst::GUI_CHAR_GEN));
+                            if (sc != 0 && sc->paperdoll != 0)
+                            {
+                                sc->paperdoll->UpdateCharacterPortrait();
+                                GUI::WriteHeroStatsXml(sc->paperdoll);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (message.isLevelUp == 0)
+            g_clientExoApp->aiMaster->Update(0);
+    }
+    ClearTokenObject(L"CharGenCreature");
+    return true;
+}
+
+namespace GUI
+{
+// FUNCTION: 0x007FCD90
+bool GUICharGenBase::HandleMessage(const CharGenAssignAttributeMessage &message)
+{
+    CCModule *module = g_clientExoApp->GetModule();
+    ObjectId creator = module->CGameObject_data.Get();
+    CScriptEvent *event = new CScriptEvent();
+    event->creator = creator;
+    event->SetObject(0, message.creatureId);
+    event->type = ScriptConst::EVENT_TYPE_CHARGEN_ASSIGN_ATTRIBUTES;
+    event->SetInteger(0, message.attributeId);
+    event->SetInteger(1, message.attributeDelta);
+    g_clientExoApp->aiMaster->DeliverNow(creator, creator, 10, event);
+    return true;
+}
+
+// FUNCTION: 0x007FCE60
+bool GUICharGenBase::HandleMessage(const CharGenAssignAbilityMessage &message)
+{
+    if (g_clientExoApp != 0 && g_clientExoApp->GetModule() != 0)
+    {
+        CCModule *module = g_clientExoApp->GetModule();
+        ObjectId creator = module->CGameObject_data.Get();
+        CScriptEvent *event = new CScriptEvent();
+        event->creator = creator;
+        event->SetObject(0, message.creatureId);
+        event->type = ScriptConst::EVENT_TYPE_CHARGEN_ASSIGN_ABILITIES;
+        event->SetInteger(0, message.abilityId);
+        // abilityType is the specialization flag (0 for a skill, talent, or spell).
+        event->SetInteger(1, message.abilityType);
+        g_clientExoApp->aiMaster->DeliverNow(creator, creator, 10, event);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x007FCF60
+bool GUICharGenBase::HandleMessage(const AutoLevelUpMessage &message)
+{
+    CCModule *module = g_clientExoApp->GetModule();
+    ObjectId creator = module->CGameObject_data.Get();
+    CScriptEvent *event = new CScriptEvent();
+    event->creator = creator;
+    event->SetObject(0, message.value);
+    event->type = 0x38;
+    AIMaster *ai = g_clientExoApp->aiMaster;
+    ai->DeliverNow(creator, creator, 10, event);
+    return true;
+}
+
+} // namespace GUI
+
+// FUNCTION: 0x007FD010 MessageRegistry::RegisterHandler<GUI::GUICharGenBase,ResetMessage,{GUI::GUICharGenBase::HandleMessage,0}>
+
+// FUNCTION: 0x007FD0A0 MessageRegistry::RegisterHandler<GUI::GUICharGenBase,CharGenEndMessage,{GUI::GUICharGenBase::HandleMessage,0}>
+
+// FUNCTION: 0x007FD130 MessageRegistry::RegisterHandler<GUI::GUICharGenBase,CharGenAssignAttributeMessage,{GUI::GUICharGenBase::HandleMessage,0}>
+
+// FUNCTION: 0x007FD1C0 MessageRegistry::RegisterHandler<GUI::GUICharGenBase,CharGenAssignAbilityMessage,{GUI::GUICharGenBase::HandleMessage,0}>
+
+// FUNCTION: 0x007FD250 MessageRegistry::RegisterHandler<GUI::GUICharGenBase,AutoLevelUpMessage,{GUI::GUICharGenBase::HandleMessage,0}>
+
+// FUNCTION: 0x007FD2E0
+void GUI::GUICharGenBase::RegisterMessageHandlers()
+{
+    static unsigned char s_registered;
+    if (s_registered != 0)
+    {
+        return;
+    }
+    s_registered = 1;
+    MessageRegistry::Get()->RegisterHandler<GUI::GUICharGenBase, ResetMessage, &GUI::GUICharGenBase::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICharGenBase, CharGenEndMessage, &GUI::GUICharGenBase::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICharGenBase, CharGenAssignAttributeMessage, &GUI::GUICharGenBase::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICharGenBase, CharGenAssignAbilityMessage, &GUI::GUICharGenBase::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICharGenBase, AutoLevelUpMessage, &GUI::GUICharGenBase::HandleMessage>();
+}
+
+// FUNCTION: 0x007FD330 MessageFactoryRegistry::RegisterText<CharGenStartMessage>
+
+// FUNCTION: 0x007FD3F0 MessageFactoryRegistry::RegisterText<ResetMessage>
+
+// FUNCTION: 0x007FD4B0 MessageFactoryRegistry::RegisterText<CharGenEndMessage>
+
+// FUNCTION: 0x007FD570 MessageFactoryRegistry::RegisterText<CharGenAssignAttributeMessage>
+
+// FUNCTION: 0x007FD630 MessageFactoryRegistry::RegisterText<CharGenAssignAbilityMessage>
+
+// FUNCTION: 0x007FD6F0 MessageFactoryRegistry::RegisterText<AutoLevelUpMessage>
+
+// FUNCTION: 0x007FD7B0 MessageFactoryRegistry::RegisterText<LoadSeededCharactersMessage>
+
+// FUNCTION: 0x007FD870 MessageFactoryRegistry::RegisterText<UpdatePaperDollFromSeededCharacterMessage>
+
+namespace GUI
+{
+// FUNCTION: 0x007FD930
+GUICharGenBase::GUICharGenBase(const ECBase::ECString &name, int behaviourMask)
+    : GUIScene(name, name, 3, behaviourMask, 0)
+{
+    creatureId = -1;
+    RegisterMessageText<CharGenStartMessage>(L"CharGenStartMessage");
+    RegisterMessageText<ResetMessage>(L"ResetMessage");
+    RegisterMessageText<CharGenEndMessage>(L"CharGenEndMessage");
+    RegisterMessageText<CharGenAssignAttributeMessage>(L"CharGenAssignAttributeMessage");
+    RegisterMessageText<CharGenAssignAbilityMessage>(L"CharGenAssignAbilityMessage");
+    RegisterMessageText<AutoLevelUpMessage>(L"AutoLevelUpMessage");
+    RegisterMessageText<LoadSeededCharactersMessage>(L"LoadSeededCharactersMessage");
+    RegisterMessageText<UpdatePaperDollFromSeededCharacterMessage>(L"UpdatePaperDollFromSeededCharacterMessage");
+}
+
+// the exe folds this body with GUI::GUIArmyControl::OnShow (0x0072B2A0)
+void GUICharGenBase::OnShow()
+{
+    GUIScene::OnShow();
+}
+
+// the exe folds this body with GUI::GUITactics::Close (0x0072DB00)
+void GUICharGenBase::Close()
+{
+    GUIScene::Close();
+}
+} // namespace GUI
+
+// FUNCTION: 0x00AD88B0 `LoadSeededCharactersMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD88C0 `UpdatePaperDollFromSeededCharacterMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD88D0 `CharGenStartMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD88E0 `CharGenEndMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD88F0 `CharGenAssignAttributeMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD8900 `CharGenAssignAbilityMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD8910 `ResetMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

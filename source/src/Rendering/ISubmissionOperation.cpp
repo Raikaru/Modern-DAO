@@ -1,0 +1,1039 @@
+// The original translation unit of the object 0x0046F080..0x00472490 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GraphicsPCH.h"
+#include "Renderer/SOSemanticOverride.h"
+#include "Renderer/SOMaterialSort.h"
+#include "Renderer/SOSMStartPartition.h"
+#include "Renderer/SOSMStopPartition.h"
+#include "Renderer/SOSMRenderFadedSpeedTrees.h"
+#include "Renderer/SOSMBlurPartition.h"
+#include "Renderer/SOSMBindBackbuffer.h"
+#include "Renderer/SOSMResetInvisibles.h"
+#include "Renderer/SOMaterialObjectInstanceOverride.h"
+#include "Renderer/SOFBEffectEventTrigger.h"
+#include "Renderer/SOFBEffectStage.h"
+#include "Renderer/SODistanceSort.h"
+#include "Graphics/MaterialSemantic.h"
+#include "Graphics/MaterialObjectInstance.h"
+#include "Graphics/IRenderableNode.h"
+#include "Graphics/ISceneInstance.h"
+#include "SpeedTree/DrawFadedInstances.h"
+#include "Renderer/ShadowMaps.h"
+#include "Renderer/EclipseUmbraCommander.h"
+#include "Renderer/SSShadowsEnabled.h"
+#include "Renderer/SubmissionStage.h"
+#include "Renderer/RenderContext.h"
+#include "Renderer/IAffinityDirective.h"
+#include "Graphics/MaterialTechnique.h"
+#include "SmartData/Attribute.h"
+#include "Renderer/SSFBEffectsEnabled.h"
+
+static inline Graphics::MaterialTechnique *GetTechnique(Graphics::MaterialObjectInstance *material)
+{
+    if (material->instanceOverride)
+        return material->instanceOverride->ResolveShader();
+    if (material->semanticOverride.first)
+        return material->semanticOverride.first->GetTechnique();
+    return material->semantic->GetTechnique();
+}
+
+static inline unsigned GetMaterialPasses(Graphics::MaterialTechnique *technique, Graphics::MaterialPass **&data)
+{
+    ECBase::ECDynArray<Graphics::MaterialPass *> *passes = technique->GetPasses();
+    data = passes->Begin();
+    return passes->size();
+}
+
+extern bool g_frameEffectsEnabled;
+
+namespace Graphics
+{
+inline bool AdvanceShaderInstance(MaterialObjectInstance *&p)
+{
+    MaterialObjectInstance *n = p->instanceOverride;
+    if (!n)
+        return false;
+    p = n;
+    return true;
+}
+
+} // namespace Graphics
+
+// FUNCTION: 0x0046F080
+void Renderer::SubmissionStage::SetKeepCopy(bool keep)
+{
+    if (keep)
+    {
+        stageFlags |= 8;
+        return;
+    }
+    stageFlags &= ~8u;
+}
+
+// FUNCTION: 0x0046F0A0
+bool Renderer::SubmissionStage::KeepsCopy() const
+{
+    return (stageFlags & 0x08) ? true : false;
+}
+
+// FUNCTION: 0x0046F0B0
+void Renderer::SubmissionStage::SetForceDraw(bool force)
+{
+    if (force)
+    {
+        stageFlags |= 0x20;
+        return;
+    }
+    stageFlags &= ~0x20u;
+}
+
+// FUNCTION: 0x0046F0D0
+bool Renderer::SubmissionStage::HasIncludes()
+{
+    return (stageFlags & 0x10) ? true : false;
+}
+
+// From
+// src/Rendering/0x0046F0E0_Renderer_ISubmissionOperation_ISubmissionOperation.cpp
+// FUNCTION: 0x0046F0E0
+Renderer::ISubmissionOperation::ISubmissionOperation(int phase)
+{
+    ownerStage = 0;
+    stagePhase = phase;
+}
+
+// From
+// src/Rendering/0x0046F100_Renderer_ISubmissionOperation_ISubmissionOperation.cpp
+// FUNCTION: 0x0046F100 Renderer::ISubmissionOperation::~ISubmissionOperation
+
+// FUNCTION: 0x0046F110
+void Renderer::SubmissionStage::SetCondition(ISubmissionSwitch *cond)
+{
+    if (submissionSwitch != 0)
+    {
+        delete submissionSwitch;
+    }
+    submissionSwitch = cond;
+    cond->owner = this;
+}
+
+// From
+// src/Rendering/0x0046F130_Renderer_SOSemanticOverride_SOSemanticOverride.cpp
+// FUNCTION: 0x0046F130
+Renderer::SOSemanticOverride::SOSemanticOverride(wchar_t *semantic) : ISubmissionOperation(1)
+{
+    overrideMaterial = 0;
+    semanticSlot = -1;
+    ECBase::ECString name(semantic);
+    semanticId = Graphics::MaterialSemantic::NameToId(name);
+}
+
+// FUNCTION: 0x0046F1E0
+void Renderer::SOSemanticOverride::ExecuteOnObject(Graphics::IRenderableNode *object)
+{
+    Graphics::MaterialObjectInstance *r = object->GetMaterialInstance();
+    if (r != 0)
+    {
+        int slot = r->GetMaterialSerial();
+        int cur = this->semanticSlot;
+        if (cur == -1 || cur != slot)
+        {
+            this->semanticSlot = slot;
+            this->overrideMaterial = r->FindMaterialById(this->semanticId);
+        }
+        Graphics::MaterialSemantic *m = this->overrideMaterial;
+        if (m != 0)
+        {
+            r->SetSemanticOverride(m, 1);
+        }
+    }
+}
+
+// From
+// src/Rendering/0x0046F250_Renderer_SOMaterialObjectInstanceOverride_SOMaterialObjectInstanceOverride.cpp
+// FUNCTION: 0x0046F250
+Renderer::SOMaterialObjectInstanceOverride::SOMaterialObjectInstanceOverride(const wchar_t *materialObject,
+                                                                             const wchar_t *unused,
+                                                                             const wchar_t *semantic)
+    : ISubmissionOperation(1), instanceOverride(0)
+{
+    ECBase::ECString s1(materialObject);
+    ECBase::ECString s2(unused);
+    Graphics::MaterialObjectManager *mgr = Graphics::MaterialObjectManager::Get();
+    Graphics::MaterialObjectInstance *inst = mgr->CreateInstance(s1);
+    this->instanceOverride = inst;
+    if (inst == 0)
+    {
+        this->enabled = false;
+    }
+    else
+    {
+        this->enabled = true;
+        if (semantic != 0)
+        {
+            ECBase::ECString s3(semantic);
+            this->instanceOverride->SelectSemantic(&s3);
+        }
+    }
+}
+
+// From
+// src/Rendering/0x0046F360_Renderer_SOMaterialObjectInstanceOverride_ExecuteOnObject.cpp
+// FUNCTION: 0x0046F360
+void Renderer::SOMaterialObjectInstanceOverride::ExecuteOnObject(Graphics::IRenderableNode *object)
+{
+    Graphics::MaterialObjectInstance *inst = object->GetMaterialInstance();
+    if (this->enabled && inst != 0)
+    {
+        inst->SetInstanceOverride(this->instanceOverride, 1);
+    }
+}
+
+// From
+// src/Rendering/0x0046F390_Renderer_SOMaterialObjectInstanceOverride_SOMaterialObjectInstanceOverride.cpp
+// FUNCTION: 0x0046F390
+Renderer::SOMaterialObjectInstanceOverride::~SOMaterialObjectInstanceOverride()
+{
+    delete this->instanceOverride;
+    this->instanceOverride = 0;
+}
+
+// From
+// src/Rendering/0x0046F420_Renderer_SOFBEffectEventTrigger_SOFBEffectEventTrigger.cpp
+// FUNCTION: 0x0046F420
+Renderer::SOFBEffectEventTrigger::SOFBEffectEventTrigger(int kind, int event) : ISubmissionOperation(kind)
+{
+    this->eventId = event;
+}
+
+// FUNCTION: 0x0046F440
+void Renderer::SOFBEffectEventTrigger::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    ::Renderer::FrameBufferEffects::TriggerEvent(this->eventId);
+}
+
+// FUNCTION: 0x0046F450
+Renderer::SODistanceSort::SODistanceSort(int farthest) : ISubmissionOperation(0), farthest(farthest)
+{
+}
+
+// From
+// src/Rendering/0x0046F470_Renderer_SODistanceSort_DistanceSquaredToEye.cpp
+// FUNCTION: 0x0046F470
+float __cdecl Renderer::SODistanceSort::DistanceSquaredToEye(Graphics::IRenderableNode *object)
+{
+    const Math::Matrix4x4f &world = *object->GetWorldMatrix();
+    const Vector3f pos(world.row0.w, world.row1.w, world.row2.w);
+    float dx = s_eyePosition.x - pos.x;
+    float dy = s_eyePosition.y - pos.y;
+    float dz = s_eyePosition.z - pos.z;
+    float dist = dx * dx + dy * dy + dz * dz;
+    return dist;
+}
+
+// FUNCTION: 0x0046F4F0
+Renderer::SOMaterialSort::SOMaterialSort() : ISubmissionOperation(0)
+{
+}
+
+// From
+// src/Rendering/0x0046F510_Renderer_SOSMStartPartition_SOSMStartPartition.cpp
+// FUNCTION: 0x0046F510
+Renderer::SOSMStartPartition::SOSMStartPartition(int partition) : ISubmissionOperation(0)
+{
+    this->partition = partition;
+}
+
+// FUNCTION: 0x0046F530
+void Renderer::SOSMStartPartition::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    ::Renderer::ShadowMaps::StartPartition(this->partition);
+}
+
+// From
+// src/Rendering/0x0046F540_Renderer_SOSMStopPartition_SOSMStopPartition.cpp
+// FUNCTION: 0x0046F540
+Renderer::SOSMStopPartition::SOSMStopPartition() : ISubmissionOperation(2)
+{
+}
+
+// FUNCTION: 0x0046F560
+void Renderer::SOSMStopPartition::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    ::Renderer::ShadowMaps::StopPartition();
+}
+
+// From
+// src/Rendering/0x0046F570_Renderer_SOSMRenderFadedSpeedTrees_SOSMRenderFadedSpeedTrees.cpp
+// FUNCTION: 0x0046F570
+Renderer::SOSMRenderFadedSpeedTrees::SOSMRenderFadedSpeedTrees() : ISubmissionOperation(2)
+{
+}
+
+// FUNCTION: 0x0046F590
+void Renderer::SOSMRenderFadedSpeedTrees::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    SpeedTree::DrawFadedInstances(GetViewState());
+}
+
+// From
+// src/Rendering/0x0046F5A0_Renderer_SOSMBlurPartition_SOSMBlurPartition.cpp
+// FUNCTION: 0x0046F5A0
+Renderer::SOSMBlurPartition::SOSMBlurPartition(int partition) : ISubmissionOperation(0)
+{
+    this->partition = partition;
+}
+
+// FUNCTION: 0x0046F5C0
+void Renderer::SOSMBlurPartition::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    ::Renderer::ShadowMaps::BlurPartition(this->partition);
+}
+
+// FUNCTION: 0x0046F5D0
+int Renderer::SOSMBlurPartition::Get()
+{
+    return 9;
+}
+
+// From
+// src/Rendering/0x0046F5E0_Renderer_SOSMBindBackbuffer_SOSMBindBackbuffer.cpp
+// FUNCTION: 0x0046F5E0
+Renderer::SOSMBindBackbuffer::SOSMBindBackbuffer() : ISubmissionOperation(2)
+{
+}
+
+// FUNCTION: 0x0046F600
+void Renderer::SOSMBindBackbuffer::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    ::Renderer::ShadowMaps::BindBackbuffer();
+}
+
+// From
+// src/Rendering/0x0046F610_Renderer_SOSMResetInvisibles_SOSMResetInvisibles.cpp
+// FUNCTION: 0x0046F610
+Renderer::SOSMResetInvisibles::SOSMResetInvisibles() : ISubmissionOperation(1)
+{
+}
+
+// From
+// src/Rendering/0x0046F630_Renderer_SOSMResetInvisibles_ExecuteOnObject.cpp
+// FUNCTION: 0x0046F630
+void Renderer::SOSMResetInvisibles::ExecuteOnObject(Graphics::IRenderableNode *object)
+{
+    object->SetRenderFlag(0x10000, false);
+    object->stamp = -1;
+}
+
+// FUNCTION: 0x0046F660
+bool Renderer::SSShadowsEnabled::IsEnabled()
+{
+    return ::Renderer::ShadowMaps::IsEnabled();
+}
+
+// FUNCTION: 0x0046F670
+bool Renderer::SSFBEffectsEnabled::IsEnabled()
+{
+    return g_frameEffectsEnabled;
+}
+
+// FUNCTION: 0x0046F680
+Renderer::ISubmissionSwitch *Renderer::ISubmissionSwitch::Create(int type)
+{
+    ISubmissionSwitch *result = 0;
+    switch (type)
+    {
+    case 0:
+        result = new SSShadowsEnabled();
+        break;
+    case 1:
+        result = new SSFBEffectsEnabled();
+        break;
+    }
+    return result;
+}
+
+// Stub virtuals the exe shares with identical code (folded by the linker); this unit owns the vftable.
+bool Renderer::ISubmissionSwitch::IsEnabled()
+{
+    return true;
+}
+
+// Stub virtuals the exe shares with identical code (folded by the linker); this unit owns the vftable.
+int Renderer::SSFBEffectsEnabled::vf08()
+{
+    return 1;
+}
+
+// FUNCTION: 0x0046F6D0
+Graphics::MaterialTechnique *Graphics::MaterialObjectInstance::ResolveShader()
+{
+    MaterialObjectInstance *p = this;
+    while (AdvanceShaderInstance(p))
+    {
+    }
+    if (p->semanticOverride.first)
+        return p->semanticOverride.first->GetTechnique();
+    return p->semantic->GetTechnique();
+}
+
+// From
+// src/Rendering/0x0046F700_Renderer_SubmissionStage_GetFirstObjectMaterial.cpp
+// FUNCTION: 0x0046F700
+bool Renderer::SubmissionStage::GetFirstObjectMaterial(Graphics::MaterialSemantic **out)
+{
+    if (!items10.IsEmpty())
+    {
+        Graphics::IRenderableNode *o = items10[0];
+        Graphics::MaterialObjectInstance *m = o->GetMaterialInstance();
+        if (m != 0)
+        {
+            Graphics::MaterialSemantic *r = m->GetSemantic();
+            *out = r;
+            return r != 0;
+        }
+    }
+    return false;
+}
+
+// Stub virtuals the exe shares with identical code (folded by the linker); this unit owns the vftable.
+int Renderer::SSShadowsEnabled::vf08()
+{
+    return 0;
+}
+
+// FUNCTION: 0x0046F760
+bool Renderer::SOMaterialSort::Less::operator()(Graphics::IRenderableNode *a, Graphics::IRenderableNode *b) const
+{
+    Graphics::MaterialObjectInstance *x = a->GetMaterialInstance();
+    Graphics::MaterialObjectInstance *y = b->GetMaterialInstance();
+    Graphics::MaterialTechnique *first = GetTechnique(x);
+    Graphics::MaterialTechnique *second = GetTechnique(y);
+    int techniqueOrder = (int)first - (int)second;
+    if (techniqueOrder == 0)
+    {
+        int firstHandle = (int)x->GetMaterialObjectHandle()->Get();
+        int secondHandle = (int)y->GetMaterialObjectHandle()->Get();
+        int materialOrder = firstHandle - secondHandle;
+        if (materialOrder == 0)
+        {
+            return (int)a < (int)b;
+        }
+        return materialOrder < 0;
+    }
+    return techniqueOrder < 0;
+}
+
+// FUNCTION: 0x00470920
+bool Renderer::SubmissionStage::AcceptsNode(Graphics::IRenderableNode *item)
+{
+    if (item->GetMaterialInstance())
+    {
+        IAffinityDirective **first = items0.Begin();
+        unsigned count = items0.size();
+        for (unsigned i = 0; i < count; ++i)
+        {
+            if (first[i]->Matches(item))
+                return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x004709B0
+void Renderer::SubmissionStage::SubmitDefault(RenderContext *ctx)
+{
+    unsigned int preCount = items20.size();
+    unsigned int objectOpCount = items40.size();
+    unsigned int nodeCount = items10.size();
+
+    ISubmissionOperation **preOps = items20.Begin();
+    ISubmissionOperation **objectOps = items40.Begin();
+    ISubmissionOperation **postOps = items30.Begin();
+    Graphics::IRenderableNode **nodes = items10.Begin();
+
+    for (unsigned int i = 0; i < preCount; ++i)
+    {
+        preOps[i]->Execute(&items10);
+    }
+
+    for (unsigned int i = 0; i < nodeCount; ++i)
+    {
+        Graphics::IRenderableNode *node = nodes[i];
+        for (unsigned int j = 0; j < objectOpCount; ++j)
+        {
+            objectOps[j]->ExecuteOnObject(node);
+        }
+        ctx->currentNode = node;
+        ctx->objectMatrix = *node->GetModelWorldMatrix();
+        ctx->partMatrix = *node->GetWorldMatrix();
+        node->Render(ctx);
+    }
+
+    unsigned int postCount = items30.size();
+    for (unsigned int i = 0; i < postCount; ++i)
+    {
+        postOps[i]->Execute(&items10);
+    }
+}
+
+// FUNCTION: 0x00470C00
+void Renderer::SubmissionStage::SubmitMultipass(RenderContext *ctx)
+{
+    unsigned int preCount = items20.size();
+    ECBase::ECDynArray<Graphics::IRenderableNode *> *list = &items10;
+    unsigned int objCount = list->size();
+    ISubmissionOperation **preOps = items20.Begin();
+    ISubmissionOperation **postOps = items30.Begin();
+    Graphics::IRenderableNode **objects = list->Begin();
+
+    for (unsigned int i = 0; i < preCount; ++i)
+        preOps[i]->Execute(list);
+
+    {
+        Graphics::MaterialSemantic *material;
+        if (GetFirstObjectMaterial(&material))
+        {
+            for (unsigned int i = 0; i < objCount; ++i)
+                objects[i]->UpdateBonePalette();
+
+            unsigned int passCount = 0;
+            Graphics::MaterialPass **passes = 0;
+            if (material != 0)
+            {
+                passCount = GetMaterialPasses(material->GetTechnique(), passes);
+            }
+
+            for (unsigned int passIdx = 0; passIdx < passCount; ++passIdx)
+            {
+                Graphics::MaterialPass *pass = passes[passIdx];
+                for (unsigned int i = 0; i < objCount; ++i)
+                {
+                    ctx->currentNode = objects[i];
+                    ctx->objectMatrix = *objects[i]->GetModelWorldMatrix();
+                    ctx->partMatrix = *objects[i]->GetWorldMatrix();
+                    objects[i]->RenderPasses(ctx, pass, passIdx);
+                }
+            }
+        }
+    }
+
+    unsigned int postCount = items30.size();
+    for (unsigned int i = 0; i < postCount; ++i)
+        postOps[i]->Execute(list);
+}
+
+static inline bool TryAdvanceBatch(unsigned char canBatch, Graphics::MaterialTechnique *current,
+                                   Graphics::MaterialTechnique *next, unsigned &nodeIndex)
+{
+    if (!canBatch || next != current)
+        return false;
+    ++nodeIndex;
+    return true;
+}
+
+static inline bool TryResolveNextTechnique(bool lastNode, Graphics::IRenderableNode *&node,
+                                           Graphics::MaterialObjectInstance *material,
+                                           Graphics::MaterialTechnique *&nextTechnique)
+{
+    if (!lastNode)
+    {
+        if (!material->instanceOverride)
+            return false;
+        nextTechnique = material->instanceOverride->ResolveShader();
+    }
+    else
+    {
+        node = 0;
+        nextTechnique = 0;
+    }
+    return true;
+}
+
+// FUNCTION: 0x00470EB0
+void Renderer::SubmissionStage::SubmitBatched(RenderContext *ctx)
+{
+    using Graphics::MaterialObjectInstance;
+    using Graphics::MaterialPass;
+    using Graphics::MaterialTechnique;
+
+    unsigned nodeCount = items10.size();
+    if (!nodeCount)
+        return;
+
+    const unsigned preDirectiveCount = items20.size();
+    ECBase::ECDynArray<Graphics::IRenderableNode *> *list = &items10;
+    ISubmissionOperation **preDirectives = items20.Begin();
+    ISubmissionOperation **postDirectives = items30.Begin();
+    Graphics::IRenderableNode **nodes = list->Begin();
+    for (unsigned i = 0; i < preDirectiveCount; ++i)
+        preDirectives[i]->Execute(list);
+    unsigned nodeIndex = 0;
+    unsigned batchStart = 0;
+    Graphics::IRenderableNode *node = nodes[0];
+    MaterialObjectInstance *material = node->GetMaterialInstance();
+    MaterialTechnique *technique = GetTechnique(material);
+    unsigned char canBatch = technique->canBatch;
+    MaterialPass **passData;
+    unsigned passCount = GetMaterialPasses(technique, passData);
+    unsigned passIndex = 0;
+    MaterialPass *pass = *passData;
+
+    if (nodeIndex < nodeCount)
+    {
+        do
+        {
+            if (!passIndex)
+                node->UpdateBonePalette();
+            ctx->currentNode = node;
+            ctx->objectMatrix = *node->GetModelWorldMatrix();
+            ctx->partMatrix = *node->GetWorldMatrix();
+            node->RenderPasses(ctx, pass, passIndex);
+
+            unsigned nextIndex = nodeIndex + 1;
+            bool lastNode = nextIndex == nodeCount;
+            MaterialTechnique *nextTechnique;
+            if (!lastNode)
+            {
+                unsigned index = static_cast<const volatile unsigned &>(nodeIndex);
+                node = nodes[index + 1];
+                material = node->GetMaterialInstance();
+            }
+            if (TryResolveNextTechnique(lastNode, node, material, nextTechnique))
+            {
+                if (TryAdvanceBatch(canBatch, technique, nextTechnique, nodeIndex))
+                    continue;
+            }
+            else if (material->semanticOverride.first)
+            {
+                nextTechnique = material->semanticOverride.first->GetTechnique();
+                if (TryAdvanceBatch(canBatch, technique, nextTechnique, nodeIndex))
+                    continue;
+            }
+            else
+            {
+                nextTechnique = material->semantic->GetTechnique();
+                if (TryAdvanceBatch(canBatch, technique, nextTechnique, nodeIndex))
+                    continue;
+            }
+            ++passIndex;
+            if (passIndex < passCount)
+            {
+                pass = passData[passIndex];
+                node = nodes[batchStart];
+                nodeIndex = batchStart;
+            }
+            else
+            {
+                if (lastNode)
+                    break;
+                technique = nextTechnique;
+                canBatch = technique->canBatch;
+                batchStart = nextIndex;
+                nodeIndex = nextIndex;
+                passCount = GetMaterialPasses(technique, passData);
+                pass = *passData;
+                passIndex = 0;
+            }
+        } while (static_cast<const volatile unsigned &>(nodeIndex) < nodeCount);
+    }
+
+    const unsigned postDirectiveCount = items30.size();
+    for (unsigned i = 0; i < postDirectiveCount; ++i)
+        postDirectives[i]->Execute(list);
+}
+
+// FUNCTION: 0x00471270
+void Renderer::SubmissionStage::SubmitDisabled()
+{
+    unsigned preCount = items20.size();
+    unsigned objectOpCount = items40.size();
+    unsigned nodeCount = items10.size();
+    ISubmissionOperation **preOps = items20.Begin();
+    ISubmissionOperation **objectOps = items40.Begin();
+    ISubmissionOperation **postOps = items30.Begin();
+    Graphics::IRenderableNode **nodes = items10.Begin();
+    for (unsigned i = 0; i < preCount; ++i)
+        preOps[i]->Execute(&items10);
+    for (unsigned i = 0; i < nodeCount; ++i)
+    {
+        Graphics::IRenderableNode *node = nodes[i];
+        for (unsigned j = 0; j < objectOpCount; ++j)
+            objectOps[j]->ExecuteOnObject(node);
+    }
+    unsigned postCount = items30.size();
+    for (unsigned i = 0; i < postCount; ++i)
+        postOps[i]->Execute(&items10);
+}
+
+// FUNCTION: 0x00471440
+void Renderer::SubmissionStage::SubmitPass(RenderContext *ctx)
+{
+    unsigned preCount = items20.size();
+    ECBase::ECDynArray<Graphics::IRenderableNode *> *list = &items10;
+    unsigned nodeCount = list->size();
+    ISubmissionOperation **preOps = items20.Begin();
+    ISubmissionOperation **postOps = items30.Begin();
+    Graphics::IRenderableNode **nodes = list->Begin();
+
+    for (unsigned i = 0; i < preCount; ++i)
+    {
+        preOps[i]->Execute(list);
+    }
+
+    for (unsigned i = 0; i < nodeCount; ++i)
+    {
+        nodes[i]->UpdateBonePalette();
+    }
+
+    for (unsigned i = 0; i < nodeCount; ++i)
+    {
+        Graphics::IRenderableNode *item = nodes[i];
+        Graphics::MaterialObjectInstance *material = item->GetMaterialInstance();
+        if (material != 0)
+        {
+            Graphics::MaterialSemantic *semantic = material->GetSemantic();
+            Graphics::MaterialTechnique *technique = semantic->GetTechnique();
+            Graphics::MaterialPass *pass = technique->GetPass(passIndex);
+            ctx->currentNode = nodes[i];
+            ctx->objectMatrix = *nodes[i]->GetModelWorldMatrix();
+            ctx->partMatrix = *nodes[i]->GetWorldMatrix();
+            nodes[i]->RenderPasses(ctx, pass, passIndex);
+        }
+    }
+
+    unsigned postCount = items30.size();
+    for (unsigned i = 0; i < postCount; ++i)
+    {
+        postOps[i]->Execute(list);
+    }
+}
+
+// FUNCTION: 0x00471670
+bool Renderer::SubmissionStage::RemoveNode(Graphics::IRenderableNode *item)
+{
+    if (items10.VectorContains(item))
+    {
+        items10.RemoveValue(item);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x004716A0
+Renderer::SOFBEffectStage::SOFBEffectStage(wchar_t *effect, wchar_t *stage) : ISubmissionOperation(0)
+{
+    eventGroup = 0;
+    eventGroup10 = 0;
+    enabled = false;
+    FrameBufferEffects fbe(1);
+    wchar_t *s = effect;
+    bool found = s && stage && fbe.LoadAndAdd(s, true) >= 1;
+    if (found)
+    {
+        FrameBufferEffect *g = fbe.Find(s);
+        if (g)
+        {
+            FrameBufferEffect *remove = g;
+            fbe.effects.RemoveValue(remove);
+            eventGroup = g;
+            g->BroadcastEvent(0);
+            FrameBufferStage *p = eventGroup->FindStage(stage);
+            if (p)
+            {
+                eventGroup10 = p;
+                enabled = true;
+            }
+            else
+            {
+                delete eventGroup;
+                eventGroup = 0;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00471830
+inline void Renderer::SOFBEffectStage::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+    if (this->enabled != 0)
+    {
+        this->eventGroup10->RunOwnEvent();
+    }
+}
+
+// FUNCTION: 0x00471850
+inline Renderer::SOFBEffectStage::~SOFBEffectStage()
+{
+    if (this->eventGroup)
+    {
+        delete this->eventGroup;
+        this->eventGroup = 0;
+    }
+}
+
+// FUNCTION: 0x004718E0
+Renderer::ISubmissionOperation *__cdecl Renderer::ISubmissionOperation::Create(int type, ...)
+{
+    va_list args;
+    va_start(args, type);
+    ISubmissionOperation *result = 0;
+    switch (type)
+    {
+    case 3: {
+        wchar_t *a = va_arg(args, wchar_t *);
+        result = new SOSemanticOverride(a);
+        break;
+    }
+    case 4: {
+        const wchar_t *a = va_arg(args, const wchar_t *);
+        const wchar_t *b = va_arg(args, const wchar_t *);
+        const wchar_t *c = va_arg(args, const wchar_t *);
+        result = new SOMaterialObjectInstanceOverride(a, b, c);
+        break;
+    }
+    case 5: {
+        int a = va_arg(args, int);
+        int b = va_arg(args, int);
+        result = new SOFBEffectEventTrigger(a, b);
+        break;
+    }
+    case 6: {
+        wchar_t *a = va_arg(args, wchar_t *);
+        wchar_t *b = va_arg(args, wchar_t *);
+        result = new SOFBEffectStage(a, b);
+        break;
+    }
+    case 0:
+        result = new SODistanceSort(0);
+        break;
+    case 1:
+        result = new SODistanceSort(1);
+        break;
+    case 2:
+        result = new SOMaterialSort();
+        break;
+    case 7: {
+        int a = va_arg(args, int);
+        result = new SOSMStartPartition(a);
+        break;
+    }
+    case 8:
+        result = new SOSMStopPartition();
+        break;
+    case 9: {
+        int a = va_arg(args, int);
+        result = new SOSMBlurPartition(a);
+        break;
+    }
+    case 0xa:
+        result = new SOSMBindBackbuffer();
+        break;
+    case 0xb:
+        result = new SOSMResetInvisibles();
+        break;
+    case 0xc:
+        result = new SOSMRenderFadedSpeedTrees();
+        break;
+    }
+    va_end(args);
+    return result;
+}
+
+// FUNCTION: 0x00471CB0
+void Renderer::SubmissionStage::Submit(RenderContext *ctx)
+{
+    if (submissionSwitch == 0 || submissionSwitch->IsEnabled())
+    {
+        switch (renderMode)
+        {
+        case 0:
+            SubmitMultipass(ctx);
+            return;
+        case 3:
+            SubmitBatched(ctx);
+            return;
+        case 1:
+            SubmitDisabled();
+            return;
+        case 2:
+            SubmitPass(ctx);
+            return;
+        default:
+            SubmitDefault(ctx);
+        }
+    }
+}
+
+// FUNCTION: 0x00471D40 std::_Sort<Graphics::IRenderableNode * *,int,Renderer::CameraDistanceLess>
+
+// FUNCTION: 0x00471E30 std::_Sort<Graphics::IRenderableNode * *,int,Renderer::CameraDistanceGreater>
+
+// FUNCTION: 0x00471F20 std::_Sort<Graphics::IRenderableNode * *,int,Renderer::SOMaterialSort::Less>
+
+// FUNCTION: 0x00472010 ECBase::ECDynArray<Graphics::IRenderableNode *>::Sort<Renderer::CameraDistanceLess>
+
+// FUNCTION: 0x00472060 ECBase::ECDynArray<Graphics::IRenderableNode *>::Sort<Renderer::CameraDistanceGreater>
+
+// FUNCTION: 0x004720B0
+void Renderer::SubmissionStage::ClearQueue()
+{
+    items10.Clear(false);
+}
+
+// FUNCTION: 0x004720C0
+void Renderer::SubmissionStage::MergeAffinityDirective(IAffinityDirective *directive)
+{
+    int key = directive->GetKind();
+    unsigned n = items0.size();
+    IAffinityDirective **b = items0.size() ? &*items0.begin() : 0;
+    for (unsigned i = 0; i < n; ++i)
+    {
+        if (b[i]->GetKind() == key)
+        {
+            b[i]->Merge(directive);
+            delete directive;
+            return;
+        }
+    }
+    items0.push_back(directive);
+}
+
+// FUNCTION: 0x004721C0
+void Renderer::SODistanceSort::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *nodes)
+{
+    Graphics::ICamera *t = g_graphics->GetCurrentScene()->GetCamera();
+    t->GetPosition(&s_eyePosition.x);
+    switch (farthest)
+    {
+    case 0:
+        nodes->Sort(CameraDistanceLess());
+        break;
+    case 1:
+        nodes->Sort(CameraDistanceGreater());
+        break;
+    }
+}
+
+// FUNCTION: 0x00472230
+void Renderer::SOMaterialSort::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *nodes)
+{
+    nodes->Sort(Less());
+}
+
+// FUNCTION: 0x00472280
+Renderer::SubmissionStage::SubmissionStage()
+{
+    stageFlags = 0;
+    renderMode = 4;
+    submissionSwitch = 0;
+    passIndex = 0;
+}
+
+// FUNCTION: 0x00472320
+void Renderer::SubmissionStage::DestroyContents()
+{
+    items10.Clear(true);
+    items0.DeleteAll(true);
+    items20.DeleteAll(true);
+    items40.DeleteAll(true);
+    items30.DeleteAll(true);
+    if (submissionSwitch != 0)
+    {
+        delete submissionSwitch;
+        submissionSwitch = 0;
+    }
+}
+
+// FUNCTION: 0x00472370
+void Renderer::SubmissionStage::AddOperation(ISubmissionOperation *op)
+{
+    switch (op->stagePhase)
+    {
+    case 0:
+        items20.push_back(op);
+        op->ownerStage = this;
+        return;
+    case 1:
+        items40.push_back(op);
+        op->ownerStage = this;
+        return;
+    case 2:
+        items30.push_back(op);
+        op->ownerStage = this;
+        return;
+    }
+}
+
+// FUNCTION: 0x004723D0
+void Renderer::SubmissionStage::AddAffinityDirective(IAffinityDirective *directive)
+{
+    if (directive != 0)
+    {
+        stageFlags |= 0x10;
+        if (directive->vf08())
+            MergeAffinityDirective(directive);
+        else
+            items0.push_back(directive);
+    }
+}
+
+// FUNCTION: 0x00472410
+Renderer::SubmissionStage::~SubmissionStage()
+{
+    DestroyContents();
+}
+
+void Renderer::SubmissionStage::SetRenderMode(int mode)
+{
+    renderMode = mode;
+}
+
+Vector3 Renderer::SODistanceSort::s_eyePosition;
+
+// the exe folds this trivial body with Stub::ReturnTwo (0x004CCAE0)
+int Renderer::SOMaterialSort::Get()
+{
+    return 2;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void Renderer::ISubmissionOperation::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void Renderer::ISubmissionOperation::ExecuteOnObject(Graphics::IRenderableNode *)
+{
+}
+
+// the exe folds this trivial body with bytes b806000000c3 (0x00550030)
+int Renderer::SOFBEffectStage::Get()
+{
+    return 6;
+}
+
+// the exe folds this trivial body with bytes b80a000000c3 (0x00564940)
+int Renderer::SOSMBindBackbuffer::Get()
+{
+    return 10;
+}
+
+// the exe folds this trivial body with bytes b80d000000c3 (0x008CED90)
+int Renderer::ISubmissionOperation::Get()
+{
+    return 13;
+}
+
+// the exe folds this trivial body with bytes b80c000000c3 (0x0096FF80)
+int Renderer::SOSMRenderFadedSpeedTrees::Get()
+{
+    return 12;
+}
+
+// folded in the exe with SmartData::Attribute::Get (0x0053CC40)
+int Renderer::SODistanceSort::Get()
+{
+    return farthest;
+}

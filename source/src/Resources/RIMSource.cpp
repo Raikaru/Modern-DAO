@@ -1,0 +1,734 @@
+// The original translation unit of the object 0x004CC0A0..0x004CEC00 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+// ECResMan::RIMSource: a RIM archive read in one block by a background task
+// (0x004CC1B0..0x004CE970).
+#include "PCH/ResourcesPCH.h"
+#include "ECResMan.h"
+#include "ECResMan/RIMSource.h"
+#include "ECResMan/ReadRequest.h"
+#include "ECResMan/ResMan.h"
+#include "ECMemory/PoolScope.h"
+#include "Multithreading/ThreadManager.h"
+#include "Compression.h"
+#include "TexManager.h"
+#include <limits>
+#include "Diagnostics.h"
+#include "Renderer/SOSemanticOverride.h"
+
+extern const unsigned char kFileSeekBegin;
+
+extern ECBase::ECString g_ddsExtension;
+
+// FUNCTION: 0x004CC0A0
+unsigned int ECResMan::RIMSource::LoadDirectory()
+{
+    unsigned int count = 0;
+    ECBase::ECString *ptr = 0;
+    bool ok = ReadHeader(&count, &unpackedSize, &headerFlags);
+    if (ok == 1)
+    {
+        ptr = new ECBase::ECString[count];
+        wstrArr = ptr;
+        if (ptr != 0)
+        {
+            bool r = ReadDirectory(count, ptr);
+            if (r == 1)
+                open = r;
+        }
+    }
+    if (open == false && file != 0)
+    {
+        delete file;
+        file = 0;
+    }
+    return count;
+}
+
+// FUNCTION: 0x004CC1B0
+bool ECResMan::RIMSource::RequestRead(Resource *resource, unsigned int a, Multithreading::Task *b, bool wait)
+{
+    bool result = false;
+    if (Lock(false))
+    {
+        if (!closed && open)
+        {
+            result = true;
+        }
+        Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004CC1E0
+ECBase::ECString ECResMan::ResourceSource::GetFileName()
+{
+    int pos = (int)name.find_last_of(L"\\:", 0xffffffff);
+    if (pos > 0)
+    {
+        return name.CheckedSubstring(pos + 1, 0xffffffff);
+    }
+    return name;
+}
+
+// FUNCTION: 0x004CC230
+void ECResMan::GpuRimName(ECBase::ECString *name)
+{
+    int start = name->find_last_of(L"\\:", ECBase::ECString::npos);
+    if (start >= 0)
+    {
+        *name = name->CheckedSubstring(start + 1, ECBase::ECString::npos);
+    }
+    int dot = name->rfind(L'.');
+    if (dot >= 0)
+    {
+        name->Insert(L".gpu", dot);
+        return;
+    }
+    name->Assign(L"");
+}
+
+// FUNCTION: 0x004CC2F0
+bool ECResMan::IsGpuRimName(const ECBase::ECString *name)
+{
+    return name->ToLowerAscii().Find(L".gpu.rim", 0) != -1;
+}
+
+// the exe folds this trivial body with Stub::ReturnTrue_8 (0x00821560)
+bool ECResMan::ResourceSource::Decrypt(unsigned char *, unsigned int)
+{
+    return 1;
+}
+
+// FUNCTION: 0x004CC370
+bool ECResMan::RIMSource::Inflate()
+{
+    unsigned int size = unpackedSize;
+    unsigned int *destLength = &unpackedSize;
+    bool ok = true;
+    if (size == 0)
+    {
+        blockData = static_cast<unsigned char *>(packedData);
+    }
+    else
+    {
+        void *dest;
+        if ((headerFlags & 0x10) == 0)
+        {
+            dest = ::operator new(size);
+        }
+        else
+        {
+            ProfileLoadTag(3);
+            dest = ::operator new(*destLength);
+            ProfileLoadTag(3);
+        }
+        if (dest != 0)
+        {
+            if (Compression::ZlibUncompress(packedData, packedSize, dest, destLength))
+            {
+                blockData = static_cast<unsigned char *>(dest);
+            }
+            else
+            {
+                ::operator delete(dest);
+                ok = false;
+            }
+        }
+        else
+        {
+            ok = false;
+        }
+        ::operator delete(packedData);
+    }
+    packedData = 0;
+    return ok;
+}
+
+// FUNCTION: 0x004CC430 Resource::Resource
+
+// FUNCTION: 0x004CC4A0 std::_Copy_opt<Resource *,Resource *,std::forward_iterator_tag>
+
+// FUNCTION: 0x004CC520 std::_Copy_backward_opt<Resource *,Resource *,std::forward_iterator_tag>
+
+// FUNCTION: 0x004CC5A0
+bool ECResMan::RIMSource::StartLoad(bool noPendingUser, Multithreading::Task *continuationTask,
+                                    ReadRequest *continuationStatus)
+{
+    AddReference();
+    asyncLoad = 1;
+    index = 3;
+    if (!noPendingUser)
+    {
+        int n = queuePriority;
+        queuePriority = n + 1;
+    }
+    this->continuationTask = continuationTask;
+    this->continuationStatus = continuationStatus;
+    if (statusTask == 0)
+    {
+        statusTask = new ReadRequest(0);
+        ownsStatusTask = 1;
+    }
+    Multithreading::Task *waiter = this;
+    return Multithreading::ThreadManager::Get()->QueueTask(waiter, statusTask);
+}
+
+// FUNCTION: 0x004CC680
+void ECResMan::RIMSource::SetLoadPhase(int phase)
+{
+    if (statusTask != 0)
+    {
+        statusTask->mutex.Lock(-1);
+        loadPhase = phase;
+        statusTask->mutex.Unlock();
+        return;
+    }
+    loadPhase = phase;
+}
+
+// FUNCTION: 0x004CC6D0
+int ECResMan::RIMSource::GetLoadPhase()
+{
+    if (statusTask != 0)
+    {
+        statusTask->mutex.Lock(-1);
+        int phase = loadPhase;
+        statusTask->mutex.Unlock();
+        return phase;
+    }
+    return loadPhase;
+}
+
+// FUNCTION: 0x004CC710
+void ECResMan::RIMSource::SetManagerState(int status)
+{
+    ECBase::ECString name = GetFileName();
+    Manager()->SetRimState(name, status);
+}
+
+// FUNCTION: 0x004CC7A0
+void ECResMan::RIMSource::Pump()
+{
+    if (!Lock(false))
+    {
+        return;
+    }
+    int phase = GetLoadPhase();
+    if (phase == 1)
+    {
+        Execute(s_infinity);
+        Unlock();
+        return;
+    }
+    if (phase == 2)
+    {
+        SetManagerState(2);
+    }
+    Unlock();
+}
+
+// FUNCTION: 0x004CC800
+void ECResMan::RIMSource::EndRun()
+{
+    ResourceSource::RemoveReference();
+    if (GetLoadPhase() == 3)
+    {
+        Manager()->ReleaseSource(name);
+    }
+}
+
+// FUNCTION: 0x004CC830
+bool ECResMan::RIMSource::TryBeginRun(unsigned int *status)
+{
+    bool ok = true;
+    unsigned int code = 0;
+    if (statusTask != 0)
+    {
+        statusTask->mutex.Lock(-1);
+        code = statusTask->status;
+        if (running == 0 && loadPhase == 2)
+        {
+            code = 3;
+            statusTask->status = 3;
+            ok = false;
+        }
+        else if (running == 0 && loadPhase != 2)
+        {
+            running = 1;
+            statusTask->status = 2;
+            code = 2;
+        }
+        else
+        {
+            ok = false;
+        }
+        statusTask->mutex.Unlock();
+        if (ok == true && code == 4)
+        {
+            delete statusTask;
+            statusTask = 0;
+            SetLoadPhase(3);
+        }
+    }
+    *status = code;
+    return ok;
+}
+
+// FUNCTION: 0x004CC920 std::_Fill<Resource *,Resource>
+
+// FUNCTION: 0x004CC9A0
+ECResMan::RIMSource::~RIMSource()
+{
+    if (blockData != 0)
+    {
+        ::operator delete(blockData);
+        blockData = 0;
+    }
+    if (packedData != 0)
+    {
+        ::operator delete(packedData);
+        packedData = 0;
+    }
+    if (wstrArr != 0)
+    {
+        delete[] wstrArr;
+        wstrArr = 0;
+    }
+    if (continuationTask != 0)
+    {
+        delete continuationTask;
+        continuationTask = 0;
+    }
+    if (ownsStatusTask == 1)
+    {
+        if (statusTask != 0)
+        {
+            delete statusTask;
+            statusTask = 0;
+        }
+    }
+    if (file != 0)
+    {
+        delete file;
+        file = 0;
+    }
+    SetManagerState(0);
+}
+
+// FUNCTION: 0x004CCAF0 [thunk]:ECResMan::RIMSource::`vector deleting destructor'
+
+// FUNCTION: 0x004CCB00
+void ECResMan::RIMSource::Close()
+{
+    if (Lock(false))
+    {
+        SetManagerState(3);
+        Manager()->NotifySourceListeners(0, this);
+        if ((headerFlags & 0x10) == 0)
+        {
+            ECBase::ECString local(name);
+            GpuRimName(&local);
+            if (local.size() != 0)
+            {
+                Manager()->ReleaseRim(local);
+            }
+        }
+        closed = true;
+        ErfSource::Close();
+        Unlock();
+    }
+}
+
+// FUNCTION: 0x004CCBE0
+bool ECResMan::RIMSource::FinishLoad()
+{
+    bool done;
+    if ((headerFlags & 0x10) == 0)
+    {
+        ECBase::ECString local(name);
+        GpuRimName(&local);
+        if (local.size() != 0)
+        {
+            if (Manager()->IsRimRegistered(&local) == 1)
+            {
+                int d = gpuPoolId;
+                Multithreading::Task *task = continuationTask;
+                ReadRequest *status = continuationStatus;
+                continuationTask = 0;
+                continuationStatus = 0;
+                reportsStatus = 0;
+                Manager()->LoadRim(local, asyncLoad, task, status, -1, poolId, d);
+            }
+        }
+    }
+    if (continuationTask != 0)
+    {
+        if (asyncLoad == 1)
+        {
+            done = Multithreading::ThreadManager::Get()->QueueTask(continuationTask, continuationStatus);
+            continuationTask = 0;
+            continuationStatus = 0;
+        }
+        else
+        {
+            continuationTask->statusTask = continuationStatus;
+            int r = continuationTask->Execute(3.4028234663852886e+38f);
+            while (r == 2)
+            {
+                r = continuationTask->Execute(3.4028234663852886e+38f);
+            }
+            done = r == 3;
+            continuationTask = 0;
+            continuationStatus = 0;
+            reportsStatus = 0;
+        }
+    }
+    else
+    {
+        done = true;
+    }
+    return done;
+}
+
+// FUNCTION: 0x004CCDF0 std::_Uninit_copy<Resource *,Resource *,std::allocator<Resource> >
+
+// FUNCTION: 0x004CCEE0 ECResMan::RIMSource::`scalar deleting destructor'
+
+// FUNCTION: 0x004CCF00 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString*,Resource*>>::lower_bound
+
+// FUNCTION: 0x004CD100 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString*,Resource*>>::equal_range
+
+// FUNCTION: 0x004CD370 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString*,Resource*>>::erase(std::list<std::pair<ECBase::ECString * const, Resource *>, std::allocator<std::pair<ECBase::ECString * const, Resource *> > >::_Iterator<1>)
+
+// FUNCTION: 0x004CD5E0 ECBase::ECHashMap<ECBase::ECString*,Resource*>::GetFirst
+
+// FUNCTION: 0x004CD610 ECBase::ECHashMap<ECBase::ECString*, Resource*>::GetValue
+
+// FUNCTION: 0x004CD710 std::vector<Resource>::erase
+
+// FUNCTION: 0x004CDA60 std::vector<Resource>::resize
+
+// FUNCTION: 0x004CE120 ECBase::ECDynArray<Resource>::ECDynArray<Resource>
+
+// FUNCTION: 0x004CE190
+ECResMan::ErfSource::ErfSource()
+    : ResourceSource(L"", 0, false), formatVersion(0), erfFlags(0), id(0), cipher(0), key0(0), key1(0), resources(0)
+{
+}
+
+// FUNCTION: 0x004CE240 ECResMan::ErfSource::GetSortRank
+inline int ECResMan::ErfSource::GetSortRank()
+{
+    return 3;
+}
+
+// FUNCTION: 0x004CE250 ECResMan::ErfSource::`scalar deleting destructor'
+
+// folded in the exe with ECResMan::ErfSource::GetSortRank (0x004CE240)
+int Renderer::SOSemanticOverride::Get()
+{
+    return 3;
+}
+
+// FUNCTION: 0x004CE270
+ECResMan::RIMSource::RIMSource(const ECBase::ECString *path, int prio, unsigned char flg)
+    : ErfSource(), Multithreading::Task(3)
+{
+    name = *path;
+    poolId = -1;
+    gpuPoolId = -1;
+    ResourceSource::priority = prio;
+    flag6a = flg;
+    blockData = 0;
+    packedData = 0;
+    wstrArr = 0;
+    continuationTask = 0;
+    continuationStatus = 0;
+    loadPhase = 0;
+    blockOffset = 0;
+    packedSize = 0;
+    unpackedSize = 0;
+    headerFlags = 0;
+    asyncLoad = 1;
+    running = 0;
+    ownsStatusTask = 0;
+    reportsStatus = 1;
+    file = 0;
+    open = true;
+}
+
+// FUNCTION: 0x004CE370
+ECResMan::ResourceSource *__stdcall ECResMan::RIMSource::Create(const ECBase::ECString *path, int priority,
+                                                                ECBase::ECDynArray<ECBase::ECString> *, int, int flag)
+{
+    return new RIMSource(path, priority, flag);
+}
+
+// FUNCTION: 0x004CE3F0 stdext::hash_map<ECBase::ECString*,Resource*>::operator[]
+
+// FUNCTION: 0x004CE480 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString*,Resource*>>::erase(std::list<std::pair<ECBase::ECString * const, Resource *>, std::allocator<std::pair<ECBase::ECString * const, Resource *> > >::_Iterator<1>, std::list<std::pair<ECBase::ECString * const, Resource *>, std::allocator<std::pair<ECBase::ECString * const, Resource *> > >::_Iterator<1>)
+
+// FUNCTION: 0x004CE540 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString*,Resource*>>::erase(ECBase::ECString *const &)
+
+// FUNCTION: 0x004CE5B0
+bool ECResMan::RIMSource::ReadBlock()
+{
+    if (file == 0)
+    {
+        return false;
+    }
+    ResourceMap &blocks = map;
+    unsigned int count = blocks.size();
+    bool ok = true;
+    ECBase::ECString *key;
+    if (blockOffset == 0)
+    {
+        blockOffset = count * 0x48 + 0x20;
+        if (count > 0 && wstrArr != 0)
+        {
+            key = wstrArr;
+            Resource *first = blocks[key];
+            if (first)
+                blockOffset = first->offset;
+        }
+    }
+    int off = blockOffset;
+    unsigned int sz = file->Size();
+    packedSize = sz - off;
+    file->Seek(kFileSeekBegin, off, 0);
+    if (unpackedSize > 0)
+    {
+        ProfileLoadTag(3);
+        packedData = ::operator new(packedSize);
+        ProfileLoadTag(3);
+    }
+    else
+    {
+        if ((headerFlags & 0x10) == 0)
+        {
+            if (poolId != -1)
+            {
+                PoolIdPush(poolId);
+                packedData = ::operator new(packedSize);
+                PoolIdPop(poolId);
+            }
+            else
+            {
+                packedData = ::operator new(packedSize);
+            }
+        }
+        else
+        {
+            if (gpuPoolId != -1)
+            {
+                PoolIdPush(gpuPoolId);
+                packedData = ::operator new(packedSize);
+                PoolIdPop(gpuPoolId);
+            }
+            else
+            {
+                packedData = ::operator new(packedSize);
+            }
+        }
+    }
+    if (packedData != 0)
+    {
+        unsigned int r = file->Read(packedData, packedSize, 1);
+        if (r != packedSize)
+        {
+            ::operator delete(packedData);
+            packedData = 0;
+            ok = false;
+        }
+    }
+    else
+    {
+        ok = false;
+    }
+    if (file != 0)
+    {
+        delete file;
+    }
+    file = 0;
+    return ok;
+}
+
+// FUNCTION: 0x004CE760
+void ECResMan::RIMSource::LoadTextures()
+{
+    if ((headerFlags & 0x10) == 0 || !Lock(false))
+        return;
+    if (OpenFile() == true)
+    {
+        if (ReadBlock() == true && Inflate() == true)
+        {
+            ResourceMap::Cursor it;
+            map.GetFirst(&it);
+            while (it.second)
+            {
+                ECBase::ECString *path = map.GetKey(it);
+                if (GetFileExtension(path) == g_ddsExtension)
+                {
+                    Resource *resource = map.GetValue(it);
+                    if (resource)
+                    {
+                        TexManager::TextureManager::TexturePtr *texture =
+                            static_cast<TexManager::TextureManager::TexturePtr *>(resource->GetBuffer());
+                        if (texture)
+                        {
+                            const unsigned char *data = blockData + (resource->offset - blockOffset);
+                            TexManager::PreloadTexture(texture, data, resource->length);
+                        }
+                    }
+                }
+                map.Advance(&it);
+            }
+        }
+        ::operator delete(blockData);
+        blockData = 0;
+    }
+    Unlock();
+}
+
+// FUNCTION: 0x004CE8E0
+bool ECResMan::RIMSource::AttachBlock()
+{
+    ResourceMap::Base &blocks = map;
+    unsigned int count = blocks.size();
+    if (!Lock(false))
+    {
+        return true;
+    }
+    if (count > 0)
+    {
+        int entry = 0;
+        do
+        {
+            ECBase::ECString *key = wstrArr + entry;
+            Resource *block = blocks[key];
+            if (block != 0)
+            {
+                block->AttachMemory(blockData + (block->offset - blockOffset), block->length);
+            }
+            else
+            {
+                key = wstrArr + entry;
+                blocks.erase(key);
+            }
+            ++entry;
+            count = count - 1;
+        } while (count != 0);
+    }
+    Unlock();
+    return true;
+}
+
+// FUNCTION: 0x004CE970
+int ECResMan::RIMSource::Execute(float dt)
+{
+    ECMemory::PoolScope scope(Task::poolId);
+    unsigned int status = 0;
+    if (!TryBeginRun(&status))
+    {
+        EndRun();
+        return status;
+    }
+    if (Lock(false))
+    {
+        if (GetLoadPhase() == 0)
+        {
+            const bool read = ReadBlock();
+            SetLoadPhase(read ? 1 : 3);
+        }
+        if (asyncLoad && index == 3 && GetLoadPhase() == 1)
+        {
+            index = 7;
+        }
+        else if (GetLoadPhase() == 1)
+        {
+            bool ok = Inflate();
+            if (ok)
+                ok = AttachBlock();
+            if (ok)
+                ok = FinishLoad();
+            SetLoadPhase(ok ? 2 : 3);
+        }
+        int phase = GetLoadPhase();
+        if (phase == 2)
+        {
+            status = 3;
+            SetManagerState(2);
+        }
+        else if (phase == 3)
+        {
+            status = 5;
+            SetManagerState(3);
+            if (continuationTask && (headerFlags & 0x10))
+                FinishLoad();
+        }
+        if (status != 2)
+        {
+            if (headerFlags & 0x10)
+            {
+                ::operator delete(blockData);
+                blockData = 0;
+            }
+            delete[] wstrArr;
+            wstrArr = 0;
+            if (continuationTask)
+                continuationTask = 0;
+            if (continuationStatus)
+            {
+                continuationStatus->status = 4;
+                continuationStatus = 0;
+            }
+        }
+        if (statusTask)
+        {
+            statusTask->mutex.Lock(-1);
+            if (reportsStatus == 1)
+                statusTask->status = status;
+            running = 0;
+            statusTask->mutex.Unlock();
+        }
+        EndRun();
+        Unlock();
+    }
+    if (status == 3)
+        Manager()->NotifySourceListeners(1, this);
+    return status;
+}
+
+// FUNCTION: 0x00ACEC70 `dynamic initializer for 'ECResMan::RIMSource::s_infinity''
+float ECResMan::RIMSource::s_infinity = std::numeric_limits<float>::infinity();
+
+// the exe folds this trivial body with bytes b802000000c3 (0x004CCAE0)
+int ECResMan::RIMSource::GetSortRank()
+{
+    return 2;
+}
+
+// the exe folds this trivial body with bytes 32c0c3cccccc (0x005C5E80)
+bool ECResMan::RIMSource::vf24()
+{
+    return 0;
+}
+
+// the exe folds this trivial body with bytes b001c20800cc (0x00821560)
+bool ECResMan::RIMSource::Decrypt(unsigned char *, unsigned int)
+{
+    return 1;
+}
+
+// the exe folds this trivial body with bytes 32c0c20400cc (0x0091FC50)
+bool ECResMan::RIMSource::vf28(int)
+{
+    return 0;
+}
+
+// the exe folds this trivial body with bytes 32c0c20800cc (0x00A1C470)
+bool ECResMan::RIMSource::Add(ECBase::ECString *, unsigned int)
+{
+    return 0;
+}

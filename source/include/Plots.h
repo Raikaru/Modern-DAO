@@ -1,0 +1,48 @@
+#pragma once
+#include "ECBase/ECString.h"
+#include "LocString.h"
+#include "Gff4/ImageView.h"
+#include <stddef.h>
+namespace Gff4
+{
+class StructReader;
+}
+
+class Plots : public Gff4::ImageView
+{
+  public:
+    Gff4::StructReader *FindFlagStruct(Gff4::StructReader *out, unsigned int plotIndex,
+                                       int flagId); // 0x0075C250
+    const wchar_t *GetFlagAreaLocationTag(unsigned int plotIndex,
+                                 int flagId); // 0x0075C6C0
+    bool GetFlagAssistAdvancesPlot(unsigned int plot, int flag,
+                                   unsigned int index);  // 0x0075CA20
+    int GetFlagAssistCount(unsigned int plot, int flag); // 0x0075C920
+    Gff4::StructReader GetFlagAssistStruct(unsigned int plotIndex, int flagId,
+                                           unsigned int index); // 0x0075C330
+    ECBase::ECString GetFlagAssistTag(unsigned int plot, int flag,
+                                      unsigned int index); // 0x0075C980
+    bool GetFlagEndsPlot(unsigned int plotIndex,
+                         unsigned int flagId);                   // 0x0075C7D0
+    int GetFlagIdByIndex(unsigned int plot, unsigned int index); // 0x0075CA80
+    LocString GetFlagJournalText(unsigned int plotIndex,
+                                 int flagId);                       // 0x0075C720 (by-value view)
+    const wchar_t *GetFlagName(unsigned int plotIndex, int flagId); // 0x0075C600
+    const wchar_t *GetFlagOfferID(unsigned int plot, unsigned int flag);     // 0x0075C830
+    int GetFlagReward(unsigned int plotIndex, int flagId);          // 0x0075C660
+    ECBase::ECString GetParentPlot(unsigned int plot);              // 0x0075C890
+    bool GetPlotAllowPausing(unsigned int line);                    // 0x0075C5B0
+    unsigned int GetPlotEntryType(unsigned int plotIndex);          // 0x0075C510
+    const wchar_t *GetPlotGuid(unsigned int plotIndex);             // 0x0075C390
+    LocString GetPlotName(unsigned int plotIndex);                  // 0x0075C430
+    int GetPlotPriority(unsigned int plotIndex);                    // 0x0075C560
+    const wchar_t *GetPlotScript(unsigned int plotIndex);           // 0x0075C4C0
+    Gff4::StructReader GetPlotStruct(unsigned int index);           // 0x0075C1B0
+    const wchar_t *GetPlotTemplateResRef(unsigned int plotIndex);   // 0x0075C3E0
+    Plots()
+    {
+    }
+    Plots(void *d, int s) : Gff4::ImageView(d, s)
+    {
+    }
+};

@@ -1,0 +1,335 @@
+// FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR /DWIN32 /DNDEBUG /D_WINDOWS
+#include "gfx/GFxFontGlyphPacker.h"
+#include "gfx/GImage.h"
+#include <math.h>
+#include <string.h>
+#include "gfx/GRectPacker.h"
+#include "GFxFontPackParams.h"
+
+const Float GFxFontPackParams::GlyphBoundBox = 1536.0f;
+
+// Generates packed alpha font texture images and populates texture glyphs.
+
+// FUNCTION: 0x009793E0
+void GFxFontGlyphPacker::rasterizeGlyph(GImage *texImage, GlyphInfo *gi)
+{
+    GFxShapeBase *pshape = gi->pFont->GetGlyphShape(gi->GlyphIndex, 0);
+    if (pshape)
+    {
+        Float scale = (GFxFontPackParams::GlyphBoundBox / PackTextureConfig.NominalSize) * 0.5f;
+        pshape->MakeCompoundShape(&CompoundShape, scale);
+        Rasterizer.Reset();
+        Float factor = PackTextureConfig.NominalSize / GFxFontPackParams::GlyphBoundBox;
+        Rasterizer.AddShape(CompoundShape, factor);
+        if (Rasterizer.SortCells())
+        {
+            UInt numScanlines = Rasterizer.GetMaxY() - Rasterizer.GetMinY() + 1;
+            int offset = PackTextureConfig.PadPixels;
+            int x = int(floorf(gi->PixBounds.Left)) + offset;
+            int y = int(floorf(gi->PixBounds.Top)) + offset;
+            for (UInt i = 0; i < numScanlines; ++i)
+            {
+                Rasterizer.SweepScanline(i, texImage->GetScanline(i + y) + x);
+            }
+        }
+        pshape->Release();
+    }
+}
+
+// FUNCTION: 0x00979510
+Float GSTDCALL GFxFontPackParams::GetTextureGlyphMaxHeight(const GFxFontResource *f)
+{
+    GFxFontPackParams::TextureConfig conf;
+    f->GetTextureConfig(&conf);
+    return (Float)(conf.NominalSize * 0.6666666666666666);
+}
+
+// FUNCTION: 0x00979560 std::garray_base<GFxFontGlyphPacker::GlyphInfo,std::garray<GFxFontGlyphPacker::GlyphInfo> >::reserve
+
+// FUNCTION: 0x00979600 GFxFontGlyphPacker::GlyphInfo::operator=
+
+// FUNCTION: 0x00979670 GPodBVector<GRectPacker::RectType,8>::allocateBlock
+
+// FUNCTION: 0x009796E0 std::garray<GFxFontGlyphPacker::GlyphInfo>::resize_impl
+// FUNCTION: 0x00979750 std::ghash_set::set_raw_capacity
+
+// FUNCTION: 0x009798A0 std::ghash_set<std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>,std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>::node_hashf,std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>::node_althashf,std::ghashset_entry<std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>,std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>::node_hashf> >::find_index_core<GFxFontGlyphPacker::GlyphGeometryKey>
+
+static inline void ShrinkTextureDimension(UInt extent, UInt &size)
+{
+    if (extent <= size / 2)
+    {
+        size = 1;
+        while (size < extent)
+            size <<= 1;
+    }
+}
+
+// FUNCTION: 0x00979930
+void GFxFontGlyphPacker::generateTextures(GTL::garray<GlyphInfo> *glyphs, UInt numTextures)
+{
+    UInt i, j;
+    for (i = 0; i < numTextures; ++i)
+    {
+        int width = 0;
+        int height = 0;
+        for (j = 0; j < glyphs->size(); ++j)
+        {
+            const GlyphInfo &gi = (*glyphs)[j];
+            if (gi.TextureIdx == i)
+            {
+                if (int(ceilf(gi.PixBounds.Right)) > width)
+                    width = UInt(ceilf(gi.PixBounds.Right));
+                if (int(ceilf(gi.PixBounds.Bottom)) > height)
+                    height = UInt(ceilf(gi.PixBounds.Bottom));
+            }
+        }
+
+        UInt texWidth = PackTextureConfig.TextureWidth;
+        UInt texHeight = PackTextureConfig.TextureHeight;
+        ShrinkTextureDimension(UInt(width), texWidth);
+        ShrinkTextureDimension(UInt(height), texHeight);
+
+        GPtr<GImageInfoBase> pimageInfo;
+        GPtr<GFxImageResource> pimageRes;
+        GFxResourceId textureId;
+        Float xscale, yscale;
+        {
+            GPtr<GImage> pimage(new GImage(GImage::Image_A_8, texWidth, texHeight), GPtr<GImage>::Adopt);
+            memset(pimage->pData, 0, texWidth * texHeight);
+            for (j = 0; j < glyphs->size(); ++j)
+            {
+                GlyphInfo &gi = (*glyphs)[j];
+                if (gi.TextureIdx == i)
+                    rasterizeGlyph(pimage, &gi);
+            }
+
+            xscale = 1.0f / pimage->Width;
+            yscale = 1.0f / pimage->Height;
+
+            textureId = pTextureIdGen->GenerateNextId();
+
+            GFxImageCreateInfo info(pimage, GFxResource::Use_FontTexture, pRenderConfig, pLog);
+            info.ThreadedLoading = ThreadedLoading;
+            pimageInfo.AdoptPtr(pImageCreator->CreateImage(info));
+            pimageRes.AdoptPtr(new GFxImageResource(pimageInfo, GFxResource::Use_FontTexture));
+        }
+
+        for (j = 0; j < glyphs->size(); ++j)
+        {
+            GlyphInfo gi = (*glyphs)[j];
+            if (gi.GlyphReuse != ~0u)
+            {
+                const GlyphInfo &gi2 = (*glyphs)[gi.GlyphReuse];
+                gi.TextureIdx = gi2.TextureIdx;
+                gi.PixBounds = gi2.PixBounds;
+                gi.PixOrigin = gi2.PixOrigin;
+            }
+            if (gi.TextureIdx == i)
+            {
+                GPtr<GFxTextureGlyph> tg(new GFxTextureGlyph, GPtr<GFxTextureGlyph>::Adopt);
+                tg->SetImageResource(pimageRes);
+                tg->UvBounds.Left = gi.PixBounds.Left * xscale;
+                tg->UvBounds.Top = gi.PixBounds.Top * yscale;
+                tg->UvBounds.Right = gi.PixBounds.Right * xscale;
+                tg->UvBounds.Bottom = gi.PixBounds.Bottom * yscale;
+                tg->UvOrigin.x = gi.PixOrigin.x * xscale;
+                tg->UvOrigin.y = gi.PixOrigin.y * yscale;
+
+                GFxTextureGlyphData *ptgd = gi.pFont->GetTextureGlyphData();
+                tg->SetImageResource(pimageRes);
+                ptgd->AddTextureGlyph(gi.GlyphIndex, *tg);
+                ptgd->AddTexture(textureId, pimageRes);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00979F00 GPodBVector<GRectPacker::RectType,8>::add
+
+// FUNCTION: 0x00979F50 std::ghash_set::add
+
+// FUNCTION: 0x0097A0B0 GRectPacker::AddRect
+
+// FUNCTION: 0x0097A130
+GFxFontGlyphPacker::GFxFontGlyphPacker(GFxFontPackParams *params, GFxImageCreator *pimageCreator,
+                                       GFxRenderConfig *prenderConfig, GFxLog *plog, GFxResourceId *ptextureIdGen,
+                                       bool threadedLoading)
+    : pFontPackParams(params), pTextureIdGen(ptextureIdGen), pImageCreator(pimageCreator), pRenderConfig(prenderConfig),
+      pLog(plog), ThreadedLoading(threadedLoading)
+{
+    if (pFontPackParams)
+        pFontPackParams->GetTextureConfig(&PackTextureConfig);
+    Packer.SetWidth(PackTextureConfig.TextureWidth);
+    Packer.SetHeight(PackTextureConfig.TextureHeight);
+}
+
+// FUNCTION: 0x0097A200
+GFxFontGlyphPacker::~GFxFontGlyphPacker()
+{
+}
+
+// FUNCTION: 0x0097A2C0
+UInt GFxFontGlyphPacker::packGlyphRects(GTL::garray<GlyphInfo> *glyphs, UInt start, UInt end, UInt texIdx)
+{
+    Packer.RemoveAll();
+    UInt i;
+    for (i = start; i < end; ++i)
+    {
+        GlyphInfo &gi = (*glyphs)[i];
+        if (gi.GlyphReuse == ~0U)
+        {
+            const UInt width = UInt(ceilf(gi.PixBounds.Right) - floorf(gi.PixBounds.Left));
+            const UInt height = UInt(ceilf(gi.PixBounds.Bottom) - floorf(gi.PixBounds.Top));
+            Packer.AddRect(width, height, i);
+        }
+    }
+    Packer.Pack();
+    for (i = 0; i < Packer.GetNumPacks(); ++i)
+    {
+        const GRectPacker::PackType &pack = Packer.GetPack(i);
+        for (UInt j = 0; j < pack.NumRects; ++j)
+        {
+            const GRectPacker::RectType &rect = Packer.GetRect(pack, j);
+            GlyphInfo &gi = (*glyphs)[rect.Id];
+            const UInt width = UInt(ceilf(gi.PixBounds.Right) - floorf(gi.PixBounds.Left));
+            const UInt height = UInt(ceilf(gi.PixBounds.Bottom) - floorf(gi.PixBounds.Top));
+            gi.PixOrigin.x = rect.x - gi.PixBounds.Left;
+            gi.PixOrigin.y = rect.y - gi.PixBounds.Top;
+            gi.PixBounds.Left = (Float)rect.x;
+            gi.PixBounds.Top = (Float)rect.y;
+            gi.PixBounds.Right = (Float)(rect.x + width);
+            gi.PixBounds.Bottom = (Float)(rect.y + height);
+            gi.TextureIdx = i + texIdx;
+        }
+    }
+    return texIdx + Packer.GetNumPacks();
+}
+
+// Packs all glyphs, or with separate textures per font each run of one font's
+// glyphs; returns the texture count.
+// FUNCTION: 0x0097A630
+UInt GFxFontGlyphPacker::packGlyphRects(GTL::garray<GlyphInfo> *glyphs)
+{
+    UInt texIdx = 0;
+    if (pFontPackParams->GetUseSeparateTextures())
+    {
+        UInt start = 0;
+        UInt i;
+        for (i = 1; i < glyphs->size(); ++i)
+        {
+            if ((*glyphs)[i - 1].pFont != (*glyphs)[i].pFont)
+            {
+                texIdx = packGlyphRects(glyphs, start, i, texIdx);
+                start = i;
+            }
+        }
+        texIdx = packGlyphRects(glyphs, start, glyphs->size(), texIdx);
+    }
+    else
+    {
+        texIdx = packGlyphRects(glyphs, 0, glyphs->size(), texIdx);
+    }
+    return texIdx;
+}
+
+// FUNCTION: 0x0097A6B0 std::garray_base<GFxFontGlyphPacker::GlyphInfo,std::garray<GFxFontGlyphPacker::GlyphInfo> >::push_back
+
+// FUNCTION: 0x0097A6E0 std::ghash_set::add<node_ref>
+
+// FUNCTION: 0x0097A850 std::ghash<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey,std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>,std::ghashset_cached_entry<GFxFontGlyphPacker::GlyphGeometryKey,GFxFontGlyphPacker::GlyphGeometryKey> >::get
+
+// FUNCTION: 0x0097A8A0 std::ghash<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey,std::ghash_node<GFxFontGlyphPacker::GlyphGeometryKey,unsigned int,GFxFontGlyphPacker::GlyphGeometryKey>,std::ghashset_cached_entry<GFxFontGlyphPacker::GlyphGeometryKey,GFxFontGlyphPacker::GlyphGeometryKey> >::add
+
+// FUNCTION: 0x0097A8E0
+void GFxFontGlyphPacker::CreateTextureGlyphData(GTL::garray<GlyphInfo> *glyphs, GFxFontResource *f)
+{
+    if (f->GetGlyphShapeCount())
+    {
+        GPtr<GFxTextureGlyphData> tgd(new GFxTextureGlyphData(f->GetGlyphShapeCount(), false),
+                                      GPtr<GFxTextureGlyphData>::Adopt);
+        tgd->SetTextureConfig(PackTextureConfig);
+        f->SetTextureGlyphData(tgd);
+
+        Float scale = PackTextureConfig.NominalSize / GFxFontPackParams::GlyphBoundBox;
+        UInt n = f->GetGlyphShapeCount();
+        for (UInt i = 0; i < n; i++)
+        {
+            const GFxTextureGlyph &tg = tgd->GetTextureGlyph(i);
+            if (tg.HasImageResource())
+                continue;
+
+            GFxShapeBase *shape = f->GetFont()->GetGlyphShape(i, 0);
+            if (!shape)
+                continue;
+
+            GRectF bounds;
+            shape->ComputeBound(&bounds);
+            if (bounds.Width() > 0 && bounds.Height() > 0)
+            {
+                Float pad = (Float)PackTextureConfig.PadPixels;
+                GlyphInfo gi;
+                gi.PixBounds.Left = scale * bounds.Left - pad;
+                gi.PixBounds.Top = scale * bounds.Top - pad;
+                gi.PixBounds.Right = pad + scale * bounds.Right;
+                gi.PixBounds.Bottom = scale * bounds.Bottom + pad;
+                gi.PixOrigin.x = 0;
+                gi.PixOrigin.y = 0;
+                if (gi.PixBounds.Width() > 0 && gi.PixBounds.Height() > 0)
+                {
+                    gi.GlyphReuse = ~0U;
+                    gi.TextureIdx = ~0U;
+                    gi.pFont = f;
+                    gi.GlyphIndex = i;
+                    GlyphGeometryKey key(f, shape, shape->vf07());
+                    const UInt *reuse = GlyphGeometryHash.get(key);
+                    if (reuse)
+                        gi.GlyphReuse = *reuse;
+                    else
+                        GlyphGeometryHash.add(key, glyphs->size());
+                    glyphs->push_back(gi);
+                }
+            }
+            shape->Release();
+        }
+    }
+}
+
+// Builds and packs glyph records for fonts without existing texture data.
+// FUNCTION: 0x0097AB80
+void GFxFontGlyphPacker::Generate(const GTL::garray<GFxFontResource *> &fonts)
+{
+    UInt i = 0;
+    UInt total = 0;
+    for (; i < fonts.size(); ++i)
+    {
+        GFxFontResource *font = fonts[i];
+        if (!font->GetTextureGlyphData() && (!pFontPackParams->GetGlyphCountLimit() ||
+                                             (int)font->GetGlyphShapeCount() <= pFontPackParams->GetGlyphCountLimit()))
+            total += fonts[i]->GetGlyphShapeCount();
+    }
+    GTL::garray<GlyphInfo> glyphs;
+    glyphs.reserve(total);
+    GlyphGeometryHash.clear();
+    for (i = 0; i < fonts.size(); ++i)
+    {
+        GFxFontResource *font = fonts[i];
+        if (!font->GetTextureGlyphData() && (!pFontPackParams->GetGlyphCountLimit() ||
+                                             (int)font->GetGlyphShapeCount() <= pFontPackParams->GetGlyphCountLimit()))
+            CreateTextureGlyphData(&glyphs, fonts[i]);
+    }
+    UInt n = packGlyphRects(&glyphs);
+    generateTextures(&glyphs, n);
+}
+
+// FUNCTION: 0x0097ACF0
+void GFx_GenerateFontBitmaps(GFxFontPackParams *params, const GTL::garray<GFxFontResource *> &fonts,
+                             GFxImageCreator *pimageCreator, GFxRenderConfig *prenderConfig, GFxLog *plog,
+                             GFxResourceId *pidGenerator, bool threadedLoading)
+{
+    if (params && pimageCreator)
+    {
+        GFxFontGlyphPacker packer(params, pimageCreator, prenderConfig, plog, pidGenerator, threadedLoading);
+        packer.Generate(fonts);
+    }
+}

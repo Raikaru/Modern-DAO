@@ -1,0 +1,113 @@
+// The original translation unit of the object 0x005B2F80..0x005B3260 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GraphicsPCH.h"
+#include "GraphicsStructures/ObjectNodeCrustBlueprint.h"
+#include "GraphicsStructures/ObjectNodeCrust.h"
+#include "GraphicsStructures/CrustHookMap.h"
+#include "GraphicsStructures/ObjectNodeBlueprint.h"
+#include "GraphicsStructures/ObjectNode.h"
+#include "GraphicsStructures/Object.h"
+#include "GraphicsStructures/Dependency.h"
+#include "Math/Matrix4x4f.h"
+
+// FUNCTION: 0x005B2F80
+int GraphicsStructures::ObjectNodeCrustBlueprint::GetTreeSize(Object *target)
+{
+    if (target && target->crustMap)
+    {
+        const unsigned hookCount = target->crustMap->GetNodeCount(hookId);
+        const unsigned treeSize = ObjectNodeBlueprint::GetTreeSize(0);
+        const unsigned hookBytes = treeSize * hookCount;
+        unsigned nodeSize;
+        // VC8 merges the two virtual calls after allocating the hook count to EDI.
+        if (hookCount)
+            nodeSize = GetNodeSize();
+        else
+            nodeSize = GetNodeSize();
+        return hookBytes + nodeSize;
+    }
+    return ObjectNodeBlueprint::GetTreeSize(0);
+}
+
+// FUNCTION: 0x005B2FE0
+void GraphicsStructures::ObjectNodeCrustBlueprint::GetMemoryFootprint(int *size, int *extra)
+{
+    int baseSize;
+    int baseExtra;
+    *size = 0;
+    *extra = 0;
+    *size += sizeof(ObjectNodeCrustBlueprint);
+    ObjectNodeBlueprint::GetMemoryFootprint(&baseSize, &baseExtra);
+    *size += baseSize;
+    *extra += baseExtra;
+}
+
+// FUNCTION: 0x005B3020
+GraphicsStructures::ObjectNodeCrust *GraphicsStructures::ObjectNodeCrust::Create(void *memory, Object *owner,
+                                                                                 ObjectNodeCrustBlueprint *blueprint)
+{
+    return new (memory) ObjectNodeCrust(owner, blueprint);
+}
+
+// FUNCTION: 0x005B3080
+GraphicsStructures::ObjectNode *GraphicsStructures::ObjectNodeCrustBlueprint::Instantiate(
+    char **cursor, unsigned int *auxiliary, Object *owner, Object *target, ObjectBlueprint *objectBlueprint,
+    Graphics::GraphicsDriver *driver)
+{
+    if (target != 0)
+    {
+        unsigned int count = 0;
+        ObjectNodeCrust *node = 0;
+        CrustHookMap *map = target->crustMap;
+        if (map != 0)
+        {
+            count = map->GetNodeCount(hookId);
+            node = ObjectNodeCrust::Create(*cursor, owner, this);
+            *cursor += sizeof(ObjectNodeCrust);
+            InitNode(owner, auxiliary, node, driver);
+            node->hookId = -1;
+        }
+
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            node->AddChild(InstantiateHook(cursor, auxiliary, owner, target, objectBlueprint, driver));
+        }
+        if (count > 0)
+        {
+            owner->hasInstantiatedCrustHooks = true;
+        }
+        return node;
+    }
+    return InstantiateHook(cursor, auxiliary, owner, target, objectBlueprint, driver);
+}
+
+// FUNCTION: 0x005B3180
+GraphicsStructures::ObjectNode *GraphicsStructures::ObjectNodeCrustBlueprint::InstantiateHook(
+    char **cursor, unsigned int *auxiliary, Object *owner, Object *target, ObjectBlueprint *objectBlueprint,
+    Graphics::GraphicsDriver *driver)
+{
+    ObjectNodeCrust *node = ObjectNodeCrust::Create(*cursor, owner, this);
+    *cursor += sizeof(ObjectNodeCrust);
+    node->hookId = hookId;
+    InitNode(owner, auxiliary, node, driver);
+
+    const unsigned childCount = children.size();
+    for (unsigned i = 0; i < childCount; ++i)
+    {
+        ObjectNode *child = children[i]->Instantiate(cursor, auxiliary, owner, target, objectBlueprint, driver);
+        if (child)
+        {
+            node->AddChild(child);
+        }
+    }
+
+    owner->AddCrustNode(node);
+    return node;
+}
+
+// the exe folds this trivial body with bytes b890010000c3 (0x005B0A90)
+unsigned int GraphicsStructures::ObjectNodeCrustBlueprint::GetNodeSize()
+{
+    return 400;
+}

@@ -1,0 +1,373 @@
+// The original translation unit of the object 0x00586270..0x00586B20 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+// Candidate for 0x00458EB0 SetGraphicsDetailLevel.
+
+#include "PCH/GraphicsPCH.h"
+#include "GraphicsStructures/ClothWindChannel.h"
+#include "Math/Vector3f.h"
+#include "GraphicsStructures/ClothWind.h"
+#include "Graphics/ISceneInstance.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include <xmmintrin.h>
+#include "dao_vc8_intrin.h"
+#include "Math/Vector4f.h"
+#include "Math/VectorUA4f.h"
+#include "Renderer/EclipseUmbraCommander.h"
+#include "Renderer/ShadowMaps.h"
+#include "Graphics/MaterialObjectManager.h"
+#include "Graphics/MaterialManager.h"
+#include "Math/Matrix4x4f.h"
+#include "Graphics/IWindInstance.h"
+#include "GraphicsStructures/CSpeedTreeWind.h"
+#include "Graphics/IRenderableNode.h"
+#include "GraphicsStructures/ObjectNode.h"
+#include "Math/Vector3.h"
+
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+namespace Renderer
+{
+class RenderContext;
+
+} // namespace Renderer
+extern bool g_lowEndHardwareMode;
+
+extern int g_graphicsDetailLevel;
+
+extern float g_emitterLodDistance0[3];
+
+extern float g_treeLodFactor;
+
+extern float g_creatureShowDistance;
+
+static const float s_maxTimeStep = 0.05f;
+
+// FUNCTION: 0x00586270
+void GraphicsStructures::ClothWindChannel::Advance(float dt, float response, float limit)
+{
+    if (dt > s_maxTimeStep)
+    {
+        dt = s_maxTimeStep;
+    }
+    float step = (target - value) * (dt * response);
+    if (limit != 0.0f)
+    {
+        if (fabsf(step) > fabsf(lastStep))
+        {
+            if (dt > 0.0f && lastDt > 0.0f)
+            {
+                float rate = step / dt;
+                if (rate < -limit)
+                {
+                    rate = -limit;
+                }
+                if (rate > limit)
+                    rate = limit;
+                step = rate * dt;
+            }
+        }
+        lastStep = step;
+        lastDt = dt;
+    }
+    value += step;
+}
+
+// FUNCTION: 0x005863E0
+void GraphicsStructures::ClothWindChannel::Reset(float value)
+{
+    this->value = value;
+    this->target = value;
+    this->lastStep = 0.0f;
+    this->lastDt = 0.0f;
+}
+
+// FUNCTION: 0x00586400
+void GraphicsStructures::ClothWind::SetStrength(float strength)
+{
+    this->strength = strength;
+    this->currentStrength = strength;
+    if (scaleStrengthByWorldWind)
+    {
+        this->currentStrength = strength * this->worldWindStrength;
+    }
+}
+
+// FUNCTION: 0x00586420
+void GraphicsStructures::ClothWind::SetGustStrengthRange(float minimum, float maximum)
+{
+    gustStrengthMin = minimum;
+    gustStrengthMax = maximum;
+}
+
+// From
+// src/Rendering/0x00586440_GraphicsStructures_ClothWind_SetGustIntervalRange.cpp
+// FUNCTION: 0x00586440
+void GraphicsStructures::ClothWind::SetGustIntervalRange(float minimum, float maximum)
+{
+    gustIntervalMin = minimum;
+    gustIntervalMax = maximum;
+}
+
+// From
+// src/Rendering/0x00586460_GraphicsStructures_ClothWind_SetScaleStrengthByWorldWind.cpp
+// FUNCTION: 0x00586460
+void GraphicsStructures::ClothWind::SetScaleStrengthByWorldWind(bool enabled)
+{
+    scaleStrengthByWorldWind = enabled;
+}
+
+// From
+// src/Rendering/0x00586470_GraphicsStructures_ClothWind_SetUseWorldWindDirection.cpp
+// FUNCTION: 0x00586470
+void GraphicsStructures::ClothWind::SetUseWorldWindDirection(bool enabled)
+{
+    useWorldWindDirection = enabled;
+}
+
+// From
+// src/Rendering/0x00586480_GraphicsStructures_ClothWind_SetUseWorldWindParameters.cpp
+// FUNCTION: 0x00586480
+void GraphicsStructures::ClothWind::SetUseWorldWindParameters(bool enabled)
+{
+    this->useWorldWindParameters = enabled;
+}
+
+// FUNCTION: 0x00586490
+void GraphicsStructures::ClothWind::ReleaseSampler()
+{
+    if (worldWindSampler != 0)
+    {
+        Graphics::ISceneInstance *scene = g_graphics->GetCurrentScene();
+        if (scene != 0)
+        {
+            Graphics::IWindWorld *world = scene->speedTreeWorld;
+            if (world != 0)
+            {
+                world->DestroyWindProxy(worldWindSampler);
+            }
+        }
+        worldWindSampler = 0;
+    }
+}
+
+// FUNCTION: 0x005864E0
+void GraphicsStructures::ClothWind::Reset()
+{
+    gusting = false;
+    worldWindStrength = 0.0f;
+    currentStrength = strength;
+    gustStrength = 0.0f;
+    gustTimer = 0.0f;
+    gustDirectionOffset = Math::Vector4f(0.0f, 0.0f, 0.0f);
+    worldWindTimer = 0.0f;
+    strengthChannel.Reset(currentStrength);
+    directionXChannel.Reset(direction.x);
+    directionYChannel.Reset(direction.y);
+    directionZChannel.Reset(direction.z);
+}
+
+// FUNCTION: 0x00586570
+void GraphicsStructures::ClothWind::SetDirection(const Math::Vector4f *direction)
+{
+    this->direction = *direction;
+}
+
+// FUNCTION: 0x00586590
+void GraphicsStructures::ClothWind::SetGustDirectionChange(float change, const Math::Vector4f *axisRatio)
+{
+    gustDirectionChange = change;
+    gustAxisRatio = *axisRatio;
+}
+
+// FUNCTION: 0x005865B0
+float *GraphicsStructures::ClothWind::GetWindVector(float *out)
+{
+    out[0] = directionXChannel.value * strengthChannel.value;
+    out[1] = directionYChannel.value * strengthChannel.value;
+    out[2] = directionZChannel.value * strengthChannel.value;
+    return out;
+}
+
+// Candidate for 0x004D4FF0 TransformPositionInPlace.
+
+namespace Homogeneous
+{
+using Math::Vector4f;
+
+} // namespace Homogeneous
+
+// FUNCTION: 0x005865F0
+void GraphicsStructures::ClothWind::SampleWorldWind(Math::Vector4f *position)
+{
+    if (worldWindSampler == 0)
+    {
+        Graphics::ISceneInstance *owner = g_graphics->GetCurrentScene();
+        Graphics::IWindWorld *factory = owner->speedTreeWorld;
+        if (factory == 0)
+        {
+            return;
+        }
+        worldWindSampler = factory->CreateWindProxy(&position->x);
+    }
+    worldWindSampler->SetPosition(position);
+    Graphics::IWindInstance *state = worldWindSampler->GetWindInstance();
+    if (state != 0)
+    {
+        if (useWorldWindParameters)
+        {
+            const CSpeedTreeWind::ClothParameters *params = state->GetOwnerParameters();
+            channelResponse = params->channelResponse;
+            channelRateLimit = params->channelRateLimit;
+            strength = params->strength;
+            gustStrengthMin = params->gustStrengthMin;
+            gustStrengthMax = params->gustStrengthMax;
+            gustDurationMin = params->gustDurationMin;
+            gustDurationMax = params->gustDurationMax;
+            gustIntervalMin = params->gustIntervalMin;
+            gustIntervalMax = params->gustIntervalMax;
+            gustDirectionChange = params->gustDirectionChange;
+            gustAxisRatio = params->gustAxisRatio;
+        }
+        if (useWorldWindDirection)
+        {
+            Math::Vector4f wind;
+            const Vector3f &zero = Vector3f::Zero();
+            wind.x = zero.x;
+            wind.y = zero.y;
+            wind.z = zero.z;
+            worldWindStrength = state->GetStrength();
+            state->GetSmoothedOscillationValues(&wind.x);
+            direction.v = _mm_add_ps(gustDirectionOffset.v, wind.v);
+            Math::Vector4f out;
+            direction = *Vector3::Normalized(&out, &direction);
+            directionXChannel.target = direction.x;
+            directionYChannel.target = direction.y;
+            directionZChannel.target = direction.z;
+        }
+        if (scaleStrengthByWorldWind)
+        {
+            currentStrength = worldWindStrength * strength;
+        }
+    }
+}
+
+GraphicsStructures::ClothWindChannel::ClothWindChannel()
+{
+    target = 0.0f;
+    value = 0.0f;
+    lastStep = 0.0f;
+    lastDt = 0.0f;
+}
+
+namespace GraphicsStructures
+{
+static unsigned int ClothWindRandomSeed; // 0x00C32238
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x00586770
+float __fastcall RandomFloatInRange(GraphicsStructures::ClothWind *, float lo, float hi)
+{
+    GraphicsStructures::ClothWindRandomSeed = GraphicsStructures::ClothWindRandomSeed * 0x343fd + 0x269ec3;
+    const int sample = (GraphicsStructures::ClothWindRandomSeed >> 16) & 0x7fff;
+    float f = sample * (1.0f / 32767.0f);
+    return (hi - lo) * f + lo;
+}
+
+extern const double g_randomScale15;
+
+static inline unsigned int NextWindSeed(unsigned int seed)
+{
+    return seed * 0x343FDU + 0x269EC3U;
+}
+
+static inline float SignedWindSample(unsigned int seed)
+{
+    const int bits = (seed >> 16) & 0x7fff;
+    const float sample = bits;
+    return sample * g_randomScale15 - 1.0;
+}
+
+// FUNCTION: 0x005867C0
+GraphicsStructures::ClothWind::ClothWind()
+    : direction(0.0f, 0.0f, 0.0f), channelResponse(0.0f), channelRateLimit(0.0f), strength(0.0f), gustStrengthMin(0.0f),
+      gustStrengthMax(0.0f), gustDurationMin(0.0f), gustDurationMax(0.0f), gustIntervalMin(0.0f), gustIntervalMax(0.0f),
+      gustDirectionChange(0.0f), gustAxisRatio(0.0f, 0.0f, 0.0f), useWorldWindParameters(true),
+      useWorldWindDirection(true), scaleStrengthByWorldWind(true), worldWindSamplePeriod(1.0f), worldWindTimer(0.0f),
+      gustDirectionOffset(0.0f, 0.0f, 0.0f), worldWindSampler(0)
+{
+    Reset();
+}
+
+// FUNCTION: 0x00586850
+void GraphicsStructures::ClothWind::Update(float dt, Math::Vector4f *position)
+{
+    gustTimer -= dt;
+    if (useWorldWindDirection || scaleStrengthByWorldWind || useWorldWindParameters)
+    {
+        worldWindTimer -= dt;
+        if (worldWindTimer < 0.0f)
+        {
+            SampleWorldWind(position);
+            worldWindTimer = worldWindSamplePeriod;
+        }
+    }
+
+    if (gustTimer < 0.0f)
+    {
+        if (gusting)
+        {
+            gustStrength = 0.0f;
+            directionXChannel.target = direction.x;
+            directionYChannel.target = direction.y;
+            directionZChannel.target = direction.z;
+            SetXYZ(gustDirectionOffset, 0.0f, 0.0f, 0.0f);
+            gustTimer = RandomFloatInRange(this, gustIntervalMin, gustIntervalMax);
+        }
+        else
+        {
+            gustStrength = RandomFloatInRange(this, gustStrengthMin, gustStrengthMax);
+            gustTimer = RandomFloatInRange(this, gustDurationMin, gustDurationMax);
+
+            const unsigned int seedZ = NextWindSeed(ClothWindRandomSeed);
+            const unsigned int seedY = NextWindSeed(seedZ);
+            const unsigned int seedX = NextWindSeed(seedY);
+            ClothWindRandomSeed = seedX;
+            SetXYZ(gustDirectionOffset, SignedWindSample(seedX) * gustAxisRatio.x,
+                   SignedWindSample(seedY) * gustAxisRatio.y, SignedWindSample(seedZ) * gustAxisRatio.z);
+
+            Math::Vector4f targetDirection;
+            gustDirectionOffset = *Vector3::Normalized(&targetDirection, &gustDirectionOffset);
+            const float scale = gustDirectionChange;
+            SetXYZ(targetDirection, scale, scale, scale);
+            _mm_store_ps(&gustDirectionOffset.x, _mm_mul_ps(gustDirectionOffset.v, targetDirection.v));
+            targetDirection.v = _mm_add_ps(_mm_load_ps(&gustDirectionOffset.x), direction.v);
+            Math::Vector4f normalized;
+            targetDirection.v = Vector3::Normalized(&normalized, &targetDirection)->v;
+            directionXChannel.target = targetDirection.x;
+            directionYChannel.target = targetDirection.y;
+            directionZChannel.target = targetDirection.z;
+        }
+        gusting = !gusting;
+    }
+
+    strengthChannel.target = gustStrength + currentStrength;
+    strengthChannel.Advance(dt, channelResponse, channelRateLimit);
+    directionXChannel.Advance(dt, channelResponse, channelRateLimit);
+    directionYChannel.Advance(dt, channelResponse, channelRateLimit);
+    directionZChannel.Advance(dt, channelResponse, channelRateLimit);
+}
+
+// folded in the exe with CreaturePropertyAttribute::SetModifier (0x00795A40)
+void GraphicsStructures::ClothWind::SetWorldWindSamplePeriod(float seconds)
+{
+    worldWindSamplePeriod = seconds;
+}
+
+// folded in the exe with Stub::SetFloatPair_0x10 (0x005BDE60)
+void GraphicsStructures::ClothWind::SetChannelResponse(float response, float rateLimit)
+{
+    channelResponse = response;
+    channelRateLimit = rateLimit;
+}

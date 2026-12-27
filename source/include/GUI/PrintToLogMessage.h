@@ -1,0 +1,25 @@
+#pragma once
+#include "ECBase/ECString.h"
+#include "GUI/GUIMessage.h"
+#include <windows.h>
+#include "VC8StringOperations.h"
+namespace Messages
+{
+struct ClassInfo;
+}
+namespace GUI
+{
+class PrintToLogMessage : public GUIMessage
+{
+  public:
+    PrintToLogMessage(const ECBase::ECString &text, short level);
+    virtual Messages::ClassInfo *GetType() const;
+    virtual Messages::Message *Clone();
+    virtual void InitType();
+    virtual void Read(Messages::DataStream *ar);
+    static Messages::Message *Create();
+    DAO_DECLARE_CLASS_INFO_FORCED(GUI::GUIMessage::StaticClassInfo())
+    ECBase::ECString text;
+    short level;
+};
+} // namespace GUI

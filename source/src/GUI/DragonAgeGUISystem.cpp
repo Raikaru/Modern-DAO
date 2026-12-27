@@ -1,0 +1,3990 @@
+// The original translation unit of the object 0x006058C0..0x006169F0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GUIPCH.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "AIMaster.h"
+#include "AttachRuneToItemMessage.h"
+#include "CCArea.h"
+#include "CCCreature.h"
+#include "CCCreatureStats.h"
+#include "CClientExoApp.h"
+#include "CCModule.h"
+#include "CCObject.h"
+#include "CCParty.h"
+#include "CScriptEvent.h"
+#include "CycleFullScreenGUILeftMessage.h"
+#include "CycleFullScreenGUIRightMessage.h"
+#include "dao_vc8_intrin.h"
+#include "DetachRuneFromItemMessage.h"
+#include "DisplayContextMenuMessage.h"
+#include "DisplayLastFullScreenGUIMessage.h"
+#include "ECBase/ECDynArray.h"
+#include "ECBase/ECString.h"
+#include "EclipseGame.h"
+#include "FloatyLayer.h"
+#include "Game/ScriptConstants.h"
+#include "GameMode.h"
+#include "GameModeCharGen.h"
+#include "GameModeController.h"
+#include "GameModeData.h"
+#include "GameModeExplore.h"
+#include "GameModeGUI.h"
+#include "gfx/GFxEvent.h"
+#include "GFxMovieView.h"
+#include "GUI/DialogBoxClosedMessage.h"
+#include "GUI/DragData.h"
+#include "GUI/ForceInventoryRefreshMessage.h"
+#include "GUI/GoToCodexMessage.h"
+#include "GUI/GoToForgotPasswordMessage.h"
+#include "GUI/GoToForumsMessage.h"
+#include "GUI/GoToGuiWithFollowerMessage.h"
+#include "GUI/GoToItemMessage.h"
+#include "GUI/GoToJournalPRCTabMessage.h"
+#include "GUI/GoToLevelUpMessage.h"
+#include "GUI/GoToOnlineProfileMessage.h"
+#include "GUI/GoToQuestMessage.h"
+#include "GUI/GoToStoreMessage.h"
+#include "GUI/GUIAchievementUnlocked.h"
+#include "GUI/GUIArmyControl.h"
+#include "GUI/GUIBookback.h"
+#include "GUI/GUIChampionshipScoreboard.h"
+#include "GUI/GUIChanters.h"
+#include "GUI/GUICharacterRecord.h"
+#include "GUI/GUICharGen.h"
+#include "GUI/GUICommunityFeatures.h"
+#include "GUI/GUIContentManager.h"
+#include "GUI/GUIConversation.h"
+#include "GUI/GUICrafting.h"
+#include "GUI/GUICredits.h"
+#include "GUI/GUICustomLoading.h"
+#include "GUI/GUICutscene.h"
+#include "GUI/GUIDeath.h"
+#include "GUI/GUIDebugOptions.h"
+#include "GUI/GUIFadeToBlackLoading.h"
+#include "GUI/GUIFloatyLayer.h"
+#include "GUI/GUIGeneralScoreboard.h"
+#include "GUI/GUIInventory.h"
+#include "GUI/GUIItemExamine.h"
+#include "GUI/GUIItemUpgrade.h"
+#include "GUI/GUIJournal.h"
+#include "GUI/GUILevelUp.h"
+#include "GUI/GUILightLoading.h"
+#include "GUI/GUILoading.h"
+#include "GUI/GUILogin.h"
+#include "GUI/GUIMain.h"
+#include "GUI/GUIMainMenu.h"
+#include "GUI/GUIMap.h"
+#include "GUI/GUIOptions.h"
+#include "GUI/GUIPartyPicker.h"
+#include "GUI/GUIPopupLayer.h"
+#include "GUI/GUIPurchaseConfirm.h"
+#include "GUI/GUISaveLoad.h"
+#include "GUI/GUIScene.h"
+#include "GUI/GUIScreenshots.h"
+#include "GUI/GUISkills.h"
+#include "GUI/GUISpellsTalents.h"
+#include "GUI/GUIStartMenu.h"
+#include "GUI/GUIStore.h"
+#include "GUI/GUISystem.h"
+#include "GUI/GUITactics.h"
+#include "GUI/GUITooltips.h"
+#include "GUI/GUITournamentScoreboard.h"
+#include "GUI/GUIWorldMap.h"
+#include "GUI/HideCharGenGUIMessage.h"
+#include "GUI/HideContainerGUIMessage.h"
+#include "GUI/HideConversationGUIMessage.h"
+#include "GUI/HideInventoryGUIMessage.h"
+#include "GUI/HideJournalGUIMessage.h"
+#include "GUI/HighlightInfo.h"
+#include "GUI/InvokeCallbackMessage.h"
+#include "GUI/ScaleformManager.h"
+#include "GUI/ShowCharGenGUIMessage.h"
+#include "GUI/ShowContainerGUIMessage.h"
+#include "GUI/ShowConversationGUIMessage.h"
+#include "GUI/ShowDialogBoxMessage.h"
+#include "GUI/ShowInventoryGUIMessage.h"
+#include "GUI/ShowItemSplitDialogMessage.h"
+#include "GUI/ShowJournalGUIMessage.h"
+#include "GUI/StartDraggingMessage.h"
+#include "GUI/StopDraggingMessage.h"
+#include "GUI/TestSoundSetMessage.h"
+#include "GUI/UpdateFloatyLayerStageSizeMessage.h"
+#include "GuiCommands.h"
+#include "GuiMovie.h"
+#include "HideContextMenuMessage.h"
+#include "HideCraftingGUIMessage.h"
+#include "HideFullScreenGUIMessage.h"
+#include "HideGUIScreenMessage.h"
+#include "IGUISystem.h"
+#include "Input.h"
+#include "LocString.h"
+#include "KeyTexts.h"
+#include "Math/Vector4f.h"
+#include "MessageRegistry.h"
+#include "Messages/DataStream.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/MessageObserver.h"
+#include "Messages/MessageReceiver.h"
+#include "Messages/Observer.h"
+#include "Messages/PostedMessage.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "Messages/Private/MessageHandler.h"
+#include "OnlineFeatures.h"
+#include "PlaySoundSetEntryMessage.h"
+#include "PopGUIScreenMessage.h"
+#include "PopupData.h"
+#include "PushGUIScreenMessage.h"
+#include "RepairItemMessage.h"
+#include "RotatePaperdollCameraMessage.h"
+#include "RotatePaperdollLeftMessage.h"
+#include "RotatePaperdollRightMessage.h"
+#include "SaveGame.h"
+#include "ScreenFade.h"
+#include "SelectNextCharacterMessage.h"
+#include "SelectPreviousCharacterMessage.h"
+#include "SetFullScreenGUIMessage.h"
+#include "SetSoundSetMessage.h"
+#include "ShowCraftingGUIMessage.h"
+#include "SmartData/Attribute.h"
+#include "SmartData/AttributeFormatters.h"
+#include "SmartData/IndexedPointerArrayTraits.h"
+#include "SmartData/TokenManager.h"
+#include "ToggleFullScreenGUIMessage.h"
+#include "ToggleMainInterfaceMessage.h"
+#include "TutorialControl.h"
+#include "UpdatePortraitMessage.h"
+#include "VC8StringOperations.h"
+#include "WorldMap.h"
+#include <math.h>
+#include <string.h>
+#include <vector>
+#include <windows.h>
+#include <xmmintrin.h>
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD04A0 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD04D0 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD0500 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD0530 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD67D0 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD67E0 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD67F0 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD6800 `dynamic atexit destructor for 'g_triggerTexts''
+
+Messages::ClassInfo RotatePaperdollLeftMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RotatePaperdollRightMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RotatePaperdollCameraMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo UpdatePortraitMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo HideFullScreenGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ShowCraftingGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo HideCraftingGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RepairItemMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo AttachRuneToItemMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo DetachRuneFromItemMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SetSoundSetMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo PlaySoundSetEntryMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToQuestMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::DragonAgeGUISystem::s_classInfo = {-1, 0};
+
+namespace
+{
+enum InternalSceneId
+{
+    InvalidSceneId = -1,
+    SceneContentManager = 0x34,
+    SceneAchievementUnlocked = 0x37,
+    SceneBookFront = 0x3c,
+};
+
+enum LoadingKind
+{
+    LoadingKindSave = 3,
+};
+
+enum AIEventKind
+{
+    AIEventKindScript = 10,
+};
+
+} // namespace
+
+Messages::ClassInfo Messages::Message::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SetFullScreenGUIMessage::s_classInfo = {-1, 0};
+
+// Called out of line (folded at 0x00403C70). With the body in view, UpdateSharedMapCreatures (0x00610D50)
+// swaps the operands of one lea; no number of declarations in front of it brings the exe's order back.
+extern template ECBase::ECString *SmartData::Attribute<ECBase::ECString>::GetValueAddress();
+
+Messages::ClassInfo GUI::ForceInventoryRefreshMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::HideInventoryGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::TestSoundSetMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::StartDraggingMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowInventoryGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowJournalGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::HideJournalGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowConversationGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::HideConversationGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowCharGenGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::HideCharGenGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowContainerGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::HideContainerGUIMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::UpdateFloatyLayerStageSizeMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToCodexMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToJournalPRCTabMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToItemMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToLevelUpMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToGuiWithFollowerMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToStoreMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToForumsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToOnlineProfileMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GoToForgotPasswordMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowDialogBoxMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::ShowItemSplitDialogMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::StopDraggingMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x006058C0
+GUI::GoToQuestMessage::GoToQuestMessage()
+{
+    flag = 0;
+}
+
+// FUNCTION: 0x00605920 GUI::GoToQuestMessage::GoToQuestMessage(const GUI::GoToQuestMessage &)
+
+// FUNCTION: 0x00605990
+GUI::GoToCodexMessage::GoToCodexMessage() : Messages::Message()
+{
+}
+
+// FUNCTION: 0x006059F0 GUI::GoToCodexMessage::GoToCodexMessage(const GUI::GoToCodexMessage &)
+
+// From
+// src/GUI/0x00605A60_GUI_GoToJournalPRCTabMessage_GoToJournalPRCTabMessage.cpp
+// FUNCTION: 0x00605A60
+GUI::GoToJournalPRCTabMessage::GoToJournalPRCTabMessage()
+{
+}
+
+// From
+// src/GUI/0x00605AC0_GUI_GoToJournalPRCTabMessage_GoToJournalPRCTabMessage.cpp
+// FUNCTION: 0x00605AC0 GUI::GoToJournalPRCTabMessage::GoToJournalPRCTabMessage(const GUI::GoToJournalPRCTabMessage &)
+
+// FUNCTION: 0x00605B30
+GUI::GoToGuiWithFollowerMessage::GoToGuiWithFollowerMessage()
+{
+    followerId = 0;
+}
+
+// FUNCTION: 0x00605B90 GUI::GoToGuiWithFollowerMessage::GoToGuiWithFollowerMessage(const GUI::GoToGuiWithFollowerMessage &)
+
+// FUNCTION: 0x00605C40
+Messages::ClassInfo *RotatePaperdollLeftMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605C70
+void RotatePaperdollLeftMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00605C90
+Messages::ClassInfo *RotatePaperdollRightMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605CC0
+void RotatePaperdollRightMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00605CE0
+Messages::ClassInfo *RotatePaperdollCameraMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605D10
+void RotatePaperdollCameraMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// the exe folds this body with 0x00605D30
+void RotatePaperdollCameraMessage::Read(Messages::DataStream *input)
+{
+    input->ReadFloat(&yawDelta);
+    input->ReadFloat(&pitchDelta);
+}
+
+// FUNCTION: 0x00605D30
+void GUI::StartDraggingMessage::Read(Messages::DataStream *input)
+{
+    input->ReadFloat(&x);
+    input->ReadFloat(&y);
+}
+
+// FUNCTION: 0x00605D60
+Messages::ClassInfo *UpdatePortraitMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605D90
+void UpdatePortraitMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// From
+// src/Messaging/0x00605DB0_SetFullScreenGUIMessage_SetFullScreenGUIMessage_FromName.cpp
+// FUNCTION: 0x00605DB0
+SetFullScreenGUIMessage::SetFullScreenGUIMessage(const ECBase::ECString &n) : Messages::GameMessage(), name(n)
+{
+}
+
+// FUNCTION: 0x00605E10
+Messages::ClassInfo *SetFullScreenGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605E50
+void SetFullScreenGUIMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// From
+// src/Messaging/0x00605EB0_SetFullScreenGUIMessage_SetFullScreenGUIMessage_constSetFullScreenGUIMessage.cpp
+// FUNCTION: 0x00605EB0 SetFullScreenGUIMessage::SetFullScreenGUIMessage(const SetFullScreenGUIMessage &)
+
+// FUNCTION: 0x00605F20
+Messages::ClassInfo *ToggleFullScreenGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605F60
+Messages::ClassInfo *HideFullScreenGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00605FA0
+void HideFullScreenGUIMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00606000
+Messages::ClassInfo *PopGUIScreenMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606040
+Messages::ClassInfo *ShowCraftingGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606080
+void ShowCraftingGUIMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x006060E0
+Messages::ClassInfo *HideCraftingGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606120
+void HideCraftingGUIMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00606180
+Messages::ClassInfo *CycleFullScreenGUILeftMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006061C0
+Messages::ClassInfo *RepairItemMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606200
+void RepairItemMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00606260
+Messages::ClassInfo *AttachRuneToItemMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006062A0
+void AttachRuneToItemMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00606300
+Messages::ClassInfo *DetachRuneFromItemMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606340
+void DetachRuneFromItemMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x006063A0
+SetSoundSetMessage::SetSoundSetMessage()
+{
+}
+
+// FUNCTION: 0x00606400
+Messages::ClassInfo *SetSoundSetMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606440
+void SetSoundSetMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// From
+// src/Messaging/0x006064A0_SetSoundSetMessage_SetSoundSetMessage_constSetSoundSetMessage.cpp
+// FUNCTION: 0x006064A0 SetSoundSetMessage::SetSoundSetMessage(const SetSoundSetMessage &)
+
+// FUNCTION: 0x00606510
+Messages::ClassInfo *PlaySoundSetEntryMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00606550
+void PlaySoundSetEntryMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x006065B0
+bool GUI::DragonAgeGUISystem::Shutdown()
+{
+    return GUISystem::Shutdown();
+}
+
+// FUNCTION: 0x006065C0
+void GUI::DragonAgeGUISystem::CacheInGameScenes()
+{
+    scaleformManager->PreloadSharedAtlases();
+    CacheScene(ScriptConst::GUI_INVENTORY);
+    CacheScene(GUIBookback::SceneId);
+    CacheScene(SceneBookFront);
+    CacheScene(ScriptConst::GUI_FLOATY_LAYER);
+    CacheScene(ScriptConst::GUI_NAVBAR);
+    CacheScene(ScriptConst::GUI_ARMYCONTROL);
+    CacheScene(ScriptConst::GUI_MINIMAP);
+    CacheScene(ScriptConst::GUI_PORTRAITS);
+    CacheScene(ScriptConst::GUI_QUICKBAR);
+    CacheScene(ScriptConst::GUI_NOTIFICATIONS);
+    CacheScene(SceneAchievementUnlocked);
+}
+
+// FUNCTION: 0x00606650
+bool GUI::DragonAgeGUISystem::CloseScene(int sceneId)
+{
+    if (sceneId != InvalidSceneId)
+    {
+        GUIScene *scene = Scene(sceneId);
+        if (scene != 0)
+        {
+            if (scene->shown || scene->hiddenKept)
+            {
+                scene->Close();
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00606690
+bool GUI::DragonAgeGUISystem::ShowAchievementUnlocked(ECBase::ECString *a, ECBase::ECString *b, ECBase::ECString *icon,
+                                                      float d)
+{
+    bool result = false;
+    GUIAchievementUnlocked *ach = static_cast<GUIAchievementUnlocked *>(Scene(SceneAchievementUnlocked));
+    if (ach != 0)
+    {
+        ach->SetAchievement(*a, *b, *icon, d);
+        if (ach->IsIconLoaded())
+        {
+            result = true;
+            ShowScene(SceneAchievementUnlocked);
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x006066F0
+bool GUI::DragonAgeGUISystem::HideScene(int sceneId)
+{
+    if (sceneId != InvalidSceneId)
+    {
+        GUIScene *scene = Scene(sceneId);
+        if (scene != 0)
+        {
+            scene->Hide();
+            return true;
+        }
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x00606720_GUI_DragonAgeGUISystem_HandleMessage_ToggleMainInterfaceMessage.cpp
+// FUNCTION: 0x00606720
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::ToggleMainInterfaceMessage &message)
+{
+    if (mainInterfaceOn)
+        HideHud();
+    else
+        ShowHud();
+    mainInterfaceOn = !mainInterfaceOn;
+    return true;
+}
+
+// From
+// src/GUI/0x00606750_GUI_DragonAgeGUISystem_HandleMessage_DisplayContextMenuMessage.cpp
+// FUNCTION: 0x00606750
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::DisplayContextMenuMessage &message)
+{
+    ShowScene(ScriptConst::GUI_CONTEXT_MENU);
+    return true;
+}
+
+// From
+// src/GUI/0x00606760_GUI_DragonAgeGUISystem_HandleMessage_HideContextMenuMessage.cpp
+// FUNCTION: 0x00606760
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::HideContextMenuMessage &message)
+{
+    CloseScene(ScriptConst::GUI_CONTEXT_MENU);
+    return true;
+}
+
+// From
+// src/GUI/0x00606770_GUI_DragonAgeGUISystem_HandleMessage_HideInventoryGUIMessage.cpp
+// FUNCTION: 0x00606770
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::HideInventoryGUIMessage &message)
+{
+    CloseScene(ScriptConst::GUI_INVENTORY);
+    return true;
+}
+
+// From
+// src/GUI/0x00606780_GUI_DragonAgeGUISystem_HandleMessage_ShowJournalGUIMessage.cpp
+// FUNCTION: 0x00606780
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowJournalGUIMessage &message)
+{
+    ShowScene(ScriptConst::GUI_JOURNAL);
+    return true;
+}
+
+// From
+// src/GUI/0x00606790_GUI_DragonAgeGUISystem_HandleMessage_HideJournalGUIMessage.cpp
+// FUNCTION: 0x00606790
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::HideJournalGUIMessage &message)
+{
+    CloseScene(ScriptConst::GUI_JOURNAL);
+    return true;
+}
+
+// From
+// src/GUI/0x006067A0_GUI_DragonAgeGUISystem_HandleMessage_ShowCharGenGUIMessage.cpp
+// FUNCTION: 0x006067A0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowCharGenGUIMessage &message)
+{
+    ShowScene(ScriptConst::GUI_CHAR_GEN);
+    return true;
+}
+
+// From
+// src/GUI/0x006067B0_GUI_DragonAgeGUISystem_HandleMessage_HideCharGenGUIMessage.cpp
+// FUNCTION: 0x006067B0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::HideCharGenGUIMessage &message)
+{
+    CloseScene(ScriptConst::GUI_CHAR_GEN);
+    return true;
+}
+
+// From
+// src/GUI/0x006067C0_GUI_DragonAgeGUISystem_HandleMessage_HideContainerGUIMessage.cpp
+// FUNCTION: 0x006067C0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::HideContainerGUIMessage &message_)
+{
+    GUI::HideInventoryGUIMessage msg;
+    return HandleMessage(msg);
+}
+
+// From
+// src/GUI/0x00606840_GUI_DragonAgeGUISystem_HandleMessage_UpdateFloatyLayerStageSizeMessage.cpp
+// FUNCTION: 0x00606840
+bool GUI::DragonAgeGUISystem::HandleMessage(const UpdateFloatyLayerStageSizeMessage &message)
+{
+    FloatyLayer *layer = FloatyLayer::Get();
+    if (layer != 0)
+    {
+        int h = message.height;
+        int w = message.width;
+        layer->stageSize.Width = w;
+        layer->stageSize.Height = h;
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x00606860_GUI_DragonAgeGUISystem_HandleMessage_GoToQuestMessage.cpp
+// FUNCTION: 0x00606860
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToQuestMessage &message)
+{
+    GUIJournal *journal = static_cast<GUI::GUIJournal *>(Scene(ScriptConst::GUI_JOURNAL));
+    if (journal != 0)
+    {
+        journal->GoToQuest(message.text, message.flag);
+    }
+    Messages::Send(&SetFullScreenGUIMessage(L"Journal"), this);
+    return true;
+}
+
+// From
+// src/GUI/0x00606910_GUI_DragonAgeGUISystem_HandleMessage_GoToCodexMessage.cpp
+// FUNCTION: 0x00606910
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToCodexMessage &message)
+{
+    GUIJournal *journal = static_cast<GUI::GUIJournal *>(Scene(ScriptConst::GUI_JOURNAL));
+    if (journal != 0)
+    {
+        journal->GoToCodex(message.text);
+    }
+    Messages::Send(&SetFullScreenGUIMessage(L"Journal"), this);
+    return true;
+}
+
+// From
+// src/GUI/0x006069C0_GUI_DragonAgeGUISystem_HandleMessage_GoToJournalPRCTabMessage.cpp
+// FUNCTION: 0x006069C0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToJournalPRCTabMessage &message)
+{
+    GUIJournal *journal = static_cast<GUI::GUIJournal *>(Scene(ScriptConst::GUI_JOURNAL));
+    if (journal != 0)
+    {
+        journal->GoToJournalPRCTab(message.name);
+    }
+    Messages::Send(&SetFullScreenGUIMessage(L"Journal"), this);
+    return true;
+}
+
+// From
+// src/GUI/0x00606A70_GUI_DragonAgeGUISystem_HandleMessage_GoToItemMessage.cpp
+// FUNCTION: 0x00606A70
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToItemMessage &message)
+{
+    Messages::Send(&SetFullScreenGUIMessage(L"Inventory"), this);
+    return true;
+}
+
+// From
+// src/GUI/0x00606B00_GUI_DragonAgeGUISystem_HandleMessage_GoToForgotPasswordMessage.cpp
+// FUNCTION: 0x00606B00
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToForgotPasswordMessage &message)
+{
+    ECBase::ECString text(*LocString(0x61bbd).GetText());
+    if (EclipseGame::Get() != 0)
+    {
+        EclipseGame::Get()->GetOnlineFeatures()->OpenWebPage(ECBase::ECString(text));
+    }
+    return true;
+}
+
+// FUNCTION: 0x00606BD0
+bool GUI::DragonAgeGUISystem::ShowPopup(PopupData *popupData)
+{
+    bool result = false;
+    if (!popupPending && !dialogBoxUp)
+    {
+        LocString *s = &popupData->locs28[0];
+        if (s->EnsureResolved())
+        {
+            result = true;
+            popupPending = true;
+            GUIPopupLayer *layer = static_cast<GUIPopupLayer *>(Scene(ScriptConst::GUI_POPUP_LAYER));
+            if (layer != 0)
+            {
+                layer->SetPopupData(popupData);
+                layer->filter.Set(1);
+            }
+        }
+    }
+    return result;
+}
+
+// From
+// src/GUI/0x00606C40_GUI_DragonAgeGUISystem_HandleMessage_ForceInventoryRefreshMessage.cpp
+// FUNCTION: 0x00606C40
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ForceInventoryRefreshMessage &message_)
+{
+    GUI::GUIScene *p = Scene(ScriptConst::GUI_INVENTORY);
+    if (p != 0)
+    {
+        Messages::Send(&message_, p);
+    }
+    return true;
+}
+
+// FUNCTION: 0x00606C60
+void GUI::DragonAgeGUISystem::SetFollowerForGui(int followerId)
+{
+    followerForGui = followerId;
+}
+
+// FUNCTION: 0x00606C70
+void GUI::DragonAgeGUISystem::PrintMovieHierarchy(ECBase::ECString *movieName)
+{
+    GuiMovie *movie = scaleformManager->FindMovie(*movieName);
+    if (movie != 0)
+    {
+        movie->Invoke("MovieUtils.PrintHierarchy", 0, 0, 0);
+    }
+}
+
+// FUNCTION: 0x00606CA0
+void GUI::DragonAgeGUISystem::ShowHud()
+{
+    ShowScene(ScriptConst::GUI_FLOATY_LAYER);
+    ShowScene(ScriptConst::GUI_NAVBAR);
+    ShowScene(ScriptConst::GUI_ARMYCONTROL);
+    ShowScene(ScriptConst::GUI_MINIMAP);
+    ShowScene(ScriptConst::GUI_PORTRAITS);
+    ShowScene(ScriptConst::GUI_QUICKBAR);
+    ShowScene(ScriptConst::GUI_NOTIFICATIONS);
+}
+
+// FUNCTION: 0x00606CF0
+void GUI::DragonAgeGUISystem::CloseHud()
+{
+    CloseContextMenu();
+    CloseScene(ScriptConst::GUI_FLOATY_LAYER);
+    CloseScene(ScriptConst::GUI_NAVBAR);
+    CloseScene(ScriptConst::GUI_ARMYCONTROL);
+    CloseScene(ScriptConst::GUI_MINIMAP);
+    CloseScene(ScriptConst::GUI_PORTRAITS);
+    CloseScene(ScriptConst::GUI_QUICKBAR);
+    CloseScene(ScriptConst::GUI_NOTIFICATIONS);
+}
+
+// FUNCTION: 0x00606D50
+void GUI::DragonAgeGUISystem::HideHud()
+{
+    CloseContextMenu();
+    HideScene(ScriptConst::GUI_FLOATY_LAYER);
+    HideScene(ScriptConst::GUI_NAVBAR);
+    HideScene(ScriptConst::GUI_ARMYCONTROL);
+    HideScene(ScriptConst::GUI_MINIMAP);
+    HideScene(ScriptConst::GUI_PORTRAITS);
+    HideScene(ScriptConst::GUI_QUICKBAR);
+    HideScene(ScriptConst::GUI_NOTIFICATIONS);
+}
+
+// FUNCTION: 0x00606DB0
+int GUI::DragonAgeGUISystem::IsFullScreenPanelShown()
+{
+    if (Scene(ScriptConst::GUI_CHARACTER_RECORD)->shown == false && Scene(ScriptConst::GUI_LEVEL_UP)->shown == false &&
+        Scene(ScriptConst::GUI_INVENTORY)->shown == false && Scene(ScriptConst::GUI_JOURNAL)->shown == false &&
+        Scene(ScriptConst::GUI_SPELLS_TALENTS)->shown == false && Scene(ScriptConst::GUI_SKILLS)->shown == false &&
+        Scene(ScriptConst::GUI_MAP)->shown == false && Scene(ScriptConst::GUI_WORLD_MAP)->shown == false &&
+        Scene(ScriptConst::GUI_CHANTERS)->shown == false && Scene(ScriptConst::GUI_TACTICS)->shown == false &&
+        Scene(ScriptConst::GUI_STORE)->shown == false && Scene(ScriptConst::GUI_CRAFTING)->shown == false)
+        return 0;
+    return 1;
+}
+
+// FUNCTION: 0x00606EC0 GUI::ForceInventoryRefreshMessage::GetType
+
+// FUNCTION: 0x00606EF0
+void GUI::ForceInventoryRefreshMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void GUI::ForceInventoryRefreshMessage::Read(Messages::DataStream *)
+{
+}
+
+// FUNCTION: 0x00606F10
+int __fastcall ControlledCreatureId(CCParty *)
+{
+    if (g_clientExoApp == 0)
+        return -1;
+    return g_clientExoApp->GetControlledCreatureId();
+}
+
+// FUNCTION: 0x00606F30 Messages::BindingTextEntry::~BindingTextEntry
+
+// FUNCTION: 0x00606FA0
+Messages::Message *GUI::ShowInventoryGUIMessage::Create()
+{
+    GUI::ShowInventoryGUIMessage *p = new GUI::ShowInventoryGUIMessage();
+    return p;
+}
+
+// FUNCTION: 0x00607020
+Messages::Message *GUI::HideInventoryGUIMessage::Create()
+{
+    return new HideInventoryGUIMessage();
+}
+
+// FUNCTION: 0x00607080
+Messages::Message *GUI::ShowJournalGUIMessage::Create()
+{
+    return new GUI::ShowJournalGUIMessage();
+}
+
+// FUNCTION: 0x006070E0
+Messages::Message *GUI::HideJournalGUIMessage::Create()
+{
+    return new HideJournalGUIMessage();
+}
+
+// FUNCTION: 0x00607140
+Messages::Message *GUI::ShowConversationGUIMessage::Create()
+{
+    return new ShowConversationGUIMessage();
+}
+
+// FUNCTION: 0x006071A0
+Messages::Message *GUI::HideConversationGUIMessage::Create()
+{
+    return new HideConversationGUIMessage();
+}
+
+// FUNCTION: 0x00607200
+Messages::Message *GUI::ShowCharGenGUIMessage::Create()
+{
+    return new ShowCharGenGUIMessage();
+}
+
+// FUNCTION: 0x00607280
+Messages::Message *GUI::HideCharGenGUIMessage::Create()
+{
+    return new HideCharGenGUIMessage();
+}
+
+// FUNCTION: 0x006072E0
+Messages::Message *ShowCraftingGUIMessage::Create()
+{
+    ShowCraftingGUIMessage *p = new ShowCraftingGUIMessage();
+    return p;
+}
+
+// FUNCTION: 0x00607360
+Messages::Message *HideCraftingGUIMessage::Create()
+{
+    return new HideCraftingGUIMessage();
+}
+
+// FUNCTION: 0x006073C0
+Messages::Message *GUI::ShowContainerGUIMessage::Create()
+{
+    return new ShowContainerGUIMessage();
+}
+
+// FUNCTION: 0x00607440
+Messages::Message *GUI::HideContainerGUIMessage::Create()
+{
+    return new HideContainerGUIMessage();
+}
+
+// FUNCTION: 0x006074A0
+Messages::Message *GUI::UpdateFloatyLayerStageSizeMessage::Create()
+{
+    return new UpdateFloatyLayerStageSizeMessage();
+}
+
+// FUNCTION: 0x00607520
+Messages::Message *GUI::GoToQuestMessage::Create()
+{
+    return new GoToQuestMessage();
+}
+
+// FUNCTION: 0x00607590
+Messages::Message *GUI::GoToCodexMessage::Create()
+{
+    return new GoToCodexMessage();
+}
+
+// FUNCTION: 0x00607600
+Messages::Message *GUI::GoToJournalPRCTabMessage::Create()
+{
+    return new GoToJournalPRCTabMessage();
+}
+
+// FUNCTION: 0x00607670
+Messages::Message *GUI::GoToItemMessage::Create()
+{
+    return new GoToItemMessage();
+}
+
+// FUNCTION: 0x006076F0
+Messages::Message *GUI::GoToLevelUpMessage::Create()
+{
+    return new GoToLevelUpMessage();
+}
+
+// FUNCTION: 0x00607770
+Messages::Message *GUI::GoToGuiWithFollowerMessage::Create()
+{
+    return new GoToGuiWithFollowerMessage();
+}
+
+// FUNCTION: 0x006077E0
+Messages::Message *GUI::GoToStoreMessage::Create()
+{
+    return new GoToStoreMessage();
+}
+
+// FUNCTION: 0x00607840
+Messages::Message *GUI::GoToForumsMessage::Create()
+{
+    return new GoToForumsMessage();
+}
+
+// FUNCTION: 0x006078A0
+Messages::Message *GUI::GoToOnlineProfileMessage::Create()
+{
+    return new GoToOnlineProfileMessage();
+}
+
+// FUNCTION: 0x00607900
+Messages::Message *__cdecl GUI::GoToForgotPasswordMessage::Create(void)
+{
+    return new GoToForgotPasswordMessage();
+}
+
+// FUNCTION: 0x00607960
+Messages::Message *GUI::ShowDialogBoxMessage::Create()
+{
+    return new ShowDialogBoxMessage;
+}
+
+// FUNCTION: 0x006079C0
+Messages::Message *GUI::ShowItemSplitDialogMessage::Create()
+{
+    return new GUI::ShowItemSplitDialogMessage();
+}
+
+// FUNCTION: 0x00607A20
+Messages::Message *RotatePaperdollLeftMessage::Create()
+{
+    return new RotatePaperdollLeftMessage();
+}
+
+// FUNCTION: 0x00607A90
+Messages::Message *RotatePaperdollRightMessage::Create()
+{
+    return new RotatePaperdollRightMessage();
+}
+
+// FUNCTION: 0x00607B00
+Messages::Message *RotatePaperdollCameraMessage::Create()
+{
+    return new RotatePaperdollCameraMessage();
+}
+
+// FUNCTION: 0x00607B70
+Messages::Message *UpdatePortraitMessage::Create()
+{
+    return new UpdatePortraitMessage;
+}
+
+// FUNCTION: 0x00607BD0
+Messages::Message *RepairItemMessage::Create()
+{
+    return new RepairItemMessage();
+}
+
+// FUNCTION: 0x00607C30
+Messages::Message *AttachRuneToItemMessage::Create()
+{
+    return new AttachRuneToItemMessage();
+}
+
+// FUNCTION: 0x00607CB0
+Messages::Message *DetachRuneFromItemMessage::Create()
+{
+    DetachRuneFromItemMessage *p = new DetachRuneFromItemMessage();
+    return p;
+}
+
+// FUNCTION: 0x00607D30
+Messages::Message *SetSoundSetMessage::Create()
+{
+    return new SetSoundSetMessage();
+}
+
+// FUNCTION: 0x00607DA0
+Messages::Message *GUI::TestSoundSetMessage::Create()
+{
+    return new TestSoundSetMessage();
+}
+
+// FUNCTION: 0x00607E20
+Messages::Message *PlaySoundSetEntryMessage::Create()
+{
+    return new PlaySoundSetEntryMessage();
+}
+
+// FUNCTION: 0x00607EA0
+Messages::Message *GUI::StartDraggingMessage::Create()
+{
+    StartDraggingMessage *p = new StartDraggingMessage();
+    if (p)
+    {
+    }
+    return p;
+}
+
+// FUNCTION: 0x00607F10
+Messages::Message *GUI::StopDraggingMessage::Create()
+{
+    return new StopDraggingMessage();
+}
+
+// FUNCTION: 0x00607F90
+Messages::Message *GUI::DialogBoxClosedMessage::Create()
+{
+    return new DialogBoxClosedMessage();
+}
+
+// FUNCTION: 0x00607FF0
+Messages::Message *GUI::ForceInventoryRefreshMessage::Create()
+{
+    return new GUI::ForceInventoryRefreshMessage();
+}
+
+// FUNCTION: 0x00608050
+GUI::InvokeCallbackMessage::InvokeCallbackMessage()
+{
+}
+
+// FUNCTION: 0x006080C0
+Messages::ClassInfo *GUI::InvokeCallbackMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00608100
+void GUI::InvokeCallbackMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00608160
+void GUI::InvokeCallbackMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadString(&this->movieName);
+    ar->ReadString(&this->functionName);
+    ar->ReadString(&this->argument);
+}
+
+// FUNCTION: 0x006081A0
+ECBase::ECString *GUI::InvokeCallbackMessage::GetName()
+{
+    static ECBase::ECString s_name(L"InvokeCallbackMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00608210 GUI::InvokeCallbackMessage::InvokeCallbackMessage(const GUI::InvokeCallbackMessage &)
+
+// FUNCTION: 0x006082A0 GUI::InvokeCallbackMessage::~InvokeCallbackMessage
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void GUI::InvokeCallbackMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void GUI::InvokeCallbackMessage::vf0C()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void GUI::InvokeCallbackMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void GUI::InvokeCallbackMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void GUI::InvokeCallbackMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x00608320 GUI::ShowInventoryGUIMessage::GetType
+
+// FUNCTION: 0x00608350 GUI::ShowInventoryGUIMessage::Clone
+
+// FUNCTION: 0x006083D0 GUI::ShowInventoryGUIMessage::InitType
+
+// FUNCTION: 0x006083F0
+void GUI::ShowInventoryGUIMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadBool(&this->showContainer);
+    ar->ReadUInt32(&this->containerId);
+    ar->ReadBool(&this->canAddItemsToContainer);
+}
+
+// FUNCTION: 0x00608430 GUI::ShowInventoryGUIMessage::GetName
+
+// FUNCTION: 0x006084A0 GUI::HideInventoryGUIMessage::GetType
+
+// FUNCTION: 0x006084D0 GUI::HideInventoryGUIMessage::Clone
+
+// FUNCTION: 0x00608540 GUI::HideInventoryGUIMessage::InitType
+
+// FUNCTION: 0x00608560 GUI::HideInventoryGUIMessage::GetName
+
+// FUNCTION: 0x006085D0 GUI::ShowJournalGUIMessage::GetType
+
+// FUNCTION: 0x00608600 GUI::ShowJournalGUIMessage::Clone
+
+// FUNCTION: 0x00608670 GUI::ShowJournalGUIMessage::InitType
+
+// FUNCTION: 0x00608690 GUI::ShowJournalGUIMessage::GetName
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void GUI::ShowJournalGUIMessage::Read(Messages::DataStream *)
+{
+}
+
+// FUNCTION: 0x00608700 GUI::HideJournalGUIMessage::GetType
+
+// FUNCTION: 0x00608730 GUI::HideJournalGUIMessage::Clone
+
+// FUNCTION: 0x006087A0 GUI::HideJournalGUIMessage::InitType
+
+// FUNCTION: 0x006087C0 GUI::HideJournalGUIMessage::GetName
+
+// FUNCTION: 0x00608830 GUI::ShowConversationGUIMessage::GetType
+
+// FUNCTION: 0x00608860 GUI::ShowConversationGUIMessage::Clone
+
+// FUNCTION: 0x006088D0 GUI::ShowConversationGUIMessage::InitType
+
+// FUNCTION: 0x006088F0 GUI::ShowConversationGUIMessage::GetName
+
+// FUNCTION: 0x00608960 GUI::HideConversationGUIMessage::GetType
+
+// FUNCTION: 0x00608990 GUI::HideConversationGUIMessage::Clone
+
+// FUNCTION: 0x00608A00 GUI::HideConversationGUIMessage::InitType
+
+// FUNCTION: 0x00608A20 GUI::HideConversationGUIMessage::GetName
+
+// FUNCTION: 0x00608A90 GUI::ShowCharGenGUIMessage::GetType
+
+// FUNCTION: 0x00608AC0 GUI::ShowCharGenGUIMessage::Clone
+
+// FUNCTION: 0x00608B30 GUI::ShowCharGenGUIMessage::InitType
+
+// FUNCTION: 0x00608B50 GUI::ShowCharGenGUIMessage::GetName
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void GUI::ShowCharGenGUIMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&mode);
+}
+
+// FUNCTION: 0x00608BC0 GUI::HideCharGenGUIMessage::GetType
+
+// FUNCTION: 0x00608BF0 GUI::HideCharGenGUIMessage::Clone
+
+// FUNCTION: 0x00608C60 GUI::HideCharGenGUIMessage::InitType
+
+// FUNCTION: 0x00608C80 GUI::HideCharGenGUIMessage::GetName
+
+// the exe folds this body with GUI::GoToLevelUpMessage::Read (0x00609680)
+void GUI::ShowContainerGUIMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&container);
+    stream->ReadBool(&canAddItems);
+}
+
+// FUNCTION: 0x00608CF0
+Messages::ClassInfo *GUI::ShowContainerGUIMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00608D20
+Messages::Message *GUI::ShowContainerGUIMessage::Clone()
+{
+    return new ShowContainerGUIMessage(*this);
+}
+
+// FUNCTION: 0x00608D90
+void GUI::ShowContainerGUIMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00608DB0
+ECBase::ECString *GUI::ShowContainerGUIMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ShowContainerGUIMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00608E20 GUI::HideContainerGUIMessage::GetType
+
+// FUNCTION: 0x00608E50 GUI::HideContainerGUIMessage::Clone
+
+// FUNCTION: 0x00608EC0 GUI::HideContainerGUIMessage::InitType
+
+// FUNCTION: 0x00608EE0 GUI::HideContainerGUIMessage::GetName
+
+// FUNCTION: 0x00608F50 GUI::UpdateFloatyLayerStageSizeMessage::GetType
+
+// FUNCTION: 0x00608F80 GUI::UpdateFloatyLayerStageSizeMessage::Clone
+
+// FUNCTION: 0x00608FF0 GUI::UpdateFloatyLayerStageSizeMessage::InitType
+
+// FUNCTION: 0x00609010
+void GUI::UpdateFloatyLayerStageSizeMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadInt32(&width);
+    ar->ReadInt32(&height);
+}
+
+// FUNCTION: 0x00609040 GUI::UpdateFloatyLayerStageSizeMessage::GetName
+
+// the exe folds this body with Messages::Message::Read_WString_UInt (0x00775D50)
+
+void GUI::GoToGuiWithFollowerMessage::Read(Messages::DataStream *input)
+{
+    input->ReadString(&name);
+    input->ReadUInt32(&followerId);
+}
+
+// FUNCTION: 0x006090B0 GUI::GoToQuestMessage::GetType
+
+// FUNCTION: 0x006090E0 GUI::GoToQuestMessage::Clone
+
+// FUNCTION: 0x00609150 GUI::GoToQuestMessage::InitType
+
+// FUNCTION: 0x00609170
+void GUI::GoToQuestMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadString(&this->text);
+    ar->ReadBool(&this->flag);
+}
+
+// FUNCTION: 0x006091A0 GUI::GoToQuestMessage::GetName
+
+// FUNCTION: 0x00609210 GUI::GoToCodexMessage::GetType
+
+// FUNCTION: 0x00609240 GUI::GoToCodexMessage::Clone
+
+// FUNCTION: 0x006092B0 GUI::GoToCodexMessage::InitType
+
+// FUNCTION: 0x006092D0
+void GUI::GoToCodexMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadString(&text);
+}
+
+// FUNCTION: 0x006092F0 GUI::GoToCodexMessage::GetName
+
+// FUNCTION: 0x00609360
+Messages::ClassInfo *GUI::GoToJournalPRCTabMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00609390
+Messages::Message *GUI::GoToJournalPRCTabMessage::Clone()
+{
+    return new GoToJournalPRCTabMessage(*this);
+}
+
+// FUNCTION: 0x00609400
+void GUI::GoToJournalPRCTabMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00609420
+ECBase::ECString *GUI::GoToJournalPRCTabMessage::GetName()
+{
+    static ECBase::ECString s_name(L"GoToJournalPRCTabMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with GUI::GoToCodexMessage::Read (0x006092D0)
+void GUI::GoToJournalPRCTabMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// FUNCTION: 0x00609490 GUI::GoToItemMessage::GetType
+
+// FUNCTION: 0x006094C0 GUI::GoToItemMessage::Clone
+
+// FUNCTION: 0x00609530 GUI::GoToItemMessage::InitType
+
+// FUNCTION: 0x00609550 GUI::GoToItemMessage::GetName
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void GUI::GoToItemMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&itemId);
+}
+
+// FUNCTION: 0x006095C0 GUI::GoToLevelUpMessage::GetType
+
+// FUNCTION: 0x006095F0 GUI::GoToLevelUpMessage::Clone
+
+// FUNCTION: 0x00609660 GUI::GoToLevelUpMessage::InitType
+
+// FUNCTION: 0x00609680
+void GUI::GoToLevelUpMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadUInt32(&this->creatureId);
+    ar->ReadBool(&this->preferControlledCreature);
+}
+
+// FUNCTION: 0x006096B0 GUI::GoToLevelUpMessage::GetName
+
+// FUNCTION: 0x00609720 GUI::GoToGuiWithFollowerMessage::GetType
+
+// FUNCTION: 0x00609750 GUI::GoToGuiWithFollowerMessage::Clone
+
+// FUNCTION: 0x006097C0 GUI::GoToGuiWithFollowerMessage::InitType
+
+// FUNCTION: 0x006097E0 GUI::GoToGuiWithFollowerMessage::GetName
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void GUI::GoToGuiWithFollowerMessage::vf0C()
+{
+}
+
+// FUNCTION: 0x00609850 GUI::GoToStoreMessage::GetType
+
+// FUNCTION: 0x00609880 GUI::GoToStoreMessage::Clone
+
+// FUNCTION: 0x006098F0 GUI::GoToStoreMessage::InitType
+
+// FUNCTION: 0x00609910 GUI::GoToStoreMessage::GetName
+
+// FUNCTION: 0x00609980 GUI::GoToForumsMessage::GetType
+
+// FUNCTION: 0x006099B0 GUI::GoToForumsMessage::Clone
+
+// FUNCTION: 0x00609A20 GUI::GoToForumsMessage::InitType
+
+// FUNCTION: 0x00609A40 GUI::GoToForumsMessage::GetName
+
+// FUNCTION: 0x00609AB0 GUI::GoToOnlineProfileMessage::GetType
+
+// FUNCTION: 0x00609AE0 GUI::GoToOnlineProfileMessage::Clone
+
+// FUNCTION: 0x00609B50 GUI::GoToOnlineProfileMessage::InitType
+
+// FUNCTION: 0x00609B70 GUI::GoToOnlineProfileMessage::GetName
+
+// FUNCTION: 0x00609BE0 GUI::GoToForgotPasswordMessage::GetType
+
+// FUNCTION: 0x00609C10 GUI::GoToForgotPasswordMessage::Clone
+
+// FUNCTION: 0x00609C80 GUI::GoToForgotPasswordMessage::InitType
+
+// FUNCTION: 0x00609CA0 GUI::GoToForgotPasswordMessage::GetName
+
+// FUNCTION: 0x00609D10 GUI::ShowDialogBoxMessage::GetType
+
+// FUNCTION: 0x00609D40 GUI::ShowDialogBoxMessage::Clone
+
+// FUNCTION: 0x00609DB0 GUI::ShowDialogBoxMessage::InitType
+
+// FUNCTION: 0x00609DD0 GUI::ShowDialogBoxMessage::GetName
+
+// FUNCTION: 0x00609E40 GUI::ShowItemSplitDialogMessage::GetType
+
+// FUNCTION: 0x00609E70 GUI::ShowItemSplitDialogMessage::Clone
+
+// FUNCTION: 0x00609EE0 GUI::ShowItemSplitDialogMessage::InitType
+
+// FUNCTION: 0x00609F00 GUI::ShowItemSplitDialogMessage::GetName
+
+// FUNCTION: 0x00609F70 GUI::TestSoundSetMessage::GetType
+
+// FUNCTION: 0x00609FA0 GUI::TestSoundSetMessage::Clone
+
+// FUNCTION: 0x0060A010 GUI::TestSoundSetMessage::InitType
+
+// FUNCTION: 0x0060A030 GUI::TestSoundSetMessage::GetName
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void GUI::TestSoundSetMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&soundSetId);
+}
+
+// FUNCTION: 0x0060A0A0 GUI::StartDraggingMessage::GetType
+
+// FUNCTION: 0x0060A0D0 GUI::StartDraggingMessage::Clone
+
+// FUNCTION: 0x0060A140 GUI::StartDraggingMessage::InitType
+
+// FUNCTION: 0x0060A160 GUI::StartDraggingMessage::GetName
+
+// FUNCTION: 0x0060A1D0 GUI::StopDraggingMessage::GetType
+
+// FUNCTION: 0x0060A200 GUI::StopDraggingMessage::Clone
+
+// FUNCTION: 0x0060A270 GUI::StopDraggingMessage::InitType
+
+// FUNCTION: 0x0060A290 GUI::StopDraggingMessage::GetName
+
+// the exe folds this body with Messages::Message::Read_Bool (0x00774030)
+
+void GUI::StopDraggingMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadBool(&cancelled);
+}
+
+// FUNCTION: 0x0060A300
+Messages::Message *RotatePaperdollLeftMessage::Clone()
+{
+    return new RotatePaperdollLeftMessage(*this);
+}
+
+// FUNCTION: 0x0060A370
+ECBase::ECString *RotatePaperdollLeftMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RotatePaperdollLeftMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00734520)
+void RotatePaperdollLeftMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadFloat(&angle);
+}
+
+// FUNCTION: 0x0060A3E0
+Messages::Message *RotatePaperdollRightMessage::Clone()
+{
+    return new RotatePaperdollRightMessage(*this);
+}
+
+// FUNCTION: 0x0060A450
+ECBase::ECString *RotatePaperdollRightMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RotatePaperdollRightMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00734520)
+void RotatePaperdollRightMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadFloat(&angle);
+}
+
+// FUNCTION: 0x0060A4C0
+Messages::Message *RotatePaperdollCameraMessage::Clone()
+{
+    return new RotatePaperdollCameraMessage(*this);
+}
+
+// FUNCTION: 0x0060A530
+ECBase::ECString *RotatePaperdollCameraMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RotatePaperdollCameraMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x0060A5A0
+Messages::Message *UpdatePortraitMessage::Clone()
+{
+    return new UpdatePortraitMessage(*this);
+}
+
+// FUNCTION: 0x0060A610
+ECBase::ECString *UpdatePortraitMessage::GetName()
+{
+    static ECBase::ECString s_name(L"UpdatePortraitMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x0060A680
+Messages::Message *SetFullScreenGUIMessage::Clone()
+{
+    return new SetFullScreenGUIMessage(*this);
+}
+
+// FUNCTION: 0x0060A6F0
+ECBase::ECString *SetFullScreenGUIMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetFullScreenGUIMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void SetFullScreenGUIMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void SetFullScreenGUIMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void SetFullScreenGUIMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void SetFullScreenGUIMessage::vf20(int, int, int, int)
+{
+}
+
+// Read: the exe folds this body with GUI::GoToCodexMessage::Read (0x006092D0)
+void SetFullScreenGUIMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// FUNCTION: 0x0060A760
+Messages::Message *HideFullScreenGUIMessage::Clone()
+{
+    return new HideFullScreenGUIMessage(*this);
+}
+
+// FUNCTION: 0x0060A7D0
+ECBase::ECString *HideFullScreenGUIMessage::GetName()
+{
+    static ECBase::ECString s_name(L"HideFullScreenGUIMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void HideFullScreenGUIMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void HideFullScreenGUIMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void HideFullScreenGUIMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void HideFullScreenGUIMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x0060A840
+Messages::Message *ShowCraftingGUIMessage::Clone()
+{
+    ShowCraftingGUIMessage *p = new ShowCraftingGUIMessage(*this);
+    return p;
+}
+
+// FUNCTION: 0x0060A8B0
+ECBase::ECString *ShowCraftingGUIMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ShowCraftingGUIMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void ShowCraftingGUIMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void ShowCraftingGUIMessage::vf0C()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void ShowCraftingGUIMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void ShowCraftingGUIMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void ShowCraftingGUIMessage::vf20(int, int, int, int)
+{
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void ShowCraftingGUIMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&craftingSkillId);
+}
+
+// FUNCTION: 0x0060A920
+Messages::Message *HideCraftingGUIMessage::Clone()
+{
+    return new HideCraftingGUIMessage(*this);
+}
+
+// FUNCTION: 0x0060A990
+ECBase::ECString *HideCraftingGUIMessage::GetName()
+{
+    static ECBase::ECString s_name(L"HideCraftingGUIMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void HideCraftingGUIMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void HideCraftingGUIMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void HideCraftingGUIMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void HideCraftingGUIMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x0060AA00
+Messages::Message *RepairItemMessage::Clone()
+{
+    return new RepairItemMessage(*this);
+}
+
+// FUNCTION: 0x0060AA70
+ECBase::ECString *RepairItemMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RepairItemMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void RepairItemMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void RepairItemMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void RepairItemMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void RepairItemMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x0060AAE0
+Messages::Message *AttachRuneToItemMessage::Clone()
+{
+    return new AttachRuneToItemMessage(*this);
+}
+
+// FUNCTION: 0x0060AB50
+ECBase::ECString *AttachRuneToItemMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AttachRuneToItemMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void AttachRuneToItemMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void AttachRuneToItemMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void AttachRuneToItemMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void AttachRuneToItemMessage::vf20(int, int, int, int)
+{
+}
+
+// the exe folds this body with 0x007738C0
+void AttachRuneToItemMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&runeItemId);
+    input->ReadUInt32(&slotIndex);
+}
+
+// FUNCTION: 0x0060ABC0
+Messages::Message *DetachRuneFromItemMessage::Clone()
+{
+    return new DetachRuneFromItemMessage(*this);
+}
+
+// FUNCTION: 0x0060AC30
+ECBase::ECString *DetachRuneFromItemMessage::GetName()
+{
+    static ECBase::ECString s_name(L"DetachRuneFromItemMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void DetachRuneFromItemMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void DetachRuneFromItemMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void DetachRuneFromItemMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void DetachRuneFromItemMessage::vf20(int, int, int, int)
+{
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void DetachRuneFromItemMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&slotIndex);
+}
+
+// FUNCTION: 0x0060ACA0
+Messages::Message *SetSoundSetMessage::Clone()
+{
+    return new SetSoundSetMessage(*this);
+}
+
+// FUNCTION: 0x0060AD10
+ECBase::ECString *SetSoundSetMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SetSoundSetMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void SetSoundSetMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void SetSoundSetMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void SetSoundSetMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void SetSoundSetMessage::vf20(int, int, int, int)
+{
+}
+
+// Read: the exe folds this body with GUI::GoToCodexMessage::Read (0x006092D0)
+void SetSoundSetMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// FUNCTION: 0x0060AD80
+Messages::Message *PlaySoundSetEntryMessage::Clone()
+{
+    PlaySoundSetEntryMessage *p = new PlaySoundSetEntryMessage(*this);
+    return p;
+}
+
+// FUNCTION: 0x0060ADF0
+ECBase::ECString *PlaySoundSetEntryMessage::GetName()
+{
+    static ECBase::ECString s_name(L"PlaySoundSetEntryMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void PlaySoundSetEntryMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void PlaySoundSetEntryMessage::vf0C()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void PlaySoundSetEntryMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void PlaySoundSetEntryMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void PlaySoundSetEntryMessage::vf20(int, int, int, int)
+{
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void PlaySoundSetEntryMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&soundSetId);
+}
+
+// FUNCTION: 0x0060AE60
+bool GUI::DragonAgeGUISystem::Initialize(ECBase::ECString *arg)
+{
+    bool initialized = GUISystem::Initialize(arg);
+    GuiCommands::RegisterDragonAgeCommands(&scaleformManager->commands);
+    EclipseGame *game = GetEclipseGame();
+    if (game->startMenuEnabled != 0)
+        CacheScene(ScriptConst::GUI_START_MENU);
+    return initialized;
+}
+
+static __forceinline bool ShowRequestedScene(GUI::DragonAgeGUISystem *gui, int sceneId)
+{
+    if (sceneId != InvalidSceneId)
+    {
+        if (sceneId == ScriptConst::GUI_LOGIN && EclipseGame::Get()->GetOnlineFeatures()->serverClosed == 1)
+        {
+            PopupData popup;
+            popup.first.SetStringId(0x71df0);
+            popup.showInputBox = false;
+            popup.locs28[0].SetStringId(0x4f76b);
+            popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+            gui->ShowPopup(&popup);
+            return true;
+        }
+
+        GUI::GUIScene *scene = gui->Scene(sceneId);
+        if (scene)
+        {
+            if (!scene->shown)
+            {
+                scene->OnShow();
+                if (g_clientExoApp && g_clientExoApp->GetModule())
+                {
+                    CCModule *module = g_clientExoApp->GetModule();
+                    ObjectId moduleId = module->CGameObject_data.Get();
+                    CScriptEvent *event = new CScriptEvent;
+                    event->type = ScriptConst::EVENT_TYPE_GUI_OPENED;
+                    event->creator = moduleId;
+                    if (sceneId == ScriptConst::GUI_INVENTORY && static_cast<GUI::GUIInventory *>(scene)->isContainer.Get())
+                        event->SetInteger(0, ScriptConst::GUI_CONTAINER_INVENTORY);
+                    else
+                        event->SetInteger(0, sceneId);
+
+                    AIMaster *ai = g_clientExoApp->aiMaster;
+                    if (ai)
+                        ai->DeliverNow(moduleId, moduleId, AIEventKindScript, event);
+                }
+
+                if (sceneId == ScriptConst::GUI_INVENTORY)
+                {
+                    if (!static_cast<GUI::GUIInventory *>(scene)->isContainer.Get() && g_clientExoApp->GetModule() &&
+                        g_clientExoApp->GetModule()->tutorialControl)
+                    {
+                        CCModule *module = g_clientExoApp->GetModule();
+                        module->tutorialControl->SendEvent(ScriptConst::EVENT_TYPE_TRAINING_GUI_INVENTORY_OPENED, 0);
+                    }
+                }
+                else if (sceneId == ScriptConst::GUI_LEVEL_UP)
+                {
+                    if (g_clientExoApp->GetModule() && g_clientExoApp->GetModule()->tutorialControl)
+                    {
+                        CCModule *module = g_clientExoApp->GetModule();
+                        module->tutorialControl->SendEvent(ScriptConst::EVENT_TYPE_TRAINING_GUI_LEVLUP_OPENED, 0);
+                    }
+                }
+                else if (sceneId == ScriptConst::GUI_TACTICS)
+                {
+                    if (g_clientExoApp->GetModule() && g_clientExoApp->GetModule()->tutorialControl)
+                    {
+                        CCModule *module = g_clientExoApp->GetModule();
+                        module->tutorialControl->SendEvent(ScriptConst::EVENT_TYPE_TRAINING_GUI_TACTICS_OPENED, 0);
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x0060AEB0
+bool GUI::DragonAgeGUISystem::ShowScene(int sceneId)
+{
+    return ShowRequestedScene(this, sceneId);
+}
+
+// FUNCTION: 0x0060B1A0
+void GUI::DragonAgeGUISystem::SetShowBookBack(bool show)
+{
+    showBookBack.Set(show);
+    if (!show)
+    {
+        GUIBookback *b = GUIBookback::FromSystem(*this);
+        if (b != 0)
+        {
+            b->SetShowContents(false);
+        }
+    }
+    g_clientExoApp->screenFade->SetBlurState(!show);
+}
+
+static inline bool FinishGUIMode(GameModeController *controller)
+{
+    GameModeGUI *mode = GameModeGUI::FromController(*controller);
+    if (mode)
+    {
+        mode->SetFinished();
+        return true;
+    }
+    return false;
+}
+
+static inline void SetGUIScreen(GameModeController *controller, int screenId)
+{
+    GameModeGUI *mode = GameModeGUI::FromController(*controller);
+    if (mode)
+        mode->SetScreen(screenId);
+}
+
+// FUNCTION: 0x0060B200
+void GUI::DragonAgeGUISystem::FinishFullScreenGUIForMode()
+{
+    GameModeController *gmc = g_clientExoApp->gameModeController;
+    switch (gmc->currentMode)
+    {
+    case ScriptConst::GM_GUI: {
+        FinishGUIMode(gmc);
+        break;
+    }
+    case ScriptConst::GM_CHARGEN: {
+        GameModeCharGen *cg = GameModeCharGen::FromController(*gmc);
+        if (cg != 0)
+        {
+            SaveGame *sg = g_clientExoApp->saveGame;
+            if (sg != 0 && sg->CreateCharacterFolder())
+            {
+                cg->RefreshPaperdoll();
+                cg->SetFinished();
+            }
+        }
+        break;
+    }
+    }
+}
+
+// From
+// src/GUI/0x0060B260_GUI_DragonAgeGUISystem_HandleMessage_SetFullScreenGUIMessage.cpp
+// FUNCTION: 0x0060B260
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::SetFullScreenGUIMessage &message)
+{
+    int screenId = SceneIdByName(message.name);
+    if (screenId != InvalidSceneId)
+    {
+        WorldMap *worldMap = g_clientExoApp->GetWorldMap();
+        if (screenId == ScriptConst::GUI_WORLD_MAP && worldMap != 0)
+        {
+            if (worldMap->GetGuiStatus() == ScriptConst::WM_GUI_STATUS_NO_USE)
+            {
+                return true;
+            }
+        }
+        g_clientExoApp->SetGameMode(ScriptConst::GM_GUI, 0, 0);
+        SetGUIScreen(g_clientExoApp->gameModeController, screenId);
+    }
+    else
+    {
+        PopAllFullScreens();
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x0060B2E0_GUI_DragonAgeGUISystem_HandleMessage_HideFullScreenGUIMessage.cpp
+// FUNCTION: 0x0060B2E0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::HideFullScreenGUIMessage &message)
+{
+    FinishFullScreenGUIForMode();
+    PopAllFullScreens();
+    return true;
+}
+
+// From
+// src/GUI/0x0060B300_GUI_DragonAgeGUISystem_HandleMessage_ShowCraftingGUIMessage.cpp
+// FUNCTION: 0x0060B300
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::ShowCraftingGUIMessage &message)
+{
+    GUICrafting *crafting = static_cast<GUICrafting *>(Scene(ScriptConst::GUI_CRAFTING));
+    if (crafting != 0)
+    {
+        unsigned int skillId = message.craftingSkillId;
+        crafting->skill.Set(skillId);
+        if (!crafting->shown)
+        {
+            HandleMessage(SetFullScreenGUIMessage(L"Crafting"));
+        }
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x0060B3C0_GUI_DragonAgeGUISystem_HandleMessage_HideCraftingGUIMessage.cpp
+// FUNCTION: 0x0060B3C0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::HideCraftingGUIMessage &message_)
+{
+    HideFullScreenGUIMessage local;
+    HandleMessage(local);
+    return true;
+}
+
+// From
+// src/GUI/0x0060B430_GUI_DragonAgeGUISystem_HandleMessage_GoToGuiWithFollowerMessage.cpp
+// FUNCTION: 0x0060B430
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToGuiWithFollowerMessage &message_)
+{
+    if (g_clientExoApp->GetParty()->IsInPartyPool(message_.followerId))
+    {
+        SetFollowerForGui(message_.followerId);
+        Messages::Send(&SetFullScreenGUIMessage(message_.name), this);
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x0060B4D0_GUI_DragonAgeGUISystem_HandleMessage_GoToStoreMessage.cpp
+// FUNCTION: 0x0060B4D0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToStoreMessage &message)
+{
+    ECBase::ECString text(*LocString(0x5b995).GetText());
+    if (EclipseGame::Get())
+    {
+        EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414d45, 0x50535452, L"", 0);
+    }
+    ECBase::ECString token(L"");
+    if (EclipseGame::Get())
+        token = EclipseGame::Get()->GetOnlineFeatures()->GetOnlineToken();
+    if (token.size())
+    {
+        text.append(ECBase::ECString(L"?token=") + token);
+    }
+    EclipseGame::Get()->GetOnlineFeatures()->OpenWebPage(ECBase::ECString(text));
+    return true;
+}
+
+// FUNCTION: 0x0060B6F0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToOnlineProfileMessage &message)
+{
+    ECBase::ECString url = *LocString(0x5c640).GetText();
+    ECBase::ECString token(L"");
+    if (EclipseGame::Get() != 0)
+    {
+        token = EclipseGame::Get()->GetOnlineFeatures()->GetOnlineToken();
+    }
+    if (!token.empty())
+    {
+        url.append(ECBase::ECString(L"?token=") + token);
+    }
+    if (EclipseGame *game = EclipseGame::Get())
+    {
+        EclipseGame::Get()->GetOnlineFeatures()->OpenWebPage(url);
+        ECBase::ECString state(L"0");
+        GUIScene *scene = Scene(GUICommunityFeatures::SceneId);
+        if (scene && scene->shown)
+        {
+            state.Assign(L"1");
+        }
+        scene = Scene(SceneContentManager);
+        if (scene && scene->shown)
+        {
+            state.Assign(L"2");
+        }
+        EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414d45, 0x504f5052, state, 0);
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x0060B960_GUI_DragonAgeGUISystem_HandleMessage_ShowItemSplitDialogMessage.cpp
+// FUNCTION: 0x0060B960
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowItemSplitDialogMessage &message)
+{
+    GUIScene *scene = Scene(ScriptConst::GUI_POPUP_LAYER);
+    if (scene != 0)
+    {
+        if (!scene->shown)
+        {
+            scene->OnShow();
+        }
+        const ECBase::ECString *name = scene->filename.GetValueAddress();
+        GuiMovie *movie = scaleformManager->FindMovie(*name);
+        if (movie != 0)
+        {
+            movie->Invoke("PopupLayer.ShowItemSplitDialogFromGame", 0, 0, 0);
+        }
+    }
+    return true;
+}
+
+static inline CCCreature *CharGenCreature(GUI::GUISystem &gui)
+{
+    GUI::GUICharGen *scene = dynamic_cast<GUI::GUICharGen *>(gui.Scene(ScriptConst::GUI_CHAR_GEN));
+    return scene ? scene->paperdoll->paperCreature.Get() : 0;
+}
+
+// From
+// src/GUI/0x0060B9C0_GUI_DragonAgeGUISystem_HandleMessage_SetSoundSetMessage.cpp
+// FUNCTION: 0x0060B9C0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::SetSoundSetMessage &message)
+{
+    CCCreature *creature = CharGenCreature(*this);
+    if (creature)
+    {
+        creature->ForScript_SetSoundSet(&message.name, false);
+        return true;
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x0060BA20_GUI_DragonAgeGUISystem_HandleMessage_TestSoundSetMessage.cpp
+// FUNCTION: 0x0060BA20
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::TestSoundSetMessage &message)
+{
+    CCCreature *creature = CharGenCreature(*this);
+    if (creature)
+    {
+        creature->PlaySoundSet(message.soundSetId, 1.0f, true);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x0060BA80
+bool GUI::DragonAgeGUISystem::ShowPendingDialogBox()
+{
+    bool result = false;
+    if (popupPending)
+    {
+        result = true;
+        popupPending = false;
+        dialogBoxUp = true;
+        GameModeController *gmc = g_clientExoApp->gameModeController;
+        int mode = gmc->currentMode;
+        if (mode != ScriptConst::GM_GUI && mode != ScriptConst::GM_PREGAME && mode != ScriptConst::GM_CHARGEN &&
+            mode != ScriptConst::GM_DEAD)
+        {
+            g_clientExoApp->SetGameMode(ScriptConst::GM_GUI, 0, 0);
+            SetGUIScreen(g_clientExoApp->gameModeController, ScriptConst::GUI_POPUP_LAYER);
+        }
+        GUI::ShowDialogBoxMessage msg;
+        Messages::Send(&msg, this);
+    }
+    return result;
+}
+
+// From
+// src/GUI/0x0060BB60_GUI_DragonAgeGUISystem_HandleMessage_ShowDialogBoxMessage.cpp
+// FUNCTION: 0x0060BB60
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowDialogBoxMessage &message)
+{
+    GUIScene *s = Scene(ScriptConst::GUI_POPUP_LAYER);
+    if (s != 0)
+    {
+        if (!s->shown)
+        {
+            s->OnShow();
+        }
+        const ECBase::ECString *addr = s->filename.GetValueAddress();
+        GuiMovie *movie = scaleformManager->FindMovie(*addr);
+        if (movie != 0)
+        {
+            movie->Invoke("PopupLayer.ShowDialogBoxFromGame", 0, 0, 0);
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x0060BBC0
+void GUI::DragonAgeGUISystem::SetDefaultCursorName(const ECBase::ECString &name)
+{
+    if (dragging.Get())
+    {
+        GUISystem::SetDefaultCursorName("hand2");
+        return;
+    }
+    GUISystem::SetDefaultCursorName(name);
+}
+
+// FUNCTION: 0x0060BC60
+void GUI::DragonAgeGUISystem::OnGameModeChanged()
+{
+    int gameMode = g_clientExoApp->GetGameMode();
+    if (gameMode == ScriptConst::GM_EXPLORE || gameMode == ScriptConst::GM_COMBAT)
+    {
+        ShowHud();
+        CCModule *module = g_clientExoApp->GetModule();
+        if (module == 0)
+        {
+            return;
+        }
+        if (module->tutorialControl == 0)
+        {
+            return;
+        }
+        if (module->tutorialControl->trainingMode == 0)
+        {
+            return;
+        }
+    }
+    else
+    {
+        bool fullScreenPanelShown = (gameMode == ScriptConst::GM_GUI || gameMode == ScriptConst::GM_CHARGEN) &&
+                                    (IsFullScreenPanelShown() & 0xff);
+        bool dialogShown = gameMode == ScriptConst::GM_GUI && dialogBoxUp;
+        bool loadingSave = false;
+        if (gameMode == ScriptConst::GM_LOADING)
+        {
+            GameMode *loading = g_clientExoApp->gameModeController->modes[ScriptConst::GM_LOADING];
+            if (loading != 0)
+            {
+                loadingSave = loading->GetLoadKind() == LoadingKindSave;
+            }
+        }
+        if (!fullScreenPanelShown && !dialogShown && !loadingSave)
+        {
+            if (gameMode == ScriptConst::GM_GUI)
+            {
+                HideHud();
+            }
+            else
+            {
+                CloseHud();
+            }
+            return;
+        }
+        g_clientExoApp->guiSystem->ShowScene(ScriptConst::GUI_NAVBAR);
+        g_clientExoApp->guiSystem->ShowScene(ScriptConst::GUI_ARMYCONTROL);
+        g_clientExoApp->guiSystem->ShowScene(ScriptConst::GUI_MINIMAP);
+        g_clientExoApp->guiSystem->ShowScene(ScriptConst::GUI_PORTRAITS);
+        g_clientExoApp->guiSystem->ShowScene(ScriptConst::GUI_QUICKBAR);
+        g_clientExoApp->guiSystem->HideScene(ScriptConst::GUI_FLOATY_LAYER);
+    }
+    g_clientExoApp->guiSystem->HideScene(ScriptConst::GUI_NOTIFICATIONS);
+}
+
+// FUNCTION: 0x0060BDE0
+Math::Vector4f *GUI::DragonAgeGUISystem::ClampToMapRadius(Math::Vector4f *out, float x, float y, float cx, float cy,
+                                                          float radius, bool *inside)
+{
+    float mapX = x;
+    float mapY = y;
+    float angle = 0.0f;
+    bool inBounds = true;
+    if (radius > angle)
+    {
+        Math::Vector4f point;
+        Math::Vector4f offset;
+        point.x = x;
+        point.y = y;
+        point.z = angle;
+        offset.x = cx;
+        offset.y = cy;
+        offset.z = 0.0f;
+        CCArea *area = g_clientExoApp->GetControlledCreatureArea();
+        offset.v = _mm_sub_ps(point.v, offset.v);
+        float dx = offset.x;
+        float dy = offset.y;
+        float distanceSquared = (dx * dx + dy * dy) + offset.z * offset.z;
+        float distance = sqrt(distanceSquared);
+        distance = distance * area->minimapScale;
+        if (distance < radius + 5.0)
+        {
+            inBounds = true;
+        }
+        else
+        {
+            inBounds = false;
+            mapX = ((x - cx) / distance) * radius + cx;
+            mapY = ((y - cy) / distance) * radius + cy;
+            float deltaY = y - cy;
+            float deltaX = x - cx;
+            float radians = atan2(deltaY, deltaX);
+            float degrees = radians * 57.29577791868205;
+            angle = degrees + 90.0;
+        }
+    }
+    *inside = inBounds;
+    out->x = mapX;
+    out->y = mapY;
+    out->z = angle;
+    return out;
+}
+
+// FUNCTION: 0x0060BF40
+Messages::Message *GUI::ForceInventoryRefreshMessage::Clone()
+{
+    return new GUI::ForceInventoryRefreshMessage(*this);
+}
+
+// FUNCTION: 0x0060BFB0
+ECBase::ECString *GUI::ForceInventoryRefreshMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ForceInventoryRefreshMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x0060C020 SmartData::Attribute<GUI::DragData *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+// FUNCTION: 0x0060C060 SmartData::Attribute<GUI::DragData *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+// FUNCTION: 0x0060C0C0 SmartData::Attribute<AbilityInstance *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberId
+template unsigned int SmartData::Attribute<AbilityInstance *, SmartData::PointerMemberLookup>::GetMemberId(
+    const ECBase::ECString *);
+
+// FUNCTION: 0x0060C110 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x0060C150 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::FindMember
+
+// FUNCTION: 0x0060C180 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x0060C1E0 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::HasMember
+
+// FUNCTION: 0x0060C210 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::AddMember
+
+// FUNCTION: 0x0060C250 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::RemoveMember
+
+// FUNCTION: 0x0060C290 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetMemberName
+
+// FUNCTION: 0x0060C2C0 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberId
+
+// FUNCTION: 0x0060C2F0 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x0060C320 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberCount
+
+// FUNCTION: 0x0060C340 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x0060C360 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetOwner
+
+// FUNCTION: 0x0060C380
+Messages::Message *GUI::InvokeCallbackMessage::Create()
+{
+    InvokeCallbackMessage *p = new InvokeCallbackMessage();
+    return p;
+}
+
+// FUNCTION: 0x0060C480 Messages::Private::MemberFunctionMessageHandler<GUI::DragonAgeGUISystem,GUI::ShowJournalGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>::Handle
+// FUNCTION: 0x0060C4A0
+Messages::Message *GUI::InvokeCallbackMessage::Clone()
+{
+    return new InvokeCallbackMessage(*this);
+}
+
+// From
+// src/GUI/0x0060C530_GUI_DragonAgeGUISystem_HandleMessage_ShowInventoryGUIMessage.cpp
+// FUNCTION: 0x0060C530
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowInventoryGUIMessage &message)
+{
+    GUIInventory *scene = GUIInventory::FromSystem(*this);
+    if (scene != 0)
+    {
+        if (message.showContainer)
+        {
+            CCObject *obj = g_clientExoApp->GetObjectById(message.containerId);
+            if (obj != 0)
+            {
+                SmartData::TokenManager::Get()->RegisterToken(L"Container", obj);
+            }
+            scene->isContainer.Set(true);
+            scene->canAddItemsToContainer.Set(message.canAddItemsToContainer);
+        }
+        else
+        {
+            scene->isContainer.Set(false);
+        }
+    }
+    HandleMessage(SetFullScreenGUIMessage(L"Inventory"));
+    return true;
+}
+
+// From
+// src/GUI/0x0060C670_GUI_DragonAgeGUISystem_HandleMessage_ShowContainerGUIMessage.cpp
+// FUNCTION: 0x0060C670
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::ShowContainerGUIMessage &message)
+{
+    GUI::ShowInventoryGUIMessage msg(message.container, message.canAddItems);
+    return HandleMessage(msg);
+}
+
+// From
+// src/GUI/0x0060C700_GUI_DragonAgeGUISystem_HandleMessage_GoToLevelUpMessage.cpp
+// FUNCTION: 0x0060C700
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToLevelUpMessage &message)
+{
+    g_clientExoApp->GetParty();
+    unsigned int controlledId;
+    if (g_clientExoApp == 0)
+    {
+        controlledId = 0xffffffff;
+    }
+    else
+    {
+        controlledId = g_clientExoApp->GetControlledCreatureId();
+    }
+    CCCreature *controlled = g_clientExoApp->GetCreatureById(controlledId);
+    CCCreature *requested = g_clientExoApp->GetCreatureById(message.creatureId);
+    unsigned int target = 0xffffffff;
+    if (controlled != 0 && controlled->canLevelUp.Get() && message.preferControlledCreature)
+    {
+        target = controlledId;
+    }
+    else if (requested != 0 && requested->CanLevelUp())
+    {
+        target = message.creatureId;
+    }
+    if (target != 0xffffffff)
+    {
+        CCModule *module = g_clientExoApp->GetModule();
+        unsigned int moduleId = module->CGameObject_data.Get();
+        CScriptEvent *event = new CScriptEvent();
+        event->creator = moduleId;
+        event->type = ScriptConst::EVENT_TYPE_PLAYERLEVELUP;
+        event->SetObject(0, target);
+        g_clientExoApp->aiMaster->DeliverNow(moduleId, moduleId, AIEventKindScript, event);
+    }
+    return true;
+}
+
+// FUNCTION: 0x0060C830
+void GUI::DragonAgeGUISystem::SetSelectedChar(unsigned int creatureId)
+{
+    selectedChar.Set(creatureId);
+    unsigned int id = selectedChar.Get();
+    CCCreature *c = g_clientExoApp->GetCreatureById(id);
+    if (c != 0)
+    {
+        CCCreatureStats *stats = c->stats.Get();
+        if (stats != 0)
+        {
+            stats->UpdateQuickbarUsable();
+            stats->RebuildQuickbar();
+            stats->RefreshCreatureAttributes();
+        }
+    }
+}
+
+// FUNCTION: 0x0060C890
+void GUI::DragonAgeGUISystem::SelectDefaultCharacter()
+{
+    if (followerForGui != 0xffffffff)
+    {
+        SetSelectedChar(followerForGui);
+        followerForGui = 0xffffffff;
+        return;
+    }
+    g_clientExoApp->GetParty();
+    int id;
+    if (g_clientExoApp == 0)
+    {
+        id = -1;
+    }
+    else
+    {
+        id = g_clientExoApp->GetControlledCreatureId();
+    }
+    CCCreature *c = g_clientExoApp->GetCreatureById(id);
+    if (c != 0 && c->isSummonedCreature.Get())
+    {
+        if (g_clientExoApp->GetGameMode() == ScriptConst::GM_GUI)
+        {
+            int obj = c->GetSummonEffectObject();
+            if (obj != -1)
+            {
+                id = obj;
+            }
+        }
+    }
+    SetSelectedChar(id);
+}
+
+// FUNCTION: 0x0060C920
+bool GUI::DragonAgeGUISystem::IsMovieOnStage(const ECBase::ECString *movieName, const ECBase::ECString *name)
+{
+    GuiMovie *movie = scaleformManager->FindMovie(*movieName);
+    if (movie != 0)
+    {
+        GFxValue result;
+        GFxValue args(name->c_str());
+        movie->Invoke("MovieUtils.IsMovieOnStage", &result, &args, 1);
+        return result.GetBool();
+    }
+    return false;
+}
+
+// FUNCTION: 0x0060C990
+void GUI::DragonAgeGUISystem::CallFunctionOnMovie(ECBase::ECString *name, ECBase::ECString *a, ECBase::ECString *b)
+{
+    GuiMovie *movie = scaleformManager->FindMovie(*name);
+    if (movie != 0)
+    {
+        GFxValue result;
+        GFxValue args[2];
+        args[0].SetStringW(a->c_str());
+        args[1].SetStringW(b->c_str());
+        movie->Invoke("MovieUtils.CallFunctionOnMovie", &result, args, 2);
+    }
+}
+
+namespace GUI
+{
+// FUNCTION: 0x0060CA10
+Math::Vector4f *DragonAgeGUISystem::WorldToMapPosition(Math::Vector4f *output, float x, float y)
+{
+    CCArea *area = g_clientExoApp->GetControlledCreatureArea();
+    float left = area->minimapLeft.Get();
+    area = g_clientExoApp->GetControlledCreatureArea();
+    float top = area->minimapTop.Get();
+    area = g_clientExoApp->GetControlledCreatureArea();
+    float right = area->minimapRight.Get();
+    area = g_clientExoApp->GetControlledCreatureArea();
+    float bottom = area->minimapBottom.Get();
+    area = g_clientExoApp->GetControlledCreatureArea();
+    float pixelWidth = area->mapPixelsX;
+    area = g_clientExoApp->GetControlledCreatureArea();
+    float normalizedX = (x - left) / (right - left);
+    output->x = normalizedX * pixelWidth;
+    float normalizedY = (y - top) / (bottom - top);
+    output->y = normalizedY * area->mapPixelsY;
+    output->z = 0.0f;
+    return output;
+}
+
+} // namespace GUI
+
+// From
+// src/GUI/0x0060CD20_GUI_DragonAgeGUISystem_RegisterHandler_DisplayContextMenuMessage.cpp
+
+// From
+// src/GUI/0x0060D1E0_GUI_DragonAgeGUISystem_RegisterHandler_ShowCraftingGUIMessage.cpp
+
+// FUNCTION: 0x0060DD80
+GUI::DragData::DragData()
+{
+    AddNamedMember(L"DragImage", &dragImage);
+    AddNamedMember(L"AbilityID", &abilityID);
+    AddNamedMember(L"ObjectID", &objectID);
+    AddNamedMember(L"ItemTag", &itemTag);
+    AddNamedMember(L"RefTemplate", &refTemplate);
+    AddNamedMember(L"DragSource", &dragSource);
+    AddNamedMember(L"OnPickupCallback", &onPickupCallback);
+    AddNamedMember(L"OnValidDropCallback", &onValidDropCallback);
+    AddNamedMember(L"OnInvalidDropCallback", &onInvalidDropCallback);
+    AddNamedMember(L"DragAbortAttribute", &dragAbortAttribute);
+    AddNamedMember(L"StackSize", &stackSize);
+    AddNamedMember(L"InfiniteStock", &infiniteStock);
+    AddNamedMember(L"OwnedByStore", &ownedByStore);
+    AddNamedMember(L"OwnedByBook", &ownedByBook);
+    AddNamedMember(L"OwnedByInventory", &ownedByInventory);
+    AddNamedMember(L"OwnedByQuickbar", &ownedByQuickbar);
+    AddNamedMember(L"Indestructible", &indestructible);
+}
+
+// FUNCTION: 0x0060E6C0 GUI::DragData::~DragData
+
+// FUNCTION: 0x0060E840
+GUI::HighlightInfo::HighlightInfo()
+{
+    AddNamedMember(L"Highlight", &highlight);
+    AddNamedMember(L"HighlightArg", &highlightArg);
+}
+
+// FUNCTION: 0x0060E9C0
+GUI::HighlightInfo::~HighlightInfo()
+{
+}
+
+// FUNCTION: 0x0060EA60
+void GUI::DragonAgeGUISystem::SetGuiHighlight(unsigned index, bool highlight, int arg)
+{
+    ECBase::ECDynArray<HighlightInfo *> *view = guiHighlights.GetValueAddress();
+    if (index < view->size())
+    {
+        (*view)[index]->highlight.Set(highlight);
+        (*view)[index]->highlightArg.Set(arg);
+        guiHighlights.NotifyObservers();
+    }
+}
+
+// FUNCTION: 0x0060EAE0
+void GUI::DragonAgeGUISystem::SetAllGuiHighlights(bool on)
+{
+    ECBase::ECDynArray<HighlightInfo *> *arr = guiHighlights.GetValueAddress();
+    unsigned int count = arr->size();
+    for (unsigned int index = 0; index < count; ++index)
+    {
+        SetGuiHighlight(index, on, 0);
+    }
+}
+
+// FUNCTION: 0x0060EBD0
+void GUI::DragonAgeGUISystem::Unload()
+{
+    CloseScene(ScriptConst::GUI_QUICKBAR);
+    SetAllGuiHighlights(false);
+    UncacheAllScenes();
+}
+
+// FUNCTION: 0x0060EBF0
+void GUI::DragonAgeGUISystem::InvokeOnScene(int sceneId, const ECBase::ECString &function,
+                                            const ECBase::ECString &argument)
+{
+    GUIScene *scene = Scene(sceneId);
+    if (scene != 0)
+    {
+        GuiMovie *movie = scaleformManager->FindMovie(*scene->filename.GetValueAddress());
+        if (movie != 0)
+        {
+            ECBase::ECString a = argument.Trim(L" \t");
+            GFxValue result;
+            GFxValue args[1];
+            args[0].SetStringW(a.c_str());
+            movie->Invoke(function.ToNarrow().c_str(), &result, args, 1);
+        }
+    }
+}
+
+// From
+// src/GUI/0x0060ED40_GUI_DragonAgeGUISystem_HandleMessage_InvokeCallbackMessage.cpp
+// FUNCTION: 0x0060ED40
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::InvokeCallbackMessage &message)
+{
+    GuiMovie *movie = scaleformManager->FindMovie(message.movieName);
+    if (movie != 0)
+    {
+        ECBase::ECString a = message.argument.Trim(L" \t");
+        GFxValue result;
+        GFxValue args(a.c_str());
+        movie->Invoke(message.functionName.ToNarrow().c_str(), &result, &args, 1);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x0060EE60
+void GUI::DragonAgeGUISystem::SelectAdjacentCharacter(int direction)
+{
+    CCParty *party = g_clientExoApp->GetParty();
+    if (party == 0)
+    {
+        return;
+    }
+    ECBase::ECDynArray<unsigned int> *list;
+    if (!party->IsInCamp())
+    {
+        list = &party->activePartyIds;
+    }
+    else
+    {
+        list = party->poolMembers.GetValueAddress();
+    }
+    if (list == 0)
+    {
+        return;
+    }
+    unsigned int count = list->size();
+    unsigned int index = list->IndexOf(selectedChar.Get());
+    if (index == 0xffffffff)
+    {
+        return;
+    }
+    unsigned int step = count + direction;
+    ECBase::ECDynArray<unsigned int> *summons = party->summons.GetValueAddress();
+    // Exe quirk (0x0060EF8A..0x0060EFEC): skip summons; take any id other than -1;
+    // take -1 only if it is the selected creature or unavailable.
+    do
+    {
+        index = (step + index) % count;
+        if (!summons->VectorContains((*list)[index]))
+        {
+            if ((*list)[index] != 0xffffffff)
+            {
+                break;
+            }
+            if ((*list)[index] == selectedChar.Get())
+            {
+                break;
+            }
+            if (party->ForScript_GetFollowerState((*list)[index]) == ScriptConst::FOLLOWER_STATE_UNAVAILABLE)
+            {
+                break;
+            }
+        }
+    } while (true);
+
+    SetSelectedChar(*list->At(index));
+    GUIScene *scene = Scene(ScriptConst::GUI_CHARACTER_RECORD);
+    if (scene != 0 && scene->shown && g_clientExoApp != 0 && g_clientExoApp->GetModule() != 0)
+    {
+        CGameObject *mod = g_clientExoApp->GetModule();
+        unsigned int moduleId = mod->CGameObject_data.Get();
+        CScriptEvent *ev = new CScriptEvent();
+        ev->type = ScriptConst::EVENT_TYPE_CHAR_RECORD_OPENED;
+        ev->creator = moduleId;
+        ev->SetObject(0, *list->At(index));
+        AIMaster *ai = g_clientExoApp->aiMaster;
+        if (ai != 0)
+        {
+            ai->DeliverNow(moduleId, moduleId, AIEventKindScript, ev);
+        }
+    }
+}
+
+// From
+// src/GUI/0x0060F130_GUI_DragonAgeGUISystem_RegisterHandler_InvokeCallbackMessage.cpp
+// FUNCTION: 0x0060F0D0 ECBase::ECDynArray<int >::Back
+
+// FUNCTION: 0x0060F1E0
+void GUI::DragonAgeGUISystem::PopFullScreen()
+{
+    if (fullScreens.size() != 0)
+    {
+        CloseScene(fullScreens.Back());
+        fullScreens.pop_back();
+    }
+}
+
+// FUNCTION: 0x0060F240
+void GUI::DragonAgeGUISystem::PopAllFullScreens()
+{
+    while (!fullScreens.IsEmpty())
+    {
+        PopFullScreen();
+    }
+}
+
+// From
+// src/GUI/0x0060F270_GUI_DragonAgeGUISystem_HandleMessage_PopGUIScreenMessage.cpp
+// FUNCTION: 0x0060F270
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::PopGUIScreenMessage &message)
+{
+    PopFullScreen();
+    if (fullScreens.IsEmpty())
+    {
+        FinishFullScreenGUIForMode();
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x0060F2A0_GUI_DragonAgeGUISystem_HandleMessage_ToggleFullScreenGUIMessage.cpp
+// FUNCTION: 0x0060F2A0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::ToggleFullScreenGUIMessage &message)
+{
+    int id = SceneIdByName(message.name);
+    if (id != InvalidSceneId)
+    {
+        if (fullScreens.size() != 0)
+        {
+            if (fullScreens.Back() == id)
+            {
+                HideFullScreenGUIMessage msg;
+                HandleMessage(msg);
+                return true;
+            }
+        }
+        HandleMessage(SetFullScreenGUIMessage(message.name));
+        return true;
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x0060F3B0_GUI_DragonAgeGUISystem_HandleMessage_SelectNextCharacterMessage.cpp
+// FUNCTION: 0x0060F3B0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::SelectNextCharacterMessage &message)
+{
+    SelectAdjacentCharacter(1);
+    return true;
+}
+
+// From
+// src/GUI/0x0060F3C0_GUI_DragonAgeGUISystem_HandleMessage_SelectPreviousCharacterMessage.cpp
+// FUNCTION: 0x0060F3C0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::SelectPreviousCharacterMessage &message)
+{
+    SelectAdjacentCharacter(-1);
+    return true;
+}
+
+// From
+// src/GUI/0x0060F3D0_GUI_DragonAgeGUISystem_HandleMessage_StartDraggingMessage.cpp
+// FUNCTION: 0x0060F3D0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::StartDraggingMessage &message)
+{
+    dragging.Set(true);
+    ECBase::ECDynArray<GuiMovie *> &movies = scaleformManager->hoveredMovies;
+    tooltipMovie = movies.IsEmpty() ? 0 : movies.Back();
+
+    GuiMovie *movie = scaleformManager->FindMovie(L"Tooltips");
+    if (movie != 0)
+    {
+        Input::AxisPoint out;
+        {
+            int key = 0x2b;
+            Input::Get()->AxisPair(&out, &key);
+        }
+        GFxMouseEvent ev;
+        float fx = out.x;
+        ev.SpecialKeysState.States = 0;
+        ev.x = fx;
+        ev.Type = GFxEvent::MouseDown;
+        ev.y = out.y;
+        ev.ScrollDelta = 0.0f;
+        ev.Button = 0;
+        ev.MouseIndex = 0;
+        {
+            movie->GetMovieView()->HandleEvent(ev);
+        }
+        movie->SendMouseMove(&out, true);
+        movie->Step(0.0f, 0.0f, false);
+        GFxValue args[2];
+        args[0].SetNumber(message.x);
+        args[1].SetNumber(message.y);
+        movie->Invoke("Tooltips.StartDragging", 0, args, 2);
+    }
+    scaleformManager->StartDragging(scaleformManager->FindMovie(L"Tooltips"));
+    return true;
+}
+
+// From
+// src/GUI/0x0060F5E0_GUI_DragonAgeGUISystem_HandleMessage_StopDraggingMessage.cpp
+// FUNCTION: 0x0060F5E0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::StopDraggingMessage &message)
+{
+    dragging.Set(false);
+    ScaleformManager *mgr = scaleformManager;
+    ECBase::ECDynArray<GuiMovie *> &movies = mgr->hoveredMovies;
+    GuiMovie *m = 0;
+    if (!movies.IsEmpty())
+        m = movies.Back();
+    if (!m)
+        m = tooltipMovie;
+    if (m)
+    {
+        GFxValue arg;
+        arg.SetBoolean(message.cancelled);
+        m->Invoke("Behaviour.DragAndDropable.StopExternalDrag", 0, &arg, 1);
+    }
+    {
+        scaleformManager->StopDragging(scaleformManager->FindMovie(L"Tooltips"));
+    }
+    tooltipMovie = 0;
+    return true;
+}
+
+// FUNCTION: 0x0060FAC0
+void GUI::DragonAgeGUISystem::HideAndUnstack(int sceneId)
+{
+    CloseScene(sceneId);
+    fullScreens.RemoveValue(sceneId);
+}
+
+// From
+// src/GUI/0x0060FAF0_GUI_DragonAgeGUISystem_HandleMessage_HideGUIScreenMessage.cpp
+// FUNCTION: 0x0060FAF0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::HideGUIScreenMessage &message)
+{
+    int id = SceneIdByName(message.screenNameStr);
+    if (id != InvalidSceneId)
+    {
+        HideAndUnstack(id);
+        if (fullScreens.IsEmpty())
+        {
+            return FinishGUIMode(g_clientExoApp->gameModeController);
+        }
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x0060FB50_GUI_DragonAgeGUISystem_HandleMessage_DialogBoxClosedMessage.cpp
+// FUNCTION: 0x0060FB50
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::DialogBoxClosedMessage &message)
+{
+    int id = ScriptConst::GUI_POPUP_LAYER;
+    fullScreens.RemoveValue(id);
+    if (fullScreens.IsEmpty())
+    {
+        FinishGUIMode(g_clientExoApp->gameModeController);
+    }
+    dialogBoxUp = false;
+    return true;
+}
+
+// From
+// src/GUI/0x0060FEA0_GUI_DragonAgeGUISystem_RegisterHandler_HideGUIScreenMessage.cpp
+// FUNCTION: 0x0060FC50 SmartData::Attribute<ECBase::ECDynArray<GUI::HighlightInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x0060FCD0 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<GUI::HighlightInfo *> >::GetMemberName
+// FUNCTION: 0x0060FD50 SmartData::Attribute<ECBase::ECDynArray<GUI::HighlightInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+// FUNCTION: 0x0060FD70 SmartData::Attribute<ECBase::ECDynArray<GUI::HighlightInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+// FUNCTION: 0x0060FDA0 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<GUI::HighlightInfo *> >::GetValue
+
+// From
+// src/GUI/0x00610660_GUI_DragonAgeGUISystem_DragonAgeGUISystem_constGUI_DragonAgeGUISystem.cpp
+// FUNCTION: 0x00610100 SmartData::Attribute<ECBase::ECDynArray<GUI::HighlightInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00610660
+GUI::DragonAgeGUISystem::DragonAgeGUISystem(const DragonAgeGUISystem &other)
+    : GUISystem(), selectedBookPage(0), minimapOpen(false), selectedChar(0u), tooltipText(ECBase::ECString()),
+      dragging(false), dragData(0), guiHighlights(ECBase::ECDynArray<HighlightInfo *>(0)), fullScreenRing(0u),
+      fullScreens(0u), str1fc(), str218(), showRawFormattingTags(false), abilityScene(0u), quickbarXMax(0),
+      showBookBack(false)
+{
+}
+
+// FUNCTION: 0x00610820
+inline void GUI::DragonAgeGUISystem::ShowStartMenu()
+{
+    ShowScene(ScriptConst::GUI_START_MENU);
+}
+
+// FUNCTION: 0x00610830
+inline void GUI::DragonAgeGUISystem::CloseStartMenu()
+{
+    CloseScene(ScriptConst::GUI_START_MENU);
+}
+
+// FUNCTION: 0x00610840
+inline void GUI::DragonAgeGUISystem::ShowLoading()
+{
+    ShowScene(ScriptConst::GUI_LOADING);
+}
+
+// FUNCTION: 0x00610850
+inline void GUI::DragonAgeGUISystem::CloseLoading()
+{
+    CloseScene(ScriptConst::GUI_LOADING);
+}
+
+// FUNCTION: 0x00610860
+inline void GUI::DragonAgeGUISystem::ShowConversation()
+{
+    ShowScene(ScriptConst::GUI_CONVERSATION);
+}
+
+// FUNCTION: 0x00610870
+inline void GUI::DragonAgeGUISystem::CloseConversation()
+{
+    CloseScene(ScriptConst::GUI_CONVERSATION);
+}
+
+// FUNCTION: 0x00610880
+inline void GUI::DragonAgeGUISystem::ShowSlideshow()
+{
+    ShowScene(ScriptConst::GUI_SLIDESHOW);
+}
+
+// FUNCTION: 0x00610890
+inline void GUI::DragonAgeGUISystem::CloseSlideshow()
+{
+    CloseScene(ScriptConst::GUI_SLIDESHOW);
+}
+
+// FUNCTION: 0x006108A0
+inline void GUI::DragonAgeGUISystem::ShowCutscene()
+{
+    ShowScene(ScriptConst::GUI_CUTSCENE);
+}
+
+// FUNCTION: 0x006108B0
+inline void GUI::DragonAgeGUISystem::CloseCutscene()
+{
+    CloseScene(ScriptConst::GUI_CUTSCENE);
+}
+
+// FUNCTION: 0x006108C0
+inline void GUI::DragonAgeGUISystem::ShowContextMenu()
+{
+    ShowScene(ScriptConst::GUI_CONTEXT_MENU);
+}
+
+// FUNCTION: 0x006108D0
+inline void GUI::DragonAgeGUISystem::CloseContextMenu()
+{
+    CloseScene(ScriptConst::GUI_CONTEXT_MENU);
+}
+
+// GUI_CONTAINER_INVENTORY (2) is never registered in the constructor, so both
+// ShowSceneId2 and CloseSceneId2 are always no-ops; 2 is only the int carried
+// by EVENT_TYPE_GUI_OPENED for the inventory's container view.
+// FUNCTION: 0x006108E0
+inline void GUI::DragonAgeGUISystem::ShowSceneId2()
+{
+    ShowScene(ScriptConst::GUI_CONTAINER_INVENTORY);
+}
+
+// See ShowSceneId2 above: GUI_CONTAINER_INVENTORY (2) is never registered, so this is a no-op.
+// FUNCTION: 0x006108F0
+inline void GUI::DragonAgeGUISystem::CloseSceneId2()
+{
+    CloseScene(ScriptConst::GUI_CONTAINER_INVENTORY);
+}
+
+// FUNCTION: 0x00610900
+inline void GUI::DragonAgeGUISystem::ShowInventory()
+{
+    ShowScene(ScriptConst::GUI_INVENTORY);
+}
+
+// FUNCTION: 0x00610910
+inline void GUI::DragonAgeGUISystem::CloseInventory()
+{
+    CloseScene(ScriptConst::GUI_INVENTORY);
+}
+
+// FUNCTION: 0x00610920
+inline void GUI::DragonAgeGUISystem::ShowJournal()
+{
+    ShowScene(ScriptConst::GUI_JOURNAL);
+}
+
+// FUNCTION: 0x00610930
+inline void GUI::DragonAgeGUISystem::CloseJournal()
+{
+    CloseScene(ScriptConst::GUI_JOURNAL);
+}
+
+// FUNCTION: 0x00610940
+inline void GUI::DragonAgeGUISystem::ShowSpellsTalents()
+{
+    ShowScene(ScriptConst::GUI_SPELLS_TALENTS);
+}
+
+// FUNCTION: 0x00610950
+inline void GUI::DragonAgeGUISystem::CloseSpellsTalents()
+{
+    CloseScene(ScriptConst::GUI_SPELLS_TALENTS);
+}
+
+// FUNCTION: 0x00610960
+inline void GUI::DragonAgeGUISystem::ShowSkills()
+{
+    ShowScene(ScriptConst::GUI_SKILLS);
+}
+
+// FUNCTION: 0x00610970
+inline void GUI::DragonAgeGUISystem::CloseSkills()
+{
+    CloseScene(ScriptConst::GUI_SKILLS);
+}
+
+// FUNCTION: 0x00610980
+inline void GUI::DragonAgeGUISystem::ShowOptions()
+{
+    ShowScene(ScriptConst::GUI_OPTIONS);
+}
+
+// FUNCTION: 0x00610990
+inline void GUI::DragonAgeGUISystem::CloseOptions()
+{
+    CloseScene(ScriptConst::GUI_OPTIONS);
+}
+
+// FUNCTION: 0x006109A0
+inline void GUI::DragonAgeGUISystem::ShowMap()
+{
+    ShowScene(ScriptConst::GUI_MAP);
+}
+
+// FUNCTION: 0x006109B0
+inline void GUI::DragonAgeGUISystem::CloseMap()
+{
+    CloseScene(ScriptConst::GUI_MAP);
+}
+
+// FUNCTION: 0x006109C0
+inline void GUI::DragonAgeGUISystem::ShowWorldMap()
+{
+    ShowScene(ScriptConst::GUI_WORLD_MAP);
+}
+
+// FUNCTION: 0x006109D0
+inline void GUI::DragonAgeGUISystem::CloseWorldMap()
+{
+    CloseScene(ScriptConst::GUI_WORLD_MAP);
+}
+
+// FUNCTION: 0x006109E0
+inline void GUI::DragonAgeGUISystem::ShowFadeMap()
+{
+    ShowScene(ScriptConst::GUI_FADE_MAP);
+}
+
+// FUNCTION: 0x006109F0
+inline void GUI::DragonAgeGUISystem::CloseFadeMap()
+{
+    CloseScene(ScriptConst::GUI_FADE_MAP);
+}
+
+// FUNCTION: 0x00610A00
+inline void GUI::DragonAgeGUISystem::ShowCharacterRecord()
+{
+    ShowScene(ScriptConst::GUI_CHARACTER_RECORD);
+}
+
+// FUNCTION: 0x00610A10
+inline void GUI::DragonAgeGUISystem::CloseCharacterRecord()
+{
+    CloseScene(ScriptConst::GUI_CHARACTER_RECORD);
+}
+
+// FUNCTION: 0x00610A20
+inline void GUI::DragonAgeGUISystem::ShowCharGen()
+{
+    ShowScene(ScriptConst::GUI_CHAR_GEN);
+}
+
+// FUNCTION: 0x00610A30
+inline void GUI::DragonAgeGUISystem::CloseCharGen()
+{
+    CloseScene(ScriptConst::GUI_CHAR_GEN);
+}
+
+// FUNCTION: 0x00610A40
+inline void GUI::DragonAgeGUISystem::ShowLevelUp()
+{
+    ShowScene(ScriptConst::GUI_LEVEL_UP);
+}
+
+// FUNCTION: 0x00610A50
+inline void GUI::DragonAgeGUISystem::CloseLevelUp()
+{
+    CloseScene(ScriptConst::GUI_LEVEL_UP);
+}
+
+// FUNCTION: 0x00610A60
+inline void GUI::DragonAgeGUISystem::ShowChanters()
+{
+    ShowScene(ScriptConst::GUI_CHANTERS);
+}
+
+// FUNCTION: 0x00610A70
+inline void GUI::DragonAgeGUISystem::CloseChanters()
+{
+    CloseScene(ScriptConst::GUI_CHANTERS);
+}
+
+// FUNCTION: 0x00610A80
+inline void GUI::DragonAgeGUISystem::ShowDeathScreen()
+{
+    ShowScene(ScriptConst::GUI_DEATH_SCREEN);
+}
+
+// FUNCTION: 0x00610A90
+inline bool GUI::DragonAgeGUISystem::CloseDeathScreen()
+{
+    return CloseScene(ScriptConst::GUI_DEATH_SCREEN);
+}
+
+// FUNCTION: 0x00610AA0
+inline bool GUI::DragonAgeGUISystem::ShowTactics()
+{
+    return ShowScene(ScriptConst::GUI_TACTICS);
+}
+
+// FUNCTION: 0x00610AB0
+inline bool GUI::DragonAgeGUISystem::CloseTactics()
+{
+    return CloseScene(ScriptConst::GUI_TACTICS);
+}
+
+// FUNCTION: 0x00610AC0
+inline bool GUI::DragonAgeGUISystem::ShowPartyPicker()
+{
+    return ShowScene(ScriptConst::GUI_PARTY_PICKER);
+}
+
+// FUNCTION: 0x00610AD0
+inline bool GUI::DragonAgeGUISystem::ClosePartyPicker()
+{
+    return CloseScene(ScriptConst::GUI_PARTY_PICKER);
+}
+
+// FUNCTION: 0x00610B10
+inline Messages::ClassInfo *GUI::DragonAgeGUISystem::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00610B50
+inline bool GUI::DragonAgeGUISystem::GetShowBookBack()
+{
+    return showBookBack.Get();
+}
+
+// FUNCTION: 0x00610B60
+GUI::DragonAgeGUISystem::~DragonAgeGUISystem()
+{
+    guiHighlights.GetValueAddress()->DestroyAll(0);
+    GUI::DragData *p = dragData.Get();
+    if (p != 0)
+    {
+        delete p;
+    }
+}
+
+// FUNCTION: 0x00610CE0
+void GUI::DragonAgeGUISystem::ShowAndPushScene(int sceneId)
+{
+    if (fullScreenRing.VectorContains(sceneId))
+        lastRingFullScreen = sceneId;
+    ShowScene(sceneId);
+    fullScreens.push_back(sceneId);
+}
+
+// From
+// src/GUI/0x00610D20_GUI_DragonAgeGUISystem_HandleMessage_PushGUIScreenMessage.cpp
+// FUNCTION: 0x00610D20
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::PushGUIScreenMessage &message)
+{
+    int sceneId = SceneIdByName(message.name);
+    if (sceneId != InvalidSceneId)
+    {
+        ShowAndPushScene(sceneId);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00610D50
+void GUI::DragonAgeGUISystem::UpdateSharedMapCreatures(int sceneId, ECBase::ECDynArray<unsigned int> *creatureVector,
+                                                       float dt)
+{
+    ECBase::ECDynArray<unsigned int> &creatures = *creatureVector;
+    static ECBase::ECDynArray<unsigned int> s_creatureIds(0);
+    static ECBase::ECDynArray<float> s_creaturePositions(0);
+    static ECBase::ECDynArray<unsigned int> s_creatureFlags(0);
+    if (sceneId == ScriptConst::GUI_MINIMAP && !minimapOpen.Get())
+        return;
+    GUIScene *scene = Scene(sceneId);
+    if (!scene)
+        return;
+    GuiMovie *movie = scaleformManager->FindMovie(*scene->filename.GetValueAddress());
+    if (!movie)
+        return;
+    float &timer = mapUpdateElapsed;
+    timer += dt;
+    if (!(timer >= 1.0f / 15.0f) && sceneId == ScriptConst::GUI_MINIMAP)
+        return;
+    unsigned int n = creatures.size();
+    unsigned int count = n + 1;
+    if (s_creatureIds.size() < count)
+    {
+        s_creatureIds.Resize(count);
+        s_creaturePositions.Resize(count * 3);
+        s_creatureFlags.Resize(count);
+    }
+    float y = GameModeExplore::s_cameraPivotPositionY.Get();
+    Math::Vector4f center;
+    WorldToMapPosition(&center, GameModeExplore::s_cameraPivotPositionX.Get(), y);
+    s_creatureIds[0] = 0;
+    s_creaturePositions[0] = center.x;
+    s_creaturePositions[1] = center.y;
+    float orientation = GameModeExplore::s_cameraOrientationY.Get();
+    s_creaturePositions[2] = orientation;
+    *s_creatureFlags.GetOrDefault(0) = 0;
+    for (unsigned int i = 0; i < n; ++i)
+    {
+        CCCreature *c = g_clientExoApp->GetCreatureById(creatures[i]);
+        if (c)
+        {
+            float *p = c->UpdateMapIconPosition(timer);
+            Math::Vector4f pos, out;
+            WorldToMapPosition(&pos, p[0], p[1]);
+            float radius = sceneId == ScriptConst::GUI_MINIMAP ? 73.0f : 0.0f;
+            bool inside = true;
+            pos.v = ClampToMapRadius(&out, pos.x, pos.y, center.x, center.y, radius, &inside)->v;
+            unsigned int id = c->CGameObject_data.Get();
+            s_creatureIds[i + 1] = id;
+            s_creaturePositions[(i + 1) * 3] = pos.x;
+            s_creaturePositions[(i + 1) * 3 + 1] = pos.y;
+            s_creaturePositions[(i + 1) * 3 + 2] = pos.z;
+            *s_creatureFlags.GetOrDefault(i + 1) = c->GetMinimapFlags();
+            if (inside)
+                *s_creatureFlags.GetOrDefault(i + 1) += 16;
+        }
+    }
+    movie->GetMovieView()->SetVariableArraySize("SharedLibrary.SharedMap.BatchCreatureIDs", count, GFxMovie::SV_Sticky);
+    movie->GetMovieView()->SetVariableArraySize("SharedLibrary.SharedMap.BatchCreaturePositionsOrientations", count * 3,
+                                                GFxMovie::SV_Sticky);
+    movie->GetMovieView()->SetVariableArraySize("SharedLibrary.SharedMap.BatchCreatureFlags", count,
+                                                GFxMovie::SV_Sticky);
+    movie->GetMovieView()->SetVariableArray(GFxMovie::SA_Int, "SharedLibrary.SharedMap.BatchCreatureIDs", 0,
+                                            s_creatureIds.GetData(), count, GFxMovie::SV_Sticky);
+    movie->GetMovieView()->SetVariableArray(GFxMovie::SA_Float,
+                                            "SharedLibrary.SharedMap.BatchCreaturePositionsOrientations", 0,
+                                            s_creaturePositions.GetData(), count * 3, GFxMovie::SV_Sticky);
+    movie->GetMovieView()->SetVariableArray(GFxMovie::SA_Int, "SharedLibrary.SharedMap.BatchCreatureFlags", 0,
+                                            s_creatureFlags.GetData(), count, GFxMovie::SV_Sticky);
+    if (sceneId == ScriptConst::GUI_MINIMAP)
+        movie->Invoke("MiniMap.Instance.UpdateMinimap", 0, 0, 0);
+    timer = 0;
+}
+
+// FUNCTION: 0x006116B0
+SmartData::SmartObject *GUI::DragonAgeGUISystem::Clone()
+{
+    return new DragonAgeGUISystem(*this);
+}
+
+// FUNCTION: 0x00611740
+void GUI::DragonAgeGUISystem::ShowOnlyFullScreen(int sceneId)
+{
+    while (!fullScreens.IsEmpty())
+    {
+        PopFullScreen();
+    }
+    ShowAndPushScene(sceneId);
+}
+
+// From
+// src/GUI/0x00611780_GUI_DragonAgeGUISystem_HandleMessage_DisplayLastFullScreenGUIMessage.cpp
+// FUNCTION: 0x00611780
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::DisplayLastFullScreenGUIMessage &)
+{
+    g_clientExoApp->SetGameMode(ScriptConst::GM_GUI, 0, 0);
+    ShowOnlyFullScreen(lastRingFullScreen);
+    return true;
+}
+
+// From
+// src/GUI/0x006117B0_GUI_DragonAgeGUISystem_HandleMessage_CycleFullScreenGUILeftMessage.cpp
+// FUNCTION: 0x006117B0
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::CycleFullScreenGUILeftMessage &message)
+{
+    if (fullScreens.size() == 1)
+    {
+        int index = fullScreenRing.IndexOf(fullScreens[0]);
+        if (index != -1)
+        {
+            unsigned int previous = (fullScreenRing.size() + index - 1U) % fullScreenRing.size();
+            ShowOnlyFullScreen(fullScreenRing[previous]);
+        }
+    }
+    return true;
+}
+
+// From
+// src/GUI/0x00611890_GUI_DragonAgeGUISystem_HandleMessage_CycleFullScreenGUIRightMessage.cpp
+// FUNCTION: 0x00611890
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::CycleFullScreenGUIRightMessage &message)
+{
+    if (fullScreens.size() == 1)
+    {
+        int index = fullScreenRing.IndexOf(fullScreens[0]);
+        if (index != -1)
+        {
+            unsigned int next = (index + 1U) % fullScreenRing.size();
+            ShowOnlyFullScreen(fullScreenRing[next]);
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00611960 MessageFactoryRegistry::RegisterText<GUI::InvokeCallbackMessage>
+// FUNCTION: 0x00611A20 Messages::BindingTextRegistry::RegisterBindingText<GUI::InvokeCallbackMessage>
+// FUNCTION: 0x00611AE0 MessageFactoryRegistry::RegisterText<GUI::ShowInventoryGUIMessage>
+// FUNCTION: 0x00611BA0 MessageFactoryRegistry::RegisterText<GUI::HideInventoryGUIMessage>
+// FUNCTION: 0x00611C60 MessageFactoryRegistry::RegisterText<GUI::ShowJournalGUIMessage>
+// FUNCTION: 0x00611D20 MessageFactoryRegistry::RegisterText<GUI::HideJournalGUIMessage>
+// FUNCTION: 0x00611DE0 MessageFactoryRegistry::RegisterText<GUI::ShowConversationGUIMessage>
+// FUNCTION: 0x00611EA0 MessageFactoryRegistry::RegisterText<GUI::HideConversationGUIMessage>
+// FUNCTION: 0x00611F60 MessageFactoryRegistry::RegisterText<GUI::ShowCharGenGUIMessage>
+// FUNCTION: 0x00612020 MessageFactoryRegistry::RegisterText<GUI::HideCharGenGUIMessage>
+// FUNCTION: 0x006120E0 MessageFactoryRegistry::RegisterText<ShowCraftingGUIMessage>
+// FUNCTION: 0x006121A0 MessageFactoryRegistry::RegisterText<HideCraftingGUIMessage>
+// FUNCTION: 0x00612260 MessageFactoryRegistry::RegisterText<GUI::ShowContainerGUIMessage>
+// FUNCTION: 0x00612320 MessageFactoryRegistry::RegisterText<GUI::HideContainerGUIMessage>
+// FUNCTION: 0x006123E0 MessageFactoryRegistry::RegisterText<GUI::UpdateFloatyLayerStageSizeMessage>
+// FUNCTION: 0x006124A0 MessageFactoryRegistry::RegisterText<GUI::GoToQuestMessage>
+// FUNCTION: 0x00612560 MessageFactoryRegistry::RegisterText<GUI::GoToCodexMessage>
+// FUNCTION: 0x00612620 MessageFactoryRegistry::RegisterText<GUI::GoToJournalPRCTabMessage>
+// FUNCTION: 0x006126E0 MessageFactoryRegistry::RegisterText<GUI::GoToItemMessage>
+// FUNCTION: 0x006127A0 MessageFactoryRegistry::RegisterText<GUI::GoToLevelUpMessage>
+// FUNCTION: 0x00612860 MessageFactoryRegistry::RegisterText<GUI::GoToGuiWithFollowerMessage>
+// FUNCTION: 0x00612920 MessageFactoryRegistry::RegisterText<GUI::GoToStoreMessage>
+// FUNCTION: 0x006129E0 MessageFactoryRegistry::RegisterText<GUI::GoToForumsMessage>
+// FUNCTION: 0x00612AA0 MessageFactoryRegistry::RegisterText<GUI::GoToOnlineProfileMessage>
+// FUNCTION: 0x00612B60 MessageFactoryRegistry::RegisterText<GUI::GoToForgotPasswordMessage>
+// FUNCTION: 0x00612C20 MessageFactoryRegistry::RegisterText<GUI::ShowDialogBoxMessage>
+// FUNCTION: 0x00612CE0 MessageFactoryRegistry::RegisterText<GUI::ShowItemSplitDialogMessage>
+// FUNCTION: 0x00612DA0 MessageFactoryRegistry::RegisterText<RotatePaperdollLeftMessage>
+// FUNCTION: 0x00612E60 MessageFactoryRegistry::RegisterText<RotatePaperdollRightMessage>
+// FUNCTION: 0x00612F20 MessageFactoryRegistry::RegisterText<RotatePaperdollCameraMessage>
+// FUNCTION: 0x00612FE0 MessageFactoryRegistry::RegisterText<UpdatePortraitMessage>
+// FUNCTION: 0x006130A0 MessageFactoryRegistry::RegisterText<RepairItemMessage>
+// FUNCTION: 0x00613160 MessageFactoryRegistry::RegisterText<AttachRuneToItemMessage>
+// FUNCTION: 0x00613220 MessageFactoryRegistry::RegisterText<DetachRuneFromItemMessage>
+// FUNCTION: 0x006132E0 MessageFactoryRegistry::RegisterText<SetSoundSetMessage>
+// FUNCTION: 0x006133A0 MessageFactoryRegistry::RegisterText<GUI::TestSoundSetMessage>
+// FUNCTION: 0x00613460 MessageFactoryRegistry::RegisterText<PlaySoundSetEntryMessage>
+// FUNCTION: 0x00613520 MessageFactoryRegistry::RegisterText<GUI::StartDraggingMessage>
+// FUNCTION: 0x006135E0 MessageFactoryRegistry::RegisterText<GUI::StopDraggingMessage>
+// FUNCTION: 0x006136A0 MessageFactoryRegistry::RegisterText<GUI::DialogBoxClosedMessage>
+// FUNCTION: 0x00613760 MessageFactoryRegistry::RegisterText<GUI::ForceInventoryRefreshMessage>
+
+// FUNCTION: 0x00613A30
+Messages::BindingTextRegistry *Messages::GetBindingTextRegistry()
+{
+    static BindingTextRegistry s_registry;
+    return &s_registry;
+}
+
+// FUNCTION: 0x00613AB0 SmartData::Attribute<unsigned int,ObjectIDMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetText
+
+// FUNCTION: 0x00613B40
+GUI::DragonAgeGUISystem::DragonAgeGUISystem()
+    : GUISystem(), selectedBookPage(-1), minimapOpen(true), mapUpdateElapsed(0.0f), selectedChar(0xffffffff),
+      dragging(false), dragData(0), guiHighlights(ECBase::ECDynArray<HighlightInfo *>(0)),
+      lastRingFullScreen(ScriptConst::GUI_INVENTORY), followerForGui(0xffffffff), mainInterfaceOn(true),
+      popupPending(false), dialogBoxUp(false), str1fc(L"standard"), tooltipMovie(0), showRawFormattingTags(false),
+      abilityScene(0), quickbarXMax(0), showBookBack(false)
+{
+    MessageFactoryRegistry::Get()->RegisterText<GUI::InvokeCallbackMessage>(L"InvokeCallbackMessage");
+    Messages::GetBindingTextRegistry()->RegisterBindingText<GUI::InvokeCallbackMessage>(L"InvokeCallbackMessage");
+    MessageRegistry::Get()->AssignClassId(&GUI::InvokeCallbackMessage::StaticClassInfo()->id);
+    Messages::RegisterMessageName(GUI::InvokeCallbackMessage::StaticClassInfo()->id, L"InvokeCallbackMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowInventoryGUIMessage>(L"ShowInventoryGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::HideInventoryGUIMessage>(L"HideInventoryGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowJournalGUIMessage>(L"ShowJournalGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::HideJournalGUIMessage>(L"HideJournalGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowConversationGUIMessage>(L"ShowConversationGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::HideConversationGUIMessage>(L"HideConversationGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowCharGenGUIMessage>(L"ShowCharGenGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::HideCharGenGUIMessage>(L"HideCharGenGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::ShowCraftingGUIMessage>(L"ShowCraftingGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::HideCraftingGUIMessage>(L"HideCraftingGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowContainerGUIMessage>(L"ShowContainerGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::HideContainerGUIMessage>(L"HideContainerGUIMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::UpdateFloatyLayerStageSizeMessage>(
+        L"UpdateFloatyLayerStageSizeMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToQuestMessage>(L"GoToQuestMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToCodexMessage>(L"GoToCodexMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToJournalPRCTabMessage>(L"GoToJournalPRCTabMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToItemMessage>(L"GoToItemMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToLevelUpMessage>(L"GoToLevelUpMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToGuiWithFollowerMessage>(L"GoToGuiWithFollowerMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToStoreMessage>(L"GoToStoreMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToForumsMessage>(L"GoToForumsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToOnlineProfileMessage>(L"GoToOnlineProfileMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::GoToForgotPasswordMessage>(L"GoToForgotPasswordMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowDialogBoxMessage>(L"ShowDialogBoxMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ShowItemSplitDialogMessage>(L"ShowItemSplitDialogMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::RotatePaperdollLeftMessage>(L"RotatePaperdollLeftMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::RotatePaperdollRightMessage>(L"RotatePaperdollRightMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::RotatePaperdollCameraMessage>(L"RotatePaperdollCameraMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::UpdatePortraitMessage>(L"UpdatePortraitMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::RepairItemMessage>(L"RepairItemMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::AttachRuneToItemMessage>(L"AttachRuneToItemMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::DetachRuneFromItemMessage>(L"DetachRuneFromItemMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::SetSoundSetMessage>(L"SetSoundSetMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::TestSoundSetMessage>(L"TestSoundSetMessage");
+    MessageFactoryRegistry::Get()->RegisterText< ::PlaySoundSetEntryMessage>(L"PlaySoundSetEntryMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::StartDraggingMessage>(L"StartDraggingMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::StopDraggingMessage>(L"StopDraggingMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::DialogBoxClosedMessage>(L"DialogBoxClosedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUI::ForceInventoryRefreshMessage>(L"ForceInventoryRefreshMessage");
+
+    AddNamedMember(L"SelectedBookPage", &selectedBookPage);
+    AddNamedMember(L"MinimapOpen", &minimapOpen);
+    AddNamedMember(L"SelectedChar", &selectedChar);
+    AddNamedMember(L"TooltipText", &tooltipText);
+    AddNamedMember(L"ShowRawFormattingTags", &showRawFormattingTags);
+    AddNamedMember(L"Dragging", &dragging);
+    AddNamedMember(L"DragData", &dragData);
+    AddNamedMember(L"AbilityScene", &abilityScene);
+    AddNamedMember(L"QuickbarXMax", &quickbarXMax);
+    AddNamedMember(L"ShowBookBack", &showBookBack);
+    AddNamedMember(L"GuiHighlights", &guiHighlights);
+
+    ECBase::ECDynArray<HighlightInfo *> *highlights = guiHighlights.GetValueAddress();
+    highlights->Resize(0x20, 0);
+    for (unsigned int i = 0; i < 0x20; ++i)
+    {
+        (*highlights)[i] = new HighlightInfo();
+    }
+
+    AddScene(ScriptConst::GUI_CHARACTER_RECORD, new GUICharacterRecord());
+    AddScene(ScriptConst::GUI_CHAR_GEN, new GUICharGen());
+    AddScene(ScriptConst::GUI_LEVEL_UP, new GUILevelUp());
+    AddScene(ScriptConst::GUI_CONTEXT_MENU, new GUIScene(L"ContextMenu", L"contextmenu", 7, 0, 0));
+    AddScene(ScriptConst::GUI_CONVERSATION, new GUIConversation());
+    AddScene(ScriptConst::GUI_SLIDESHOW, new GUIScene(L"Slideshow", L"Slideshow", 5, 0, 0));
+    AddScene(ScriptConst::GUI_CUTSCENE, new GUICutscene());
+    AddScene(ScriptConst::GUI_DEBUG, new GUIScene(L"Debug", L"Debug", 8, 0, 0));
+    AddScene(ScriptConst::GUI_MAIN, new GUIMain());
+    AddScene(ScriptConst::GUI_INVENTORY, new GUIInventory());
+    AddScene(ScriptConst::GUI_ITEM_UPGRADE, new GUIItemUpgrade());
+    AddScene(ScriptConst::GUI_JOURNAL, new GUIJournal());
+    AddScene(ScriptConst::GUI_SPELLS_TALENTS, new GUISpellsTalents());
+    AddScene(ScriptConst::GUI_SKILLS, new GUISkills());
+    AddScene(ScriptConst::GUI_LOADING, new GUILoading());
+    AddScene(ScriptConst::GUI_MAP, new GUIMap());
+    AddScene(ScriptConst::GUI_WORLD_MAP, new GUIWorldMap());
+    AddScene(ScriptConst::GUI_OPTIONS, new GUIOptions());
+    AddScene(ScriptConst::GUI_START_MENU, new GUIStartMenu());
+    AddScene(ScriptConst::GUI_DEATH_SCREEN, new GUIDeath());
+    AddScene(ScriptConst::GUI_MAIN_MENU, new GUIMainMenu());
+    AddScene(ScriptConst::GUI_SAVE_LOAD, new GUISaveLoad());
+    AddScene(ScriptConst::GUI_CHANTERS, new GUIChanters());
+    AddScene(ScriptConst::GUI_TACTICS, new GUITactics());
+    AddScene(ScriptConst::GUI_GENERAL_SCOREBOARD, new GUIGeneralScoreboard());
+    AddScene(ScriptConst::GUI_CHAMPIONSHIP_SCOREBOARD, new GUIChampionshipScoreboard());
+    AddScene(ScriptConst::GUI_TOURNAMENT_SCOREBOARD, new GUITournamentScoreboard());
+    AddScene(ScriptConst::GUI_PARTY_PICKER, new GUIPartyPicker());
+    AddScene(ScriptConst::GUI_ARMYCONTROL, new GUIArmyControl());
+    AddScene(ScriptConst::GUI_DEBUG_OPTIONS, new GUIDebugOptions());
+    AddScene(ScriptConst::GUI_POPUP_LAYER, new GUIPopupLayer());
+    AddScene(ScriptConst::GUI_FADE_MAP, new GUIScene(L"FadeMap", L"FadeMap", 3, 0, 0));
+    AddScene(ScriptConst::GUI_STORE, new GUIStore());
+    AddScene(ScriptConst::GUI_LIGHT_LOADING, new GUILightLoading());
+    AddScene(ScriptConst::GUI_FADETOBLACK_LOADING, new GUIFadeToBlackLoading());
+    AddScene(ScriptConst::GUI_CUSTOM_LOADING, new GUICustomLoading());
+    AddScene(ScriptConst::GUI_SAVING, new GUIScene(L"Saving", L"SaveScreen", 8, 6, 0x20));
+    AddScene(ScriptConst::GUI_CRAFTING, new GUICrafting());
+    AddScene(ScriptConst::GUI_LOGIN, new GUILogin());
+    AddScene(ScriptConst::GUI_NAVBAR, new GUIScene(L"NavBar", L"NavBar", 4, 0, 0));
+    AddScene(ScriptConst::GUI_QUICKBAR, new GUIScene(L"Quickbar", L"Quickbar", 4, 0, 0));
+    AddScene(ScriptConst::GUI_MINIMAP, new GUIScene(L"Minimap", L"Minimap", 1, 0, 0));
+    AddScene(ScriptConst::GUI_PORTRAITS, new GUIScene(L"Portraits", L"Portraits", 1, 0, 0));
+    AddScene(ScriptConst::GUI_NOTIFICATIONS, new GUIScene(L"Notifications", L"Notifications", 7, 0, 0));
+    AddScene(ScriptConst::GUI_TOOLTIPS, new GUITooltips());
+    AddScene(ScriptConst::GUI_FLOATY_LAYER, new GUIFloatyLayer());
+    AddScene(ScriptConst::GUI_LOGIN_CONNECTING, new GUIScene(L"LoginConnecting", L"LoginConnecting", 7, 0, 0x20));
+    AddScene(ScriptConst::GUI_LOGIN_CONNECTED, new GUIPurchaseConfirm());
+    AddScene(ScriptConst::GUI_LOGIN_NEW_ACCOUNT, new GUIScene(L"LoginNewAccount", L"LoginNewAccount", 6, 0, 0x20));
+    AddScene(SceneContentManager, new GUIContentManager());
+    AddScene(0x35, new GUIScene(L"LoginViewTOS", L"LoginViewTOS", 7, 0, 0x20));
+    AddScene(0x36, new GUIScreenshots());
+    AddScene(SceneAchievementUnlocked, new GUIAchievementUnlocked(L"Title", L"Text", L"Icon", 5.0f));
+    AddScene(GUICommunityFeatures::SceneId, new GUICommunityFeatures());
+    AddScene(0x39, new GUIScene(L"ContentInstalling", L"ContentInstalling", 7, 0, 0x20));
+    AddScene(GUIItemExamine::SceneId, new GUIItemExamine());
+    AddScene(GUIBookback::SceneId, new GUIBookback());
+    AddScene(SceneBookFront, new GUIScene(L"BookFront", L"BookFront", 4, 0, 0));
+    AddScene(0x3d, new GUIScene(L"PurchasingContent", L"PurchasingContent", 7, 0, 0x20));
+    AddScene(GUICredits::SceneId, new GUICredits());
+    AddScene(0x3f, new GUIScene(L"NewGame", L"NewGame", 6, 0, 0x20));
+
+    fullScreenRing.push_back(ScriptConst::GUI_CHARACTER_RECORD);
+    fullScreenRing.push_back(ScriptConst::GUI_INVENTORY);
+    fullScreenRing.push_back(ScriptConst::GUI_JOURNAL);
+    fullScreenRing.push_back(ScriptConst::GUI_MAP);
+    fullScreenRing.push_back(ScriptConst::GUI_OPTIONS);
+    fullScreenRing.push_back(ScriptConst::GUI_MAIN_MENU);
+
+    dragData.Set(new DragData());
+}
+
+// FUNCTION: 0x0060CB10 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,SetFullScreenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CBC0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,ToggleMainInterfaceMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CC70 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,HideFullScreenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CD20 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,DisplayContextMenuMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CDD0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,HideContextMenuMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CE80 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ShowInventoryGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CF10 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::HideInventoryGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060CFA0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,ShowJournalGUIMessage,{DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D030 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,HideJournalGUIMessage,{DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D0C0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ShowCharGenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D150 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::HideCharGenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D1E0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,ShowCraftingGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D290 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,HideCraftingGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D340 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ShowContainerGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D3D0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::HideContainerGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D460 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::UpdateFloatyLayerStageSizeMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D4F0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToQuestMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D580 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToCodexMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D610 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToJournalPRCTabMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D6A0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToItemMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D730 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToLevelUpMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D7C0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToGuiWithFollowerMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D850 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToStoreMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D8E0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToForumsMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060D970 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToOnlineProfileMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DA00 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::GoToForgotPasswordMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DA90 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ShowDialogBoxMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DB20 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ShowItemSplitDialogMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DBB0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,SetSoundSetMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DC60 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::TestSoundSetMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060DCF0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::ForceInventoryRefreshMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F130 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::InvokeCallbackMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F6E0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,PopGUIScreenMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F790 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,ToggleFullScreenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F840 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,SelectNextCharacterMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F8F0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,SelectPreviousCharacterMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060F9A0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::StartDraggingMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060FA30 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::StopDraggingMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060FEA0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,HideGUIScreenMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x0060FF50 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,GUI::DialogBoxClosedMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x00611600 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,PushGUIScreenMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x00613820 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,DisplayLastFullScreenGUIMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x006138D0 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,CycleFullScreenGUIRightMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x00613980 MessageRegistry::RegisterHandler<GUI::DragonAgeGUISystem,CycleFullScreenGUILeftMessage,{GUI::DragonAgeGUISystem::HandleMessage,0}>
+
+// FUNCTION: 0x00616780
+void GUI::DragonAgeGUISystem::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::InvokeCallbackMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, HideGUIScreenMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, PopGUIScreenMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, PushGUIScreenMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, SetFullScreenGUIMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, ToggleMainInterfaceMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, HideFullScreenGUIMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, ToggleFullScreenGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, DisplayLastFullScreenGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, CycleFullScreenGUIRightMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, CycleFullScreenGUILeftMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, DisplayContextMenuMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, HideContextMenuMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ShowInventoryGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::HideInventoryGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, ShowJournalGUIMessage, &DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, HideJournalGUIMessage, &DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ShowCharGenGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::HideCharGenGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, ShowCraftingGUIMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, HideCraftingGUIMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ShowContainerGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::HideContainerGUIMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::UpdateFloatyLayerStageSizeMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToQuestMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToCodexMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToJournalPRCTabMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToItemMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToLevelUpMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToGuiWithFollowerMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToStoreMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToForumsMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToOnlineProfileMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::GoToForgotPasswordMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ShowDialogBoxMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ShowItemSplitDialogMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, SelectNextCharacterMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, SelectPreviousCharacterMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, SetSoundSetMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::TestSoundSetMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::StartDraggingMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::StopDraggingMessage, &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::DialogBoxClosedMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::DragonAgeGUISystem, GUI::ForceInventoryRefreshMessage,
+                          &GUI::DragonAgeGUISystem::HandleMessage>();
+}
+
+// FUNCTION: 0x00616990
+void GUI::DragonAgeGUISystem::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        GUISystem::RegisterClass();
+        DragonAgeGUISystem::RegisterMessageHandlers();
+    }
+}
+
+// folded in the exe with Stub::ReturnFalse_4 (0x0091FC50)
+bool GUI::DragonAgeGUISystem::HandleMessage(const ::GUI::GoToForumsMessage &)
+{
+    return false;
+}
+
+// Non-GUI COMDAT stray (the GOG copy lives in src/Game/ArmyControl.cpp):
+// FUNCTION: 0x006FDEE0 SmartData::Attribute<ECBase::ECDynArray<GUI::HighlightInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x00AD64E0 `GUI::InvokeCallbackMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD64F0 `GUI::ShowInventoryGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6500 `GUI::HideInventoryGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6510 `GUI::ShowJournalGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6520 `GUI::HideJournalGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6530 `GUI::ShowConversationGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6540 `GUI::HideConversationGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6550 `GUI::ShowCharGenGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6560 `GUI::HideCharGenGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6570 `GUI::ShowContainerGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6580 `GUI::HideContainerGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6590 `GUI::UpdateFloatyLayerStageSizeMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65A0 `GUI::GoToQuestMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65B0 `GUI::GoToCodexMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65C0 `GUI::GoToJournalPRCTabMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65D0 `GUI::GoToItemMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65E0 `GUI::GoToLevelUpMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD65F0 `GUI::GoToGuiWithFollowerMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6600 `GUI::GoToStoreMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6610 `GUI::GoToForumsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6620 `GUI::GoToOnlineProfileMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6630 `GUI::GoToForgotPasswordMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6640 `GUI::ShowDialogBoxMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6650 `GUI::ShowItemSplitDialogMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6660 `GUI::TestSoundSetMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6670 `GUI::StartDraggingMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6680 `GUI::StopDraggingMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6690 `RotatePaperdollLeftMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66A0 `RotatePaperdollRightMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66B0 `RotatePaperdollCameraMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66C0 `UpdatePortraitMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66D0 `SetFullScreenGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66E0 `HideFullScreenGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD66F0 `ShowCraftingGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6700 `HideCraftingGUIMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6710 `RepairItemMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6720 `AttachRuneToItemMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6730 `DetachRuneFromItemMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6740 `SetSoundSetMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6750 `PlaySoundSetEntryMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6760 `GUI::ForceInventoryRefreshMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD67A0 `GUI::DragonAgeGUISystem::UpdateSharedMapCreatures'::`2'::`dynamic atexit destructor for 's_creatureFlags''
+// FUNCTION: 0x00AD67B0 `GUI::DragonAgeGUISystem::UpdateSharedMapCreatures'::`2'::`dynamic atexit destructor for 's_creatureIds''
+// FUNCTION: 0x00AD67C0 `GUI::DragonAgeGUISystem::UpdateSharedMapCreatures'::`2'::`dynamic atexit destructor for 's_creaturePositions''

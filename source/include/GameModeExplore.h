@@ -1,0 +1,239 @@
+#pragma once
+#include "NoWinClassMacros.h"
+// GameModeExplore: a GameMode (sizeof 0x700).
+#include "ECBase/ECDynArray.h"
+#include "ECBase/ECString.h"
+#include "Math/Vector3f.h"
+#include "Math/Vector4f.h"
+#include "SmartData/Attribute.h"
+#include "SmartData/ObjectIDMemberLookup.h"
+#include "World/RaycastHit.h"
+#include "CursorTarget.h"
+#include "AIMaster.h"
+#include "GameMode.h"
+#include <string>
+#include <stddef.h>
+class CameraRig;
+#ifdef GetClassInfo
+#undef GetClassInfo // windows.h macros: they would rename the
+                    // GetClassInfo/RegisterClass overrides (to ...A) and add
+                    // two slots
+#endif
+#ifdef RegisterClass
+#undef RegisterClass
+#endif
+class CCCreature;
+class CCObject;
+class ActivateAnalogTargetModeMessage;
+class ActivateLinearTargetModeMessage;
+class CameraZoomInMessage;
+class CameraZoomOutMessage;
+class CancelAbilityTargetingMessage;
+class CenterOnMainPartyMemberMessage;
+class CenterOnObjectMessage;
+class CenterOnObjectUnderCursorMessage;
+class DisableObjectGlowMessage;
+class EnableObjectGlowMessage;
+class FocusCameraOnObject;
+class HideAllFloatiesMessage;
+class MoveCharacterToLocationMessage;
+class PerformAbilityMessage;
+class PerformAbilityOnPlayerMessage;
+class PerformAbilityOnSelectedTargetMessage;
+class PerformAbilityOnTargetUnderCursorMessage;
+class PerformDefaultActionOnTargetMessage;
+class PerformPrimaryActionOnTargetUnderCursorMessage;
+class PerformSecondaryActionOnTargetMessage;
+class PerformSecondaryActionOnTargetUnderCursorMessage;
+class PerformUseObjectMessage;
+class PreMoveCharacterToLocationMessage;
+class SelectHostileUnderCursorMessage;
+class SelectNextCharacterMessage;
+class SelectNextCreatureTargetMessage;
+class SelectNextHostileTargetMessage;
+class SelectNextUsableObjectMessage;
+class SelectPartyMemberIndexMessage;
+class SelectPartyMemberUnderCursorMessage;
+class SelectPreviousCharacterMessage;
+class SelectPreviousCreatureTargetMessage;
+class SelectPreviousHostileTargetMessage;
+class SelectPreviousUsableObjectMessage;
+class SetQuickslotMessage;
+class ShowAllFloatiesMessage;
+class ShowPartyPickerMessage;
+class TeleportPlayerMessage;
+class ToggleFullPartySelectMessage;
+class ToggleHoldPartyMessage;
+class ToggleRunWalkMessage;
+class ToggleTacticalCameraMessage;
+
+class GameModeExplore : public GameMode
+{
+  public:
+    DAO_DECLARE_CLASS_INFO(GameMode::StaticClassInfo())
+    // Exe-proven static members of GameModeExplore
+    static int g_aimRing;                                                              // 0x00C0679C
+    static bool g_aimRemake;                                                           // 0x00C35E74
+    static bool s_dragSelecting;                                                       // 0x00C35E75
+    static bool s_dragBoxMoved;                                                        // 0x00C35E76
+    static bool s_movePressed;                                                         // 0x00C35E77
+    static float s_postCutsceneInputFilterTimer;                                       // 0x00C35E78
+    static CursorTarget g_abilityTargeting;                                            // 0x00C35F60
+    static SmartData::Attribute<unsigned int> s_guiTargetedPlayer;                     // 0x00C35FF0
+    static SmartData::Attribute<float> s_targetRadius;                                 // 0x00C36000
+    static Input::AxisPoint s_dragSelectStart;                                         // 0x00C36010
+    static ECBase::ECDynArray<unsigned int> s_dragSelection;                           // 0x00C36018
+    static SmartData::Attribute<int> s_crossHairPosX;                                  // 0x00C36028
+    static SmartData::Attribute<int> s_crossHairPosY;                                  // 0x00C36038
+    static SmartData::Attribute<unsigned int, ObjectIDMemberLookup> s_pendingTargetId; // 0x00C36048
+    static SmartData::Attribute<float> s_cameraPositionX;                              // 0x00C36058
+    static SmartData::Attribute<float> s_cameraPositionY;                              // 0x00C36068
+    static SmartData::Attribute<float> s_cameraOrientationY;                           // 0x00C36078
+    static SmartData::Attribute<float> s_cameraPivotPositionX;                         // 0x00C36088
+    static SmartData::Attribute<float> s_cameraPivotPositionY;                         // 0x00C36098
+    static bool s_steeringReset;                                                       // 0x00C371B8
+
+    virtual void UpdateLookAtOffset();                      // new slot 30, 0x0070B7D0
+    virtual int vf7C(int arg);                              // new slot 31, 0x00917480
+    virtual Messages::ClassInfo *GetClassInfo();            // override slot 0, 0x0070B4B0
+    virtual SmartData::SmartObject *Clone();                // override slot 1, 0x0070E7B0
+    virtual void RegisterClass();                           // override slot 2, 0x007138D0
+    virtual void RegisterMessageHandlers();                 // override slot 3, 0x007136D0
+    virtual ~GameModeExplore();                             // override slot 4, 0x0070C750
+    virtual void Enter();                                   // override slot 6, 0x0070E820
+    virtual void Leave(int arg);                            // override slot 7, 0x00711480
+    virtual void Update(float dt);                          // override slot 8, 0x00712F90
+    virtual bool IsBaseMode();                              // override slot 10, 0x004137C0
+    virtual void OnPausedChanged(bool paused);              // override slot 15, 0x0070B950
+    virtual bool ShouldShowSelectionRings();                // override slot 16, 0x0070B540
+    virtual bool RunsPerception();                          // override slot 19, 0x004137C0
+    virtual bool RunsAmbientDialog();                       // override slot 21, 0x004137C0
+    virtual void UpdateCamera(float dt);                    // override slot 22, 0x0070B6C0
+    virtual void RetargetCamera();                          // override slot 24, 0x0070BDF0
+    virtual int IsInTargetingMode();                        // override slot 25, 0x0070B4E0
+    virtual void SetLodBandEdges();                         // override slot 26, 0x0070AB10
+    virtual void UpdateCursorShape(float dt);               // override slot 28, 0x0070F600
+    virtual void UpdateInputContext();                      // override slot 29, 0x00710120
+    bool AimObjectValid(unsigned int id, unsigned int arg); // 0x0070F090
+    bool AimRecordValid(World::RaycastHit *record,
+                        unsigned char flags);      // 0x0070F030
+    int AimRingEffect(int shape, char outOfReach); // 0x0070AB20
+    int AttackTarget(CCCreature *creature);        // address 70b980 (ret 4; upstream signature row
+                                                   // erroneously has 0 params __stdcall(void *this))
+    int AttackTargetById(int id);                  // 0x0070C970
+    void BeginDragSelect();                        // 0x0070BDB0
+    void BeginScriptTargeting(int request, float size, float, int eventType, int callerId, int targetId,
+                              ECBase::ECString name);       // 0x0070BB70
+    void BeginTargeting(int ability, int caster, int item); // 0x0070BA30
+    bool CanMoveTo(World::RaycastHit *param);               // 0x0070C840
+    void CastCursorRay();                                   // 0x0070B590
+    void CheckTargeting();                                  // 0x00711E80
+    void ClearAllGlow();                                    // 0x0070D410
+    void ClearCursorLookTarget();                           // 0x0070BF00
+    void EndTargeting();                                    // 0x007113F0
+    void FlagSteeringReset();                               // 0x0070AB00
+    GameModeExplore(GameModeController *a, CameraRig *b);   // 0x00713920
+    int GetHostileTargetOfCreature(CCCreature *creature);   // 0x0070F2F0
+    int GetHostileTargetOfCreatureId(int id);               // 0x00710B60
+    static void GetObjectCursorName(CCObject *obj,
+                                    ECBase::ECString *out);                                      // 0x0070CDA0
+    static int GetPrimaryActionKind(CCObject *obj);                                              // 0x0070CAD0
+    static int GetSecondaryActionKind(CCObject *object);                                         // 0x0070CC50
+    int GetTargetingStartObjectId();                                                             // 0x0070C7D0
+    static int __cdecl IsCreatureTargetCandidate(CCObject *creature);                            // 0x0070BFA0
+    static int __cdecl IsHostileTargetCandidate(CCObject *object);                               // 0x0070EF20
+    static int __cdecl IsUsableObjectCandidate(CCObject *obj);                                   // 0x0070EFA0
+    void MarkAimedArea();                                                                        // 0x00710B90
+    int MoveTo(int id, Math::Vector4f *dest, int mode);                                          // 0x0070BE80
+    bool PerformActionOnTarget(CCObject *target, int kind, int flag);                            // 0x00712830
+    World::RaycastHit *PickUnderCursor();                                                        // 0x0070EAA0
+    void RebuildDragSelection(ECBase::ECDynArray<unsigned int> *list);                           // 0x007121E0
+    void RefreshObjectGlow();                                                                    // 0x0070D2B0
+    void SetDragSelectHighlight(ECBase::ECDynArray<unsigned int> *ids, unsigned char highlight); // 0x0070C900
+    void SetHoverObject(ObjectId id);                                                            // 0x0070C040
+    void TeleportPlayerToCursor();                                                               // 0x0070D490
+    void UpdateAim();                                                                            // 0x00710F80
+    void UpdateCursor();                                                                         // 0x0070F270
+    void UpdateDragSelect();                                                                     // 0x00712450
+    void UpdateHighlightedObject();                                                              // 0x0070D6E0
+    void UpdateHoverObject();                                                                    // 0x0070D170
+    void UpdateInteractionMarkers();                                                             // 0x0070D340
+    void UpdatePartyFollowers();                                                                 // 0x0070C020
+    void UpdatePlayerSteering(float dt);                                                         // 0x0070BE60
+    void UpdateSelectedTargetMarker();                                                           // 0x00712700
+    void UseAbility(int a, int b, int c, int d, Math::Vector4f *e);                              // 0x00711680
+    bool ValidTarget(CCObject *t, unsigned char flags);                                          // 0x0070D550
+    void SelectTarget(int targetId);                                                             // 0x0070D030
+    void AutoLevelUpParty();                                                                     // 0x0070D760
+
+    int unk84;                       // +0x84
+    float unk88;                     // +0x88
+    __declspec(align(16)) int unk90; // +0x90
+    int unk94;                       // +0x94
+    int unk98;                       // +0x98
+    ObjectId cursorLookTarget;       // +0x9C
+    Vector3f lastMoveDestination;    // +0xA0
+    int cursorLookDelay;             // +0xB0
+    float unkB4;                     // +0xB4
+    float unkB8;                     // +0xB8
+    ObjectId controlledAttackTarget; // +0xBC
+    float colorFadeTimer;            // +0xC0
+    unsigned char colorFadeActive;   // +0xC4
+    float colorFadeStart;            // +0xC8
+    ObjectId cursorObject;           // +0xCC
+    World::RaycastHit *cursorHit;    // +0xD0
+    bool groundWalkable;             // +0xD4
+    World::RaycastHit hits[32];      // +0xE0
+    int hitCount;                    // +0x6E0
+    float pickTimer;                 // +0x6E4
+    ObjectId lastPickedObject;       // +0x6E8
+    int unk6EC;                      // +0x6EC
+    ObjectId highlightedObject;      // +0x6F0
+
+    // Overloads the handler templates are named by
+    // (Messages/Private/MemberFunctionMessageHandler.h); the registrations in the
+    // sources use the library-named HandleMessage_<Message> members.
+  public:
+    using GameMode::HandleMessage;
+    bool HandleMessage(const ::ActivateAnalogTargetModeMessage &message);
+    bool HandleMessage(const ::ActivateLinearTargetModeMessage &message);
+    bool HandleMessage(const ::CameraZoomInMessage &message);
+    bool HandleMessage(const ::CameraZoomOutMessage &message);
+    bool HandleMessage(const ::CancelAbilityTargetingMessage &message);
+    bool HandleMessage(const ::CenterOnMainPartyMemberMessage &message);
+    bool HandleMessage(const ::CenterOnObjectMessage &message);
+    bool HandleMessage(const ::CenterOnObjectUnderCursorMessage &message);
+    bool HandleMessage(const ::DisableObjectGlowMessage &message);
+    bool HandleMessage(const ::EnableObjectGlowMessage &message);
+    bool HandleMessage(const ::FocusCameraOnObject &message);
+    bool HandleMessage(const ::HideAllFloatiesMessage &message);
+    bool HandleMessage(const ::MoveCharacterToLocationMessage &message);
+    bool HandleMessage(const ::PerformAbilityMessage &message);
+    bool HandleMessage(const ::PerformAbilityOnPlayerMessage &message);
+    bool HandleMessage(const ::PerformAbilityOnSelectedTargetMessage &message);
+    bool HandleMessage(const ::PerformAbilityOnTargetUnderCursorMessage &message);
+    bool HandleMessage(const ::PerformDefaultActionOnTargetMessage &message);
+    bool HandleMessage(const ::PerformPrimaryActionOnTargetUnderCursorMessage &message);
+    bool HandleMessage(const ::PerformSecondaryActionOnTargetMessage &message);
+    bool HandleMessage(const ::PerformSecondaryActionOnTargetUnderCursorMessage &message);
+    bool HandleMessage(const ::PerformUseObjectMessage &message);
+    bool HandleMessage(const ::PreMoveCharacterToLocationMessage &message);
+    bool HandleMessage(const ::SelectHostileUnderCursorMessage &message);
+    bool HandleMessage(const ::SelectNextCharacterMessage &message);
+    bool HandleMessage(const ::SelectNextCreatureTargetMessage &message);
+    bool HandleMessage(const ::SelectNextHostileTargetMessage &message);
+    bool HandleMessage(const ::SelectNextUsableObjectMessage &message);
+    bool HandleMessage(const ::SelectPartyMemberIndexMessage &message);
+    bool HandleMessage(const ::SelectPartyMemberUnderCursorMessage &message);
+    bool HandleMessage(const ::SelectPreviousCharacterMessage &message);
+    bool HandleMessage(const ::SelectPreviousCreatureTargetMessage &message);
+    bool HandleMessage(const ::SelectPreviousHostileTargetMessage &message);
+    bool HandleMessage(const ::SelectPreviousUsableObjectMessage &message);
+    bool HandleMessage(const ::SetQuickslotMessage &message);
+    bool HandleMessage(const ::ShowAllFloatiesMessage &message);
+    bool HandleMessage(const ::TeleportPlayerMessage &message);
+    bool HandleMessage(const ::ToggleFullPartySelectMessage &message);
+    bool HandleMessage(const ::ToggleHoldPartyMessage &message);
+    bool HandleMessage(const ::ToggleRunWalkMessage &message);
+    bool HandleMessage(const ::ToggleTacticalCameraMessage &message);
+};

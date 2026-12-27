@@ -1,0 +1,101 @@
+#pragma once
+#include "ECBase/ECString.h"
+#include "Renderer/ClearColor.h"
+#include <windows.h>
+#include "Multithreading/ScopedLock.h"
+#include "Graphics/IMemoryFootprint.h"
+#include <xutility>
+#include "dao_vc8_intrin.h"
+#include <vector>
+#include <map>
+#include "ECBase/ECDynArray.h"
+#include "FixedArray.h"
+#include "Graphics/MaterialSemantic.h"
+#include "Graphics/GraphicsDriver.h"
+#include "Graphics/RenderTarget.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "Gff4/Field.h"
+#include "Gff4/ListReader.h"
+#include "Multithreading/SynchSafePointer.h"
+#include "Renderer/FrameBufferEffect.h"
+
+class Resources;
+
+namespace Renderer
+{
+class FBRenderTargetResource;
+class FrameBufferEffects
+{
+  public:
+    ECBase::ECDynArray<FrameBufferEffect *> effects;
+    unsigned char enabled;
+    FrameBufferEffects(unsigned reserve);
+    ~FrameBufferEffects();
+    static void ForgetBoundTarget(Graphics::RenderTarget *target);
+    static void DrawFilterQuad(FrameBufferFilter *filter, Graphics::MaterialSemantic *semantic);
+    static void __cdecl OnResize(int width, int height, unsigned int targetWidth, unsigned int targetHeight,
+                                 unsigned char force);
+    void SendEvent(int event);
+    FrameBufferEffect *Find(const ECBase::ECString &name);
+    static void ClearTargets();
+    static void TriggerEvent(int event);
+    void BlendValuesFrom(FrameBufferEffects *other, float t);
+    static void RemoveAutoClearTarget(FBRenderTargetResource *target);
+    void Sort();
+    unsigned LoadAndAdd(const ECBase::ECString &name, bool enabled);
+    void Add(FrameBufferEffect *effect, unsigned char sort);
+    void DeleteAll();
+    static void LoadFile(Resources *resource, FrameBufferEffects *manager);
+    static void Shutdown();
+    static void CreatePreallocatedResource();
+    static void SetAreaColorCurve(ECBase::ECString *name);
+    static void ClearAreaColorCurve();
+    static void Startup(Graphics::GraphicsDriver *device, ECBase::ECString *initialEffects);
+    static Graphics::Batch *s_fullScreenQuad;
+    static Graphics::RenderStream *s_fullScreenQuadVertexBuffer;
+    static unsigned int s_mainWidth, s_mainHeight;
+    static float s_viewportScaleX, s_viewportScaleY;
+    static unsigned char s_started;
+    static Graphics::GraphicsDriver *s_driver;
+    static FBRenderTargetResource **s_preallocatedResources;
+};
+struct TreeNode
+{
+    TreeNode *f0;
+    TreeNode *f4;
+    TreeNode *f8;
+};
+extern FixedArray<Graphics::RenderTarget *> s_boundTargets;
+extern unsigned char g_effectPassFlag;
+void __cdecl SetEffectPassFlag();
+void __cdecl ClearEffectPassFlag();
+int __cdecl LoadFrameBufferEffects(const ECBase::ECString &fileName,
+                                   ECBase::ECDynArray<FrameBufferEffect *> *effectsOut);
+FrameBufferEffect *LoadFBEffectFromGFF(Gff4::StructReader *gffStruct);
+class FBEffectRequest;
+extern ECBase::ECDynArray<FBEffectRequest *> *s_pendingFBEffectRequests;
+extern WStringMap<Multithreading::SynchSafePointer<Graphics::Texture> > s_sharedTargets;
+extern Multithreading::SynchSafePointer<Graphics::Texture> g_areaColorCurveTexture, g_defaultColorCurveTexture;
+Multithreading::SynchSafePointer<Graphics::Texture> *__cdecl GetColorCurveTextureRef();
+void __cdecl LoadFBEffectFileByName(ECBase::ECString *fileName);
+void __cdecl CreateFullScreenQuad();
+} // namespace Renderer
+extern Multithreading::Mutex g_renderTargetMutex;
+extern ECBase::ECDynArray<Renderer::FBRenderTargetResource *> g_autoClearResources; // the FBRenderTargetResource* the
+                                                                                    // auto-clear pass walks
+extern Graphics::RenderTarget *g_mainRenderTarget;
+extern Eclipse::IGraphicsInternal *g_graphics;
+extern bool g_frameEffectsEnabled;
+extern Renderer::FrameBufferEffects g_loadedFrameBufferEffects, g_screenFrameBufferEffects;
+extern Renderer::FrameBufferEffects *g_currentFrameBufferEffects;
+
+// Free functions defined in FrameBufferEffects.cpp, declared here once for all users.
+namespace Renderer
+{
+void SetReadCinematicsElements(unsigned char);
+} // namespace Renderer
+
+namespace Renderer
+{
+int ParseFBEffectEvent(const wchar_t *);
+} // namespace Renderer

@@ -1,0 +1,57 @@
+#pragma once
+#include "NoWinClassMacros.h"
+#include "SmartData/Attribute.h"
+#include "SmartData/IndexedPointerMemberLookup.h"
+#include "SmartData/InternalStorage.h"
+#include "SmartData/NoMemberLookup.h"
+#include "SmartData/ObserverNotification.h"
+#include "GUI/GUIScene.h"
+#include "ECBase/ECDynArray.h"
+#include "GUI/Recipe.h"
+
+class CountIngredientsMessage;
+class CraftItemMessage;
+
+namespace GUI
+{
+// Allocated size 0xEC (0x00727C34).
+class GUICrafting : public GUIScene
+{
+  public:
+    DAO_DECLARE_CLASS_INFO(GUIScene::StaticClassInfo())
+    virtual Messages::ClassInfo *GetClassInfo() // override slot 0, 0x00727540
+    {
+        return StaticClassInfo();
+    }
+    virtual SmartData::SmartObject *Clone(); // override slot 1, 0x00727C10
+    virtual void RegisterClass()             // override slot 2, 0x00727570
+    {
+        if (StaticClassInfo()->id == -1)
+        {
+            if (GUIScene::StaticClassInfo()->id == -1)
+            {
+                SmartData::SmartObject::RegisterClass();
+            }
+            GUICrafting::RegisterMessageHandlers();
+        }
+    }
+    virtual void RegisterMessageHandlers(); // override slot 3, 0x00726660
+    virtual ~GUICrafting();                 // override slot 4, 0x00727C80 (body 0x00727470)
+    virtual void OnShow();                  // override slot 5, 0x007276E0
+    virtual void Close();                   // override slot 6, 0x00727BF0
+    GUICrafting();                          // 0x00727E20
+
+    SmartData::Attribute<unsigned int, SmartData::NoMemberLookup, SmartData::InternalStorage,
+                         SmartData::ObserverNotification>
+        skill; // +0xC0
+    // the recipes OnShow 0x007276E0 builds from the crafting table (push_back),
+    // DestroyAll in Close 0x00727BF0 and ~GUICrafting 0x00727470; named "Recipes"
+    // by the constructor 0x00727E20
+    SmartData::Attribute<ECBase::ECDynArray<GUI::Recipe *>, SmartData::IndexedPointerMemberLookup,
+                         SmartData::InternalStorage, SmartData::ObserverNotification>
+        recipes; // +0xD0
+
+    bool HandleMessage(const ::CountIngredientsMessage &message);
+    bool HandleMessage(const ::CraftItemMessage &message);
+};
+} // namespace GUI

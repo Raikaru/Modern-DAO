@@ -1,0 +1,1435 @@
+// The original translation unit of the object 0x00620900..0x00627D50 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GUIPCH.h"
+#include "GUI/GUICommunityFeatures.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GUI/DialogBoxClosedMessage.h"
+#include "ECFileAccess/DirectoryEntry.h"
+#include "ECFileAccess/Aliases.h"
+#include "ECFileAccess/JPGFileAccess.h"
+#include "ECFileAccess/ImageTextInfo.h"
+#include "SmartData/TokenManager.h"
+#include "CClientExoApp.h"
+#include "CClientOptions.h"
+#include "EclipseGame.h"
+#include "LockerManager.h"
+#include "LocString.h"
+#include "PopupData.h"
+#include "MessageRegistry.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "ClearAchievementStatusMessage.h"
+#include "DeleteSelectedScreenshotsMessage.h"
+#include "FilterScreenshotListMessage.h"
+#include "GUICanDeleteSSMessage.h"
+#include "LoadScreenshotInfoMessage.h"
+#include "RetrieveAchievementInfoMessage.h"
+#include "RetrieveAchievementListMessage.h"
+#include "RetrieveScreenshotListMessage.h"
+#include "ScreenshotInfoChangedMessage.h"
+#include "SelectScreenshotMessage.h"
+#include "UnselectAllScreenshotsMessage.h"
+#include "UploadSelectedScreenshotsMessage.h"
+#include "SmartData/IndexedPointerArrayTraits.h"
+
+Messages::ClassInfo GUI::GUICommunityFeatures::s_classInfo = {-1, 0};
+
+#ifdef DeleteFile
+#undef DeleteFile
+#endif
+
+extern const unsigned int kFileAccessReadWrite;
+extern const unsigned int kFileOpenExisting;
+extern CClientOptions *g_ClientOptions;
+
+namespace ECFileAccess
+{
+bool DeleteFile(const ECBase::ECString &path);
+bool __cdecl FindFiles(const ECBase::ECString &path, const ECBase::ECString &pattern,
+                       ECBase::ECList<DirectoryEntry> &files, bool sort);
+} // namespace ECFileAccess
+
+// Folded constant-true filter predicate (Stub::ReturnTrue at 0x004137C0).
+bool __cdecl IsAnyShot(GUI::GUIScreenshotInfo *)
+{
+    return true;
+}
+
+static inline void SetNotice(PopupData &popup, unsigned int id)
+{
+    popup.first.SetStringId(id);
+    popup.showInputBox = 0;
+    popup.locs28[0].SetStringId(0x4f76b);
+    popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+}
+
+static inline void ShowCommunityPopup(PopupData &popup)
+{
+    GUI::DragonAgeGUISystem *sys = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+    if (sys)
+    {
+        sys->ShowPopup(&popup);
+    }
+}
+
+static inline void AddFilterIfMissing(ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *> *filters,
+                                      GUI::GUICommunityFeatures::tagFilterData *entry)
+{
+    if (filters->IndexOf(entry) == -1)
+    {
+        filters->push_back(entry);
+    }
+}
+
+static inline ECBase::ECString &ExifValue(ECFileAccess::ImageTextInfo &exif, const ECBase::ECString &key)
+{
+    return exif.map[key];
+}
+
+Messages::ClassInfo RetrieveAchievementInfoMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ClearAchievementStatusMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo RetrieveScreenshotListMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo SelectScreenshotMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo UploadSelectedScreenshotsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo DeleteSelectedScreenshotsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo UnselectAllScreenshotsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ScreenshotInfoChangedMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUICanDeleteSSMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo FilterScreenshotListMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo LoadScreenshotInfoMessage::s_classInfo = {-1, 0};
+
+// From
+// src/GUI/0x00620900_GUI_GUICommunityFeatures_HandleMessage_RetrieveScreenshotListMessage.cpp
+// FUNCTION: 0x00620900
+bool GUI::GUICommunityFeatures::HandleMessage(const ::RetrieveScreenshotListMessage &message)
+{
+    RefreshData();
+    return true;
+}
+
+// FUNCTION: 0x00620910
+int GUI::GUICommunityFeatures::UploadCategoryOf(int type)
+{
+    if (type == 2)
+    {
+        return 5;
+    }
+    if (type == 1)
+    {
+        return 6;
+    }
+    return type == 0 ? 7 : 0;
+}
+
+// FUNCTION: 0x00620940
+const wchar_t *GUI::GUICommunityFeatures::ScreenshotFolderOf(int type)
+{
+    switch (type)
+    {
+    case 0:
+        return L"SCREENSHOTS_USER";
+    case 1:
+        return L"SCREENSHOTS_ACHIEVEMENT";
+    case 2:
+        return L"SCREENSHOTS_STORY";
+    default:
+        return L"";
+    }
+}
+
+// FUNCTION: 0x00620980
+bool __cdecl GUI::GUICommunityFeatures::IsAchievementShot(GUIScreenshotInfo *info)
+{
+    return info->category == 1;
+}
+
+// FUNCTION: 0x006209A0
+bool __cdecl GUI::GUICommunityFeatures::IsPlayerShot(GUIScreenshotInfo *info)
+{
+    return info->category == 0;
+}
+
+// FUNCTION: 0x006209B0
+bool __cdecl GUI::GUICommunityFeatures::IsStoryShot(GUIScreenshotInfo *info)
+{
+    return info->category == 2;
+}
+
+// FUNCTION: 0x006209D0
+Messages::Message *RetrieveAchievementListMessage::Create()
+{
+    return new RetrieveAchievementListMessage();
+}
+
+// FUNCTION: 0x00620A30
+Messages::Message *RetrieveAchievementInfoMessage::Create()
+{
+    return new RetrieveAchievementInfoMessage();
+}
+
+// FUNCTION: 0x00620AB0
+Messages::Message *ClearAchievementStatusMessage::Create()
+{
+    return new ClearAchievementStatusMessage();
+}
+
+// FUNCTION: 0x00620B30
+Messages::Message *RetrieveScreenshotListMessage::Create()
+{
+    return new RetrieveScreenshotListMessage();
+}
+
+// FUNCTION: 0x00620B90
+Messages::Message *SelectScreenshotMessage::Create()
+{
+    return new SelectScreenshotMessage();
+}
+
+// FUNCTION: 0x00620C10
+Messages::Message *UploadSelectedScreenshotsMessage::Create()
+{
+    return new UploadSelectedScreenshotsMessage();
+}
+
+// FUNCTION: 0x00620C70
+Messages::Message *DeleteSelectedScreenshotsMessage::Create()
+{
+    return new DeleteSelectedScreenshotsMessage();
+}
+
+// FUNCTION: 0x00620CD0
+Messages::Message *UnselectAllScreenshotsMessage::Create()
+{
+    return new UnselectAllScreenshotsMessage();
+}
+
+// FUNCTION: 0x00620D30
+Messages::Message *ScreenshotInfoChangedMessage::Create()
+{
+    return new ScreenshotInfoChangedMessage();
+}
+
+// FUNCTION: 0x00620DB0
+Messages::Message *GUICanDeleteSSMessage::Create()
+{
+    return new GUICanDeleteSSMessage();
+}
+
+// FUNCTION: 0x00620E30
+Messages::Message *FilterScreenshotListMessage::Create()
+{
+    return new FilterScreenshotListMessage();
+}
+
+// FUNCTION: 0x00620EB0
+Messages::Message *LoadScreenshotInfoMessage::Create()
+{
+    return new LoadScreenshotInfoMessage();
+}
+
+Messages::ClassInfo RetrieveAchievementListMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x00620F30
+Messages::ClassInfo *RetrieveAchievementListMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00620F60
+Messages::Message *RetrieveAchievementListMessage::Clone()
+{
+    return new RetrieveAchievementListMessage(*this);
+}
+
+// FUNCTION: 0x00620FD0
+void RetrieveAchievementListMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00620FF0
+ECBase::ECString *RetrieveAchievementListMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RetrieveAchievementListMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00621060
+Messages::ClassInfo *RetrieveAchievementInfoMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621090
+Messages::Message *RetrieveAchievementInfoMessage::Clone()
+{
+    return new RetrieveAchievementInfoMessage(*this);
+}
+
+// FUNCTION: 0x00621100
+void RetrieveAchievementInfoMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621120
+ECBase::ECString *RetrieveAchievementInfoMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RetrieveAchievementInfoMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void RetrieveAchievementInfoMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&achievementIndex);
+}
+
+// FUNCTION: 0x00621190
+Messages::ClassInfo *ClearAchievementStatusMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006211C0
+Messages::Message *ClearAchievementStatusMessage::Clone()
+{
+    return new ClearAchievementStatusMessage(*this);
+}
+
+// FUNCTION: 0x00621230
+void ClearAchievementStatusMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621250
+ECBase::ECString *ClearAchievementStatusMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ClearAchievementStatusMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void ClearAchievementStatusMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&achievementIndex);
+}
+
+// FUNCTION: 0x006212C0
+Messages::ClassInfo *RetrieveScreenshotListMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006212F0
+Messages::Message *RetrieveScreenshotListMessage::Clone()
+{
+    return new RetrieveScreenshotListMessage(*this);
+}
+
+// FUNCTION: 0x00621360
+void RetrieveScreenshotListMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621380
+ECBase::ECString *RetrieveScreenshotListMessage::GetName()
+{
+    static ECBase::ECString s_name(L"RetrieveScreenshotListMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x006213F0
+Messages::ClassInfo *SelectScreenshotMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621420
+Messages::Message *SelectScreenshotMessage::Clone()
+{
+    return new SelectScreenshotMessage(*this);
+}
+
+// FUNCTION: 0x00621490
+void SelectScreenshotMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x006214B0
+void SelectScreenshotMessage::Read(Messages::DataStream *s)
+{
+    s->ReadInt32(&this->screenshotIndex);
+    s->ReadBool(&this->isSelected);
+}
+
+// FUNCTION: 0x006214E0
+ECBase::ECString *SelectScreenshotMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SelectScreenshotMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00621550
+Messages::ClassInfo *UploadSelectedScreenshotsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621580
+Messages::Message *UploadSelectedScreenshotsMessage::Clone()
+{
+    return new UploadSelectedScreenshotsMessage(*this);
+}
+
+// FUNCTION: 0x006215F0
+void UploadSelectedScreenshotsMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621610
+ECBase::ECString *UploadSelectedScreenshotsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"UploadSelectedScreenshotsMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00621680
+Messages::ClassInfo *DeleteSelectedScreenshotsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006216B0
+Messages::Message *DeleteSelectedScreenshotsMessage::Clone()
+{
+    return new DeleteSelectedScreenshotsMessage(*this);
+}
+
+// FUNCTION: 0x00621720
+void DeleteSelectedScreenshotsMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621740
+ECBase::ECString *DeleteSelectedScreenshotsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"DeleteSelectedScreenshotsMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x006217B0
+Messages::ClassInfo *UnselectAllScreenshotsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x006217E0
+Messages::Message *UnselectAllScreenshotsMessage::Clone()
+{
+    return new UnselectAllScreenshotsMessage(*this);
+}
+
+// FUNCTION: 0x00621850
+void UnselectAllScreenshotsMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621870
+ECBase::ECString *UnselectAllScreenshotsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"UnselectAllScreenshotsMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x006218E0
+Messages::ClassInfo *ScreenshotInfoChangedMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621910
+Messages::Message *ScreenshotInfoChangedMessage::Clone()
+{
+    return new ScreenshotInfoChangedMessage(*this);
+}
+
+// FUNCTION: 0x00621980
+void ScreenshotInfoChangedMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x006219A0
+ECBase::ECString *ScreenshotInfoChangedMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ScreenshotInfoChangedMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void ScreenshotInfoChangedMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&screenshotIndex);
+}
+
+// FUNCTION: 0x00621A10
+Messages::ClassInfo *GUICanDeleteSSMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621A40
+Messages::Message *GUICanDeleteSSMessage::Clone()
+{
+    Messages::Message *result = 0;
+    result = new GUICanDeleteSSMessage(*this);
+    return result;
+}
+
+// FUNCTION: 0x00621AB0
+void GUICanDeleteSSMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621AD0
+ECBase::ECString *GUICanDeleteSSMessage::GetName()
+{
+    static ECBase::ECString s_name(L"GUICanDeleteSSMessage");
+    return &s_name;
+}
+
+// the exe folds this body with 0x00774030
+void GUICanDeleteSSMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadBool(&confirmed);
+}
+
+// FUNCTION: 0x00621B40
+Messages::ClassInfo *FilterScreenshotListMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621B70
+Messages::Message *FilterScreenshotListMessage::Clone()
+{
+    return new FilterScreenshotListMessage(*this);
+}
+
+// FUNCTION: 0x00621BE0
+void FilterScreenshotListMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621C00
+ECBase::ECString *FilterScreenshotListMessage::GetName()
+{
+    static ECBase::ECString s_name(L"FilterScreenshotListMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void FilterScreenshotListMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&filterType);
+}
+
+// FUNCTION: 0x00621C70
+Messages::ClassInfo *LoadScreenshotInfoMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00621CA0
+Messages::Message *LoadScreenshotInfoMessage::Clone()
+{
+    return new LoadScreenshotInfoMessage(*this);
+}
+
+// FUNCTION: 0x00621D10
+void LoadScreenshotInfoMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00621D30
+ECBase::ECString *LoadScreenshotInfoMessage::GetName()
+{
+    static ECBase::ECString s_name(L"LoadScreenshotInfoMessage");
+    return &s_name;
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x00775B90)
+void LoadScreenshotInfoMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadInt32(&screenshotIndex);
+}
+
+// From
+// src/GUI/0x00621DA0_GUI_GUICommunityFeatures_HandleMessage_DeleteSelectedScreenshotsMessage.cpp
+// FUNCTION: 0x00621DA0
+bool GUI::GUICommunityFeatures::HandleMessage(const ::DeleteSelectedScreenshotsMessage &message)
+{
+    PopupData popup;
+
+    if (selectedScreenshotCount == 0)
+    {
+        SetNotice(popup, 0x5cf9e);
+    }
+    else
+    {
+        popup.first.SetStringId(0x5cf9f);
+        popup.showInputBox = 0;
+        popup.locs28[0].SetStringId(0x4f770);
+        popup.slots[0].Assign(L"GUICommunityFeatures.GUICanDeleteSS 1");
+        popup.locs28[1].SetStringId(0x4f771);
+        popup.slots[1].Assign(L"GUICommunityFeatures.GUICanDeleteSS 0");
+    }
+    ShowCommunityPopup(popup);
+    return true;
+}
+
+// FUNCTION: 0x00621ED0 SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::operator+=
+
+// The achievement list uses s_default at 0x00C34068.
+// FUNCTION: 0x00621EF0 ECBase::ECDynArray<OnlineFeatures::Achievement*>::At
+
+// FUNCTION: 0x00621F20 SmartData::Attribute<GUI::GUICommunityFeatures::GUIAchievementInfo *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute<GUI::GUICommunityFeatures::GUIAchievementInfo *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>
+// FUNCTION: 0x00621F60 SmartData::Attribute<GUI::GUICommunityFeatures::GUIAchievementInfo *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute<GUI::GUICommunityFeatures::GUIAchievementInfo *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>
+// FUNCTION: 0x00621FC0 ECBase::ECDynArray<GUI::GUIScreenshotInfo *>::At
+
+// FUNCTION: 0x00622010
+bool GUI::GUICommunityFeatures::HandleMessage(const ::ClearAchievementStatusMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        const int index = message.achievementIndex;
+        if (index >= 0 && index < static_cast<int>(achievementIds.InlineSize()))
+        {
+            EclipseGame::Get()->GetOnlineFeatures()->ClearAchievementStatus(*achievementIds.At(index));
+            GUIAchievementInfo *obj = *attr0e8.GetValueAddress();
+            obj->isNew.Set(false);
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x006220A0
+void GUI::GUICommunityFeatures::UpdateAchievementText()
+{
+    OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+    LockerManager *ach = online->lockerManager;
+    if (ach != 0)
+    {
+        if (EclipseGame::Get()->GetOnlineFeatures()->isLoggedIn == 1)
+        {
+            ECBase::ECString::Format(attr0c0.GetValueAddress(), LocString(0x610aa).GetText()->c_str(),
+                                     ach->lockerFileCount, ach->maxLockerFiles);
+            attr0c0.NotifyObservers();
+            return;
+        }
+    }
+    attr0c0.Set(*LocString(0x610a9).GetText());
+}
+
+// FUNCTION: 0x00622350
+void GUI::GUIScreenshotInfo::Init(const ECBase::ECString &filenameValue, const ECBase::ECString &titleValue,
+                                  const ECBase::ECString &descriptionValue, const ECBase::ECString &dateValue,
+                                  const ECBase::ECString &heroValue, const ECBase::ECString &heroClassIDValue,
+                                  const ECBase::ECString &statusValue, const ECBase::ECString &typeValue,
+                                  bool onlineValue, bool selectedValue, bool displayValue, bool infoChangedValue)
+{
+    AddNamedMember(L"Filename", &filename);
+    AddNamedMember(L"Title", &title);
+    AddNamedMember(L"Description", &description);
+    AddNamedMember(L"Date", &date);
+    AddNamedMember(L"Hero", &hero);
+    AddNamedMember(L"HeroClassID", &heroClassID);
+    AddNamedMember(L"Status", &status);
+    AddNamedMember(L"Type", &type);
+    AddNamedMember(L"Online", &online);
+    AddNamedMember(L"Selected", &selected);
+    AddNamedMember(L"Display", &display);
+    AddNamedMember(L"InfoChanged", &infoChanged);
+    AddNamedMember(L"Aspect", &aspect);
+    filename.Set(filenameValue);
+    title.Set(titleValue);
+    description.Set(descriptionValue);
+    date.Set(dateValue);
+    hero.Set(heroValue);
+    heroClassID.Set(heroClassIDValue);
+    status.Set(statusValue);
+    type.Set(typeValue);
+    online.Set(onlineValue);
+    selected.Set(selectedValue);
+    display.Set(displayValue);
+    infoChanged.Set(infoChangedValue);
+    aspect.Set(0.0f);
+    loaded = false;
+    category = 0;
+}
+
+// FUNCTION: 0x00622A00
+void GUI::GUICommunityFeatures::GUIAchievementInfo::Init(OnlineFeatures::Achievement *record)
+{
+    AddNamedMember(L"ID", &id);
+    AddNamedMember(L"Points", &points);
+    AddNamedMember(L"Title", &title);
+    AddNamedMember(L"Description", &description);
+    AddNamedMember(L"Requires", &requirements);
+    AddNamedMember(L"HowToUnlock", &howToUnlock);
+    AddNamedMember(L"Icon", &icon);
+    AddNamedMember(L"UnlockedDate", &unlockedDate);
+    AddNamedMember(L"Unlocked", &isUnlocked);
+    AddNamedMember(L"Online", &isOnline);
+    AddNamedMember(L"New", &isNew);
+    AddNamedMember(L"Secret", &isSecret);
+    id.Set(record->id);
+    points.Set(static_cast<int>(record->points));
+    title.Set(record->title);
+    description.Set(record->description);
+    requirements.Set(record->requirements);
+    howToUnlock.Set(record->howToUnlock);
+    icon.Set(record->icon);
+    unlockedDate.Set(record->unlockDate);
+    isUnlocked.Set(record->isUnlocked);
+    isOnline.Set(record->isOnline);
+    isNew.Set(record->isNew);
+    isSecret.Set(record->isSecret);
+}
+
+// From
+// src/GUI/0x00623060_GUI_GUICommunityFeatures_tagFilterData_tagFilterData.cpp
+// FUNCTION: 0x00623060
+GUI::GUICommunityFeatures::tagFilterData::tagFilterData(ECBase::ECString name, ShotFilter value)
+    : sFilterName(ECBase::ECString())
+{
+    AddNamedMember(L"sFilterName", &sFilterName);
+    *sFilterName.GetValueAddress() = name;
+    filter = value;
+}
+
+// From
+// src/GUI/0x006231C0_GUI_GUICommunityFeatures_tagFilterData_tagFilterData.cpp
+// FUNCTION: 0x00623190 [thunk]:GUI::GUICommunityFeatures::tagFilterData::`vector deleting destructor'
+
+// FUNCTION: 0x006231A0 [thunk]:GUI::GUICommunityFeatures::tagFilterData::`vector deleting destructor'
+
+// FUNCTION: 0x006231B0 [thunk]:GUI::GUICommunityFeatures::tagFilterData::`vector deleting destructor'
+
+// tagFilterData declares no destructor: the compiler-generated one (no vftable
+// stores, as in the exe) is emitted here.
+// FUNCTION: 0x006231C0 GUI::GUICommunityFeatures::tagFilterData::~tagFilterData
+
+// FUNCTION: 0x00623220 GUI::GUICommunityFeatures::tagFilterData::`scalar deleting destructor'
+
+// FUNCTION: 0x00623240
+bool GUI::GUICommunityFeatures::HandleMessage(const ::SelectScreenshotMessage &message)
+{
+    if (message.screenshotIndex >= 0 &&
+        message.screenshotIndex < static_cast<int>(screenshotInfo.GetValueAddress()->InlineSize()) &&
+        (*screenshotInfo.GetValueAddress())[message.screenshotIndex] != 0 &&
+        (*screenshotInfo.GetValueAddress()->At(message.screenshotIndex))->selected.Get() != message.isSelected)
+    {
+        (*screenshotInfo.GetValueAddressForChange()->At(message.screenshotIndex))->selected.Set(message.isSelected);
+        selectedScreenshotCount += (message.isSelected == 1) ? 1 : -1;
+        return true;
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x00623310_GUI_GUICommunityFeatures_HandleMessage_UnselectAllScreenshotsMessage.cpp
+// FUNCTION: 0x00623310
+bool GUI::GUICommunityFeatures::HandleMessage(const ::UnselectAllScreenshotsMessage &message)
+{
+    unsigned int i = 0;
+    ECBase::ECDynArray<GUIScreenshotInfo *> *screenshots = screenshotInfo.GetValueAddressForChange();
+    for (; i < screenshots->InlineSize(); ++i)
+    {
+        GUIScreenshotInfo *info = (*screenshotInfo.GetValueAddressForChange())[i];
+        info->selected.Set(false);
+    }
+    screenshotInfo.NotifyObservers();
+    selectedScreenshotCount = 0;
+    return true;
+}
+
+// From
+// src/GUI/0x006233B0_GUI_GUICommunityFeatures_HandleMessage_UploadSelectedScreenshotsMessage.cpp
+// FUNCTION: 0x006233B0
+bool GUI::GUICommunityFeatures::HandleMessage(const ::UploadSelectedScreenshotsMessage &message)
+{
+    unsigned char allowed = EclipseGame::Get()->GetOnlineFeatures()->isLoggedIn;
+    if (!allowed)
+    {
+        PopupData popup;
+        SetNotice(popup, 0x5cf9d);
+        ShowCommunityPopup(popup);
+        return false;
+    }
+    else
+    {
+        LockerUploadRequest req;
+        ECBase::ECDynArray<GUIScreenshotInfo *> *v = screenshotInfo.GetValueAddress();
+        if (EclipseGame::Get())
+        {
+            LockerManager *lm = EclipseGame::Get()->GetOnlineFeatures()->lockerManager;
+            if (lm)
+            {
+                if (EclipseGame::Get()->GetOnlineFeatures()->storeAvailable == 1)
+                {
+                    int count = 0;
+                    for (unsigned int i = 0; i < v->size(); ++i)
+                    {
+                        GUIScreenshotInfo *info = (*v)[i];
+                        if (info && info->selected.Get() == true)
+                        {
+                            ++count;
+                        }
+                    }
+                    if (lm->lockerFileCount + count > lm->maxLockerFiles)
+                    {
+                        PopupData popup;
+                        SetNotice(popup, 0x5b69e);
+                        ShowCommunityPopup(popup);
+                        return false;
+                    }
+                }
+            }
+        }
+        for (unsigned int j = 0; j < v->size(); ++j)
+        {
+            GUIScreenshotInfo *info = (*v)[j];
+            if (info && info->selected.Get() == true)
+            {
+                req.fileName = *info->filename.GetValueAddress();
+                req.category = UploadCategoryOf(info->category);
+                req.description = *info->description.GetValueAddress();
+                req.overwrite = true;
+                if (EclipseGame::Get())
+                {
+                    ECBase::ECString tag = req.fileName.Left(15);
+                    EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry('GAME', 'PSCR', tag, 0);
+                    EclipseGame::Get()->GetOnlineFeatures()->QueueLockerUpload(req);
+                }
+            }
+        }
+        return true;
+    }
+}
+
+// From
+// src/GUI/0x00623780_GUI_GUICommunityFeatures_HandleMessage_GUICanDeleteSSMessage.cpp
+// FUNCTION: 0x00623780
+bool GUI::GUICommunityFeatures::HandleMessage(const ::GUICanDeleteSSMessage &message)
+{
+    IGUISystem *system = g_clientExoApp->guiSystem;
+    if (system)
+    {
+        GUI::DialogBoxClosedMessage closed;
+        Messages::Send(&closed, system);
+    }
+    if (message.confirmed == 1)
+    {
+        for (unsigned int i = 0; i < screenshotInfo.GetValueAddress()->InlineSize(); ++i)
+        {
+            GUIScreenshotInfo *info = (*screenshotInfo.GetValueAddress())[i];
+            if (info && info->selected.Get() == true)
+            {
+                ECFileAccess::DeleteFile(*info->filename.GetValueAddress());
+            }
+        }
+        RefreshData();
+    }
+    return true;
+}
+
+// FUNCTION: 0x00623880
+void GUI::GUICommunityFeatures::ApplyFilter(int filter)
+{
+    if (filter < 0)
+        return;
+    ECBase::ECDynArray<tagFilterData *> *filters = screenshotFilters.GetValueAddress();
+    if (filter >= static_cast<int>(filters->InlineSize()))
+        return;
+    ShotFilter predicate = (*filters)[filter]->filter;
+    ShotFilter volatile savedPredicate = predicate;
+    if (!predicate)
+        return;
+    unsigned int i = 0;
+    ECBase::ECDynArray<GUIScreenshotInfo *> *screenshots = screenshotInfo.GetValueAddressForChange();
+    ECBase::ECDynArray<GUIScreenshotInfo *> *const savedScreenshots = screenshots;
+    for (; i < screenshots->InlineSize(); ++i)
+    {
+        GUIScreenshotInfo *shot = (*screenshotInfo.GetValueAddressForChange())[i];
+        if (shot)
+        {
+            ShotFilter fn = predicate;
+            shot->display.Set(fn(shot));
+            shot->selected.Set(false);
+            screenshots = savedScreenshots;
+            predicate = savedPredicate;
+        }
+    }
+    selectedScreenshotCount = 0;
+}
+
+// FUNCTION: 0x00623BC0
+GUI::GUIScreenshotInfo::GUIScreenshotInfo()
+{
+    Init(L"", L"", L"", L"", L"", L"", L"", L"", false, false, true, false);
+}
+
+// FUNCTION: 0x00623FB0 [thunk]:GUI::GUIScreenshotInfo::`vector deleting destructor'
+// FUNCTION: 0x00623FC0 [thunk]:GUI::GUIScreenshotInfo::`vector deleting destructor'
+// FUNCTION: 0x00623FD0 [thunk]:GUI::GUIScreenshotInfo::`vector deleting destructor'
+
+// FUNCTION: 0x00623FE0
+inline GUI::GUIScreenshotInfo::~GUIScreenshotInfo()
+{
+}
+
+// FUNCTION: 0x00624120 GUI::GUIScreenshotInfo::`scalar deleting destructor'
+
+// From
+// src/GUI/0x00624140_GUI_GUICommunityFeatures_GUIAchievementInfo_GUIAchievementInfo.cpp
+// FUNCTION: 0x00624140
+GUI::GUICommunityFeatures::GUIAchievementInfo::GUIAchievementInfo()
+{
+    OnlineFeatures::Achievement a;
+    Init(&a);
+}
+
+// FUNCTION: 0x006243A0 [thunk]:GUI::GUICommunityFeatures::GUIAchievementInfo::`vector deleting destructor'
+// FUNCTION: 0x006243B0 [thunk]:GUI::GUICommunityFeatures::GUIAchievementInfo::`vector deleting destructor'
+// FUNCTION: 0x006243C0 [thunk]:GUI::GUICommunityFeatures::GUIAchievementInfo::`vector deleting destructor'
+
+// From
+// src/GUI/0x006243D0_GUI_GUICommunityFeatures_GUIAchievementInfo_GUIAchievementInfo.cpp
+// FUNCTION: 0x006243D0
+inline GUI::GUICommunityFeatures::GUIAchievementInfo::~GUIAchievementInfo()
+{
+}
+
+// FUNCTION: 0x006244F0 GUI::GUICommunityFeatures::GUIAchievementInfo::`scalar deleting destructor'
+
+// From
+// src/GUI/0x00624510_GUI_GUICommunityFeatures_GUIAchievementInfo_GUIAchievementInfo.cpp
+// FUNCTION: 0x00624510
+GUI::GUICommunityFeatures::GUIAchievementInfo::GUIAchievementInfo(OnlineFeatures::Achievement *record)
+{
+    Init(record);
+}
+
+// From
+// src/GUI/0x006246F0_GUI_GUICommunityFeatures_HandleMessage_RetrieveAchievementInfoMessage.cpp
+// FUNCTION: 0x006246F0
+bool GUI::GUICommunityFeatures::HandleMessage(const ::RetrieveAchievementInfoMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        const int index = message.achievementIndex;
+        if (index >= 0 && index < static_cast<int>(achievementIds.InlineSize()))
+        {
+            OnlineFeatures::Achievement ach =
+                EclipseGame::Get()->GetOnlineFeatures()->GetAchievement(*achievementIds.At(index));
+            if (attr0e8.Get() != 0)
+            {
+                delete attr0e8.Get();
+                attr0e8.Set(0);
+            }
+            attr0e8.Set(new GUIAchievementInfo(&ach));
+            return true;
+        }
+    }
+    return false;
+}
+
+// From
+// src/GUI/0x00624850_GUI_GUICommunityFeatures_HandleMessage_FilterScreenshotListMessage.cpp
+// FUNCTION: 0x00624850
+bool GUI::GUICommunityFeatures::HandleMessage(const ::FilterScreenshotListMessage &message)
+{
+    ApplyFilter(message.filterType);
+    return true;
+}
+
+// From
+// src/GUI/0x00625100_GUI_GUICommunityFeatures_GUICommunityFeatures_constGUICommunityFeatures.cpp
+// FUNCTION: 0x00624970 SmartData::Attribute<ECBase::ECDynArray<GUI::GUIScreenshotInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x006249F0 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<GUI::GUIScreenshotInfo *> >::GetMemberName
+
+// FUNCTION: 0x00624A70 SmartData::Attribute<ECBase::ECDynArray<GUI::GUIScreenshotInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x00624A90 SmartData::Attribute<ECBase::ECDynArray<GUI::GUIScreenshotInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x00624AC0 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<GUI::GUIScreenshotInfo *> >::GetValue
+
+// FUNCTION: 0x00624B20 SmartData::Attribute<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x00624BA0 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *> >::GetMemberName
+
+// FUNCTION: 0x00624C20 SmartData::Attribute<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x00624C40 SmartData::Attribute<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x00624C70 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *> >::GetValue
+
+// FUNCTION: 0x00624CD0 ECBase::ECList<ECFileAccess::DirectoryEntry>::`default constructor closure'
+
+// FUNCTION: 0x00624D00 SmartData::Attribute<ECBase::ECDynArray<GUI::GUIScreenshotInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00624D80 SmartData::Attribute<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00624E00
+GUI::GUICommunityFeatures::~GUICommunityFeatures()
+{
+    if (attr0e8.Get())
+    {
+        GUIAchievementInfo *p = attr0e8.Get();
+        if (p)
+        {
+            delete p;
+        }
+        attr0e8.Set(0);
+    }
+    screenshotInfo.GetValueAddress()->DestroyAll(false);
+    screenshotFilters.GetValueAddress()->DestroyAll(false);
+}
+
+// FUNCTION: 0x00624F70 [thunk]:GUI::GUICommunityFeatures::`vector deleting destructor'
+
+// FUNCTION: 0x00624F80 [thunk]:GUI::GUICommunityFeatures::`vector deleting destructor'
+
+// FUNCTION: 0x00624F90 [thunk]:GUI::GUICommunityFeatures::`vector deleting destructor'
+
+// FUNCTION: 0x00624FA0
+inline Messages::ClassInfo *GUI::GUICommunityFeatures::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00624FD0 SmartData::Attribute<GUI::GUICommunityFeatures::GUIAchievementInfo *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00625000 SmartData::Attribute<ECBase::ECDynArray<GUI::GUIScreenshotInfo *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00625080 SmartData::Attribute<ECBase::ECDynArray<GUI::GUICommunityFeatures::tagFilterData *>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x00625100 GUI::GUICommunityFeatures::GUICommunityFeatures(const GUI::GUICommunityFeatures &)
+
+// From
+// src/GUI/0x00625270_GUI_GUICommunityFeatures_HandleMessage_RetrieveAchievementListMessage.cpp
+// FUNCTION: 0x00625270
+bool GUI::GUICommunityFeatures::HandleMessage(const ::RetrieveAchievementListMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        EclipseGame *game = EclipseGame::Get();
+        OnlineFeatures *online = game->GetOnlineFeatures();
+        ECBase::ECDynArray<OnlineFeatures::Achievement *> *list = online->GetAchievementList();
+        if (list != 0)
+        {
+            attr0f8.Set(0);
+            achievementIds.Clear(false);
+            for (unsigned int index = 0; index < list->size(); ++index)
+            {
+                OnlineFeatures::Achievement *s = (*list)[index];
+                if (s != 0)
+                {
+                    s = (*list)[index];
+                    if (s->isDefaultGroup == 1)
+                    {
+                        s = (*list)[index];
+                        if (s->requiredCount != -1)
+                        {
+                            attr0f8 += 1;
+                            OnlineFeatures::Achievement *r = *list->At(index);
+                            achievementIds.push_back(r->id);
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        return true;
+    }
+    return true;
+}
+
+// FUNCTION: 0x00625390
+void GUI::GUICommunityFeatures::OnShow()
+{
+    AddFilterIfMissing(screenshotFilters.GetValueAddress(),
+                       new tagFilterData(LocString(0x61399).GetText()->c_str(), IsAnyShot));
+    AddFilterIfMissing(screenshotFilters.GetValueAddress(),
+                       new tagFilterData(LocString(0x6139a).GetText()->c_str(), IsAchievementShot));
+    AddFilterIfMissing(screenshotFilters.GetValueAddress(),
+                       new tagFilterData(LocString(0x6139b).GetText()->c_str(), IsPlayerShot));
+    AddFilterIfMissing(screenshotFilters.GetValueAddress(),
+                       new tagFilterData(LocString(0x6139c).GetText()->c_str(), IsStoryShot));
+    RefreshData();
+    UpdateAchievementText();
+    GUIScene::OnShow();
+}
+
+// FUNCTION: 0x006256E0
+void GUI::GUICommunityFeatures::ClearScreenshots()
+{
+    screenshotInfo.GetValueAddress()->DestroyAll(0);
+    selectedScreenshotCount = 0;
+    screenshotCount.Set(0);
+}
+
+// FUNCTION: 0x006257A0
+SmartData::SmartObject *GUI::GUICommunityFeatures::Clone()
+{
+    return new GUICommunityFeatures(*this);
+}
+
+// FUNCTION: 0x00625810 GUI::GUICommunityFeatures::`scalar deleting destructor'
+
+// FUNCTION: 0x00625830
+void GUI::GUICommunityFeatures::RefreshData()
+{
+    ClearScreenshots();
+    ECBase::ECList<ECFileAccess::DirectoryEntry> lists[3];
+    for (unsigned int category = 0; category < _countof(lists); ++category)
+    {
+        const wchar_t *folder = ScreenshotFolderOf(category);
+        ECFileAccess::FindFiles(ECFileAccess::Aliases::Get()->Find(folder), L"*.jpg", lists[category], true);
+        screenshotCount += lists[category].GetSize();
+    }
+    ECBase::ECDynArray<GUIScreenshotInfo *> *screenshots = screenshotInfo.GetValueAddress();
+    screenshots->ReserveIfAboveSize(screenshotCount.Get());
+    ECBase::ECList<ECFileAccess::DirectoryEntry>::Cursor cursor;
+    for (unsigned int category = 0; category < _countof(lists); ++category)
+    {
+        ECBase::ECString folder = ECFileAccess::Aliases::Get()->Find(ScreenshotFolderOf(category));
+        lists[category].GetFirst(&cursor);
+        while (cursor.second)
+        {
+            ECFileAccess::DirectoryEntry &entry = cursor.second ? *cursor.first : lists[category].defaultValue;
+            GUIScreenshotInfo *info = new GUIScreenshotInfo();
+            if (info != 0)
+            {
+                info->filename.Set(folder + entry.name);
+                info->selected.Set(false);
+                info->infoChanged.Set(false);
+                info->display.Set(true);
+                info->category = category;
+                screenshots->push_back(info);
+            }
+            lists[category].GetNext(&cursor);
+        }
+    }
+    ApplyFilter(g_ClientOptions->screenshotFilterOption.Get());
+}
+
+// FUNCTION: 0x00625BD0 MessageFactoryRegistry::RegisterText<RetrieveAchievementListMessage>
+// FUNCTION: 0x00625C90 MessageFactoryRegistry::RegisterText<RetrieveAchievementInfoMessage>
+// FUNCTION: 0x00625D50 MessageFactoryRegistry::RegisterText<ClearAchievementStatusMessage>
+// FUNCTION: 0x00625E10 MessageFactoryRegistry::RegisterText<RetrieveScreenshotListMessage>
+// FUNCTION: 0x00625ED0 MessageFactoryRegistry::RegisterText<SelectScreenshotMessage>
+// FUNCTION: 0x00625F90 MessageFactoryRegistry::RegisterText<UploadSelectedScreenshotsMessage>
+// FUNCTION: 0x00626050 MessageFactoryRegistry::RegisterText<DeleteSelectedScreenshotsMessage>
+// FUNCTION: 0x00626110 MessageFactoryRegistry::RegisterText<UnselectAllScreenshotsMessage>
+// FUNCTION: 0x006261D0 MessageFactoryRegistry::RegisterText<ScreenshotInfoChangedMessage>
+// FUNCTION: 0x00626290 MessageFactoryRegistry::RegisterText<GUICanDeleteSSMessage>
+// FUNCTION: 0x00626350 MessageFactoryRegistry::RegisterText<FilterScreenshotListMessage>
+// FUNCTION: 0x00626410 MessageFactoryRegistry::RegisterText<LoadScreenshotInfoMessage>
+
+// FUNCTION: 0x006264D0
+void GUI::GUICommunityFeatures::ReadScreenshotInfoAt(int index)
+{
+    if (index < 0)
+    {
+        return;
+    }
+    ECBase::ECDynArray<GUIScreenshotInfo *> *arr = screenshotInfo.GetValueAddress();
+    if (index >= static_cast<int>(arr->InlineSize()))
+    {
+        return;
+    }
+    GUIScreenshotInfo *info = (*arr)[index];
+    if (!info || info->infoChanged.Get() != true)
+    {
+        return;
+    }
+    ECFileAccess::JPGFileAccess jpg(*info->filename.GetValueAddress(), kFileAccessReadWrite, kFileOpenExisting, 2);
+    if (jpg.handle != INVALID_HANDLE_VALUE && jpg.isDragonAgeImage == 1)
+    {
+        ECFileAccess::ImageTextInfo imageText((ECBase::ECString()));
+        ExifValue(imageText, L"Hero") = *info->hero.GetValueAddress();
+        ExifValue(imageText, L"HeroClassID") = *info->heroClassID.GetValueAddress();
+        ExifValue(imageText, L"Date") = *info->date.GetValueAddress();
+        ExifValue(imageText, L"Description") = *info->description.GetValueAddress();
+        ExifValue(imageText, L"Title") = *info->title.GetValueAddress();
+        ExifValue(imageText, L"Type") = *info->type.GetValueAddress();
+        ExifValue(imageText, L"Status") = *info->status.GetValueAddress();
+        jpg.WriteExifIfAny(&imageText);
+        info->infoChanged.Set(false);
+    }
+}
+
+// From
+// src/GUI/0x00626850_GUI_GUICommunityFeatures_SaveChangedScreenshotInfo.cpp
+// FUNCTION: 0x00626850
+void GUI::GUICommunityFeatures::SaveChangedScreenshotInfo()
+{
+    unsigned int index = 0;
+    ECBase::ECDynArray<GUIScreenshotInfo *> *list = screenshotInfo.GetValueAddressForChange();
+    while (index < list->InlineSize())
+    {
+        ReadScreenshotInfoAt(index);
+        ++index;
+    }
+}
+
+// From
+// src/GUI/0x00626890_GUI_GUICommunityFeatures_HandleMessage_ScreenshotInfoChangedMessage.cpp
+// FUNCTION: 0x00626890
+bool GUI::GUICommunityFeatures::HandleMessage(const ::ScreenshotInfoChangedMessage &message)
+{
+    ReadScreenshotInfoAt(message.screenshotIndex);
+    return true;
+}
+
+// From
+// src/GUI/0x006268B0_GUI_GUICommunityFeatures_HandleMessage_LoadScreenshotInfoMessage.cpp
+// FUNCTION: 0x006268B0
+bool GUI::GUICommunityFeatures::HandleMessage(const ::LoadScreenshotInfoMessage &message)
+{
+    int idx = message.screenshotIndex;
+    ECBase::ECDynArray<GUIScreenshotInfo *> *arr = screenshotInfo.GetValueAddress();
+    if (idx >= 0)
+    {
+        if (idx < static_cast<int>(arr->InlineSize()))
+        {
+            GUIScreenshotInfo *info = (*arr)[idx];
+            if (info != 0 && !info->loaded)
+            {
+                ECFileAccess::JPGFileAccess f(*info->filename.GetValueAddress(), kFileAccessReadWrite,
+                                              kFileOpenExisting, 2);
+                if (f.handle != INVALID_HANDLE_VALUE && f.isDragonAgeImage)
+                {
+                    info->hero.Set(ExifValue(f.imageText, L"Hero"));
+                    info->heroClassID.Set(ExifValue(f.imageText, L"HeroClassID"));
+                    info->date.Set(ExifValue(f.imageText, L"Date"));
+                    info->online.Set(ExifValue(f.imageText, L"Status") == *LocString(0x5c000).GetText());
+                    info->title.Set(ExifValue(f.imageText, L"Title"));
+                    info->description.Set(ExifValue(f.imageText, L"Description"));
+                    info->type.Set(ExifValue(f.imageText, L"Type"));
+                    info->status.Set(ExifValue(f.imageText, L"Status"));
+                    info->aspect.Set(ExifValue(f.imageText, L"Aspect").WideToFloat());
+                    info->loaded = true;
+                }
+                else
+                {
+                    info->filename.Set(L"");
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00626D00
+void GUI::GUICommunityFeatures::ReadPendingScreenshot()
+{
+    GUIScreenshotInfo *found = 0;
+    for (unsigned int i = 0; i < screenshotInfo.GetValueAddress()->size(); ++i)
+    {
+        GUIScreenshotInfo *element = (*screenshotInfo.GetValueAddress())[i];
+        if (element && element->filename.GetValueAddress()->EqualsNoCase(pendingUploadFileName))
+        {
+            found = element;
+            break;
+        }
+    }
+    ECFileAccess::JPGFileAccess file(pendingUploadFileName, kFileAccessReadWrite, kFileOpenExisting, 2);
+    if (file.handle != INVALID_HANDLE_VALUE && file.isDragonAgeImage)
+    {
+        ExifValue(file.imageText, L"Status") = *LocString(0x5c000).GetText();
+        if (ExifValue(file.imageText, "Type") == *LocString(0x61bbc).GetText())
+        {
+            ExifValue(file.imageText, "Type") = *LocString(0x615f3).GetText();
+        }
+        if (found != 0)
+        {
+            found->hero.Set(ExifValue(file.imageText, L"Hero"));
+            found->heroClassID.Set(ExifValue(file.imageText, L"HeroClassID"));
+            found->date.Set(ExifValue(file.imageText, L"Date"));
+            found->title.Set(ExifValue(file.imageText, L"Title"));
+            found->description.Set(ExifValue(file.imageText, L"Description"));
+            found->type.Set(ExifValue(file.imageText, L"Type"));
+            found->status.Set(*LocString(0x5c000).GetText());
+            found->aspect.Set(ExifValue(file.imageText, L"Aspect").WideToFloat());
+            found->online.Set(true);
+            found->loaded = true;
+            found->infoChanged.Set(true);
+            screenshotInfo.NotifyObservers();
+        }
+        else
+        {
+            file.WriteExifIfAny(&file.imageText);
+        }
+    }
+    attr144.Set(0.0f);
+    pendingUploadFileName.Assign(L"");
+}
+
+// FUNCTION: 0x00627370
+void GUI::GUICommunityFeatures::Close()
+{
+    SaveChangedScreenshotInfo();
+    ClearScreenshots();
+    GUIScene::Close();
+    screenshotFilters.GetValueAddress()->DestroyAll(0);
+}
+
+// FUNCTION: 0x006273A0
+GUI::GUICommunityFeatures::GUICommunityFeatures()
+    : GUIScene(L"GUICommunityFeatures", L"GUICommunityFeatures", 6, 0, 0x22), attr0c0(L""), attr0e8(0), attr0f8(0),
+      attr108(0), screenshotCount(0), screenshotInfo(ECBase::ECDynArray<GUIScreenshotInfo *>(0)), attr144(0.0f),
+      screenshotFilters(ECBase::ECDynArray<tagFilterData *>(0)), selectedFilterIndex(-1), selectedScreenshotCount(0),
+      pendingUploadFileName(L""), attr194(ECBase::ECString()), achievementIds(0)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"GUICommunityFeatures", this);
+    AddNamedMember(L"AchievementCount", &attr0f8);
+    AddNamedMember(L"AchievementInfo", &attr0e8);
+    AddNamedMember(L"AchievementRefresh", &attr108);
+    AddNamedMember(L"ScreenshotCount", &screenshotCount);
+    AddNamedMember(L"ScreenshotInfo", &screenshotInfo);
+    AddNamedMember(L"UploadProgressPercentage", &attr144);
+    AddNamedMember(L"OnlineDetails", &attr0c0);
+    AddNamedMember(L"ScreenshotFilters", &screenshotFilters);
+    AddNamedMember(L"SecretIcon", &attr194);
+    MessageFactoryRegistry::Get()->RegisterText<RetrieveAchievementListMessage>(L"RetrieveAchievementListMessage");
+    MessageFactoryRegistry::Get()->RegisterText<RetrieveAchievementInfoMessage>(L"RetrieveAchievementInfoMessage");
+    MessageFactoryRegistry::Get()->RegisterText<ClearAchievementStatusMessage>(L"ClearAchievementStatusMessage");
+    MessageFactoryRegistry::Get()->RegisterText<RetrieveScreenshotListMessage>(L"RetrieveScreenshotListMessage");
+    MessageFactoryRegistry::Get()->RegisterText<SelectScreenshotMessage>(L"SelectScreenshotMessage");
+    MessageFactoryRegistry::Get()->RegisterText<UploadSelectedScreenshotsMessage>(L"UploadSelectedScreenshotsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<DeleteSelectedScreenshotsMessage>(L"DeleteSelectedScreenshotsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<UnselectAllScreenshotsMessage>(L"UnselectAllScreenshotsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<ScreenshotInfoChangedMessage>(L"ScreenshotInfoChangedMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUICanDeleteSSMessage>(L"GUICanDeleteSSMessage");
+    MessageFactoryRegistry::Get()->RegisterText<FilterScreenshotListMessage>(L"FilterScreenshotListMessage");
+    MessageFactoryRegistry::Get()->RegisterText<LoadScreenshotInfoMessage>(L"LoadScreenshotInfoMessage");
+    attr0e8.Set(new GUIAchievementInfo());
+    attr194.GetValueAddress()->Assign(L"SECRET");
+}
+
+// FUNCTION: 0x006221D0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,ClearAchievementStatusMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00622250 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,RetrieveScreenshotListMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x006222D0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,DeleteSelectedScreenshotsMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x006239C0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,SelectScreenshotMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00623A40 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,UploadSelectedScreenshotsMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00623AC0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,UnselectAllScreenshotsMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00623B40 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,GUICanDeleteSSMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00624870 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,RetrieveAchievementInfoMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x006248F0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,FilterScreenshotListMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00625720 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,RetrieveAchievementListMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00627270 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,ScreenshotInfoChangedMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x006272F0 MessageRegistry::RegisterHandler<GUI::GUICommunityFeatures,LoadScreenshotInfoMessage,{GUI::GUICommunityFeatures::HandleMessage,0}>
+
+// FUNCTION: 0x00627C70
+void GUI::GUICommunityFeatures::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, RetrieveAchievementListMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, RetrieveAchievementInfoMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, ClearAchievementStatusMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, RetrieveScreenshotListMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, SelectScreenshotMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, UploadSelectedScreenshotsMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, DeleteSelectedScreenshotsMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, UnselectAllScreenshotsMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, ScreenshotInfoChangedMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, GUICanDeleteSSMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, FilterScreenshotListMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUICommunityFeatures, LoadScreenshotInfoMessage,
+                          &GUI::GUICommunityFeatures::HandleMessage>();
+}
+
+// FUNCTION: 0x00627D00
+void GUI::GUICommunityFeatures::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GUIScene::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+        }
+        GUICommunityFeatures::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00AD69A0 `RetrieveAchievementListMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD69B0 `RetrieveAchievementInfoMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD69C0 `ClearAchievementStatusMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD69D0 `RetrieveScreenshotListMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD69E0 `SelectScreenshotMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD69F0 `UploadSelectedScreenshotsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A00 `DeleteSelectedScreenshotsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A10 `UnselectAllScreenshotsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A20 `ScreenshotInfoChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A30 `GUICanDeleteSSMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A40 `FilterScreenshotListMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD6A50 `LoadScreenshotInfoMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

@@ -1,0 +1,615 @@
+// The original translation unit of the object 0x006C9E40..0x006CB32F (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/CorePCH.h"
+#include "Quaternion.h"
+#include "Math/MathEpsilon.h"
+#include "CCParty.h"
+#include "CreatureAbilities.h"
+#include "CodexEntry.h"
+#include "CClientOptions.h"
+#include "CCCreature.h"
+#include "CCCombatData.h"
+#include "CClientExoApp.h"
+#include "CProjectile.h"
+#include "AnimBase/ModelObject.h"
+#include "LookAt/AimInfo.h"
+#include "CRules.h"
+#include "AI.h"
+#include "GraphicsStructures/ObjectNodeEmitter.h"
+#include "Math/Vector4fDistance.h"
+#include <new>
+
+float g_lookDistanceLimitsSquared[4];
+float RandomUnitFloat();
+
+namespace Animation
+{
+void __cdecl InitializeLookAtThresholds(void);
+
+}
+
+static inline void SetPartTurnSpeedMultiplier(PartLookAtController &part, float multiplier)
+{
+    const LookAt::PartConfig *settings = static_cast<const LookAt::PartConfig *>(part.settings);
+    part.speedMultiplier = multiplier;
+    part.minSpeed = settings->minSpeed * multiplier;
+    part.maxSpeed = settings->maxSpeed * multiplier;
+    part.speed = -1.0f;
+}
+
+// FUNCTION: 0x006C9E40
+inline LookAt::AimInfo::~AimInfo()
+{
+    if (position != 0)
+    {
+        delete position;
+        position = 0;
+    }
+}
+
+// FUNCTION: 0x006C9E60
+void LookAt::Disable()
+{
+    if (state != 0)
+    {
+        state = 2;
+        dirty = 1;
+    }
+}
+
+// FUNCTION: 0x006C9E80
+void __cdecl Animation::InitializeLookAtThresholds(void)
+{
+    g_lookDistanceLimitsSquared[0] = 65505.0f;
+    g_lookDistanceLimitsSquared[1] = 65505.0f;
+    g_lookDistanceLimitsSquared[2] = 65505.0f;
+    g_lookDistanceLimitsSquared[3] = 65505.0f;
+    float a = CRules::GetGlobalFloat(9, 0x3fc13de1, 0.0f);
+    g_lookDistanceLimitsSquared[2] = a * a;
+    float b = CRules::GetGlobalFloat(10, 0x3fc13de1, 0.0f);
+    g_lookDistanceLimitsSquared[3] = b * b;
+}
+
+// FUNCTION: 0x006C9EF0
+void LookAt::StartPartClips()
+{
+    eyesController.StartClips();
+    headController.StartClips();
+    bodyController.StartClips();
+}
+
+// FUNCTION: 0x006C9F10
+void LookAt::SetTurnSpeedMultiplier(float multiplier)
+{
+    SetPartTurnSpeedMultiplier(eyesController, multiplier);
+    SetPartTurnSpeedMultiplier(headController, multiplier);
+    SetPartTurnSpeedMultiplier(bodyController, multiplier);
+}
+
+// FUNCTION: 0x006C9F80
+void LookAt::InitState()
+{
+    unsigned char one = 1;
+    followEyes = one;
+    followHead = one;
+    followBody = 0;
+    shotFollowEyes = one;
+    shotFollowHead = one;
+    shotFollowBody = 0;
+    shotLoaded = 0;
+    state = 0;
+    hasTarget = 0;
+    keepEyeOffsetRotation = 0;
+    glanceCountdownMs = 0;
+    enabled = one;
+    dirty = one;
+    targetSlots[0] = -1;
+    targetSlots[1] = -1;
+    targetSlots[2] = -1;
+    targetSlots[3] = -1;
+}
+
+// FUNCTION: 0x006C9FE0
+void LookAt::SetNeutralOffset(float yaw, float pitch)
+{
+    neutralOffset = Quaternion::FromYawPitchRoll(yaw, pitch, 0.0f);
+    dirty = 1;
+}
+
+// FUNCTION: 0x006CA040
+void LookAt::SetEyePlacement(const Math::Vector4f *eyePosition, const Quaternion *rotation, const Quaternion *offset)
+{
+    if (eyePosition != 0)
+    {
+        this->eyePosition = *eyePosition;
+    }
+    if (rotation != 0)
+    {
+        eyeRotation = *rotation;
+    }
+    if (offset != 0)
+    {
+        eyeOffsetRotation = *offset;
+    }
+    Quaternion product;
+    eyeOrientation = *Quaternion::Multiply(&product, eyeRotation, eyeOffsetRotation);
+    dirty = 1;
+}
+
+// FUNCTION: 0x006CA100
+void LookAt::SetTargetPosition(unsigned char hasTarget, const Math::Vector4f *position)
+{
+    this->hasTarget = hasTarget;
+    if (position != 0)
+    {
+        targetPosition = *position;
+    }
+    dirty = 1;
+}
+
+// FUNCTION: 0x006CA130
+void LookAt::ClearEyeOffsetRotation()
+{
+    SetEyePlacement(0, 0, Quaternion::UnitW());
+}
+
+// FUNCTION: 0x006CA150
+void LookAt::ApplyPart(PartLookAtController *p, unsigned char flag, float dt, Quaternion *q, bool force)
+{
+    if (flag != 0)
+    {
+        p->Update(dt, *q, force);
+        Quaternion c;
+        Quaternion product;
+        *q = *Quaternion::Multiply(&product, *q, *p->rotation.Conjugate(&c));
+    }
+    else
+    {
+        float a = p->rotation.w;
+        if (!(fabs(a) < 0.9999))
+        {
+            return;
+        }
+        p->Update(dt, *Quaternion::UnitW(), force);
+        Quaternion c;
+        Quaternion product;
+        *q = *Quaternion::Multiply(&product, *q, *p->rotation.Conjugate(&c));
+    }
+}
+
+// FUNCTION: 0x006CA250
+void LookAt::RecomputeTargetRotation()
+{
+    if (state == 1)
+    {
+        if (hasTarget != 0)
+        {
+            Math::Vector4f dir;
+            {
+                const Math::Vector4f delta(_mm_sub_ps(targetPosition.v, eyePosition.v));
+                Vector3::Normalized(&dir, &delta);
+            }
+            {
+                Quaternion product;
+                Quaternion conjugate;
+                Quaternion rotation =
+                    Quaternion::FromYawPitchRoll(Vector3::ToAngle(dir), Vector3::Elevation(&dir), 0.0f);
+                targetRotation = *Quaternion::Multiply(&product, *eyeOrientation.Conjugate(&conjugate), rotation);
+            }
+            targetRotation.Normalize();
+            float yaw2 = Quaternion::Yaw(&targetRotation);
+            float pitch2 = Quaternion::Pitch(&targetRotation);
+            targetRotation =
+                Quaternion::FromYawPitchRoll(min(max(yaw2, -90.0f), 90.0f), min(max(pitch2, -90.0f), 90.0f), 0.0f);
+            dirty = 0;
+            return;
+        }
+        targetRotation = neutralOffset;
+        dirty = 0;
+        return;
+    }
+    targetRotation = *Quaternion::UnitW();
+    dirty = 0;
+}
+
+// FUNCTION: 0x006CA450
+bool LookAt::GetModelEyePlacement(LookAt *cfg, Graphics::IBaseObject *model, Math::Vector4f *outPos, Quaternion *outRot,
+                                  Quaternion *outUp, AimInfo *aimInfo)
+{
+    if (aimInfo != 0)
+    {
+        const Math::Vector4f *position = aimInfo->position;
+        if (position != 0)
+        {
+            outPos->v = position->v;
+            return true;
+        }
+    }
+
+    GraphicsStructures::Object *object = Animation::ModelObject(model);
+    if (object == 0)
+    {
+        return false;
+    }
+
+    Graphics::IAnimatableNode *hook = 0;
+    bool eyeHook = false;
+    if (aimInfo != 0)
+    {
+        hook = object->FindCrustHookNode(aimInfo->targetHook);
+    }
+    if (hook == 0)
+    {
+        hook = object->FindCrustHookNode(5);
+        if (hook != 0)
+        {
+            eyeHook = true;
+        }
+        else
+        {
+            hook = object->FindCrustHookNode(6);
+            if (hook == 0)
+            {
+                hook = object->FindCrustHookNode(1);
+            }
+        }
+    }
+    if (hook == 0)
+    {
+        return false;
+    }
+
+    Quaternion orientation = object->GetOrientation();
+    if (outRot != 0)
+    {
+        *outRot = orientation;
+    }
+    if (outPos != 0)
+    {
+        Math::Vector4f position(0.0f, 0.0f, 0.0f, 1.0f);
+        hook->GetWorldTranslation(&position.x);
+        outPos->x = position.x;
+        outPos->y = position.y;
+        outPos->z = position.z;
+    }
+    if (outUp != 0)
+    {
+        if (eyeHook && cfg != 0)
+        {
+            const unsigned char *follow = cfg->shotLoaded ? &cfg->shotFollowEyes : &cfg->followEyes;
+            if (follow[2] == 0 || !cfg->bodyController.hasClips)
+            {
+                Quaternion rotation(0.0f, 0.0f, 0.0f, 1.0f);
+                hook->GetWorldRotation(&rotation);
+                {
+                    Quaternion product;
+                    rotation = *Quaternion::Multiply(&product, rotation, s_modelEyeRotation);
+                }
+                {
+                    Quaternion conjugate;
+                    Quaternion product;
+                    rotation =
+                        *Quaternion::Multiply(&product, rotation, *cfg->headController.rotation.Conjugate(&conjugate));
+                }
+                {
+                    Quaternion product;
+                    Quaternion conjugate;
+                    const Quaternion *up = Quaternion::Multiply(&product, *orientation.Conjugate(&conjugate), rotation);
+                    // The product goes straight to the component-wise conversion at 0x004621A0.
+                    outUp->Math::VectorUA4f::VectorUA4f(up);
+                }
+                return true;
+            }
+        }
+        *outUp = *Quaternion::UnitW();
+    }
+    return true;
+}
+
+// FUNCTION: 0x006CA690
+LookAt::LookAt(CCCreature *creature)
+    : owner(creature), model(0), eyesController(GetPartConfig(0), creature->GetAnimation()),
+      headController(GetPartConfig(1), creature->GetAnimation()),
+      bodyController(GetPartConfig(2), creature->GetAnimation()), eyePosition(0.0f, 0.0f, 0.0f),
+      eyeOrientation(0.0f, 0.0f, 0.0f, 1.0f), eyeRotation(0.0f, 0.0f, 0.0f, 1.0f),
+      eyeOffsetRotation(0.0f, 0.0f, 0.0f, 1.0f), targetPosition(0.0f, 0.0f, 0.0f),
+      neutralOffset(0.0f, 0.0f, 0.0f, 1.0f), targetRotation(0.0f, 0.0f, 0.0f, 1.0f)
+{
+    InitState();
+}
+
+// FUNCTION: 0x006CA800
+LookAt::LookAt(AnimBase *model)
+    : owner(0), model(model), eyesController(GetPartConfig(0), model), headController(GetPartConfig(1), model),
+      bodyController(GetPartConfig(2), model), eyePosition(0.0f, 0.0f, 0.0f), eyeOrientation(0.0f, 0.0f, 0.0f, 1.0f),
+      eyeRotation(0.0f, 0.0f, 0.0f, 1.0f), eyeOffsetRotation(0.0f, 0.0f, 0.0f, 1.0f), targetPosition(0.0f, 0.0f, 0.0f),
+      neutralOffset(0.0f, 0.0f, 0.0f, 1.0f), targetRotation(0.0f, 0.0f, 0.0f, 1.0f)
+{
+    InitState();
+}
+
+// FUNCTION: 0x006CA950
+void LookAt::SetTargetSlot(int objectId, int slot)
+{
+    int ownerId = owner->CGameObject_data.Get();
+    if (objectId == ownerId)
+    {
+        targetSlots[slot] = -1;
+        return;
+    }
+    targetSlots[slot] = objectId;
+}
+
+// FUNCTION: 0x006CA990
+void LookAt::Apply(float dt, bool force)
+{
+    static unsigned char s_enabled = 1;
+    if (state != 0 && s_enabled != 0)
+    {
+        if (dirty != 0)
+        {
+            RecomputeTargetRotation();
+        }
+        ApplyDegreeTuning();
+        unsigned char *follow = &shotFollowEyes;
+        if (shotLoaded == 0)
+        {
+            follow = &followEyes;
+        }
+        Quaternion q;
+        q = targetRotation;
+        ApplyPart(&bodyController, follow[2], dt, &q, force);
+        ApplyPart(&headController, follow[1], dt, &q, force);
+        ApplyPart(&eyesController, *follow, dt, &q, force);
+        // The executable tests x three times while returning to neutral.
+        if (state == 2 && 0.0001 > q.x && 0.0001 > q.x && 0.0001 > q.x && q.w < 1.0001 && 0.9999 < q.w)
+        {
+            state = 0;
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x006CAAD0
+bool LookAt::GetModelEyePlacementThiscall(Graphics::IBaseObject *model, Math::Vector4f *outPos, Quaternion *outRot,
+                                          Quaternion *outUp, AimInfo *aimInfo)
+{
+    return GetModelEyePlacement(this, model, outPos, outRot, outUp, aimInfo);
+}
+
+// FUNCTION: 0x006CAB00
+void LookAt::Enable()
+{
+    if (state != 1)
+    {
+        state = 1;
+        dirty = 1;
+        Apply(0.0f, false);
+        eyesController.speed = -1.0f;
+        headController.speed = -1.0f;
+        bodyController.speed = -1.0f;
+    }
+}
+
+// FUNCTION: 0x006CAB40
+void LookAt::ResetToNeutralNoRestart()
+{
+    if (state != 0)
+    {
+        state = 2;
+        dirty = 1;
+    }
+    Apply(9999.0f, false);
+    state = 0;
+    eyesController.speed = -1.0f;
+    headController.speed = -1.0f;
+    bodyController.speed = -1.0f;
+}
+
+// FUNCTION: 0x006CAB90
+void LookAt::ResetToNeutral()
+{
+    int prev = state;
+    if (prev != 0)
+    {
+        state = 2;
+        dirty = 1;
+    }
+    Apply(9999.0f, false);
+    eyesController.speed = -1.0f;
+    state = 0;
+    headController.speed = -1.0f;
+    bodyController.speed = -1.0f;
+    if (prev == 1)
+    {
+        Enable();
+    }
+}
+
+// FUNCTION: 0x006CABF0
+void LookAt::GetObjectEyePlacement(CCObject *object, Math::Vector4f *outPos, Quaternion *outRot, Quaternion *outUp,
+                                   AimInfo *aimInfo)
+{
+    Math::Vector4f v;
+    if (GetModelEyePlacementThiscall(object->CCObject::GetCurrentModel(), outPos, outRot, outUp, aimInfo))
+        return;
+    if (outPos != 0)
+    {
+        outPos->v = object->position.v;
+    }
+    if (outRot != 0)
+    {
+        v.x = object->orientation.x;
+        v.y = object->orientation.y;
+        v.z = object->orientation.z;
+        *outRot = Quaternion::FromYawPitchRoll(Vector3::ToAngle(v), Vector3::Elevation(&v), 0.0f);
+    }
+    if (outUp != 0)
+    {
+        *outUp = *Quaternion::UnitW();
+    }
+}
+
+// FUNCTION: 0x006CACD0
+unsigned int LookAt::FillAttackTargetSlot(AimInfo *aimInfo)
+{
+    targetSlots[0] = owner->combatData->attackTargetId;
+    const CProjectile *projectile = g_clientExoApp->GetProjectileById(owner->GetProjectileQueue()->front());
+    if (projectile != 0)
+    {
+        if (projectile->targetId != 0xffffffffu)
+        {
+            unsigned int hook = projectile->targetHook;
+            aimInfo->targetHook = hook;
+            targetSlots[0] = projectile->targetId;
+            return hook;
+        }
+        Math::Vector4f *position = new Math::Vector4f;
+        if (position != 0)
+        {
+            position->x = projectile->destination.x;
+            position->y = projectile->destination.y;
+            position->z = projectile->destination.z;
+        }
+        else
+        {
+            position = 0;
+        }
+        aimInfo->position = position;
+        return targetSlots[0] = owner->CGameObject_data.Get();
+    }
+    // The original falls through without a return value when no projectile is
+    // found.
+}
+
+// FUNCTION: 0x006CAD80
+void LookAt::Update(float dt)
+{
+    static unsigned s_randomSeed;
+    if (!enabled || (owner && owner->IsDead()))
+        return;
+    if (!Lod::IsModelLevelAtMost2OrNull(owner))
+    {
+        if (state != 1 || !hasTarget)
+            return;
+        SetTargetPosition(0, 0);
+        Apply(9999.0f, false);
+        return;
+    }
+
+    Math::Vector4f pos;
+    Quaternion rotation;
+    Math::Vector4f target;
+    Quaternion offset;
+    bool found = false;
+    SetXYZ(target, 0.0f, 0.0f, 0.0f);
+    if (state == 1)
+    {
+        SetXYZ(pos, 0.0f, 0.0f, 0.0f);
+        rotation = Quaternion(0.0f, 0.0f, 0.0f, 1.0f);
+        offset = Quaternion(0.0f, 0.0f, 0.0f, 1.0f);
+        Quaternion *off = keepEyeOffsetRotation ? 0 : &offset;
+        GetObjectEyePlacement(owner, &pos, &rotation, off, 0);
+        SetEyePlacement(&pos, &rotation, off);
+
+        // RotateVector fills xyz in the first vector. The second holds the product until that call returns.
+        Math::Vector4f directions[2];
+        Math::Vector4f &tmp = directions[0];
+        const Math::Vector4f *forward;
+        {
+            const Math::Vector4f axis(0.0f, 1.0f, 0.0f);
+            const Math::Vector4f *direction = Quaternion::RotateVector(
+                &tmp, Quaternion::Multiply(new (&directions[1]) Quaternion, rotation, offset), &axis);
+            forward = new (&directions[1]) Math::Vector4f(direction->v);
+        }
+
+        unsigned int controlled = -1;
+        if (g_clientExoApp->GetParty())
+        {
+            if (!g_clientExoApp)
+                controlled = -1;
+            else
+                controlled = g_clientExoApp->GetControlledCreatureId();
+        }
+        if (controlled != owner->CGameObject_data.Get())
+        {
+            if (targetSlots[3] == -1 || targetSlots[3] == controlled)
+            {
+                if (glanceCountdownMs > 0)
+                {
+                    glanceCountdownMs -= static_cast<int>(dt * 1000.0);
+                }
+                else
+                {
+                    int roll = RandomBelow(100);
+                    if ((targetSlots[3] == -1 && roll < static_cast<int>(CRules::GetGlobalFloat(2, 0x3fc13de1, 0))) ||
+                        (targetSlots[3] == controlled &&
+                         roll < (static_cast<int>(CRules::GetGlobalFloat(2, 0x3fc13de1, 0)) >> 1)))
+                    {
+                        targetSlots[3] = controlled;
+                    }
+                    else
+                    {
+                        targetSlots[3] = -1;
+                    }
+                    const unsigned int maximum = static_cast<unsigned int>(CRules::GetGlobalFloat(1, 0x3fc13de1, 0));
+                    glanceCountdownMs =
+                        RandomBelow(maximum - static_cast<unsigned int>(CRules::GetGlobalFloat(0, 0x3fc13de1, 0))) +
+                        static_cast<unsigned int>(CRules::GetGlobalFloat(0, 0x3fc13de1, 0));
+                }
+            }
+        }
+        else
+        {
+            targetSlots[3] = -1;
+        }
+
+        AimInfo aim = {0, 0};
+        FillAttackTargetSlot(&aim);
+        for (int slot = 0; slot < 4; ++slot)
+        {
+            if (targetSlots[slot] != -1)
+            {
+                CCObject *object = g_clientExoApp->GetObjectById(targetSlots[slot]);
+                if (object && (!object->GetCreature() || !object->GetCreature()->stealthMode))
+                {
+                    GetObjectEyePlacement(object, &target, 0, 0, &aim);
+                    if (Math::Vector4f::DistanceSquared(&pos, &target) < g_lookDistanceLimitsSquared[slot])
+                    {
+                        const Math::Vector4f diff(_mm_sub_ps(target.v, pos.v));
+                        Vector3::Normalized(&tmp, &diff);
+                        if (Vector3::Dot3(&forward->x, &tmp.x) > 0.0f)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!hasTarget && found)
+    {
+        unsigned seed = s_randomSeed * 0x343fd + 0x269ec3;
+        s_randomSeed = seed;
+        double hi = CRules::GetGlobalFloat(4, 0x3fc13de1, 0);
+        double range = hi - CRules::GetGlobalFloat(3, 0x3fc13de1, 0);
+        float random = static_cast<int>((seed >> 16) & 0x7fff) * (1.0f / 32767.0f);
+        double scaled = range * random;
+        SetTurnSpeedMultiplier(CRules::GetGlobalFloat(3, 0x3fc13de1, 0) + scaled);
+    }
+    else if (hasTarget && !found)
+    {
+        double hi = CRules::GetGlobalFloat(6, 0x3fc13de1, 0);
+        double range = hi - CRules::GetGlobalFloat(5, 0x3fc13de1, 0);
+        double scaled = RandomUnitFloat() * range;
+        SetTurnSpeedMultiplier(CRules::GetGlobalFloat(5, 0x3fc13de1, 0) + scaled);
+    }
+    SetTargetPosition(found, &target);
+    Apply(dt, false);
+}
+
+// FUNCTION: 0x00AD1570 `dynamic initializer for 'LookAt::s_modelEyeRotation''
+Quaternion LookAt::s_modelEyeRotation = Quaternion::FromYawPitchRoll(-180.0f, 0.0f, -90.0f);

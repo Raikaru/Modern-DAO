@@ -1,0 +1,272 @@
+// The original translation unit of the object 0x004F7B20..0x004F85D0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GraphicsPCH.h"
+#include "Graphics/MaterialManager.h"
+#include "Graphics/MaterialShaderManager.h"
+#include "Graphics/MaterialStateManager.h"
+#include "D3DDriver/D3DGraphicsDriverManager.h"
+#include "Graphics/MaterialBuilderXML2.h"
+#include "Resources.h"
+#include "XMLParser2/IXMLParser.h"
+#include "Graphics.h"
+#include "Renderer/SubmissionQueueProgram.h"
+
+// FUNCTION: 0x00ACF020 `dynamic initializer for 'Graphics::MaterialManager::s_defaultMaterialName''
+// FUNCTION: 0x00AD59D0 `dynamic atexit destructor for 'Graphics::MaterialManager::s_defaultMaterialName''
+ECBase::ECString Graphics::MaterialManager::s_defaultMaterialName(L"Default_Missing.mat");
+
+// FUNCTION: 0x00ACF040 `dynamic initializer for 'ECBase::ECDynArray<Multithreading::SynchSafePointer<Graphics::Material> >::s_default''
+// FUNCTION: 0x00AD59E0 `dynamic atexit destructor for 'ECBase::ECDynArray<Multithreading::SynchSafePointer<Graphics::Material> >::s_default''
+
+static const wchar_t *s_standardMaterialNames[] = {L"Default_BadStream.mat",
+                                                   L"Default_Missing.mat",
+                                                   L"Black.mat",
+                                                   L"Canopy.mat",
+                                                   L"Cloth.mat",
+                                                   L"Clouds.mat",
+                                                   L"DABloom.mat",
+                                                   L"DADistortion.mat",
+                                                   L"DADistortionMask.mat",
+                                                   L"dof.mat",
+                                                   L"DistortionMaskDiffuse.mat",
+                                                   L"Eye.mat",
+                                                   L"Face.mat",
+                                                   L"Fade.mat",
+                                                   L"GeneralGui.mat",
+                                                   L"HSLMatrix.mat",
+                                                   L"Lava.mat",
+                                                   L"LightProbeProj.mat",
+                                                   L"MixGUI.mat",
+                                                   L"Prop.mat",
+                                                   L"Sky.mat",
+                                                   L"Static.mat",
+                                                   L"Terrain.mat",
+                                                   L"VFX.mat",
+                                                   L"Vista.mat",
+                                                   L"Water.mat",
+                                                   L"Weapon.mat",
+                                                   L"Weapontrail.mat",
+                                                   L"SPT_Billboards0.mat",
+                                                   L"SPT_Fronds.mat",
+                                                   L"SPT_Branch.mat",
+                                                   L"SPT_LeafCards.mat",
+                                                   L"SPT_LeafMesh.mat",
+                                                   L"ScreenSpace.mat",
+                                                   L"GaussianBlur.mat",
+                                                   L"GUIMaterial.mat",
+                                                   L"GUIMaterial_MaxAlpha.mat",
+                                                   L"GUIMaterial_MinAlpha.mat",
+                                                   L"HairAlpha.mat",
+                                                   L"Character.mat",
+                                                   L""};
+
+static inline wchar_t ResourceNameCharAt(const ECBase::ECString &name, unsigned i)
+{
+    if (i <= name.GetLength())
+        return name[i];
+    return 0;
+}
+
+namespace Graphics
+{
+// FUNCTION: 0x004F7AA0
+bool __cdecl IsValidResourceName(const ECBase::ECString &name)
+{
+    unsigned length = name.GetLength();
+    for (unsigned i = 0; i < length; ++i)
+    {
+        unsigned c = ResourceNameCharAt(name, i);
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-' ||
+              c == '(' || c == ')' || c == '.'))
+            return false;
+    }
+    return true;
+}
+
+} // namespace Graphics
+// FUNCTION: 0x004F7B20
+void Graphics::MaterialManager::ReloadShaders()
+{
+    Multithreading::ScopedLock lk(&lock, true);
+    MaterialShaderManager *m = MaterialShaderManager::Get();
+    m->ReloadVertexShaders();
+    m->ReloadPixelShaders();
+    int n = materials.size();
+    for (int i = 0; i < n; ++i)
+    {
+        materials[i].Get()->RebindPasses();
+    }
+}
+
+// FUNCTION: 0x004F7BF0
+void Graphics::MaterialManager::RebindMaterials()
+{
+    Multithreading::ScopedLock lk(&lock, true);
+    int n = materials.size();
+    for (int i = 0; i < n; ++i)
+    {
+        materials[i].Get()->SelectTechniques();
+    }
+}
+
+// FUNCTION: 0x004F7CA0
+void Graphics::MaterialManager::GetMemoryFootprint(int *main, int *other)
+{
+    int a, b;
+    Multithreading::ScopedLock guard(&lock, true);
+    *main = 0;
+    *other = 0;
+    *main = *main + 0x34;
+    *main = *main + s_defaultMaterialName.length() * sizeof(wchar_t);
+    int count = materials.size();
+    for (int i = 0; i < count; ++i)
+    {
+        if (materials[i].IsValid())
+        {
+            Graphics::IMemoryFootprint *m = materials[i].Get();
+            m->GetMemoryFootprint(&a, &b);
+            *main = *main + a;
+            *other = *other + b;
+        }
+    }
+}
+
+// FUNCTION: 0x004F7DB0
+Graphics::MaterialManager::~MaterialManager()
+{
+}
+
+// FUNCTION: 0x004F7E40
+inline void Graphics::MaterialManager::PurgeExpired()
+{
+    Multithreading::ScopedLock guard(&lock, false);
+    guard.Lock(-1);
+    const unsigned count = materials.size();
+    for (unsigned index = count; index != 0;)
+    {
+        --index;
+        if (!materials[index].IsValid())
+            materials.RemoveAt(index);
+    }
+    guard.Unlock();
+}
+
+// FUNCTION: 0x004F7F00 ECBase::ECDynArray<Multithreading::SynchSafePointer<Graphics::Material> >::Clear
+
+extern const unsigned int kReadPriorityHigh;
+
+// FUNCTION: 0x004F7FF0
+Graphics::MaterialManager::MaterialManager() : materials(0), lock(true, 0)
+{
+}
+
+// FUNCTION: 0x004F8060
+void Graphics::MaterialManager::ReleaseAll()
+{
+    materials.Clear(false);
+    Graphics::MaterialStateManager *m = Graphics::MaterialStateManager::Get();
+    m->Shutdown();
+}
+
+// FUNCTION: 0x00AD59F0 `Graphics::MaterialManager::Get'::`2'::`dynamic atexit destructor for 's_instance''
+
+// FUNCTION: 0x004F8080
+Graphics::MaterialManager *Graphics::MaterialManager::Get()
+{
+    static MaterialManager s_instance;
+    return &s_instance;
+}
+
+// FUNCTION: 0x004F80F0
+void Graphics::MaterialManager::AddMaterial(MaterialHandle handle)
+{
+    materials.push_back(handle);
+}
+
+// FUNCTION: 0x004F8150
+Graphics::MaterialHandle Graphics::MaterialManager::LoadMaterial(const ECBase::ECString *name,
+                                                                 Graphics::GraphicsDriver *resourceContext)
+{
+    ECBase::ECString path = *name + L".xml";
+    if (path.length() > 0x20)
+    {
+        path = s_defaultMaterialName + L".xml";
+    }
+    else if (!IsValidResourceName(path))
+    {
+        path = s_defaultMaterialName + L".xml";
+    }
+
+    MaterialHandle result(0);
+    Resources res = Resources::Find(path, kReadPriorityHigh);
+    if (res.resource)
+    {
+        XMLParser2::IXMLParser *parser = XMLParser2::CreateXMLParser(res.Data(), res.Size());
+        MaterialBuilderXML2 *builder = new MaterialBuilderXML2(parser);
+        parser->Parse();
+        result = builder->TakeResult();
+        delete builder;
+        XMLParser2::DestroyXMLParser(parser);
+    }
+
+    if (result.IsValid())
+    {
+        if (*result.Get()->GetName() != name)
+        {
+            result.Get()->SetName(*name);
+        }
+        AddMaterial(result);
+    }
+
+    return result;
+}
+
+// FUNCTION: 0x004F8370
+Graphics::MaterialHandle Graphics::MaterialManager::GetMaterial(const ECBase::ECString *name,
+                                                                Graphics::GraphicsDriver *resourceContext)
+{
+    Multithreading::ScopedLock guard(&lock, true);
+    const unsigned count = materials.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        MaterialHandle &entry = materials[i];
+        if (entry.IsValid())
+        {
+            Material *material = entry.Get();
+            if (material->GetName()->EqualsNoCase(*name))
+            {
+                MaterialHandle found(entry);
+                found.MakeStrong();
+                return found;
+            }
+        }
+    }
+
+    MaterialHandle loaded = LoadMaterial(name, resourceContext);
+    if (!loaded.IsValid() && !name->EqualsNoCase(s_defaultMaterialName))
+        loaded = GetMaterial(&s_defaultMaterialName, resourceContext);
+    loaded.MakeStrong();
+    return loaded;
+}
+
+// FUNCTION: 0x004F8500
+void Graphics::MaterialManager::LoadStandardMaterials()
+{
+    Graphics::GraphicsDriver *dev = D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver();
+    bool done = false;
+    const wchar_t **p = s_standardMaterialNames;
+    do
+    {
+        ECBase::ECString name(*p);
+        if (name.empty())
+        {
+            done = true;
+        }
+        else
+        {
+            GetMaterial(&name, dev);
+            ++p;
+        }
+    } while (!done);
+}

@@ -1,0 +1,147 @@
+#pragma once
+#include "NoWinClassMacros.h"
+#include <stddef.h>
+#include <vector>
+#include "SmartData/SmartObject.h"
+#include "SmartData/Attribute.h"
+#include "Messages/ClassInfo.h"
+#include "ECBase/ECDynArray.h"
+#include "ECBase/ECString.h"
+#include "LocString.h"
+#include "Map.h"
+#include "CCObject.h"
+#include "ChanterBoard.h"
+#include "CodexGroup.h"
+#include "ConversationRecord.h"
+#include "JournalEntry.h"
+#include "PlotGroup.h"
+#include "PlotTip.h"
+
+class JournalEntry;
+class PlotGroup;
+class CodexGroup;
+class ChanterBoard;
+class CCObject;
+class PlotTip;
+class ConversationRecord;
+class TlkString;
+class AcceptChantersQuestMessage;
+class ClearChanterBoardMessage;
+class MarkAllCodexAsReadMessage;
+class MarkCodexAsReadMessage;
+class SetActiveQuestMessage;
+namespace Gff4
+{
+class BlockRef;
+class RootedFile;
+} // namespace Gff4
+
+class Journal : public SmartData::SmartObject
+{
+  public:
+    DAO_DECLARE_CLASS_INFO_OUT_OF_LINE() // StaticClassInfo 0x006EAEE0
+
+    Journal(); // 0x006F6350
+
+    virtual Messages::ClassInfo *GetClassInfo(); // override slot 0, 0x006F6B30
+    virtual SmartData::SmartObject *Clone();     // override slot 1, 0x006F8530
+    virtual void RegisterClass();                // override slot 2, 0x006F6110
+    virtual void RegisterMessageHandlers();      // override slot 3, 0x006F6050
+    virtual ~Journal();                          // override slot 4, 0x006F7070
+
+    // Overloads the handler templates are named by
+    // (Messages/Private/MemberFunctionMessageHandler.h).
+    bool HandleMessage(const AcceptChantersQuestMessage &message);
+    bool HandleMessage(const ClearChanterBoardMessage &message);
+    bool HandleMessage(const MarkAllCodexAsReadMessage &message);
+    bool HandleMessage(const MarkCodexAsReadMessage &message);
+    bool HandleMessage(const SetActiveQuestMessage &message);
+
+    void SetStoryPlot(ECBase::ECString w0);                      // 0x0064DBA0
+    void SetStoryText(LocString *tlkString);                     // 0x006EAF40
+    ECBase::ECString GetActivePlotName();                        // 0x006EB4C0
+    unsigned int GetPlotGiverId(unsigned int index);             // 0x006EB520
+    unsigned int GetPlotDestinationObjectId(unsigned int index); // 0x006EB570
+    int FindEntryIndexByName(const LocString &key,
+                             SmartData::Attribute<ECBase::ECDynArray<JournalEntry *>,
+                                                  SmartData::IndexedPointerMemberLookup> &list); // 0x006EB9B0
+    int FindEntryIndexByResRef(const ECBase::ECString &key,
+                               ECBase::ECDynArray<JournalEntry *> *list); // 0x006EBA40
+    bool IsInPlotGroups(const ECBase::ECString *resref);                  // 0x006EBAC0
+    int GetPlotGiverCount();                                              // 0x006EBB30
+    int GetPlotDestinationCount();                                        // 0x006EBB50
+    bool IsInPlotList(const ECBase::ECString &resref);                    // 0x006EBB70
+    bool IsInCompletedPlots(const ECBase::ECString &resref);              // 0x006EBBF0
+    ECBase::ECString *GetPlotGroup(const ECBase::ECString *quest);        // 0x006EBC70
+    void RefreshCodexUpdated();                                           // 0x006ED6C0
+    int GetCodexGroup(ECBase::ECString *entry);                           // 0x006EE300
+    unsigned char RemovePlot(const ECBase::ECString &plotResRef);         // 0x006EF5E0
+    PlotGroup *FindGroup(const ECBase::ECString &name);                   // 0x006F13B0
+    void AddEntry(const ECBase::ECString &resRef, const LocString &name, const LocString &description,
+                  const ECBase::ECString &parentPlot, const ECBase::ECString &areaTag,
+                  const ECBase::ECString &offerId); // 0x006F1CF0
+    PlotGroup *AddPlotGroup(const ECBase::ECString &groupName,
+                            const LocString &groupData);                    // 0x006F1DF0
+    void GetUnreadCodexEntryNames(std::vector<ECBase::ECString> &outNames); // 0x006F1EE0
+    void RebuildPlotGivers();                                               // 0x006F1FE0
+    void RebuildPlotDestinations();                                         // 0x006F20E0
+    void ClearChanterBoard();                                               // 0x006F2580
+    void AddConversationLine(unsigned int speaker_name_strref,
+                             unsigned int line_strref);       // 0x006F25E0
+    void AddPlayerConversationLine(unsigned int line_strref); // 0x006F26B0
+    // 0x006F3BD0 (Ghidra signature row omits the cdecl parameter; 0x00602EF0
+    // passes RootedFile*)
+    static unsigned int DefineSaveStruct(Gff4::RootedFile *file);
+    void SetActivePlot(const ECBase::ECString &plotResRef); // 0x006F4080
+    void AddCodexEntry(int groupId, const ECBase::ECString &entryName,
+                       const LocString &text); // 0x006F4150
+    void UpdateCodexEntry(ECBase::ECString *resref, unsigned int flag, const LocString *text, bool updated, bool notify,
+                          bool uber);             // 0x006F42D0
+    void AddPlotGiver(unsigned int objectId);     // 0x006F4640
+    void RemovePlotGiver(unsigned int objectId);  // 0x006F4680
+    void BuildChanterBoard(int requestedBoardId); // 0x006F46A0
+    void BeginConversationRecord();               // 0x006F4A40
+    void UpdateEntry(const ECBase::ECString &resRef, const LocString &name, const LocString &description,
+                     const ECBase::ECString &parentPlot, const ECBase::ECString &areaTag,
+                     const ECBase::ECString &offerId, const ECBase::ECString &areaName, const bool &flag8b,
+                     const bool &flag9c); // 0x006F5040
+    void CompletePlot(const ECBase::ECString &resref,
+                      bool fireEvent); // 0x006F5380
+    void SortCodexEntries();           // 0x006F5750
+    void RemovePlotDestination(ECBase::ECString *tag,
+                               ECBase::ECString *plotGuid); // 0x006F58E0
+    void CompletePlotGroup(const ECBase::ECString &groupName,
+                           bool postEvent); // 0x006F5DA0
+    void AddPlotDestination(ECBase::ECString *tag, ECBase::ECString *plotGuid,
+                            bool refresh);        // 0x006F6130
+    void WriteToSave(Gff4::BlockRef *saveStruct); // 0x006ED770
+    void ReadFromSave(Gff4::BlockRef *save);      // 0x006F7290
+    ECBase::ECString GetStoryPlotResRef();        // 0x0075BC10
+
+    SmartData::Attribute<ECBase::ECDynArray<JournalEntry *>,
+                         SmartData::IndexedPointerMemberLookup> plotList; // +0x58
+    SmartData::Attribute<ECBase::ECDynArray<JournalEntry *>,
+                         SmartData::IndexedPointerMemberLookup>
+        completedPlots;                         // +0x74
+    ECBase::ECDynArray<JournalEntry *> orphans; // +0x90
+    SmartData::Attribute<ECBase::ECDynArray<PlotGroup *>,
+                         SmartData::IndexedPointerMemberLookup> plotGroups; // +0xA0
+    SmartData::Attribute<ECBase::ECDynArray<CodexGroup *>,
+                         SmartData::IndexedPointerMemberLookup> codexGroups;           // +0xBC
+    SmartData::Attribute<JournalEntry *, SmartData::PointerMemberLookup> activePlot;   // +0xD8
+    SmartData::Attribute<ChanterBoard *, SmartData::PointerMemberLookup> chanterBoard; // +0xE8
+    SmartData::Attribute<bool, SmartData::NoMemberLookup> codexUpdated;                // +0xF8
+    ECBase::ECDynArray<unsigned int> plotGiverIds;                                     // +0x108
+    Map<ECBase::ECString, ECBase::ECDynArray<ECBase::ECString> > plotDestinationMap;   // +0x118
+    SmartData::Attribute<ECBase::ECDynArray<CCObject *>,
+                         SmartData::IndexedPointerMemberLookup> plotGivers; // +0x150
+    SmartData::Attribute<ECBase::ECDynArray<PlotTip *>,
+                         SmartData::IndexedPointerMemberLookup>
+        plotDestinations; // +0x16C
+    SmartData::Attribute<ECBase::ECDynArray<ConversationRecord *>,
+                         SmartData::IndexedPointerMemberLookup>
+        conversations;          // +0x188
+    LocString storyText;        // +0x1A4
+    ECBase::ECString storyPlot; // +0x1CC
+    int maxConversationRecords; // +0x1E8
+};

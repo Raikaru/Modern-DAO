@@ -1,0 +1,59 @@
+#include "PCH/GamePCH.h"
+#include "AbilityInstance.h"
+#include "Ability.h"
+#include "CooldownEntry.h"
+#include "ECBase/ECDynArray.h"
+
+// FUNCTION: 0x00759FA0
+void AbilityInstance::ResetAttributes()
+{
+    sourceItem.Set(-1);
+    status.Set(0);
+    pendingActivation.Set(0);
+}
+
+// FUNCTION: 0x00759FE0 SmartData::Attribute<AbilityInstance *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x0075A010 SmartData::Attribute<Ability *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+// FUNCTION: 0x0075A040 SmartData::Attribute<Ability *,SmartData::PointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x0075A0E0
+AbilityInstance::~AbilityInstance()
+{
+}
+
+// FUNCTION: 0x0075A230
+AbilityInstance::AbilityInstance()
+    : abilityTemplate(0), status(0), isError(0), error(-1), isWarning(0), warning(-1), sourceItem(-1),
+      sourceItemTag(""), sourceItemName(ECBase::ECString()), refTemplate(""), itemIcon(""), pendingActivation(0),
+      cooldownEntry(0)
+{
+    AddNamedMember(L"AbilityTemplate", &abilityTemplate);
+    AddNamedMember(L"Status", &status);
+    AddNamedMember(L"IsError", &isError);
+    AddNamedMember(L"Error", &error);
+    AddNamedMember(L"IsWarning", &isWarning);
+    AddNamedMember(L"Warning", &warning);
+    AddNamedMember(L"SourceItem", &sourceItem);
+    AddNamedMember(L"SourceItemTag", &sourceItemTag);
+    AddNamedMember(L"SourceItemName", &sourceItemName);
+    AddNamedMember(L"RefTemplate", &refTemplate);
+    AddNamedMember(L"ItemIcon", &itemIcon);
+    AddNamedMember(L"PendingActivation", &pendingActivation);
+}
+
+// FUNCTION: 0x0075A8A0
+void AbilityInstance::SetCooldownEntry(CooldownEntry *entry)
+{
+    if (cooldownEntry != 0)
+    {
+        RemoveNamedMember(this, L"CooldownTime");
+        RemoveNamedMember(this, L"CooldownPercentage");
+    }
+    cooldownEntry = entry;
+    if (cooldownEntry != 0)
+    {
+        AddNamedMember(L"CooldownTime", &cooldownEntry->timeLeft);
+        AddNamedMember(L"CooldownPercentage", &cooldownEntry->fractionLeft);
+    }
+}

@@ -1,0 +1,1468 @@
+#include "PCH/OnlinePCH.h"
+#include "Math/MathEpsilon.h"
+#include "Math/MathPi.h"
+#include <limits>
+#include "MessageRegistry.h"
+#include "ECResMan.h"
+#include "EclipseGame.h"
+#include "ContentManager.h"
+#include "OnlineFeatures.h"
+#include "PRCGUIShared.h"
+#include "OfferManager.h"
+#include "PRCDownloadingContent.h"
+#include "PRCInstalledContent.h"
+#include "PRCOffer.h"
+#include "AddInItem.h"
+#include "AddInRecord.h"
+#include "AddInsManager.h"
+#include "Offer.h"
+#include "ECResMan/ResMan.h"
+#include "CClientExoApp.h"
+#include "CCParty.h"
+#include "CreatureAbilities.h"
+#include "CClientOptions.h"
+#include "Gff4/FlatFile.h"
+#include "SaveLoadProxy.h"
+#include "PopupData.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "SmartData/TokenManager.h"
+#include "ECBase/ECDynArray.h"
+#include "DADM.h"
+#include "DateTimeLocalization.h"
+#include "LocString.h"
+#include "SmartData/Attribute.h"
+#include "SmartData/AttributeFormatters.h"
+#include "GUI/GUIContentManager.h"
+#include "GUI/DialogBoxClosedMessage.h"
+#include "Messages/Private/MessageHandler.h"
+#include "SmartData/IAttribute.h"
+#include "Messages/MessageObserver.h"
+#include "Messages/MessageReceiver.h"
+#include "ECBase/ECHashMap.h"
+#include "ECBase/ECHashParams.h"
+#include "PRCContent.h"
+#include "SmartData/InternalStorage.h"
+#include "SmartData/NamedMemberLookup.h"
+#include "SmartData/NoMemberLookup.h"
+#include "SmartData/ObserverNotification.h"
+#include "SmartData/SmartObject.h"
+#include <stddef.h>
+#include <time.h>
+#include <sstream>
+#include "AbilityInstance.h"
+#include "SmartData/IndexedPointerArrayTraits.h"
+#include "Game/ScriptConstants.h"
+
+// File-scope constants in .rdata (0x00AED66C..0x00AED67F).
+// External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
+extern const float kContentManagerZero = 0.0f;  // 0x00AED674
+extern const float kContentManagerStep = 0.01f; // 0x00AED678
+extern const float kContentManagerHalf = 0.5f;  // 0x00AED67C
+
+Messages::ClassInfo ContentManager::s_classInfo = {-1, 0};
+
+namespace Online
+{
+void __cdecl ParseReleaseDate(ECBase::ECString &dateText);
+
+} // namespace Online
+
+static inline PRCInstalledContent *&ContentIndex(ECBase::ECDynArray<PRCInstalledContent *> *contents, unsigned index)
+{
+    if (!(index < contents->InlineSize()))
+        _invalid_parameter_noinfo();
+    if (index < contents->InlineSize())
+        return contents->ElementAt(index);
+    return ECBase::ECDynArray<PRCInstalledContent *>::s_default;
+}
+
+using ECBase::ECDynArray;
+
+using ECBase::ECString;
+
+// FUNCTION: 0x004A9510
+void ContentManager::RequestWalletBalance()
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *f = EclipseGame::Get()->GetOnlineFeatures();
+        if (f->offerMgr != 0)
+        {
+            EclipseGame::Get()->GetOnlineFeatures()->offerMgr->RequestWalletBalance();
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x004A9550
+void ContentManager::SetWalletBalance(int value)
+{
+    walletBalance.Set(value);
+}
+
+// FUNCTION: 0x004A9570
+bool ContentManager::OpenRedeemCodePage()
+{
+    ECBase::ECString url(*LocString(0x5b996).GetText());
+    ECBase::ECString token(L"");
+    if (EclipseGame::Get())
+    {
+        token = EclipseGame::Get()->GetOnlineFeatures()->GetOnlineToken();
+    }
+    if (token.size() != 0)
+    {
+        url.append(ECBase::ECString(L"?token=") + token);
+    }
+    EclipseGame::Get()->GetOnlineFeatures()->OpenWebPage(url);
+    return true;
+}
+
+// FUNCTION: 0x004A9730 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004A9770 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004A97D0 SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x004A97F0 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetNumber
+
+// FUNCTION: 0x004A9810 ECBase::ECDynArray<PRCInstalledContent*>::At
+template PRCInstalledContent **ECBase::ECDynArray<PRCInstalledContent *>::At(unsigned int);
+
+// Next unique content identifier (PRCContent::s_nextId in the executable).
+int PRCContent::s_nextId;
+
+// FUNCTION: 0x004A9840 ECBase::ECDynArray<PRCDownloadingContent* >::At
+template PRCDownloadingContent **ECBase::ECDynArray<PRCDownloadingContent *>::At(unsigned int);
+
+// FUNCTION: 0x004A9870 ECBase::ECDynArray<PRCOffer* >::At
+template PRCOffer **ECBase::ECDynArray<PRCOffer *>::At(unsigned int);
+
+// FUNCTION: 0x004A98A0
+template <> bool SmartData::operator==(const Attribute<ECBase::ECString> &a, const Attribute<ECBase::ECString> &b)
+{
+    return *a.Get() == *b.Get();
+}
+
+// FUNCTION: 0x004A98E0
+PRCContent::PRCContent()
+{
+    AddNamedMember(L"UniqueId", &uniqueId);
+    AddNamedMember(L"DirtyFlags", &dirtyFlags);
+    AddNamedMember(L"DetailsViewed", &detailsViewed);
+    AddNamedMember(L"BioWareContent", &bioWareContent);
+    AddNamedMember(L"MeetsRequirements", &meetsRequirements);
+    AddNamedMember(L"GameVersion", &gameVersion);
+    uniqueId.Set(s_nextId++);
+    dirtyFlags.Set(3);
+    detailsViewed.Set(false);
+}
+
+// FUNCTION: 0x004A9C40
+Messages::ClassInfo *SmartData::SmartObject::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004A9C80
+SmartData::SmartObject *SmartData::SmartObject::Clone()
+{
+    return new SmartObject(*this);
+}
+
+// FUNCTION: 0x004A9D20
+PRCContent::~PRCContent()
+{
+}
+
+// FUNCTION: 0x004A9DE0
+PRCDownloadingContent::PRCDownloadingContent(ECBase::ECString *contentId, int status, int percent, int requestId)
+    : dadmRequestId(0), name(ECBase::ECString()), downloadStatus(0), downloadPercent(0), image(ECBase::ECString()),
+      title(ECBase::ECString()), rating(ECBase::ECString()), publisher(ECBase::ECString()),
+      releaseDate(ECBase::ECString()), description(ECBase::ECString()), fileSize(ECBase::ECString()),
+      downloadFailCount(0), installFailCount(0)
+{
+    AddNamedMember(L"Name", &name);
+    AddNamedMember(L"Status", &downloadStatus);
+    AddNamedMember(L"DownloadPercent", &downloadPercent);
+    AddNamedMember(L"DADMRequestId", &dadmRequestId);
+    AddNamedMember(L"Image", &image);
+    AddNamedMember(L"Title", &title);
+    AddNamedMember(L"Rating", &rating);
+    AddNamedMember(L"Publisher", &publisher);
+    AddNamedMember(L"ReleaseDate", &releaseDate);
+    AddNamedMember(L"Description", &description);
+    AddNamedMember(L"FileSize", &fileSize);
+    AddNamedMember(L"DownloadFailCount", &downloadFailCount);
+    AddNamedMember(L"InstallFailCount", &installFailCount);
+    downloadFailCount.Set(0);
+    installFailCount.Set(0);
+    *name.GetValueAddress() = *contentId;
+    name.NotifyObservers();
+    *downloadStatus.GetValueAddress() = status;
+    downloadStatus.NotifyObservers();
+    *downloadPercent.GetValueAddress() = percent;
+    downloadPercent.NotifyObservers();
+    dadmRequestId.Set(requestId);
+    image.GetValueAddress()->Assign(L"Default_Missing");
+    image.NotifyObservers();
+    title.Set(*contentId);
+    rating.GetValueAddress()->Assign(L"Rating Here");
+    rating.NotifyObservers();
+    publisher.GetValueAddress()->Assign(L"Publisher Here");
+    publisher.NotifyObservers();
+    releaseDate.GetValueAddress()->Assign(L"ReleaseDate Here");
+    releaseDate.NotifyObservers();
+    description.GetValueAddress()->Assign(L"Description Here");
+    description.NotifyObservers();
+    fileSize.GetValueAddress()->Assign(L"File Size Here");
+    fileSize.NotifyObservers();
+    offerInfoLoaded = 0;
+}
+
+// FUNCTION: 0x004AA6E0
+PRCDownloadingContent::~PRCDownloadingContent()
+{
+}
+
+// FUNCTION: 0x004AA820
+void ContentManager::ShowPendingPopup()
+{
+    if (installPopupPending != 0 && g_clientExoApp != 0)
+    {
+        OnlineFeatures *f = EclipseGame::Get()->GetOnlineFeatures();
+        PRCGUIShared *cm = f->prcGuiShared;
+        int mode = g_clientExoApp->GetGameMode();
+        if (cm != 0 && (mode == ScriptConst::GM_EXPLORE || mode == ScriptConst::GM_GUI))
+        {
+            SaveLoadProxy *p = g_clientExoApp->saveLoadProxy;
+            if (p == 0 || p->savingEnabled.Get())
+            {
+                char r = cm->ShowInstallContentPopup();
+                installPopupPending = (r != 1);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x004AA890
+void __cdecl Online::ParseReleaseDate(ECBase::ECString &dateText)
+{
+    int day;
+    int month;
+    int year;
+    if (swscanf_s(dateText.c_str(), L"%d/%d/%d", &day, &month, &year) == 3)
+    {
+        tm t = {};
+        t.tm_mon = month - 1;
+        t.tm_mday = day;
+        t.tm_year = year - 1900;
+        __time64_t time = _mktime64(&t);
+        if (time >= 0)
+        {
+            DateTimeLocalization::FormatDate(time, &dateText);
+        }
+    }
+}
+
+// FUNCTION: 0x004AA940
+void ContentManager::MarkOffersDirty()
+{
+    int *p = dirtyOfferCount.GetValueAddress();
+    *p = *p + 1;
+    dirtyOfferCount.NotifyObservers();
+}
+
+// FUNCTION: 0x004AA960
+void ContentManager::MarkProgressDirty()
+{
+    int *p = dirtyProgressCount.GetValueAddress();
+    *p = *p + 1;
+    dirtyProgressCount.NotifyObservers();
+}
+
+// FUNCTION: 0x004AA980
+void ContentManager::MarkStatusDirty()
+{
+    int *p = dirtyStatusCount.GetValueAddress();
+    *p = *p + 1;
+    dirtyStatusCount.NotifyObservers();
+}
+
+// FUNCTION: 0x004AA9A0
+template <> const AddInItem *ECBase::ECDynArray<AddInItem>::At(unsigned int index) const
+{
+    return &(*this)[index];
+}
+
+// FUNCTION: 0x004AA9F0 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::FindMember
+
+// FUNCTION: 0x004AAA40
+PRCInstalledContent *ContentManager::ContentIdAt(unsigned index)
+{
+    PRCInstalledContent *result = 0;
+    ECDynArray<PRCInstalledContent *> *contents = installedContentList.GetValueAddress();
+    if (index < contents->InlineSize())
+        result = ContentIndex(contents, index);
+    return result;
+}
+
+// FUNCTION: 0x004AAAB0
+void ContentManager::RefreshPurchaseOffer()
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        OfferManager *manager = online->offerMgr;
+        if (manager != 0)
+        {
+            ECBase::ECDynArray<AddInItem> *items = manager->GetAddInItems();
+            if (items != 0)
+            {
+                unsigned int index = 0;
+                if (items->GetCount() > 0)
+                {
+                    ECBase::ECString *key = purchaseOfferId.GetValueAddress();
+
+                    do
+                    {
+                        if (!((*items)[index].uid == *key))
+                        {
+                            ++index;
+                            continue;
+                        }
+                        else
+                        {
+                            const ECBase::ECDynArray<AddInItem> *constItems = items;
+                            purchaseOfferTitle.Set(constItems->At(index)->title);
+                            purchaseOfferImage.Set(constItems->At(index)->image);
+                            purchaseOfferDescription.Set(constItems->At(index)->description);
+                            return;
+                        }
+                    } while (index < items->GetCount());
+                }
+            }
+        }
+    }
+    purchaseOfferId.Set(L"");
+    purchaseOfferTitle.Set(L"");
+    purchaseOfferImage.Set(L"");
+    purchaseOfferDescription.Set(L"");
+}
+
+// FUNCTION: 0x004AACF0
+int ContentManager::FindDownloadingContent(ECBase::ECString *contentId)
+{
+    int result = -1;
+    ECBase::ECDynArray<PRCDownloadingContent *> *arr = downloadingContentList.GetValueAddress();
+    int count = arr->InlineSize();
+    int i = 0;
+    while (i < count)
+    {
+        if (*(*arr)[i]->name.GetValueAddress() == *contentId)
+        {
+            result = i;
+            break;
+        }
+        ++i;
+    }
+    return result;
+}
+
+// FUNCTION: 0x004AAD80
+bool ContentManager::CopyAddInItemToDownloadingContent(const ECBase::ECString &contentId,
+                                                       PRCDownloadingContent *content)
+{
+    PRCDownloadingContent *dc = content;
+    bool found = false;
+    OnlineFeatures *f = EclipseGame::Get()->GetOnlineFeatures();
+    if (f->offerMgr != 0)
+    {
+        ECBase::ECDynArray<AddInItem> *arr = f->offerMgr->GetAddInItems();
+        if (arr != 0)
+        {
+            unsigned count = arr->InlineSize();
+            unsigned i = 0;
+            if (count > 0)
+            {
+                do
+                {
+                    AddInItem *item = &(*arr)[i];
+                    ECBase::ECDynArray<PRCItem> &attrs = item->prcItems;
+                    unsigned n = attrs.InlineSize();
+                    unsigned j = 0;
+                    if (n > 0)
+                    {
+                        do
+                        {
+                            PRCItem *a = &attrs[j];
+                            if (a->name == contentId)
+                            {
+                                dc->image.Set(item->image);
+                                dc->title.Set(item->title);
+                                dc->rating.Set(item->rating);
+                                dc->publisher.Set(item->publisher);
+                                dc->releaseDate.Set(item->releaseDate);
+                                dc->description.Set(item->description);
+                                dc->bioWareContent.Set(item->isBioWare);
+                                dc->fileSize.Set(item->fileSize);
+                                dc->gameVersion.Set(item->gameVersion);
+                                *dc->dirtyFlags.GetValueAddress() |= 1;
+                                dc->dirtyFlags.NotifyObservers();
+                                found = true;
+                                break;
+                            }
+                            j = j + 1;
+                        } while (j < n);
+                    }
+                    ++i;
+                } while (i < count);
+            }
+        }
+    }
+    return found;
+}
+
+// FUNCTION: 0x004AAFD0
+bool ContentManager::FillDownloadingContentFromOffer(ECBase::ECString *contentIdArg, PRCDownloadingContent *contentArg)
+{
+    const ECBase::ECString &contentId = *contentIdArg;
+    PRCDownloadingContent *content = contentArg;
+    bool result = false;
+    OnlineFeatures *features = EclipseGame::Get()->GetOnlineFeatures();
+    if (features->offerMgr != 0)
+    {
+        ECBase::ECDynArray<Offer> *list = features->offerMgr->GetOfferList();
+        if (list != 0)
+        {
+            unsigned int count = list->InlineSize();
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                Offer &offer = (*list)[i];
+                if (offer.contentId == contentId)
+                {
+                    if (!offer.title.empty())
+                    {
+                        content->image.Set(offer.image);
+                        if (!ECResMan::Manager()->HasResource(offer.image + L".dds"))
+                        {
+                            if (!ECResMan::Manager()->HasResource(offer.image + L".png"))
+                            {
+                                content->image.Set(L"DefaultAddIn");
+                            }
+                        }
+                        content->title.Set(offer.title);
+                        content->rating.Set(offer.rating);
+                        content->publisher.Set(offer.publisher);
+                        content->releaseDate.Set(offer.releaseDate);
+                        content->description.Set(offer.description);
+                        content->fileSize.Set(offer.size);
+                        content->bioWareContent.Set(offer.isBioWare);
+                        content->gameVersion.Set(offer.gameVersion);
+                        content->offerInfoLoaded = 1;
+                        *content->dirtyFlags.GetValueAddress() |= 1;
+                        content->dirtyFlags.NotifyObservers();
+                        Online::ParseReleaseDate(*content->releaseDate.GetValueAddress());
+                        result = true;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x004AB290
+int ContentManager::IncrementDownloadFailCount(ECBase::ECString *contentId)
+{
+    int result = 0;
+    ECBase::ECDynArray<PRCDownloadingContent *> *arr = downloadingContentList.GetValueAddress();
+    int idx = FindDownloadingContent(contentId);
+    if (idx != -1)
+    {
+        int *counter = (*arr->GetOrDefault(idx))->downloadFailCount.GetValueAddress();
+        *counter += 1;
+        (*arr->GetOrDefault(idx))->downloadFailCount.NotifyObservers();
+        result = (*arr->GetOrDefault(idx))->downloadFailCount.Get();
+    }
+    downloadingContentList.NotifyObservers();
+    return result;
+}
+
+// FUNCTION: 0x004AB360
+int ContentManager::IncrementInstallFailCount(ECBase::ECString *contentId)
+{
+    int result = 0;
+    ECBase::ECDynArray<PRCDownloadingContent *> *arr = downloadingContentList.GetValueAddress();
+    int idx = FindDownloadingContent(contentId);
+    if (idx != -1)
+    {
+        int *counter = (*arr->GetOrDefault(idx))->installFailCount.GetValueAddress();
+        *counter += 1;
+        (*arr->GetOrDefault(idx))->installFailCount.NotifyObservers();
+        result = (*arr->GetOrDefault(idx))->installFailCount.Get();
+    }
+    downloadingContentList.NotifyObservers();
+    return result;
+}
+
+// FUNCTION: 0x004AB430
+void ContentManager::SelectPurchaseOffer(const ECBase::ECString &offerId)
+{
+    purchaseAlreadyOwn.Set(false);
+    purchaseOfferId.Set(offerId);
+    RefreshPurchaseOffer();
+}
+
+// FUNCTION: 0x004AB470
+void ContentManager::RefreshPurchaseState()
+{
+    purchaseAlreadyOwn.Set(false);
+    ECBase::ECDynArray<PRCDownloadingContent *> *downloads = downloadingContentList.GetValueAddress();
+    int dlCount = downloads->InlineSize();
+    if (EclipseGame::Get() == 0)
+        return;
+    OfferManager *om = EclipseGame::Get()->GetOnlineFeatures()->offerMgr;
+    if (om == 0)
+        goto refresh_downloads;
+    if (!(g_emptyString == (const wchar_t *)0))
+        goto refresh_downloads;
+    {
+        ECBase::ECDynArray<Offer> *offers = om->GetOfferList();
+        ECBase::ECDynArray<AddInItem> *addins = om->GetAddInItems();
+        if (offers != 0 && addins != 0)
+        {
+            int n = addins->GetCount();
+            int osz = offers->size();
+            int i = 0;
+            if (n > 0)
+            {
+                ECBase::ECString *target = purchaseOfferId.GetValueAddress();
+                do
+                {
+                    if (addins->At(i)->uid == *target)
+                    {
+                        bool all = true;
+                        unsigned int j = 0;
+                        while (j < (*addins)[i].prcItems.InlineSize())
+                        {
+                            bool found = false;
+                            for (int k = 0; k < osz; k++)
+                            {
+                                if ((*addins)[i].prcItems[j].name == (*offers)[k].contentId)
+                                {
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            all = (all && found);
+                            j++;
+                        }
+                        purchaseAlreadyOwn.Set(all);
+                        break;
+                    }
+                    i++;
+                } while (i < n);
+            }
+        }
+    }
+refresh_downloads:
+    for (int d = 0; d < dlCount; d++)
+    {
+        if (!(*downloads)[d]->offerInfoLoaded)
+            FillDownloadingContentFromOffer((*downloads)[d]->name.GetValueAddress(), (*downloads)[d]);
+    }
+    MarkProgressDirty();
+}
+
+// FUNCTION: 0x004AB7C0
+void ContentManager::RemoveDownloadingContent(ECBase::ECString *contentId)
+{
+    int index = FindDownloadingContent(contentId);
+    if (index != -1)
+    {
+        downloadingContentList.GetValueAddress()->RemoveAt(index);
+    }
+    downloadingContentList.NotifyObservers();
+    MarkProgressDirty();
+}
+
+// FUNCTION: 0x004AB810 SmartData::Attribute<ECBase::ECDynArray<int>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004AB890 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::AddMember
+
+// FUNCTION: 0x004AB8A0 SmartData::Attribute<ECBase::ECDynArray<PRCInstalledContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004AB920 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<PRCInstalledContent *> >::GetMemberName
+
+// FUNCTION: 0x004AB9A0 SmartData::Attribute<ECBase::ECDynArray<PRCInstalledContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x004AB9C0 SmartData::Attribute<ECBase::ECDynArray<PRCInstalledContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x004AB9F0 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<PRCInstalledContent *> >::GetValue
+
+// FUNCTION: 0x004ABA30 SmartData::Attribute<ECBase::ECDynArray<PRCDownloadingContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004ABAB0 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<PRCDownloadingContent *> >::GetMemberName
+
+// FUNCTION: 0x004ABB30 SmartData::Attribute<ECBase::ECDynArray<PRCDownloadingContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x004ABB50 SmartData::Attribute<ECBase::ECDynArray<PRCDownloadingContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x004ABB80 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<PRCDownloadingContent *> >::GetValue
+
+// FUNCTION: 0x004ABBC0 SmartData::Attribute<ECBase::ECDynArray<PRCOffer*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004ABC40 SmartData::IndexedPointerMemberLookup<ECBase::ECDynArray<PRCOffer *> >::GetMemberName
+
+// FUNCTION: 0x004ABCC0 SmartData::Attribute<ECBase::ECDynArray<PRCOffer*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x004ABCE0 SmartData::Attribute<ECBase::ECDynArray<PRCOffer*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x004ABD10 SmartData::PointerArrayMemberIteratorImpl<ECBase::ECDynArray<PRCOffer *> >::GetValue
+
+// FUNCTION: 0x004ABDE0 SmartData::Attribute<ECBase::ECDynArray<ECBase::ECString>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x004ABFB0 ECBase::ECDynArray<ECBase::ECString>::operator==
+
+// FUNCTION: 0x004ABFD0 ECBase::ECDynArray<ECBase::ECString>::operator!=
+
+// FUNCTION: 0x004AC0A0
+PRCInstalledContent::~PRCInstalledContent()
+{
+}
+
+// FUNCTION: 0x004AC250
+PRCOffer::~PRCOffer()
+{
+}
+
+// FUNCTION: 0x004AC430 ECBase::ECDynArray<ECBase::ECString>::ECDynArray
+template ECBase::ECDynArray<ECBase::ECString>::ECDynArray(const ECBase::ECDynArray<ECBase::ECString> &);
+
+// FUNCTION: 0x004AC490 ECBase::ECDynArray<ECBase::ECString>::operator=
+
+// FUNCTION: 0x004AC4F0
+void ContentManager::ClearDirtyFlags()
+{
+    ECBase::ECDynArray<PRCOffer *> offers(*offersList.GetValueAddress());
+    int count = offers.size();
+    for (int i = 0; i < count; ++i)
+    {
+        PRCContent *o = offers[i];
+        o->dirtyFlags.Set(0);
+    }
+    offersList.NotifyObservers();
+
+    ECBase::ECDynArray<PRCDownloadingContent *> downloading(*downloadingContentList.GetValueAddress());
+    count = downloading.size();
+    for (int i = 0; i < count; ++i)
+    {
+        PRCContent *o = downloading[i];
+        o->dirtyFlags.Set(0);
+    }
+    downloadingContentList.NotifyObservers();
+
+    ECBase::ECDynArray<PRCInstalledContent *> installed(*installedContentList.GetValueAddress());
+    count = installed.size();
+    for (int i = 0; i < count; ++i)
+    {
+        PRCContent *o = installed[i];
+        o->dirtyFlags.Set(0);
+    }
+    installedContentList.NotifyObservers();
+}
+
+// FUNCTION: 0x004AC6B0 SmartData::Attribute<ECBase::ECDynArray<int>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AC730 SmartData::Attribute<ECBase::ECDynArray<ECBase::ECString>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AC7B0 SmartData::Attribute<ECBase::ECDynArray<ECBase::ECString>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x004AC7F0 ECBase::ECDynArray<?*>::DeleteAll
+
+// FUNCTION: 0x004AC900 SmartData::Attribute<ECBase::ECDynArray<PRCInstalledContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AC980 SmartData::Attribute<ECBase::ECDynArray<PRCDownloadingContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004ACA00 SmartData::Attribute<ECBase::ECDynArray<int>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x004ACA40 SmartData::Attribute<ECBase::ECDynArray<PRCOffer*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004ACAC0 SmartData::ArrayFromText<ECBase::ECDynArray<ECBase::ECString> >
+
+// FUNCTION: 0x004ACB30 SmartData::ArrayFromText<ECBase::ECDynArray<int> >
+
+static inline OfferManager *PurchaseOfferManager(OnlineFeatures *features)
+{
+    return features->offerMgr;
+}
+
+// FUNCTION: 0x004ACB90
+PRCInstalledContent::PRCInstalledContent(AddInRecord &record)
+    : name(ECBase::ECString()), microContentId(ECBase::ECString()), status(false), hadAuthenticationFailures(false),
+      requiresAuthorization(false), authorized(false), releaseDate(ECBase::ECString()), version(ECBase::ECString()),
+      publisher(ECBase::ECString()), rating(ECBase::ECString()), ratingDescription(ECBase::ECString()),
+      description(ECBase::ECString()), image(ECBase::ECString()), preRequisites(ECBase::ECDynArray<int>(0)),
+      preRequisiteMicroContentIds(ECBase::ECDynArray<ECBase::ECString>(0)),
+      preRequisiteTitles(ECBase::ECDynArray<ECBase::ECString>(0)), updateAvailable(false)
+{
+    AddNamedMember(L"Name", &name);
+    AddNamedMember(L"MicroContentID", &name);
+    AddNamedMember(L"Status", &status);
+    AddNamedMember(L"HadAuthenticationFailures", &hadAuthenticationFailures);
+    AddNamedMember(L"RequiresAuthorization", &requiresAuthorization);
+    AddNamedMember(L"Authorized", &authorized);
+    AddNamedMember(L"ReleaseDate", &releaseDate);
+    AddNamedMember(L"Version", &version);
+    AddNamedMember(L"Publisher", &publisher);
+    AddNamedMember(L"Rating", &rating);
+    AddNamedMember(L"RatingDescription", &ratingDescription);
+    AddNamedMember(L"Description", &description);
+    AddNamedMember(L"Image", &image);
+    AddNamedMember(L"PreRequisites", &preRequisites);
+    AddNamedMember(L"PreRequisiteMicroContentIDs", &preRequisiteMicroContentIds);
+    AddNamedMember(L"PreRequisiteTitles", &preRequisiteTitles);
+    AddNamedMember(L"UpdateAvailable", &updateAvailable);
+
+    *name.GetValueAddress() = record.title;
+    *microContentId.GetValueAddress() = record.uid;
+    bool *flag = status.GetValueAddress();
+    *flag = record.enabled;
+    *releaseDate.GetValueAddress() = record.releaseDate;
+    *version.GetValueAddress() = record.version;
+    *publisher.GetValueAddress() = record.publisher;
+    *rating.GetValueAddress() = record.rating;
+    *ratingDescription.GetValueAddress() = record.ratingDescription;
+    *description.GetValueAddress() = record.description;
+    *image.GetValueAddress() = record.image;
+    flag = bioWareContent.GetValueAddress();
+    *flag = record.isBioWare;
+    hadAuthenticationFailures.Set(record.hadAuthenticationFailures);
+    flag = meetsRequirements.GetValueAddress();
+    *flag = record.isGameVersionCompatible;
+    requiresAuthorization.Set(record.requiresAuthorization);
+    authorized.Set(record.authorized);
+    gameVersion.Set(record.gameVersion);
+    detailsViewed.Set(record.detailsViewed);
+    updateAvailable.Set(false);
+    for (unsigned int i = 0; i < record.prerequisites.size(); ++i)
+    {
+        preRequisites.GetValueAddress()->push_back(record.prerequisites[i].productId);
+        preRequisiteMicroContentIds.GetValueAddress()->push_back(record.prerequisites[i].microContentId);
+        preRequisiteTitles.GetValueAddress()->push_back(record.prerequisites[i].title);
+    }
+    name.NotifyObservers();
+    microContentId.NotifyObservers();
+    status.NotifyObservers();
+    releaseDate.NotifyObservers();
+    version.NotifyObservers();
+    publisher.NotifyObservers();
+    rating.NotifyObservers();
+    ratingDescription.NotifyObservers();
+    description.NotifyObservers();
+    image.NotifyObservers();
+    bioWareContent.NotifyObservers();
+    preRequisites.NotifyObservers();
+    preRequisiteMicroContentIds.NotifyObservers();
+    preRequisiteTitles.NotifyObservers();
+    meetsRequirements.NotifyObservers();
+}
+
+// FUNCTION: 0x004AD8E0
+PRCOffer::PRCOffer(AddInItem *record)
+    : prerequisites(ECBase::ECDynArray<int>(0)), prerequisiteMicroContentIds(ECBase::ECDynArray<ECBase::ECString>(0)),
+      prerequisiteTitles(ECBase::ECDynArray<ECBase::ECString>(0)), prcIds(ECBase::ECDynArray<int>(0)),
+      prcMicroContentIds(ECBase::ECDynArray<ECBase::ECString>(0))
+{
+    AddNamedMember(L"ID", &id);
+    AddNamedMember(L"Title", &title);
+    AddNamedMember(L"ReleaseDate", &releaseDate);
+    AddNamedMember(L"Languages", &languages);
+    AddNamedMember(L"Version", &version);
+    AddNamedMember(L"Publisher", &publisher);
+    AddNamedMember(L"Rating", &rating);
+    AddNamedMember(L"RatingDescription", &ratingDescription);
+    AddNamedMember(L"Description", &description);
+    AddNamedMember(L"Image", &image);
+    AddNamedMember(L"Price", &price);
+    AddNamedMember(L"PresentationFlags", &presentationFlags);
+    AddNamedMember(L"Comments", &comments);
+    AddNamedMember(L"PreRequisites", &prerequisites);
+    AddNamedMember(L"PreRequisiteMicroContentIDs", &prerequisiteMicroContentIds);
+    AddNamedMember(L"PreRequisiteTitles", &prerequisiteTitles);
+    AddNamedMember(L"PRCIDs", &prcIds);
+    AddNamedMember(L"PRCMicroContentIDs", &prcMicroContentIds);
+    AddNamedMember(L"FileSize", &fileSize);
+
+    *id.GetValueAddress() = record->uid;
+    *title.GetValueAddress() = record->title;
+    *releaseDate.GetValueAddress() = record->releaseDate;
+    {
+        unsigned int *p = languages.GetValueAddress();
+        *p = record->itemFlags;
+    }
+    *version.GetValueAddress() = record->version;
+    *publisher.GetValueAddress() = record->publisher;
+    *rating.GetValueAddress() = record->rating;
+    *ratingDescription.GetValueAddress() = record->ratingDescription;
+    *description.GetValueAddress() = record->description;
+    *image.GetValueAddress() = record->image;
+    {
+        int *p = price.GetValueAddress();
+        *p = record->price;
+    }
+    {
+        int *p = presentationFlags.GetValueAddress();
+        *p = record->presentationFlags;
+    }
+    {
+        bool *p = bioWareContent.GetValueAddress();
+        *p = record->isBioWare;
+    }
+    {
+        bool *p = meetsRequirements.GetValueAddress();
+        *p = record->isGameVersionCompatible;
+    }
+    gameVersion.Set(record->gameVersion);
+    detailsViewed.Set(record->hasBeenSeen);
+    *fileSize.GetValueAddress() = record->fileSize;
+
+    for (unsigned int i = 0; i < record->prcItems.size(); ++i)
+    {
+        prcIds.GetValueAddress()->push_back(record->prcItems[i].id);
+        prcMicroContentIds.GetValueAddress()->push_back(record->prcItems[i].name);
+    }
+
+    for (unsigned int i = 0; i < record->prerequisites.size(); ++i)
+    {
+        prerequisites.GetValueAddress()->push_back(record->prerequisites[i].productId);
+        prerequisiteMicroContentIds.GetValueAddress()->push_back(record->prerequisites[i].microContentId);
+        prerequisiteTitles.GetValueAddress()->push_back(record->prerequisites[i].title);
+    }
+
+    title.NotifyObservers();
+    id.NotifyObservers();
+    releaseDate.NotifyObservers();
+    languages.NotifyObservers();
+    version.NotifyObservers();
+    publisher.NotifyObservers();
+    rating.NotifyObservers();
+    ratingDescription.NotifyObservers();
+    description.NotifyObservers();
+    image.NotifyObservers();
+    price.NotifyObservers();
+    presentationFlags.NotifyObservers();
+    bioWareContent.NotifyObservers();
+    prerequisites.NotifyObservers();
+    prerequisiteMicroContentIds.NotifyObservers();
+    prerequisiteTitles.NotifyObservers();
+    prcIds.NotifyObservers();
+    prcMicroContentIds.NotifyObservers();
+    meetsRequirements.NotifyObservers();
+    fileSize.NotifyObservers();
+}
+
+// FUNCTION: 0x004AE9B0
+ContentManager::ContentManager()
+    : SmartData::SmartObject(), dirtyOfferCount(0), dirtyProgressCount(0), dirtyStatusCount(0),
+      installedContentList(ECBase::ECDynArray<PRCInstalledContent *>(0)),
+      downloadingContentList(ECBase::ECDynArray<PRCDownloadingContent *>(0)),
+      offersList(ECBase::ECDynArray<PRCOffer *>(0)), purchaseOfferId(ECBase::ECString()),
+      purchaseOfferTitle(ECBase::ECString()), purchaseOfferImage(ECBase::ECString()),
+      purchaseOfferDescription(ECBase::ECString()), purchaseAlreadyOwn(false), walletBalance(0), purchasePrice(0),
+      entitlementQueryActive(false), journalOfferListVisible(false), journalProgressListVisible(false),
+      journalEnabledListVisible(false), purchaseList(0)
+{
+    dirtyOfferCount.Set(0);
+    dirtyProgressCount.Set(0);
+    dirtyStatusCount.Set(0);
+    walletBalance.Set(-2);
+    purchasePrice.Set(0);
+    entitlementQueryActive.Set(false);
+    purchaseOfferId.Set(L"");
+    purchaseOfferTitle.Set(L"");
+    purchaseOfferImage.Set(L"");
+    purchaseOfferDescription.Set(L"");
+    purchaseAlreadyOwn.Set(false);
+    installPopupPending = 0;
+    journalOfferListVisible.Set(true);
+    journalProgressListVisible.Set(true);
+    journalEnabledListVisible.Set(true);
+
+    SmartData::TokenManager::Get()->RegisterToken(L"ContentManager", this);
+    AddNamedMember(L"PRCInstalledContentList", &installedContentList);
+    AddNamedMember(L"PRCDownloadingContentList", &downloadingContentList);
+    AddNamedMember(L"PRCOffersList", &offersList);
+    AddNamedMember(L"WalletBalance", &walletBalance);
+    AddNamedMember(L"PurchasePrice", &purchasePrice);
+    AddNamedMember(L"PurchaseOfferId", &purchaseOfferId);
+    AddNamedMember(L"EntitlementQueryActive", &entitlementQueryActive);
+    AddNamedMember(L"PurchaseOfferTitle", &purchaseOfferTitle);
+    AddNamedMember(L"PurchaseOfferImage", &purchaseOfferImage);
+    AddNamedMember(L"PurchaseOfferDescription", &purchaseOfferDescription);
+    AddNamedMember(L"PurchaseAlreadyOwn", &purchaseAlreadyOwn);
+    AddNamedMember(L"DirtyOfferCount", &dirtyOfferCount);
+    AddNamedMember(L"DirtyProgressCount", &dirtyProgressCount);
+    AddNamedMember(L"DirtyStatusCount", &dirtyStatusCount);
+    AddNamedMember(L"JournalOfferListVisible", &journalOfferListVisible);
+    AddNamedMember(L"JournalProgressListVisible", &journalProgressListVisible);
+    AddNamedMember(L"JournalEnabledListVisible", &journalEnabledListVisible);
+}
+
+// FUNCTION: 0x004AF4B0
+// Inline linkage keeps VC8 from propagating the callee's register usage into
+// RegisterClass 0x004AF550.
+inline Messages::ClassInfo *ContentManager::StaticClassInfo()
+{
+    static Messages::ClassInfoLink link(&s_classInfo, SmartData::SmartObject::StaticClassInfo());
+    return &s_classInfo;
+}
+
+// FUNCTION: 0x004AF510
+Messages::ClassInfo *ContentManager::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x004AF550
+void ContentManager::RegisterClass()
+{
+    Messages::ClassInfo *info = StaticClassInfo();
+    if (info->id == -1)
+    {
+        SmartObject::RegisterClass();
+    }
+}
+
+// FUNCTION: 0x004AF570 SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AF5A0 SmartData::Attribute<ECBase::ECDynArray<PRCInstalledContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AF620 SmartData::Attribute<ECBase::ECDynArray<PRCDownloadingContent*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AF6A0 SmartData::Attribute<ECBase::ECDynArray<PRCOffer*>,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x004AF720 ContentManager::ContentManager(const ContentManager &)
+
+// FUNCTION: 0x004AF900
+ContentManager::~ContentManager()
+{
+    installedContentList.GetValueAddress()->DeleteAll(false);
+    installedContentList.NotifyObservers();
+    downloadingContentList.GetValueAddress()->DeleteAll(false);
+    downloadingContentList.NotifyObservers();
+    offersList.GetValueAddress()->DeleteAll(false);
+    offersList.NotifyObservers();
+}
+
+// From
+// src/Online/0x004AF720_ContentManager_ContentManager_constContentManager.cpp
+// FUNCTION: 0x004AFAE0
+void ContentManager::UpdateOfferList()
+{
+    bool added = false;
+    bool removed = false;
+    AddInsManager *records = GetEclipseGame()->GetAddInManager();
+    AttrOffer *offersAttr = &offersList;
+    ECBase::ECDynArray<PRCOffer *> *offers = offersAttr->GetValueAddress();
+
+    if (EclipseGame::Get() != 0 && EclipseGame::Get()->GetOnlineFeatures()->offerMgr != 0)
+    {
+        ECBase::ECDynArray<AddInItem> *items = EclipseGame::Get()->GetOnlineFeatures()->offerMgr->GetAddInItems();
+        if (items != 0)
+        {
+            for (unsigned int i = 0; i < items->GetCount(); ++i)
+            {
+                bool removeOffer = false;
+                AddInItem &item = (*items)[i];
+                for (unsigned int j = 0; j < item.prcItems.InlineSize(); ++j)
+                {
+                    bool found = false;
+                    bool isDownloading = (FindDownloadingContent(&item.prcItems[j].name) != -1);
+                    bool needsReinstall = false;
+                    for (unsigned int k = 0; k < records->GetCount(); ++k)
+                    {
+                        if ((*records)[k].uid == item.prcItems[j].name)
+                        {
+                            found = true;
+                            if ((*records)[k].requiresAuthorization != 0 && (*records)[k].authorized == 0)
+                            {
+                                needsReinstall = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (needsReinstall || (!found && !isDownloading))
+                    {
+                        bool alreadyInOffers = false;
+                        for (unsigned int m = 0; m < offers->size(); ++m)
+                        {
+                            if (*(*offers)[m]->id.GetValueAddress() == item.uid)
+                            {
+                                alreadyInOffers = true;
+                                break;
+                            }
+                        }
+                        if (!alreadyInOffers)
+                        {
+                            PRCOffer *newOffer = new PRCOffer(&item);
+                            offers->push_back(newOffer);
+                            added = true;
+                            removeOffer = false;
+                        }
+                        break;
+                    }
+                    if (j == item.prcItems.InlineSize() - 1)
+                    {
+                        removeOffer = true;
+                    }
+                }
+                if (removeOffer)
+                {
+                    for (unsigned int m = 0; m < offers->size(); ++m)
+                    {
+                        if (*(*offers)[m]->id.GetValueAddress() == (*items)[i].uid)
+                        {
+                            offers->RemoveAt(m);
+                            removed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            for (int i = (int)offers->InlineSize() - 1; i >= 0; --i)
+            {
+                bool found = false;
+                for (unsigned int j = 0; j < items->GetCount(); ++j)
+                {
+                    if (*(*offers)[i]->id.GetValueAddress() == (*items)[j].uid)
+                    {
+                        (*offers)[i]->detailsViewed.Set((*items)[j].hasBeenSeen);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    offers->RemoveAt(i);
+                    removed = true;
+                }
+            }
+
+            if (added || removed)
+            {
+                MarkOffersDirty();
+            }
+        }
+    }
+
+    offersAttr->NotifyObservers();
+}
+
+// FUNCTION: 0x004B0120
+void ContentManager::UpdateInstalledContentList()
+{
+    typedef SmartData::Attribute<bool> AttrBool;
+    bool added = false;
+    bool removed = false;
+    AddInsManager *records = GetEclipseGame()->GetAddInManager();
+    ECBase::ECDynArray<PRCInstalledContent *> *list = installedContentList.GetValueAddress();
+
+    for (unsigned int i = 0; i < records->GetCount(); ++i)
+    {
+        bool found = false;
+        unsigned int j = 0;
+        for (; j < list->size(); ++j)
+        {
+            if (*(*list)[j]->microContentId.GetValueAddress() == (*records)[i].uid)
+            {
+                AttrBool *attr = &(*list)[j]->status;
+                attr->Set((*records)[i].enabled);
+                attr = &(*list)[j]->hadAuthenticationFailures;
+                attr->Set((*records)[i].hadAuthenticationFailures);
+                attr = &(*list)[j]->requiresAuthorization;
+                attr->Set((*records)[i].requiresAuthorization);
+                attr = &(*list)[j]->authorized;
+                attr->Set((*records)[i].authorized);
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+        {
+            PRCInstalledContent *content = new PRCInstalledContent((*records)[i]);
+            list->push_back(content);
+            added = true;
+        }
+    }
+
+    for (int i = (int)list->size() - 1; i >= 0; --i)
+    {
+        bool found = false;
+        unsigned int j = 0;
+        for (; j < records->GetCount(); ++j)
+        {
+            if (*(*list)[i]->microContentId.GetValueAddress() == (*records)[j].uid)
+            {
+                AttrBool *attr = &(*list)[i]->detailsViewed;
+                attr->Set((*records)[j].detailsViewed);
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+        {
+            list->RemoveAt(i);
+            removed = true;
+        }
+    }
+
+    installedContentList.NotifyObservers();
+    if (added || removed)
+        MarkStatusDirty();
+}
+
+// FUNCTION: 0x004B0660
+void ContentManager::Refresh(char refresh_wallet, char refresh_content)
+{
+    UpdateInstalledContentList();
+    if (refresh_content != 0)
+    {
+        UpdateOfferList();
+        RefreshPurchaseOffer();
+    }
+    if (refresh_wallet != 0)
+    {
+        RequestWalletBalance();
+    }
+}
+
+// FUNCTION: 0x004B0690
+bool ContentManager::ConfirmPurchase()
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OfferManager *manager = EclipseGame::Get()->GetOnlineFeatures()->offerMgr;
+        if (manager != 0 && EclipseGame::Get()->GetOnlineFeatures()->storeAvailable != 0)
+        {
+            ECBase::ECDynArray<int> &ids = purchaseList;
+            if (ids.InlineSize() != 0)
+            {
+                PurchaseOfferManager(EclipseGame::Get()->GetOnlineFeatures())->RequestPurchase(ids);
+                ids.Clear(false);
+                if (g_clientExoApp != 0)
+                {
+                    IGUISystem *guiSystem = g_clientExoApp->guiSystem;
+                    if (guiSystem != 0)
+                    {
+                        guiSystem->ShowScene(0x3d);
+                    }
+                    CCParty *party = g_clientExoApp->GetParty();
+                    if (party != 0)
+                    {
+                        party = g_clientExoApp->GetParty();
+                        party->notifications.RemoveByType(9);
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
+float DAT_00c2b2ec = std::numeric_limits<float>::infinity();
+
+double DAT_00c2b2f0 = std::numeric_limits<double>::infinity();
+
+// FUNCTION: 0x00ACEB10 `dynamic initializer for 'DAT_00c2b2ec''
+
+// FUNCTION: 0x00ACEB20 `dynamic initializer for 'DAT_00c2b2f0''
+
+// FUNCTION: 0x00ACEB30 `dynamic initializer for 'DAT_00c2b314''
+// FUNCTION: 0x00AD5680 `dynamic atexit destructor for 'DAT_00c2b314''
+ECBase::ECString DAT_00c2b314(L"paperdoll");
+
+// FUNCTION: 0x00ACEB50 `dynamic initializer for 'DAT_00c2b2f8''
+// FUNCTION: 0x00AD5690 `dynamic atexit destructor for 'DAT_00c2b2f8''
+ECBase::ECString DAT_00c2b2f8(L"player");
+
+// FUNCTION: 0x00ACEB70 `dynamic initializer for 'ECBase::ECDynArray<PrereqItem>::s_default''
+
+// FUNCTION: 0x00AD56D0 `dynamic atexit destructor for 'ECBase::ECDynArray<PrereqItem>::s_default''
+
+// FUNCTION: 0x004B07B0
+bool ContentManager::ClearPurchaseList()
+{
+    purchaseList.Clear(false);
+    return true;
+}
+
+// FUNCTION: 0x004B07C0
+int ContentManager::UpdateDownloadProgress(ECBase::ECString *contentId, int status, int percent, int requestId,
+                                           bool update, bool refresh)
+{
+    ECBase::ECDynArray<PRCDownloadingContent *> *v = downloadingContentList.GetValueAddress();
+    int idx = FindDownloadingContent(contentId);
+    if (idx == -1)
+    {
+        PRCDownloadingContent *item = new PRCDownloadingContent(contentId, status, percent, requestId);
+        v->push_back(item);
+        idx = v->InlineSize() - 1;
+        FillDownloadingContentFromOffer(contentId, (*v)[idx]);
+        if ((*v)[idx]->offerInfoLoaded == 0)
+            CopyAddInItemToDownloadingContent(*contentId, (*v)[idx]);
+    }
+    if (update)
+    {
+        (*v)[idx]->downloadStatus.Set(status);
+        (*v)[idx]->downloadPercent.Set(percent);
+        (*v)[idx]->dadmRequestId.Set(requestId);
+        *(*v)[idx]->dirtyFlags.GetValueAddress() |= 2;
+        (*v)[idx]->dirtyFlags.NotifyObservers();
+        MarkProgressDirty();
+    }
+    downloadingContentList.NotifyObservers();
+    if (refresh)
+    {
+        if (EclipseGame::Get() != 0)
+            Refresh(0, 1);
+        MarkProgressDirty();
+    }
+    return idx;
+}
+
+// FUNCTION: 0x004B0A40
+void ContentManager::AddDownloadingContentForOffer(const ECBase::ECString &offerId)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *f = EclipseGame::Get()->GetOnlineFeatures();
+        if (f->offerMgr != 0)
+        {
+            ECBase::ECDynArray<AddInItem> *arr = f->offerMgr->GetAddInItems();
+            if (arr != 0)
+            {
+                int count = arr->InlineSize();
+                unsigned search = 0;
+                if (0 < count)
+                {
+                    while (true)
+                    {
+                        if ((*arr)[search].uid == offerId)
+                            break;
+                        if ((int)++search >= count)
+                            return;
+                    }
+                    unsigned i = search;
+                    unsigned j;
+                    if (i != (unsigned)-1)
+                    {
+                        AddInsManager *mgr = GetEclipseGame()->GetAddInManager();
+                        AddInItem *a = arr->At(i);
+                        int n = a->prcItems.InlineSize();
+                        j = 0;
+                        if (0 < n)
+                        {
+                            do
+                            {
+                                int found = FindDownloadingContent(&(*arr)[i].prcItems[j].name);
+                                bool has = false;
+                                unsigned k = 0;
+                                if (k < mgr->GetCount())
+                                {
+                                    do
+                                    {
+                                        if ((*mgr)[k].uid == (*arr)[i].prcItems[j].name)
+                                        {
+                                            has = true;
+                                            break;
+                                        }
+                                        ++k;
+                                    } while (k < mgr->GetCount());
+                                }
+                                if (found == -1 && !has)
+                                {
+                                    UpdateDownloadProgress(&(*arr)[i].prcItems[j].name, 3, 0, -1, false, true);
+                                }
+                                j++;
+                            } while ((int)j < n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// From
+// src/Online/0x004B0D80_ContentManager_AddDownloadingContentForSelectedOffer.cpp
+// FUNCTION: 0x004B0D80
+void ContentManager::AddDownloadingContentForSelectedOffer()
+{
+    AddDownloadingContentForOffer(*purchaseOfferId.GetValueAddress());
+}
+
+// FUNCTION: 0x004B0F00 SmartData::Attribute<ECBase::ECDynArray<int>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x004B0F80 SmartData::Attribute<ECBase::ECDynArray<ECBase::ECString>,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x004B1010
+SmartData::SmartObject *ContentManager::Clone()
+{
+    return new ContentManager(*this);
+}
+
+// FUNCTION: 0x004B10A0
+int ContentManager::ValidatePurchase()
+{
+    ClearPurchaseList();
+    if (!EclipseGame::Get() || !EclipseGame::Get()->GetOnlineFeatures()->offerMgr)
+        return 7;
+    if (!EclipseGame::Get()->GetOnlineFeatures()->storeAvailable)
+        return 1;
+    if (walletBalance.Get() != -3 && walletBalance.Get() < 0)
+        return 6;
+    OfferManager *offerManager = EclipseGame::Get()->GetOnlineFeatures()->offerMgr;
+    ECDynArray<AddInItem> *items = offerManager->GetAddInItems();
+    if (!items || items->GetCount() <= 0u)
+        return 7;
+    AddInsManager *addIns = GetEclipseGame()->GetAddInManager();
+    ECDynArray<int> productIds(0);
+    AddInItem item;
+    bool foundItem = false;
+    for (unsigned i = 0; i < items->GetCount(); ++i)
+    {
+        if (items->At(i)->uid == *purchaseOfferId.GetValueAddress())
+        {
+            item = *items->At(i);
+            foundItem = true;
+            break;
+        }
+    }
+    if (!foundItem)
+        return 4;
+    ECDynArray<PRCItem> &contents = item.prcItems;
+    int contentCount = contents.InlineSize();
+    for (int i = 0; i < contentCount; ++i)
+    {
+        if (FindDownloadingContent(&contents[i].name) != -1)
+            return 8;
+    }
+    unsigned itemIndex;
+    bool missing = false;
+    bool unavailable = false;
+    bool allOwned = true;
+    for (itemIndex = 0; itemIndex < contents.InlineSize(); ++itemIndex)
+    {
+        if (EclipseGame::Get())
+        {
+            OnlineFeatures *features = EclipseGame::Get()->GetOnlineFeatures();
+            DADM *downloadManager = &features->dadm;
+            if (downloadManager)
+            {
+                bool missingOffer;
+                {
+                    ECString region(L"dragonage_na");
+                    missingOffer = !downloadManager->HasOffer(region, contents[itemIndex].name);
+                }
+                if (missingOffer)
+                {
+                    allOwned = false;
+                    break;
+                }
+            }
+        }
+        for (unsigned j = 0; j < addIns->GetCount(); ++j)
+        {
+            if (contents[itemIndex].name.EqualsNoCase((*addIns)[j].uid))
+            {
+                if (!(*addIns)[j].enabled)
+                    missing = true;
+                if (!(*addIns)[j].coreMounted || !(*addIns)[j].moduleMounted)
+                    unavailable = true;
+            }
+        }
+    }
+    if (allOwned)
+    {
+        if (missing)
+            return 9;
+        if (unavailable)
+            return 11;
+        return 5;
+    }
+    ECDynArray<PRCOffer *> &offers = *offersList.GetValueAddress();
+    bool selected = false;
+    for (unsigned i = 0; i < offers.size(); ++i)
+    {
+        if (offers[i]->id == purchaseOfferId)
+        {
+            selected = true;
+            break;
+        }
+    }
+    if (!selected)
+        return 10;
+    productIds.push_back(contents[0].id);
+    int price = item.price;
+    ECDynArray<PrereqItem> &prerequisites = item.prerequisites;
+    for (itemIndex = 0; itemIndex < prerequisites.InlineSize(); ++itemIndex)
+    {
+        bool installed = false;
+        for (unsigned j = 0; j < addIns->GetCount(); ++j)
+        {
+            if (prerequisites[itemIndex].microContentId == (*addIns)[j].uid)
+            {
+                installed = true;
+                break;
+            }
+        }
+        if (!installed && EclipseGame::Get())
+        {
+            OnlineFeatures *features = EclipseGame::Get()->GetOnlineFeatures();
+            DADM *downloadManager = &features->dadm;
+            if (downloadManager && downloadManager->HasOffer(L"dragonage_na", prerequisites[itemIndex].microContentId))
+                installed = true;
+        }
+        if (!installed)
+            productIds.push_back(prerequisites[itemIndex].productId);
+    }
+    if (!productIds.empty())
+    {
+        ClearPurchaseList();
+        for (unsigned i = 0; i < productIds.size(); ++i)
+        {
+            int &id = productIds[i];
+            if (purchaseList.IndexOf(id) == -1)
+                purchaseList.push_back(id);
+        }
+        purchasePrice.Set(price);
+        return 0;
+    }
+    return 7;
+}
+
+// FUNCTION: 0x004B19E0
+void ParseUIntFromWString(const ECBase::ECString &text, unsigned int *value)
+{
+    std::wstringstream stream;
+    text.WriteTo(stream);
+    stream >> *value;
+}
+
+// FUNCTION: 0x004B1A90 SmartData::ValueToString<unsigned int>
+
+// FUNCTION: 0x004B1B80 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x004B1BC0 SmartData::Attribute<unsigned int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetTextInto
+
+// FUNCTION: 0x004B1BF0
+template <> inline ECBase::ECString SmartData::Attribute<unsigned int, SmartData::NoMemberLookup>::GetText()
+{
+    ECBase::ECString text;
+    unsigned int value = Get();
+    SmartData::ValueToString(&value, &text);
+    return text;
+}

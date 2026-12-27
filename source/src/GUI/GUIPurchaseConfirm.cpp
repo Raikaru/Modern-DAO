@@ -1,0 +1,205 @@
+#include "PCH/GUIPCH.h"
+#include "GUI/GUIPurchaseConfirm.h"
+#include "CClientExoApp.h"
+#include "ConfirmPurchaseMessage.h"
+#include "CancelPurchaseMessage.h"
+#include "ContentManager.h"
+#include "EclipseGame.h"
+#include "Game/ScriptConstants.h"
+#include "IGUISystem.h"
+#include "MessageRegistry.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "OfferManager.h"
+#include "OnlineFeatures.h"
+#include "SmartData/TokenManager.h"
+
+Messages::ClassInfo GUI::GUIPurchaseConfirm::s_classInfo = {-1, 0};
+
+Messages::ClassInfo ConfirmPurchaseMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo CancelPurchaseMessage::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x00724610
+GUI::GUIPurchaseConfirm::~GUIPurchaseConfirm()
+{
+}
+
+// FUNCTION: 0x00724630
+Messages::Message *ConfirmPurchaseMessage::Create()
+{
+    return new ConfirmPurchaseMessage();
+}
+
+// FUNCTION: 0x00724690
+Messages::Message *CancelPurchaseMessage::Create()
+{
+    return new CancelPurchaseMessage();
+}
+
+// FUNCTION: 0x007246F0 [thunk]:GUI::GUIPurchaseConfirm::`vector deleting destructor'
+// FUNCTION: 0x00724700 [thunk]:GUI::GUIPurchaseConfirm::`vector deleting destructor'
+// FUNCTION: 0x00724710 [thunk]:GUI::GUIPurchaseConfirm::`vector deleting destructor'
+
+// FUNCTION: 0x00724720
+Messages::ClassInfo *ConfirmPurchaseMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00724750
+Messages::Message *ConfirmPurchaseMessage::Clone()
+{
+    return new ConfirmPurchaseMessage(*this);
+}
+
+// FUNCTION: 0x007247C0
+void ConfirmPurchaseMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007247E0
+ECBase::ECString *ConfirmPurchaseMessage::GetName()
+{
+    static ECBase::ECString s_name(L"ConfirmPurchaseMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00724850
+Messages::ClassInfo *CancelPurchaseMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00724880
+Messages::Message *CancelPurchaseMessage::Clone()
+{
+    return new CancelPurchaseMessage(*this);
+}
+
+// FUNCTION: 0x007248F0
+void CancelPurchaseMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00724910
+ECBase::ECString *CancelPurchaseMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CancelPurchaseMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00724980
+Messages::ClassInfo *GUI::GUIPurchaseConfirm::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007249B0 GUI::GUIPurchaseConfirm::`scalar deleting destructor'
+
+// FUNCTION: 0x007249D0
+void GUI::GUIPurchaseConfirm::OnShow()
+{
+    if (EclipseGame::Get() && EclipseGame::Get()->GetOnlineFeatures()->offerMgr &&
+        EclipseGame::Get()->GetOnlineFeatures()->contentManager &&
+        EclipseGame::Get()->GetOnlineFeatures()->contentManager->walletBalance.Get() != -3)
+    {
+        EclipseGame::Get()->GetOnlineFeatures()->offerMgr->RequestWalletBalance();
+    }
+    GUIScene::OnShow();
+}
+
+// FUNCTION: 0x00724A50
+bool GUI::GUIPurchaseConfirm::HandleMessage(const ::ConfirmPurchaseMessage &)
+{
+    bool result = false;
+    if (EclipseGame::Get())
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        if (online->contentManager)
+        {
+            result = online->contentManager->ConfirmPurchase();
+        }
+    }
+    if (g_clientExoApp)
+    {
+        IGUISystem *system = g_clientExoApp->GetGUISystem();
+        if (system)
+        {
+            system->CloseScene(ScriptConst::GUI_LOGIN_CONNECTED);
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x00724AA0
+bool GUI::GUIPurchaseConfirm::HandleMessage(const ::CancelPurchaseMessage &)
+{
+    if (g_clientExoApp)
+    {
+        IGUISystem *system = g_clientExoApp->GetGUISystem();
+        if (system)
+        {
+            system->CloseScene(ScriptConst::GUI_LOGIN_CONNECTED);
+        }
+    }
+    if (EclipseGame::Get())
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        if (online->contentManager)
+        {
+            online->contentManager->ClearPurchaseList();
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00724AF0 MessageRegistry::RegisterHandler<GUI::GUIPurchaseConfirm,ConfirmPurchaseMessage,{GUI::GUIPurchaseConfirm::HandleMessage,0}>
+
+// FUNCTION: 0x00724B70 MessageRegistry::RegisterHandler<GUI::GUIPurchaseConfirm,CancelPurchaseMessage,{GUI::GUIPurchaseConfirm::HandleMessage,0}>
+
+// FUNCTION: 0x00724BF0
+SmartData::SmartObject *GUI::GUIPurchaseConfirm::Clone()
+{
+    return new GUIPurchaseConfirm(*this);
+}
+
+// FUNCTION: 0x00724C70
+void GUI::GUIPurchaseConfirm::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIPurchaseConfirm, ConfirmPurchaseMessage, &GUI::GUIPurchaseConfirm::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIPurchaseConfirm, CancelPurchaseMessage, &GUI::GUIPurchaseConfirm::HandleMessage>();
+}
+
+// The executable leaves eax as is when already registered and otherwise
+// tail-calls the handlers.
+// FUNCTION: 0x00724C90
+void GUI::GUIPurchaseConfirm::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GUIScene::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+        }
+        GUIPurchaseConfirm::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00724CE0 MessageFactoryRegistry::RegisterText<ConfirmPurchaseMessage>
+// FUNCTION: 0x00724DA0 MessageFactoryRegistry::RegisterText<CancelPurchaseMessage>
+
+// FUNCTION: 0x00724E60
+GUI::GUIPurchaseConfirm::GUIPurchaseConfirm() : GUIScene(L"PurchaseConfirm", L"PurchaseConfirm", 6, 0, 0x20)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"PurchaseConfirm", this);
+    MessageFactoryRegistry::Get()->RegisterText<ConfirmPurchaseMessage>(L"ConfirmPurchaseMessage");
+    MessageFactoryRegistry::Get()->RegisterText<CancelPurchaseMessage>(L"CancelPurchaseMessage");
+}
+
+// FUNCTION: 0x00AD7760 `ConfirmPurchaseMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7770 `CancelPurchaseMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

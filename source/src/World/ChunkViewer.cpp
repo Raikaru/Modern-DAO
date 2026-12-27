@@ -1,0 +1,35 @@
+// The original translation unit of the object 0x005D3EB0..0x005D3F20 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/WorldPCH.h"
+#include "EC/ChunkViewer.h"
+#include "EC/ChunkManager.h"
+#include "ILayoutPolicy.h"
+class Chunk;
+
+// FUNCTION: 0x005D3EB0
+void EC::ChunkViewer::DecideRoomState(ChunkManager *layout, IRoomLayout *room, int *outState)
+{
+    ILayoutPolicy *d = decider;
+    if (d == 0)
+    {
+        d = layout->layoutPolicy;
+    }
+    if (room != 0 && d != 0 && active)
+    {
+        d->Decide(layout, this, room, outState);
+        return;
+    }
+    *outState = 0;
+}
+
+// FUNCTION: 0x005D3F00
+EC::ChunkViewer::ChunkViewer(ILayoutPolicy *id) : decider(id), position(0.0f, 0.0f, 0.0f)
+{
+    active = false;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void EC::ChunkViewer::Update(EC::ChunkManager *)
+{
+}

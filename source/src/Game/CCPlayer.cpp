@@ -1,0 +1,450 @@
+// The original translation unit of the object 0x0069D200..0x0069E280 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GamePCH.h"
+#include "Gff4/ZeroWordDefault.h"
+#include "ResRef.h"
+#include "CCPlayer.h"
+#include "AIMaster.h"
+#include "CCArea.h"
+#include "CCAreaOfEffectObject.h"
+#include "CCModule.h"
+#include "CClientExoApp.h"
+#include "CExoGFF.h"
+#include "CScriptEvent.h"
+#include "EclipseGame.h"
+#include "GameModeLoadingState.h"
+#include "SaveGame.h"
+#include "Command.h"
+#include "MapLocation.h"
+#include "Math/Matrix4x4f.h"
+#include "WorldMap.h"
+
+#include "SaveSchema.h"
+#include "Gff4/RootedFile.h"
+#include "Gff4/FieldIds.h"
+#include "Gff4/FieldTypeCode.h"
+#include "Game/ScriptConstants.h"
+
+// FUNCTION: 0x0069D200
+CCParty *CCPlayer::CreateParty(unsigned int arg)
+{
+    CCParty *p = new CCParty(GetPlayerId(), arg);
+    party = p;
+    party->RegisterWithTokenManager();
+    party->EnsurePlotManager();
+    mapZoom.Set(1.0f);
+    legendVisible.Set(false);
+    return party;
+}
+
+// FUNCTION: 0x0069D2B0
+void CCPlayer::ResetPlayTime()
+{
+    secondsPlayed = 0;
+    EclipseGame *game = GetEclipseGame();
+    playTime = static_cast<int>(game->frameTimer->GetTotalSeconds());
+}
+
+// FUNCTION: 0x0069D2E0
+CCCreature *CCPlayer::GetControlledCreature()
+{
+    CGameObject *obj = g_clientExoApp->GetGameObjectById(controlledId);
+    if (obj != 0)
+    {
+        if (obj->AsObject() != 0)
+        {
+            return static_cast<CCCreature *>(obj->AsObject());
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0069D320
+unsigned int CCPlayer::GetControlledCreatureAreaId()
+{
+    if (GetControlledCreature() != 0)
+    {
+        return GetControlledCreature()->areaId;
+    }
+    return 0xffffffff;
+}
+
+// FUNCTION: 0x0069D340
+int CCPlayer::ForScript_GetPlayTime()
+{
+    EclipseGame *game = GetEclipseGame();
+    EC::ITimer *timer = game->frameTimer;
+    int now = static_cast<int>(timer->GetTotalSeconds());
+    int delta = now - playTime;
+    playTime = now;
+    secondsPlayed += delta;
+    return secondsPlayed;
+}
+
+// FUNCTION: 0x0069D380
+CCPlayer::~CCPlayer()
+{
+    if (party != 0)
+    {
+        delete party;
+        party = 0;
+    }
+}
+
+// FUNCTION: 0x0069D450
+void CCPlayer::WriteToSave()
+{
+    Gff4::BlockRef playerRecord;
+    g_clientExoApp->saveGame->GetPlayerCharStruct(&playerRecord);
+    if (playerRecord.block != 0)
+    {
+        Gff4::BlockRef creatureRecord = g_clientExoApp->saveGame->GetPlayerCharCharStruct();
+        if (creatureRecord.block != 0)
+        {
+            CClientExoApp *app = g_clientExoApp;
+            CCParty *party = g_clientExoApp->GetParty();
+            unsigned int heroId = party->GetHero();
+            CCCreature *hero = app->GetCreatureById(heroId);
+            if (hero != 0)
+            {
+                hero->SaveToStruct(&creatureRecord);
+            }
+            if (playerRecord.HasField(Gff4::FieldId::SavegamePlayerMapZoom))
+            {
+                playerRecord.SetFloat(Gff4::FieldId::SavegamePlayerMapZoom, mapZoom.Get());
+                playerRecord.SetUInt8(Gff4::FieldId::SavegamePlayerMapLegend, legendVisible.Get());
+            }
+            playerRecord.SetInt32(Gff4::FieldId::SavegamePlayerTimePlayed, ForScript_GetPlayTime());
+        }
+    }
+}
+
+// FUNCTION: 0x0069D540
+void CCPlayer::SetControlled(CCObject *creature)
+{
+    CCObject *cur = GetControlledCreature();
+    if (creature == 0 || creature == cur)
+    {
+        return;
+    }
+    CCArea *oldArea = 0;
+    CCArea *newArea = 0;
+    if (cur != 0 && cur->AsObject() != 0)
+    {
+        oldArea = cur->Area();
+    }
+    CCObject *c = creature;
+    controlledId = c->CGameObject_data.Get();
+    if (c->AsObject() != 0)
+    {
+        newArea = c->Area();
+    }
+    if (cur != 0 && cur->AsObject() != 0)
+    {
+        cur->UpdateAILevel();
+    }
+    c->UpdateAILevel();
+    if (oldArea != newArea)
+    {
+        if (newArea != 0)
+        {
+            newArea->SetCurrent(true);
+        }
+        if (oldArea != 0)
+        {
+            oldArea->SetCurrent(false);
+        }
+    }
+}
+
+// FUNCTION: 0x0069D600
+CCPlayer::CCPlayer(void *arg) : party(0), controlledId(-1), playerId(0), mapZoom(1.0f), legendVisible(false)
+{
+    playTime = 0;
+    secondsPlayed = 0;
+    AddNamedMember(L"MapZoom", &mapZoom);
+    AddNamedMember(L"LegendVisible", &legendVisible);
+}
+
+// FUNCTION: 0x0069D790
+unsigned int CCPlayer::LoadCreatureFromTemplate(const ResRef *templateName, CCCreature *cr, Gff4::BlockRef *gffStruct,
+                                                bool async)
+{
+    CExoGFF *reader = 0;
+    unsigned int root;
+    if (cr == 0)
+    {
+        return 0xf917;
+    }
+    {
+        reader = new CExoGFF(templateName, 0x7eb);
+        if (reader != 0)
+        {
+            if (reader->loaded != 0)
+            {
+                reader->GetRootStruct(&root);
+                int loaded = cr->Load(reader, &root, gffStruct, async);
+                if (!loaded)
+                {
+                    delete reader;
+                    return 0xf917;
+                }
+                {
+                    delete reader;
+                    char *text = templateName->ToCString();
+                    ECBase::ECString tmp(text);
+                    cr->wsA = tmp;
+                    cr->RestoreState();
+                    ECBase::ECString result;
+                    ECBase::ECString::Format(&result, L"(%u)%ls", cr->CGameObject_data.Get(), tmp.c_str());
+                    return 0;
+                }
+            }
+            delete reader;
+        }
+    }
+    return 0xf917;
+}
+
+// FUNCTION: 0x0069D910
+CCCreature *CCPlayer::CreateHero(unsigned int arg, Gff4::BlockRef *record, bool async)
+{
+    ResRef tmpl(L"default_player");
+    CCCreature *hero = 0;
+    if (record->block != 0)
+    {
+        // GOG 0x0069D978 passes a single zero word. A missing field makes
+        // GetStringById read beyond that word when it copies the default.
+        tmpl = CResRef(record->GetStringById(Gff4::FieldId::TemplateResRef, Gff4::ZeroWordDefault<ECBase::ECString>()));
+    }
+    hero = new CCCreature(arg, 1, 1);
+    hero->playerId = playerId;
+    hero->SetIsPlayerCharacter(1);
+    if (LoadCreatureFromTemplate(&tmpl, hero, record, async) != 0)
+    {
+        SetControlled(0);
+        delete hero;
+        return 0;
+    }
+    return hero;
+}
+
+// FUNCTION: 0x0069DA70
+void CCPlayer::RaiseEntryEvents(CCObject *creature)
+{
+    CCModule *module = g_clientExoApp->GetModule();
+    CScriptEvent *ev = 0;
+    if (module != 0)
+    {
+        if (module->IsEventEnabled(ScriptConst::EVENT_TYPE_ENTER) == 1)
+        {
+            ev = new CScriptEvent();
+            ev->type = ScriptConst::EVENT_TYPE_ENTER;
+            ev->creator = creature->CGameObject_data.Get();
+            int a = module->CGameObject_data.Get();
+            int pid = playerId;
+            AIMaster *am = g_clientExoApp->aiMaster;
+            am->AddEventDeltaTime(0, 0, pid, a, 10, ev);
+        }
+        CCObject *obj = creature;
+        if (obj->ForScript_IsDead() == 1)
+        {
+            if (obj->IsEventEnabled(ScriptConst::EVENT_TYPE_DEATH) == 1)
+            {
+                CScriptEvent *ev2 = new CScriptEvent();
+                ev2->type = ScriptConst::EVENT_TYPE_DEATH;
+                CCCreature *c = GetControlledCreature();
+                g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, -1, c->CGameObject_data.Get(), 10, ev2);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x0069DBB0
+int CCPlayer::LoadFromSavegame(bool async)
+{
+    unsigned int heroId = 0xffffffffu;
+    Gff4::BlockRef creatureRecord(0, 0, 0);
+
+    if (g_clientExoApp->GetLoadingData()->loadedFromSave != 0)
+    {
+        Gff4::BlockRef playerRecord;
+        g_clientExoApp->saveGame->GetPlayerCharStruct(&playerRecord);
+        if (playerRecord.block != 0)
+        {
+            SaveGame *save = g_clientExoApp->saveGame;
+            creatureRecord = save->GetPlayerCharCharStruct();
+            if (creatureRecord.block != 0)
+                heroId = creatureRecord.GetUInt32(Gff4::FieldId::ObjectID, heroId);
+            if (playerRecord.HasField(Gff4::FieldId::SavegamePlayerMapZoom))
+            {
+                mapZoom.Set(playerRecord.GetFloat(Gff4::FieldId::SavegamePlayerMapZoom, mapZoom.Get()));
+                const unsigned char wasVisible = legendVisible.Get();
+                legendVisible.Set(playerRecord.GetUInt8(Gff4::FieldId::SavegamePlayerMapLegend, wasVisible) != 0);
+            }
+            if (!playerRecord.IsFieldUnset(Gff4::FieldId::SavegamePlayerTimePlayed))
+                secondsPlayed = playerRecord.GetUInt32(Gff4::FieldId::SavegamePlayerTimePlayed, 0);
+            else
+                secondsPlayed = 0;
+            EclipseGame *game = GetEclipseGame();
+            playTime = static_cast<int>(game->frameTimer->GetTotalSeconds());
+        }
+    }
+    CCCreature *hero = CreateHero(heroId, &creatureRecord, async);
+    CClientExoApp *app = g_clientExoApp;
+    CCObject *creature = app->GetObjectById(g_clientExoApp->GetParty()->GetHero());
+    if (hero != 0 && creature == hero)
+    {
+        LocString *name = hero->nameAttribute.GetValueAddress();
+        hero->nameAttribute.GetValueAddress()->SetText(*name->GetText());
+        hero->nameAttribute.NotifyObservers();
+        RaiseEntryEvents(creature);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x0069DDA0
+void CCPlayer::DestroyParty()
+{
+    CCParty *p = g_clientExoApp->GetParty();
+    if (p != 0)
+    {
+        ECBase::ECDynArray<unsigned int> ids(*p->poolMembers.GetValueAddress());
+        unsigned int count = ids.InlineSize();
+        unsigned int i = 0;
+        if (count > 0)
+        {
+            do
+            {
+                unsigned int *idp = ids.GetOrDefault(i);
+                CCCreature *c = g_clientExoApp->GetCreatureById(*idp);
+                if (c != 0)
+                {
+                    unsigned int n = c->ownedAreasOfEffect.InlineSize();
+                    unsigned int j = 0;
+                    while (j < n)
+                    {
+                        unsigned int *aidp = c->ownedAreasOfEffect.GetOrDefault(j);
+                        CCAreaOfEffectObject *a = g_clientExoApp->GetAreaOfEffectObjectById(*aidp);
+                        if (a != 0)
+                        {
+                            delete a;
+                        }
+                        ++j;
+                    }
+                    delete c;
+                }
+                ++i;
+            } while (i < count);
+        }
+    }
+    CCParty *pp = party;
+    if (pp != 0)
+    {
+        delete pp;
+    }
+    party = 0;
+}
+
+// FUNCTION: 0x0069DF10
+int CCPlayer::CreateHeroFromChargen(SaveGame *saveGame, bool appearanceOnly)
+{
+    int result = 1;
+    SaveGame *save = saveGame;
+    Gff4::BlockRef creatureRecord = save->GetPlayerCharCharStruct();
+    Gff4::BlockRef partyRecord;
+    if (creatureRecord.block == 0)
+    {
+        return 0;
+    }
+    save->GetPartyListStruct(&partyRecord);
+    if (partyRecord.block == 0)
+    {
+        return 0;
+    }
+    CClientExoApp *app = g_clientExoApp;
+    CCCreature *creature = app->GetCreatureById(g_clientExoApp->GetParty()->GetHero());
+    if (creature != 0)
+    {
+        delete creature;
+    }
+    this->DestroyParty();
+    CCParty *party = this->CreateParty(0xffffffff);
+    CCCreature *hero = this->CreateHero(0xffffffff, &creatureRecord, false);
+    if (party->GetActiveCount() == 0)
+    {
+        if (hero != 0)
+        {
+            // one full expression: the name's temporary is destroyed after the flag
+            // is set
+            hero->eventScriptName = L"player_core", hero->eventScriptSet = 1;
+            party->SetFollowerState(hero->CGameObject_data.Get(), ScriptConst::FOLLOWER_STATE_ACTIVE);
+        }
+        if (party->GetActiveCount() == 0)
+        {
+            return 0;
+        }
+    }
+    if (!appearanceOnly && party != 0)
+    {
+        party->LoadFromSave(&partyRecord);
+    }
+    app = g_clientExoApp;
+    CCObject *obj = app->GetObjectById(g_clientExoApp->GetParty()->GetHero());
+    if (hero == 0 || obj != hero)
+    {
+        result = 0;
+    }
+    else if (!appearanceOnly)
+    {
+        this->RaiseEntryEvents(obj);
+        CCModule *mod = g_clientExoApp->GetModule();
+        if (mod != 0)
+        {
+            CScriptEvent *ev = new CScriptEvent();
+            ev->type = ScriptConst::EVENT_TYPE_CHARGEN_IMPORT_HERO;
+            ev->creator = obj->CGameObject_data.Get();
+            g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, this->playerId, mod->CGameObject_data.Get(), 10, ev);
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x0069E120
+void CCPlayer::ResetForCharGen()
+{
+    ResetPlayTime();
+    CClientExoApp *app = g_clientExoApp;
+    unsigned int hero = party->GetHero();
+    CCCreature *c = app->GetCreatureById(hero);
+    if (c != 0)
+    {
+        delete c;
+    }
+    DestroyParty();
+    CreateParty(0xffffffff);
+    LoadFromSavegame(false);
+}
+
+// the exe folds this trivial body with Stub::ReturnThis (0x0079AF30)
+CCPlayer *CCPlayer::vf14()
+{
+    return this;
+}
+
+namespace Gff4
+{
+// FUNCTION: 0x0069E170
+unsigned int __cdecl DefinePlayerStruct(Gff4::RootedFile *builder)
+{
+    Template t(0x52594c50);
+    AddField(t, Gff4::FieldId::SavegamePlayerCharChar, SaveSchema::MakeCRP1Template(builder) | 0x60000000);
+    AddField(t, Gff4::FieldId::SavegamePlayerMapZoom, Gff4::kFieldTypeFloat32);
+    AddField(t, Gff4::FieldId::SavegamePlayerMapLegend, Gff4::kFieldTypeUint8);
+    AddField(t, Gff4::FieldId::SavegamePlayerTimePlayed, Gff4::kFieldTypeSint32);
+    return builder->AddTemplate(&t);
+}
+
+} // namespace Gff4

@@ -1,0 +1,545 @@
+#include "PCH/ResourcesPCH.h"
+#include "ECBase/AssignCursor.h"
+#include "CBWCBlowFish.h"
+#include "ECResMan/ErfSource.h"
+#include "ECResMan/ReadRequestTask.h"
+#include "Multithreading/ThreadManager.h"
+#include "MD5.h"
+#include "EclipseGame.h"
+#include "OnlineFeatures.h"
+#include "ECResMan/ResMan.h"
+
+extern const unsigned int kFileAccessRead;
+
+extern const unsigned int kFileOpenExisting;
+
+extern const int kReadPriorityLow;
+
+extern const unsigned char kFileSeekBegin;
+
+static inline void SetLength(Resource *r, unsigned int n)
+{
+    r->length = n;
+}
+
+static inline void SetFileSize(Resource *r, unsigned int n)
+{
+    r->fileSize = n;
+}
+
+// The ERF V2.0 and V2.2 file headers: the 16-byte UTF-16 signature, then the fields ReadHeader reads after it.
+struct ErfHeaderV20
+{
+    wchar_t signature[8];
+    unsigned int fileCount;
+    unsigned int year;
+    unsigned int day;
+    unsigned int unknown;
+};
+
+struct ErfHeaderV22
+{
+    wchar_t signature[8];
+    unsigned int fileCount;
+    unsigned int year;
+    unsigned int day;
+    unsigned int unknown;
+    unsigned int flags;
+    unsigned int moduleId;
+    unsigned char digest[16];
+};
+
+// FUNCTION: 0x004D03D0
+bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUnused, unsigned short *outFlags)
+{
+    wchar_t magic[8];
+    ErfHeaderV20 h20;
+    ErfHeaderV22 h22;
+    bool result = false;
+    *outCount = 0;
+    *outUnused = 0;
+    *outFlags = 0;
+    if (Lock(false))
+    {
+        if (file != 0)
+        {
+            if (file->Read(magic, 0x10, 1) == 0x10)
+            {
+                if (wcsncmp(magic, L"ERF V2.0", 8) == 0)
+                {
+                    if (file->Read(&h20.fileCount, 0x10, 1) == 0x10)
+                    {
+                        *outCount = h20.fileCount;
+                        int dot = name.find_last_of(L".", ECBase::ECString::npos);
+                        if (dot > 0)
+                        {
+                            int prev = name.find_last_of(L".", dot - 1);
+                            if (prev > 0)
+                            {
+                                if (name.CheckedSubstring(prev, dot - prev).ToLowerAscii() == L".gpu")
+                                    *outFlags |= 0x10;
+                            }
+                        }
+                        result = true;
+                    }
+                }
+                else if (wcsncmp(magic, L"ERF V2.2", 8) == 0)
+                {
+                    if (file->Read(&h22.fileCount, 0x28, 1) == 0x28)
+                    {
+                        *outCount = h22.fileCount;
+                        int dot = name.find_last_of(L".", ECBase::ECString::npos);
+                        if (dot > 0)
+                        {
+                            int prev = name.find_last_of(L".", dot - 1);
+                            if (prev > 0)
+                            {
+                                if (name.CheckedSubstring(prev, dot - prev).ToLowerAscii() == L".gpu")
+                                    *outFlags |= 0x10;
+                            }
+                        }
+                        erfFlags = h22.flags;
+                        id = h22.moduleId;
+                        formatVersion = 1;
+                        for (int i = 0; i < 16; ++i)
+                            keyCheck[i] = h22.digest[i];
+                        if (cipher != 0)
+                        {
+                            delete cipher;
+                            cipher = 0;
+                        }
+                        unsigned int kind = erfFlags & 0xf0;
+                        switch (kind)
+                        {
+                        case 0:
+                            result = true;
+                            break;
+                        case 0x10:
+                            cipher = new CBWCXor();
+                            result = true;
+                            break;
+                        case 0x20:
+                            cipher = new CBWCBlowFish();
+                            result = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004D0790
+bool ECResMan::ErfSource::Decrypt(unsigned char *bytes, unsigned int size)
+{
+    if (cipher != 0)
+    {
+        unsigned char flag;
+        unsigned int count;
+        if (!cipher->SetKey(&key0, 8, &flag))
+            return false;
+        count = 0;
+        cipher->DecryptInPlace(bytes, size, &count, &flag);
+        if (count != size)
+            return false;
+    }
+    return true;
+}
+
+// FUNCTION: 0x004D0800
+bool ECResMan::ErfSource::OpenFile()
+{
+    flag = false;
+    if (!name.empty())
+    {
+        ECBase::ECString path = ECFileAccess::Aliases::Get()->Path(name);
+        int disposition = 1;
+        if (name.EndsWithNoCase(L".rim", 4))
+            disposition = 0;
+        file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, disposition);
+    }
+    ECFileAccess::FileAccess *f = file;
+    return f != 0 && f->handle != INVALID_HANDLE_VALUE;
+}
+
+// FUNCTION: 0x004D0930
+bool ECResMan::ErfSource::RequestRead(Resource *resource, unsigned int a, Multithreading::Task *b, bool immediate)
+{
+    bool result = false;
+    if (Lock(false))
+    {
+        if (resource != 0 && !closed && open && file != 0)
+        {
+            ReadRequestTask *waiter = ReadRequestTask::CreateForFile(file, a, 1, b);
+            ECResMan::ReadRequest *task = resource->GetReadRequest();
+            if (immediate)
+            {
+                waiter->statusTask = task;
+                waiter->Execute(0.0f);
+            }
+            else
+            {
+                (Multithreading::ThreadManager::Get())->QueueTask(waiter, task);
+            }
+            result = true;
+        }
+        Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004D09D0
+bool ECResMan::ErfSource::SetKeyFromPassword(ECBase::ECString *password)
+{
+    MD5 md5;
+    unsigned char local[16];
+    memset(local, 0, 16);
+    if (password->size() != 0)
+    {
+        md5.HashString(password, local);
+    }
+    bool result = true;
+    for (int i = 0; i < 16; ++i)
+    {
+        if (local[i] != keyCheck[i])
+            return false;
+    }
+    if (cipher != 0)
+    {
+        unsigned long long key = password->ToInt64();
+        key0 = static_cast<int>(key);
+        key1 = static_cast<int>(key >> 32);
+        result = key != 0;
+    }
+    return result;
+}
+
+// FUNCTION: 0x004D0A90 ECBase::ECDynArray<Resource>::At
+
+// FUNCTION: 0x004D0AD0 ECBase::ECHashMap<ECBase::ECString*,Resource*>::Previous
+
+// FUNCTION: 0x004D0B30 ECBase::ECHashMap<ECBase::ECString*,Resource*>::erase
+
+// FUNCTION: 0x004D0BB0
+ECResMan::ErfSource::~ErfSource()
+{
+    if (file != 0)
+    {
+        delete file;
+        file = 0;
+    }
+    if (cipher != 0)
+    {
+        delete cipher;
+        cipher = 0;
+    }
+}
+
+// FUNCTION: 0x004D0C80 ECBase::ECDynArray<Resource>::Clear
+
+// FUNCTION: 0x004D0D70
+bool ECResMan::ErfSource::Empty(bool a, bool b)
+{
+    bool all = true;
+    if (!Lock(true))
+        return true;
+    if (closed && open)
+    {
+
+        ResourceMap::Cursor old;
+        ResourceMap::Cursor it = map.First();
+        while (it.second)
+        {
+            Resource *resource = map.GetValue(it);
+            ECBase::AssignCursor(old, it);
+            map.Next(it);
+            if (resource && (resource->referenceCount <= 0 || resource->UpdateLoadState() == 1))
+            {
+                map.erase(&old);
+                resource->ReplaceBuffer(0, 0, 0);
+            }
+            else if (!resource)
+            {
+                map.erase(&old);
+            }
+            else
+            {
+                all = false;
+            }
+        }
+        if (all)
+            resources.Clear(false);
+    }
+    Unlock();
+    return true;
+}
+
+// FUNCTION: 0x004D0EC0
+void ECResMan::ErfSource::Close()
+{
+    closed = true;
+    bool all = true;
+
+    ResourceMap::Cursor it;
+    ResourceMap::Cursor old;
+    map.Last(&it);
+    if (it.second)
+    {
+        do
+        {
+            Resource *resource = map.GetValue(it);
+            if (resource)
+            {
+                int canDelete = 1;
+                if (resource->referenceCount > 0)
+                    canDelete = resource->UpdateLoadState();
+                if (canDelete == 1)
+                {
+                    ECBase::AssignCursor(old, it);
+                    map.Previous(&it);
+                    map.erase(&old);
+                    resource->ReplaceBuffer(0, 0, 0);
+                }
+                else
+                {
+                    map.Previous(&it);
+                    all = false;
+                }
+            }
+        } while (it.second);
+        if (!all)
+            return;
+    }
+    resources.Clear(false);
+}
+
+struct ErfRow20
+{
+    wchar_t name[32];
+    unsigned int offset;
+    unsigned int storedSize;
+};
+
+struct ErfRow22
+{
+    wchar_t name[32];
+    unsigned int offset;
+    unsigned int storedSize;
+    unsigned int unpackedSize;
+};
+
+static inline bool TryInsert(ECResMan::ResourceMap &map, ECBase::ECString *key, Resource *value)
+{
+    return map.insert(ECResMan::ResourceMap::value_type(key, value)).second == 1;
+}
+
+static inline void WriteOffset(Resource *resource, unsigned int value)
+{
+    resource->offset = value;
+}
+
+// FUNCTION: 0x004D1040
+bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *entries)
+{
+    bool ok = false;
+    ResMan *manager = Manager();
+    switch (formatVersion)
+    {
+    case 0: {
+        ErfRow20 *rows = new ErfRow20[count];
+        if (rows)
+        {
+            if (file->Read(rows, count * sizeof(ErfRow20), 1) == count * sizeof(ErfRow20))
+            {
+                ok = true;
+                resources.resize(count);
+                unsigned int written = 0;
+                const ErfRow20 *cursor = rows;
+                for (unsigned int i = 0; i < count; ++i, ++cursor)
+                {
+                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
+                    resources.GetOrDefault(i)->SetName(&name);
+                    WriteOffset(resources.GetOrDefault(i), cursor->offset);
+                    SetLength(resources.GetOrDefault(i), cursor->storedSize);
+                    SetFileSize(resources.GetOrDefault(i), cursor->storedSize);
+                    resources.GetOrDefault(i)->source = this;
+                    if (TryInsert(map, &resources.GetOrDefault(i)->name, resources.GetOrDefault(i)))
+                    {
+                        if (entries != 0)
+                            entries[written++] = resources.At(i)->name;
+                        manager->NotifyResourceChanged(&resources.GetOrDefault(i)->name);
+                        list.FindOrAppend(name.Right(3).ToLowerAscii());
+                    }
+                }
+            }
+            delete[] rows;
+        }
+        break;
+    }
+    case 1: {
+        ErfRow22 *rows = new ErfRow22[count];
+        if (rows)
+        {
+            if (file->Read(rows, count * sizeof(ErfRow22), 1) == count * sizeof(ErfRow22))
+            {
+                ok = true;
+                resources.resize(count);
+                unsigned int written = 0;
+                const ErfRow22 *cursor = rows;
+                for (unsigned int i = 0; i < count; ++i, ++cursor)
+                {
+                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
+                    resources.GetOrDefault(i)->SetName(&name);
+                    WriteOffset(resources.GetOrDefault(i), cursor->offset);
+                    SetLength(resources.GetOrDefault(i), cursor->unpackedSize);
+                    SetFileSize(resources.GetOrDefault(i), cursor->storedSize);
+                    resources.GetOrDefault(i)->source = this;
+                    if (TryInsert(map, &resources.GetOrDefault(i)->name, resources.GetOrDefault(i)))
+                    {
+                        if (entries != 0)
+                            entries[written++] = resources.At(i)->name;
+                        manager->NotifyResourceChanged(&resources.GetOrDefault(i)->name);
+                        list.FindOrAppend(name.Right(3).ToLowerAscii());
+                    }
+                }
+            }
+            delete[] rows;
+        }
+        break;
+    }
+    }
+    return ok;
+}
+
+// FUNCTION: 0x004D16B0
+bool ECResMan::ErfSource::LoadDirectory()
+{
+    bool result = false;
+    if (resources.IsEmpty())
+    {
+        unsigned int count = 0;
+        unsigned int unused = 0;
+        unsigned short flags = 0;
+        ResMan *mgr = Manager();
+        if (mgr->Lock(0))
+        {
+            if (file != 0)
+            {
+                if (file->Seek(kFileSeekBegin, 0, 0) == 0)
+                {
+                    if (ReadHeader(&count, &unused, &flags) == 1)
+                    {
+                        result = ReadDirectory(count, 0);
+                    }
+                }
+            }
+            mgr->UnindexSourceByType(this);
+            mgr->IndexSourceByType(this);
+            mgr->NotifySourceListeners(0, this);
+            mgr->Unlock();
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x004D1780
+bool ECResMan::ErfSource::Add(ECBase::ECString *inputName, unsigned int size)
+{
+    bool result = false;
+    if (Lock(false))
+    {
+        if (!closed)
+        {
+            Resource *resource = Manager()->FindResourceInSource(inputName, &name, kReadPriorityLow, 0);
+            if (resource != 0)
+            {
+                result = true;
+                ECBase::ECString lowered = inputName->ToLowerAscii();
+                Resource *found = *map.Find(&lowered);
+                if (found == 0)
+                {
+                    unsigned int index = resources.InlineSize();
+                    resources.resize(index + 1);
+                    resources.At(index)->SetName(&lowered);
+                    resources.At(index)->offset = UINT_MAX;
+                    SetLength(resources.At(index), resource->length);
+                    SetFileSize(resources.At(index), resource->fileSize);
+                    resources.At(index)->source = this;
+                    map.Insert(&resources.At(index)->name, resources.At(index));
+                    flag = true;
+                    list.FindOrAppend(lowered.Right(3).ToLowerAscii());
+                }
+                else
+                {
+                    const unsigned int fileSize = resource->fileSize;
+                    const unsigned int length = resource->length;
+                    ReplaceBufferIfValid(found, length, fileSize, 0);
+                    found->SetName(&lowered);
+                    found->offset = UINT_MAX;
+                    SetLength(found, resource->length);
+                    SetFileSize(found, resource->fileSize);
+                    found->source = this;
+                }
+                Manager()->ReleaseResource(resource);
+            }
+        }
+        Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004D19D0
+ECResMan::ErfSource::ErfSource(const ECBase::ECString *name, unsigned int priority, unsigned int flags)
+    : ResourceSource(*name, priority, static_cast<unsigned char>(flags)), formatVersion(0), erfFlags(0), id(0),
+      cipher(0), key0(0), key1(0), resources(0)
+{
+    if (OpenFile() == 1)
+    {
+        unsigned int count = 0;
+        unsigned int unused = 0;
+        unsigned short nameFlags = 0;
+        if (ReadHeader(&count, &unused, &nameFlags) == 1 && unused == 0)
+        {
+            if (erfFlags != 0)
+            {
+                if (EclipseGame::Get() != 0)
+                {
+                    if (EclipseGame::Get()->GetOnlineFeatures()->UnlockErfSource(this))
+                    {
+                        if (ReadDirectory(count, 0) == 1)
+                            open = true;
+                    }
+                    else
+                    {
+                        open = true;
+                    }
+                }
+            }
+            else
+            {
+                if (ReadDirectory(count, 0) == 1)
+                    open = true;
+            }
+        }
+        if (open)
+            return;
+    }
+    if (file != 0)
+    {
+        delete file;
+        file = 0;
+    }
+}
+
+// FUNCTION: 0x004D1B00
+ECResMan::ResourceSource *__stdcall ECResMan::ErfSource::Create(const ECBase::ECString *name, int priority,
+                                                                ECBase::ECDynArray<ECBase::ECString> *, int, int flags)
+{
+    return new ErfSource(name, priority, flags);
+}
+
+// FUNCTION: 0x00ACEC80 `dynamic initializer for 'ECBase::ECDynArray<Resource>::s_default''
+// FUNCTION: 0x00AD5800 `dynamic atexit destructor for 'ECBase::ECDynArray<Resource>::s_default''

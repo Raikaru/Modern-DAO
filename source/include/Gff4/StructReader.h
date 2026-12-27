@@ -1,0 +1,186 @@
+#pragma once
+#include "Gff4/Field.h"
+#include "Gff4/ImageView.h"
+#include "Gff4/TemplateView.h"
+#include <stddef.h>
+#include <string.h>
+
+namespace Math
+{
+class Vector4f;
+class Matrix4x4f;
+class VectorUA4f;
+class PointUA4f;
+} // namespace Math
+namespace ECBase
+{
+class ECString;
+}
+struct Vector3f;
+class Quaternion;
+class LocString;
+namespace LocalisedString
+{
+LocString __cdecl ReadGFF4(const char *base, int offset);
+}
+double __cdecl GetDoubleAtOffset(char *base, int offset);
+
+namespace Gff4
+{
+class ListReader;
+class GenericRef;
+struct ListPtr;
+
+const wchar_t *ReadStringPtrAt(const char *base, int offset);
+unsigned int ReadDwordAt(const char *base, unsigned int offset);
+ECBase::ECString __cdecl ReadStringAt(const char *base, unsigned int offset);
+ECBase::ECString __cdecl ReadWString(const char *base, int fieldOffset);
+float ReadFloat(const char *base, int fieldOffset);
+unsigned char ReadByte(const char *base, int fieldOffset);
+template <class V> V __cdecl CopyFloatVector4At(const char *data, int offset);
+float *CopyFloatVector3(float *__restrict dst, const char *base, int offset);
+Quaternion __cdecl ReadFloatVector4At(const char *data, int offset);
+Math::Matrix4x4f *__cdecl ReadMatrix4At(Math::Matrix4x4f *out, const char *base, int offset);
+Math::VectorUA4f *__cdecl ReadVector4At(Math::VectorUA4f *out, const char *base, int offset);
+
+class StructReader
+{
+  public:
+    FileHeader *image;
+    unsigned int imageSize;
+    unsigned int typeIndex;
+    char *dataPtr;
+
+    StructReader()
+    {
+    }
+    StructReader(FileHeader *base, unsigned int size, char *data) : image(base), imageSize(size), dataPtr(data)
+    {
+    }
+    StructReader(FileHeader *base, unsigned int size, unsigned int type, char *data); // 0x004D50E0
+    StructReader(unsigned int size, unsigned int type, FileHeader *base, char *data)
+    {
+        imageSize = size;
+        typeIndex = type;
+        image = base;
+        dataPtr = data;
+        if (!ImageView::ContainsAddress(base, size, data))
+        {
+            image = 0;
+            imageSize = 0;
+            dataPtr = 0;
+        }
+    }
+
+    ImageView GetQword_0x0() const;
+    TemplateView GetTemplateView();
+    TemplateView *GetTemplateView(TemplateView *out) const;
+    unsigned int *GetFieldTypeWord(unsigned int *out, Field *field);
+    unsigned int GetFieldRawDword(Field *field);
+    GenericRef *GetGenericRef(GenericRef *out, Field *field); // 0x00815800
+    StructReader GetStructField(Field *field) const;
+    void GetStructField(StructReader *out, Field *field);
+    GenericRef GetValueRefById(unsigned int fieldId);
+    template <class T> T ReadStringPtr(Field *field, T *defaultValue) const; // 0x00456370
+    const wchar_t *ReadStringById(unsigned int id, const wchar_t **defaultString);
+    ListReader *ReadList(ListReader *out, Field *field) const;
+    ListReader *ReadListById(ListReader *out, unsigned int fieldId);
+    bool HasField(unsigned int fieldId);
+    template <class T> T ReadDword(Field *field, T *value) const; // 0x004E4300
+    __declspec(noalias) unsigned int ReadDwordById(unsigned int fieldId, unsigned int *value);
+    ECBase::ECString ReadWString(Field *field, const ECBase::ECString &defaultText);
+    float ReadFloat(Field *field, float *defaultValue) const;
+    template <class T> T ReadByte(Field *field, T *defaultValue) const;                       // 0x004EBFC0
+    ECBase::ECString ReadWStringById(unsigned int fieldId, const ECBase::ECString &fallback); // 0x004EC010
+    __declspec(noalias) float ReadFloatById(unsigned int fieldId, float *defaultValue);
+    unsigned char ReadByteById(unsigned int fieldId, unsigned char *defaultValue);
+    StructReader *ReadStructById(StructReader *out, unsigned int id);
+    StructReader ReadStructById(unsigned int id);
+    template <class V> V ReadFloatVector4(Field *field, const V &defaultValue); // 0x0057E6E0
+    // The orientation overloads read an unaligned quaternion. All 13 calls to
+    // 0x00589D70 supply rotations, including ReadNodeRotation at 0x0058CF60.
+    Quaternion ReadFloatVector4(Field *field, const Quaternion &defaultValue); // 0x00589D00
+    // MakeListReader writes the start of the image data and the list's byte offset.
+    struct ListPointer
+    {
+        char *data;
+        unsigned int offset;
+
+        bool IsValid() const;                                  // 0x00587D30
+        ECBase::ECString GetElement(unsigned int index) const; // 0x0058C970
+
+        // The list is a count word followed by its entries
+        static unsigned int ReadCount(const char *data, unsigned int offset)
+        {
+            unsigned int count;
+            memcpy(&count, data + offset, sizeof(count));
+            return count;
+        }
+        static const unsigned int *HeaderAt(const char *data, unsigned int offset)
+        {
+            return reinterpret_cast<const unsigned int *>(data + offset);
+        }
+        unsigned int Count() const
+        {
+            return data && offset != ~0u ? ReadCount(data, offset) : 0;
+        }
+        template <class T> static T *EntriesAt(char *data, unsigned int offset)
+        {
+            return reinterpret_cast<T *>(data + offset + sizeof(unsigned int));
+        }
+        template <class T> static const T *EntriesAt(const char *data, unsigned int offset)
+        {
+            return reinterpret_cast<const T *>(data + offset + sizeof(unsigned int));
+        }
+    };
+    __declspec(noalias) ListPointer *MakeListReader(ListPointer *out, Field *field) const;
+    __declspec(noalias) ListPointer *GetListReaderById(ListPointer *out, unsigned int id);
+    // Vector4f at 0x0057E790 and Quaternion at 0x00589D70.
+    template <class V> V ReadFloatVector4ById(unsigned int id, const V &defaultValue);
+    Math::Vector4f *ReadFloatVector3(Math::Vector4f *out, const Field *field, const float *defaultValue); // 0x00587F20
+    __declspec(noalias) Math::Vector4f *ReadFloatVector3ById(Math::Vector4f *out, unsigned int fieldId,
+                                                             const Vector3f &defaultValue); // 0x00588290
+    __declspec(noalias) ListPtr GetListPtrById(unsigned int id);
+    Math::Matrix4x4f *ReadMatrix4(Math::Matrix4x4f *out, Field *field, const Math::Matrix4x4f *defaultValue);
+    Math::VectorUA4f *ReadVector4(Math::VectorUA4f *out, Field *field, const Math::PointUA4f &defaultValue);
+    __declspec(noalias) Math::VectorUA4f *ReadVector4ById(Math::VectorUA4f *out, unsigned int id,
+                                                          const Math::PointUA4f &defaultValue); // 0x0058D060
+    LocString ReadLocalisedString(const Field *field, const LocString &defaultValue);
+    LocString GetLocalisedString(unsigned int id, const LocString &defaultValue);
+    double ReadDouble(Field *field, double *defaultValue);
+};
+
+template <class T> T StructReader::ReadStringPtr(Field *field, T *defaultValue) const
+{
+    if (field != 0)
+    {
+        FileHeader *header = GetQword_0x0().data;
+        char *base = header->Data();
+        return ReadStringPtrAt(base, dataPtr + field->offset - base);
+    }
+    return *defaultValue;
+}
+
+template <class T> T StructReader::ReadDword(Field *field, T *value) const
+{
+    if (field)
+    {
+        FileHeader *header = GetQword_0x0().data;
+        char *data = header->Data();
+        return ReadDwordAt(data, field->offset + static_cast<unsigned int>(dataPtr - data));
+    }
+    return *value;
+}
+
+template <class V> V StructReader::ReadFloatVector4ById(unsigned int id, const V &defaultValue)
+{
+    return ReadFloatVector4(GetTemplateView().FindFieldById(id), defaultValue);
+}
+} // namespace Gff4
+
+// The field with an id in the reader's template.
+inline Gff4::Field *FindField(const Gff4::StructReader &reader, unsigned int id)
+{
+    Gff4::TemplateView view;
+    return reader.GetTemplateView(&view)->FindFieldById(id);
+}

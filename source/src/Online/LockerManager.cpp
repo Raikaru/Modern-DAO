@@ -1,0 +1,1289 @@
+// The original translation unit of the object 0x004911E0..0x00497360 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py). Includes LockerUploadRequest and LockerDownloadRequest ctors/dtors (0x004911E0..0x00491460),
+// proven part of this TU by GOG .CRT$XCU (no infinity pair between HttpManager 0x00ACE8A0 and LockerManager
+// 0x00ACE920).
+
+#include "PCH/OnlinePCH.h"
+#include "Math/MathEpsilon.h"
+#include "Math/MathPi.h"
+#include <limits>
+#include "FeslCore.h"
+#include "Diagnostics.h"
+#include "ATL/statreg.h"
+#include "LockerUploadRequest.h"
+#include "LockerDownloadRequest.h"
+#include "Fesl/TxnPacket.h"
+#include "LockerManager.h"
+#include "ECBase/ECString.h"
+#include "ServiceHubImpl.h"
+#include "Fesl/TagBufferReader.h"
+#include "EclipseGame.h"
+#include "OnlineFeatures.h"
+#include "DirectoryEntry.h"
+#include "LockerEntry.h"
+#include "ECFileAccess/Aliases.h"
+#include "ECMemory/ECMemory.h"
+#include "DirtySDK/LockerApi.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "PopupData.h"
+#include "GUI/GUICommunityFeatures.h"
+#include "CClientExoApp.h"
+#include "CClientOptions.h"
+#include "Gff4/FlatFile.h"
+#include "ECFileAccess/FileAccess.h"
+#include <string.h>
+#include "IGUISystem.h"
+#include "ECFileAccess/JPGFileAccess.h"
+#include "ECFileAccess/ImageTextInfo.h"
+#include "Multithreading/ScopedLock.h"
+#include "LocString.h"
+#include <stddef.h>
+#include <windows.h>
+#include "ECBase/ECDynArray.h"
+#include "ATL/CW2AEX.h"
+#include "Fesl/ConnectionManagerImpl.h"
+#include "Fesl/AccountService.h"
+#include "Fesl/UserManagerImpl.h"
+#include "Fesl/UserInfo.h"
+#include "TransactorImpl.h"
+#include "Fesl/DomainPartition.h"
+#include <stdlib.h>
+#include <string>
+
+// File-scope math constants in .rdata (0x00AEBE68..0x00AEBE73) preceding ATL statreg pointers.
+// External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
+extern const float kLockerManagerZero = 0.0f; // 0x00AEBE70
+
+extern LockerManager *g_lockerManager;
+
+extern const unsigned int kFileAccessReadWrite;
+
+extern const unsigned int kFileAccessWrite;
+
+extern const unsigned int kFileAccessRead;
+
+extern const unsigned int kFileCreateNew;
+
+extern const int kFileCreateAlways;
+
+extern const unsigned int kFileOpenExisting;
+
+static inline void SetInfoEntry(ECFileAccess::ImageTextInfo &info, const ECBase::ECString &key, LocString &val)
+{
+    ECBase::ECString &slot = info.map[key];
+    slot = *val.GetText();
+}
+
+static inline bool NotEqualString(ECBase::ECString &lhs, const ECBase::ECString &rhs)
+{
+    return lhs != &rhs;
+}
+
+static inline GUI::GUICommunityFeatures *GetCommunityFeatures(IGUISystem *gui)
+{
+    return gui ? GUI::GUICommunityFeatures::FromSystem(*gui) : 0;
+}
+
+// FUNCTION: 0x004911E0 LockerUploadRequest::LockerUploadRequest(const LockerUploadRequest &)
+
+// FUNCTION: 0x00491280 LockerDownloadRequest::LockerDownloadRequest(const LockerDownloadRequest &)
+
+// FUNCTION: 0x00491300
+LockerUploadRequest::LockerUploadRequest()
+{
+    buffer = 0;
+    bufferSize = 0;
+    resourceType = -1;
+    category = 0;
+    overwrite = 1;
+    isPublic = 1;
+    silent = 0;
+}
+
+// FUNCTION: 0x00491380
+LockerUploadRequest::~LockerUploadRequest()
+{
+    if (buffer != 0)
+    {
+        ::operator delete(buffer);
+        buffer = 0;
+    }
+}
+
+// FUNCTION: 0x00491400
+LockerDownloadRequest::LockerDownloadRequest()
+{
+    state = -1;
+    overwrite = true;
+}
+
+// FUNCTION: 0x00491460
+LockerDownloadRequest::~LockerDownloadRequest()
+{
+}
+
+// FUNCTION: 0x004914C0
+bool LockerManager::AcquireLockerUrl()
+{
+    if (GetServiceHub() != 0)
+    {
+        if (GetServiceHub()->GetService0() != 0)
+        {
+            if (GetServiceHub()->GetService0()->vf00() != 0)
+            {
+                GetServiceHub()->GetService0()->GetLockerURL(urlRequest);
+                TransactorImpl *u = GetServiceHub()->GetService0()->vf00();
+                u->SendBlocking(urlRequest, urlResponse, 10000);
+                if (urlResponse->HasError() == 1 || urlResponse->GetStatus() != 0)
+                {
+                    ECBase::ECString errorText;
+                    errorText =
+                        EclipseGame::Get()->GetOnlineFeatures()->GetFeslErrorText(urlResponse->GetStatus(), 0, 0);
+                    OnlineDebugOutput(0, "GetStats() Failed to obtain Locker URL!\n");
+                }
+                else
+                {
+                    Fesl::TagBufferReader buf;
+                    buf.ReadUrl(urlResponse);
+                    lockerUrl = buf.GetValue();
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x004916B0
+void LockerManager::DeleteFileById(int id)
+{
+    if (transfer.api != 0)
+    {
+        DirtySDK::LockerDirectory *obj = DirtySDK::LockerApiGetDirectory(transfer.api);
+        if (obj != 0 && obj->numFiles > 0)
+        {
+            for (int i = 0; i < obj->numFiles; ++i)
+            {
+                ECBase::ECString s(obj->files[i].info.identifier);
+                if (s.WideToLongSigned() == id)
+                {
+                    DirtySDK::LockerApiDeleteFile(transfer.api, i);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x004917A0
+void LockerManager::UpdateDirectoryStats(LockerTransfer *event)
+{
+    DirtySDK::LockerDirectory *obj = DirtySDK::LockerApiGetDirectory(event->api);
+    int i = 0;
+    if (obj != 0)
+    {
+        lockerFileCount = obj->numFiles;
+        maxLockerFiles = obj->maxFiles;
+        maxLockerBytes = obj->maxBytes;
+        lockerByteCount = obj->numBytes;
+        if (obj->numFiles > 0)
+        {
+            fileCountTypes3To7 = 0;
+            fileCountTypes1To2 = 0;
+            unk2954 = 0;
+            fileCountOtherTypes = 0;
+            if (obj->numFiles > 0)
+            {
+                DirtySDK::LockerFile *entryPtr = obj->files;
+                do
+                {
+                    {
+                        ECBase::ECString s(entryPtr->info.fileType);
+                        switch (s.WideToLongSigned())
+                        {
+                        case 1:
+                        case 2:
+                            fileCountTypes1To2 = fileCountTypes1To2 + 1;
+                            break;
+                        case 3:
+                        case 4:
+                        case 5:
+                        case 6:
+                        case 7:
+                            fileCountTypes3To7 = fileCountTypes3To7 + 1;
+                            break;
+                        default:
+                            fileCountOtherTypes = fileCountOtherTypes + 1;
+                        }
+                    }
+                    i = i + 1;
+                    ++entryPtr;
+                } while (i < obj->numFiles);
+            }
+        }
+        if (GUI::GUICommunityFeatures *features = GetCommunityFeatures(g_clientExoApp->guiSystem))
+        {
+            features->UpdateAchievementText();
+        }
+    }
+}
+
+// FUNCTION: 0x00491900 LockerUploadRequest::operator=
+
+// FUNCTION: 0x00491960
+int LockerManager::ReadChunk(LockerTransfer *transfer, int count)
+{
+    transfer->received += count;
+    int pos = transfer->received;
+    int n = 0x1000;
+    int end = transfer->total;
+    if (!(pos + 0x1000 <= end))
+    {
+        n = end - pos;
+        if (n < 0)
+        {
+            return n;
+        }
+    }
+    if (uploadBuffer == 0)
+    {
+        return n;
+    }
+    if (n == 0)
+    {
+        return 0;
+    }
+    memcpy(transfer->buffers[transfer->bufferIndex], uploadBuffer + pos, n);
+    return n;
+}
+
+// FUNCTION: 0x004919D0
+bool LockerManager::WriteChunk(LockerTransfer *transfer, int count)
+{
+    ECFileAccess::FileAccess *fa = transferFile;
+    if (fa != 0 && fa->handle != INVALID_HANDLE_VALUE)
+    {
+        unsigned int n = fa->Write(transfer->buffers[transfer->bufferIndex], count, 1);
+        if (n != count)
+        {
+            OnlineDebugOutput(0, "WriteChunk FAILED! Failed to write data.\n");
+            return false;
+        }
+        transfer->received += count;
+        return true;
+    }
+    OnlineDebugOutput(0, "WriteChunk FAILED! Invalid file handle.\n");
+    return false;
+}
+
+// FUNCTION: 0x00491A40
+void LockerManager::ShowTransferProgress(LockerTransfer *transfer, DirtySDK::LockerFile *unused, unsigned char show)
+{
+    if (show == 1)
+    {
+        if (GUI::GUICommunityFeatures *features = GetCommunityFeatures(g_clientExoApp->guiSystem))
+        {
+            float received = transfer->received;
+            features->attr144.Set(received / transfer->total);
+        }
+    }
+}
+
+// FUNCTION: 0x00491A90 std::vector<LockerUploadRequest>::size
+
+// FUNCTION: 0x00491DA0 ECBase::ECDynArray<LockerUploadRequest>::At
+
+// FUNCTION: 0x00491DE0 ECBase::ECDynArray<LockerDownloadRequest>::At
+
+// FUNCTION: 0x004923A0
+DirectoryEntry LockerManager::GetDirectoryEntry(ECBase::ECString *name)
+{
+    DirtySDK::LockerDirectory *obj = DirtySDK::LockerApiGetDirectory(transfer.api);
+    if (obj != 0 && obj->numFiles > 0)
+    {
+        DirtySDK::LockerFile *entryPtr = obj->files;
+        for (int i = 0; i < obj->numFiles; ++i)
+        {
+            {
+                const DirectoryEntry *entry = &entryPtr->info;
+                ECBase::ECString s(entry->identifier);
+                ECBase::ECString cmp;
+                cmp.AssignUtf8(entry->fileName);
+                if (cmp.EqualsNoCase(*name))
+                {
+                    return obj->files[i].info;
+                }
+            }
+            ++entryPtr;
+        }
+    }
+
+    ECBase::ECString empty("");
+    DirectoryEntry result;
+    result.attributes = 0;
+    result.localSize = 0;
+    result.fileSize = 0;
+    result.permissions = 0;
+    result.version = 0;
+    strncpy(result.description, empty.ToNarrow().c_str(), 0x80);
+    strncpy(result.metadata, empty.ToNarrow().c_str(), 0x14);
+    strncpy(result.gameName, empty.ToNarrow().c_str(), 0x40);
+    strncpy(result.identifier, empty.ToNarrow().c_str(), 0x14);
+    strncpy(result.fileName, empty.ToNarrow().c_str(), 0x80);
+    strncpy(result.fileType, empty.ToNarrow().c_str(), 0x10);
+    return result;
+}
+
+// FUNCTION: 0x00492700
+bool LockerManager::StartNextDelete()
+{
+    int id;
+    {
+        Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+        if (deleteQueue.empty())
+        {
+            currentOperation = 0;
+            return false;
+        }
+        id = deleteQueue[0];
+        deleteQueue.RemoveAt(0);
+    }
+    if (id != 0 && directoryReceived)
+    {
+        currentOperation = 5;
+        DeleteFileById(id);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00492AC0 ECBase::ECDynArray<LockerUploadRequest>::RemoveAt
+
+// FUNCTION: 0x00492B80 ECBase::ECDynArray<LockerDownloadRequest>::RemoveAt
+
+// FUNCTION: 0x00493280
+bool LockerManager::StartDownload()
+{
+    if (++transferDelayCounter < transferDelay)
+    {
+        return false;
+    }
+    transferDelayCounter = 0;
+    if (downloadQueue.InlineSize() == 0)
+    {
+        currentOperation = 0;
+        return false;
+    }
+
+    LockerDownloadRequest request(*downloadQueue.At(0));
+    DirtySDK::LockerDirectory *directory = DirtySDK::LockerApiGetDirectory(transfer.api);
+    if (directory == 0)
+    {
+        OnlineDebugOutput(0, "StartDownload() failed! No Directory");
+        return false;
+    }
+    if (request.state >= directory->numFiles)
+    {
+        downloadQueue.RemoveAt(0);
+        currentOperation = 0;
+        return false;
+    }
+
+    ECBase::ECString first(request.first);
+    ECBase::ECString second(request.second);
+    int type = request.resourceType;
+    ECBase::ECString extension = ECFileAccess::Aliases::Get()->GetExtensionForType(type);
+    ECBase::ECString path = second + "\\" + first + L"." + extension;
+    unsigned int disposition = kFileCreateNew;
+    if (request.overwrite)
+    {
+        disposition = kFileCreateAlways;
+    }
+
+    transferFile =
+        new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(path), kFileAccessWrite, disposition, 2);
+    if (transferFile == 0 || transferFile->handle == INVALID_HANDLE_VALUE)
+    {
+        ECBase::ECString error(*LocString(0x5b699).GetText());
+        OnlineDebugOutput(0, error.ToNarrow().c_str());
+        if (transferFile != 0)
+        {
+            delete transferFile;
+            transferFile = 0;
+        }
+        downloadQueue.RemoveAt(0);
+        currentOperation = 0;
+        return false;
+    }
+
+    currentOperation = 3;
+    transfer.total = directory->files[request.state].info.fileSize;
+    transfer.startTime = GetTickCount();
+    DirtySDK::LockerApiStartDownload(transfer.api, request.state);
+    ECBase::ECString message, name;
+    name.AssignUtf8(directory->files[request.state].info.fileName);
+    ECBase::ECString::Format(&message, L"Downloading file: %s : %d/%d", name.c_str(), transfer.received,
+                             transfer.total);
+    OnlineDebugOutput(0, message.ToNarrow().c_str());
+    return true;
+}
+
+LockerManager *g_lockerManager;
+
+// FUNCTION: 0x00493850
+void LockerManager::FinishDownload(LockerTransfer *locker, int result)
+{
+    if (transferFile != 0)
+    {
+        delete transferFile;
+        transferFile = 0;
+    }
+    downloadQueue.RemoveAt(0);
+    locker->received = 0;
+    locker->total = 0;
+    locker->startTime = 0;
+    currentOperation = 0;
+}
+
+// FUNCTION: 0x00493F20 std::vector<LockerUploadRequest>::push_back
+
+// FUNCTION: 0x004940A0
+LockerManager::LockerManager()
+    : uploadQueue(0), downloadQueue(0), maxLockerBytes(-1), lockerByteCount(-1), maxLockerFiles(-1),
+      lockerFileCount(-1), fileCountTypes3To7(-1), unk2948(0x15e), fileCountTypes1To2(-1), unk2950(10), unk2954(-1),
+      unk2958(10), fileCountOtherTypes(-1), unk2960(100), uploadQueueMutex(true, 0), deleteQueueMutex(true, 0),
+      deleteQueue(0)
+{
+    urlRequest = new Fesl::TxnPacket();
+    urlResponse = new Fesl::TxnPacket();
+    transfer.api = 0;
+    transferFile = 0;
+    uploadBuffer = 0;
+    maxBufferedUploads = 2;
+    g_lockerManager = this;
+    transferDelay = 0;
+    transferDelayCounter = 0;
+    currentOperation = 0;
+    directoryReceived = false;
+    cleanupQueued = false;
+}
+
+// FUNCTION: 0x00494230
+void LockerManager::ClearQueues()
+{
+    {
+        Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+        while (uploadQueue.InlineSize())
+        {
+            if (uploadQueue[0].buffer)
+            {
+                ::operator delete(uploadQueue[0].buffer);
+                uploadQueue[0].buffer = 0;
+            }
+            uploadQueue.RemoveAt(0);
+        }
+    }
+    {
+        Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+        deleteQueue.Clear(true);
+    }
+    while (downloadQueue.size())
+        downloadQueue.RemoveAt(0);
+}
+
+// FUNCTION: 0x00494400
+bool LockerManager::QueueUpload(LockerUploadRequest req)
+{
+    unsigned count = 0;
+    if (GetEclipseGame() != 0 && GetEclipseGame()->IsConsoleEnabled())
+        return true;
+
+    {
+        Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+        for (unsigned i = 0; i < uploadQueue.InlineSize(); ++i)
+        {
+            if (uploadQueue[i].fileName == req.fileName)
+                return false;
+        }
+    }
+
+    {
+        Multithreading::ScopedLock lock2(&uploadQueueMutex, true);
+        count = uploadQueue.InlineSize();
+    }
+
+    if (count >= maxBufferedUploads)
+    {
+        if (req.buffer != 0)
+        {
+            ::operator delete(req.buffer);
+            req.buffer = 0;
+        }
+        req.bufferSize = 0;
+    }
+
+    {
+        Multithreading::ScopedLock lock3(&uploadQueueMutex, true);
+        uploadQueue.push_back(req);
+    }
+
+    return true;
+}
+
+// FUNCTION: 0x004945C0
+bool LockerManager::StartUpload()
+{
+    if (++transferDelayCounter < transferDelay)
+    {
+        return false;
+    }
+    transferDelayCounter = 0;
+
+    LockerUploadRequest req;
+    {
+        Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+        if (uploadQueue.InlineSize() == 0)
+        {
+            currentOperation = 0;
+            return false;
+        }
+        req = *uploadQueue.At(0);
+    }
+
+    if (currentOperation != 0 || !directoryReceived || transferFile != 0)
+    {
+        return false;
+    }
+
+    if (transfer.api == 0)
+    {
+        if (req.silent == 0)
+        {
+            if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+            {
+                ECBase::ECString msg(*LocString(0x5fe91).GetText());
+                PopupData popup;
+                popup.first.AssignText(msg);
+                popup.showInputBox = false;
+                popup.locs28[0].SetStringId(0x4f76b);
+                popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+                gui->ShowPopup(&popup);
+            }
+        }
+        {
+            Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+            uploadQueue.RemoveAt(0);
+        }
+        currentOperation = 0;
+        return false;
+    }
+
+    currentOperation = 4;
+    if (uploadBuffer != 0)
+    {
+        delete[] uploadBuffer;
+        uploadBuffer = 0;
+    }
+
+    ECBase::ECString game(L"Dragonage: Origins");
+    ECBase::ECString fileName(req.fileName);
+    ECBase::ECString dirPath(req.directory);
+    ECBase::ECString category((long)req.category, 0);
+    ECBase::ECString ext;
+    int overwrite = req.overwrite;
+    transfer.received = 0;
+    transfer.startTime = 0;
+    transfer.bufferIndex = 0;
+
+    DirectoryEntry entry;
+    strncpy(entry.gameName, game.ToNarrow().c_str(), 0x40);
+    fileName.ReplaceAll(L"/", L"\\");
+
+    if (dirPath.size() == 0)
+    {
+        if (fileName.size() != 0)
+        {
+            int pos = fileName.find_last_of(L"\\");
+            if (pos >= 0)
+            {
+                dirPath = fileName.Left(pos);
+                fileName = fileName.Right(fileName.size() - pos - 1);
+            }
+        }
+    }
+    else if (fileName.size() == 0)
+    {
+        int pos = dirPath.find_last_of(L"\\");
+        if (pos >= 0)
+        {
+            fileName = dirPath.Right(dirPath.size() - pos - 1);
+            dirPath = dirPath.Left(pos);
+        }
+    }
+
+    if (overwrite != 0)
+    {
+        DirectoryEntry existing = GetDirectoryEntry(&fileName);
+        ECBase::ECString existingId(existing.identifier);
+        if (existingId.size() != 0)
+        {
+            strncpy(entry.identifier, existing.identifier, 0x14);
+            strncpy(entry.gameName, existing.gameName, 0x40);
+            strncpy(entry.fileType, existing.fileType, 0x10);
+            entry.attributes = existing.attributes;
+            entry.permissions = existing.permissions;
+            entry.version = existing.version;
+        }
+        else
+        {
+            overwrite = 0;
+        }
+    }
+    if (overwrite == 0)
+    {
+        memset(entry.identifier, 0, 0x14);
+        entry.permissions = 7;
+    }
+
+    if (req.resourceType == -1)
+    {
+        int dot = fileName.find_last_of(L".");
+        if (dot >= 0)
+        {
+            ext = fileName.Right(fileName.size() - dot - 1);
+        }
+    }
+    else
+    {
+        int typeCopy = req.resourceType;
+        ext = ECFileAccess::Aliases::Get()->GetExtensionForType(typeCopy);
+    }
+
+    strncpy(entry.fileName, fileName.ToNarrow().c_str(), 0x80);
+    strncpy(entry.description, req.description.ToNarrow().c_str(), 0x80);
+    strncpy(entry.fileType, category.ToNarrow().c_str(), 0x10);
+
+    entry.attributes = req.isPublic != 0 ? 0x10001 : 0x10002;
+
+    if (req.buffer != 0 && req.bufferSize > 0)
+    {
+        transfer.total = req.bufferSize;
+        entry.fileSize = req.bufferSize;
+        uploadBuffer = req.buffer;
+        entry.localSize = req.bufferSize + 100;
+    }
+    else
+    {
+        ECBase::ECString fullPath;
+        if (NotEqualString(fileName.Right(4), L"." + ext))
+        {
+            fullPath = dirPath + "\\" + fileName + L"." + ext;
+        }
+        else
+        {
+            fullPath = dirPath + "\\" + fileName;
+        }
+
+        transferFile = new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(fullPath), kFileAccessRead,
+                                                    kFileOpenExisting, 2);
+        if (transferFile != 0 && transferFile->handle != INVALID_HANDLE_VALUE && transferFile->Size() > 0)
+        {
+            unsigned int sz = transferFile->Size();
+            transfer.total = sz;
+            entry.fileSize = sz;
+            entry.localSize = sz + 100;
+            uploadBuffer = new char[transferFile->Size()];
+            if (transferFile->Read(uploadBuffer, transferFile->Size(), 1) != transferFile->Size())
+            {
+                if (req.silent == 0)
+                {
+                    if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+                    {
+                        ECBase::ECString msg(*LocString(0x5fe92).GetText());
+                        PopupData popup;
+                        popup.first.AssignText(msg);
+                        popup.showInputBox = false;
+                        popup.locs28[0].SetStringId(0x4f76b);
+                        popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+                        gui->ShowPopup(&popup);
+                    }
+                }
+                if (uploadBuffer != 0)
+                {
+                    delete[] uploadBuffer;
+                    uploadBuffer = 0;
+                }
+                if (transferFile != 0)
+                {
+                    delete transferFile;
+                    transferFile = 0;
+                }
+                {
+                    Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+                    uploadQueue.RemoveAt(0);
+                }
+                currentOperation = 0;
+                return false;
+            }
+            if (transferFile != 0)
+            {
+                delete transferFile;
+                transferFile = 0;
+            }
+        }
+        else
+        {
+            if (req.silent == 0)
+            {
+                if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+                {
+                    ECBase::ECString msg(*LocString(0x5fe93).GetText());
+                    PopupData popup;
+                    popup.first.AssignText(msg);
+                    popup.showInputBox = false;
+                    popup.locs28[0].SetStringId(0x4f76b);
+                    popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+                    gui->ShowPopup(&popup);
+                }
+            }
+            if (uploadBuffer != 0)
+            {
+                delete[] uploadBuffer;
+                uploadBuffer = 0;
+            }
+            if (transferFile != 0)
+            {
+                delete transferFile;
+                transferFile = 0;
+            }
+            ClearQueues();
+            currentOperation = 0;
+            return false;
+        }
+    }
+
+    ReadChunk(&transfer, 0);
+    if (GUI::GUICommunityFeatures *features = GetCommunityFeatures(g_clientExoApp->guiSystem))
+    {
+        features->pendingUploadFileName = req.fileName;
+    }
+    transfer.startTime = GetTickCount();
+    DirtySDK::LockerApiStartUpload(transfer.api, &entry, transfer.userName, overwrite, 0);
+    return true;
+}
+
+// FUNCTION: 0x004954D0
+int LockerManager::QueueLockerCleanup(DirtySDK::LockerApiRef **locker)
+{
+    DirtySDK::LockerDirectory *directory = locker != 0 && *locker != 0 ? DirtySDK::LockerApiGetDirectory(*locker) : 0;
+    int result = 0;
+    {
+        Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+        deleteQueue.Clear(false);
+    }
+    if (directory != 0 && directoryReceived == true)
+    {
+        ECBase::ECString message;
+        ECBase::ECString fileName;
+        ECBase::ECString otherName;
+        DirtySDK::LockerApiSortDirectory(*locker, 4, -1);
+        ECBase::ECString directoryName;
+        directoryName.AssignUtf8(directory->pers);
+        ECBase::ECString::Format(&message, L"QueueLockerCleanup running on the locker for \"%s\"...",
+                                 directoryName.c_str());
+        OnlineDebugOutput(0, message.ToNarrow().c_str());
+        int index = 0;
+        if (index < directory->numFiles)
+        {
+            DirtySDK::LockerFile *entry = directory->files;
+            do
+            {
+                if (entry->info.version == 0)
+                {
+                    fileName.AssignUtf8(entry->info.fileName);
+                    for (int j = 0; j < directory->numFiles; ++j)
+                    {
+                        if (j != index)
+                        {
+                            otherName.AssignUtf8(directory->files[j].info.fileName);
+                            if (fileName == otherName)
+                            {
+                                ECBase::ECString otherId(directory->files[j].info.identifier);
+                                if (!deleteQueue.VectorContains(otherId.WideToLongSigned()))
+                                {
+                                    Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+                                    ECBase::ECString currentId(entry->info.identifier);
+                                    int duplicateId = currentId.WideToLongSigned();
+                                    deleteQueue.push_back(duplicateId);
+                                    ECBase::ECString::Format(&message,
+                                                             L"QueueLockerCleanup:  file %d: \"%s\" to be removed...",
+                                                             duplicateId, otherName.c_str());
+                                    OnlineDebugOutput(0, message.ToNarrow().c_str());
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                ++index;
+                ++entry;
+            } while (index < directory->numFiles);
+        }
+        {
+            Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+            result = deleteQueue.InlineSize();
+        }
+        ECBase::ECString::Format(&message, L"QueueLockerCleanup:  %d duplicate files to be removed from locker",
+                                 result);
+        OnlineDebugOutput(0, message.ToNarrow().c_str());
+    }
+    else
+    {
+        OnlineDebugOutput(0, "QueueLockerCleanup:  no directory available");
+    }
+    return result;
+}
+
+// FUNCTION: 0x00495990
+ECFileAccess::JPGFileAccess::~JPGFileAccess()
+{
+    imageText.map.clear();
+}
+
+// FUNCTION: 0x00495A50
+void LockerManager::Disconnect()
+{
+    ClearQueues();
+    if (transfer.api != 0)
+    {
+        DirtySDK::LockerApiDestroy(transfer.api);
+        transfer.api = 0;
+    }
+    if (urlRequest != 0)
+    {
+        urlRequest->Clear();
+    }
+    if (urlResponse != 0)
+    {
+        urlResponse->Clear();
+    }
+    ECFileAccess::FileAccess *fa = transferFile;
+    currentOperation = 0;
+    if (fa != 0)
+    {
+        delete fa;
+        transferFile = 0;
+    }
+    if (uploadBuffer != 0)
+    {
+        delete[] uploadBuffer;
+        uploadBuffer = 0;
+    }
+}
+
+// FUNCTION: 0x00495AD0
+void LockerManager::Update()
+{
+    if (currentOperation == 0 && transfer.api != 0)
+    {
+        if (DirtySDK::FUN_00A1DF70(transfer.api) != 0)
+        {
+            unsigned int n;
+            {
+                Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+                n = uploadQueue.InlineSize();
+            }
+            if (n > 0)
+            {
+                StartUpload();
+                return;
+            }
+            if (downloadQueue.RawFirst() != 0 && downloadQueue.RawLast() - downloadQueue.RawFirst() != 0)
+            {
+                StartDownload();
+                return;
+            }
+            {
+                Multithreading::ScopedLock lock(&deleteQueueMutex, true);
+                n = deleteQueue.InlineSize();
+            }
+            if (n > 0)
+            {
+                StartNextDelete();
+                return;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00495BD0
+void LockerManager::FinishUpload(LockerTransfer *locker, int result)
+{
+    if (uploadBuffer != 0)
+    {
+        delete[] uploadBuffer;
+        uploadBuffer = 0;
+    }
+
+    ECBase::ECString path;
+    int kind = 0;
+    {
+        Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+        if (uploadQueue.InlineSize() != 0)
+        {
+            path = uploadQueue.GetOrDefault(0)->directory + uploadQueue.GetOrDefault(0)->fileName;
+            kind = uploadQueue.GetOrDefault(0)->category;
+            uploadQueue.RemoveAt(0);
+        }
+    }
+
+    locker->received = 0;
+    locker->total = 0;
+    locker->startTime = 0;
+    currentOperation = 0;
+
+    if (result != -1)
+    {
+        if (IGUISystem *gui = g_clientExoApp->guiSystem)
+        {
+            if (GUI::GUICommunityFeatures *features = GetCommunityFeatures(gui))
+            {
+                features->ReadPendingScreenshot();
+            }
+            else
+            {
+                if (path.size() != 0 && kind >= 5 && kind <= 7)
+                {
+                    ECFileAccess::JPGFileAccess jpg(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+                    if (jpg.handle != INVALID_HANDLE_VALUE)
+                    {
+                        ECFileAccess::ImageTextInfo info(jpg.imageText);
+                        SetInfoEntry(info, L"Status", LocString(0x5c000));
+                        jpg.WriteExifIfAny(&info);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00495F10
+void LockerManager::LockerCallback(DirtySDK::LockerApiRef *handle, int event, DirtySDK::LockerFile *file,
+                                   LockerTransfer *locker)
+{
+    ECBase::ECString text;
+    ECBase::ECString message;
+    ECBase::ECString::Format(&message, L"LockerCallback: Called with eEvent = %d", event);
+    OnlineDebugOutput(0, message.ToNarrow().c_str());
+
+    switch (event)
+    {
+    case -1: {
+        int error = DirtySDK::LockerApiGetError(handle);
+        bool clearQueues = false;
+        switch (error)
+        {
+        case 0:
+            text = *LocString(0x5b69a).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 1:
+            text = *LocString(0x5b69a).GetText();
+            text = *LocString(0x5b69b).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 2:
+            text = *LocString(0x5b69c).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 3:
+            text = *LocString(0x5b6a1).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            break;
+        case 4:
+            text = *LocString(0x5b69e).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 5:
+            text = *LocString(0x5b69d).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 6:
+            text = *LocString(0x5b6a0).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            break;
+        case 7:
+            text = *LocString(0x5b6a2).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            break;
+        case 8:
+            text = *LocString(0x5b6a3).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            break;
+        case 9:
+            text = *LocString(0x5b6a4).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            break;
+        case 100:
+            text = *LocString(0x5b6a5).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        case 101:
+            text = *LocString(0x5b6a6).GetText();
+            OnlineDebugOutput(0, text.ToNarrow().c_str());
+            clearQueues = true;
+            break;
+        }
+
+        bool show = true;
+        {
+            Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+            if (currentOperation == 4)
+            {
+                if (uploadQueue.size() > 0 && (uploadQueue.At(0))->silent != 0)
+                {
+                    show = false;
+                }
+            }
+        }
+        if (currentOperation == 5)
+        {
+            show = false;
+        }
+        if (text.size() != 0 && show)
+        {
+            if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+            {
+                PopupData popup;
+                popup.first.AssignText(text);
+                popup.showInputBox = false;
+                popup.locs28[0].SetStringId(0x4f76b);
+                popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+                gui->ShowPopup(&popup);
+            }
+        }
+        if (currentOperation == 4)
+        {
+            if (clearQueues)
+            {
+                ClearQueues();
+            }
+            FinishUpload(locker, -1);
+            currentOperation = 0;
+        }
+        else
+        {
+            if (currentOperation == 3)
+            {
+                FinishDownload(locker, -1);
+            }
+            currentOperation = 0;
+        }
+        break;
+    }
+    case 0:
+        OnlineDebugOutput(0, "_LockerCallback: NULL Event.");
+        break;
+    case 1:
+        OnlineDebugOutput(0, "_LockerCallback: Directory Update Event.");
+        UpdateDirectoryStats(locker);
+        directoryReceived = true;
+        if (!cleanupQueued)
+        {
+            cleanupQueued = true;
+            QueueLockerCleanup(&locker->api);
+        }
+        if (currentOperation == 4)
+        {
+            FinishUpload(locker, 1);
+        }
+        else if (currentOperation == 5)
+        {
+            currentOperation = 0;
+        }
+        break;
+    case 2: {
+        int count = DirtySDK::LockerApiWrite(locker->api, locker->buffers[locker->bufferIndex]);
+        if (count > 0)
+        {
+            locker->bufferIndex = locker->bufferIndex == 0;
+            int result = ReadChunk(locker, count);
+            if (result == 0)
+            {
+                ECBase::ECString name;
+                name.AssignUtf8(file->info.fileName);
+                ECBase::ECString progress;
+                ECBase::ECString::Format(&progress, L"Uploading File %s : %d/%d", name.c_str(), locker->received,
+                                         locker->total);
+                OnlineDebugOutput(0, progress.ToNarrow().c_str());
+                OnlineDebugOutput(0, "locker: Last file chunk copied for upload.\n");
+                ShowTransferProgress(locker, file, 1);
+            }
+            else if (result < 0)
+            {
+                ECBase::ECString name;
+                name.AssignUtf8(file->info.fileName);
+                ECBase::ECString progress;
+                ECBase::ECString::Format(&progress, L"Uploading File %s : %d/%d", name.c_str(), locker->received,
+                                         locker->total);
+                OnlineDebugOutput(0, progress.ToNarrow().c_str());
+                OnlineDebugOutput(0, "locker: operation terminated due to memory read error.\n");
+                bool show = true;
+                {
+                    Multithreading::ScopedLock lock(&uploadQueueMutex, true);
+                    if (uploadQueue.size() > 0 && (uploadQueue.At(0))->silent != 0)
+                    {
+                        show = false;
+                    }
+                }
+                DirtySDK::LockerApiAbort(locker->api);
+                FinishUpload(locker, 2);
+                if (show)
+                {
+                    if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+                    {
+                        ECBase::ECString msg(*LocString(0x5fe94).GetText());
+                        PopupData popup;
+                        popup.first.AssignText(msg);
+                        popup.showInputBox = false;
+                        popup.locs28[0].SetStringId(0x4f76b);
+                        popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+                        gui->ShowPopup(&popup);
+                    }
+                }
+            }
+            else
+            {
+                ECBase::ECString name;
+                name.AssignUtf8(file->info.fileName);
+                ECBase::ECString progress;
+                ECBase::ECString::Format(&progress, L"Uploading File %s : %d/%d", name.c_str(), locker->received,
+                                         locker->total);
+                OnlineDebugOutput(0, progress.ToNarrow().c_str());
+                ShowTransferProgress(locker, file, 1);
+            }
+        }
+        break;
+    }
+    case 3: {
+        int count = DirtySDK::LockerApiRead(locker->api, locker->buffers[locker->bufferIndex]);
+        if (count > 0)
+        {
+            if (!WriteChunk(locker, count))
+            {
+                ShowTransferProgress(locker, file, 0);
+                FinishDownload(locker, 3);
+                DirtySDK::LockerApiAbort(locker->api);
+            }
+            else
+            {
+                ECBase::ECString name;
+                name.AssignUtf8(file->info.fileName);
+                ECBase::ECString progress;
+                ECBase::ECString::Format(&progress, L"Downloading File %s : %d/%d", name.c_str(), locker->received,
+                                         locker->total);
+                OnlineDebugOutput(0, progress.ToNarrow().c_str());
+                if (locker->received == locker->total)
+                {
+                    OnlineDebugOutput(0, "locker: Last file chunk copied for download.\n");
+                }
+                ShowTransferProgress(locker, file, 0);
+            }
+            locker->bufferIndex = locker->bufferIndex == 0;
+        }
+        break;
+    }
+    case 4:
+        OnlineDebugOutput(0, "_LockerCallback: Data transfer operation is complete.");
+        if (currentOperation == 3)
+        {
+            FinishDownload(locker, 3);
+        }
+        break;
+    }
+}
+
+// FUNCTION: 0x00496F90
+void __cdecl LockerManager::StaticLockerCallback(DirtySDK::LockerApiRef *handle, int event, DirtySDK::LockerFile *file,
+                                                 void *locker)
+{
+    g_lockerManager->LockerCallback(handle, event, file, static_cast<LockerTransfer *>(locker));
+}
+
+float DAT_00c2afbc = std::numeric_limits<float>::infinity();
+
+double DAT_00c2afc0 = std::numeric_limits<double>::infinity();
+
+// FUNCTION: 0x00ACE920 `dynamic initializer for 'DAT_00c2afbc''
+
+// FUNCTION: 0x00ACE930 `dynamic initializer for 'DAT_00c2afc0''
+
+// FUNCTION: 0x00ACE940 `dynamic initializer for 'ECBase::ECDynArray<LockerUploadRequest>::s_default''
+
+// FUNCTION: 0x00ACE960 `dynamic initializer for 'ECBase::ECDynArray<LockerDownloadRequest>::s_default''
+
+// FUNCTION: 0x00AD55E0 `dynamic atexit destructor for 'ECBase::ECDynArray<LockerDownloadRequest>::s_default''
+
+// FUNCTION: 0x00AD55F0 `dynamic atexit destructor for 'ECBase::ECDynArray<LockerUploadRequest>::s_default''
+
+// FUNCTION: 0x00496FB0
+LockerManager::~LockerManager()
+{
+    Disconnect();
+    if (urlRequest != 0)
+    {
+        delete urlRequest;
+        urlRequest = 0;
+    }
+    if (urlResponse != 0)
+    {
+        delete urlResponse;
+        urlResponse = 0;
+    }
+}
+
+// FUNCTION: 0x004970A0
+bool LockerManager::Connect()
+{
+    char buf[100];
+    if (transfer.api != 0)
+    {
+        return false;
+    }
+    if (!(lockerUrl.size() != 0 && lockerUrl.size() <= 0x100 && GetServiceHub() != 0 &&
+          GetServiceHub()->GetManager5() != 0 && GetServiceHub()->GetManager5()->GetCurrentUser() != 0 &&
+          GetServiceHub()->GetDomainPartition() != 0))
+    {
+        if (GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp))
+        {
+            ECBase::ECString msg(*LocString(0x5fe95).GetText());
+            PopupData popup;
+            popup.first.AssignText(msg);
+            popup.showInputBox = false;
+            popup.locs28[0].SetStringId(0x4f76b);
+            popup.slots[0].Assign(L"GUI.DialogBoxClosed");
+            gui->ShowPopup(&popup);
+        }
+        return false;
+    }
+    const char *name = GetServiceHub()->GetManager5()->GetCurrentUser()->GetUnk04();
+    GetServiceHub()->GetDomainPartition()->Format(buf);
+    strncpy(transfer.host64, GetConnectionManager()->GetPersonaLkey(), 0x80);
+    strncpy(transfer.userName, name, 0x40);
+    ATL::CW2AEX<128> conv(lockerUrl.c_str());
+    DirtySDK::LockerApiRef *h = DirtySDK::LockerApiCreate(conv.m_psz, StaticLockerCallback, &transfer);
+    transfer.api = h;
+    transfer.currentFile = -1;
+    DirtySDK::LockerApiSetCredentials(h, transfer.host64, transfer.userName);
+    deleteQueue.Clear(false);
+    directoryReceived = false;
+    cleanupQueued = false;
+    DirtySDK::LockerApiRequestDirectory(transfer.api, transfer.userName, buf);
+    return true;
+}

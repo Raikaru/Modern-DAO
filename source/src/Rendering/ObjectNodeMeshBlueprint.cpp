@@ -1,0 +1,679 @@
+#include "PCH/GraphicsPCH.h"
+#include "GraphicsStructures/ObjectNodeMeshBlueprint.h"
+#include "GraphicsStructures/ObjectNodeMesh.h"
+#include "GraphicsStructures/ObjectNodeVFXMesh.h"
+#include "GraphicsStructures/ObjectBlueprint.h"
+#include "GraphicsStructures/Mesh.h"
+// The load order in ApplyMorph depends on the headers before MeshChunk (dev/decl-count-flaky.txt).
+#include "Renderer/LightState.h"
+#include "Graphics/LockFlags.h"
+#include "GraphicsStructures/MeshChunk.h"
+#include "GraphicsStructures/Object.h"
+#include "Graphics/ResourceUsage.h"
+#include "Graphics/MaterialObjectInstance.h"
+#include "Graphics/IRenderableNode.h"
+#include "Renderer/VertexStreamList.h"
+
+#include "Graphics/VertexRenderStream.h"
+#include "Graphics/GraphicsDriver.h"
+#include "Graphics/Texture.h"
+#include "Math/Float4.h"
+
+#include "dao_vc8_intrin.h"
+#include "GraphicsStructures/GraphicsStructuresManager.h"
+#include "FixedArray.h"
+#include "Core/PointerArrayOps.h"
+#include "GraphicsStructures/Morph.h"
+#include "D3DDriver/D3DGraphicsDriverManager.h"
+#include <d3d9.h>
+#include <limits>
+#include <new>
+#include <string.h>
+
+namespace GraphicsStructures
+{
+
+// FUNCTION: 0x0057CB20
+GraphicsStructures::ObjectNodeMesh *ObjectNodeMesh::Construct(void *where, Object *owner,
+                                                              GraphicsStructures::ObjectNodeBlueprint *blueprint)
+{
+    return new (where) ObjectNodeMesh(owner, blueprint);
+}
+
+// FUNCTION: 0x0057CB80
+ObjectNodeVFXMesh *ObjectNodeVFXMesh::Construct(void *where, Object *owner,
+                                                GraphicsStructures::ObjectNodeBlueprint *blueprint)
+{
+    return new (where) ObjectNodeVFXMesh(owner, blueprint);
+}
+
+// FUNCTION: 0x0057CBE0 FixedArray<unsigned char>::FixedArray
+
+static inline void CollectTextureFootprint(const Multithreading::SynchSafePointer<Graphics::Texture> &texture,
+                                           Graphics::MemoryFootprintTally *collector)
+{
+    if (texture.IsValid())
+    {
+        texture.Get()->CollectResourceFootprint(collector);
+    }
+}
+
+// FUNCTION: 0x0057CC30
+void ObjectNodeMeshBlueprint::AttachToObject(Object *object, GraphicsStructures::ObjectNode *node)
+{
+    ObjectNodeMesh *mesh = static_cast<ObjectNodeMesh *>(node);
+    if (!object->lightState)
+    {
+        GraphicsStructuresManager *manager = GraphicsStructuresManager::Get();
+        mesh->lightState1BC = manager->AcquireLightState();
+        return;
+    }
+    mesh->lightState1BC = object->lightState;
+}
+
+// FUNCTION: 0x0057CC70
+void ObjectNodeMeshBlueprint::CollectResourceFootprint(Graphics::MemoryFootprintTally *collector)
+{
+    ObjectNodeBlueprint::CollectResourceFootprint(collector);
+    CollectTextureFootprint(diffuseMap, collector);
+    CollectTextureFootprint(normalMap, collector);
+    CollectTextureFootprint(specularMask, collector);
+    CollectTextureFootprint(tintMask, collector);
+    CollectTextureFootprint(heraldryMap, collector);
+    if (indexBuffer != 0)
+    {
+        indexBuffer->CollectResourceFootprint(collector);
+    }
+    if (vertexBuffer != 0)
+    {
+        vertexBuffer->CollectResourceFootprint(collector);
+    }
+}
+
+// FUNCTION: 0x0057CD50
+void ObjectNodeMeshBlueprint::GetMemoryFootprint(int *bytes, int *extra)
+{
+    int baseBytes;
+    int baseExtra;
+    *bytes = 0;
+    *extra = 0;
+    *bytes += sizeof(ObjectNodeMeshBlueprint);
+    *bytes += materialName.size() * sizeof(wchar_t);
+    *bytes += meshName.size() * sizeof(wchar_t);
+    ObjectNodeBlueprint::GetMemoryFootprint(&baseBytes, &baseExtra);
+    *bytes += baseBytes;
+    *extra += baseExtra;
+}
+
+// FUNCTION: 0x0057CDB0
+ObjectNodeMeshBlueprint::~ObjectNodeMeshBlueprint()
+{
+    if (drawBatch != 0)
+    {
+        Graphics::GraphicsDriver *driver = Graphics::GetSubmitDriver();
+        driver->DestroyBatch(drawBatch);
+        drawBatch = 0;
+    }
+}
+
+// FUNCTION: 0x0057CEB0
+unsigned ObjectNodeMeshBlueprint::GetNodeSize()
+{
+    return isVFXMesh ? sizeof(ObjectNodeVFXMesh) : sizeof(ObjectNodeMesh);
+}
+
+// FUNCTION: 0x0057CED0
+unsigned char ObjectNodeMeshBlueprint::GetCastRuntimeShadow()
+{
+    return castRuntimeShadow;
+}
+
+// FUNCTION: 0x0057CEE0
+unsigned char ObjectNodeMeshBlueprint::GetCutAway()
+{
+    return cutAway;
+}
+
+// FUNCTION: 0x0057CEF0
+unsigned char ObjectNodeMeshBlueprint::GetPunchThrough()
+{
+    return punchThrough;
+}
+
+// FUNCTION: 0x0057CF00
+unsigned char ObjectNodeMeshBlueprint::GetUseVariationTint()
+{
+    return useVariationTint;
+}
+
+// FUNCTION: 0x0057CF30
+void ObjectNodeMeshBlueprint::CollectMaterialNames(std::vector<ECBase::ECString> *names)
+{
+    if (!materialName.empty())
+    {
+        if (!materialName.EndsWithNoCase(L".mao", 4))
+        {
+            names->push_back(materialName + L".mao");
+        }
+        else
+        {
+            names->push_back(materialName);
+        }
+    }
+    ObjectNodeBlueprint::CollectMaterialNames(names);
+}
+
+// FUNCTION: 0x00ACFAA0 GraphicsStructures::`dynamic initializer for 's_diffuseName''
+// FUNCTION: 0x00AD5FF0 GraphicsStructures::`dynamic atexit destructor for 's_diffuseName''
+ECBase::ECString s_diffuseName(L"mml_tDiffuse");
+
+// FUNCTION: 0x00ACFAC0 GraphicsStructures::`dynamic initializer for 's_normalMapName''
+// FUNCTION: 0x00AD6000 GraphicsStructures::`dynamic atexit destructor for 's_normalMapName''
+ECBase::ECString s_normalMapName(L"mml_tNormalMap");
+
+// FUNCTION: 0x00ACFAE0 GraphicsStructures::`dynamic initializer for 's_specularMaskName''
+// FUNCTION: 0x00AD6010 GraphicsStructures::`dynamic atexit destructor for 's_specularMaskName''
+ECBase::ECString s_specularMaskName(L"mml_tSpecularMask");
+
+// FUNCTION: 0x00ACFB00 GraphicsStructures::`dynamic initializer for 's_tintMaskName''
+// FUNCTION: 0x00AD6020 GraphicsStructures::`dynamic atexit destructor for 's_tintMaskName''
+ECBase::ECString s_tintMaskName(L"mml_tTintMask");
+
+// FUNCTION: 0x00ACFB20 GraphicsStructures::`dynamic initializer for 's_heraldryMapName''
+// FUNCTION: 0x00AD6030 GraphicsStructures::`dynamic atexit destructor for 's_heraldryMapName''
+ECBase::ECString s_heraldryMapName(L"mml_tHeraldryMap");
+
+static inline Graphics::RenderStream *GetIndexBuffer(const GraphicsStructures::Mesh &mesh)
+{
+    return mesh.deviceBuffer1;
+}
+
+static inline Graphics::RenderStream *GetVertexBuffer(const GraphicsStructures::Mesh &mesh)
+{
+    return mesh.deviceBuffer0;
+}
+
+// FUNCTION: 0x0057D010
+GraphicsStructures::ObjectNode *GraphicsStructures::ObjectNodeMeshBlueprint::Instantiate(
+    char **cursor, unsigned int *aux, Object *owner, Object *crustTarget, ObjectBlueprint *blueprint,
+    Graphics::GraphicsDriver *driver)
+{
+    ObjectNodeMesh *node;
+    if (!isVFXMesh)
+    {
+        node = ObjectNodeMesh::Construct(*cursor, owner, this);
+        *cursor += sizeof(ObjectNodeMesh);
+    }
+    else
+    {
+        ObjectNodeVFXMesh *vfxNode = ObjectNodeVFXMesh::Construct(*cursor, owner, this);
+        node = vfxNode;
+        *cursor += sizeof(ObjectNodeVFXMesh);
+        vfxNode->vfxColor = vfxColor;
+    }
+    node->castRuntimeShadow = castRuntimeShadow;
+
+    if (!boundingShape)
+    {
+        node->instantiated = 1;
+    }
+    else
+    {
+        if (defaultHidden)
+        {
+            Graphics::IRenderableNode *render = node;
+            const unsigned int old = render->flags;
+            render->flags |= 0x400;
+            if (render->flags != old)
+            {
+                render->SyncUmbraProperties(old);
+            }
+        }
+
+        if (!blueprint->meshes.empty())
+        {
+            indexBuffer = GetIndexBuffer(*blueprint->GetMesh(meshIndex)->Get());
+            vertexBuffer = GetVertexBuffer(*blueprint->GetMesh(meshIndex)->Get());
+        }
+
+        Renderer::VertexStreamEntry stream;
+        stream.stream = vertexBuffer;
+        stream.number = 0;
+        stream.stride = boundingShape->vertexSize;
+        stream.byteOffset = boundingShape->vertexByteOffset;
+        ECBase::ECDynArray<Renderer::VertexStreamEntry> streams(0);
+        streams.push_back(stream);
+
+        if (!drawBatch)
+        {
+            const MeshChunk *mesh = boundingShape;
+            if (mesh->indexCount > 0)
+            {
+                drawBatch = driver->CreateIndexedBatch(indexBuffer, &streams, mesh->indexCount, mesh->primitiveType,
+                                                       mesh->baseVertex, mesh->startIndex, 0, mesh->vertexElements,
+                                                       vertexCount, 0, false);
+            }
+            else
+            {
+                drawBatch = driver->CreateBatch(&streams, vertexCount, mesh->primitiveType, mesh->baseVertex,
+                                                mesh->vertexElements, 0);
+            }
+        }
+
+        node->CreateMaterialInstance(materialName);
+        Graphics::MaterialObjectInstance *material = node->GetMaterialInstance();
+        if (material)
+        {
+            material->ApplyDeclaredTextures(L"");
+            if (diffuseMap.IsValid())
+                material->SetTextureParameterFromHandle(&s_diffuseName, &diffuseMap);
+            if (normalMap.IsValid())
+                material->SetTextureParameterFromHandle(&s_normalMapName, &normalMap);
+            if (specularMask.IsValid())
+                material->SetTextureParameterFromHandle(&s_specularMaskName, &specularMask);
+            if (tintMask.IsValid())
+                material->SetTextureParameterFromHandle(&s_tintMaskName, &tintMask);
+            if (heraldryMap.IsValid())
+                material->SetTextureParameterFromHandle(&s_heraldryMapName, &heraldryMap);
+        }
+
+        if (boneIndices.InlineSize() != 0)
+        {
+            const unsigned int n = 3 * boneIndices.InlineSize();
+            node->bonePalette = new Math::Float4[n];
+            node->bonePaletteRowCount = static_cast<unsigned short>(n);
+        }
+    }
+
+    InitNode(owner, aux, node, driver);
+    const unsigned int count = children.size();
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        ObjectNode *child = children[i]->Instantiate(cursor, aux, owner, crustTarget, blueprint, driver);
+        if (child)
+            node->AddChild(child);
+    }
+
+    if (!node->instantiated && node->materialInstance)
+    {
+        owner->AddRenderableNode(node);
+    }
+    if (boundingShape)
+    {
+        node->instanceCount = boundingShape->instanceCount;
+    }
+    return node;
+}
+
+// FUNCTION: 0x0057D430
+void ObjectNodeMeshBlueprint::ApplyMorphVertices(ObjectNodeMesh *node, Graphics::RenderStream *indexBuffer,
+                                                 Graphics::RenderStream *vertexBuffer)
+{
+    Renderer::VertexStreamEntry stream;
+    ECBase::ECDynArray<Renderer::VertexStreamEntry> streams(0);
+    stream.stream = vertexBuffer;
+    const unsigned int baseStream = streams.InlineSize();
+    stream.number = baseStream;
+    const unsigned int baseStride = boundingShape->vertexSize;
+    const unsigned int baseOffset = boundingShape->vertexByteOffset;
+    stream.byteOffset = baseOffset;
+    stream.stride = baseStride;
+    streams.push_back(stream);
+    VertexElement *mergedElements = 0;
+    const Multithreading::SynchSafePointer<Morph> *morphHandle = node->owner->GetMorphSafePointer();
+    if (morphHandle->IsValid())
+    {
+        const ECBase::ECString *key = GetName();
+        Morph *morph = morphHandle->Get();
+        const Morph::NodeInfo *entry = morph->nodes.Find(*key);
+        if (entry->vertexStream != 0)
+        {
+            const unsigned int morphVertexCount = entry->vertexCount;
+            if (morphVertexCount == boundingShape->vertexCount)
+            {
+                stream.stream = entry->vertexStream;
+                const unsigned int morphStream = streams.InlineSize();
+                stream.number = morphStream;
+                VertexElement *morphDecl = entry->vertexDeclaration;
+                const unsigned int stride = GetVertexStride(morphDecl);
+                stream.stride = stride;
+                stream.byteOffset = 0;
+                streams.push_back(stream);
+                const unsigned int baseElementCount = CountVertexElements(boundingShape->vertexElements);
+                const unsigned int morphElementCount = CountVertexElements(entry->vertexDeclaration);
+                VertexElement *elements = new VertexElement[baseElementCount];
+                const unsigned int attributeCount = baseElementCount - 1;
+                for (unsigned int i = 0; i < attributeCount; ++i)
+                {
+                    VertexElement &element = elements[i];
+                    element.type = boundingShape->vertexElements[i].type;
+                    element.method = boundingShape->vertexElements[i].method;
+                    element.offset = boundingShape->vertexElements[i].offset;
+                    element.stream = boundingShape->vertexElements[i].stream;
+                    element.usage = boundingShape->vertexElements[i].usage;
+                    element.usageIndex = boundingShape->vertexElements[i].usageIndex;
+                    for (unsigned int j = 0; j < morphElementCount - 1; ++j)
+                    {
+                        if (entry->vertexDeclaration[j].usage == boundingShape->vertexElements[i].usage &&
+                            entry->vertexDeclaration[j].usageIndex == boundingShape->vertexElements[i].usageIndex)
+                        {
+                            element.offset = entry->vertexDeclaration[j].offset;
+                            element.stream = morphStream;
+                            break;
+                        }
+                    }
+                }
+                elements[baseElementCount - 1].stream = -1;
+                mergedElements = GroupVertexElementsByStream(elements, baseElementCount - 1);
+            }
+        }
+    }
+    vertexCount = boundingShape->vertexCount;
+    D3DDriver::D3DGraphicsDriverManager *mgr = D3DDriver::D3DGraphicsDriverManager::Get();
+    Graphics::GraphicsDriver *driver = mgr->GetCurrentDriver();
+    if (node->drawBatch != 0)
+    {
+        Graphics::GraphicsDriver *submitDriver = Graphics::GetSubmitDriver();
+        submitDriver->DestroyBatch(node->drawBatch);
+        node->drawBatch = 0;
+    }
+    if (morphHandle->IsValid())
+    {
+        VertexElement *declaration = mergedElements ? mergedElements : boundingShape->vertexElements;
+        if (boundingShape->indexCount > 0)
+        {
+            node->drawBatch = driver->CreateIndexedBatch(indexBuffer, &streams, boundingShape->indexCount,
+                                                         boundingShape->primitiveType, boundingShape->baseVertex,
+                                                         boundingShape->startIndex, 0, declaration, vertexCount, 0, 0);
+        }
+        else
+        {
+            node->drawBatch = driver->CreateBatch(&streams, vertexCount, boundingShape->primitiveType,
+                                                  boundingShape->baseVertex, declaration, 0);
+        }
+    }
+    delete[] mergedElements;
+}
+
+// FUNCTION: 0x0057D7D0
+ObjectNodeMeshBlueprint::ObjectNodeMeshBlueprint() : vfxColor(0.0f, 0.0f, 0.0f, 0.0f)
+{
+    boundingShape = 0;
+    vertexCount = 0;
+    castRuntimeShadow = 0;
+    castBakedShadow = 0;
+    receiveRuntimeShadow = 0;
+    receiveBakedShadow = 0;
+    cutAway = 0;
+    punchThrough = 0;
+    meshIndex = 0;
+    isVFXMesh = 0;
+    vfxColor = Math::PointUA4f(1.0f, 1.0f, 1.0f, 1.0f);
+    useVariationTint = 0;
+    defaultHidden = 0;
+}
+
+static inline float *PositionAt(void *buffer, unsigned offset)
+{
+    return reinterpret_cast<float *>(static_cast<unsigned char *>(buffer) + offset);
+}
+
+static __forceinline const VertexElement *FindPosition(const VertexElement *element)
+{
+    while (element->stream != -1)
+    {
+        if (element->type == D3DDECLTYPE_FLOAT4 && element->usage == D3DDECLUSAGE_POSITION &&
+            element->usageIndex == 0 && element->stream == 0)
+            return element;
+        ++element;
+    }
+    return 0;
+}
+
+static inline MeshChunk *GetBoundingShape(const ObjectNodeMeshBlueprint *mesh)
+{
+    return mesh->boundingShape;
+}
+
+static inline unsigned GetVertexSize(const MeshChunk *chunk)
+{
+    return chunk->vertexSize;
+}
+
+static inline unsigned GetVertexCount(const MeshChunk *chunk)
+{
+    return chunk->vertexCount;
+}
+
+static inline Graphics::VertexRenderStream *GetMorphStream(const Morph::NodeInfo *info)
+{
+    return info->vertexStream;
+}
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x0057D940
+void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreading::SynchSafePointer<Morph> *morphHandle,
+                                                             const ModelWeights *weights, char apply)
+{
+    if (!morphHandle->IsValid())
+        return;
+    ObjectNodeBlueprint::ApplyMorph(morphHandle, weights, apply);
+    bool hasWeightedDelta = false;
+    bool hasPositionDelta = false;
+    if (materialName.size() <= 0 || !boundingShape)
+        return;
+    const VertexElement *position = FindPosition(boundingShape->vertexElements);
+    if (!position)
+        return;
+    Graphics::GraphicsDriver *driver = D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver();
+    unsigned sourceOffset = boundingShape->vertexByteOffset;
+    void *source =
+        driver->LockBuffer(vertexBuffer, sourceOffset, boundingShape->GetVertexDataSize(), Graphics::LockReadOnly);
+    if (!source)
+        return;
+    ECBase::ECString *name = GetName();
+    Morph *owner = morphHandle->Get();
+    Morph::NodeInfo *info = owner->nodes.Find(*name);
+    bool needsStream;
+    VertexElement *elements;
+    int count;
+    unsigned stride, bytes;
+    unsigned char *blendedVertices;
+    Graphics::VertexRenderStream *existing = GetMorphStream(info);
+    if (existing)
+    {
+        needsStream = false;
+        elements = info->vertexDeclaration;
+        count = info->vertexCount;
+        stride = GetVertexStride(elements);
+        bytes = stride * count;
+        if (count != GetVertexCount(boundingShape))
+        {
+            driver->UnlockBuffer(vertexBuffer);
+            return;
+        }
+        blendedVertices = new unsigned char[bytes];
+        if (!blendedVertices)
+        {
+            driver->UnlockBuffer(vertexBuffer);
+            return;
+        }
+    }
+    else
+    {
+        needsStream = true;
+        elements = new VertexElement[2];
+        elements[0].stream = 0;
+        elements[0].offset = 0;
+        elements[0].type = D3DDECLTYPE_FLOAT4;
+        elements[0].usage = D3DDECLUSAGE_POSITION;
+        elements[0].usageIndex = 0;
+        elements[0].method = D3DDECLMETHOD_DEFAULT;
+        elements[1].stream = -1;
+        count = GetVertexCount(boundingShape);
+        stride = GetVertexStride(elements);
+        bytes = stride * count;
+        blendedVertices = new unsigned char[bytes];
+        if (!blendedVertices)
+        {
+            delete[] elements;
+            return;
+        }
+    }
+
+    FixedArray<unsigned char> duplicates(count);
+    // Adjacent vertices may repeat a position at a seam. Align targets by their distinct positions.
+    int uniqueCount = count;
+    {
+        float previous[3] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN(),
+                             std::numeric_limits<float>::quiet_NaN()};
+        for (int vertexIndex = 0; vertexIndex < count; ++vertexIndex)
+        {
+            float *output = PositionAt(blendedVertices, vertexIndex * stride + elements->offset);
+            const float *input = PositionAt(source, vertexIndex * GetVertexSize(boundingShape) + position->offset);
+            duplicates[vertexIndex] = 1;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                unsigned char &duplicate = duplicates[vertexIndex];
+                duplicate &= previous[axis] == input[axis];
+                output[axis] = previous[axis] = input[axis];
+            }
+            output[3] = input[3];
+            if (duplicates[vertexIndex])
+                --uniqueCount;
+        }
+    }
+
+    for (unsigned weightIndex = 0; weightIndex < weights->size(); ++weightIndex)
+    {
+        const Multithreading::SynchSafePointer<ObjectBlueprint> &blueprint = (*weights)[weightIndex].handle;
+        if (!blueprint.IsValid())
+            continue;
+        // The executable checks the array index again for the node lookup.
+        const Multithreading::SynchSafePointer<ObjectBlueprint> &target = (*weights)[weightIndex].handle;
+        ObjectNodeBlueprint *node = morphHandle->Get()->FindBlueprintNode(target, *GetName());
+        if (!node)
+            continue;
+        ObjectNodeMeshBlueprint *mesh = node->vf68();
+        if (!mesh || mesh->materialName.size() <= 0 || !mesh->boundingShape)
+            continue;
+        const VertexElement *morphPosition = FindPosition(GetBoundingShape(mesh)->vertexElements);
+        if (!morphPosition)
+            continue;
+        if (blueprint.Get()->meshes.InlineSize() != 0)
+        {
+            if (!blueprint.Get()->GetMesh(0)->IsValid())
+                continue;
+            if (!blueprint.Get()->GetMesh(0)->Get()->deviceBuffer0)
+                continue;
+        }
+        unsigned offset = mesh->boundingShape->vertexByteOffset;
+        Mesh *firstMesh = blueprint.Get()->GetMesh(0)->Get();
+        Graphics::RenderStream *buffer = GetVertexBuffer(*firstMesh);
+        void *morphSource =
+            driver->LockBuffer(buffer, offset, mesh->boundingShape->GetVertexDataSize(), Graphics::LockReadOnly);
+        if (!morphSource)
+            continue;
+        unsigned morphStride = GetVertexSize(GetBoundingShape(mesh));
+        int morphCount = GetVertexCount(GetBoundingShape(mesh));
+        FixedArray<unsigned char> morphDuplicates(morphCount);
+        int morphUnique = morphCount;
+        {
+            float previous[3] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN(),
+                                 std::numeric_limits<float>::quiet_NaN()};
+            for (int vertexIndex = 0; vertexIndex < morphCount; ++vertexIndex)
+            {
+                const float *input = PositionAt(morphSource, vertexIndex * morphStride + morphPosition->offset);
+                morphDuplicates[vertexIndex] = 1;
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    unsigned char &duplicate = morphDuplicates[vertexIndex];
+                    duplicate &= previous[axis] == input[axis];
+                    previous[axis] = input[axis];
+                }
+                if (morphDuplicates[vertexIndex])
+                    --morphUnique;
+            }
+        }
+        if (morphUnique != uniqueCount)
+        {
+            Graphics::RenderStream *locked = blueprint.Get()->GetMesh(0)->Get()->deviceBuffer0;
+            driver->UnlockBuffer(locked);
+            continue;
+        }
+        {
+            int vertexIndex = 0;
+            int baseIndex = 0;
+            // The morph cursor advances independently at seams in either mesh.
+            while (baseIndex < count && vertexIndex < morphCount)
+            {
+                if (morphDuplicates[vertexIndex] && !duplicates[baseIndex])
+                {
+                    ++vertexIndex;
+                    continue;
+                }
+                if (duplicates[baseIndex] && !morphDuplicates[vertexIndex])
+                {
+                    --vertexIndex;
+                }
+                const float *base = PositionAt(source, baseIndex * GetVertexSize(boundingShape) + position->offset);
+                float *output = PositionAt(blendedVertices, baseIndex * stride + elements->offset);
+                const float *morph = PositionAt(morphSource, vertexIndex * morphStride + morphPosition->offset);
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    float delta = morph[axis] - base[axis];
+                    if (delta != 0.0f)
+                        hasPositionDelta = true;
+                    delta *= (*weights)[weightIndex].weight;
+                    output[axis] += delta;
+                }
+                ++baseIndex;
+                ++vertexIndex;
+            }
+            if ((*weights)[weightIndex].weight != 0.0f && hasPositionDelta)
+                hasWeightedDelta = true;
+        }
+        Graphics::RenderStream *locked = blueprint.Get()->GetMesh(0)->Get()->deviceBuffer0;
+        driver->UnlockBuffer(locked);
+    }
+    driver->UnlockBuffer(vertexBuffer);
+    if (needsStream)
+    {
+        if (hasPositionDelta)
+        {
+            Graphics::VertexRenderStream *result = morphHandle->Get()->manager->CreateVertexStream(
+                blendedVertices, bytes, Graphics::UsageDynamic | Graphics::UsageWriteOnly, 1, 0, 0);
+            if (!result)
+            {
+                delete[] blendedVertices;
+                delete[] elements;
+                return;
+            }
+            ECBase::ECString *key = GetName();
+            Morph *morph = morphHandle->Get();
+            Morph::NodeInfo &created = morph->nodes[*key];
+            created.vertexDeclaration = elements;
+            created.vertexStream = result;
+            created.vertexCount = count;
+            created.hasVertexDeltas = hasWeightedDelta;
+        }
+        else
+            delete[] elements;
+    }
+    else
+    {
+        Graphics::VertexRenderStream *targetStream = GetMorphStream(info);
+        void *destination = driver->LockBuffer(targetStream, 0, 0, Graphics::LockDiscard);
+        memcpy(destination, blendedVertices, bytes);
+        driver->UnlockBuffer(GetMorphStream(info));
+        Graphics::VertexRenderStream *stream = GetMorphStream(info);
+        stream->lockState.offset = 0;
+        stream->lockState.size = 0;
+        stream->lockState.flags = Graphics::LockDiscard;
+        void *copied = stream->GetShadowCopy();
+        memcpy(copied, blendedVertices, bytes);
+        info->hasVertexDeltas = hasWeightedDelta;
+    }
+    delete[] blendedVertices;
+}

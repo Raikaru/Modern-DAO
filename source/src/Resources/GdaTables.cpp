@@ -1,0 +1,292 @@
+// The original translation unit of the object 0x005CA610..0x005CB850 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include <limits>
+#include "CRules.h"
+#include "GdaTables.h"
+#include <xmmintrin.h>
+#include "Quaternion.h"
+#include "C2DASource.h"
+#include "ECBase/ECString.h"
+#include "ECBase/ECStringHashParams.h"
+#include "ECBase/ECHashMap.h"
+#include "ECBase/ECDynArray.h"
+#include "Gff4/FlatFile.h"
+
+typedef ECBase::ECDynArray<unsigned int> AreaIdList;
+typedef ECBase::ECHashMap<ECBase::ECString, AreaIdList *> PoolStringMap;
+extern CRules *g_rules;
+
+unsigned char g_animNamesLoaded;
+
+extern const float DAT_00c32758 = std::numeric_limits<float>::infinity();
+extern const double DAT_00c32708 = std::numeric_limits<double>::infinity();
+
+extern ECBase::ECString g_emptyString;
+
+namespace GdaTables
+{
+// FUNCTION: 0x00AD0120 GdaTables::`dynamic initializer for 's_animNameById''
+// FUNCTION: 0x00AD6320 GdaTables::`dynamic atexit destructor for 's_animNameById''
+ECBase::ECHashMap<int, ECBase::ECString> s_animNameById;
+
+// FUNCTION: 0x00AD0150 GdaTables::`dynamic initializer for 's_animIdByName''
+// FUNCTION: 0x00AD6330 GdaTables::`dynamic atexit destructor for 's_animIdByName''
+ECBase::ECHashMap<ECBase::ECString, int> s_animIdByName;
+
+} // namespace GdaTables
+
+// FUNCTION: 0x005CA610
+bool GdaTables::AnimTypeHasFlag(unsigned int animId, unsigned int mask)
+{
+    if (animId > 0 && g_rules != 0)
+    {
+        int flags = 0;
+        bool ok = g_rules->GetInt(0, animId, 0x12a02374, &flags);
+        if (ok == 1)
+        {
+            return (flags & mask) != 0;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005CA660
+unsigned char GdaTables::GetAnimDisableLookAt(unsigned int animId)
+{
+    bool flag = false;
+    if (animId > 0 && g_rules != 0)
+    {
+        C2DASource *t = g_rules->gdaStore->FindTable(0);
+        if (t != 0)
+        {
+            t->GetBoolByRowId(animId, 0x7ef3cc0, &flag);
+        }
+    }
+    return flag;
+}
+
+// FUNCTION: 0x005CA6B0
+int GdaTables::GetAnimTransitionTo(unsigned int animId)
+{
+    int local;
+    if (g_rules != 0)
+    {
+        bool ok = g_rules->GetInt(0, animId, 0xffc372e7, &local);
+        if (ok == 1)
+        {
+            return local;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005CA6E0
+int GdaTables::GetAnimReplacement(int animId)
+{
+    int local;
+    bool ok = g_rules->GetInt(0, animId, 0xc47761f2, &local);
+    return (ok == true ? local : 0);
+}
+
+// FUNCTION: 0x005CA710
+int GdaTables::GetAnimState(int animId)
+{
+    int local;
+    bool ok = g_rules->GetInt(0, animId, 0xe991bd51, &local);
+    if (ok == true)
+    {
+        return local;
+    }
+    return -1;
+}
+
+// FUNCTION: 0x005CA740
+int __cdecl GdaTables::GetDeathAnimation(unsigned int row, bool unsync, bool castColumn)
+{
+    int result = 0;
+    if (g_rules == 0)
+    {
+        return 0;
+    }
+    GdaStore *store = g_rules->gdaStore;
+    C2DASource *t = store->FindTable(unsync ? 0x67 : 0x66);
+    if (t != 0)
+    {
+        unsigned int column = castColumn ? 0xf95409f5 : 0x2855abec;
+        t->GetIntByRowId(row, column, &result);
+    }
+    if (result == 0)
+    {
+        result = 0xfa;
+    }
+    return result;
+}
+
+// FUNCTION: 0x005CA7B0
+bool __cdecl GdaTables::GetSyncPlacement(int table, int row, float *percentage, float *angleAttack, float *angleTarget,
+                                         float *distance)
+{
+    bool ok = false;
+    float v;
+    CRules *rules = g_rules;
+    GdaStore *store = rules->gdaStore;
+    C2DASource *t = store->FindTable(table);
+    if (t != 0)
+    {
+        ok = t->GetFloatByRowId(row, 0x414a699c, &v);
+        if (ok)
+        {
+            if (v > 0.0f)
+            {
+                *percentage = v;
+                t->GetFloatByRowId(row, 0x92321b14, angleAttack);
+                t->GetFloatByRowId(row, 0x85ffd766, angleTarget);
+                t->GetFloatByRowId(row, 0x909085da, distance);
+            }
+            else
+            {
+                ok = false;
+            }
+        }
+        else
+        {
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+// FUNCTION: 0x005CA860
+bool __cdecl GdaTables::ComputeSyncPlacement(int table, int row, const Math::Vector4f *partnerPos,
+                                             const Math::Vector4f *partnerOrient, Math::Vector4f *outPos,
+                                             Math::Vector4f *outFacing)
+{
+    float distance, angleTarget, angleAttack;
+
+    bool ok;
+    {
+        float percentage;
+        ok = GdaTables::GetSyncPlacement(table, row, &percentage, &angleAttack, &angleTarget, &distance);
+    }
+    if (ok)
+    {
+        Math::Vector4f off;
+        Math::Vector4f rv;
+
+        __declspec(align(16)) Quaternion q = Quaternion::FromYawPitchRoll(-angleTarget, 0.0f, 0.0f);
+        Quaternion::RotateVector(&rv, &q, partnerOrient);
+        off.x = distance * rv.x;
+        off.y = rv.y * distance;
+        off.z = rv.z * distance;
+        outPos->v = _mm_add_ps(partnerPos->v, off.v);
+        Math::Vector4f res;
+        outFacing->v =
+            Quaternion::RotateVector(
+                &res, &Quaternion::FromYawPitchRoll(static_cast<float>(180.0 - angleAttack), 0.0f, 0.0f), partnerOrient)
+                ->v;
+    }
+    return ok;
+}
+
+// FUNCTION: 0x005CAA60 ECBase::ECHashMap<int, ECBase::ECString>::Contains
+
+// FUNCTION: 0x005CAAF0
+unsigned char GdaTables::HasAnimName(int animId)
+{
+    const int key = animId;
+    return s_animNameById.HasKey(key);
+}
+
+// FUNCTION: 0x005CADD0 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString, ECBase::ECDynArray<unsigned int> *> >::_Hash
+
+// FUNCTION: 0x005CB2D0 ECBase::ECHashMap<int, ECBase::ECString>::ECHashMap
+// FUNCTION: 0x005CB360 ECBase::ECHashMap<int, ECBase::ECString>::Insert
+// FUNCTION: 0x005CB3F0 ECBase::ECHashMap<ECBase::ECString, int>::ECHashMap
+// FUNCTION: 0x005CB460 ECBase::ECHashMap<ECBase::ECString, int>::Insert
+
+// FUNCTION: 0x005CB4F0
+unsigned char GdaTables::LoadAnimNames()
+{
+    if (g_animNamesLoaded == 0)
+    {
+        C2DASource *table = g_rules->gdaStore->FindTable(0);
+        if (table != 0)
+        {
+            int count = table->GetRowCount();
+            int id;
+            int column = table->FindColumn(0x7a398af9);
+            ECBase::ECString name;
+            for (int row = 0; row < count; ++row)
+            {
+                if (table->GetIntByIndices(row, 0, &id))
+                {
+                    if (table->GetStringByIndices(row, column, &name))
+                    {
+                        s_animNameById.Insert(id, name.Trim(L" \t"));
+                        s_animIdByName.Insert(name.Trim(L" \t").ToLowerAscii(), id);
+                    }
+                }
+            }
+            g_animNamesLoaded = 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005CB690
+void GdaTables::ClearAnimNames()
+{
+    if (g_animNamesLoaded == 1)
+    {
+        s_animNameById.clear();
+        s_animIdByName.clear();
+        g_animNamesLoaded = 0;
+    }
+}
+
+static inline bool ContainsAnimationName(const int &key)
+{
+    return g_rules != 0 && GdaTables::s_animNameById.Contains(key);
+}
+
+// FUNCTION: 0x005CB720
+ECBase::ECString *GdaTables::GetAnimName(int animId, bool *outFound)
+{
+    *outFound = false;
+    if (g_animNamesLoaded == 0 && !LoadAnimNames())
+    {
+        return &g_emptyString;
+    }
+    if (!ContainsAnimationName(animId))
+    {
+        return &g_emptyString;
+    }
+    *outFound = true;
+    return s_animNameById.Find(animId);
+}
+
+// FUNCTION: 0x005CB780
+int __cdecl GdaTables::GetAnimId(const ECBase::ECString &name)
+{
+    if (g_animNamesLoaded == 0)
+    {
+        if (LoadAnimNames() == 0)
+        {
+            return 0;
+        }
+    }
+    int id = *s_animIdByName.Find(name.ToLowerAscii());
+    return id;
+}
+
+// FUNCTION: 0x005CB810
+ECBase::ECString *GdaTables::GetAnimNameOrEmpty(unsigned int animId)
+{
+    bool local;
+    return GetAnimName(animId, &local);
+}
+
+// FUNCTION: 0x00AD0100 `dynamic initializer for 'DAT_00c32758''
+// FUNCTION: 0x00AD0110 `dynamic initializer for 'DAT_00c32708''

@@ -1,0 +1,1220 @@
+// The original translation unit of the object 0x007E67F0..0x007E96B0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GamePCH.h"
+#include "CProjectile.h"
+#include "CCArea.h"
+#include "CClientExoApp.h"
+#include "CScriptEvent.h"
+#include "AIMaster.h"
+#include "AnimModelLods.h"
+#include "GraphicsStructures/ObjectNodeWeapontrail.h"
+#include "ProjectileCache.h"
+#include "SoundEventInstance.h"
+#include "SoundManager.h"
+#include "VfxManager.h"
+#include "Math/Math.h"
+#include "World.h"
+#include "Game/ScriptConstants.h"
+
+// CProjectile tuning constants in .rdata (0x00B23A40..0x00B23A60).
+// External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
+extern const float kProjectileGravityZ = -9.81f;            // 0x00B23A40
+extern const float kProjectileMinScatterScale = 0.2f;       // 0x00B23A44 (ScatterMissAim)
+extern const float kProjectileScatterDistance = 10.0f;      // 0x00B23A48
+extern const float kProjectileArrivalDistance = 0.01f;      // 0x00B23A4C (UpdateFlying)
+extern const float kProjectileMinAlphaFadeSeconds = 0.75f;  // 0x00B23A50 (BeginCessation)
+extern const float kProjectileMinModelWidth = 0.1f;         // 0x00B23A54
+extern const float kProjectileHalfExtentScale = 0.5f;       // 0x00B23A58
+extern const unsigned int kProjectileStaticMask = 0x1024;   // 0x00B23A5C
+extern const unsigned int kProjectileDynamicMask = 0x20002; // 0x00B23A60
+
+struct StickAttachment
+{
+    Quaternion rotation;
+    GraphicsStructures::Object *hook;
+};
+
+static inline void SetTrailActive(GraphicsStructures::ObjectNodeWeapontrail *trail, bool on)
+{
+    if (trail->enabled != on)
+    {
+        trail->curved = false;
+        trail->enabled = on;
+        trail->resetPending = on;
+        trail->fading = !on;
+        if (trail->fading)
+            trail->fadeProgress = 0.0f;
+    }
+}
+
+static inline GraphicsStructures::ObjectNode *FindModelNodeByName(Graphics::IBaseObject *model,
+                                                                  const ECBase::ECString &name)
+{
+    return model->AsAnimatable()->FindNodeByName(&name);
+}
+
+using Math::Vector4f;
+
+static inline float Length(__m128 value)
+{
+    const Vector3f v(value);
+    return sqrt(v.Dot(v));
+}
+
+extern const double DAT_00AE7118;
+
+// StickInTarget's hook node names (0x00C11830, 0x00C11834): file-scope, since they lie in the unit's plain .data
+// block in front of s_gravity and g_projectileCache (0x00C11850, built by its own startup code).
+static const wchar_t *g_spawnHookNodeName = L"spawnhook";
+static const wchar_t *g_impactHookNodeName = L"impacthook";
+
+Vector3f CProjectile::s_gravity(0.0f, 0.0f, kProjectileGravityZ); // 0x00C11840
+
+// FUNCTION: 0x00AD3370 `dynamic initializer for 'g_projectileCache''
+// FUNCTION: 0x00AD87F0 `dynamic atexit destructor for 'g_projectileCache''
+ProjectileCache g_projectileCache;
+
+static inline ProjectileCache::ProjectileEntry *GetProjectileEntry(unsigned int row)
+{
+    return static_cast<ProjectileCache::ProjectileEntry *>(g_projectileCache.GetEntry(row));
+}
+
+static inline const float *RayEnd(Math::Vector4f &end, const Math::Vector4f &offset, const Math::Vector4f &to)
+{
+    end.v = _mm_add_ps(offset.v, to.v);
+    return &end.x;
+}
+
+static inline const float *Coordinates(const Vector3f &v)
+{
+    return &v.x;
+}
+
+static inline Vector3f ScaleDirection(const Vector3f &v, float width)
+{
+    return v * width;
+}
+
+// FUNCTION: 0x007E67F0
+void CProjectile::PlaySurfaceHitSound(World::RaycastHit *hit)
+{
+    int soundMatType = 0;
+    if (g_rules->GetInt(4, projectileRow, 0x35db27aa, &soundMatType))
+    {
+        if ((hit->collisionFlags & 0x1000) == 0)
+        {
+            SoundManager::Get()->PlayWeaponHitSound(soundMatType, hit->soundMaterial, &hit->position);
+        }
+    }
+}
+
+// FUNCTION: 0x007E6850
+void CProjectile::MarkForRemoval()
+{
+    life = 2;
+}
+
+// FUNCTION: 0x007E6860
+void CProjectile::StopAttachedEffect()
+{
+    if (attachedVfxHandle != -1)
+    {
+        VfxManager::Get()->Remove(attachedVfxHandle, false);
+    }
+}
+
+// FUNCTION: 0x007E6880
+bool CProjectile::SetModelRotation(Quaternion *rotation)
+{
+    return GetAnimation()->SetOrientation(rotation);
+}
+
+// FUNCTION: 0x007E68A0
+AttackRecord *CProjectile::GetAttackRecord()
+{
+    return (records.Get(0));
+}
+
+// FUNCTION: 0x007E68B0
+CastRecord *CProjectile::GetCastRecord()
+{
+    return records.GetCastRecord();
+}
+
+// FUNCTION: 0x007E68C0
+void ProjectileCache::ProjectileEntry::Load()
+{
+    C2DASource *t = g_rules->gdaStore->FindTable(4);
+    if (t != 0)
+    {
+        t->GetStringByRowId(key, 0xfd8403d5, &modelName);
+        t->GetFloatByRowId(key, 0xfd480c46, &acceleration);
+        t->GetFloatByRowId(key, 0xdb26d384, &minSpeed);
+        t->GetFloatByRowId(key, 0xfd919690, &topSpeed);
+        t->GetFloatByRowId(key, 0x796e13b, &impactTimeout);
+        t->GetBoolByRowId(key, 0x73e07c85, &staticCollisions);
+        t->GetBoolByRowId(key, 0x97ca5911, &dynamicCollisions);
+        t->GetBoolByRowId(key, 0xa2166177, &simulation);
+        t->GetBoolByRowId(key, 0x7217a33b, &alphaFade);
+    }
+}
+
+// FUNCTION: 0x007E69B0
+bool CProjectile::AddModelToArea(CCArea *area)
+{
+    bool result = false;
+    if (area == 0)
+    {
+        area = g_clientExoApp->GetControlledCreatureArea();
+    }
+    AnimBase *anim = GetAnimation();
+    if (area != 0 && anim != 0)
+    {
+        if (area->scene != 0)
+        {
+            anim->AddToScene(area->scene);
+            result = true;
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x007E6A10
+bool CProjectile::IsInsideCasterSpace()
+{
+    ProjectileCache::ProjectileEntry *row = GetProjectileEntry(projectileRow);
+    if (!row->simulation)
+    {
+        unsigned int caster = casterId;
+        CCCreature *creature = g_clientExoApp->GetCreatureById(caster);
+        if (creature != 0)
+        {
+            float limit = creature->PersonalSpace() + 1.2f;
+            if (distanceFlown < limit)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x007E6A80
+Math::Vector4f CProjectile::ComputeStuckPosition(const Math::Vector4f &hitPoint)
+{
+    const float embeddedLength = static_cast<float>(0.25 * modelLength + modelLength * ((rand() % 100) / 100.0 * 0.25));
+    const float distance = modelLength - embeddedLength;
+
+    Vector3f axisOut(Vector3f::Uninitialized);
+    Quaternion orient;
+    const Vector3 *axis = GetAnimation()->GetOrientation(&orient)->GetYAxis(&axisOut.xyz);
+    Math::Vector4f scaled;
+    scaled.x = axis->x * distance;
+    scaled.y = axis->y * distance;
+    scaled.z = axis->z * distance;
+
+    Math::Vector4f result;
+    result.v = _mm_add_ps(hitPoint.v, scaled.v);
+    return result;
+}
+
+// FUNCTION: 0x007E6B40
+void CProjectile::BeginCessation()
+{
+    AnimBase *anim = GetAnimation();
+    if (anim->HasAnimationById(0x1f7, L""))
+    {
+        const int lengthMilliseconds = anim->GetNodeLengthById(0x1f7);
+        cessationLength = static_cast<float>(lengthMilliseconds * DAT_00AE7118);
+        Play(0x1f7, 1.0f, -1.0f, 1);
+    }
+
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+    if (entry->alphaFade)
+        cessationLength =
+            cessationLength > kProjectileMinAlphaFadeSeconds ? cessationLength : kProjectileMinAlphaFadeSeconds;
+    state = 4;
+}
+
+// FUNCTION: 0x007E6C60
+void CProjectile::UpdateImpactTimer(float dt)
+{
+    arrivedSeconds += dt;
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+    if (arrivedSeconds >= entry->impactTimeout)
+    {
+        BeginCessation();
+    }
+}
+
+// FUNCTION: 0x007E6CB0
+void CProjectile::UpdateCessation(float dt)
+{
+    ceasingSeconds = dt + ceasingSeconds;
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+    if (entry->alphaFade)
+    {
+        if (cessationLength - ceasingSeconds <= 0.75)
+        {
+            float shown;
+            if (ceasingSeconds < cessationLength)
+            {
+                shown = ceasingSeconds;
+            }
+            else
+            {
+                shown = cessationLength;
+            }
+            float diff = cessationLength - shown;
+            float frac = diff / cessationLength;
+            AnimBase *anim = GetAnimation();
+            anim->SetOpacity(frac, false);
+        }
+    }
+    if (ceasingSeconds >= cessationLength)
+    {
+        life = 2;
+    }
+}
+
+// FUNCTION: 0x007E6D80
+Quaternion *CProjectile::GetModelRotation(Quaternion *out)
+{
+    GetAnimation()->GetOrientation(out);
+    return out;
+}
+
+// FUNCTION: 0x007E6DA0
+GraphicsStructures::ObjectNode *CProjectile::GetCasterHoldNode()
+{
+    GraphicsStructures::ObjectNode *result = 0;
+    CCObject *obj = g_clientExoApp->GetObjectById(casterId);
+    if (obj)
+    {
+        AnimBase *node = obj->GetAnimation();
+        if (node)
+        {
+            Graphics::IBaseObject *holder = node->modelLods->currentModel;
+            if (holder)
+            {
+                if (casterHook != 0)
+                {
+                    result = static_cast<GraphicsStructures::ObjectNode *>(holder->FindCrustHookNode(casterHook));
+                }
+                else if (holder->AsAnimatable())
+                {
+                    result = FindModelNodeByName(holder, L"Prop01");
+                }
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x007E6EA0
+Math::Vector4f CProjectile::GetSourcePosition()
+{
+    Math::Vector4f out(sourcePosition.x, sourcePosition.y, sourcePosition.z);
+    CCObject *obj;
+    if (casterId != 0xffffffff && (obj = g_clientExoApp->GetObjectById(casterId)) != 0)
+    {
+        out.v = obj->position.v;
+    }
+    return out;
+}
+
+// FUNCTION: 0x007E6F00
+GraphicsStructures::ObjectNode *CProjectile::GetTargetHookNode()
+{
+    GraphicsStructures::ObjectNode *result = 0;
+    CCObject *obj = g_clientExoApp->GetObjectById(targetId);
+    if (obj != 0)
+    {
+        AnimBase *r = obj->GetAnimation();
+        if (r != 0)
+        {
+            Graphics::IBaseObject *node = r->modelLods->currentModel;
+            if (node != 0)
+            {
+                Graphics::IAnimatableNode *hook = node->FindCrustHookNode(targetHook);
+                if (hook == 0)
+                {
+                    targetHook = 1;
+                    hook = node->FindCrustHookNode(1);
+                }
+                result = static_cast<GraphicsStructures::ObjectNode *>(hook);
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x007E6F70
+void CProjectile::AttachToHoldNode()
+{
+    CCObject *caster = g_clientExoApp->GetObjectById(casterId);
+    AnimBase *animation = caster ? caster->GetAnimation() : 0;
+    Graphics::IBaseObject *casterModel = animation ? animation->modelLods->currentModel : 0;
+    Graphics::IAnimatable *parent = casterModel ? casterModel->AsAnimatable() : 0;
+    bool attached = false;
+    if (parent)
+    {
+        Graphics::IBaseObject *model = GetAnimation()->modelLods->currentModel;
+        GraphicsStructures::ObjectNode *node = GetCasterHoldNode();
+        if (model && node)
+        {
+            __declspec(align(16)) Math::VectorUA4f offset;
+            Math::Vector4f::ScaledXYZ(&offset.x, &Math::Vector4f::UnitZW()->x, holdOffset);
+            attached = model->AttachToObjectNode(static_cast<GraphicsStructures::Object *>(parent), node,
+                                                 node->GetName(), &offset, 0);
+        }
+    }
+    if (!attached)
+        SetPosition(&sourcePosition, false);
+    if (attachedVfxRow != 0)
+    {
+        VisualEffectParams s;
+        s.row = attachedVfxRow;
+        s.owner = CGameObject_data.Get();
+        attachedVfxHandle = VfxManager::Get()->Place(&s, -1, 0, 0, 0, 0);
+    }
+    if (state == 0)
+    {
+        state = 1;
+    }
+}
+
+// FUNCTION: 0x007E70E0
+void CProjectile::DetachFromTarget()
+{
+    GraphicsStructures::ObjectNode *hook = GetTargetHookNode();
+    if (hook != 0)
+    {
+        Graphics::IBaseObject *o = GetAnimation()->modelLods->currentModel;
+        if (o != 0)
+            o->DetachFromNode(hook);
+    }
+    stuckInTarget = false;
+}
+
+// FUNCTION: 0x007E7120
+Math::Vector4f *CProjectile::GetDestination(Math::Vector4f *out)
+{
+    out->x = destination.x;
+    out->y = destination.y;
+    out->z = destination.z;
+    if (targetId != 0xffffffff)
+    {
+        GraphicsStructures::ObjectNode *hook = GetTargetHookNode();
+        if (hook != 0)
+        {
+            Math::Vector4f hookPosition(0.0f, 0.0f, 0.0f, 1.0f);
+            hook->GetWorldTranslation(&hookPosition.x);
+            out->NormalizedW(hookPosition);
+            return out;
+        }
+        CCObject *obj = g_clientExoApp->GetObjectById(targetId);
+        if (obj != 0)
+        {
+            out->v = obj->position.v;
+        }
+    }
+    return out;
+}
+
+// FUNCTION: 0x007E71C0
+void CProjectile::QueueAbilityCastImpact(CGameObject *receiver, ECBase::ECDynArray<unsigned int> *hitObjects)
+{
+    Quaternion rotation;
+    Math::Vector4f yAxis;
+    CastRecord *cast = GetCastRecord();
+    CScriptEvent *ev = new CScriptEvent();
+    ev->type = ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT;
+    ev->creator = CGameObject_data.Get();
+    ev->SetObject(0, eventTargetId);
+    ev->SetObject(1, 0xffffffff);
+    CCCreature *creature = receiver->GetCreature();
+    if (creature != 0)
+    {
+        creature->SetItemObjectForAbility(ev, cast->ability, cast->itemId, 1);
+    }
+    ev->SetInteger(0, cast->ability);
+    ev->SetInteger(1, cast->result);
+    ev->SetVector(0, &position);
+    ev->SetVector(1, GetModelRotation(&rotation)->GetYAxis(&yAxis));
+    if (hitObjects == 0)
+    {
+        ev->SetObject(2, cast->targetId);
+    }
+    else
+    {
+        for (unsigned int i = 0; i < hitObjects->size(); ++i)
+        {
+            ev->SetObject(i + 2, (*hitObjects)[i]);
+        }
+    }
+    ev->ownScript = L"ability_core";
+    g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, receiver->CGameObject_data.Get(),
+                                                receiver->CGameObject_data.Get(), 10, ev);
+}
+
+// FUNCTION: 0x007E7390
+bool CProjectile::LoadModel()
+{
+    if (projectileRow == 0)
+    {
+        return false;
+    }
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+    ECBase::ECString modelName(entry->modelName);
+    vf70(modelName.c_str());
+    AnimBase *anim = GetAnimation();
+    if (anim->modelLods->currentModel != 0)
+    {
+        anim->Unload();
+    }
+    if (!anim->LoadModel(&modelName, -1, -1, 0, &position, &placementRotation, 0))
+    {
+        MarkForRemoval();
+        return false;
+    }
+    anim->AddTree(modelName + ".anb", 5);
+    Graphics::IBaseObject *model = anim->modelLods->currentModel;
+    if (model != 0)
+    {
+        Math::Vector4f c0(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c1(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c2(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c3(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c4(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c5(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c6(0.0f, 0.0f, 0.0f, 1.0f);
+        Math::Vector4f c7(0.0f, 0.0f, 0.0f, 1.0f);
+        model->GetWorldBoundingBoxCorners(&c0, &c1, &c2, &c3, &c4, &c5, &c6, &c7);
+        Math::Vector4f d;
+        modelLength = Math::HomogeneousLength(&Math::Vector4f::SubHomogeneous(&d, &c1, &c0)->x);
+        modelWidth = Math::HomogeneousLength(&Math::Vector4f::SubHomogeneous(&d, &c1, &c2)->x);
+    }
+    return true;
+}
+
+// FUNCTION: 0x007E7680
+void CProjectile::ReleaseModelAndEffects()
+{
+    if (stuckInTarget == true)
+    {
+        DetachFromTarget();
+    }
+    unsigned int objectId = CGameObject_data.Get();
+    VfxManager::Get()->RemoveEffectsOfObject(objectId, false);
+    AnimBase *anim = GetAnimation();
+    if (anim != 0)
+    {
+        anim->Unload();
+    }
+}
+
+// FUNCTION: 0x007E76D0
+void CProjectile::ScatterMissAim()
+{
+    Vector3f targetPosition(Vector3f::Uninitialized);
+    {
+        Vector4f result;
+        GetDestination(&result);
+        targetPosition = Vector3f(result.v);
+    }
+
+    Vector3f delta = targetPosition - Vector3f(position.v);
+    Vector3f backward(Vector3f::Uninitialized);
+    {
+        Vector4f normal;
+        Vector3::Normalized(&normal, &delta.xyzw);
+        SetXYZ(backward.xyzw, -normal.x, -normal.y, -normal.z);
+    }
+
+    Vector4f perpendicular;
+    {
+        const Vector3f cross = backward.Cross(Vector3f::UnitZ());
+        Vector3::Normalized(&perpendicular, &cross.xyzw);
+    }
+
+    Quaternion axisRotation;
+    axisRotation.FromAxisAngle(&backward.x, -(rand() % 180) * 0.017453279346227646f);
+    Vector3f radialDirection(Vector3f::Uninitialized);
+    Quaternion::RotateVector(&radialDirection.xyzw, &axisRotation, &perpendicular);
+
+    delta = targetPosition - Vector3f(position.v);
+    const float &limit = min(1.0f, Length(delta.simd) / kProjectileScatterDistance);
+    const double sample = rand();
+    const float scale = static_cast<float>(sample / RAND_MAX) * limit;
+    const float scatterScale = max(kProjectileMinScatterScale, scale);
+
+    delta = scatterScale * radialDirection + targetPosition - Vector3f(position.v);
+    Vector3f missDirection(Vector3f::Uninitialized);
+    Vector3::Normalized(&missDirection.xyzw, &delta.xyzw);
+
+    const Vector3f reach = 1000.0f * missDirection;
+    destination.v = (reach + Vector3f(position.v)).simd;
+
+    Quaternion modelRotation = Quaternion::FromYawPitchRoll(Vector3::ToAngle(missDirection.xyzw),
+                                                            Vector3::Elevation(&missDirection.xyzw), 0.0f);
+    SetModelRotation(&modelRotation);
+    targetId = 0xffffffff;
+}
+
+// FUNCTION: 0x007E79D0
+void CProjectile::StickInTarget(CCObject *hitObject)
+{
+    StickAttachment attachment;
+    GraphicsStructures::ObjectNode *target = GetTargetHookNode();
+    if (!target)
+        return;
+    AnimBase *targetAnimation = hitObject->GetAnimation();
+    AnimBase *projectileAnimation = GetAnimation();
+    Graphics::IBaseObject *targetModel = targetAnimation->modelLods->currentModel;
+    GraphicsStructures::Object *hook = static_cast<GraphicsStructures::Object *>(targetModel->AsAnimatable());
+    Graphics::IBaseObject *model = projectileAnimation->modelLods->currentModel;
+    attachment.hook = hook;
+    if (!model)
+        return;
+    __declspec(align(16)) Math::VectorUA4f offset;
+    offset.x = 0.0f;
+    offset.y = 0.0f;
+    offset.z = 0.0f;
+    offset.w = 1.0f;
+    attachment.rotation = Quaternion(0, 0, 0, 1);
+    GraphicsStructures::ObjectNode *spawn = FindModelNodeByName(model, g_spawnHookNodeName);
+    GraphicsStructures::ObjectNode *impact = FindModelNodeByName(model, g_impactHookNodeName);
+    if (spawn && impact)
+    {
+        Math::Vector4f spawnPos(0, 0, 0, 1);
+        Math::Vector4f impactPos(0, 0, 0, 1);
+        spawn->GetWorldTranslation(&spawnPos.x);
+        impact->GetWorldTranslation(&impactPos.x);
+        Quaternion inverse(0, 0, 0, 1);
+        target->UpdateAndGetWorldRotation(&inverse);
+        Quaternion orientation;
+        projectileAnimation->GetOrientation(&orientation);
+        inverse.x = -inverse.x;
+        inverse.y = -inverse.y;
+        inverse.z = -inverse.z;
+
+        Vector3f direction(Vector3f::Uninitialized);
+        {
+            Math::Vector4f difference;
+            direction.xyzw.FromHomogeneous(Math::Vector4f::SubHomogeneous(&difference, &spawnPos, &impactPos));
+        }
+        int type = GetAttackRecord()->result;
+        if (type == 5 || type == 3)
+        {
+            Math::Vector4f dest;
+            direction.simd = _mm_sub_ps(position.v, GetDestination(&dest)->v);
+        }
+        {
+            Vector3 rotated;
+            memcpy(&offset, Quaternion::RotateVector(&rotated, &inverse, &direction.xyz), sizeof(rotated));
+        }
+        offset.w = 1.0f;
+        {
+            Quaternion product;
+            attachment.rotation = *Quaternion::Multiply(&product, inverse, orientation);
+        }
+    }
+    stuckInTarget =
+        model->AttachToObjectNode(attachment.hook, target, target->GetName(), &offset, &attachment.rotation);
+}
+
+// FUNCTION: 0x007E7CF0
+float CProjectile::ComputeLaunchAngle()
+{
+    static const double s_gravity = -9.8100004196167;
+    float angle = 0.0f;
+    float h, dist;
+    {
+        Math::VectorXYZ4f src(position);
+        Math::Vector4f dest;
+        GetDestination(&dest);
+        h = dest.z - src.z;
+        dest.z = src.z = 0.0f;
+        src.v = _mm_sub_ps(dest.v, src.v);
+        float len = src.x * src.x + src.y * src.y + src.z * src.z;
+        dist = sqrtf(len);
+    }
+    if (dist > Math::EPSILON)
+    {
+        float v = initialSpeed;
+        float g = (float)(mass * s_gravity);
+        double t = dist * g;
+        float v4 = (float)pow((double)v, 4.0);
+        float disc = v4 - (dist * t - (2.0 * h) * v * v) * g;
+        if (disc > 0.0f)
+        {
+            float s = sqrtf(disc);
+            double v2 = v * v;
+            float a = fabs(atan((float)((v2 + s) / t)));
+            float b = fabs(atan((float)((v2 - s) / t)));
+            angle = !wideAngle ? (a < b ? a : b) : (a > b ? a : b);
+        }
+        else
+        {
+            MarkForRemoval();
+        }
+    }
+    return (float)(angle * 57.29582595825195);
+}
+
+// FUNCTION: 0x007E7F20
+Quaternion CProjectile::GetLaunchRotation()
+{
+    __m128 difference;
+    {
+        Vector4f target;
+        difference = _mm_sub_ps(GetDestination(&target)->v, position.v);
+    }
+    Vector4f direction;
+    {
+        const Vector4f delta(difference);
+        Vector3::Normalized(&direction, &delta);
+    }
+
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+    float angle;
+    if (!entry->simulation)
+    {
+        angle = Vector3::Elevation(&direction);
+    }
+    else
+    {
+        angle = ComputeLaunchAngle();
+    }
+    return Quaternion::FromYawPitchRoll(Vector3::ToAngle(direction), angle, 0.0f);
+}
+
+// FUNCTION: 0x007E7FC0
+void CProjectile::SetWeaponTrailsActive(bool active)
+{
+    if (attachedVfxHandle == -1)
+    {
+        Graphics::IBaseObject *model = GetAnimation()->modelLods->currentModel;
+        if (model != 0)
+        {
+            static ECBase::ECDynArray<Graphics::IRenderableNode *> s_trailObjects(0);
+            s_trailObjects.Resize(0);
+            model->GetNodesOfKind(0x15, &s_trailObjects);
+            for (unsigned int i = 0; i < s_trailObjects.InlineSize(); ++i)
+            {
+                Graphics::IRenderableNode *node = s_trailObjects[i];
+                SetTrailActive(static_cast<GraphicsStructures::ObjectNodeWeapontrail *>(node), active);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x007E80E0
+void CProjectile::Launch()
+{
+    g_rules->GetFloat(4, projectileRow, 0x90fc93bb, &mass);
+    g_rules->GetFloat(4, projectileRow, 0x883650aa, &initialSpeed);
+    GraphicsStructures::ObjectNode *holdNode;
+    Graphics::IBaseObject *model;
+    if (g_clientExoApp->GetObjectById(casterId) != 0 &&
+        (holdNode = GetCasterHoldNode(), (model = animBase->modelLods->currentModel) != 0))
+    {
+        // the scratch vectors are 16-aligned temporaries (the frame packs them with
+        // the velocity's and the launch rotation's)
+        Math::Vector4f place = model->GetPlace();
+        Quaternion rotation = model->GetOrientation();
+        model->DetachFromNode(holdNode);
+        SetPosition(Math::Vector4f().FromHomogeneous(&place), false);
+        SetModelRotation(&rotation);
+    }
+    else
+    {
+        SetPosition(&GetSourcePosition(), false);
+        SetModelRotation(&GetLaunchRotation());
+        animBase->SetPosition(position);
+    }
+    if (GetAttackRecord()->result == ScriptConst::COMBAT_RESULT_MISS)
+    {
+        ScatterMissAim();
+    }
+    animBase->SetOpacity(1.0f, false);
+    Graphics::IBaseObject *model2 = animBase->modelLods->currentModel;
+    if (model2 != 0)
+    {
+        model2->SetFlagBits(1);
+    }
+    SetWeaponTrailsActive(true);
+    Play(0x1f5, 1.0f, -1.0f, 1);
+    float speed = initialSpeed;
+    Math::Vector4f axis;
+    Math::Vector4f *d = GetModelRotation(&Quaternion())->GetYAxis(&axis);
+    velocity.v = Math::Vector4f(speed * d->x, d->y * speed, speed * d->z).v;
+    ECBase::ECString sound;
+    if (g_rules->GetString(4, projectileRow, 0xe9d96d07, &sound) && sound.size() != 0)
+    {
+        if (flyingSound == 0)
+        {
+            flyingSound = new SoundEventInstance();
+        }
+        flyingSound->Stop(false);
+        flyingSound->Set3DPosition(&position);
+        flyingSound->Resolve(sound, false, false, 0);
+        flyingSound->Start(0, false);
+    }
+    launched = true;
+}
+
+// FUNCTION: 0x007E8410
+CProjectile::CProjectile()
+    : CCObject(9, -1), velocity(0.0f, 0.0f, 0.0f), reportedObjects(0), sourcePosition(0.0f, 0.0f, 0.0f),
+      destination(0.0f, 0.0f, 0.0f), onHitEvents(0)
+{
+    holdOffset = 0.0f;
+    modelLength = 0.0f;
+    modelWidth = 0.0f;
+    mass = 0.0f;
+    launched = false;
+    initialSpeed = 0.0f;
+    stuckInTarget = false;
+    distanceFlown = 0.0f;
+    projectileRow = 0;
+    arrivedSeconds = 0.0f;
+    targetHook = 0;
+    ceasingSeconds = 0.0f;
+    attachedVfxRow = 0;
+    cessationLength = 0.0f;
+    ammoBaseItem = 0;
+    casterHook = 2;
+    fromAbility = false;
+    wideAngle = false;
+    usesAmmunition = false;
+    impactEvent = 0;
+    life = 0;
+    state = 0;
+    flyingSound = 0;
+    casterId = 0xffffffff;
+    targetId = 0xffffffff;
+    eventTargetId = 0xffffffff;
+    attachedVfxHandle = -1;
+    CreateAnimBase(1);
+}
+
+// FUNCTION: 0x007E85B0 [thunk]:CProjectile::`vector deleting destructor'
+
+// FUNCTION: 0x007E85C0 [thunk]:CProjectile::`vector deleting destructor'
+
+// FUNCTION: 0x007E85D0 [thunk]:CProjectile::`vector deleting destructor'
+
+// FUNCTION: 0x007E85E0 [thunk]:CProjectile::`vector deleting destructor'
+
+// FUNCTION: 0x007E85F0 [thunk]:CProjectile::`vector deleting destructor'
+
+// FUNCTION: 0x007E8600
+CProjectile::~CProjectile()
+{
+    SoundEventInstance *sound = flyingSound;
+    if (sound != 0)
+    {
+        sound->~SoundEventInstance();
+        ::operator delete(sound);
+        flyingSound = 0;
+    }
+    if (impactEvent != 0)
+    {
+        delete impactEvent;
+        impactEvent = 0;
+    }
+    onHitEvents.DeleteAllVirtual(0);
+    ReleaseModelAndEffects();
+}
+
+// FUNCTION: 0x007E8700
+void CProjectile::Start(CCArea *area)
+{
+    if (area)
+        areaId = area->CGameObject_data.Get();
+    else if (CCArea *controlledArea = g_clientExoApp->GetControlledCreatureArea())
+        areaId = controlledArea->CGameObject_data.Get();
+    AddModelToArea(area);
+    life = 1;
+    bool hideModel = false;
+    g_rules->GetBool(4, projectileRow, 0x6484b80, &hideModel);
+    if (hideModel)
+    {
+        animBase->SetOpacity(0.0f, false);
+        Graphics::IBaseObject *model = animBase->modelLods->currentModel;
+        if (model)
+            model->ClearFlagBits(1);
+    }
+    SetWeaponTrailsActive(false);
+    AttachToHoldNode();
+    vf64();
+}
+
+// FUNCTION: 0x007E87C0
+void CProjectile::RaiseAttackImpact(CGameObject *object, ECBase::ECDynArray<unsigned int> *hitIds)
+{
+    AttackRecord *rec = GetAttackRecord();
+    CScriptEvent *ev = new CScriptEvent();
+    ev->type = ScriptConst::EVENT_TYPE_ATTACK_IMPACT;
+    ev->creator = CGameObject_data.Get();
+    ev->SetObject(0, eventTargetId);
+    ev->SetInteger(0, rec->result);
+    ev->SetInteger(1, rec->effectId);
+    ev->SetInteger(2, ammoBaseItem);
+    ev->SetVector(0, &position);
+    Math::Vector4f yAxis;
+    Quaternion rot;
+    ev->SetVector(1, GetModelRotation(&rot)->GetYAxis(&yAxis));
+    if (hitIds == 0)
+    {
+        ev->SetObject(1, rec->targetId);
+    }
+    else
+    {
+        for (unsigned int i = 0; i < hitIds->size(); ++i)
+        {
+            ev->SetObject(i + 1, (*hitIds)[i]);
+        }
+    }
+    g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, object->CGameObject_data.Get(), object->CGameObject_data.Get(),
+                                                10, ev);
+    int code = rec->result;
+    if (code != 0 && code != 3 && code != 5)
+    {
+        for (unsigned int k = 0; k < onHitEvents.InlineSize(); ++k)
+        {
+            g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, object->CGameObject_data.Get(),
+                                                        object->CGameObject_data.Get(), 10, onHitEvents[k]);
+        }
+        onHitEvents.Clear(false);
+    }
+}
+
+// FUNCTION: 0x007E89D0 CProjectile::`scalar deleting destructor'
+
+// FUNCTION: 0x007E89F0
+void CProjectile::RaiseImpact(ECBase::ECDynArray<unsigned int> *hitIds)
+{
+    if (eventTargetId == 0xffffffff)
+    {
+        eventTargetId = casterId;
+    }
+    CCObject *object = g_clientExoApp->GetObjectById(eventTargetId);
+    if (object != 0)
+    {
+        CScriptEvent *ev = impactEvent;
+        if (ev != 0 && ev->type != ScriptConst::EVENT_TYPE_INVALID)
+        {
+            ev->creator = CGameObject_data.Get();
+            g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, object->CGameObject_data.Get(),
+                                                        object->CGameObject_data.Get(), 10, impactEvent);
+            impactEvent = 0;
+            return;
+        }
+        if (fromAbility)
+        {
+            QueueAbilityCastImpact(object, hitIds);
+            return;
+        }
+        RaiseAttackImpact(object, hitIds);
+    }
+}
+
+// FUNCTION: 0x007E8AB0
+ProjectileCache::ProjectileEntry::ProjectileEntry()
+{
+    acceleration = 0.0f;
+    staticCollisions = false;
+    minSpeed = 0.0f;
+    dynamicCollisions = false;
+    topSpeed = 0.0f;
+    simulation = false;
+    impactTimeout = 0.0f;
+    alphaFade = false;
+}
+
+// FUNCTION: 0x007E8B30
+ProjectileCache::ProjectileEntry *ProjectileCache::CreateEntry()
+{
+    return new ProjectileEntry();
+}
+
+// FUNCTION: 0x007E8BA0 ProjectileCache::ProjectileEntry::~ProjectileEntry
+
+// FUNCTION: 0x007E8BF0 ProjectileCache::ProjectileEntry::`scalar deleting destructor'
+
+// FUNCTION: 0x007E8C10
+bool CProjectile::SweepCollision(Math::Vector4f *outHitPoint, unsigned int *outHitObject, Math::Vector4f *from,
+                                 Math::Vector4f *to)
+{
+    int row = projectileRow;
+    if (GetProjectileEntry(row)->staticCollisions && !IsInsideCasterSpace())
+    {
+        World::RaycastHit hit;
+        World *staticWorld = g_clientExoApp->world;
+        if (staticWorld->RaycastClosest(&hit, &from->x, &to->x, kProjectileStaticMask) == true)
+        {
+            outHitPoint->v = _mm_load_ps(&hit.position.x);
+            if (hit.type == 1)
+            {
+                PlaySurfaceHitSound(&hit);
+                return true;
+            }
+            if (hit.type == 2 && hit.objectId != targetId && hit.objectId != casterId)
+            {
+                *outHitObject = hit.objectId;
+                return true;
+            }
+        }
+    }
+
+    row = projectileRow;
+    ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(row);
+    if (entry->dynamicCollisions)
+    {
+        ECBase::ECDynArray<unsigned int> ids;
+        World *centerWorld = g_clientExoApp->world;
+        centerWorld->RaycastObjectIds(&ids, &from->x, &to->x, kProjectileDynamicMask);
+        if (modelWidth > kProjectileMinModelWidth)
+        {
+            Math::Vector4f end;
+            const Vector3f dir = Vector3::Normalized(Vector3f(to->v) - Vector3f(from->v));
+            const Vector3f &(*const unitZ)() = &Vector3f::UnitZ;
+            const Vector3f &up = unitZ();
+            const Vector3f side = Vector3::Normalized(
+                Vector3f(up.z * dir.y - up.y * dir.z, up.x * dir.z - up.z * dir.x, up.y * dir.x - up.x * dir.y));
+            g_clientExoApp->world->RaycastObjectIds(
+                &ids, Coordinates(Vector3f(from->v) + ScaleDirection(side, modelWidth)),
+                RayEnd(end, Math::Vector4f(ScaleDirection(side, modelWidth).simd), *to), kProjectileDynamicMask);
+            g_clientExoApp->world->RaycastObjectIds(
+                &ids, Coordinates(Vector3f(from->v) + ScaleDirection(-side, modelWidth)),
+                RayEnd(end, Math::Vector4f(ScaleDirection(-side, modelWidth).simd), *to), kProjectileDynamicMask);
+        }
+
+        for (unsigned int i = 0; i < reportedObjects.InlineSize(); ++i)
+            ids.RemoveValue(reportedObjects[i]);
+        const unsigned int &target = targetId;
+        ids.RemoveValue(target);
+        const unsigned int &caster = casterId;
+        ids.RemoveValue(caster);
+        const bool found = !ids.IsEmpty();
+        if (found)
+            RaiseImpact(&ids);
+        for (unsigned int j = 0; j < ids.InlineSize(); ++j)
+            reportedObjects.push_back(ids[j]);
+    }
+    return false;
+}
+
+// FUNCTION: 0x007E90B0
+void CProjectile::Arrive(Math::Vector4f *position)
+{
+    float zero = 0.0f;
+    RaiseImpact(0);
+    SetWeaponTrailsActive(false);
+    StopAttachedEffect();
+    CCObject *hitObject = g_clientExoApp->GetObjectById(targetId);
+    if (hitObject != 0)
+    {
+
+        ProjectileCache::ProjectileEntry *entry = GetProjectileEntry(projectileRow);
+        if (entry->impactTimeout > zero)
+        {
+            StickInTarget(hitObject);
+        }
+        int local = 0;
+        if (g_rules->GetInt(4, projectileRow, 0x35db27aa, &local))
+        {
+            hitObject->PlayImpactSound(local, position);
+        }
+    }
+    if (flyingSound != 0)
+    {
+        flyingSound->Stop(false);
+    }
+    state = 3;
+}
+
+// FUNCTION: 0x007E9170
+void CProjectile::UpdateFlying(float step)
+{
+    if (!launched)
+    {
+        Launch();
+        return;
+    }
+    __m128 destV;
+    Vector4f from;
+    Vector4f *pos;
+    Vector4f *v;
+    Vector4f newPos;
+    bool hit;
+    float travelled;
+    {
+        Vector4f toDest;
+        {
+            Vector4f targetPosition;
+            GetDestination(&targetPosition);
+            pos = &position;
+            from.x = pos->x;
+            from.y = pos->y;
+            from.z = pos->z;
+            toDest.v = _mm_sub_ps(targetPosition.v, from.v);
+            destV = targetPosition.v;
+        }
+        Vector4f newVel;
+        ProjectileCache::ProjectileEntry *row = GetProjectileEntry(projectileRow);
+        v = &velocity;
+        __m128 updated;
+        if (!row->simulation)
+        {
+            float lenSq = v->x * v->x + v->y * v->y + v->z * v->z;
+            float len = sqrtf(lenSq);
+            row = GetProjectileEntry(projectileRow);
+            float speed = row->acceleration * step + len;
+            row = GetProjectileEntry(projectileRow);
+            float clamped;
+            if (speed > row->minSpeed)
+                clamped = speed;
+            else
+            {
+                row = GetProjectileEntry(projectileRow);
+                clamped = row->minSpeed;
+            }
+            row = GetProjectileEntry(projectileRow);
+            if (clamped < row->topSpeed)
+            {
+                row = GetProjectileEntry(projectileRow);
+                if (!(speed > row->minSpeed))
+                {
+                    row = GetProjectileEntry(projectileRow);
+                    speed = row->minSpeed;
+                }
+            }
+            else
+            {
+                row = GetProjectileEntry(projectileRow);
+                speed = row->topSpeed;
+            }
+            Vector4f dir;
+            Math::Vector4f *normalized = Vector3::Normalized(&dir, &toDest);
+            newVel.x = normalized->x * speed;
+            newVel.y = normalized->y * speed;
+            newVel.z = normalized->z * speed;
+            updated = newVel.v;
+        }
+        else
+        {
+            float gravityScale = mass;
+            newVel.x = gravityScale * s_gravity.x;
+            newVel.y = gravityScale * s_gravity.y;
+            newVel.z = gravityScale * s_gravity.z;
+            Vector4f gravityStep;
+            gravityStep.x = newVel.x * step;
+            gravityStep.y = newVel.y * step;
+            gravityStep.z = newVel.z * step;
+            updated = _mm_add_ps(v->v, gravityStep.v);
+        }
+        __m128 origin = from.v;
+        v->v = updated;
+        Vector4f &delta = newVel;
+        delta.x = v->x * step;
+        delta.y = v->y * step;
+        delta.z = v->z * step;
+        __m128 next = _mm_add_ps(delta.v, origin);
+        newPos.v = next;
+        Vector4f moveV;
+        moveV.v = _mm_sub_ps(next, origin);
+        float moveLenSq = moveV.x * moveV.x + moveV.y * moveV.y + moveV.z * moveV.z;
+        float moveLen = sqrtf(moveLenSq);
+        float destLenSq = toDest.x * toDest.x + toDest.y * toDest.y + toDest.z * toDest.z;
+        float destLen = sqrtf(destLenSq);
+        if (moveLen > destLen)
+            newPos.v = destV;
+
+        Vector4f &hitPoint = toDest;
+        hitPoint.x = 0.0f;
+        hitPoint.y = 0.0f;
+        hitPoint.z = 0.0f;
+        {
+            unsigned int hitId;
+            hit = SweepCollision(&hitPoint, &hitId, &from, &newPos);
+            if (hit == true)
+            {
+                newPos.v = ComputeStuckPosition(hitPoint).v;
+                targetId = hitId;
+                AttackRecord *rec = GetAttackRecord();
+                if (rec->result != ScriptConst::COMBAT_RESULT_MISS)
+                    rec->result = ScriptConst::COMBAT_RESULT_BLOCKED;
+            }
+        }
+        SetPosition(&newPos, false);
+        __m128 previous = from.v;
+        toDest.v = _mm_sub_ps(pos->v, previous);
+        Vector4f &moved = toDest;
+        float travelledSq = moved.x * moved.x + moved.y * moved.y + moved.z * moved.z;
+        travelled = sqrtf(travelledSq);
+        distanceFlown += travelled;
+        if (flyingSound)
+        {
+            flyingSound->Set3DPosition(&position);
+            flyingSound->Set3DVelocity(v);
+        }
+    }
+    bool stopped = travelled < Math::EPSILON;
+    ProjectileCache::ProjectileEntry *row = GetProjectileEntry(projectileRow);
+    Vector4f remaining;
+    bool arrived = !row->simulation && (remaining.v = _mm_sub_ps(destV, pos->v),
+                                        sqrtf(remaining.x * remaining.x + remaining.y * remaining.y +
+                                              remaining.z * remaining.z) < kProjectileArrivalDistance);
+    if (!stopped && !hit && !arrived)
+    {
+        Vector4f dirV;
+        Vector3::Normalized(&dirV, v);
+        Quaternion q = Quaternion::FromYawPitchRoll(Vector3::ToAngle(dirV), Vector3::Elevation(&dirV), 0.0f);
+        SetModelRotation(&q);
+        return;
+    }
+    Arrive(&newPos);
+}
+
+// FUNCTION: 0x007E9630
+void CProjectile::Update(float dt)
+{
+    if (1000.0 < distanceFlown)
+    {
+        BeginCessation();
+    }
+    switch (state)
+    {
+    case 1:
+        return;
+    case 2:
+        UpdateFlying(dt);
+        return;
+    case 3:
+        UpdateImpactTimer(dt);
+        return;
+    case 4:
+        UpdateCessation(dt);
+        return;
+    }
+}
+
+int CProjectile::vf1C0(int, int)
+{
+    return 0;
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void CProjectile::RestoreState()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void CProjectile::Update()
+{
+}

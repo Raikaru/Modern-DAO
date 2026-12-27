@@ -1,0 +1,550 @@
+
+#include "PCH/GUIPCH.h"
+#include "AddInDetailsMessage.h"
+#include "AddInStatusMessage.h"
+#include "GUI/GUIContentManager.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GUI/DialogBoxClosedMessage.h"
+#include "SmartData/TokenManager.h"
+#include "CClientExoApp.h"
+#include "AddInsManager.h"
+#include "ListItemLocation.h"
+#include "EclipseGame.h"
+#include "OnlineFeatures.h"
+#include "ContentManager.h"
+#include "PopupData.h"
+#include "MessageRegistry.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "AddInDisableMessage.h"
+#include "AddInEnableMessage.h"
+#include "GoToRedeemCodeMessage.h"
+#include "GUIPRCDialogResultMessage.h"
+
+Messages::ClassInfo AddInDetailsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo AddInEnableMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GoToRedeemCodeMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo AddInDisableMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo AddInStatusMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUIPRCDialogResultMessage::s_classInfo = {-1, 0};
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void AddInEnableMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&contentIndex);
+}
+
+// Read: the exe folds this body with Messages::Message::Read_* (0x007749C0)
+void AddInDisableMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadUInt32(&contentIndex);
+}
+
+// Read: the exe folds this body with GUI::GoToCodexMessage::Read (0x006092D0)
+void AddInStatusMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// the exe folds this body with 0x00609010
+void GUIPRCDialogResultMessage::Read(Messages::DataStream *input)
+{
+    input->ReadInt32(&dialogChoice);
+    input->ReadInt32(&contentIndex);
+}
+
+// Read: the exe has one body for every message that reads a single string; the linker folds this with
+// GUI::GoToCodexMessage::Read (0x006092D0), the only copy the address library names.
+void AddInDetailsMessage::Read(Messages::DataStream *stream)
+{
+    stream->ReadString(&name);
+}
+
+// the exe folds this trivial body with Stub::ReturnTrue_4 (0x00722AE0)
+bool GUI::GUIContentManager::HandleMessage(AddInDetailsMessage const &)
+{
+    return 1;
+}
+
+// the exe folds this body with GUI::GUITactics::Close (0x0072DB00)
+void GUI::GUIContentManager::Close()
+{
+    GUIScene::Close();
+}
+
+Messages::ClassInfo GUI::GUIContentManager::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007228A0
+AddInDetailsMessage::AddInDetailsMessage()
+{
+}
+
+// FUNCTION: 0x00722900 AddInDetailsMessage::AddInDetailsMessage(const AddInDetailsMessage &)
+
+// FUNCTION: 0x007229D0
+AddInStatusMessage::AddInStatusMessage()
+{
+}
+
+// FUNCTION: 0x00722A30 AddInStatusMessage::AddInStatusMessage(const AddInStatusMessage &)
+
+// FUNCTION: 0x00722AA0
+GUI::GUIContentManager::~GUIContentManager()
+{
+}
+
+// FUNCTION: 0x00722AC0
+void GUI::GUIContentManager::OnShow()
+{
+    RefreshData();
+    GUIScene::OnShow();
+}
+
+// FUNCTION: 0x00722AE0
+bool ListItemLocation::CanRemove(CCItem *)
+{
+    return true;
+}
+
+// From
+// src/GUI/0x00722AF0_GUI_GUIContentManager_HandleMessage_AddInStatusMessage.cpp
+// FUNCTION: 0x00722AF0
+bool GUI::GUIContentManager::HandleMessage(const AddInStatusMessage &message)
+{
+    GetEclipseGame()->GetAddInManager()->IsEnabled(&message.name);
+    return true;
+}
+
+// FUNCTION: 0x00722B10
+Messages::Message *AddInEnableMessage::Create()
+{
+    return new AddInEnableMessage();
+}
+
+// FUNCTION: 0x00722B90
+Messages::Message *AddInDisableMessage::Create()
+{
+    return new AddInDisableMessage();
+}
+
+// FUNCTION: 0x00722C10
+Messages::Message *AddInDetailsMessage::Create()
+{
+    return new AddInDetailsMessage();
+}
+
+// FUNCTION: 0x00722C80
+Messages::Message *AddInStatusMessage::Create()
+{
+    return new AddInStatusMessage();
+}
+
+// FUNCTION: 0x00722CF0
+Messages::Message *GoToRedeemCodeMessage::Create()
+{
+    return new GoToRedeemCodeMessage();
+}
+
+// FUNCTION: 0x00722D50
+Messages::Message *GUIPRCDialogResultMessage::Create()
+{
+    return new GUIPRCDialogResultMessage();
+}
+
+// FUNCTION: 0x00722DD0 [thunk]:GUI::GUIContentManager::`vector deleting destructor'
+// FUNCTION: 0x00722DE0 [thunk]:GUI::GUIContentManager::`vector deleting destructor'
+// FUNCTION: 0x00722DF0 [thunk]:GUI::GUIContentManager::`vector deleting destructor'
+
+// FUNCTION: 0x00722E00
+Messages::ClassInfo *GoToRedeemCodeMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00722E30
+Messages::Message *GoToRedeemCodeMessage::Clone()
+{
+    return new GoToRedeemCodeMessage(*this);
+}
+
+// FUNCTION: 0x00722EA0
+void GoToRedeemCodeMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00722EC0
+ECBase::ECString *GoToRedeemCodeMessage::GetName()
+{
+    static ECBase::ECString s_name(L"GoToRedeemCodeMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00722F30
+Messages::ClassInfo *AddInEnableMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00722F60
+Messages::Message *AddInEnableMessage::Clone()
+{
+    return new AddInEnableMessage(*this);
+}
+
+// FUNCTION: 0x00722FD0
+void AddInEnableMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00722FF0
+ECBase::ECString *AddInEnableMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AddInEnableMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00723060
+Messages::ClassInfo *AddInDisableMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00723090
+Messages::Message *AddInDisableMessage::Clone()
+{
+    return new AddInDisableMessage(*this);
+}
+
+// FUNCTION: 0x00723100
+void AddInDisableMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00723120
+ECBase::ECString *AddInDisableMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AddInDisableMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00723190
+Messages::ClassInfo *AddInDetailsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007231C0
+Messages::Message *AddInDetailsMessage::Clone()
+{
+    return new AddInDetailsMessage(*this);
+}
+
+// FUNCTION: 0x00723230
+void AddInDetailsMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x00723250
+ECBase::ECString *AddInDetailsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AddInDetailsMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x007232E0
+Messages::ClassInfo *AddInStatusMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00723310
+Messages::Message *AddInStatusMessage::Clone()
+{
+    return new AddInStatusMessage(*this);
+}
+
+// FUNCTION: 0x00723380
+void AddInStatusMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007233A0
+ECBase::ECString *AddInStatusMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AddInStatusMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00723410
+Messages::ClassInfo *GUIPRCDialogResultMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00723440
+Messages::Message *GUIPRCDialogResultMessage::Clone()
+{
+    return new GUIPRCDialogResultMessage(*this);
+}
+
+// FUNCTION: 0x007234B0
+void GUIPRCDialogResultMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007234D0
+ECBase::ECString *GUIPRCDialogResultMessage::GetName()
+{
+    static ECBase::ECString s_name(L"GUIPRCDialogResultMessage");
+    return &s_name;
+}
+
+// FUNCTION: 0x00723540
+Messages::ClassInfo *GUI::GUIContentManager::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00723570 GUI::GUIContentManager::`scalar deleting destructor'
+
+// FUNCTION: 0x00723590
+void GUI::GUIContentManager::RefreshData()
+{
+    if (EclipseGame::Get() != 0)
+    {
+        EclipseGame *game = EclipseGame::Get();
+        OnlineFeatures *online = game->GetOnlineFeatures();
+        ContentManager *cm = online->contentManager;
+        if (cm != 0)
+        {
+            cm->Refresh(1, 1);
+        }
+    }
+}
+
+// FUNCTION: 0x007235C0
+bool GUI::GUIContentManager::HandleMessage(const ::AddInEnableMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        ContentManager *cm = online->contentManager;
+        if (cm != 0)
+        {
+            PRCInstalledContent *content = cm->ContentIdAt(message.contentIndex);
+            if (content != 0)
+            {
+                if (GetEclipseGame() != 0)
+                {
+                    if (GetEclipseGame()->GetAddInManager()->HasPrerequisites(*content->name.GetValueAddress()))
+                    {
+                        PopupData popup;
+                        ECBase::ECString command(L"PRCContentManager.GUIPRCDialogResult 1 ");
+                        command.append((unsigned long)message.contentIndex);
+                        popup.first.SetStringId(0x590bc);
+                        popup.showInputBox = 0;
+                        popup.locs28[0].SetStringId(0x4f76c);
+                        popup.slots[0].Assign(L"PRCContentManager.GUIPRCDialogResult");
+                        popup.locs28[1].SetStringId(0x590bd);
+                        popup.slots[1] = command;
+                        GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+                        if (gui != 0)
+                        {
+                            gui->ShowPopup(&popup);
+                        }
+                        return true;
+                    }
+                }
+                GetEclipseGame()->GetAddInManager()->EnableAddIn(*content->microContentId.GetValueAddress(), true,
+                                                                 false);
+                GetEclipseGame()->GetAddInManager()->MarkAddInsXmlDirty();
+                RefreshData();
+                cm->MarkStatusDirty();
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x007237C0
+bool GUI::GUIContentManager::HandleMessage(const ::AddInDisableMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        ContentManager *cm = online->contentManager;
+        if (cm != 0)
+        {
+            PRCInstalledContent *content = cm->ContentIdAt(message.contentIndex);
+            if (content != 0)
+            {
+                if (GetEclipseGame() != 0)
+                {
+                    if (GetEclipseGame()->GetAddInManager()->HasPrerequisites(*content->name.GetValueAddress()))
+                    {
+                        PopupData popup;
+                        ECBase::ECString command(L"PRCContentManager.GUIPRCDialogResult 2 ");
+                        command.append((unsigned long)message.contentIndex);
+                        popup.first.SetStringId(0x590be);
+                        popup.showInputBox = 0;
+                        popup.locs28[0].SetStringId(0x4f76c);
+                        popup.slots[0].Assign(L"PRCContentManager.GUIPRCDialogResult");
+                        popup.locs28[1].SetStringId(0x590bd);
+                        popup.slots[1] = command;
+                        GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+                        if (gui != 0)
+                        {
+                            gui->ShowPopup(&popup);
+                        }
+                        return true;
+                    }
+                }
+                GetEclipseGame()->GetAddInManager()->Disable(*content->microContentId.GetValueAddress(), true, false);
+                GetEclipseGame()->GetAddInManager()->MarkAddInsXmlDirty();
+                RefreshData();
+                cm->MarkStatusDirty();
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x007239C0
+bool GUI::GUIContentManager::HandleMessage(const ::GUIPRCDialogResultMessage &message)
+{
+    IGUISystem *sys = g_clientExoApp->guiSystem;
+    if (sys != 0)
+    {
+        GUI::DialogBoxClosedMessage closed;
+        Messages::Send(&closed, sys);
+    }
+    PRCInstalledContent *content = 0;
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        if (online->contentManager != 0)
+        {
+            content = online->contentManager->ContentIdAt(message.contentIndex);
+        }
+    }
+    if (message.dialogChoice > 0 && content != 0)
+    {
+        switch (message.dialogChoice)
+        {
+        case 1:
+            GetEclipseGame()->GetAddInManager()->EnableAddIn(*content->name.GetValueAddress(), 1, 0);
+            break;
+        case 2:
+            GetEclipseGame()->GetAddInManager()->Disable(*content->name.GetValueAddress(), 1, 0);
+            break;
+        }
+        GetEclipseGame()->GetAddInManager()->MarkAddInsXmlDirty();
+        RefreshData();
+    }
+    return true;
+}
+
+// FUNCTION: 0x00723AF0
+bool GUI::GUIContentManager::HandleMessage(const ::GoToRedeemCodeMessage &message)
+{
+    if (EclipseGame::Get() != 0)
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        ContentManager *cm = online->contentManager;
+        if (cm != 0)
+        {
+            cm->OpenRedeemCodePage();
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00723E20
+inline SmartData::SmartObject *GUI::GUIContentManager::Clone()
+{
+    return new GUIContentManager(*this);
+}
+
+// FUNCTION: 0x00723B20 MessageRegistry::RegisterHandler<GUI::GUIContentManager,AddInDetailsMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723BA0 MessageRegistry::RegisterHandler<GUI::GUIContentManager,AddInEnableMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723C20 MessageRegistry::RegisterHandler<GUI::GUIContentManager,AddInDisableMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723CA0 MessageRegistry::RegisterHandler<GUI::GUIContentManager,AddInStatusMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723D20 MessageRegistry::RegisterHandler<GUI::GUIContentManager,GoToRedeemCodeMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723DA0 MessageRegistry::RegisterHandler<GUI::GUIContentManager,GUIPRCDialogResultMessage,{GUI::GUIContentManager::HandleMessage,0}>
+
+// FUNCTION: 0x00723EA0
+void GUI::GUIContentManager::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, AddInDetailsMessage, &GUI::GUIContentManager::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, AddInEnableMessage, &GUI::GUIContentManager::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, AddInDisableMessage, &GUI::GUIContentManager::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, AddInStatusMessage, &GUI::GUIContentManager::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, GoToRedeemCodeMessage, &GUI::GUIContentManager::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUIContentManager, GUIPRCDialogResultMessage, &GUI::GUIContentManager::HandleMessage>();
+}
+
+// FUNCTION: 0x00723EF0
+void GUI::GUIContentManager::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GUIScene::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+        }
+        GUIContentManager::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00723F40 MessageFactoryRegistry::RegisterText<AddInEnableMessage>
+
+// FUNCTION: 0x00724000 MessageFactoryRegistry::RegisterText<AddInDisableMessage>
+
+// FUNCTION: 0x007240C0 MessageFactoryRegistry::RegisterText<AddInDetailsMessage>
+
+// FUNCTION: 0x00724180 MessageFactoryRegistry::RegisterText<AddInStatusMessage>
+
+// FUNCTION: 0x00724240 MessageFactoryRegistry::RegisterText<GoToRedeemCodeMessage>
+
+// FUNCTION: 0x00724300 MessageFactoryRegistry::RegisterText<GUIPRCDialogResultMessage>
+
+// FUNCTION: 0x007243C0
+GUI::GUIContentManager::GUIContentManager() : GUIScene(L"PRCContentManager", L"PRCContentManager", 5, 0, 0x20)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"PRCContentManager", this);
+    MessageFactoryRegistry::Get()->RegisterText<AddInEnableMessage>(L"AddInEnableMessage");
+    MessageFactoryRegistry::Get()->RegisterText<AddInDisableMessage>(L"AddInDisableMessage");
+    MessageFactoryRegistry::Get()->RegisterText<AddInDetailsMessage>(L"AddInDetailsMessage");
+    MessageFactoryRegistry::Get()->RegisterText<AddInStatusMessage>(L"AddInStatusMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GoToRedeemCodeMessage>(L"GoToRedeemCodeMessage");
+    MessageFactoryRegistry::Get()->RegisterText<GUIPRCDialogResultMessage>(L"GUIPRCDialogResultMessage");
+}
+
+// FUNCTION: 0x00AD7700 `GoToRedeemCodeMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7710 `AddInEnableMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7720 `AddInDisableMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7730 `AddInDetailsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7740 `AddInStatusMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7750 `GUIPRCDialogResultMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

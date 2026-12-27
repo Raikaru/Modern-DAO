@@ -1,0 +1,55 @@
+#include "PCH/WorldPCH.h"
+#include "Renderer/EclipseUmbraServices.h"
+#include "Renderer/EclipseToolsetUmbraServices.h"
+#include "Renderer/IUmbraRenderer.h"
+#include "ECMemory/ECMemory.h"
+#include "ECMemory/Pools.h"
+#include <stdlib.h>
+
+// FUNCTION: 0x00469470
+void Renderer::EclipseUmbraServices::error(char *message)
+{
+    wchar_t buf[256];
+    mbstowcs(buf, message, 0xff);
+}
+
+// FUNCTION: 0x004694C0
+void *Renderer::EclipseUmbraServices::allocateMemory(unsigned int size)
+{
+    return ECMemory::Allocate(size, 8);
+}
+
+// FUNCTION: 0x004694E0
+void Renderer::EclipseUmbraServices::deallocateMemory(void *block)
+{
+    ECMemory::Free(block);
+}
+
+// Slots 4 and 5 are two-instruction forwarders to the renderer (the exe's stubs 0x004694F0 and 0x00469500).
+// FUNCTION: 0x004694F0
+bool Renderer::EclipseUmbraServices::vf10(unsigned int key)
+{
+    return renderer->CreateQuery(key);
+}
+
+// FUNCTION: 0x00469500
+void Renderer::EclipseUmbraServices::vf14(unsigned int key)
+{
+    renderer->DestroyQuery(key);
+}
+
+// From
+// src/Tools/0x00469510_Renderer_EclipseToolsetUmbraServices_allocateMemory.cpp
+// FUNCTION: 0x00469510
+void *Renderer::EclipseToolsetUmbraServices::allocateMemory(unsigned int size)
+{
+    return malloc(size);
+}
+
+// From
+// src/Tools/0x00469520_Renderer_EclipseToolsetUmbraServices_deallocateMemory.cpp
+// FUNCTION: 0x00469520
+void Renderer::EclipseToolsetUmbraServices::deallocateMemory(void *block)
+{
+    free(block);
+}

@@ -1,0 +1,190 @@
+// The original translation unit of the object 0x007C4C30..0x007C56E0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/WorldPCH.h"
+#include "AreaObjectsIterator.h"
+#include <CCArea.h>
+#include <CCObject.h>
+#include <CCCreature.h>
+#include <CClientExoApp.h>
+#include "World.h"
+#include <vector>
+#include <algorithm>
+#include "ECBase/ECDynArray.h"
+#include "SmartData/Attribute.h"
+#include "CGameObject.h"
+#include "Graphics/ISceneInstance.h"
+#include <windows.h>
+#include <xmmintrin.h>
+#include "EclipseGame.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "Math/Vector4f.h"
+#include "Rect.h"
+#include "CCModule.h"
+#include "EC/ModelPlacement.h"
+#include "Gff4/StructReader.h"
+#include "IRoomLayout.h"
+#include "Math/CollisionOutputParameter.h"
+#include "Math/Vector3.h"
+#include "Physics/IPhysicsScene.h"
+#include <math.h>
+#include <new>
+
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+static inline float DistanceSquared(const Math::Vector4f &point, const Math::Vector4f &camera)
+{
+    Math::Vector4f delta;
+    delta.v = _mm_sub_ps(point.v, camera.v);
+    return delta.y * delta.y + delta.x * delta.x + delta.z * delta.z;
+}
+
+// FUNCTION: 0x007C4C30
+TargetIterator::TargetIterator(int referenceId)
+{
+    targetId = referenceId;
+}
+
+// FUNCTION: 0x007C4C50
+TargetIterator::~TargetIterator()
+{
+}
+
+// FUNCTION: 0x007C4C60
+AreaObjectsIterator::AreaObjectsIterator(unsigned int referenceId, CandidateFilter filter)
+    : TargetIterator(referenceId), filter(filter)
+{
+}
+
+// FUNCTION: 0x007C4C80
+AreaObjectsIterator::~AreaObjectsIterator()
+{
+}
+
+// FUNCTION: 0x007C4C90
+unsigned char AreaObjectsIterator::IsCandidate(CCObject *object)
+{
+    return filter(object);
+}
+
+// FUNCTION: 0x007C4CA0 std::_Push_heap<CCObject * *,int,CCObject *,bool (__cdecl*)(CCObject *,CCObject *)>
+
+// FUNCTION: 0x007C4D20
+unsigned char IsObjectOnScreen(CCObject *object, const Math::Vector4f *offset, int marginX, int marginY)
+{
+    if (object != 0)
+    {
+        Math::VectorXYZ4f p(object->position);
+        if (offset != 0)
+        {
+            __m128 a = p.v;
+            __m128 b = offset->v;
+            p.v = _mm_add_ps(b, a);
+        }
+        long sx = 0;
+        long sy = 0;
+        char ok = 0;
+        Graphics::ICamera *camera = g_graphics->GetCurrentScene()->GetCamera();
+        {
+            Math::VectorXYZ4f q(p);
+            q.w = 1.0f;
+            camera->ProjectToScreenInt(q, &sx, &sy, &ok);
+        }
+        if (ok)
+        {
+            int pt[2];
+            pt[0] = sx;
+            pt[1] = sy;
+            return GetEclipseGame()->GetClientRect().ContainsPointWithMargin(pt, marginX, marginY);
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x007C4E20
+float __cdecl World::DistanceToCamera(CCObject *object, ...)
+{
+    Graphics::ISceneInstance *scene = g_graphics->GetCurrentScene();
+    Graphics::ICamera *camera = scene->GetCamera();
+    Math::Vector4f position;
+    position.x = 0.0f;
+    position.y = 0.0f;
+    position.z = 0.0f;
+    camera->GetPosition(&position.x);
+    return sqrtf(DistanceSquared(object->position, position));
+}
+
+// FUNCTION: 0x007C4EB0
+int __cdecl World::ObjectScreenX(CCObject *object)
+{
+    long x = 0;
+    long y = 0;
+    char inFront = 0;
+    Graphics::ISceneInstance *scene = g_graphics->GetCurrentScene();
+    Graphics::ICamera *camera = scene->GetCamera();
+    camera->ProjectToScreenInt(Math::Vector4f(object->position.x, object->position.y, object->position.z, 1.0f), &x, &y,
+                               &inFront);
+    return x;
+}
+
+// FUNCTION: 0x007C4F50
+bool __cdecl AreaObjectsIterator::LessByScreenX(CCObject *a, CCObject *b)
+{
+    int left = World::ObjectScreenX(a);
+    int right = World::ObjectScreenX(b);
+    return left < right;
+}
+
+// FUNCTION: 0x007C4F80 std::_Median<CCObject * *,bool (__cdecl*)(CCObject *,CCObject *)>
+// FUNCTION: 0x007C5030 std::_Unguarded_partition<CCObject * *,bool (__cdecl*)(CCObject *,CCObject *)>
+// FUNCTION: 0x007C51D0 std::_Sort<CCObject * *,int,bool (__cdecl*)(CCObject *,CCObject *)>
+
+// FUNCTION: 0x007C52C0
+int TargetIterator::StepSortedTarget(int step)
+{
+    ECBase::ECDynArray<CCObject *> cands(0);
+    CollectCandidates(&cands);
+    std::sort(cands.begin(), cands.end(), AreaObjectsIterator::LessByScreenX);
+    if (!cands.IsEmpty())
+    {
+        CCObject *sel;
+        if (targetId != -1)
+            sel = g_clientExoApp->GetObjectById(targetId);
+        else
+            sel = 0;
+        int idx = cands.IndexOf(sel);
+        int r;
+        if (((idx + step) > 0 ? (idx + step) : 0) < static_cast<int>(cands.InlineSize()) - 1)
+            r = ((idx + step) > 0 ? (idx + step) : 0);
+        else
+            r = cands.InlineSize() - 1;
+        targetId = cands[r]->CGameObject_data.Get();
+    }
+    else
+    {
+        targetId = -1;
+    }
+    return targetId;
+}
+
+// FUNCTION: 0x007C5430
+void AreaObjectsIterator::CollectCandidates(ECBase::ECDynArray<CCObject *> *outObjects)
+{
+    CCCreature *creature = g_clientExoApp->GetControlledCreature();
+    if (creature == 0)
+        return;
+    CCArea *area = creature->Area();
+    if (area == 0)
+        return;
+    ECBase::ECDynArray<unsigned int> *ids = &area->objectIds;
+    if (ids->IsEmpty())
+        return;
+    for (unsigned int i = 0; i < ids->size(); ++i)
+    {
+        CCObject *object = g_clientExoApp->GetObjectById((*ids)[i]);
+        if (object != 0 && IsCandidate(object))
+        {
+            outObjects->push_back(object);
+        }
+    }
+}

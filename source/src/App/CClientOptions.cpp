@@ -1,0 +1,1236 @@
+// The original translation unit of the object 0x005DD600..0x005ECA90 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/AppPCH.h"
+#include "Math/MathEpsilon.h"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "CClientOptions.h"
+#include "ECBase/ECDynArray.h"
+#include "SetClientOptionMessage.h"
+#include "SmartData/MemberIterator.h"
+#include "Input.h"
+#include "D3DDriver/D3DGraphicsDriverManager.h"
+#include "RestoreDefaultsMessage.h"
+#include "MessageRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "SmartData/TokenManager.h"
+#include "EclipseGame.h"
+#include "SoundManager.h"
+#include "Graphics/IMoviePlayer.h"
+#include "CommitOptionsMessage.h"
+#include "OnlineFeatures.h"
+#include "IniFile.h"
+#include "AIMaster.h"
+#include "CClientExoApp.h"
+#include "CCParty.h"
+#include "CreatureAbilities.h"
+#include "CCModule.h"
+#include "CScriptEvent.h"
+#include "Journal.h"
+#include "WorldDatabase.h"
+#include "Renderer/ShadowMaps.h"
+#include "Renderer/FrameBufferEffects.h"
+#include "ECLog.h"
+#include "EngineServices.h"
+#include "Diagnostics.h"
+#include "Renderer/Renderer.h"
+#include "KeyTexts.h"
+#include <shlobj.h>
+#include "SmartData/AttributeFormatters.h"
+#include "String/String.h"
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD0230 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD0260 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD0290 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD02C0 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD6440 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD6450 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD6460 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD6470 `dynamic atexit destructor for 'g_triggerTexts''
+
+Messages::ClassInfo CClientOptions::s_classInfo = {-1, 0};
+
+extern CClientOptions *g_ClientOptions;
+
+CClientOptions *g_ClientOptionsSaved;
+
+CClientOptions *g_ClientOptionsDefaults;
+
+extern bool g_useVSync;
+
+static inline bool IsDifferent(const ECBase::ECString &value, const ECBase::ECString &other)
+{
+    return value != &other;
+}
+
+#undef CreateDirectory
+
+namespace ECFileAccess
+{
+bool __cdecl CreateDirectory(const ECBase::ECString &path, bool recursive);
+} // namespace ECFileAccess
+
+void SetGraphicsDetailLevel(int level);
+
+void __cdecl SetTextureQuality(int level); // 0x00459060
+
+template <class T, class V> static inline void SetOptionDefault(SmartData::Attribute<T> &dest, V value)
+{
+    *dest.GetValueAddress() = value;
+}
+static inline void SetOptionDefault(SmartData::Attribute<ECBase::ECString> &dest, const wchar_t *value)
+{
+    dest.GetValueAddress()->Assign(value);
+}
+template <class T, class V>
+static __forceinline void RegisterOption(CClientOptions *options, unsigned int group, SmartData::Attribute<T> &option,
+                                         V value, const char *name)
+{
+    SetOptionDefault(option, value);
+    options->tabs[group]->AddNamedMember(name, &option);
+    options->groupOptionNames[group].push_back(name);
+}
+
+static inline const wchar_t &PathCharacter(const ECBase::ECString &path, unsigned index)
+{
+    return index <= path.size() ? path[index] : path[path.size()];
+}
+
+// FUNCTION: 0x005DD600
+void __cdecl CClientOptions::DestroyGlobals()
+{
+    if (g_ClientOptions != 0)
+    {
+        delete g_ClientOptions;
+        g_ClientOptions = 0;
+    }
+    if (g_ClientOptionsSaved != 0)
+    {
+        delete g_ClientOptionsSaved;
+        g_ClientOptionsSaved = 0;
+    }
+    if (g_ClientOptionsDefaults != 0)
+    {
+        delete g_ClientOptionsDefaults;
+        g_ClientOptionsDefaults = 0;
+    }
+}
+
+// FUNCTION: 0x005DD660
+bool __cdecl CClientOptions::CompareResolutions(const std::pair<int, int> &a, const std::pair<int, int> &b)
+{
+    int countA = a.first;
+    bool result = false;
+    if (countA != 0)
+    {
+        int countB = b.first;
+        if (countB != 0)
+        {
+            int ratioA = (a.second << 4) / countA;
+            int ratioB = (b.second << 4) / countB;
+            if (ratioB < ratioA)
+            {
+                result = false;
+            }
+            else if (ratioB > ratioA)
+            {
+                result = true;
+            }
+            else
+            {
+                result = countA >= countB;
+            }
+        }
+    }
+    return !result;
+}
+
+// FUNCTION: 0x005DD6D0
+Messages::ClassInfo *SetClientOptionMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x005DD710
+Messages::ClassInfo *RestoreDefaultsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// Inline linkage keeps VC8 from propagating the callee's register usage into
+// RegisterClass.
+// FUNCTION: 0x005DD750
+inline Messages::ClassInfo *CClientOptions::StaticClassInfo(){
+    DAO_CLASS_INFO_BODY(SmartData::SmartObject::StaticClassInfo())}
+
+// FUNCTION: 0x005DD7D0
+ECBase::ECString EclipseGame::GetVOLanguageOverride()
+{
+    return voLanguage;
+}
+
+// FUNCTION: 0x005DD800
+ECBase::ECString EclipseGame::GetLocaleOverride()
+{
+    return locale;
+}
+
+// FUNCTION: 0x005DD830 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator[]
+
+// FUNCTION: 0x005DD870 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::GetAt
+
+// FUNCTION: 0x005DD8C0 std::_Push_heap<std::pair<int,int> *,int,std::pair<int,int>,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DD930 std::_Rotate<std::pair<int,int> *,int,std::pair<int,int> >
+// FUNCTION: 0x005DD9E0 std::_Push_heap<int *,int,int,std::less<int> >
+
+// FUNCTION: 0x005DDA30
+void CClientOptions::ApplyAudioOptions()
+{
+    SoundOptions options;
+    options.soundSlider = soundFXVolume.Get();
+    bool a = sFXDisabled.Get();
+    options.soundOff = a;
+    options.musicSlider = musicVolume.Get();
+    options.musicOff = musicDisabled.Get();
+    options.voiceSlider = dialogVolume.Get();
+    options.voiceOff = dialogDisabled.Get();
+    bool enabled = true;
+    float zero = 0.0f;
+    if (a != 0 || options.soundSlider <= zero)
+    {
+        enabled = false;
+    }
+    if (g_graphics->GetMoviePlayer() != 0)
+    {
+        g_graphics->GetMoviePlayer()->SetSoundEnabled(enabled);
+    }
+    SoundManager::Get()->ApplyVolumeOptions(&options);
+}
+
+// FUNCTION: 0x005DDB00
+float CClientOptions::GetGamma()
+{
+    if (gamma.Get() < 0.5f)
+        return gamma.Get() + 0.5f;
+    return (gamma.Get() - 0.5f) * 4.0f + 1.0f;
+}
+
+// FUNCTION: 0x005DDB60 ECBase::ECDynArray<?>::At
+
+// FUNCTION: 0x005DDB90 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005DDBC0 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x005DDC00 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetNumber
+
+// FUNCTION: 0x005DDC10 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromAttribute
+
+// FUNCTION: 0x005DDC70 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x005DDCD0 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005DDD70 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x005DDE30 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetTextInto
+
+// FUNCTION: 0x005DDE50 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetText
+
+// FUNCTION: 0x005DDEF0 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x005DDF60 SmartData::Attribute<TlkString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x005DE000 std::_Med3<std::pair<int,int> *,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DE080 std::_Adjust_heap<std::pair<int,int> *,int,std::pair<int,int>,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DE110 std::_Adjust_heap<int *,int,int,std::less<int> >
+
+// FUNCTION: 0x005DE180
+bool CClientOptions::HandleMessage(const ::SetClientOptionMessage &message)
+{
+    const ECBase::ECString *name = &message.name;
+    int dot = name->find(L'.', 0);
+    if (dot >= 0)
+    {
+        ECBase::ECString prefix = name->CheckedSubstring(0, dot);
+        ECBase::ECString rest = name->CheckedSubstring(dot + 1, 0xffffffff);
+        FindMemberByName(prefix)->FindMemberByName(rest)->SetFromText(&message.value);
+    }
+    else
+    {
+        FindMemberByName(*name)->SetFromText(&message.value);
+    }
+    ApplyAudioOptions();
+    return true;
+}
+
+// FUNCTION: 0x005DE2B0
+bool CClientOptions::LoadGroupFromIni(unsigned int group, IniFile *ini)
+{
+    bool anyRead = false;
+    ECBase::ECString value;
+    for (unsigned int index = 0; index < groupOptionNames[group].InlineSize(); ++index)
+    {
+        ECBase::ECString &key = groupOptionNames[group][index];
+        SmartData::IAttribute *attribute = (*tabs.GetOrDefault(group))->FindMemberByName(key);
+        bool read = ini->ReadIniString(value, settingsDirectory + L"DragonAge.ini", s_groupNames[group], key);
+        if (read)
+        {
+            attribute->SetFromText(&value);
+            anyRead = true;
+        }
+        else
+        {
+            ini->WriteIniString(attribute->GetText(), settingsDirectory + L"DragonAge.ini", s_groupNames[group], key);
+        }
+    }
+    if (group == 2)
+        Input::LoadKeyBindings();
+    return anyRead;
+}
+
+// FUNCTION: 0x005DE5B0
+void CClientOptions::SaveGroupToIni(unsigned int group, IniFile *ini)
+{
+    ECBase::ECString base;
+    for (unsigned int i = 0; i < groupOptionNames[group].size(); ++i)
+    {
+        ECBase::ECString &name = groupOptionNames[group][i];
+        ECBase::ECString current = (*tabs.GetOrDefault(group))->FindMemberByName(name)->GetText();
+        ECBase::ECString saved = (*g_ClientOptionsSaved->tabs.GetOrDefault(group))->FindMemberByName(name)->GetText();
+        if (current != &saved)
+        {
+            ini->WriteIniString(current, settingsDirectory + L"DragonAge.ini", s_groupNames[group], name);
+        }
+    }
+    if (group == 2)
+        Input::SaveKeyBindings();
+}
+
+// FUNCTION: 0x005DE8A0 MessageRegistry::RegisterHandler<CClientOptions,SetClientOptionMessage,{CClientOptions::HandleMessage,0}>
+
+// FUNCTION: 0x005DE960 std::_Median<std::pair<int,int> *,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DEA00 std::_Make_heap<std::pair<int,int> *,int,std::pair<int,int>,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DEA50 std::_Median<int *,std::less<int> >
+// FUNCTION: 0x005DEB80 std::_Make_heap<int *,int,int,std::less<int> >
+
+// FUNCTION: 0x005DEC10
+void CClientOptions::SendOptionTelemetry(unsigned int tab, const ECBase::ECString &name, unsigned int id)
+{
+    if ((*tabs.GetOrDefault(tab))->HasMemberByName(name))
+    {
+        ECBase::ECString current = (*tabs.GetOrDefault(tab))->FindMemberByName(name)->GetText();
+        ECBase::ECString saved = (*g_ClientOptionsSaved->tabs.GetOrDefault(tab))->FindMemberByName(name)->GetText();
+        if (current != &saved)
+        {
+            ECBase::ECString message;
+            ECBase::ECString::Format(&message, L"%u/%s", id, current.c_str());
+            EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry('GAME', 'HOPN', message, 0);
+        }
+    }
+}
+
+static inline const std::pair<int, int> &ResolutionAt(std::vector<std::pair<int, int> > &values, unsigned int index)
+{
+    if (index < values.size())
+    {
+        return values[index];
+    }
+    return ECBase::ECDynArray<std::pair<int, int> >::s_default;
+}
+
+// FUNCTION: 0x005DEE10
+void CClientOptions::ApplyVideoSelections()
+{
+    if (screenResIndex.Get() >= 0)
+    {
+        int n = resolutions.size();
+        if (screenResIndex.Get() < n)
+        {
+            resolutionWidth.Set(ResolutionAt(resolutions, screenResIndex.Get()).first);
+            resolutionHeight.Set(ResolutionAt(resolutions, screenResIndex.Get()).second);
+        }
+    }
+    if (refreshRateIndex.Get() >= 0)
+    {
+        int n = refreshRates.InlineSize();
+        if (refreshRateIndex.Get() < n)
+        {
+            refreshRate.Set(refreshRates[refreshRateIndex.Get()]);
+        }
+    }
+    if (antialiasIndex.Get() >= 0)
+    {
+        int n = antialiasList.GetValueAddress()->InlineSize();
+        if (antialiasIndex.Get() < n)
+        {
+            antialiasingLevel = (*antialiasList.GetValueAddress())[antialiasIndex.Get()];
+            Renderer::SetMultisampleRequest(antialiasingLevel.Get());
+        }
+    }
+    if (anisotropicIndex.Get() >= 0)
+    {
+        int n = anisotropicLevels.InlineSize();
+        if (anisotropicIndex.Get() < n)
+        {
+            anisotropicFilteringLevel.Set(anisotropicLevels[anisotropicIndex.Get()]);
+        }
+    }
+    g_useVSync = useVSync.Get();
+}
+
+typedef std::pair<int, int> Resolution;
+
+typedef SmartData::Attribute<int> IntAttribute;
+
+typedef SmartData::Attribute<ECBase::ECString> StringAttribute;
+
+// The lookup body is visible to this caller in the original translation unit.
+// FUNCTION: 0x005DF2B0 std::_Unguarded_partition<std::pair<int,int> *,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DF4B0 std::_Insertion_sort<std::pair<int,int> *,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DF550 std::_Unguarded_partition<int *,std::less<int> >
+// FUNCTION: 0x005DF690 std::_Insertion_sort<int *,std::less<int> >
+
+// FUNCTION: 0x005DF7E0
+template <> inline int ECBase::ECDynArray<Resolution>::IndexOf(const Resolution &value)
+{
+    iterator found = std::find(begin(), end(), value);
+    if (found == end())
+        return -1;
+    return found - begin();
+}
+
+static __forceinline void FindOptionPair(CClientOptions *options, unsigned int tab, const ECBase::ECString &name,
+                                         const ECBase::ECString &savedName, SmartData::IAttribute *&saved,
+                                         SmartData::IAttribute *&current)
+{
+    saved = g_ClientOptionsSaved->tabs[tab]->FindMemberByName(savedName);
+    current = options->tabs[tab]->FindMemberByName(name);
+}
+
+// The last online option uses the out-of-line At lookup for both tabs.
+static __forceinline void FindOptionPairAt(CClientOptions *options, unsigned int tab, const ECBase::ECString &name,
+                                           const ECBase::ECString &savedName, SmartData::IAttribute *&saved,
+                                           SmartData::IAttribute *&current)
+{
+    saved = (*g_ClientOptionsSaved->tabs.At(tab))->FindMemberByName(savedName);
+    current = (*options->tabs.At(tab))->FindMemberByName(name);
+}
+
+// Keep both option texts alive until the end of the condition.
+#define OPTION_CHANGED(tab, key)                                                                                       \
+    (FindOptionPair(this, tab, key, key, saved, current), IsDifferent(current->GetText(), saved->GetText()))
+#define OPTION_CHANGED_AT(tab, key)                                                                                    \
+    (FindOptionPairAt(this, tab, key, key, saved, current), IsDifferent(current->GetText(), saved->GetText()))
+
+// FUNCTION: 0x005DF880 std::_Sort_heap<std::pair<int,int> *,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DF8E0 std::_Sort_heap<int *,std::less<int> >
+// FUNCTION: 0x005DFBE0 std::_Sort<std::pair<int,int> *,int,bool (__cdecl*)(std::pair<int,int> const &,std::pair<int,int> const &)>
+// FUNCTION: 0x005DFCD0 std::_Sort<int *,int,std::less<int> >
+
+// FUNCTION: 0x005DFDC0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x005DFE40 SmartData::IndexedMemberLookup<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>>::GetMemberName
+
+// FUNCTION: 0x005DFEC0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x005DFF20 SmartData::ArrayMemberIteratorImpl<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> > >::IsValid
+
+// FUNCTION: 0x005DFF60 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::FindMember
+
+// FUNCTION: 0x005DFFB0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::HasMember
+
+// FUNCTION: 0x005DFFF0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberCount
+
+// FUNCTION: 0x005E0010 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x005E0040 SmartData::ArrayMemberIteratorImpl<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> > >::GetValue
+
+// FUNCTION: 0x005E01B0 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator==
+
+// FUNCTION: 0x005E0230 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator!=
+
+// FUNCTION: 0x005E05A0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::~Attribute
+
+// FUNCTION: 0x005E0620 SmartData::IndexedMemberLookup<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>>::GetMemberName
+
+// FUNCTION: 0x005E06A0
+template <>
+SmartData::Attribute<int, SmartData::NoMemberLookup> *ECBase::ECDynArray<
+    SmartData::Attribute<int, SmartData::NoMemberLookup> >::At(unsigned int index)
+{
+    return index < size() ? &(*this)[index] : &s_default;
+}
+
+// FUNCTION: 0x005E06E0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetMemberName
+
+// FUNCTION: 0x005E0700
+template <>
+inline SmartData::IAttribute *SmartData::ArrayMemberIteratorImpl<
+    ECBase::ECDynArray<SmartData::Attribute<int, SmartData::NoMemberLookup> > >::GetValue()
+{
+    return &(*container)[index];
+}
+
+// FUNCTION: 0x005E0730 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::CreateMemberIterator
+
+// FUNCTION: 0x005E0760 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::HasMember
+
+// FUNCTION: 0x005E0800 std::operator==<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>,std::allocator<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>>
+
+// FUNCTION: 0x005E0890 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator==
+
+// FUNCTION: 0x005E0F00 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator=
+
+// FUNCTION: 0x005E1070 std::vector<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>,std::allocator<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> > >::resize
+
+// FUNCTION: 0x005E1310 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >
+
+// FUNCTION: 0x005E1370
+void CClientOptions::ApplyChangedOptions()
+{
+    SmartData::IAttribute *saved;
+    SmartData::IAttribute *current;
+
+    if (WorldDatabase::Get())
+    {
+        ECBase::ECDynArray<unsigned int> ids(0);
+        WorldDatabase::Get()->GetObjectIds(ids);
+        if (OPTION_CHANGED(0, "ShowGore"))
+        {
+            for (unsigned int i = 0; i < ids.size(); ++i)
+            {
+                CCCreature *creature = g_clientExoApp->GetCreatureById(ids[i]);
+                if (creature)
+                    creature->ApplyGoreLevel(creature->appearance);
+            }
+        }
+        if (OPTION_CHANGED(0, "PlotAssist"))
+        {
+            for (unsigned int i = 0; i < ids.size(); ++i)
+            {
+                CCObject *object = g_clientExoApp->GetObjectById(ids[i]);
+                if (object)
+                    object->UpdatePlotMarker();
+            }
+            if (g_clientExoApp->GetJournal())
+            {
+                g_clientExoApp->GetJournal()->RebuildPlotGivers();
+                g_clientExoApp->GetJournal()->RebuildPlotDestinations();
+            }
+        }
+    }
+    if (OPTION_CHANGED(4, "EnableShadows"))
+        Renderer::ShadowMaps::SetEnabled(enableShadows.Get());
+    if (OPTION_CHANGED(4, "EnableFrameBufferEffects"))
+        g_frameEffectsEnabled = enableFrameBufferEffects.Get();
+    if (OPTION_CHANGED(4, "GraphicsDetailLevel"))
+        SetGraphicsDetailLevel(graphicsDetailLevel.Get());
+    if (OPTION_CHANGED(4, "TexturePack"))
+        SetTextureQuality(texturePack.Get());
+    ApplyAudioOptions();
+    if (OPTION_CHANGED(4, "ResolutionWidth") || OPTION_CHANGED(4, "ResolutionHeight") ||
+        OPTION_CHANGED(4, "FullScreen"))
+    {
+        EclipseGame::Get()->SetDisplayMode(resolutionWidth.Get(), resolutionHeight.Get(), !fullScreen.Get());
+    }
+    else if (OPTION_CHANGED(4, "AntialiasingLevel") || OPTION_CHANGED(4, "UseVSync"))
+    {
+        g_graphics->ResetDevice();
+    }
+    if (OPTION_CHANGED(1, "EnableOnlineFeatures") || OPTION_CHANGED(1, "EnableOnlineAutoLogin") ||
+        OPTION_CHANGED(1, "EnableOnlineTelemetry") || OPTION_CHANGED(1, "EnableOnlineStats") ||
+        OPTION_CHANGED(1, "AutoDownloadOffers") || OPTION_CHANGED(1, "InstallPromptInGame") ||
+        OPTION_CHANGED_AT(1, "AutoDownloadOldEntitlements"))
+    {
+        EclipseGame::Get()->GetOnlineFeatures()->ApplyOnlineOptions();
+    }
+    if (OPTION_CHANGED(1, "EnableOnlineFeatures"))
+    {
+        if (enableOnlineFeatures.Get())
+        {
+            if (!IsLogSuppressed() && EngineServices::Get())
+                ECLog::Log(EngineServices::GetLog(), L".\\coptions.cpp", 0x470, 0x2e, L"EnableOnlineFeatures enabled.");
+        }
+        else
+        {
+            if (!IsLogSuppressed() && EngineServices::Get())
+                ECLog::Log(EngineServices::GetLog(), L".\\coptions.cpp", 0x474, 0x2e,
+                           L"EnableOnlineFeatures disabled.");
+        }
+    }
+}
+
+// FUNCTION: 0x005E34E0 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >
+
+// FUNCTION: 0x005E3540 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::operator=
+
+// FUNCTION: 0x005E3560
+template <> ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString> >::ECDynArray(unsigned int count)
+{
+    if (count > 0)
+        resize(count);
+}
+
+// FUNCTION: 0x005E35C0 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >::Resize
+// FUNCTION: 0x005E35D0 ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >::Clear
+
+// FUNCTION: 0x005E36C0 ECBase::ECDynArray<std::pair<int,int> >::ECDynArray<std::pair<int,int> >
+
+// FUNCTION: 0x005E3720 ECBase::ECDynArray<?>::Clear
+
+// FUNCTION: 0x005E3800 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005E3940 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x005E3980
+void CClientOptions::BuildRefreshRateChoices()
+{
+    refreshRateIndex.Set(0);
+    const std::pair<int, int> &chosen = ResolutionAt(resolutions, screenResIndex.Get());
+    IExternalDeviceCaps *caps = g_graphics->GetDisplayEnumerator();
+    ECBase::ECDynArray<Graphics::DisplayModeEntry> *modes = caps->GetDisplayModes();
+    refreshRates.Clear(false);
+    for (unsigned int i = 0; i < modes->size(); ++i)
+    {
+        if ((*modes)[i].width == chosen.first && (*modes)[i].height == chosen.second)
+        {
+            int rate = (*modes)[i].refreshRate;
+            if (refreshRates.IndexOf(rate) == -1)
+            {
+                refreshRates.push_back(rate);
+            }
+        }
+    }
+    std::vector<int> &rates = refreshRates;
+    std::sort(rates.begin(), rates.end(), std::less<int>());
+    for (unsigned int j = 0; j < refreshRates.size(); ++j)
+    {
+        if (refreshRates[j] == refreshRate.Get())
+        {
+            refreshRateIndex.Set(j);
+            break;
+        }
+    }
+}
+
+#undef OPTION_CHANGED
+#undef OPTION_CHANGED_AT
+
+// FUNCTION: 0x005E3B80
+void CClientOptions::OnNotify(void *observable)
+{
+    if (observable == &gamma)
+    {
+        if (D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver() != 0)
+        {
+            D3DDriver::D3DGraphicsDriverManager *manager = D3DDriver::D3DGraphicsDriverManager::Get();
+            manager->GetCurrentDriver()->ApplyBrightnessContrastGamma(0.0f, 0.0f, GetGamma());
+        }
+    }
+    else if (observable == &screenResIndex)
+    {
+        BuildRefreshRateChoices();
+    }
+    else if (observable == &swapMouseButtons)
+    {
+        Input::SetPerformActionKeys();
+    }
+}
+
+static inline bool MatchesAspectRatio(float ratio, float target)
+{
+    const float tolerance = 0.000001f;
+    return !(ratio + tolerance < target) && ratio - tolerance <= target;
+}
+
+// FUNCTION: 0x005E3C10 SmartData::ArrayFromText<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>>
+
+// FUNCTION: 0x005E3D00 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >
+
+// FUNCTION: 0x005E3D80 ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>::Clear
+
+// FUNCTION: 0x005E3E60 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005E4020 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Set
+
+// FUNCTION: 0x005E4060 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x005E40F0
+void CClientOptions::BuildResolutionChoices()
+{
+    screenResIndex.Set(0);
+    antialiasIndex.Set(0);
+    anisotropicIndex.Set(0);
+    IExternalDeviceCaps *caps = g_graphics->GetDisplayEnumerator();
+    ECBase::ECDynArray<Graphics::DisplayModeEntry> *modes = caps->GetDisplayModes();
+    resolutions.Clear(false);
+    for (unsigned i = 0; i < modes->size(); ++i)
+    {
+        Resolution resolution = std::make_pair((*modes)[i].width, (*modes)[i].height);
+        if (resolutions.IndexOf(resolution) == -1)
+            resolutions.push_back(resolution);
+    }
+
+    int width = g_graphics->GetWindowWidth();
+    int height = g_graphics->GetWindowHeight();
+    {
+        Resolution current(width, height);
+        if (resolutions.IndexOf(current) == -1)
+            resolutions.push_back(current);
+    }
+    std::vector<Resolution> &choices = resolutions;
+    std::sort(choices.begin(), choices.end(), CompareResolutions);
+
+    ECBase::ECDynArray<Graphics::MultisampleType> *supported = caps->GetMultisampleTypes();
+    ECBase::ECDynArray<IntAttribute> *antialiasChoices = antialiasList.GetValueAddress();
+    antialiasChoices->Clear(false);
+    {
+        IntAttribute disabled(0);
+        antialiasChoices->push_back(disabled);
+    }
+    for (unsigned long level = 2; level <= 16; level *= 2)
+    {
+        if (supported->VectorContains(static_cast<Graphics::MultisampleType>(level)))
+        {
+            IntAttribute samples(level);
+            antialiasChoices->push_back(samples);
+        }
+    }
+    for (unsigned i = 1; i < antialiasChoices->size(); ++i)
+    {
+        if ((*antialiasChoices)[i] == antialiasingLevel)
+        {
+            antialiasIndex.Set(i);
+            break;
+        }
+    }
+
+    unsigned maxAnisotropy = caps->GetMaxAnisotropy();
+    anisotropicLevels.Clear(false);
+    anisotropicLevels.push_back(0);
+    for (unsigned long level = 2; level <= maxAnisotropy; level *= 2)
+        anisotropicLevels.push_back(level);
+    for (unsigned i = 1; i < anisotropicLevels.size(); ++i)
+    {
+        if (anisotropicLevels[i] == anisotropicFilteringLevel.Get())
+        {
+            anisotropicIndex.Set(i);
+            break;
+        }
+    }
+
+    ECBase::ECString text;
+    ECBase::ECDynArray<StringAttribute> *resolutionLabels = screenResList.GetValueAddress();
+    resolutionLabels->Clear(false);
+    for (unsigned i = 0; i < resolutions.size(); ++i)
+    {
+        float ratio = static_cast<float>(resolutions[i].first) / resolutions[i].second;
+        ECBase::ECString suffix;
+        if (MatchesAspectRatio(ratio, 1.25f))
+            suffix.Assign(L" (5:4)");
+        else if (MatchesAspectRatio(ratio, 1.3333334f))
+            suffix.Assign(L" (4:3)");
+        else if (MatchesAspectRatio(ratio, 1.6f))
+            suffix.Assign(L" (16:10)");
+        else if (MatchesAspectRatio(ratio, 1.7777778f))
+            suffix.Assign(L" (16:9)");
+        ECBase::ECString::Format(&text, L"%d x %d%s", resolutions[i].first, resolutions[i].second, suffix.c_str());
+        resolutionLabels->push_back(text);
+        if (resolutions[i].first == width && resolutions[i].second == height)
+            screenResIndex.Set(i);
+    }
+    BuildRefreshRateChoices();
+}
+
+// FUNCTION: 0x005E4880
+void CClientOptions::CopyToSaved(bool rebuildVideoModes)
+{
+    for (int group = 0; group < 6; ++group)
+    {
+        SmartData::MemberIterator it(*tabs.GetOrDefault(group));
+        while (it.IsValid())
+        {
+            SmartData::SmartObject **savedTab = g_ClientOptionsSaved->tabs.GetOrDefault(group);
+            ECBase::ECString *name = it.GetName();
+            SmartData::IAttribute *saved = (*savedTab)->FindMemberByName(*name);
+            saved->SetFromAttribute(it.GetValue());
+            it.MoveNext();
+        }
+    }
+    if (rebuildVideoModes)
+    {
+        BuildResolutionChoices();
+    }
+}
+
+// FUNCTION: 0x005E49C0
+void CClientOptions::CopyTabFrom(CClientOptions *source, unsigned group)
+{
+    if (group <= 5)
+    {
+        {
+            SmartData::MemberIterator it(*tabs.GetOrDefault(group));
+            while (it.IsValid())
+            {
+                SmartData::IAttribute *target = it.GetValue();
+                SmartData::SmartObject **slot = source->tabs.GetOrDefault(group);
+                ECBase::ECString *name = it.GetName();
+                SmartData::IAttribute *sourceAttribute = (*slot)->FindMemberByName(*name);
+                target->SetFromAttribute(sourceAttribute);
+                it.MoveNext();
+            }
+        }
+        if (group == 3)
+            ApplyAudioOptions();
+        else if (group == 4)
+            BuildResolutionChoices();
+        else if (group == 2)
+            Input::LoadKeyBindings();
+    }
+}
+
+// FUNCTION: 0x005E4B20 SmartData::ArrayFromText<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>>
+
+// FUNCTION: 0x005E4C10 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x005E4CA0
+CClientOptions::~CClientOptions()
+{
+    ClearToken(L"ClientOptions");
+    tabs.DestroyAll(0);
+}
+
+// FUNCTION: 0x005E52A0
+Messages::ClassInfo *CClientOptions::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x005E5350 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005E5A20 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005E5AA0 WStringMap<DebugOptions::Range>::~WStringMap
+
+// FUNCTION: 0x005E5B30
+template <>
+WStringMap<DebugOptions::Range>::WStringMap(const WStringMap &other)
+    : map(other.map), name(other.name), defaultValue(other.defaultValue)
+{
+}
+
+// FUNCTION: 0x005E5BA0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>>,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+
+// FUNCTION: 0x005E5C20 DebugOptions::DebugOptions(const DebugOptions &)
+
+// FUNCTION: 0x005E5F40
+void CClientOptions::RestoreTabDefaults(unsigned int tab)
+{
+    CopyTabFrom(g_ClientOptionsDefaults, tab);
+    if (tab == 2)
+    {
+        Input::ResetKeys();
+    }
+}
+
+// FUNCTION: 0x005E5F60
+void CClientOptions::RevertAll()
+{
+    for (unsigned int i = 0; i < tabs.InlineSize(); ++i)
+    {
+        CopyTabFrom(g_ClientOptionsSaved, i);
+    }
+}
+
+// FUNCTION: 0x005E60A0 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::SetFromText
+
+// FUNCTION: 0x005E60E0 SmartData::Attribute<float,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::GetTextInto
+
+// FUNCTION: 0x005E6110
+template <> ECBase::ECString SmartData::Attribute<float, SmartData::NoMemberLookup>::GetText()
+{
+    ECBase::ECString text;
+    float value = Get();
+    String::FromFloat(&value, &text);
+    return text;
+}
+
+// FUNCTION: 0x005E61A0
+bool CClientOptions::HandleMessage(const RestoreDefaultsMessage &msg)
+{
+    RestoreTabDefaults(msg.tabIndex);
+    return true;
+}
+
+// FUNCTION: 0x005E6200 MessageRegistry::RegisterHandler<CClientOptions,RestoreDefaultsMessage,{CClientOptions::HandleMessage,0}>
+
+// FUNCTION: 0x005E6280
+void CClientOptions::SaveToDragonAgeIni()
+{
+    ApplyVideoSelections();
+    iniVersion.Set(0x410);
+    IniFile ini;
+    for (int group = 0; group < 6; ++group)
+    {
+        SaveGroupToIni(group, &ini);
+    }
+    // The debug-options save hook is folded into the release-build no-op.
+    debugOptions.SaveToDragonAgeIni();
+}
+
+// FUNCTION: 0x005E6360
+bool CClientOptions::ApplyIniVersionDefaults()
+{
+    bool needApply = false;
+    if (iniVersion.Get() < 0x410)
+    {
+        needApply = true;
+    }
+    else
+    {
+        IniFile ini;
+        ECBase::ECString value;
+        if (!ini.ReadIniString(value, settingsDirectory + L"DragonAge.ini", s_groupNames[0], "IniVersion"))
+        {
+            needApply = true;
+        }
+    }
+    if (needApply)
+    {
+        if (iniVersion.Get() < 0x410)
+        {
+            autoUploadScreenshot.Set(false);
+            autoUploadScreenshot.NotifyObservers();
+        }
+        if (iniVersion.Get() < 0x3ec)
+        {
+            (startupMovies.GetAt(1))->GetValueAddress()->Assign(L"dragon_age_main.bik");
+            (startupMovies.GetAt(2))->GetValueAddress()->Assign(L"");
+        }
+        if (iniVersion.Get() <= 0x3eb)
+        {
+            lootShimmer.Set(true);
+        }
+        if (iniVersion.Get() <= 0x3ea)
+        {
+            subtitlesLevel = g_ClientOptionsSaved->subtitlesLevel;
+        }
+        if (iniVersion.Get() <= 0x3e9)
+        {
+            gamma.Set(g_ClientOptionsSaved->gamma.Get());
+        }
+    }
+    return needApply;
+}
+
+// FUNCTION: 0x005E6600
+void CClientOptions::LoadFromDragonAgeIni()
+{
+    IniFile ini;
+    videoSettingsLoaded = false;
+    for (int group = 0; group < 6; ++group)
+    {
+        bool loaded = LoadGroupFromIni(group, &ini);
+        if (group == 4)
+        {
+            videoSettingsLoaded = loaded;
+        }
+    }
+    debugOptions.LoadFromDragonAgeIni();
+    ApplyIniVersionDefaults();
+    const int &level = antialiasingLevel.Get();
+    Renderer::SetMultisampleRequest(level);
+    const bool &vsync = useVSync.Get();
+    g_useVSync = vsync;
+    if (GetEclipseGame()->startupCutsceneRequested)
+    {
+        debugOptions.skipCharGen.Set(true);
+    }
+}
+
+// FUNCTION: 0x005E6B00
+template <> ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::ECDynArray(const ECDynArray &other)
+{
+    ECBase::ECDynArrayCopyAssign(*this, other);
+}
+
+// FUNCTION: 0x005E6B60
+bool CClientOptions::HandleMessage(const CommitOptionsMessage &)
+{
+    SaveToDragonAgeIni();
+    ApplyChangedOptions();
+    if (g_clientExoApp && g_clientExoApp->GetModule())
+    {
+        AIMaster *ai = g_clientExoApp->aiMaster;
+        if (ai)
+        {
+            CCModule *module = g_clientExoApp->GetModule();
+            int id = module->CGameObject_data.Get();
+            CScriptEvent *event = new CScriptEvent;
+            event->type = 0x60;
+            event->creator = id;
+            ai->AddEventDeltaTime(0, 0, id, id, 10, event);
+        }
+    }
+    if (EclipseGame::Get())
+    {
+        SendOptionTelemetry(0, "DifficultyLevel", 0x4f7c8);
+        SendOptionTelemetry(0, "PlotAssist", 0x4f7cb);
+        SendOptionTelemetry(0, "ShowGore", 0x4f7c9);
+        SendOptionTelemetry(0, "ShowTutorials", 0x4f7ca);
+        SendOptionTelemetry(0, "AutoPauseCombat", 0x4f7cd);
+        SendOptionTelemetry(0, "AutoSave", 0x4f7ce);
+        SendOptionTelemetry(0, "SubtitlesLevel", 0x4f7cf);
+        SendOptionTelemetry(0, "ShowPartyDamageNumbers", 0x4f7d3);
+        SendOptionTelemetry(0, "ShowHostileDamageNumbers", 0x4f7d4);
+        SendOptionTelemetry(0, "ShowSpecialMoveFloaties", 0x601f5);
+        SendOptionTelemetry(1, "EnableOnlineAutoLogin", 0x5c001);
+        SendOptionTelemetry(1, "EnableOnlineTelemetry", 0x5c002);
+        SendOptionTelemetry(1, "AutoDownloadOffers", 0x5c003);
+        SendOptionTelemetry(1, "InstallPromptInGame", 0x5c004);
+        SendOptionTelemetry(1, "AutoScreenshots", 0x5c203);
+        SendOptionTelemetry(1, "AutoScreenshotsNotification", 0x61558);
+        SendOptionTelemetry(1, "AutoUploadScreenshot", 0x5c006);
+        SendOptionTelemetry(1, "AutoUploadAchievements", 0x5c007);
+        SendOptionTelemetry(1, "AutoUploadProfile", 0x5c008);
+        SendOptionTelemetry(1, "AutoUploadStats", 0x5c009);
+        SendOptionTelemetry(2, "InvertXAxis", 0x4f7d7);
+        SendOptionTelemetry(2, "InvertYAxis", 0x4f7d8);
+        SendOptionTelemetry(2, "SwapMouseButtons", 0x601f6);
+        SendOptionTelemetry(3, "SFXDisabled", 0x4f7d9);
+        SendOptionTelemetry(3, "MusicDisabled", 0x4f7da);
+        SendOptionTelemetry(3, "DialogDisabled", 0x4f7db);
+        SendOptionTelemetry(3, "UseStereoSound", 0x61c7f);
+        SendOptionTelemetry(3, "SoundFXVolume", 0x4f7dc);
+        SendOptionTelemetry(3, "DialogVolume", 0x4f7dd);
+        SendOptionTelemetry(3, "MusicVolume", 0x4f7de);
+        SendOptionTelemetry(4, "FullScreen", 0x4f7df);
+        SendOptionTelemetry(4, "UseVSync", 0x4f7e2);
+        SendOptionTelemetry(4, "Gamma", 0x4f7e6);
+        SendOptionTelemetry(4, "TexturePack", 0x5bfff);
+        SendOptionTelemetry(4, "GraphicsDetailLevel", 0x5aa23);
+        SendOptionTelemetry(4, "ForceLowSettings", 0x5bffe);
+        SendOptionTelemetry(4, "EnableFrameBufferEffects", 0x4f7eb);
+        SendOptionTelemetry(4, "AntialiasingLevel", 0x4f7f0);
+    }
+    CopyToSaved(false);
+    return true;
+}
+
+// FUNCTION: 0x005E7440 CClientOptions::CClientOptions(const CClientOptions &)
+
+// FUNCTION: 0x005E7BF0 MessageRegistry::RegisterHandler<CClientOptions,CommitOptionsMessage,{CClientOptions::HandleMessage,0}>
+
+// FUNCTION: 0x005E7C70
+SmartData::SmartObject *CClientOptions::Clone()
+{
+    return new CClientOptions(*this);
+}
+
+// FUNCTION: 0x005E7CE0
+void CClientOptions::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()->RegisterHandler<CClientOptions, SetClientOptionMessage, &CClientOptions::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<CClientOptions, CommitOptionsMessage, &CClientOptions::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<CClientOptions, RestoreDefaultsMessage, &CClientOptions::HandleMessage>();
+}
+
+// FUNCTION: 0x005E7D10 ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >
+
+// FUNCTION: 0x005E7D80 ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::Resize
+
+// This override leaves the return register as set by its last call.
+// FUNCTION: 0x005E7DB0
+void CClientOptions::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        SmartData::SmartObject::RegisterClass();
+        CClientOptions::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x005E7DD0
+CClientOptions::CClientOptions()
+    : screenResList(ECBase::ECDynArray<SmartData::Attribute<ECBase::ECString> >(0)),
+      antialiasList(ECBase::ECDynArray<SmartData::Attribute<int> >(0)), videoSettingsLoaded(false)
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        SmartData::SmartObject::RegisterClass();
+        RegisterMessageHandlers();
+    }
+
+    tabs.Resize(6);
+    groupOptionNames.Resize(6);
+    for (int i = 0; i < 6; ++i)
+    {
+        tabs[i] = new SmartData::SmartObject();
+        AddNamedMember(s_groupNames[i], tabs[i]);
+    }
+
+    // Group 0: GameOptions
+    RegisterOption(this, 0, iniVersion, 0x410, "IniVersion");
+    RegisterOption(this, 0, difficultyLevel, 1, "DifficultyLevel");
+    RegisterOption(this, 0, subtitlesLevel, 0, "SubtitlesLevel");
+    RegisterOption(this, 0, showGore, true, "ShowGore");
+    RegisterOption(this, 0, showTutorials, true, "ShowTutorials");
+    RegisterOption(this, 0, plotAssist, 1, "PlotAssist");
+    RegisterOption(this, 0, autoPauseCombat, false, "AutoPauseCombat");
+    RegisterOption(this, 0, autoSave, true, "AutoSave");
+    RegisterOption(this, 0, showPartyDamageNumbers, true, "ShowPartyDamageNumbers");
+    RegisterOption(this, 0, showHostileDamageNumbers, true, "ShowHostileDamageNumbers");
+    RegisterOption(this, 0, showSpecialMoveFloaties, true, "ShowSpecialMoveFloaties");
+    RegisterOption(this, 0, locale, L"", "Locale");
+    RegisterOption(this, 0, voLanguage, L"", "VOLanguage");
+    RegisterOption(this, 0, lastCampaign, L"single player", "LastCampaign");
+    RegisterOption(this, 0, achievementDisplayTime, 5.0f, "AchievementDisplayTime");
+    RegisterOption(this, 0, lastPlayedGame, L"", "LastPlayedGame");
+    RegisterOption(this, 0, completedTraining, 0, "CompletedTraining");
+    RegisterOption(this, 0, lootShimmer, true, "LootShimmer");
+    RegisterOption(this, 0, skipWelcomeMessage, false, "SkipWelcomeMessage");
+    RegisterOption(this, 0, screenEdgePanning, true, "ScreenEdgePanning");
+
+    // Group 1: OnlineOptions
+    RegisterOption(this, 1, nucleusOnlineLoginAuthenticationToken, L"", "NucleusOnlineLoginAuthenticationToken");
+    RegisterOption(this, 1, enableOnlineAutoLogin, true, "EnableOnlineAutoLogin");
+    RegisterOption(this, 1, enableOneTimeOnlineAutoLogin, false, "EnableOneTimeOnlineAutoLogin");
+    RegisterOption(this, 1, enableOnlineFeatures, true, "EnableOnlineFeatures");
+    RegisterOption(this, 1, enableOnlineTelemetry, true, "EnableOnlineTelemetry");
+    RegisterOption(this, 1, enableOnlineStats, true, "EnableOnlineStats");
+    RegisterOption(this, 1, autoDownloadOffers, true, "AutoDownloadOffers");
+    RegisterOption(this, 1, installPromptInGame, true, "InstallPromptInGame");
+    RegisterOption(this, 1, autoDownloadOldEntitlements, false, "AutoDownloadOldEntitlements");
+    RegisterOption(this, 1, autoScreenshots, true, "AutoScreenshots");
+    RegisterOption(this, 1, autoUploadScreenshot, false, "AutoUploadScreenshot");
+    RegisterOption(this, 1, autoUploadAchievements, false, "AutoUploadAchievements");
+    RegisterOption(this, 1, autoUploadProfile, true, "AutoUploadProfile");
+    RegisterOption(this, 1, autoUploadStats, false, "AutoUploadStats");
+    RegisterOption(this, 1, autoScreenshotsNotification, true, "AutoScreenshotsNotification");
+    RegisterOption(this, 1, screenshotFilterOption, 0, "ScreenshotFilterOption");
+    RegisterOption(this, 1, shownServerClosed, false, "ShownServerClosed");
+
+    // Group 2: ControlOptions
+    RegisterOption(this, 2, invertXAxis, false, "InvertXAxis");
+    RegisterOption(this, 2, invertYAxis, false, "InvertYAxis");
+    RegisterOption(this, 2, swapMouseButtons, false, "SwapMouseButtons");
+    RegisterOption(this, 2, mouseSensitivity, 1.0f, "MouseSensitivity");
+    RegisterOption(this, 2, mouseZoomSensitivity, 2.0f, "MouseZoomSensitivity");
+
+    // Group 3: AudioOptions
+    RegisterOption(this, 3, soundDisabled, false, "SoundDisabled");
+    RegisterOption(this, 3, sFXDisabled, false, "SFXDisabled");
+    RegisterOption(this, 3, dialogDisabled, false, "DialogDisabled");
+    RegisterOption(this, 3, musicDisabled, false, "MusicDisabled");
+    RegisterOption(this, 3, musicSystemDisabled, false, "MusicSystemDisabled");
+    RegisterOption(this, 3, useStereoSound, false, "UseStereoSound");
+    RegisterOption(this, 3, soundFXVolume, 10.0f, "SoundFXVolume");
+    RegisterOption(this, 3, dialogVolume, 10.0f, "DialogVolume");
+    RegisterOption(this, 3, musicVolume, 10.0f, "MusicVolume");
+
+    // Group 4: VideoOptions
+    RegisterOption(this, 4, fullScreen, true, "FullScreen");
+    RegisterOption(this, 4, resolutionWidth, 0x400, "ResolutionWidth");
+    RegisterOption(this, 4, resolutionHeight, 0x300, "ResolutionHeight");
+    RegisterOption(this, 4, refreshRate, 0x3c, "RefreshRate");
+    RegisterOption(this, 4, useVSync, false, "UseVSync");
+    RegisterOption(this, 4, useTrilinearFiltering, false, "UseTrilinearFiltering");
+    RegisterOption(this, 4, useTripleBuffering, false, "UseTripleBuffering");
+    RegisterOption(this, 4, useDesktopGamma, false, "UseDesktopGamma");
+    RegisterOption(this, 4, gamma, 0.5f, "Gamma");
+    RegisterOption(this, 4, texturePack, 1, "TexturePack");
+    RegisterOption(this, 4, enableShadows, true, "EnableShadows");
+    RegisterOption(this, 4, enableFrameBufferEffects, true, "EnableFrameBufferEffects");
+    RegisterOption(this, 4, antialiasingLevel, 0, "AntialiasingLevel");
+    RegisterOption(this, 4, anisotropicFilteringLevel, 0, "AnisotropicFilteringLevel");
+    RegisterOption(this, 4, graphicsDetailLevel, 3, "GraphicsDetailLevel");
+    RegisterOption(this, 4, forceLowSettings, false, "ForceLowSettings");
+    RegisterOption(this, 4, disableMRT, false, "DisableMRT");
+    RegisterOption(this, 4, disableAspectRatioCorrection, false, "DisableAspectRatioCorrection");
+
+    // Group 5: Movies
+    RegisterOption(this, 5, disableIntroMovies, false, "DisableIntroMovies");
+    RegisterOption(this, 5, firstRun, true, "FirstRun");
+
+    startupMovies.Resize(10);
+    startupMovies.GetAt(0)->GetValueAddress()->Assign(L"dragon_age_ea_logo.bik");
+    startupMovies.GetAt(1)->GetValueAddress()->Assign(L"dragon_age_main.bik");
+    startupMovies.GetAt(2)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(3)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(4)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(5)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(6)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(7)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(8)->GetValueAddress()->Assign(L"");
+    startupMovies.GetAt(9)->GetValueAddress()->Assign(L"");
+
+    for (unsigned long i = 0; i < startupMovies.size(); ++i)
+    {
+        tabs[5]->AddNamedMember(ECBase::ECString(i, 0), startupMovies.GetAt(i));
+        groupOptionNames[5].push_back(ECBase::ECString(i, 0));
+    }
+
+    AddNamedMember(L"ScreenResList", &screenResList);
+    AddNamedMember(L"ScreenResIndex", &screenResIndex);
+    AddNamedMember(L"RefreshRateIndex", &refreshRateIndex);
+    AddNamedMember(L"AntialiasList", &antialiasList);
+    AddNamedMember(L"AntialiasIndex", &antialiasIndex);
+    AddNamedMember(L"AnisotropicIndex", &anisotropicIndex);
+
+    Observe(&gamma);
+    Observe(&screenResIndex);
+    Observe(&swapMouseButtons);
+
+    settingsDirectory.Assign(L".\\");
+    wchar_t pathBuf[MAX_PATH];
+    HRESULT result = SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, pathBuf);
+    if (result == S_OK)
+    {
+        settingsDirectory.Assign(pathBuf);
+        if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
+        {
+            settingsDirectory.append(L"\\");
+        }
+    }
+    settingsDirectory = settingsDirectory + L"BioWare\\Dragon Age\\Settings\\";
+    ECFileAccess::CreateDirectory(settingsDirectory, true);
+    EngineServices::GetLog()->SetIniPath(settingsDirectory + L"DragonAge.ini");
+}
+
+// FUNCTION: 0x005EC7A0
+void __cdecl CClientOptions::CreateGlobals(void)
+{
+    g_ClientOptions = new CClientOptions();
+    SmartData::TokenManager::Get()->RegisterToken(L"ClientOptions", g_ClientOptions);
+    SmartData::TokenManager::Get()->RegisterToken(L"DebugOptions", &g_ClientOptions->debugOptions);
+    g_ClientOptionsSaved = new CClientOptions();
+    g_ClientOptionsDefaults = new CClientOptions();
+    g_ClientOptions->LoadFromDragonAgeIni();
+    if (IsDifferent(GetEclipseGame()->GetVOLanguageOverride(), ""))
+    {
+        g_ClientOptions->voLanguage.Set(GetEclipseGame()->GetVOLanguageOverride());
+    }
+    if (IsDifferent(GetEclipseGame()->GetLocaleOverride(), ""))
+    {
+        g_ClientOptions->locale.Set(GetEclipseGame()->GetLocaleOverride());
+    }
+    g_ClientOptions->CopyToSaved(false);
+}
+
+const wchar_t *CClientOptions::s_groupNames[6] = {L"GameOptions",  L"OnlineOptions", L"ControlOptions",
+                                                  L"AudioOptions", L"VideoOptions",  L"Movies"};
+
+template <>
+ECBase::ECDynArray<ECBase::ECString> ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::s_default(0);
+
+template <>
+Graphics::DisplayModeEntry ECBase::ECDynArray<Graphics::DisplayModeEntry>::s_default = Graphics::DisplayModeEntry();
+
+// FUNCTION: 0x00AD02F0 `dynamic initializer for 'ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::s_default''
+// FUNCTION: 0x00AD0310 `dynamic initializer for 'ECBase::ECDynArray<Graphics::DisplayModeEntry>::s_default''
+// FUNCTION: 0x00AD6430 `dynamic atexit destructor for 'ECBase::ECDynArray<ECBase::ECDynArray<ECBase::ECString> >::s_default''
+
+// FUNCTION: 0x0062BBC0 SmartData::Attribute<ECBase::ECDynArray<SmartData::Attribute<int,SmartData::NoMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification> >,SmartData::IndexedMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::FindMember

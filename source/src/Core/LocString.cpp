@@ -1,0 +1,150 @@
+// The original translation unit of the object 0x004D1B80..0x004D1FC0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/CorePCH.h"
+#include "LocString.h"
+#include <new>
+#include "CClientOptions.h"
+#include "CScriptEvent.h"
+#include "CTlkTable.h"
+
+extern CTlkTable *g_tlkTable;
+
+extern CClientOptions *g_ClientOptions;
+
+static inline bool LookupText(CTlkTable *table, unsigned id, unsigned char flag, ECBase::ECString *text)
+{
+    table->tlkFlag = flag;
+    return table->GetString(id, text, 0);
+}
+
+// FUNCTION: 0x004D1B80
+void LocString::Reset()
+{
+    stringId = 0xffffffff;
+    text.Assign(L"");
+    resolved = 0;
+    tlkFlag = 0;
+    hasText = 0;
+    isLiteral = 0;
+}
+
+// FUNCTION: 0x004D1BB0
+void LocString::SetText(const ECBase::ECString &text)
+{
+    this->text = text;
+    resolved = 1;
+    hasText = 1;
+    isLiteral = 1;
+}
+
+// FUNCTION: 0x004D1BD0
+LocString::LocString()
+{
+    Reset();
+}
+
+// FUNCTION: 0x004D1C30
+LocString &LocString::AssignText(const ECBase::ECString &text)
+{
+    Reset();
+    SetText(text);
+    return *this;
+}
+
+// FUNCTION: 0x004D1C50
+LocString *LocString::SetStringId(unsigned int stringId)
+{
+    Reset();
+    this->stringId = stringId;
+    return this;
+}
+
+// FUNCTION: 0x004D1C70
+LocString::LocString(unsigned int stringId)
+{
+    SetStringId(stringId);
+}
+
+// FUNCTION: 0x004D1CD0
+LocString::LocString(const wchar_t *s)
+{
+    AssignText(ECBase::ECString(s));
+}
+
+// FUNCTION: 0x004D1D50
+void LocString::Resolve() const
+{
+    CScriptEvent::ResourceName s;
+    if (g_tlkTable != 0)
+    {
+
+        if (LookupText(g_tlkTable, stringId, tlkFlag, &s))
+        {
+            text = s;
+            if (g_ClientOptions != 0 && g_ClientOptions->debugOptions.showLocStringIDs.Get() && (int)stringId != -1 &&
+                stringId != 0 && text.size() != 0)
+            {
+                ECBase::ECString copy(text);
+                const wchar_t *p = copy.c_str();
+                ECBase::ECString::Format(&text, L"{%u - %ls}", stringId, p);
+            }
+            resolved = 1;
+            hasText = 1;
+            return;
+        }
+    }
+    text.Assign(L"");
+    resolved = 0;
+    hasText = 0;
+}
+
+// FUNCTION: 0x004D1E90
+unsigned char LocString::EnsureResolved() const
+{
+    if (resolved == 0)
+    {
+        Resolve();
+    }
+    return hasText;
+}
+
+// FUNCTION: 0x004D1EB0
+ECBase::ECString *LocString::GetText() const
+{
+    if (!resolved)
+    {
+        Resolve();
+    }
+    return &text;
+}
+
+// FUNCTION: 0x004D1ED0
+bool LocString::HasText() const
+{
+    return EnsureResolved() && GetText()->size() != 0;
+}
+
+// FUNCTION: 0x004D1F00
+bool LocString::operator==(const LocString &other) const
+{
+    if (other.stringId == 0xffffffff || isLiteral || other.isLiteral)
+    {
+        if (other.tlkFlag == tlkFlag)
+        {
+            if (*other.GetText() == *GetText())
+                return true;
+        }
+    }
+    else if (other.stringId == stringId && other.tlkFlag == tlkFlag)
+    {
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x004D1F60
+bool LocString::operator!=(const LocString &other) const
+{
+    return !(*this == other);
+}

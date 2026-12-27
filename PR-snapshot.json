@@ -1,0 +1,412 @@
+[
+ {
+  "number": 5,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "9f607d9180f57ebd802376d889866794e3cbbd4f",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/5",
+  "title": "Add synthetic exact relocation comparison regression tests",
+  "draft": true,
+  "head": "work/relocation-regression-dot",
+  "updated_at": "2026-12-27T05:54:18Z"
+ },
+ {
+  "number": 10,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "a26bdb581c042e68b7a68bd903edad67ccf3eae8",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/10",
+  "title": "Match all 2,717 bytes of ObjectNodeMeshBlueprint::ApplyMorph",
+  "draft": false,
+  "head": "match/apply-morph",
+  "updated_at": "2026-12-27T06:12:04Z"
+ },
+ {
+  "number": 13,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "628ac9387f26ec009ba7b9a44acc4515ac01cc80",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/13",
+  "title": "Remove both SpawnSplat workarounds and preserve the exact VC8 match",
+  "draft": false,
+  "head": "work/splat-lead",
+  "updated_at": "2026-12-27T06:33:40Z"
+ },
+ {
+  "number": 18,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "89f8c109048a9e3e5858e0d4fef412f2b8036101",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/18",
+  "title": "Remove forced inlining from AnimModelLods::Reset with exact match",
+  "draft": true,
+  "head": "work/lod-reset-dot",
+  "updated_at": "2026-12-27T07:08:51Z"
+ },
+ {
+  "number": 20,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "39decc33658ed096c4d9481bed7e4c2718deb3b9",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/20",
+  "title": "Remove both forced-inline LookAt degree conversion helpers",
+  "draft": true,
+  "head": "work/lookat-tuning-dot",
+  "updated_at": "2026-12-27T07:14:11Z"
+ },
+ {
+  "number": 22,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "651f7ab790dfbd420e5574ee16c19900f3607375",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/22",
+  "title": "Write the threat table clamps with max and drop the __restrict pointer",
+  "draft": false,
+  "head": "work/threat-table-lantern",
+  "updated_at": "2026-12-27T07:20:12Z"
+ },
+ {
+  "number": 24,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "7fc32bd899ed7b836a51f2a0799355bc150ce3c4",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/24",
+  "title": "Remove forced inlining from active clip contributions",
+  "draft": true,
+  "head": "work/active-clips-dot",
+  "updated_at": "2026-12-27T07:26:17Z"
+ },
+ {
+  "number": 27,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "30d0d214d7eae8afa814fed88690615a7be5cd44",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/27",
+  "title": "Remove the compiler barriers from HasNoChildren and GetItemAtLocation",
+  "draft": false,
+  "head": "work/size-reads-claude-ember",
+  "updated_at": "2026-12-27T07:28:51Z"
+ },
+ {
+  "number": 28,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "6c0ce86c8ab4d9f8e1cd69e64fb97d8dadeee9c1",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/28",
+  "title": "Remove forced inlining from quaternion vector rotation",
+  "draft": true,
+  "head": "work/quaternion-rotate-dot",
+  "updated_at": "2026-12-27T07:30:09Z"
+ },
+ {
+  "number": 31,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "4173df97879db073b55f74a706c7f60c292d6227",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/31",
+  "title": "Remove forced inlining from pool diagnostic report",
+  "draft": true,
+  "head": "work/pool-debug-dot",
+  "updated_at": "2026-12-27T07:43:47Z"
+ },
+ {
+  "number": 34,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "bbb7fb2f7928a4788bef9a6abb633c2fbe11ba08",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/34",
+  "title": "Remove the compiler barriers from the two attack-result functions",
+  "draft": false,
+  "head": "work/attack-results-lantern",
+  "updated_at": "2026-12-27T07:50:10Z"
+ },
+ {
+  "number": 35,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "82de4f91a60d9bcf525b2f99fa91eac3e92ee782",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/35",
+  "title": "Remove forced inlining from sampled animation event emission",
+  "draft": true,
+  "head": "work/sweep-events-dot",
+  "updated_at": "2026-12-27T07:54:25Z"
+ },
+ {
+  "number": 37,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "8f96af81b6494881337cc87f6aee5f211d2af731",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/37",
+  "title": "Replace the gotos in four functions with ordinary control flow",
+  "draft": false,
+  "head": "work/goto-lantern",
+  "updated_at": "2026-12-27T08:02:40Z"
+ },
+ {
+  "number": 40,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "a41fc752ba3913011d411fe67a55e5d3f389ebd0",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/40",
+  "title": "Replace the gotos in IsSupportedVersion and the mesh emitter's render passes",
+  "draft": false,
+  "head": "work/goto2-lantern",
+  "updated_at": "2026-12-27T08:09:23Z"
+ },
+ {
+  "number": 43,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "6ef10b259ab4583b8eca00f82a235b4a1d41dc9e",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/43",
+  "title": "Remove the __restrict pointer from PrepareIndexedPrimitive",
+  "draft": false,
+  "head": "work/vertex-stream-lantern",
+  "updated_at": "2026-12-27T08:11:13Z"
+ },
+ {
+  "number": 44,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "f189ab1c5f94d2b14d04237cea9806141aec9198",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/44",
+  "title": "Remove forced inlining from dialogue voice completion",
+  "draft": true,
+  "head": "work/dialog-voice-dot",
+  "updated_at": "2026-12-27T08:13:22Z"
+ },
+ {
+  "number": 47,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "64669b9ea403ebdd6879d8ce579cd796bbd9e77b",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/47",
+  "title": "Replace the gotos in MaterialBuilderXML2::EndElement",
+  "draft": false,
+  "head": "work/material-end-lantern",
+  "updated_at": "2026-12-27T08:20:10Z"
+ },
+ {
+  "number": 49,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "cd192fa7e6364222aa3c041d39e1e4fe91a736c2",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/49",
+  "title": "Replace the gotos in GameModeExplore::PickUnderCursor",
+  "draft": false,
+  "head": "work/pick-cursor-lantern",
+  "updated_at": "2026-12-27T08:21:59Z"
+ },
+ {
+  "number": 51,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "fdb3b4a4dff1920d33b13053e2ae91431141c5ae",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/51",
+  "title": "Replace the gotos in Pathfinder::RunLeg with a plain loop",
+  "draft": false,
+  "head": "work/run-leg-lantern",
+  "updated_at": "2026-12-27T08:23:18Z"
+ },
+ {
+  "number": 52,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "9f9860f6ee39e1727e3e482d55c09bb6eb09cc1b",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/52",
+  "title": "Replace recursive forced inlining for modifier binding variants",
+  "draft": true,
+  "head": "work/input-modifier-dot",
+  "updated_at": "2026-12-27T08:23:22Z"
+ },
+ {
+  "number": 54,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "d26830af03e66af865e3ad5fae4ed3ef78ec4fb5",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/54",
+  "title": "Replace the gotos in six Scaleform functions",
+  "draft": false,
+  "head": "work/gfx-goto-lantern",
+  "updated_at": "2026-12-27T08:27:02Z"
+ },
+ {
+  "number": 56,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "da0566024e668111086dc16e02eb48a7fca1e3bb",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/56",
+  "title": "Replace the gotos in GUILogin::ShowErrorResult",
+  "draft": false,
+  "head": "work/login-goto-lantern",
+  "updated_at": "2026-12-27T08:27:43Z"
+ },
+ {
+  "number": 58,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "312cef466eb73e253daba91e96d5970c49024f27",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/58",
+  "title": "Replace the gotos in three more functions",
+  "draft": false,
+  "head": "work/goto3-lantern",
+  "updated_at": "2026-12-27T08:29:57Z"
+ },
+ {
+  "number": 61,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "205c76b48550ade1d9f0942ac53b0ca8c8baacdd",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/61",
+  "title": "Remove the gotos from the model hierarchy readers",
+  "draft": false,
+  "head": "work/model-reader-lantern",
+  "updated_at": "2026-12-27T08:34:59Z"
+ },
+ {
+  "number": 62,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "1e30b7140213d2fc5ee56e7ab065931f36f03f94",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/62",
+  "title": "Remove forced array helper in RefreshHeroes",
+  "draft": true,
+  "head": "work/refresh-heroes-dot",
+  "updated_at": "2026-12-27T08:36:15Z"
+ },
+ {
+  "number": 64,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "1fc0964e73d1e616bc3e93da6bb8e6c0889cab42",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/64",
+  "title": "Remove the gotos from PlatformWin32::OnWindowMessage",
+  "draft": false,
+  "head": "work/window-message-lantern",
+  "updated_at": "2026-12-27T08:38:43Z"
+ },
+ {
+  "number": 66,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "b268f0a9346fc056145b7a6f20ccf3e32ca36dec",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/66",
+  "title": "Remove forced-inline console newline trimming",
+  "draft": true,
+  "head": "work/console-trim-dot",
+  "updated_at": "2026-12-27T08:45:55Z"
+ },
+ {
+  "number": 68,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "b37e8f47d17c87c513794fedd7ac6a3149cae260",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/68",
+  "title": "Remove the read barrier from ActionJumpToPlace::Update",
+  "draft": false,
+  "head": "work/jump-to-place-lantern",
+  "updated_at": "2026-12-27T08:52:47Z"
+ },
+ {
+  "number": 71,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "14cb55cdc83aa4b9b02e8c34f201a105c38e319d",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/71",
+  "title": "Write three single-use forced-inline helpers in place",
+  "draft": false,
+  "head": "work/single-use-inline-lantern",
+  "updated_at": "2026-12-27T09:02:18Z"
+ },
+ {
+  "number": 73,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "b678154a864d1f65b7b4c19d12cd96bee8c4f3c1",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/73",
+  "title": "Remove the gotos from GetWeaponCombatStat",
+  "draft": false,
+  "head": "work/weapon-combat-stat-lantern",
+  "updated_at": "2026-12-27T09:03:56Z"
+ },
+ {
+  "number": 76,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "7b3393c8f85c4c82dae8d4f23abe5d70bd2aa0ad",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/76",
+  "title": "Write ReadCreatureHeight and EndChild in place",
+  "draft": false,
+  "head": "work/camera-effect-inline-lantern",
+  "updated_at": "2026-12-27T09:11:39Z"
+ },
+ {
+  "number": 78,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "e09afc9436f0ab27a4b62670b96828c41a78ebdf",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/78",
+  "title": "Write CanTrack and IsStoredItem in place",
+  "draft": false,
+  "head": "work/tagfield-tracking-inline-lantern",
+  "updated_at": "2026-12-27T09:14:11Z"
+ },
+ {
+  "number": 81,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "52880ee21b4648e6ea6de4e1518b2263dcd2be77",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/81",
+  "title": "Remove the gotos from the particle life helpers",
+  "draft": false,
+  "head": "work/particle-expired-lantern",
+  "updated_at": "2026-12-27T09:21:58Z"
+ },
+ {
+  "number": 83,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "3044bfbf47f085afbc4c6b5bedf3c056aa75905e",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/83",
+  "title": "Remove forced-inline TagArchive integer helpers",
+  "draft": true,
+  "head": "work/tagarchive-reads-dot",
+  "updated_at": "2026-12-27T09:25:30Z"
+ },
+ {
+  "number": 85,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "32eae6057e252f2d1fa864528511e27b414bb385",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/85",
+  "title": "Write MakeSideVector in place in Combat::LineOfSight",
+  "draft": false,
+  "head": "work/line-of-sight-lantern",
+  "updated_at": "2026-12-27T09:28:35Z"
+ },
+ {
+  "number": 88,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "564563989a3f78d845d21c2360dc1247ce2586db",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/88",
+  "title": "Write BuildIndexedBatch and RemainingDistance in place",
+  "draft": false,
+  "head": "work/batch-projectile-inline-lantern",
+  "updated_at": "2026-12-27T09:34:56Z"
+ },
+ {
+  "number": 91,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "0180052bf87b1e09df220ae2c5b25a6584bc1b69",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/91",
+  "title": "Remove the read barrier from ActionJumpToCamera::Update",
+  "draft": false,
+  "head": "work/stage-camera-lantern",
+  "updated_at": "2026-12-27T09:47:40Z"
+ },
+ {
+  "number": 93,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "cae21d9b8780794ce3242baebb39563f10ea3df9",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/93",
+  "title": "Remove the volatile reads from ActionMoveSpline::Update",
+  "draft": false,
+  "head": "work/move-spline-lantern",
+  "updated_at": "2026-12-27T09:49:55Z"
+ },
+ {
+  "number": 96,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "81d4458331dcb2a00c1454e5ffd38dfe314d310b",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/96",
+  "title": "Remove the barriers from mesh Instantiate and UpdateQuickbarUsable",
+  "draft": false,
+  "head": "work/mesh-quickbar-barriers-lantern",
+  "updated_at": "2026-12-27T09:59:21Z"
+ },
+ {
+  "number": 99,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "00e70b5b208ad2892561d113d9497f84e02264b9",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/99",
+  "title": "Remove the __assume from ObjectNodeBlueprint::UpdateNodeTree",
+  "draft": false,
+  "head": "work/update-node-tree-lantern",
+  "updated_at": "2026-12-27T10:01:53Z"
+ },
+ {
+  "number": 101,
+  "base_sha": "594ba3be1a8c93af7f4a84696b7559d992bb3d23",
+  "head_sha": "6a425f1fb244f37be6f45e0bb2b7ad18dc4e8a9d",
+  "url": "https://github.com/Raikaru/DAODecomp/pull/101",
+  "title": "Remove the barrier from CSSubActionHandler::JumpToObject",
+  "draft": false,
+  "head": "work/jump-to-object-lantern",
+  "updated_at": "2026-12-27T10:07:26Z"
+ }
+]

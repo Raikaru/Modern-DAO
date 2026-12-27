@@ -1,0 +1,687 @@
+// The original translation unit of the object 0x0084E750..0x008514F0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/AnimationPCH.h"
+#include <stdlib.h>
+#include "FacialAnimation/FacialAnimationPlayer.h"
+#include "ECBase/ECDynArray.h"
+#include "FacialAnimation/IFaceAnimatable.h"
+#include "FacialAnimation/FacialAnimationBlueprint.h"
+#include "OC3Ent/Face/FxActor.h"
+#include "SoundEventInstance.h"
+#include "FacialAnimation/IFaceAnimatableNode.h"
+#include "Graphics/VectorParameterArray.h"
+#include "Quaternion.h"
+
+// FUNCTION: 0x0084E750
+bool FacialAnimation::FacialAnimationPlayer::SetAnimatable(IFaceAnimatable *animatable, bool bind)
+{
+    if (this->animatable != 0)
+    {
+        this->UnbindBones();
+    }
+    this->animatable = animatable;
+    if (bind)
+    {
+        return this->animatable->SetFacialAnimationPlayer(this);
+    }
+    return true;
+}
+
+// FUNCTION: 0x0084E780
+bool FacialAnimation::FacialAnimationPlayer::SetPoseStore(IFaceAnimatableNode *store)
+{
+    poseStore = store;
+    return true;
+}
+
+// FUNCTION: 0x0084E790
+bool FacialAnimation::FacialAnimationPlayer::CancelFadeOut()
+{
+    this->fadeOutStartTime = -1.0;
+    return true;
+}
+
+namespace FacialAnimation
+{
+// FUNCTION: 0x0084E7A0
+OC3Ent::Face::FxActorInstance *__cdecl CreateFxActorInstance(OC3Ent::Face::FxActor *actor)
+{
+    return new OC3Ent::Face::FxActorInstance(actor);
+}
+} // namespace FacialAnimation
+
+typedef FacialAnimation::FacialAnimationPlayer::PoseEntry PoseEntry;
+
+// FUNCTION: 0x00AD3B60 `dynamic initializer for 'ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::s_default''
+// FUNCTION: 0x00AD8BF0 `dynamic atexit destructor for 'ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::s_default''
+
+// FUNCTION: 0x0084E810 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::size
+
+// FUNCTION: 0x0084E830 std::_Allocate<FacialAnimation::FacialAnimationPlayer::PoseEntry>
+
+// FUNCTION: 0x0084E890
+bool FacialAnimation::FacialAnimationPlayer::IsPlaying()
+{
+    OC3Ent::Face::FxActorInstance *s = actorInstance;
+    if (s == 0)
+    {
+        return false;
+    }
+    return s->playback.state != 2;
+}
+
+// FUNCTION: 0x0084E8B0
+float FacialAnimation::FacialAnimationPlayer::GetAnimDuration()
+{
+    if (actorInstance == 0)
+        return 0.0f;
+    const OC3Ent::Face::FxAnim *anim = actorInstance->playback.anim;
+    if (anim == 0)
+        return 0.0f;
+    return __max(anim->GetEndTime(), anim->GetDuration());
+}
+
+// FaceFX's anim group list node (SDK header code): emitted by this object; FaceFX.lib's FxActor and
+// FxActorInstance call this copy too.
+// FUNCTION: 0x0084E900
+void __cdecl OC3Ent::Face::FxAnimGroupNode::Construct(void *node)
+{
+    new (node) FxAnimGroupNode();
+}
+
+// FUNCTION: 0x0084E960 ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::At
+template inline PoseEntry *ECBase::ECDynArray<PoseEntry>::At(unsigned int);
+
+// The range erase at 0x0084F140 uses the element assignment operator.
+// FUNCTION: 0x0084E9A0 FacialAnimation::FacialAnimationPlayer::PoseEntry::operator=
+
+// FUNCTION: 0x0084EA30
+bool FacialAnimation::FacialAnimationPlayer::BindBone(ECBase::ECString *name, IFaceAnimatableNode *node, int level)
+{
+    unsigned int index = blueprint->GetBoneIndex(name);
+    if (index == -1)
+        return false;
+    poses.At(index)->node = node;
+    poses.At(index)->level = level;
+    return true;
+}
+
+// FUNCTION: 0x0084EAD0 std::_Copy_opt<FacialAnimation::FacialAnimationPlayer::PoseEntry *,FacialAnimation::FacialAnimationPlayer::PoseEntry *>
+// FUNCTION: 0x0084EB20 std::_Copy_backward_opt<FacialAnimation::FacialAnimationPlayer::PoseEntry *,FacialAnimation::FacialAnimationPlayer::PoseEntry *>
+
+// FUNCTION: 0x0084EB70
+bool FacialAnimation::FacialAnimationPlayer::UnbindBones()
+{
+    for (unsigned int i = 0; i < poses.size(); ++i)
+    {
+        poses.At(i)->node = 0;
+        poses.At(i)->level = 2;
+    }
+    poseStore = 0;
+    return true;
+}
+
+static inline void CopyWeights(Math::VectorUA4f &dst, const Math::VectorUA4f &src)
+{
+    dst = src;
+}
+
+// FUNCTION: 0x0084EC40
+bool FacialAnimation::FacialAnimationPlayer::StopAnimation(bool fade, bool stopSound)
+{
+    fadingOut = fade;
+    if (!actorInstance || actorInstance->playback.state == 2)
+        return false;
+    actorInstance->StopAnim();
+    fadeOutStartTime = currentTime;
+    fadeWeights0 = currentWeights0;
+    fadeWeights1 = currentWeights1;
+    for (unsigned int i = 0; i < poses.size(); ++i)
+    {
+        // Each group reads and writes the entry through At once.
+        const PoseEntry &sourcePosition = *poses.At(i);
+        PoseEntry &destinationPosition = *poses.At(i);
+        destinationPosition.fadePositionX = sourcePosition.positionX;
+        destinationPosition.fadePositionY = sourcePosition.positionY;
+        destinationPosition.fadePositionZ = sourcePosition.positionZ;
+
+        poses.At(i)->fadeRotation = poses.At(i)->rotation;
+
+        const PoseEntry &sourceScale = *poses.At(i);
+        PoseEntry &destinationScale = *poses.At(i);
+        destinationScale.fadeScaleX = sourceScale.scaleX;
+        destinationScale.fadeScaleY = sourceScale.scaleY;
+        destinationScale.fadeScaleZ = sourceScale.scaleZ;
+    }
+    if (soundInstance && stopSound)
+        soundInstance->Stop(0);
+    soundInstance = 0;
+    return true;
+}
+
+// FUNCTION: 0x0084EE40
+void FacialAnimation::FacialAnimationPlayer::GetMemoryFootprint(int *size, int *unused)
+{
+    *size += poses.size() * sizeof(PoseEntry) + sizeof(*this);
+}
+
+// FUNCTION: 0x0084EE80 std::fill<FacialAnimation::FacialAnimationPlayer::PoseEntry *,FacialAnimation::FacialAnimationPlayer::PoseEntry>
+// FUNCTION: 0x0084EEB0 std::_Uninit_copy<FacialAnimation::FacialAnimationPlayer::PoseEntry *,FacialAnimation::FacialAnimationPlayer::PoseEntry *>
+
+// FUNCTION: 0x0084EEF0
+bool FacialAnimation::FacialAnimationPlayer::PlayAnimation(const ECBase::ECString *inputName,
+                                                           const ECBase::ECString *group, SoundEventInstance *sound,
+                                                           int level, bool loop)
+{
+    StopAnimation(false, true);
+    if (inputName->empty() || group->empty())
+        return false;
+    soundInstance = sound;
+    looping = loop;
+    fadingOut = false;
+    playLevel = level;
+    animationGroupName = *group;
+    animationName = *inputName;
+    if (!actorInstance)
+        return false;
+    OC3Ent::Face::FxName faceAnimation(inputName->ToNarrow().c_str());
+    OC3Ent::Face::FxName faceGroup(group->ToNarrow().c_str());
+    return actorInstance->PlayAnim(faceGroup, faceAnimation, false);
+}
+
+using namespace OC3Ent::Face;
+
+static inline float FxSqr(float x)
+{
+    return (float)(x * x);
+}
+
+static inline float FxSin(float x)
+{
+    return sin(static_cast<double>(x));
+}
+
+// Flips from to the hemisphere of to, so the blend takes the shorter arc.
+static __forceinline void MakeClosest(FxQuat &from, const FxQuat &to)
+{
+    float sx = from.x - to.x;
+    float sy = from.y - to.y;
+    float sz = from.z - to.z;
+    float sw = from.w - to.w;
+    float ax = from.x + to.x;
+    float ay = from.y + to.y;
+    float az = from.z + to.z;
+    float aw = from.w + to.w;
+    float subSq = FxSqr(sx) + FxSqr(sy) + FxSqr(sz) + FxSqr(sw);
+    float addSq = FxSqr(ax) + FxSqr(ay) + FxSqr(az) + FxSqr(aw);
+    if (subSq > addSq)
+    {
+        from.w = -from.w;
+        from.x = -from.x;
+        from.y = -from.y;
+        from.z = -from.z;
+    }
+}
+
+static __forceinline FxQuat Slerp(const FxQuat &from, const FxQuat &to, float t)
+{
+    FxQuat result;
+    float cosOmega = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
+    if (cosOmega > 0.55f)
+    {
+        float s = 1.0f - t;
+        result.w = to.w * t + s * from.w;
+        result.x = t * to.x + s * from.x;
+        result.y = t * to.y + s * from.y;
+        result.z = t * to.z + s * from.z;
+    }
+    else
+    {
+        float omega = acosf(cosOmega);
+        float invSin = 1.0f / FxSin(omega);
+        float s0 = FxSin((1.0f - t) * omega) * invSin;
+        float s1 = FxSin(t * omega) * invSin;
+        result.w = s1 * to.w + s0 * from.w;
+        result.x = s1 * to.x + s0 * from.x;
+        result.y = s1 * to.y + s0 * from.y;
+        result.z = s1 * to.z + s0 * from.z;
+    }
+    return result;
+}
+
+static __forceinline void BlendBonePoses(FxActor *actor, unsigned int weightCount,
+                                         const FxMasterBoneListEntry *masterBone, const FxMasterBonePose *poseData,
+                                         FxVec3 &pos, FxQuat &rot, FxQuat &refRot, FxVec3 &scale)
+{
+    FxCompiledFaceGraphNode *nodes = actor->compiled.nodes.data;
+    const FxMasterBonePose *weightData = masterBone->poses.data;
+    for (unsigned j = 0; j < weightCount; ++j)
+    {
+        const FxMasterBonePose &target = poseData[j];
+        float boneWeight = nodes[weightData[j].index].finalValue;
+        if (!FxRealEquality(boneWeight, 0.0))
+        {
+            pos += target.bone.position * boneWeight;
+
+            const FxQuat &targetRotation = target.bone.rotation;
+            MakeClosest(refRot, targetRotation);
+            rot *= masterBone->inverseRotation * Slerp(refRot, targetRotation, boneWeight);
+
+            scale += target.bone.scale * boneWeight;
+        }
+    }
+}
+
+static __forceinline void EvaluateBone(FxActor *actor, unsigned int i, FxVec3 &pos, FxQuat &rot, FxVec3 &scale)
+{
+    const FxMasterBoneListEntry *masterBone = &actor->bones.bones[i];
+    pos = masterBone->bone.position;
+    scale = masterBone->bone.scale;
+    rot = masterBone->bone.rotation;
+    FxQuat refRot = rot;
+    unsigned int weightCount = masterBone->poses.Length();
+    if (0 < weightCount)
+    {
+        BlendBonePoses(actor, weightCount, masterBone, masterBone->poses.data, pos, rot, refRot, scale);
+    }
+    rot.Normalize();
+}
+
+// FaceFX is z-up and w-first; the engine swaps y/z and negates w.
+static inline void ToEngineRotation(Quaternion &out, const FxQuat &in)
+{
+    out.x = in.x;
+    out.y = in.z;
+    out.z = in.y;
+    out.w = -in.w;
+}
+
+static inline void ToEngineScale(Math::Vector4f &out, const FxVec3 &in)
+{
+    out.x = in.x;
+    out.y = in.z;
+    out.z = in.y;
+}
+
+// FUNCTION: 0x0084F070 stdext::_Unchecked_move_backward<FacialAnimation::FacialAnimationPlayer::PoseEntry *,FacialAnimation::FacialAnimationPlayer::PoseEntry *>
+// FUNCTION: 0x0084F0A0 std::_Uninit_fill_n<FacialAnimation::FacialAnimationPlayer::PoseEntry *,unsigned int,FacialAnimation::FacialAnimationPlayer::PoseEntry>
+// FUNCTION: 0x0084F0D0 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::_Ufill
+// FUNCTION: 0x0084F110 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::_Umove
+// FUNCTION: 0x0084F140 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::erase
+// FUNCTION: 0x0084F1A0 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::_Insert_n
+// FUNCTION: 0x0084F470 std::vector<FacialAnimation::FacialAnimationPlayer::PoseEntry>::resize
+
+// NONMATCHING: 416 bytes differ; x87 operand order/st(i) slots in the quaternion math
+// FUNCTION: 0x0084F550
+void FacialAnimation::FacialAnimationPlayer::ApplyPose(double time, float weight, bool resetPose, bool saveFadeStart)
+{
+    if (animatable->MarkDirtyIfShown())
+    {
+        if (poseStore != 0)
+        {
+            const unsigned int vectorCount = 2;
+            VectorParameterArray *weights = poseStore->GetOrCreateVector4ArrayParameter(poseStoreKey);
+            if (weights != 0)
+            {
+                const unsigned int size = weights->size();
+                if (size < vectorCount)
+                {
+                    weights->Resize(vectorCount, Math::VectorUA4f::Zero());
+                    weights = poseStore->SetVector4ArrayParameter(&poseStoreKey, weights);
+                }
+                if (resetPose)
+                {
+                    weights->GetAt(0)->Set(0.0f, 0.0f, 0.0f, 0.0f);
+                    weights->GetAt(1)->Set(0.0f, 0.0f, 0.0f, 0.0f);
+                }
+                else
+                {
+                    const int channelNodeType = 8;
+                    const unsigned int channelProperty = 2;
+                    const int channelsPerVector = 4;
+                    FxActor *actor = actorInstance->GetActor();
+                    FxCompiledFaceGraph *compiled = &actor->compiled;
+                    FxArray<FxCompiledFaceGraphNode> &nodes = compiled->nodes;
+                    const unsigned int nodeCount = nodes.Length();
+                    for (unsigned int i = 0; i < nodeCount; ++i)
+                    {
+                        if (nodes[i].nodeType == channelNodeType)
+                        {
+                            const div_t d =
+                                div(nodes[i].properties[channelProperty].integerProperty, channelsPerVector);
+                            switch (d.rem)
+                            {
+                            case 0:
+                                weights->GetAt(d.quot)->x = nodes[i].finalValue;
+                                break;
+                            case 1:
+                                weights->GetAt(d.quot)->y = nodes[i].finalValue;
+                                break;
+                            case 2:
+                                weights->GetAt(d.quot)->z = nodes[i].finalValue;
+                                break;
+                            case 3:
+                                weights->GetAt(d.quot)->w = nodes[i].finalValue;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (weight > 0.0f)
+                {
+                    CopyWeights((*weights)[0], Math::VectorUA4f(fadeWeights0.x * weight + (*weights)[0].x,
+                                                                fadeWeights0.y * weight + (*weights)[0].y,
+                                                                fadeWeights0.z * weight + (*weights)[0].z,
+                                                                (*weights)[0].w + fadeWeights0.w * weight));
+
+                    CopyWeights((*weights)[1], Math::VectorUA4f(fadeWeights1.x * weight + (*weights)[1].x,
+                                                                fadeWeights1.y * weight + (*weights)[1].y,
+                                                                fadeWeights1.z * weight + (*weights)[1].z,
+                                                                (*weights)[1].w + fadeWeights1.w * weight));
+                }
+                currentWeights0 = (*weights)[0];
+                currentWeights1 = (*weights)[1];
+                if (saveFadeStart)
+                {
+                    fadeWeights0 = (*weights)[0];
+                    fadeWeights1 = (*weights)[1];
+                }
+            }
+        }
+
+        for (unsigned int i = 0; i < poses.size(); ++i)
+        {
+            IFaceAnimatableNode *node = poses.At(i)->node;
+            if (node != 0 && poses.At(i)->level >= playLevel)
+            {
+                const FxBone &reference = actorInstance->GetActor()->bones.GetRefBone(i);
+                FxVec3 pos;
+                FxQuat rot;
+                FxVec3 scale;
+                if (resetPose)
+                {
+                    pos = reference.position;
+                    rot = reference.rotation;
+                    FxActor *resetActor = actorInstance->actor;
+                    scale = resetActor->bones.GetRefBone(i).scale;
+                }
+                else
+                {
+                    EvaluateBone(actorInstance->actor, i, pos, rot, scale);
+                }
+
+                rot *= reference.rotation.GetInverse();
+
+                // Convert the reference-relative transform to engine axes and metres.
+                Quaternion rotation;
+                ToEngineRotation(rotation, rot);
+
+                Math::Vector4f position((float)((pos.x - reference.position.x) / 100.0),
+                                        (float)((pos.z - reference.position.z) / 100.0),
+                                        (float)((pos.y - reference.position.y) / 100.0));
+                Math::Vector4f scaling;
+                ToEngineScale(scaling, scale);
+
+                if (weight > 0.0f && poses.At(i)->level >= fadeOutLevel)
+                {
+                    Math::Vector4f fadePos;
+                    fadePos.CopyXYZ(&poses.At(i)->fadePositionX);
+                    Math::Vector4f scaledPos(fadePos.x * weight, fadePos.y * weight, fadePos.z * weight);
+                    position.v = _mm_add_ps(position.v, scaledPos.v);
+
+                    Quaternion slerpOut;
+                    Quaternion mulOut;
+                    const Quaternion &product = *Quaternion::Multiply(
+                        &mulOut, rotation,
+                        *Quaternion::Slerp(&slerpOut, Quaternion::UnitW(), &poses.At(i)->fadeRotation, weight));
+                    rotation = product;
+
+                    Math::Vector4f fadeScale;
+                    const PoseEntry &fade = *poses.At(i);
+                    fadeScale.CopyXYZ(&fade.fadeScaleX);
+                    Math::Vector4f scaledScale(fadeScale.x * weight, fadeScale.y * weight, fadeScale.z * weight);
+                    scaling.v = _mm_add_ps(scaling.v, scaledScale.v);
+                }
+
+                node->SetFaceFXTransform(rotation, position, scaling);
+
+                PoseEntry &pPos = *poses.At(i);
+                pPos.positionX = position.x;
+                pPos.positionY = position.y;
+                pPos.positionZ = position.z;
+
+                PoseEntry &pRot = *poses.At(i);
+                pRot.rotation.x = rotation.x;
+                pRot.rotation.y = rotation.y;
+                pRot.rotation.z = rotation.z;
+                pRot.rotation.w = rotation.w;
+
+                PoseEntry &pScale = *poses.At(i);
+                pScale.scaleX = scaling.x;
+                pScale.scaleY = scaling.y;
+                pScale.scaleZ = scaling.z;
+
+                if (saveFadeStart)
+                {
+                    PoseEntry &sPos = *poses.At(i);
+                    sPos.fadePositionX = position.x;
+                    sPos.fadePositionY = position.y;
+                    sPos.fadePositionZ = position.z;
+
+                    PoseEntry &sRot = *poses.At(i);
+                    sRot.fadeRotation.x = rotation.x;
+                    sRot.fadeRotation.y = rotation.y;
+                    sRot.fadeRotation.z = rotation.z;
+                    sRot.fadeRotation.w = rotation.w;
+
+                    PoseEntry &sScale = *poses.At(i);
+                    sScale.fadeScaleX = scaling.x;
+                    sScale.fadeScaleY = scaling.y;
+                    sScale.fadeScaleZ = scaling.z;
+                }
+            }
+        }
+    }
+
+    if (saveFadeStart)
+    {
+        double fadeTime = time;
+        fadeOutStartTime = fadeTime;
+        int level = playLevel;
+        fadeOutLevel = level;
+    }
+}
+
+// FUNCTION: 0x008507C0 ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::ECDynArray
+
+// FUNCTION: 0x00850850 ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::Resize
+
+// FUNCTION: 0x00850890 ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::Clear
+
+// FUNCTION: 0x008509A0
+FacialAnimation::FacialAnimationPlayer::FacialAnimationPlayer()
+    : blueprint(0), animatable(0), soundInstance(0), poses(0), poseStore(0), fadeOutStartTime(-1.0), currentTime(0.0),
+      looping(false), fadingOut(false), playLevel(2)
+{
+    actorInstance = 0;
+    fadeWeights0.Set(0.0f, 0.0f, 0.0f, 0.0f);
+    fadeWeights1.Set(0.0f, 0.0f, 0.0f, 0.0f);
+    currentWeights0.Set(0.0f, 0.0f, 0.0f, 0.0f);
+    currentWeights1.Set(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+// FUNCTION: 0x00850AE0
+inline ECBase::ECString *FacialAnimation::FacialAnimationPlayer::GetString_BC()
+{
+    return &poseRootName;
+}
+
+// FUNCTION: 0x00850AF0
+FacialAnimation::FacialAnimationPlayer::~FacialAnimationPlayer()
+{
+    delete actorInstance;
+    poses.Clear(false);
+}
+
+// FUNCTION: 0x00850BB0
+bool FacialAnimation::FacialAnimationPlayer::SeekAnimation(ECBase::ECString *animArg, ECBase::ECString *groupArg,
+                                                           double time, int level)
+{
+    const ECBase::ECString &anim = *animArg;
+    const ECBase::ECString &group = *groupArg;
+    StopAnimation(true, true);
+    if (anim.empty() || group.empty())
+        return false;
+    soundInstance = 0;
+    fadingOut = false;
+    looping = false;
+    playLevel = level;
+    animationGroupName = group;
+    animationName = anim;
+    if (!actorInstance)
+        return false;
+    FxName animName(anim.ToNarrow().c_str());
+    FxName groupName(group.ToNarrow().c_str());
+    float position = time;
+    if (actorInstance->actor)
+    {
+        FxAnim *track = actorInstance->actor->FindAnim(groupName, animName);
+        if (track)
+        {
+            float offset = track->startTime;
+            position += offset;
+        }
+    }
+    actorInstance->PlayAnimAt(groupName, animName, position);
+    actorInstance->vf10();
+    ApplyPose(0.0, 0.0f, false, false);
+    actorInstance->vf14();
+    return true;
+}
+
+// FUNCTION: 0x00850FB0
+bool FacialAnimation::FacialAnimationPlayer::Update(double now, unsigned char flag)
+{
+    if (animatable == 0)
+    {
+        return false;
+    }
+    currentTime = now;
+    float weight = 0;
+    if (fadeOutStartTime >= 0.0)
+    {
+        float delta = now - fadeOutStartTime;
+        if (delta > 0 && delta < 2.0f)
+        {
+            weight = 1.0 - delta * 0.5;
+        }
+    }
+    if (fadingOut)
+    {
+        if (animatable->MarkDirtyIfShown())
+        {
+            ApplyPose(0.0, weight, true, false);
+        }
+        fadingOut = false;
+        return true;
+    }
+    bool restartLoop = false;
+    if (actorInstance == 0)
+    {
+        return false;
+    }
+    const bool playing = actorInstance->playback.state != 2;
+    if (playing || actorInstance->forceTick)
+    {
+        float delta = -1.0f;
+        if (!flag && soundInstance != 0 && playing)
+        {
+            unsigned long long position;
+            if (soundInstance->GetPlaybackPositionMs(&position))
+            {
+                delta = position * 0.001f;
+            }
+        }
+        int r = actorInstance->Tick(now, delta);
+        if (r == 2)
+        {
+            if (looping)
+            {
+                restartLoop = true;
+            }
+        }
+        else if (r == 0 && soundInstance != 0 && playing)
+        {
+            soundInstance->Start(0, false);
+        }
+        actorInstance->vf10();
+        ApplyPose(now, weight, false, r == 2);
+        actorInstance->vf14();
+        if (restartLoop)
+        {
+            if (soundInstance != 0)
+            {
+                soundInstance->Stop(false);
+            }
+            OC3Ent::Face::FxName animFx(animationName.ToNarrow().c_str());
+            OC3Ent::Face::FxName groupFx(animationGroupName.ToNarrow().c_str());
+            return actorInstance->PlayAnim(groupFx, animFx, false);
+        }
+    }
+    else if (weight > 0)
+    {
+        ApplyPose(now, weight, true, false);
+    }
+    return true;
+}
+
+static inline OC3Ent::Face::FxActor *BlueprintActor(const FacialAnimation::FacialAnimationBlueprint *blueprint)
+{
+    return blueprint->actor;
+}
+
+static inline OC3Ent::Face::FxCompiledFaceGraphNode &GraphNode(OC3Ent::Face::FxActor *actor, unsigned i)
+{
+    return actor->compiled.nodes.data[i];
+}
+
+static inline const char *PropertyText(OC3Ent::Face::FxFaceGraphNodeUserProperty &p)
+{
+    return p.strings.data[0].GetData();
+}
+
+namespace FacialAnimation
+{
+// FUNCTION: 0x008512E0
+FacialAnimationPlayer *FacialAnimationPlayer::Create(FacialAnimationBlueprint *blueprint)
+{
+    using namespace OC3Ent::Face;
+    FacialAnimationPlayer *player = new FacialAnimationPlayer;
+    if (!player)
+        return 0;
+    player->blueprint = blueprint;
+    player->actorInstance = CreateFxActorInstance(BlueprintActor(blueprint));
+    if (!player->actorInstance)
+    {
+        delete player;
+        return 0;
+    }
+    player->poses.Resize(blueprint->vf0C());
+    player->UnbindBones();
+    FxActor *actor = BlueprintActor(blueprint);
+    for (unsigned i = 0; i < actor->compiled.nodes.count; ++i)
+    {
+        if (GraphNode(actor, i).nodeType == 8)
+        {
+            player->poseRootName = PropertyText(GraphNode(actor, i).properties.data[0]);
+            player->poseStoreKey = PropertyText(GraphNode(actor, i).properties.data[1]);
+            break;
+        }
+    }
+    return player;
+}
+
+} // namespace FacialAnimation
+
+// FUNCTION: 0x008514D0 FacialAnimation::FacialAnimationPlayer::`scalar deleting destructor'

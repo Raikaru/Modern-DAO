@@ -1,0 +1,324 @@
+#include "PCH/GamePCH.h"
+#include "Rect.h"
+#include "GameModeFlyCam.h"
+#include "CClientExoApp.h"
+#include "KeyTexts.h"
+#include "CameraRig.h"
+#include "Math/Vector3f.h"
+#include "Input.h"
+#include "InputModes.h"
+#include "EclipseGame.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "Graphics/ISceneInstance.h"
+#include "Game/ScriptConstants.h"
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD2AF0 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD2B20 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD2B50 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD2B80 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD7D80 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD7D90 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD7DA0 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD7DB0 `dynamic atexit destructor for 'g_triggerTexts''
+
+extern const float g_minPitchDegrees = -90.0f;
+
+const float GameModeFlyCam::s_slowSpeedFactor = 0.03f;
+const float GameModeFlyCam::s_fastSpeedFactor = 22.0f;
+
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+Messages::ClassInfo GameModeFlyCam::s_classInfo = {-1, 0};
+
+static inline Eclipse::IPlatform *GetPlatform(EclipseGame *game)
+{
+    return game->platform;
+}
+
+// FUNCTION: 0x0076D3C0
+GameModeFlyCam::GameModeFlyCam(GameModeController *controller, CameraRig *rig) : GameMode(controller, rig)
+{
+    modeNumber = ScriptConst::GM_FLYCAM;
+}
+
+// FUNCTION: 0x0076D400
+GameModeFlyCam::~GameModeFlyCam()
+{
+}
+
+// FUNCTION: 0x0076D450
+Messages::ClassInfo *GameModeFlyCam::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x0076D4A0
+void GameModeFlyCam::Enter()
+{
+    GameMode::Enter();
+    {
+        ActivateInputMode(0, L"GameModeFlyCam");
+    }
+    cameraRig->SetCollisionMode(0, true);
+    Graphics::ICamera *camera = g_graphics->GetCurrentScene()->GetCamera();
+    camera->SetNearFar(0.01f, 4000.0f);
+}
+
+// FUNCTION: 0x0076D560
+void GameModeFlyCam::Leave(int arg)
+{
+    {
+        DeactivateInputMode(0, L"GameModeFlyCam");
+    }
+    Graphics::ICamera *camera = g_graphics->GetCurrentScene()->GetCamera();
+    camera->SetNearFar(0.25f, 4000.0f);
+    GameMode::Leave(arg);
+}
+
+// FUNCTION: 0x0076D620
+int GameModeFlyCam::UpdateMouseLook()
+{
+    float mouseX = InputInt(0x1c);
+    float yaw = -mouseX * 0.5f;
+    float mouseY = InputInt(0x1d);
+    float pitch = -mouseY * 0.5f;
+    if (InputIsDown(0x26))
+    {
+        EclipseGame::Get()->GetClientRect();
+        Quaternion &yawOrientation = cameraRig->orientation;
+        yaw = Quaternion::Yaw(&yawOrientation) + yaw;
+        Quaternion &pitchOrientation = cameraRig->orientation;
+        pitch = Quaternion::Pitch(&pitchOrientation) + pitch;
+        pitch = min(90.0f, max(g_minPitchDegrees, pitch));
+        Quaternion orientation = Quaternion::FromYawPitchRoll(yaw, pitch, 0.0f);
+        cameraRig->SetOrientation(&orientation, 0.0f, false);
+        GetPlatform(EclipseGame::Get())->HoldCursor();
+        return 1;
+    }
+    else
+    {
+        int key = 0x24;
+        if (!InputIsDown(key) && !InputIsDown(0x25))
+        {
+            GetPlatform(EclipseGame::Get())->ReleaseCursor();
+            return 1;
+        }
+        float speed = 1.0f;
+        if (InputIsDown(0x22))
+            speed = s_fastSpeedFactor;
+        if (InputIsDown(0x23))
+            speed = s_slowSpeedFactor;
+        Math::Vector4f direction;
+        direction.y = 0.0f;
+        direction.z = 0.0f;
+        direction.x = speed * -0.25 * yaw;
+        if (pitch > 0.1f || pitch < -0.1f)
+        {
+            if (InputIsDown(key))
+                direction.y = speed * 0.25 * pitch;
+            else if (InputIsDown(0x25))
+                direction.z = pitch * (speed * -0.25);
+        }
+        const Quaternion &orientation = cameraRig->GetOrientation();
+        const Math::Vector4f &origin = cameraRig->GetFinalPosition();
+        Math::Vector4f rotated;
+        const Math::Vector4f *r = Quaternion::RotateVector(&rotated, &orientation, &direction);
+        {
+            Math::Vector4f position;
+            position.v = _mm_add_ps(r->v, origin.v);
+            cameraRig->SetPosition(&position, 0.0f, 0);
+        }
+        GetPlatform(EclipseGame::Get())->HoldCursor();
+        return 1;
+    }
+}
+
+// FUNCTION: 0x0076D950
+bool GameModeFlyCam::UpdateAnalogInput(float dt)
+{
+    static const Math::Vector4f s_yawAxis(0.0f, 0.0f, 1.0f);
+    static const Math::Vector4f s_pitchAxis(1.0f, 0.0f, 0.0f);
+    static float s_moveSpeed = 6.0f;
+    static float s_turnRate = 1.5f;
+
+    Quaternion orientation;
+    Quaternion orientationCopy;
+    Math::Vector4f rotated;
+    {
+        Quaternion axis;
+        Quaternion product;
+        float yaw = InputFloat(0x27);
+        float pitch = InputFloat(0x28);
+
+        orientationCopy = cameraRig->orientation;
+        orientation = orientationCopy;
+        if (yaw != 0.0f)
+        {
+            float angle = -yaw * s_turnRate * dt;
+            axis.FromAxisAngle(&s_yawAxis.x, angle);
+            orientation = *Quaternion::Multiply(&product, axis, orientation);
+        }
+        if (pitch != 0.0f)
+        {
+            float angle = pitch * s_turnRate * dt;
+            axis.FromAxisAngle(&s_pitchAxis.x, angle);
+            orientation = *Quaternion::Multiply(&product, orientation, axis);
+        }
+        if (yaw != 0.0f || pitch != 0.0f)
+        {
+            orientationCopy = orientation;
+            cameraRig->SetOrientation(&orientationCopy, 0.0f, 0);
+        }
+    }
+    {
+        Math::Vector4f position;
+        Math::Vector4f direction;
+        float strafe = InputFloat(0x29);
+        float forward = InputFloat(0x2a);
+
+        direction.x = 0.0f;
+        direction.y = 0.0f;
+        direction.z = 0.0f;
+
+        __m128 accumulated;
+        if (strafe != 0.0f)
+        {
+            position.x = strafe;
+            position.y = 0;
+            position.z = 0;
+            accumulated = _mm_add_ps(direction.v, position.v);
+            direction.v = accumulated;
+        }
+        else
+        {
+            accumulated = direction.v;
+        }
+        if (forward != 0.0f)
+        {
+            position.x = 0;
+            position.y = forward;
+            position.z = 0;
+            direction.v = _mm_add_ps(position.v, accumulated);
+        }
+        float len = sqrtf(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+        if (len > 0.0f)
+        {
+            const Math::Vector4f *originalPos = &cameraRig->finalPosition;
+            position.x = originalPos->x;
+            position.y = originalPos->y;
+            position.z = originalPos->z;
+            Math::Vector4f scale;
+            if (len > 1.0f)
+            {
+                direction.v = Vector3::Normalized(&scale, &direction)->v;
+            }
+            accumulated = Quaternion::RotateVector(&rotated, &orientation, &direction)->v;
+            float speed = s_moveSpeed * dt;
+
+            scale.x = speed;
+            scale.y = speed;
+            scale.z = speed;
+            accumulated = _mm_mul_ps(scale.v, accumulated);
+            direction.v = accumulated;
+            position.v = _mm_add_ps(position.v, accumulated);
+            cameraRig->SetPosition(&position, 0.0f, 0);
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x0076DD20
+SmartData::SmartObject *GameModeFlyCam::Clone()
+{
+    return new GameModeFlyCam(*this);
+}
+
+// FUNCTION: 0x0076DDA0
+void GameModeFlyCam::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GameMode::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+            GameMode::RegisterMessageHandlers();
+        }
+    }
+}
+
+// FUNCTION: 0x0076DDF0
+void GameModeFlyCam::Update(float dt)
+{
+    if (positionBlendFlag != 0)
+    {
+        if (!cameraRig->IsPositionBlending())
+        {
+            positionBlendFlag = 0;
+        }
+    }
+    else
+    {
+        int key = 0x22;
+        float speed = 1.0f;
+        Vector3f move;
+        if (Input::Get()->IsDown(&key))
+        {
+            speed = s_fastSpeedFactor;
+        }
+        key = 0x23;
+        if (Input::Get()->IsDown(&key))
+        {
+            speed = s_slowSpeedFactor;
+        }
+        key = 0x1e;
+        if (Input::Get()->IsDown(&key))
+        {
+            move.x = move.x - dt * 15.0 * speed;
+        }
+        key = 0x1f;
+        if (Input::Get()->IsDown(&key))
+        {
+            move.x = dt * 15.0 * speed + move.x;
+        }
+        key = 0x20;
+        if (Input::Get()->IsDown(&key))
+        {
+            move.y = dt * 15.0 * speed + move.y;
+        }
+        key = 0x21;
+        if (Input::Get()->IsDown(&key))
+        {
+            move.y = move.y - dt * 15.0 * speed;
+        }
+        bool moving;
+        {
+            const Vector3 origin(0.0f, 0.0f, 0.0f);
+            moving = Vector3::NotEquals(&move.xyz, &origin);
+        }
+        if (moving)
+        {
+            const Quaternion &orientation = cameraRig->GetOrientation();
+            const Math::Vector4f &origin = cameraRig->GetFinalPosition();
+            Math::Vector4f rot;
+            const Math::Vector4f *rotated = Quaternion::RotateVector(&rot, &orientation, &move.xyz);
+            Math::Vector4f pos;
+            pos.v = _mm_add_ps(_mm_load_ps(&origin.x), rotated->v);
+            cameraRig->SetPosition(&pos, 0.0f, 0);
+        }
+        UpdateMouseLook();
+        UpdateAnalogInput(dt);
+    }
+    GameMode::Update(dt);
+}
+
+// the exe folds this trivial body with Stub::ReturnTrue (0x004137C0)
+bool GameModeFlyCam::IsBaseMode()
+{
+    return true;
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void GameModeFlyCam::RegisterMessageHandlers()
+{
+}

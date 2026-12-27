@@ -1,0 +1,36 @@
+#pragma once
+
+#include <stddef.h>
+#include "Map.h"
+
+struct LodEntry
+{
+    unsigned id;          // +0x00
+    unsigned count;       // +0x04
+    float weight;         // +0x08
+    float cost;           // +0x0C
+    LodEntry();           // 0x00616FC0
+    bool IsIdSet() const; // 0x00616FE0
+};
+
+typedef std::map<unsigned int, LodEntry> LodMap;
+
+class LodBand
+{
+  public:
+    void RemoveObject(unsigned id, unsigned char notify); // 0x006182F0
+    void Reset();                                         // 0x00616F80
+    void EvictOverBudget();                               // 0x00618370
+    LodBand();                                            // 0x006188F0
+    void Add(const LodEntry *entry);                      // 0x00618950
+    ~LodBand();                                           // 0x006189C0
+
+    float distanceLimit;                 // +0x00
+    float hysteresisLimit;               // +0x04
+    float costBudget;                    // +0x08
+    float assignedCost;                  // +0x0C
+    float acquiredCost;                  // +0x10
+    int objectCount;                     // +0x14
+    int lodLevel;                        // +0x18
+    Map<unsigned int, LodEntry> entries; // +0x1C (tree +0x1C, key +0x28, defaultValue +0x2C)
+};

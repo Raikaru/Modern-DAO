@@ -1,0 +1,25 @@
+#pragma once
+#include "ECBase/ECString.h"
+#include "Messages/GameMessage.h"
+#include "VC8StringOperations.h"
+namespace Messages
+{
+struct ClassInfo;
+}
+class SetSoundSetMessage : public Messages::GameMessage
+{
+  public:
+    ECBase::ECString name;
+    SetSoundSetMessage();
+    virtual ECBase::ECString *GetName();
+    virtual void vf1C(int, int);
+    virtual void vf20(int, int, int, int);
+    virtual void vf24(int, int);
+    virtual void vf28(int);
+    virtual Messages::ClassInfo *GetType() const;
+    virtual Messages::Message *Clone();
+    virtual void InitType();
+    virtual void Read(Messages::DataStream *stream);
+    DAO_DECLARE_CLASS_INFO_FORCED(Messages::GameMessage::StaticClassInfo())
+    static Messages::Message *Create();
+};

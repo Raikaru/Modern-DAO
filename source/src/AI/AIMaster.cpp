@@ -1,0 +1,575 @@
+// The original translation unit of the object 0x0064A500..0x0064B570 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/AIPCH.h"
+#include "Math/MathEpsilon.h"
+#include "AIMaster.h"
+#include "AIMaster/LevelList.h"
+#include "Container12.h"
+#include "CClientExoApp.h"
+#include "CGameObject.h"
+#include "CCObject.h"
+#include "CCArea.h"
+#include "CCModule.h"
+#include "CAIEvent.h"
+#include "CDataArrays.h"
+#include "CVirtualMachine.h"
+#include "EC/WorldTimer.h"
+#include "PooledList.h"
+#include "CSCommandHandler.h"
+#include "CSSubActionHandler.h"
+#include "EffectsManager.h"
+#include "Gff4/BlockRef.h"
+#include "Gff4/FieldIds.h"
+#include "Gff4/RootedFile.h"
+#include "Gff4/Template.h"
+#include "Clock.h"
+#include "AIEventQueue.h"
+#include "Game/ScriptConstants.h"
+
+namespace World_Update
+{
+extern const int s_phaseBudgetsMicroseconds[5];
+}
+
+// FUNCTION: 0x0064A500
+int AIMaster::StartCommand(CCObject *object, Command *command)
+{
+    return commandHandler->Start(object, command);
+}
+
+// FUNCTION: 0x0064A510
+int AIMaster::EndCommand(CCObject *object, Command *command, int result, int extra)
+{
+    return commandHandler->End(object, command, result, extra);
+}
+
+// FUNCTION: 0x0064A520
+void AIMaster::DeleteEventData(int type, void *data)
+{
+    if (data != 0)
+    {
+        switch (type)
+        {
+        case 1:
+            g_pVirtualMachine->DeleteScript(static_cast<CVirtualMachineScript *>(data));
+            return;
+        case 8:
+        case 10:
+        case 0x13:
+        case 0x18:
+            delete static_cast<CDataArrays *>(data);
+        }
+    }
+}
+
+// FUNCTION: 0x0064A580 Container12<CAIEvent>::PushFront
+// FUNCTION: 0x0064A590 Container12<CAIEvent>::PushBack
+// FUNCTION: 0x0064A5A0 Container12<CAIEvent>::InsertAfter
+// FUNCTION: 0x0064A5B0 Container12<CAIEvent>::InsertBefore
+// FUNCTION: 0x0064A5C0 Container12<CAIEvent>::GetCount
+// FUNCTION: 0x0064A5D0 Container12<CAIEvent>::GetNodeValue
+// FUNCTION: 0x0064A5E0 Container12<CAIEvent>::GetFrontValue
+// FUNCTION: 0x0064A5F0 Container12<CAIEvent>::StepBack
+// FUNCTION: 0x0064A600 Container12<CAIEvent>::GetBackNode
+// FUNCTION: 0x0064A610 Container12<CAIEvent>::IsEmpty
+// FUNCTION: 0x0064A620 Container12<CAIEvent>::PopFront
+
+// FUNCTION: 0x0064A630
+int AIMaster::AddEventNow(int day, int ms, int caller, int target, int kind, void *data)
+{
+    CAIEvent *node = new CAIEvent();
+    AIEventQueue::SetTime(node, day, ms);
+    AIEventQueue::SetPayload(node, caller, target, kind, data);
+    int inserted = 0;
+    PooledListNode *it = eventQueue.GetFrontNode();
+    while (it != 0 && !inserted)
+    {
+        CAIEvent *queued = eventQueue.GetNodeValue(it);
+        if (AIEventQueue::CompareTime(queued, day, ms) == 1)
+        {
+            eventQueue.InsertBefore(node, it);
+            inserted = 1;
+        }
+        else
+        {
+            eventQueue.StepForward(&it);
+        }
+    }
+    if (!inserted)
+        eventQueue.PushBack(node);
+    return 1;
+}
+
+// FUNCTION: 0x0064A740
+int AIMaster::AddEventLater(int day, int ms, int caller, int target, int kind, void *data)
+{
+    CAIEvent *node = new CAIEvent();
+    AIEventQueue::SetTime(node, day, ms);
+    AIEventQueue::SetPayload(node, caller, target, kind, data);
+    int inserted = 0;
+    PooledListNode *back = eventQueue.GetBackNode();
+    while (back != 0 && !inserted)
+    {
+        CAIEvent *queued = eventQueue.GetNodeValue(back);
+        if (AIEventQueue::CompareTime(queued, day, ms) == -1)
+        {
+            eventQueue.InsertAfter(node, back);
+            inserted = 1;
+        }
+        else
+        {
+            eventQueue.StepBack(&back);
+        }
+    }
+    if (!inserted)
+        eventQueue.PushFront(node);
+    return 1;
+}
+
+// FUNCTION: 0x0064A850
+int AIMaster::EventPending(int day, int ms)
+{
+    if (eventQueue.IsEmpty() == 1)
+    {
+        return 0;
+    }
+    CAIEvent *queued = eventQueue.GetFrontValue();
+    return AIEventQueue::CompareTime(queued, day, ms) <= 0;
+}
+
+// FUNCTION: 0x0064A8A0
+CAIEvent *AIMaster::PopEvent()
+{
+    if (eventQueue.IsEmpty() == 1)
+    {
+        return 0;
+    }
+    return eventQueue.PopFront();
+}
+
+// FUNCTION: 0x0064A8C0
+void AIMaster::ProcessEvent(CAIEvent **ev)
+{
+    CAIEvent *e = *ev;
+    if (e == 0)
+    {
+        return;
+    }
+    int dueDay = e->dueDay;
+    int dueMs = e->dueMilliseconds;
+    ObjectId caller = e->callerId;
+    int kind = e->kind;
+    ObjectId target = e->targetId;
+    AIEventPayload payload = e->payload;
+    delete e;
+    *ev = 0;
+    CGameObject *obj = g_clientExoApp->GetGameObjectById(target);
+    if (obj != 0)
+    {
+        if (obj->AsObject() != 0)
+        {
+            CCObject *object = obj->AsObject();
+            if (object == 0)
+            {
+                return;
+            }
+            object->EventHandler(kind, caller, payload, dueDay, dueMs);
+            return;
+        }
+        if (obj->objectType == 4)
+        {
+            obj->AsArea()->HandleEvent(kind, caller, payload, dueDay, dueMs);
+            return;
+        }
+        if (obj->objectType == 3)
+        {
+            obj->AsModule()->EventHandler(kind, caller, payload, dueDay, dueMs);
+            return;
+        }
+    }
+    if (payload.data != 0)
+    {
+        DeleteEventData(kind, payload.data);
+    }
+}
+
+// FUNCTION: 0x0064A9D0
+void AIMaster::WriteEventQueue(Gff4::BlockRef *saveRef)
+{
+    PooledListNode *node;
+    Gff4::BlockRef rec;
+    Gff4::BlockRef list;
+    unsigned int index;
+    saveRef->GetGenericListField(&list, Gff4::FieldId::SavegameEventQueue);
+    index = 0;
+    Gff4::GenericBlockRef elem;
+    if (list.block != 0)
+    {
+        Container12<CAIEvent> *q = &eventQueue;
+        rec.block = 0;
+        rec.blockOffset = 0;
+        rec.offset = 0;
+        unsigned int n = q->GetCount();
+        list.ResizeList(n);
+        node = q->GetFrontNode();
+        while (node != 0)
+        {
+            CAIEvent *ev = q->GetNodeValue(node);
+            elem = list.GetGenericListElement(index);
+            if (elem.block != 0)
+            {
+                unsigned int t = ev->GetSaveStructType();
+                elem.NewStructBlock(t);
+                Gff4::BlockRef resolved;
+                rec = *elem.ResolveStruct(&resolved);
+                if (rec.block != 0)
+                {
+                    ev->WriteToSave(&rec);
+                }
+            }
+            q->StepForward(&node);
+            ++index;
+        }
+    }
+}
+
+// FUNCTION: 0x0064AAD0
+int AIMaster::Load(Gff4::BlockRef *save)
+{
+    Gff4::BlockRef handle;
+    Gff4::BlockRef list;
+
+    save->GetGenericListField(&list, Gff4::FieldId::SavegameEventQueue);
+    Gff4::GenericBlockRef elem;
+    handle.block = 0;
+    handle.blockOffset = 0;
+    handle.offset = 0;
+    unsigned int count = list.GetListCount();
+    unsigned int index = 0;
+    if (count > 0)
+    {
+        do
+        {
+            elem = list.GetGenericListElement(index);
+            if (elem.block != 0)
+            {
+                Gff4::BlockRef resolved;
+                handle = *elem.ResolveStruct(&resolved);
+                if (handle.block != 0)
+                {
+                    CAIEvent *ev = new CAIEvent();
+                    int ok = ev->ReadFromSave(&handle);
+                    if (ok == 0)
+                    {
+                        delete ev;
+                    }
+                    else
+                    {
+                        eventQueue.PushBack(ev);
+                    }
+                }
+            }
+            ++index;
+        } while (index < count);
+    }
+    return 1;
+}
+
+// FUNCTION: 0x0064AC10 AIMaster::LevelList::NextObject
+CCObject *AIMaster::LevelList::NextObject()
+{
+    int count = objectIds.InlineSize();
+    if (count != 0)
+    {
+        ++cursor;
+        count = objectIds.InlineSize();
+        if (cursor >= count)
+        {
+            cursor = 0;
+        }
+        unsigned int id = objectIds[cursor];
+        CClientExoApp *app = g_clientExoApp;
+        CGameObject *obj = app->GetGameObjectById(id);
+        if (obj && obj->AsObject())
+        {
+            return obj->AsObject();
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0064AC80
+void AIMaster::ClearEvents()
+{
+    Container12<CAIEvent> *q = &eventQueue;
+    while (!q->IsEmpty())
+    {
+        CAIEvent *e = q->PopFront();
+        int type = e->kind;
+        CAIEvent *ev = e;
+        if (type == 0xb)
+        {
+            ProcessEvent(&ev);
+        }
+        else
+        {
+            DeleteEventData(type, e->payload.data);
+            delete e;
+        }
+    }
+}
+
+// FUNCTION: 0x0064ACE0
+int AIMaster::AddEventDeltaTime(int days, int ms, int caller, int target, int kind, void *data)
+{
+    int dueMs;
+    int dueDay;
+    int curMs;
+    int curDay;
+    g_clientExoApp->worldTimer->WorldTime(&curDay, &curMs);
+    EC::WorldTimer *timer = g_clientExoApp->worldTimer;
+    if (timer->AddTime(curDay, curMs, days, ms, &dueDay, &dueMs) == 0)
+    {
+        if (ms > 0u)
+        {
+            return AddEventLater(dueDay, dueMs, caller, target, kind, data);
+        }
+        return AddEventNow(dueDay, dueMs, caller, target, kind, data);
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0064AD80
+int AIMaster::DeliverNow(ObjectId callerId, ObjectId targetId, int kind, void *data)
+{
+    CAIEvent *ev = new CAIEvent();
+    ev->dueDay = 0;
+    ev->dueMilliseconds = 0;
+    ev->callerId = callerId;
+    ev->targetId = targetId;
+    ev->kind = kind;
+    ev->payload.data = data;
+    ProcessEvent(&ev);
+    return 1;
+}
+
+// FUNCTION: 0x0064AE30
+void AIMaster::UpdateState(int day, int ms, unsigned char limitTime)
+{
+    static unsigned int s_unboundedQueueLength = 500;
+    static unsigned int s_eventsPerBudgetStep = 10;
+    static int s_budgetMicrosecondsPerStep = 100;
+    bool first = true;
+    bool unbounded = !limitTime || eventQueue.GetCount() > s_unboundedQueueLength;
+    unsigned __int64 budget = (eventQueue.GetCount() / s_eventsPerBudgetStep) * s_budgetMicrosecondsPerStep + 1000U;
+    unsigned __int64 start = Clock::Microseconds();
+    while (EventPending(day, ms))
+    {
+        if (!unbounded && !first)
+        {
+            unsigned __int64 elapsed = Clock::Microseconds() - start;
+            if (elapsed > budget)
+            {
+                return;
+            }
+        }
+        CAIEvent *ev = PopEvent();
+        ProcessEvent(&ev);
+        first = false;
+    }
+}
+
+// FUNCTION: 0x0064AF00
+void AIMaster::Update(unsigned char limitTime)
+{
+    int day = 0;
+    int ms = 0;
+    g_clientExoApp->worldTimer->WorldTime(&day, &ms);
+    UpdateState(day, ms, limitTime);
+}
+
+// FUNCTION: 0x0064AF50
+AIMaster::~AIMaster()
+{
+    if (effectsManager != 0)
+    {
+        delete effectsManager;
+        effectsManager = 0;
+    }
+    if (commandHandler != 0)
+    {
+        delete commandHandler;
+        commandHandler = 0;
+    }
+    if (subActionHandler != 0)
+    {
+        delete subActionHandler;
+        subActionHandler = 0;
+    }
+}
+
+// FUNCTION: 0x0064B010
+void AIMaster::UpdateObjects()
+{
+    if (g_clientExoApp->worldClocksStopped != 0)
+    {
+        return;
+    }
+    bool unlimited = g_clientExoApp->GetGameMode() == ScriptConst::GM_LOADING;
+    Update(!unlimited);
+    CCArea *area = g_clientExoApp->GetControlledCreatureArea();
+    if (area != 0)
+    {
+        area->RebuildCreatureTree();
+    }
+    int carry = 0;
+    for (int level = 4; level >= 0; --level)
+    {
+        const __int64 start = Clock::Microseconds();
+        __int64 budget = World_Update::s_phaseBudgetsMicroseconds[level] - carry;
+        if (budget <= 0)
+        {
+            budget = 0;
+        }
+        int first = 1;
+        int done = 0;
+        CCObject *firstObj = 0;
+        __int64 now;
+        do
+        {
+            now = Clock::Microseconds();
+            if (first == 1 || unlimited || now - start <= budget)
+            {
+                CCObject *obj = levelLists[level].NextObject();
+                if (first == 1)
+                {
+                    firstObj = obj;
+                }
+                scriptNames.Assign(L"");
+                recordScriptNames = 0;
+                unk94 = 0;
+                unk98 = 0;
+                unk9C = -1;
+                if (obj == 0 || (obj == firstObj && first != 1))
+                {
+                    done = 1;
+                }
+                else if (obj->active != 0)
+                {
+                    obj->Update();
+                    obj->vf64();
+                }
+                first = 0;
+                if (done)
+                {
+                    break;
+                }
+            }
+        } while (unlimited || now - start <= budget);
+        int elapsed = Clock::Microseconds() - start;
+        int used = elapsed - World_Update::s_phaseBudgetsMicroseconds[level];
+        carry += (used < 0) ? 0 : used;
+    }
+    if (g_clientExoApp->GetModule() != 0)
+    {
+        g_clientExoApp->GetModule()->UpdateAreaList();
+    }
+}
+
+// FUNCTION: 0x0064B210
+int AIMaster::LevelList::Remove(unsigned int objectId)
+{
+    if (objectIds.VectorContains(objectId) == true)
+    {
+        objectIds.RemoveValue(objectId);
+    }
+    return 1;
+}
+
+// FUNCTION: 0x0064B240
+int AIMaster::ClearAILevel(CCObject *object)
+{
+    CCObject *obj = object;
+    unsigned int level = obj->aiLevel;
+    if (level <= 4)
+    {
+        unsigned int objectId = obj->CGameObject_data.Get();
+        int r = levelLists[level].Remove(objectId);
+        if (r == 1)
+        {
+            obj->SetAILevel(-1);
+        }
+        return r;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0064B290
+AIMaster::LevelList::LevelList() : objectIds(0), cursor(0)
+{
+}
+
+// FUNCTION: 0x0064B2B0
+int AIMaster::LevelList::AddUnique(unsigned int objectId)
+{
+    if (objectIds.IndexOf(objectId) == -1)
+    {
+        objectIds.push_back(objectId);
+    }
+    return 1;
+}
+
+// FUNCTION: 0x0064B2E0
+AIMaster::AIMaster() : recordScriptNames(0)
+{
+    effectsManager = new EffectsManager();
+    effectsManager->InitHandlerTables();
+    commandHandler = new CSCommandHandler();
+    commandHandler->Initialize();
+    subActionHandler = new CSSubActionHandler();
+    subActionHandler->Initialize();
+}
+
+// FUNCTION: 0x0064B400
+int AIMaster::SetAILevel(CCObject *object, unsigned int level)
+{
+    if (level > 4 || object == 0)
+        return 0;
+    if (object->aiLevel != -1)
+        ClearAILevel(object);
+    const int newLevel = level;
+    int r = (newLevel == -1) ? 1 : levelLists[newLevel].AddUnique(object->CGameObject_data.Get());
+    if (r)
+        object->SetAILevel(newLevel);
+    return r;
+}
+
+// FUNCTION: 0x0064B480
+int AIMaster::ForScript_SetAILevel(CCObject *object, unsigned int level)
+{
+    if (object->aiLevelLock == 0)
+    {
+        if (object->aiLevel == level)
+            return 1;
+        if (level == 0xffffffff)
+            return ClearAILevel(object);
+        if (level <= 4)
+            return SetAILevel(object, level);
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0064B4D0
+int AIMaster::DefineSaveStruct(Gff4::RootedFile *gffSchema)
+{
+    CAIEvent::RegisterSaveStructs(gffSchema);
+    Gff4::Template local(0x534d4941);
+    AddField(local, Gff4::FieldId::SavegameEventQueue, 0xa000ffff);
+    return gffSchema->AddTemplate(&local);
+}
+
+namespace World_Update
+{
+extern const int s_phaseBudgetsMicroseconds[5] = {128, 192, 480, 1200, 3000};
+}

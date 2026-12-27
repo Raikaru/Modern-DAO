@@ -1,0 +1,123 @@
+#pragma once
+// sizeof 0x590; 0 virtual slots of its own, 2 overrides.
+#include "Math/Vector4f.h"
+#include "Math/VectorXYZ4f.h"
+#include "Multithreading/Mutex.h"
+#include "IAreaLayout.h"
+#include "ECBase/ECDynArray.h"
+#include <stddef.h>
+class AtmosphereSky;
+struct Vector3;
+class ILayoutPolicy;
+namespace EC
+{
+class CExteriorChunk;
+class ChunkViewer;
+} // namespace EC
+namespace Graphics
+{
+class IBaseObject;
+class ISceneInstance;
+} // namespace Graphics
+namespace GraphicsStructures
+{
+class CSpeedTreeWind;
+class SpeedTreeLibrary;
+} // namespace GraphicsStructures
+namespace Math
+{
+class Vector4f;
+}
+
+namespace EC
+{
+class ChunkManager : public IAreaLayout
+{
+  public:
+    virtual ~ChunkManager();                                               // override slot 0, 0x005CA570
+    virtual IRoomLayout *GetLayoutChunk();                                 // override slot 5, 0x005CA100
+    void AddPendingRoom(IRoomLayout *room);                                // 0x005C9A50
+    void BuildRoomMasks();                                                 // 0x005C87F0
+    ChunkManager();                                                        // 0x005C9FD0
+    static void __cdecl ClearGlobalFlags(unsigned int bits);               // 0x005C8420
+    Math::Vector4f *GetRoomBoundsMax(Math::Vector4f *outVec3, int roomId); // 0x005D0D40
+    Math::Vector4f *GetRoomBoundsMin(Math::Vector4f *outVec3, int roomId); // 0x005D0C80
+    int GetRoomIdOfCell(int key);                                          // 0x005D0E20
+    ECBase::ECString &GetRoomName(int roomId);                             // 0x005D0E00
+    ECBase::ECString *GetTreeController(int index);                        // 0x005CF920
+    unsigned int GetTreeControllerCount();            // 0x005CF910 (folded Stub::GetDword_0x84: mov
+                                                      // eax,[ecx+0x84]; ret)
+    bool HasPendingRooms();                           // 0x005C9170
+    void Initialize(Graphics::ISceneInstance *scene); // 0x005C9690
+    void LoadExteriorChunks();                        // 0x005C8E50
+    void LoadInteriorRooms();                         // 0x005C8F90
+    void LoadLayoutChunk();                           // 0x005C82C0
+    void LoadSkydome();                               // 0x005C88E0
+    void LoadStatic(const Math::Vector4f &viewPoint); // 0x005CA590
+    void LoadTrees();                                 // 0x005C89B0
+    void LoadWind();                                  // 0x005C8830
+    EC::CExteriorChunk *NewExteriorChunk(int id, int cellIndex,
+                                         const ECBase::ECString &name); // 0x005C8210
+    IRoomLayout *NewRoom(int index,
+                         int roomId);                      // 0x005C8D10 (a CRoom: operator new(0x380), CRoom::CRoom)
+    void RemakeTreeBounds();                               // 0x005C8520
+    void RemovePendingRoom(IRoomLayout *room);             // 0x005C92B0
+    void ResetAtmosphere();                                // 0x005CFBD0
+    void SetAtmosphere(AtmosphereSky *src);                // 0x005CFB70
+    static void __cdecl SetGlobalFlags(unsigned int bits); // 0x005C8410
+    void SetViewer(ChunkViewer *viewer);                   // 0x005C97F0
+    void Unload();                                         // 0x005C8670
+    void UpdateRoomState(IRoomLayout *room, ChunkViewer **viewers,
+                         int viewerCount); // 0x005C8430
+    void UpdateRoomStates();               // 0x005C9900
+    // 0x005C8480: never reads this; CCameraFixedPolicy::Decide calls it on its ChunkManager argument.
+    float DistanceXY(const Math::Vector4f *pos, IRoomLayout *chunk);
+    void Update(); // 0x005CA1B0 (the layout update: the streaming point from the
+                   // viewers or the camera)
+
+    static ChunkManager *s_instance;
+    static unsigned int s_globalFlags;
+    static const double s_viewerJumpDistanceSquared;
+
+    Multithreading::Mutex pendingRoomsMutex; // +0x4B0
+    // +0x4D0: the ids of the rooms waiting to load (AddPendingRoom 0x005C9A50:
+    // IndexOf, then push_back of room+0x14, under pendingRoomsMutex); ECDynArray<unsigned
+    // int>(0) 0x0040D610 in the constructor
+    ECBase::ECDynArray<unsigned int> pendingRoomIds;
+    Graphics::ISceneInstance *scene; // +0x4E0
+    // +0x4E4: the streaming policy, ILayoutPolicy::Create(4, 20.0, 120.0) in
+    // LoadInteriorRooms (0x005C8FF9, stored at 0x005C8FFE), deleted through its
+    // slot 0 there and in LoadExteriorChunks (0x005C8E68); UpdateRoomState
+    // 0x005C8430 calls its slot 1 (Decide)
+    ILayoutPolicy *layoutPolicy;
+    // +0x4E8: the viewers; the layout update reads each one's
+    // active flag (+0x20) and position (+0x10), EC::ChunkViewer's
+    ECBase::ECDynArray<EC::ChunkViewer *> viewers;
+    // +0x4F8: the active viewers, refilled from viewers by SetViewer (0x005C9968
+    // Clear, 0x005C998B push_back of each one whose +0x20 is set)
+    ECBase::ECDynArray<EC::ChunkViewer *> activeViewers;
+    // +0x508 / +0x50C: when set, Update (0x005CA1B0) asks this policy (Decide), else this viewer
+    // (DecideRoomState), for each room's state instead of running UpdateRoomStates; the constructor
+    // clears both and nothing else stores them
+    ILayoutPolicy *overridePolicy;                          // +0x508
+    EC::ChunkViewer *overrideViewer;                        // +0x50C
+    bool initialized;                                       // +0x510
+    Math::VectorXYZ4f field520;                             // +0x520 (movaps [esi+0x520] in
+                                                            // Initialize, 0x005C970A)
+    IRoomLayout *layoutChunk;                               // +0x530
+    GraphicsStructures::SpeedTreeLibrary *speedTreeLibrary; // +0x534
+    Graphics::IBaseObject *skydomeObject;                   // +0x538: the skydome (LoadSkydome calls
+                                                            // IBaseObject::SetFlagBits)
+    GraphicsStructures::CSpeedTreeWind *speedTreeWind;      // +0x53C
+    int lastUpdateTicks;                                    // +0x540
+    Math::VectorXYZ4f streamPoint;                          // +0x550
+    bool useViewers;                                        // +0x560
+    unsigned char forceFullDetail;      // +0x561: copied from EclipseGame::forceFullDetail without a bool conversion
+    Math::VectorXYZ4f lodPosition;      // +0x570
+    bool useLodPosition;                // +0x580
+    bool teleportLoading;               // +0x581
+    unsigned char pausedBeforeTeleport; // +0x582
+    bool loadingSceneShown;             // +0x583
+    bool lodUpdateDone;                 // +0x584
+};
+} // namespace EC

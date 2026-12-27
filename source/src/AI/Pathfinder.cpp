@@ -1,0 +1,1039 @@
+#include "PCH/AIPCH.h"
+#include "Pathfinding/Pathfinder.h"
+
+#include "Pathfinding/AreaGridMap.h"
+#include "Math/Vector3f.h"
+#include "Pathfinding/MapAbstractionSearchEnvironment.h"
+#include "Pathfinding/MapSearchEnvironment.h"
+#include "Pathfinding/MapSuperAbstractionSearchEnvironment.h"
+
+namespace
+{
+
+inline int WaypointCount(const Pathfinding::Path *path)
+{
+    return path->waypoints.InlineSize();
+}
+
+inline float Length(__m128 direction)
+{
+    const Vector3f point(direction);
+    return sqrtf(point.Dot(point));
+}
+
+__forceinline Math::Vector4f AlignedWaypoint(const Vector3 &source)
+{
+    Math::Vector4f point;
+    point.CopyXYZ(&source.x);
+    return point;
+}
+
+inline __m128 DifferenceFromLanes(const Math::Vector4f &left, const Math::Vector4f &right)
+{
+    return _mm_sub_ps(left.v, _mm_load_ps(&right.x));
+}
+
+inline __m128 Difference(const Math::Vector4f &left, const Math::Vector4f &right)
+{
+    return _mm_sub_ps(left.v, right.v);
+}
+
+inline void AssignXYZ(Vector3 &out, const Vector3f &v)
+{
+    out.x = v.x;
+    out.y = v.y;
+    out.z = v.z;
+}
+
+} // namespace
+
+// FUNCTION: 0x00A4BA70
+int Pathfinding::Pathfinder::ShouldCollapseTail(Path *s, Path **)
+{
+    int d = s->cornersCutThroughIndex - s->smoothingStartIndex;
+    if (d > 5 || s->cornersCutThroughIndex == s->smoothedThroughIndex)
+    {
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A4BAA0
+bool Pathfinding::Pathfinder::IsObtuseTurn(int x1, int y1, int x2, int y2, int x3, int y3)
+{
+    return (y2 - y3) * (y2 - y3) + (x2 - x3) * (x2 - x3) + (y1 - y2) * (y1 - y2) + (x1 - x2) * (x1 - x2) <
+           (y1 - y3) * (y1 - y3) + (x1 - x3) * (x1 - x3);
+}
+
+// FUNCTION: 0x00A4BB00
+int Pathfinding::Pathfinder::IsObtuseTurn(const Vector3 *a, const Vector3 *b, const Vector3 *c)
+{
+    float d = (a->y - b->y) * (a->y - b->y) + (a->x - b->x) * (a->x - b->x);
+    float s = (c->y - b->y) * (c->y - b->y) + (c->x - b->x) * (c->x - b->x);
+    float r = (a->x - c->x) * (a->x - c->x) + (a->y - c->y) * (a->y - c->y);
+    if (s + d < r)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00A4BB80
+bool Pathfinding::Pathfinder::CanWalkStraight(const Math::Vector4f &from, const Math::Vector4f &to, char flagA,
+                                              char ignoreCounter)
+{
+    Math::Vector4f cur;
+    Math::Vector4f fromV;
+    Math::Vector4f toV;
+    SetXYZ(fromV, from.x, from.y, from.z);
+    cur.v = fromV.v;
+    SetXYZ(toV, to.x, to.y, to.z);
+
+    Math::Vector4f direction(_mm_sub_ps(toV.v, cur.v));
+    Math::Vector4f *dir = &direction;
+    float len = Length(dir->v);
+    if (areaGrid == 0)
+    {
+        return false;
+    }
+    Grid *g = areaGrid->grid;
+    bool tooWide = moverSize > g->cellSize;
+    float cell = g->cellSize;
+    float half = cell * 0.5;
+    Math::Vector4f stride;
+    stride.v = dir->v;
+    float step = half / len;
+    stride.z = 0.0f;
+    dir = Vector3::Normalized(dir, &stride);
+    stride.x = half * dir->x;
+    stride.y = dir->y * half;
+    stride.z = half * dir->z;
+
+    int row = g->RowOfPoint(cur);
+    int col = g->ColumnOfPoint(cur);
+    float acc = 0.0f;
+    int prevRow = row;
+    int prevCol = col;
+    int cnt = 0;
+    int cells[9];
+    cells[0] = 0;
+    cells[1] = 0;
+    cells[2] = 0;
+    cells[3] = 0;
+    cells[4] = 0;
+    cells[5] = 0;
+    cells[6] = 0;
+    cells[7] = 0;
+    cells[8] = 0;
+
+    while (acc <= 1.0f)
+    {
+        if (ignoreCounter == 0)
+        {
+            if (g->CellCounter(row, col) != 0)
+                return false;
+        }
+        for (int a = -1; a <= 1; ++a)
+        {
+            for (int b = -1; b <= 1; ++b)
+            {
+                unsigned char kind = g->CellKind(row + a, b + col);
+                if (kind >= 8 || kind == 7 || (kind == 6 && ghostMover == 0 && flagA == 0) ||
+                    (kind == 5 && ghostMover != 0 && flagA == 0))
+                {
+                    if (tooWide)
+                        return false;
+                    if (a == 0 && b == 0)
+                        return false;
+                    cells[b + a * 3 + 4] = cells[b + a * 3 + 4] + 1;
+                    cnt = cnt + 1;
+                }
+            }
+        }
+        float hd = g->CellHeightDifference(prevRow, prevCol, row, col);
+        if (hd > 0.5f)
+            return false;
+
+        prevRow = row;
+        prevCol = col;
+        cur.v = _mm_add_ps(stride.v, cur.v);
+        row = g->RowOfPoint(cur);
+        col = g->ColumnOfPoint(cur);
+        acc = acc + step;
+    }
+
+    if (cnt != 0)
+    {
+        const int ring[8] = {0, 1, 2, 5, 8, 7, 6, 3};
+        int run = 0;
+        for (int i = 0; i < 12; ++i)
+        {
+            int idx = ring[i % 8];
+            if (cells[idx] == 0)
+            {
+                run = run + 1;
+                if (run > 3)
+                    return false;
+            }
+            else
+            {
+                run = 0;
+            }
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00A4BF00
+float Pathfinding::Pathfinder::Distance2D(const Vector3 *a, const Vector3 *b)
+{
+    static float s_sqrt2 = sqrt(2.0f);
+    const float dx = fabs(a->x - b->x);
+    const float dy = fabs(a->y - b->y);
+    if (!(dy > dx + 9.999999974752427e-07) && dx - 9.999999974752427e-07 <= dy)
+        return dx * s_sqrt2;
+    if (!(0.0 > dx + 9.999999974752427e-07) && dx - 9.999999974752427e-07 <= 0.0)
+        return dy;
+    if (!(0.0 > dy + 9.999999974752427e-07) && dy - 9.999999974752427e-07 <= 0.0)
+        return dx;
+    const double x = dx, y = dy;
+    const float lengthSquared = y * y + x * x;
+    return sqrtf(lengthSquared);
+}
+
+// FUNCTION: 0x00A4C020
+int Pathfinding::Pathfinder::IsFartherThan2D(const Vector3 *a, const Vector3 *b, float r)
+{
+    float dx = fabsf(a->x - b->x);
+    float dy = fabsf(a->y - b->y);
+    if (dx * dx + dy * dy > r * r)
+        return 1;
+    return 0;
+}
+
+// FUNCTION: 0x00A4C090
+float Pathfinding::Pathfinder::OctileDistance2D(const Vector3 *a, const Vector3 *b)
+{
+    static float s_sqrt2 = sqrt(2.0f);
+    float dx = fabs(a->x - b->x);
+    float dy = fabs(a->y - b->y);
+    if (dx > dy)
+        return (dx - dy) + dy * s_sqrt2;
+    return (dy - dx) + s_sqrt2 * dx;
+}
+
+// FUNCTION: 0x00A4C140
+bool Pathfinding::Pathfinder::IsGentleTurn(int x1, int y1, int x2, int y2, int x3, int y3)
+{
+    Vector3 start(x1, y1, 0.0f);
+    Vector3 center(x2, y2, 0.0f);
+    Vector3 end(x3, y3, 0.0f);
+
+    AssignXYZ(start,
+              Vector3::Normalized(Vector3f(DifferenceFromLanes(AlignedWaypoint(start), AlignedWaypoint(center)))));
+    AssignXYZ(end, Vector3::Normalized(Vector3f(Difference(AlignedWaypoint(end), AlignedWaypoint(center)))));
+    const Vector3f turn(Difference(AlignedWaypoint(start), AlignedWaypoint(end)));
+    return turn.Dot(turn) < 1.0f;
+}
+
+// FUNCTION: 0x00A4C2A0
+int Pathfinding::Pathfinder::Collapse(Path *path, int first, int last)
+{
+    const int n = last - first;
+    if (n < 2)
+    {
+        return 0;
+    }
+    const bool canWalk =
+        CanWalkStraight(AlignedWaypoint(*path->GetWaypoint(first)), AlignedWaypoint(*path->GetWaypoint(last)), 0, 0);
+    if (canWalk)
+    {
+        if (n - 1 > 0)
+        {
+            int k = n - 1;
+            do
+            {
+                path->RemoveWaypoint(first + 1);
+                --k;
+            } while (k != 0);
+        }
+        const float twice = smoothingSize + smoothingSize;
+        if (IsFartherThan2D(path->GetWaypoint(first), path->GetWaypoint(first + 1), twice) != 0)
+        {
+            const int insertCount =
+                (int)(Distance2D(path->GetWaypoint(first), path->GetWaypoint(first + 1)) / smoothingSize);
+            const Vector3 *w1 = path->GetWaypoint(first + 1);
+            const Vector3 *w0 = path->GetWaypoint(first);
+            if (insertCount > 0)
+            {
+                const float divisor = insertCount + 1;
+                int i = 1;
+                int toInsert = insertCount;
+                do
+                {
+                    const Waypoint point(w1->x - ((w1->x - w0->x) * i) / divisor,
+                                         w1->y - ((w1->y - w0->y) * i) / divisor,
+                                         w1->z - ((w1->z - w0->z) * i) / divisor);
+                    path->InsertWaypoint(point, first + 1);
+                    ++i;
+                    --toInsert;
+                } while (toInsert != 0);
+            }
+            last -= insertCount;
+        }
+        return (last - first) - 1;
+    }
+    else
+    {
+        int mid = last - n / 2;
+        const int removedLeft = Collapse(path, first, mid);
+        const int removedRight = Collapse(path, mid - removedLeft, last - removedLeft);
+        return removedLeft + removedRight;
+    }
+}
+
+// FUNCTION: 0x00A4C4A0
+bool Pathfinding::Pathfinder::IsSmoothingDone(Path *pathSearch, Path **pathSearchHolder)
+{
+    if (pathSearch->routeSearchDone != 0)
+    {
+        Path *path = *pathSearchHolder;
+        if (path->farGoal == 0)
+        {
+            if (pathSearch->smoothedThroughIndex >= WaypointCount(path) - 1)
+            {
+                if (pathSearch->cornersCutThroughIndex >= WaypointCount(path) - 1)
+                {
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A4C520
+bool Pathfinding::Pathfinder::NeedsSmoothing(Path *self, Path **data)
+{
+    if (self->routeSearchDone != 0)
+    {
+        return true;
+    }
+    const int n = WaypointCount(*data);
+    if (n - self->smoothingStartIndex >= 2)
+    {
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A4C580
+int Pathfinding::Pathfinder::CanCornerPass(Path *self, Path **data)
+{
+    if (self->smoothedThroughIndex - self->smoothingStartIndex <= 2)
+    {
+        const int n = WaypointCount(*data);
+        if (self->smoothedThroughIndex < n - 1)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// FUNCTION: 0x00A4C5E0
+int Pathfinding::Pathfinder::CollapseTail(Path *state, Path **holder)
+{
+    int r = Collapse(*holder, state->smoothedThroughIndex, state->collapseEndIndex);
+    state->collapseEndIndex -= r;
+    int v = state->collapseEndIndex;
+    state->smoothedThroughIndex = v;
+    state->cornersCutThroughIndex = (state->cornersCutThroughIndex < v) ? state->cornersCutThroughIndex : v;
+    return 3;
+}
+
+// FUNCTION: 0x00A4C630
+void Pathfinding::Pathfinder::AppendCellPath(Path *state, Path *path, std::vector<unsigned int> &cells, int cut,
+                                             bool firstLeg)
+{
+    if (areaGrid == 0)
+    {
+        return;
+    }
+    Grid *grid = areaGrid->grid;
+    int count = cells.size();
+    unsigned int start = 0;
+    if (firstLeg)
+    {
+        start = 1;
+    }
+    for (unsigned int i = start; i < cells.size() - 1 - cut; ++i)
+    {
+        unsigned int column = cells[count - i - 1] >> 16;
+        Math::Vector4f position;
+        int row = static_cast<unsigned short>(cells[count - i - 1]);
+        const Math::Vector4f *result = grid->CellPosition(&position, row, column, false, 0);
+        Waypoint waypoint;
+        waypoint.x = result->x;
+        waypoint.y = result->y;
+        waypoint.z = result->z;
+        path->AddWaypoint(waypoint);
+        if (path->GetPointCount() > 1)
+        {
+            state->tailLength =
+                Distance2D(path->GetWaypoint(path->GetPointCount() - 1), path->GetWaypoint(path->GetPointCount() - 2)) +
+                state->tailLength;
+        }
+    }
+}
+
+// FUNCTION: 0x00A4C790
+int Pathfinding::Pathfinder::Smooth(Path *path, int first, int last)
+{
+    if (last - first < 2)
+    {
+        return 0;
+    }
+    Path *p = path;
+    float d = Distance2D(p->GetWaypoint(first), p->GetWaypoint(first + 1));
+    for (int i = first + 2; i <= last; ++i)
+    {
+        d = d + Distance2D(p->GetWaypoint(i - 1), p->GetWaypoint(i));
+        float direct = OctileDistance2D(p->GetWaypoint(first), p->GetWaypoint(i));
+        if (d + 0.25 < direct || !(d - 0.25 <= direct))
+        {
+            int c = Collapse(path, first, i);
+            return Smooth(path, i - c, last - c) + c;
+        }
+    }
+    return Collapse(path, first, last);
+}
+
+// FUNCTION: 0x00A4C8A0
+void Pathfinding::Pathfinder::ComputeTailLength(Path *state, Pathfinding::Path *path)
+{
+    int i = state->smoothedThroughIndex;
+    const int count = WaypointCount(path);
+    int last = count - 1;
+    float total = 0.0f;
+    i = i + 1;
+    while (i <= last)
+    {
+        total = this->Distance2D(path->GetWaypoint(i - 1), path->GetWaypoint(i)) + total;
+        ++i;
+    }
+    state->tailLength = total;
+}
+
+// FUNCTION: 0x00A4C930
+void Pathfinding::Pathfinder::CutCorner(Path *path, int i0, int i1, int i2, float size, int *outAdded, int *outChanged)
+{
+    const int count = WaypointCount(path);
+    if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= count || i1 >= count || i2 >= count)
+    {
+        return;
+    }
+    *outChanged = 0;
+    int skipA = 0;
+    int skipC = 0;
+    *outAdded = 0;
+
+    Waypoint na, nc, c, a, b;
+    const Vector3 *p = path->GetWaypoint(i0);
+    a.x = p->x;
+    a.y = p->y;
+    a.z = p->z;
+    p = path->GetWaypoint(i1);
+    b.x = p->x;
+    b.y = p->y;
+    b.z = p->z;
+    p = path->GetWaypoint(i2);
+    c.x = p->x;
+    c.y = p->y;
+    c.z = p->z;
+
+    if (!IsFartherThan2D(&a, &b, 0.0f))
+    {
+        path->RemoveWaypoint(i1);
+        *outChanged = 1;
+        return;
+    }
+    if (!IsFartherThan2D(&c, &b, 0.0f))
+    {
+        path->RemoveWaypoint(i1);
+        *outChanged = 1;
+        return;
+    }
+    if (!IsFartherThan2D(&a, &c, 0.5f))
+    {
+        path->RemoveWaypoint(i1);
+        *outChanged = 1;
+        return;
+    }
+
+    if (fabsf((b.y - a.y) * (c.x - b.x) - (c.y - b.y) * (b.x - a.x)) < 0.01)
+    {
+        if (!IsFartherThan2D(&a, &c, smoothingSize))
+        {
+            path->RemoveWaypoint(i1);
+            *outChanged = 1;
+        }
+        return;
+    }
+
+    float twoSize = size + size;
+    if (IsFartherThan2D(&a, &b, twoSize))
+    {
+        na.x = a.x - (a.x - b.x) * 0.5;
+        na.y = a.y - (a.y - b.y) * 0.5;
+        na.z = a.z - (a.z - b.z) * 0.5;
+        a = na;
+    }
+    else
+    {
+        skipA = 1;
+    }
+
+    if (IsFartherThan2D(&c, &b, twoSize))
+    {
+        nc.x = c.x - (c.x - b.x) * 0.5;
+        nc.y = c.y - (c.y - b.y) * 0.5;
+        nc.z = c.z - (c.z - b.z) * 0.5;
+        c = nc;
+    }
+    else
+    {
+        skipC = 1;
+    }
+
+    if (!CanWalkStraight(AlignedWaypoint(a), AlignedWaypoint(c), 0, 0))
+    {
+        if (!static_cast<char>(IsObtuseTurn(&a, &b, &c)))
+        {
+            Waypoint p1 = b;
+            float d = Distance2D(&a, &b);
+            if (!(d < 0.55f))
+            {
+                if (d != 0.0f)
+                {
+                    d = (d - 0.5) / d;
+                }
+                p1.x = a.x + (b.x - a.x) * d;
+                p1.y = a.y + (b.y - a.y) * d;
+                d = Distance2D(&b, &c);
+                if (!(d < 0.55f))
+                {
+                    if (d != 0.0f)
+                    {
+                        d = (d - 0.5) / d;
+                    }
+                    b.x = b.x + (c.x - b.x) * d;
+                    b.y = b.y + (c.y - b.y) * d;
+                    path->SetWaypoint(b, i1);
+                    path->InsertWaypoint(p1, i1);
+                    *outAdded = 1;
+                }
+            }
+        }
+    }
+    else
+    {
+        bool changed = false;
+        *outChanged = 1;
+        if (!skipA)
+        {
+            path->SetWaypoint(na, i1);
+            *outAdded = *outAdded + 1;
+            changed = true;
+        }
+        if (!skipC)
+        {
+            if (!changed)
+            {
+                path->SetWaypoint(nc, i1);
+                changed = true;
+            }
+            else
+            {
+                path->InsertWaypoint(nc, *outAdded + i2 - 1);
+            }
+            *outAdded = *outAdded + 1;
+        }
+        if (!changed)
+        {
+            path->RemoveWaypoint(i1);
+        }
+    }
+}
+
+// FUNCTION: 0x00A4CE40
+int Pathfinding::Pathfinder::SmoothWindow(Path *s, Path **holder)
+{
+    Pathfinding::Path *path = *holder;
+    const int n = path->waypoints.size();
+    int first = s->smoothedThroughIndex;
+    int last = first + 10;
+    if (last >= n - 1)
+    {
+        last = WaypointCount(path) - 1;
+    }
+    int removed = Smooth(path, first, last);
+    s->tailLength = -1.0f;
+    s->collapseEndIndex = s->smoothedThroughIndex = last - removed;
+    s->cornersCutThroughIndex =
+        s->cornersCutThroughIndex < s->smoothedThroughIndex ? s->cornersCutThroughIndex : s->smoothedThroughIndex;
+    return 3;
+}
+
+// FUNCTION: 0x00A4CEE0
+bool Pathfinding::Pathfinder::TailCollapsible(Path *s, Path **holder)
+{
+    if (s->routeSearchDone)
+    {
+        Path *p = *holder;
+        if (s->smoothedThroughIndex < WaypointCount(p) - 1)
+        {
+            s->collapseEndIndex = WaypointCount(p) - 1;
+            return true;
+        }
+    }
+    ComputeTailLength(s, *holder);
+    float d = OctileDistance2D((*holder)->GetWaypoint(s->smoothedThroughIndex),
+                               (*holder)->GetWaypoint(WaypointCount(*holder) - 1));
+    float t = s->tailLength;
+    if (!(t + 0.25 < d) && d >= t - 0.25)
+    {
+        s->collapseEndIndex = WaypointCount(*holder) - 1;
+        return false;
+    }
+    return true;
+}
+
+// FUNCTION: 0x00A4D030
+int Pathfinding::Pathfinder::CutCornersInWindow(Path *state, Path *path, float size, unsigned char *outMore)
+{
+    int total = 0;
+    const int count = WaypointCount(path);
+    int endIdx = state->smoothedThroughIndex;
+    if (count < endIdx)
+    {
+        endIdx = WaypointCount(path);
+    }
+    if (endIdx - state->smoothingStartIndex - 1 > 10)
+    {
+        endIdx = state->smoothingStartIndex + 11;
+        *outMore = 1;
+        total = 0;
+    }
+    for (int i = state->smoothingStartIndex + 1; i < endIdx - 1; i++)
+    {
+        int changed;
+        int added;
+        CutCorner(path, i - 1, i, i + 1, size, &added, &changed);
+        i += added;
+        total += added + changed;
+        if (endIdx >= path->GetPointCount())
+        {
+            endIdx = path->GetPointCount();
+        }
+    }
+    return total;
+}
+
+// FUNCTION: 0x00A4D110
+int Pathfinding::Pathfinder::CornerPass(Path *s, Path **holder)
+{
+    const int before = WaypointCount(*holder);
+    static const float s_cutCornerSize = 1.5f;
+    unsigned char more;
+    int changes = CutCornersInWindow(s, *holder, s_cutCornerSize, &more);
+    ++s->cornerPassCount;
+    s->smoothedThroughIndex += WaypointCount(*holder) - before;
+    s->collapseEndIndex += WaypointCount(*holder) - before;
+    if (changes == 0 || 10 < s->cornerPassCount)
+    {
+        s->cornersCutThroughIndex = s->cornersCutThroughIndex + 5;
+        int v = s->cornersCutThroughIndex;
+        if (s->cornersCutThroughIndex >= s->smoothedThroughIndex)
+        {
+            v = s->smoothedThroughIndex;
+        }
+        s->cornersCutThroughIndex = v;
+        s->cornerPassCount = 0;
+    }
+    return 3;
+}
+
+// FUNCTION: 0x00A4D1F0
+int Pathfinding::Pathfinder::RunLeg(Path *state, Path *path)
+{
+    if (!state->hasValidSearch)
+        return 5;
+    const std::vector<unsigned> &route = state->abstractRoute;
+    int count = route.size();
+    if (state->abstractRouteIndex == count - 1)
+    {
+        state->routeSearchDone = true;
+        return 3;
+    }
+    if (!areaGrid)
+        return 5;
+    Grid *grid = areaGrid->grid;
+    if (!grid)
+        return 5;
+    MapSearchEnvironment env(grid, this);
+    int endCol = -1, endRow = -1;
+    const int routeLength = route.size();
+    const int last = routeLength - 1;
+    MapAbstraction *map = grid->abstraction;
+    count = state->abstractRoute.size();
+    int col, row;
+    if (!count)
+    {
+        col = grid->ColumnOfPoint(state->startPosition);
+        row = grid->RowOfPoint(state->startPosition);
+        endCol = grid->ColumnOfPoint(state->goalPosition);
+        endRow = grid->RowOfPoint(state->goalPosition);
+    }
+    else
+    {
+        if (state->abstractRouteIndex == 0)
+        {
+            col = grid->ColumnOfPoint(state->startPosition);
+            row = grid->RowOfPoint(state->startPosition);
+        }
+        else
+        {
+            col = state->legStartCell >> 16;
+            row = state->legStartCell & 0xffff;
+        }
+        bool found = false;
+        ++state->abstractRouteIndex;
+        while (!found)
+        {
+            if (state->abstractRouteIndex < last)
+            {
+                if (map)
+                {
+                    map->EntranceCell(route[state->abstractRouteIndex] >> 16, route[state->abstractRouteIndex] & 0xffff,
+                                      &endCol, &endRow);
+                    if (grid->CellKind(endRow, endCol) < 8)
+                        found = true;
+                }
+                if (!found)
+                    ++state->abstractRouteIndex;
+            }
+            else
+            {
+                state->abstractRouteIndex = last;
+                endCol = grid->ColumnOfPoint(state->goalPosition);
+                endRow = grid->RowOfPoint(state->goalPosition);
+                found = true;
+            }
+        }
+    }
+    if (col == -1 || row == -1 || endCol == -1 || endRow == -1)
+    {
+        state->hasValidSearch = false;
+        return 5;
+    }
+    if (state->incompleteLegCount > 0)
+        env.ignoreCellPenalties = true;
+    else if (path->wide)
+        env.wide = true;
+
+    std::vector<unsigned> cells;
+    bool success =
+        fineSearch.Search(&env, (col << 16) | row, (endCol << 16) | endRow, &cells, timer, timeLimit, grid->columns);
+    if (cells.size() == 0)
+    {
+        state->hasValidSearch = false;
+        return 5;
+    }
+    const std::vector<unsigned> &cellPath = cells;
+    unsigned cut = 0;
+    const int routeSize = route.size();
+    if (state->abstractRouteIndex + 1 < routeSize && !path->farGoal && success)
+    {
+        int nextColumn;
+        int nextRow;
+        map->EntranceCell(route[state->abstractRouteIndex + 1] >> 16, route[state->abstractRouteIndex + 1] & 0xffff,
+                          &nextColumn, &nextRow);
+        if (!IsGentleTurn(cells.back() >> 16, cells.back() & 0xffff, cellPath[0] >> 16, cellPath[0] & 0xffff,
+                          nextColumn, nextRow) &&
+            state->abstractRouteIndex < count - 1)
+        {
+            MapAbstraction *blockMap = grid->abstraction;
+            int block = blockMap->BlockOfCell(cellPath[0] >> 16, cellPath[0] & 0xffff);
+            for (unsigned i = 1; i < cells.size(); ++i)
+            {
+                if (blockMap->BlockOfCell(cellPath[i] >> 16, cellPath[i] & 0xffff) != block)
+                    break;
+                cut = i;
+            }
+            cut >>= 1;
+            if (IsObtuseTurn(cells.back() >> 16, cells.back() & 0xffff, cellPath[0] >> 16, cellPath[0] & 0xffff,
+                             nextColumn, nextRow))
+                cut >>= 1;
+        }
+    }
+    path->waypointExtra->fineExpansions += fineSearch.expansions;
+    int firstCol = cellPath[0] >> 16;
+    int firstRow = static_cast<unsigned short>(cellPath[0]);
+    if (grid->CellKind(firstRow, firstCol) == 7)
+    {
+        state->hasValidSearch = false;
+        Math::Vector4f positionBuffer;
+        const Math::Vector4f *position = grid->CellPosition(&positionBuffer, firstRow, firstCol, false, 0);
+        Math::Vector4f *barred = path->GetBarredPosition();
+        barred->v = position->v;
+        return 6;
+    }
+    state->legStartCell = cellPath[cut];
+    if (!path->GetPointCount())
+    {
+        path->AddWaypoint(Waypoint(state->startPosition.x, state->startPosition.y, state->startPosition.z));
+        AppendCellPath(state, path, cells, cut, true);
+        Smooth(path, 0, path->GetPointCount() - 1);
+        state->smoothedThroughIndex = path->GetPointCount() - 1;
+        state->collapseEndIndex = path->GetPointCount() - 1;
+        state->tailLength = 0.0f;
+    }
+    else
+    {
+        int first = path->GetPointCount() - 1;
+        AppendCellPath(state, path, cells, cut, false);
+        Smooth(path, first, path->GetPointCount() - 1);
+    }
+    if (!success && state->abstractRouteIndex != count - 1)
+    {
+        if (++state->incompleteLegCount > 1)
+            state->routeSearchDone = true;
+        return 3;
+    }
+    state->incompleteLegCount = 0;
+    if (count && state->abstractRouteIndex != count - 1)
+        return 3;
+    if (success)
+    {
+        path->AddWaypoint(Waypoint(state->goalPosition.x, state->goalPosition.y, state->goalPosition.z));
+    }
+    state->routeSearchDone = true;
+    return 3;
+}
+
+// FUNCTION: 0x00A4D8E0
+int Pathfinding::Pathfinder::Setup(const Math::VectorXYZ4f &startPosition, const Math::VectorXYZ4f &goalPosition,
+                                   Path *path)
+{
+    if (!areaGrid)
+        return 5;
+    Grid *grid = areaGrid->grid;
+    if (!grid)
+        return 5;
+    MapAbstraction *map = grid->abstraction;
+    if (!map)
+        return 5;
+    MapAbstractionSearchEnvironment env(map, grid);
+    env.wide = path->wide;
+    int startColumn = grid->ColumnOfPoint(startPosition);
+    int startRow = grid->RowOfPoint(startPosition);
+    int startBlock = map->BlockOfCell(startColumn, startRow);
+    int startRegion = map->RegionOfCell(startColumn, startRow);
+    int goalColumn = grid->ColumnOfPoint(goalPosition);
+    int goalRow = grid->RowOfPoint(goalPosition);
+    int goalBlock = map->BlockOfCell(goalColumn, goalRow);
+    int goalRegion = map->RegionOfCell(goalColumn, goalRow);
+    if (startRegion == -1 || goalRegion == -1)
+        return 8;
+    int startSuperBlock = map->ParentBlock(startBlock);
+    int startSuperEntrance = map->ParentEntrance(startBlock, startRegion);
+    int goalSuperBlock = map->ParentBlock(goalBlock);
+    int goalSuperEntrance = map->ParentEntrance(goalBlock, goalRegion);
+    // built and destroyed unused, as the exe has it
+    std::vector<unsigned int> unused;
+    if (startBlock == goalBlock && startRegion == goalRegion)
+    {
+        path->abstractRouteIndex = 0;
+        path->abstractRoute.resize(0, 0);
+        path->hasValidSearch = true;
+        path->startPosition = startPosition;
+        path->goalPosition = goalPosition;
+        return 7;
+    }
+    if (map->HasSecondLevel() && path->superRoute.size() == 0 && startSuperEntrance != 255 &&
+        goalSuperEntrance != 255 && (startSuperBlock != goalSuperBlock || startSuperEntrance != goalSuperEntrance))
+    {
+        MapSuperAbstractionSearchEnvironment super(map, grid);
+        map->OverrideSuperEntrancePlace(startSuperBlock, startSuperEntrance, startColumn, startRow);
+        map->OverrideSuperEntrancePlace(goalSuperBlock, goalSuperEntrance, goalColumn, goalRow);
+        abstractSearch.Search(&super, (startSuperBlock << 16) | startSuperEntrance,
+                              (goalSuperBlock << 16) | goalSuperEntrance, &path->superRoute, timer, timeLimit);
+        map->RestoreSuperEntrancePlaces();
+        if (!path->superRoute.size())
+            return 5;
+        return 4;
+    }
+    if (path->superRoute.size() > 5)
+        env.SetRouteMask(&path->superRoute);
+    if (path->superRoute.size() > 25)
+    {
+        const int count = path->superRoute.size();
+        int mid = count / 2;
+        unsigned int *node = &path->superRoute[mid];
+        unsigned int *superBlock = &path->superRoute[mid];
+        map->FindChildEntrance(*superBlock >> 16, *node & 0xffff, &goalBlock, &goalRegion);
+        if (goalBlock == -1 || goalRegion == -1)
+            return 5;
+    }
+    else
+    {
+        map->OverrideEntrancePlace(startBlock, startRegion, startColumn, startRow);
+        map->OverrideEntrancePlace(goalBlock, goalRegion, goalColumn, goalRow);
+    }
+    abstractSearch.Search(&env, (startBlock << 16) | startRegion, (goalBlock << 16) | goalRegion, &path->abstractRoute,
+                          timer, timeLimit);
+    map->RestoreEntrancePlaces();
+    std::reverse(path->abstractRoute.begin(), path->abstractRoute.end());
+    if (!path->abstractRoute.size())
+    {
+        path->hasValidSearch = false;
+        return 5;
+    }
+    path->abstractRouteIndex = 0;
+    path->hasValidSearch = true;
+    path->startPosition = startPosition;
+    path->goalPosition = goalPosition;
+    return 4;
+}
+
+// FUNCTION: 0x00A4DDA0
+int Pathfinding::Pathfinder::ReplanLongRoute(const Math::VectorXYZ4f &goal, Path *pathSearch)
+{
+    Grid *grid;
+    MapAbstraction *abstraction;
+    if (areaGrid && (grid = areaGrid->grid) && (abstraction = grid->abstraction))
+    {
+        MapAbstractionSearchEnvironment env(abstraction, grid);
+        int col = grid->ColumnOfPoint(goal);
+        int row = grid->RowOfPoint(goal);
+        int block = abstraction->BlockOfCell(col, row);
+        int region = abstraction->RegionOfCell(col, row);
+        if (region == -1)
+            return 8;
+
+        std::vector<unsigned int> &route = pathSearch->abstractRoute;
+        route.pop_back();
+        route.pop_back();
+        std::vector<unsigned int> mask;
+        int parent = abstraction->ParentBlock(route.back() >> 16);
+        int entrance = abstraction->ParentEntrance(route.back() >> 16, route.back() & 0xffff);
+        for (unsigned int i = 0; i < pathSearch->superRoute.size(); ++i)
+        {
+            mask.push_back(pathSearch->superRoute[i]);
+            if (pathSearch->superRoute[i] == ((parent << 16) | (entrance & 0xffff)))
+                break;
+        }
+        env.SetRouteMask(&mask);
+
+        if (block != -1 && region != -1)
+        {
+            std::vector<unsigned int> result;
+            abstraction->OverrideEntrancePlace(block, region, col, row);
+            abstractSearch.Search(&env, route.back(), (block << 16) | region, &result, timer, timeLimit);
+            abstraction->RestoreEntrancePlaces();
+            while (!result.empty())
+            {
+                if (result.back() != route.back())
+                    route.push_back(result.back());
+                result.pop_back();
+            }
+            return 4;
+        }
+    }
+    return 5;
+}
+
+// FUNCTION: 0x00A4E120
+Pathfinding::Pathfinder::~Pathfinder()
+{
+}
+
+// FUNCTION: 0x00A4E1B0
+int Pathfinding::Pathfinder::Step(const Math::VectorXYZ4f &start, const Math::VectorXYZ4f &goal, Path **holder)
+{
+    Path *search = *holder;
+    int smoothingAllowed;
+    volatile int &flag = smoothingAllowed;
+    flag = (*holder)->farGoal == 0;
+    ++search->stepCount;
+
+    int nextIndex = (*holder)->nextIndex;
+    if (search->smoothingStartIndex > nextIndex)
+        nextIndex = search->smoothingStartIndex;
+    search->smoothingStartIndex = nextIndex;
+
+    if (IsSmoothingDone(search, holder))
+        return 1;
+
+    if (!search->hasValidSearch)
+    {
+        if (CanWalkStraight(start, goal, 0, 0))
+        {
+            (*holder)->ClearWaypoints();
+            Waypoint point(start.x, start.y, start.z);
+            (*holder)->AddWaypoint(point);
+            SetVector3(point, goal.x, goal.y, goal.z);
+            (*holder)->AddWaypoint(point);
+            return 1;
+        }
+        if (!search->hasValidSearch)
+        {
+            search->smoothingStartIndex = 0;
+            int result = Setup(start, goal, *holder);
+            if (result != 7)
+                return result;
+        }
+    }
+
+    int count = search->stepCount;
+    if (count == 10 && search->superRoute.size() > 25)
+        return ReplanLongRoute(goal, search);
+
+    if (!NeedsSmoothing(search, holder))
+        return RunLeg(search, *holder);
+    if (!static_cast<unsigned char>(CanCornerPass(search, holder)) && smoothingAllowed)
+        return SmoothWindow(search, holder);
+
+    if (count % 2 != 0 || search->routeSearchDone)
+    {
+        if ((const unsigned int &)flag != 0u)
+        {
+            if (!static_cast<unsigned char>(ShouldCollapseTail(search, holder)))
+                return CornerPass(search, holder);
+            if (TailCollapsible(search, holder))
+                return CollapseTail(search, holder);
+        }
+    }
+
+    if (!search->routeSearchDone)
+        return RunLeg(search, *holder);
+    return 3;
+}
+
+// FUNCTION: 0x00A4E3A0
+Pathfinding::Pathfinder::Pathfinder()
+{
+    smoothingSize = s_pathSmoothingSize;
+    unkBC = 0;
+    ghostMover = 0;
+    timeLimit = 0.0f;
+    timer = 0;
+    areaGrid = 0;
+}
+
+const float Pathfinding::Pathfinder::s_pathSmoothingSize = 2.0f;

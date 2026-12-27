@@ -1,0 +1,19 @@
+#pragma once
+// sizeof 0x1; 0 virtual slots of its own, 0 overrides.
+#include <stddef.h>
+class CCObject;
+namespace Math
+{
+class Vector4f;
+}
+
+class Combat
+{
+  public:
+    static bool LineOfSight(CCObject *source, CCObject *target, unsigned int ignoreId,
+                            const Math::Vector4f *from); // 0x0067C750: from is read with movaps
+    static bool __cdecl LineOfSightToPoint(CCObject *obj, const Math::Vector4f *point,
+                                           unsigned int ignoreId); // 0x0067C700
+
+    char pad_0000[0x1]; // +0x0 to the end, nothing proves a field
+};

@@ -1,0 +1,1634 @@
+// The original translation unit of the object 0x005FE140..0x006058C0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "SmartData/Attribute.h"
+
+#include "ECBase/ECString.h"
+#include "ECBase/ECDynArray.h"
+
+#include "CCModule.h"
+#include "CAIEvent.h"
+#include "CSAreaList.h"
+#include "ObjectTimer.h"
+#include "EventListener.h"
+#include <cstring>
+#include <new>
+#include "dao_vc8_intrin.h"
+#include <xmmintrin.h>
+#include "CGameObject.h"
+#include "CGameObjectArray.h"
+#include "CResIFO.h"
+#include "CResGFF.h"
+#include "AIMaster.h"
+#include "SharedCharacterStage.h"
+#include "CResRef.h"
+#include "ResRef.h"
+#include "Resources.h"
+#include "CScriptEvent.h"
+#include "CVirtualMachine.h"
+#include "ScriptCache.h"
+#include "CCArea.h"
+#include "CCObject.h"
+#include "ArmyControl.h"
+#include "WorldMap.h"
+#include "Journal.h"
+#include "TutorialControl.h"
+#include "CClientExoApp.h"
+#include "CCPlayer.h"
+#include "CCCreature.h"
+#include "SaveGame.h"
+#include "Gff4/Field.h"
+#include "Gff4/ZeroWordDefault.h"
+#include "Gff4/BlockRef.h"
+#include "Gff4/ImageView.h"
+#include "Gff4/StructReader.h"
+#include "ScriptVariableTable.h"
+#include "ModuleResourceManager.h"
+#include "GameModeLoading.h"
+#include "GameModeLoadingState.h"
+#include "GameModeController.h"
+#include "CRules.h"
+#include "GdaStore.h"
+#include "C2DASource.h"
+#include "GameModeLoadingData.h"
+#include "EclipseGame.h"
+#include "AddInsManager.h"
+#include "OnlineFeatures.h"
+#include "OfferManager.h"
+#include "GroupHostility.h"
+#include "CAmbientDialogManager.h"
+#include "WorldDatabase.h"
+#include "Multithreading/SynchSafeDeleteQueue.h"
+#include "SpellRimSlots.h"
+#include "GdaTables.h"
+#include "Gff4/FieldIds.h"
+#include "Gff4/FieldTypeCode.h"
+#include "Game/ScriptConstants.h"
+#include "Gff4/Template.h"
+#include "Gff4/Block.h"
+#include "Gff4/File.h"
+#include "Quaternion.h"
+#include <wchar.h>
+#include "Gff4/TemplateView.h"
+#include "Gff4/TypeWord.h"
+#include "Gff4/RootedFile.h"
+#include "Math/Vector4f.h"
+#include <vector>
+#include "Gff4/ListReader.h"
+#include "Gff4/ReadList.h"
+#include "ECResMan.h"
+#include "ECResMan/ResMan.h"
+#include "Graphics/ISceneInstance.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "GraphicsStructures/GraphicsStructuresManager.h"
+#include "TexManager/TextureManager.h"
+#include "TickCount.h"
+
+template <> TagIndexEntry ECBase::ECDynArray<TagIndexEntry>::s_default = TagIndexEntry();
+template <> WStringMap<int> ECBase::ECDynArray<WStringMap<int> >::s_default(0);
+
+// 0x00601AB0: the vector's resize(count) out of line (0x00601640), not the header's inline resize(count, T()); the
+// 0x88-byte zeroed element is built in resize.
+template <> ECBase::ECDynArray<TagIndexEntry>::ECDynArray(unsigned int count)
+{
+    if (count > 0)
+    {
+        this->resize(count);
+    }
+}
+
+extern const unsigned char kObjectTypeModule;
+
+extern const unsigned char kObjectTypeWaypoint;
+
+extern const bool kGameObjectArraySuccess;
+
+extern const unsigned int kReadPriorityMedium;
+
+extern int g_timeBeforeDecay;
+
+extern ECBase::ECString g_emptyString;
+
+namespace Gff4
+{
+unsigned int __cdecl DefineModuleStruct(RootedFile *file);
+} // namespace Gff4
+
+extern CRules *g_rules;
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+// FUNCTION: 0x005FE060
+inline ArrivalPoint::~ArrivalPoint()
+{
+}
+
+// FUNCTION: 0x005FE0C0
+ArrivalPoint::ArrivalPoint()
+{
+    position.x = 0.0f;
+    position.y = 0.0f;
+    position.z = 0.0f;
+    facing.x = 0.0f;
+    facing.y = 0.0f;
+    facing.z = 0.0f;
+}
+
+// FUNCTION: 0x005FE140
+void CCModule::DropAreaList()
+{
+    if (areaList != 0)
+    {
+        delete areaList;
+        areaList = 0;
+    }
+}
+
+// FUNCTION: 0x005FE170
+void CCModule::CreateAreaList(const ResRef *name)
+{
+    if (areaList == 0)
+    {
+        areaList = new CSAreaList(*name);
+    }
+}
+
+// FUNCTION: 0x005FE200
+void CCModule::UpdateAreaList()
+{
+    if (areaList != 0)
+    {
+        if (areaList->UpdateStep() == 0)
+        {
+            timer->Update();
+            return;
+        }
+    }
+}
+
+// FUNCTION: 0x005FE230
+int CCModule::LoadAreas()
+{
+    return areaList->LoadAreas();
+}
+
+// FUNCTION: 0x005FE240
+void CCModule::GetDebugString(ECBase::ECString *out)
+{
+    CGameObject::GetDebugString(out);
+    *out = out->operator+(L" ResRef:") + name;
+}
+
+// FUNCTION: 0x005FE2E0
+CResIFO::CResIFO(const ResRef *arg) : CResGFF(0x7de, L"IFO ", arg)
+{
+    strncpy(fileTypeTag, "IFO ", 4);
+}
+
+// FUNCTION: 0x005FE3E0
+void Gff4::Block::WriteVector4AlignedAt(unsigned int offset, const __m128 *source)
+{
+    *(__m128 *)(data + offset) = *source;
+}
+
+// FUNCTION: 0x005FE460
+void CCModule::RestoreStateOnAreas()
+{
+    areaList->RestoreStateOnAreas();
+}
+
+// FUNCTION: 0x005FE470
+CCArea *CCModule::CurrentArea()
+{
+    CCArea *area = overrideArea;
+    if (area == 0 || area->sceneActive == 0)
+    {
+        CCPlayer *p = g_clientExoApp->player;
+        if (p != 0)
+        {
+            CCCreature *c = p->GetControlledCreature();
+            if (c != 0)
+            {
+                return c->GetArea();
+            }
+        }
+        return 0;
+    }
+    return area;
+}
+
+// FUNCTION: 0x005FE5E0 ECBase::ECDynArray<TagIndexEntry>::At
+
+// FUNCTION: 0x005FE630
+void Gff4::BlockRef::SetVector3(unsigned int label, Math::Vector4f *value)
+{
+    Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+    Gff4::Field *field = view.FindFieldById(label);
+    if (field != 0)
+    {
+        if (!IsScalarField(field->typeWord, Gff4::kFieldTypeVector3f))
+            return;
+        block->WriteVector4AlignedAt(GetFieldOffset(field) + blockOffset, &value->v);
+    }
+}
+
+namespace Gff4
+{
+// FUNCTION: 0x005FE6A0
+inline __declspec(noinline) float *CopyVector3(float *out, Block *file, unsigned int offset)
+{
+    float *src = (float *)(file->data + offset);
+    float *dst = out;
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    return out;
+}
+
+} // namespace Gff4
+
+// FUNCTION: 0x005FE800
+int CCModule::Update(float dt)
+{
+    CCArea *area = CurrentArea();
+    if (area != 0)
+    {
+        area->Update(dt);
+    }
+    if (armyControl != 0)
+    {
+        armyControl->UpdateCooldowns(dt);
+    }
+    return 1;
+}
+
+// FUNCTION: 0x005FE840
+void CCModule::RunEventScript(CScriptEvent *ev, ECBase::ECString *script, bool fire)
+{
+    CScriptEvent *prev = currentEvent;
+    currentEvent = ev;
+    g_pVirtualMachine->RunScript(*script, CGameObject_data.Get(), 1, ev->type);
+    if (fire)
+    {
+        delete ev;
+    }
+    currentEvent = prev;
+}
+
+// FUNCTION: 0x005FE8A0
+EventListener *CCModule::FindEventListener(unsigned int eventId)
+{
+    for (unsigned int i = 0; i < eventListeners.size(); ++i)
+    {
+        EventListener *entry = eventListeners[i];
+        if (entry && entry->eventType == eventId)
+            return entry;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005FE900
+int CCModule::OnGameLoaded()
+{
+    RestoreStateOnAreas();
+    unk170 = 1;
+    vf64();
+    return 0;
+}
+
+// FUNCTION: 0x005FEA20
+float *Gff4::Block::ReadVector3Checked(float *out, unsigned int offset, TypeWord typeWord)
+{
+    if (offset + 0x10 <= this->size)
+    {
+        CopyVector3(out, this, offset);
+        return out;
+    }
+    out[0] = 0.0f;
+    out[1] = 0.0f;
+    out[2] = 0.0f;
+    return out;
+}
+
+// FUNCTION: 0x005FEAD0
+unsigned CSAreaList::GetEntryCount()
+{
+    return entries.InlineSize();
+}
+
+// FUNCTION: 0x005FEB00
+void CCModule::RunEventScripts(CScriptEvent *event)
+{
+    RunEventScript(event, &eventScriptName, false);
+    unsigned i = 0;
+    while (i < extraEventScriptNames.InlineSize())
+    {
+        ECBase::ECString *p = &extraEventScriptNames[i];
+        if (p->size() != 0)
+        {
+            ECBase::ECString *q = &extraEventScriptNames[i];
+            RunEventScript(event, q, false);
+        }
+        i++;
+    }
+    if (event != 0)
+    {
+        delete event;
+    }
+}
+
+namespace
+{
+// Both placement paths use the same two string addresses in opposite order.
+// Keeping the writes inside construction gives each string its own unwind
+// state.
+struct SavePlacementString
+{
+    ECBase::ECString text;
+
+    static SavePlacementString *At(void *storage)
+    {
+        return static_cast<SavePlacementString *>(storage);
+    }
+
+    __forceinline SavePlacementString(Gff4::BlockRef &campaign, const ECBase::ECString &tag, Math::Vector4f &position,
+                                      Math::Vector4f &orientation, ECBase::ECString *areaName = 0)
+        : text(tag)
+    {
+        if (areaName)
+        {
+            GameModeController *controller = g_clientExoApp->gameModeController;
+            if (controller != 0 && controller->IsLoading() == 1)
+            {
+                controller = g_clientExoApp->gameModeController;
+                GameModeLoading *mode = GameModeLoading::FromController(*controller);
+                if (mode && mode->state && mode->state->saveKind == 3)
+                {
+                    C2DASource *table = g_rules->gdaStore->FindTable(0x120);
+                    if (table != 0)
+                    {
+                        table->GetStringByRowId(1, 0x64210c1b, areaName);
+                        table->GetStringByRowId(1, 0x4f978e51, &text);
+                    }
+                }
+            }
+            campaign.SetStringById(Gff4::FieldId::CampaignCIFEntryAreaList, areaName);
+        }
+        campaign.SetStringById(Gff4::FieldId::CampaignCIFEntryArea, &text);
+        campaign.SetVector3(Gff4::FieldId::CampaignCIFEntryPosition, &position);
+        campaign.SetVector3(Gff4::FieldId::CampaignCIFEntryOrientation, &orientation);
+    }
+
+    __forceinline SavePlacementString(CSAreaList &areas, Gff4::BlockRef &campaign, CCObject *obj,
+                                      SavePlacementString *tag)
+        : text(areas.GetResRef().ToCString())
+    {
+        CCArea *area = obj->GetArea()->AsArea();
+        tag->SavePlacementString::SavePlacementString(campaign, area->tag, obj->position, obj->orientation, &text);
+        tag->~SavePlacementString();
+    }
+
+    __forceinline SavePlacementString(CCModule &module, Gff4::BlockRef &campaign, SavePlacementString *tag)
+        : text(module.arrival.areaResRef.ToCString())
+    {
+        campaign.SetStringById(Gff4::FieldId::CampaignCIFEntryAreaList, &text);
+        tag->SavePlacementString::SavePlacementString(campaign, module.arrival.areaTag, module.arrival.position,
+                                                      module.arrival.facing);
+        tag->~SavePlacementString();
+    }
+};
+
+struct __declspec(align(4)) StringStorage
+{
+    unsigned char bytes[sizeof(SavePlacementString)];
+};
+
+} // namespace
+
+// FUNCTION: 0x005FEC00
+void CCModule::WriteToSave()
+{
+    Gff4::BlockRef campaign;
+    SaveGame *sg = g_clientExoApp->saveGame;
+    sg->GetCampaignStruct(&campaign);
+    if (campaign.block != 0)
+    {
+        CGameObject::SaveToStruct(&campaign);
+        campaign.SetStringById(Gff4::FieldId::SavegameCampaignResource, &name);
+        // VC8 assigns the two strings in reverse stack order when both buffers are plain arrays.
+        __declspec(align(4)) unsigned char areaStorage[sizeof(SavePlacementString)];
+        StringStorage tagStorage;
+        CCPlayer *player = g_clientExoApp->player;
+        CCObject *obj = 0;
+        if (areaList != 0 && player != 0 && player->GetControlledCreature() != 0)
+            obj = player->GetControlledCreature()->GetCreature();
+        if (obj != 0 && obj->GetArea() != 0)
+        {
+            SavePlacementString::At(areaStorage)
+                ->SavePlacementString::SavePlacementString(*areaList, campaign, obj,
+                                                           SavePlacementString::At(tagStorage.bytes));
+            SavePlacementString::At(areaStorage)->~SavePlacementString();
+        }
+        else
+        {
+            SavePlacementString::At(tagStorage.bytes)
+                ->SavePlacementString::SavePlacementString(*this, campaign, SavePlacementString::At(areaStorage));
+            SavePlacementString::At(tagStorage.bytes)->~SavePlacementString();
+        }
+        int tmp = g_timeBeforeDecay;
+        campaign.SetInt32(Gff4::FieldId::SavegameCreatureTimeBeforeDecay, tmp);
+        variableTable.WriteToSave(&campaign);
+        Gff4::BlockRef journalBlock = campaign.GetStructField(Gff4::FieldId::SavegameJournal);
+        if (journalBlock.block != 0 && journal != 0)
+            journal->WriteToSave(&journalBlock);
+        Gff4::BlockRef mapBlock = campaign.GetStructField(Gff4::FieldId::SavegameWorldmap);
+        if (mapBlock.block != 0 && worldMap != 0)
+            worldMap->WriteToSave(&mapBlock);
+        Gff4::BlockRef armyBlock = campaign.GetStructField(Gff4::FieldId::SavegamePlotActions);
+        if (armyBlock.block != 0 && armyControl != 0)
+            armyControl->WriteToSave(&armyBlock);
+        g_clientExoApp->groupHostility->SaveHostility(&campaign);
+        CAmbientDialogManager::Get()->WriteToSave(&campaign);
+    }
+}
+
+// FUNCTION: 0x005FF010
+void CCModule::ReadScriptVariablesFromCifs()
+{
+    int count = cifs.size();
+    if (count > 0)
+    {
+        for (int i = count - 1; i >= 0; --i)
+        {
+            Gff4::ImageView v(cifs[i].Data(), cifs[i].Size());
+            if (v.IsValid())
+            {
+                Gff4::StructReader reader;
+                v.GetRootStructReader(&reader);
+                variableTable.ReadFromListField17000(&reader, 1, false);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x005FF100
+void CCModule::ReadRimTreesFromCifs(Gff4::StructReader *reader)
+{
+    bool notSame = true;
+    ModuleResourceManager *mrm = g_clientExoApp->moduleResourceManager;
+    RIMTree *root = mrm->rootTree;
+    if (root != 0)
+    {
+        ECBase::ECString text = campaignStruct.ReadWStringById(Gff4::FieldId::RimTreeNodeTag, ECBase::ECString());
+        if (text.EqualsNoCase(mrm->loadedModuleName) == notSame)
+            notSame = false;
+    }
+    if (notSame)
+        mrm->ReadTree(reader, 0);
+    for (unsigned int i = 0; i < cifs.size(); ++i)
+    {
+        Gff4::ImageView v(cifs.GetOrDefault(i)->Data(), cifs.GetOrDefault(i)->Size());
+        if (v.IsValid())
+        {
+            Gff4::StructReader buf;
+            v.GetRootStructReader(&buf);
+            ECBase::ECString name = cifs.GetOrDefault(i)->GetSourceName();
+            name = name.CheckedSubstring(0, name.Find(L"\\", 0));
+            mrm->ReadTree(&buf, &name);
+        }
+    }
+}
+
+static const unsigned int MaxTagLength = 64;
+
+// FUNCTION: 0x005FF370
+unsigned int CCModule::FindTagIndex(const wchar_t *tag)
+{
+    int size = tagIndex.InlineSize();
+    int lo = 0;
+    int lastIndex = size - 1;
+    int hi = lastIndex;
+    while (lo < hi || lo == lastIndex)
+    {
+        int mid = (lo + hi) >> 1;
+        if (wcscmp(tagIndex[mid].name, tag) >= 0)
+        {
+            if (mid == hi)
+                return mid;
+            hi = mid;
+        }
+        else
+        {
+            lo = mid + 1;
+        }
+    }
+    return lo;
+}
+
+// FUNCTION: 0x005FF450
+int CCModule::ForScript_GetObjectByTag(const ECBase::ECString *tag, int offset)
+{
+    ECBase::ECString shortTag = tag->Left(MaxTagLength);
+    unsigned index = FindTagIndex(shortTag.c_str());
+    index += offset;
+    if (index < tagIndex.InlineSize())
+    {
+        if (shortTag == tagIndex[index].name)
+        {
+            return tagIndex.At(index)->objectId;
+        }
+    }
+    return -1;
+}
+
+// FUNCTION: 0x005FF580
+int CCModule::GetObjectIdByTag(ECBase::ECString *tag, unsigned objectType, unsigned skip)
+{
+    ECBase::ECString shortTag = tag->Left(MaxTagLength);
+    unsigned index = FindTagIndex(shortTag.c_str());
+    CGameObjectArray *objects = 0;
+    unsigned remaining = skip;
+    for (; index < tagIndex.InlineSize(); ++index)
+    {
+        if (!shortTag.EqualsNoCase(tagIndex[index].name))
+            break;
+        if (!objects)
+            objects = g_clientExoApp->objectArray;
+        CGameObject *object;
+        if (objects->GetGameObject(tagIndex[index].objectId, &object) == kGameObjectArraySuccess &&
+            objectType == object->objectType)
+        {
+            if (!remaining)
+                return tagIndex.At(index)->objectId;
+            --remaining;
+        }
+    }
+    return -1;
+}
+
+// FUNCTION: 0x005FF740
+void CCModule::ReleaseResources()
+{
+    res.Release();
+    for (unsigned i = 0; i < cifs.size(); ++i)
+    {
+        cifs[i].Release();
+    }
+}
+
+// FUNCTION: 0x005FF7A0
+Math::Vector4f *Gff4::BlockRef::ReadVector3ById(Math::Vector4f *out, unsigned int label,
+                                                const Math::Vector4f &defaultValue)
+{
+    Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+    Gff4::Field *field = view.FindFieldById(label);
+    if (field != 0)
+    {
+        block->ReadVector3Checked(&out->x, blockOffset + GetFieldOffset(field), field->typeWord);
+        return out;
+    }
+    out->x = defaultValue.x;
+    out->y = defaultValue.y;
+    out->z = defaultValue.z;
+    return out;
+}
+
+// FUNCTION: 0x005FF850
+void CCModule::EventHandler(int type, int caller, AIEventPayload payload, int dueDay, int dueMs)
+{
+    if (type == 1)
+    {
+        if (payload.data != 0)
+        {
+            g_pVirtualMachine->RunScriptSituation(payload.Situation(), CGameObject_data.Get(), 1);
+        }
+    }
+    else if (payload.data != 0)
+    {
+        RunEventScripts(payload.ScriptEvent());
+    }
+}
+
+// FUNCTION: 0x005FF890
+int CCModule::GetWaypointIdByTag(ECBase::ECString *tag)
+{
+    return GetObjectIdByTag(tag, kObjectTypeWaypoint, 0);
+}
+
+// FUNCTION: 0x005FF8B0
+bool CCModule::ReadFromSave()
+{
+    bool result = false;
+    if (g_clientExoApp->saveGame != 0)
+    {
+        Gff4::BlockRef saveStruct;
+        g_clientExoApp->saveGame->GetCampaignStruct(&saveStruct);
+        if (saveStruct.block != 0)
+        {
+            ECBase::ECString defaultArea(arrival.areaResRef.ToCString());
+            arrival.areaResRef.SetFromWString(
+                saveStruct.GetStringById(Gff4::FieldId::CampaignCIFEntryAreaList, defaultArea));
+            ECBase::ECString defaultTag(arrival.areaTag);
+            arrival.areaTag = saveStruct.GetStringById(Gff4::FieldId::CampaignCIFEntryArea, defaultTag);
+            unsigned int defaultWord;
+            {
+                Math::Vector4f loaded;
+                arrival.position = *saveStruct.ReadVector3ById(&loaded, Gff4::FieldId::CampaignCIFEntryPosition,
+                                                               Math::Vector4f(0.0f, 0.0f, 0.0f));
+            }
+            {
+                Math::Vector4f loaded;
+                arrival.facing = *saveStruct.ReadVector3ById(&loaded, Gff4::FieldId::CampaignCIFEntryOrientation,
+                                                             Math::Vector4f(1.0f, 0.0f, 0.0f));
+            }
+            if (!saveStruct.IsFieldUnset(Gff4::FieldId::SavegameCreatureTimeBeforeDecay))
+            {
+                defaultWord = g_timeBeforeDecay;
+                g_timeBeforeDecay = saveStruct.GetRawDword(Gff4::FieldId::SavegameCreatureTimeBeforeDecay, defaultWord);
+            }
+            else
+            {
+                g_timeBeforeDecay = 60000;
+            }
+            variableTable.ReadFromSave(&saveStruct, 0, true);
+            GroupHostility *hostility = g_clientExoApp->groupHostility;
+            hostility->Load(saveStruct);
+            Gff4::BlockRef journalStruct = saveStruct.GetStructField(Gff4::FieldId::SavegameJournal);
+            if (journalStruct.block != 0 && journal != 0)
+                journal->ReadFromSave(&journalStruct);
+            Gff4::BlockRef worldMapStruct = saveStruct.GetStructField(Gff4::FieldId::SavegameWorldmap);
+            if (worldMapStruct.block != 0 && worldMap != 0)
+                worldMap->ReadFromSave(&worldMapStruct);
+            Gff4::BlockRef armyStruct = saveStruct.GetStructField(Gff4::FieldId::SavegamePlotActions);
+            if (armyStruct.block != 0 && armyControl != 0)
+                armyControl->ReadFromSave(&armyStruct);
+            // GOG 0x005FFB49 initializes only one word. A missing field makes GetStringById
+            // copy a full ECString from that slot, reading past the word.
+            defaultWord = 0;
+            ECBase::ECString savedName = saveStruct.GetStringById(Gff4::FieldId::SavegameCampaignResource,
+                                                                  Gff4::ZeroWordDefault<ECBase::ECString>(defaultWord));
+            if (savedName != &g_emptyString)
+                result = true;
+            CAmbientDialogManager::Get()->ReadFromSave(&saveStruct);
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x005FFD50
+void CCModule::UnregisterEventListener(unsigned int listener, int eventId)
+{
+    EventListener *entry = FindEventListener(eventId);
+    if (entry != 0)
+    {
+        unsigned int id = listener;
+        entry->objects.RemoveValue(id);
+    }
+}
+
+// FUNCTION: 0x005FFE90
+int CCModule::IsEventEnabled(int eventType)
+{
+    return disabledEvents.count(eventType) == 0;
+}
+
+// FUNCTION: 0x005FFEF0 ECBase::ECDynArray<TagIndexEntry>::RemoveAt
+
+// FUNCTION: 0x00600270
+int CCModule::RemoveNamedSlot(ECBase::ECString *tag, unsigned objectId)
+{
+    unsigned index;
+    if (tag->size() <= MaxTagLength)
+    {
+        index = FindTagIndex(tag->c_str());
+    }
+    else
+    {
+        index = FindTagIndex(tag->Left(MaxTagLength).c_str());
+    }
+
+    for (; index < tagIndex.size(); ++index)
+    {
+        if (tagIndex[index].objectId == objectId)
+            break;
+    }
+    if (index < tagIndex.size())
+    {
+        TagIndexEntry *entry = &tagIndex[index];
+        if (!wcsncmp(tag->c_str(), entry->name, MaxTagLength))
+        {
+            tagIndex.RemoveAt(index);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x006003E0 WStringMap<int>::GetOrDefault
+
+// FUNCTION: 0x00600A40
+bool CCModule::ForScript_DoAreaTransition(ArrivalPoint *arrival)
+{
+    bool found = false;
+    if (areaMap.map.find(arrival->areaTag) == areaMap.map.end())
+    {
+        for (unsigned int i = 0; i < addInAreaMaps.size(); ++i)
+        {
+            AreaListEntry &row = addInAreaMaps[i];
+            if (row.map.find(arrival->areaTag) != row.map.end())
+            {
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            return false;
+        }
+    }
+    GameModeLoadingData *data = new GameModeLoadingData(7, arrival);
+    g_clientExoApp->SetGameMode(ScriptConst::GM_LOADING, 1, data);
+    return true;
+}
+
+// FUNCTION: 0x00600BD0
+Gff4::StructReader CCModule::GetAreaRowByTag(ECBase::ECString tag)
+{
+    Gff4::StructReader result;
+    result.image = 0;
+    result.imageSize = 0;
+    result.dataPtr = 0;
+
+    if (areaMap.map.find(tag) != areaMap.map.end())
+    {
+        int idx = areaMap.GetOrDefault(tag);
+        if (idx != -1)
+        {
+            result = areaListReader.GetStructElement(idx);
+        }
+    }
+    else
+    {
+        for (unsigned int i = 0; i < addInAreaMaps.size(); ++i)
+        {
+            AreaListEntry &row = addInAreaMaps[i];
+            if (row.map.find(tag) != row.map.end())
+            {
+                int idx = addInAreaMaps[i].GetOrDefault(tag);
+                Gff4::StructReader found;
+                found = cifAreaLists[i].GetStructElement(idx);
+                return found;
+            }
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x00601610
+void CCModule::SetEventEnabled(int eventId, int bEnable)
+{
+    if (bEnable == 0)
+    {
+        disabledEvents.insert(eventId);
+        return;
+    }
+    disabledEvents.erase(eventId);
+}
+
+// FUNCTION: 0x006017D0 std::_Tree<std::_Tmap_traits<ECBase::ECString,int> >::_Tree
+
+// FUNCTION: 0x00601860
+void CCModule::GetObjectsInAreaByTag(ECBase::ECString *tag, CCArea *area, std::vector<unsigned int> *out)
+{
+    ECBase::ECString shortTag = tag->Left(MaxTagLength);
+    unsigned index = FindTagIndex(shortTag.c_str());
+    while (index < tagIndex.InlineSize() && ECBase::ECString(tagIndex[index].name) == *tag)
+    {
+        CCObject *object = g_clientExoApp->GetObjectById(tagIndex[index].objectId);
+        if (object && object->GetArea() == area)
+        {
+            out->push_back(tagIndex[index].objectId);
+        }
+        ++index;
+    }
+}
+
+namespace ECBase
+{
+// FUNCTION: 0x00601AB0 ECBase::ECDynArray<TagIndexEntry>::ECDynArray
+// FUNCTION: 0x00601B10 ECBase::ECDynArray<TagIndexEntry>::InsertAt
+// FUNCTION: 0x00601BA0 ECBase::ECDynArray<Gff4::ListReader>::ECDynArray
+// the default element is all zero words
+
+template <> inline void ECDynArrayResizeDefault(std::vector<WStringMap<int> > &v, unsigned int n)
+{
+    v.resize(n, WStringMap<int>(0));
+}
+
+template <> inline void ECDynArrayResizeDefault(std::vector<Gff4::ListReader> &v, unsigned int n)
+{
+    Gff4::ListReader zero(0, 0, 0, 0);
+    v.resize(n, zero);
+}
+} // namespace ECBase
+
+// FUNCTION: 0x00601D00
+void CCModule::RegisterEventListener(unsigned int listener, int eventType)
+{
+    EventListener *entry = FindEventListener(eventType);
+    if (entry == 0)
+    {
+        entry = new EventListener();
+        entry->eventType = eventType;
+        bool inserted = false;
+        for (unsigned int i = 0; i < eventListeners.size(); ++i)
+        {
+            EventListener *cur = eventListeners[i];
+            if (cur != 0 && eventType < cur->eventType)
+            {
+                eventListeners.InsertAt(entry, i);
+                inserted = true;
+                break;
+            }
+        }
+        if (!inserted)
+            eventListeners.push_back(entry);
+    }
+    unsigned int id = listener;
+    entry->objects.push_back(id);
+}
+
+// FUNCTION: 0x00601E40
+int CCModule::LoadModuleIFO()
+{
+    unsigned root;
+    int success;
+    unsigned int eventStruct;
+    unsigned element;
+    CResGFF::ListRef list;
+    ECBase::ECString unused;
+    ResRef ref;
+    ECBase::ECString unused2;
+
+    GetRootStruct(&root);
+    ReadFieldVOID(&root, idInfo->id, 32, "Mod_ID", &success, 0);
+    idInfo->creator = ReadFieldINT(&root, "Mod_Creator_ID", &success, 0);
+    idInfo->version = ReadFieldDWORD(&root, "Mod_Version", &success, 0);
+
+    ECBase::ECString minVersion = ReadFieldCExoString(&root, "Mod_MinGameVer", &success, L"");
+    if (success == 1 && minVersion > "1.30")
+    {
+        return 34;
+    }
+
+    startMovie = ReadFieldCResRef(&root, "Mod_StartMovie", &success, ResRef(""));
+    ECBase::ECString modTag = ReadFieldCExoString(&root, "Mod_Tag", &success, L"");
+    tag = modTag.ToIdentifier();
+    arrival.areaResRef = ReadFieldCResRef(&root, "Mod_Entry_ArLst", &success, ResRef(""));
+    ResRef entryArea = ReadFieldCResRef(&root, "Mod_Entry_Area", &success, ResRef(""));
+    entryArea.ToString(&arrival.areaTag);
+
+    arrival.position.x = ReadFieldFLOAT(&root, "Mod_Entry_X", &success, 0.0f);
+    arrival.position.y = ReadFieldFLOAT(&root, "Mod_Entry_Y", &success, 0.0f);
+    arrival.position.z = ReadFieldFLOAT(&root, "Mod_Entry_Z", &success, 0.0f);
+    arrival.facing.x = ReadFieldFLOAT(&root, "Mod_Entry_Dir_X", &success, 0.0f);
+    arrival.facing.y = ReadFieldFLOAT(&root, "Mod_Entry_Dir_Y", &success, 0.0f);
+    if (!success)
+    {
+        arrival.facing.x = 1.0f;
+        arrival.facing.y = 0.0f;
+    }
+    xpScale = ReadFieldBYTE(&root, "Mod_XPScale", &success, 10);
+
+    GetStruct(&eventStruct, &root, "EventScripts");
+    GetList(&list, &eventStruct, "EnabledEvents");
+    for (int i = 0; i < static_cast<int>(GetListCount(&list)); ++i)
+    {
+        GetListElement(&element, &list, i);
+        int id = ReadFieldINT(&element, "EventId", &success, 0);
+        disabledEvents.insert(--disabledEvents.end(), id);
+    }
+
+    GetList(&list, &eventStruct, "EventListeners");
+    for (int j = 0; j < static_cast<int>(GetListCount(&list)); ++j)
+    {
+        GetListElement(&element, &list, j);
+        EventListener *entry = new EventListener;
+        entry->ReadFromGff3(this, &element);
+        eventListeners.push_back(entry);
+    }
+
+    variableTable.ReadFromGff3(this, &root, 1, false);
+    ResRef entryScript = ReadFieldCResRef(&root, "Mod_Entry_Script", &success, ResRef(""));
+    entryScript.ToString(&eventScriptName);
+    ResRef entryClientScript = ReadFieldCResRef(&root, "Mod_Entry_Client_Script", &success, ResRef(""));
+    entryClientScript.ToString(&clientEventScriptName);
+
+    GetList(&list, &root, "Mod_CacheNSSList");
+    ECBase::ECString script;
+    for (int k = 0; k < static_cast<int>(GetListCount(&list)); ++k)
+    {
+        GetListElement(&eventStruct, &list, k);
+        ReadFieldCResRef(&eventStruct, "ResRef", &success, ResRef("")).ToString(&script);
+        CVirtualMachine *vm = g_pVirtualMachine;
+        ScriptCache *scriptCache = vm->scriptCache;
+        scriptCache->Preload(&script);
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00602650
+int CCModule::SetNamedSlot(ECBase::ECString *tag, int objectId)
+{
+    ECBase::ECString shortTag = tag->Left(MaxTagLength);
+    int index = FindTagIndex(shortTag.c_str());
+    TagIndexEntry entry;
+    entry.objectId = objectId;
+    wcscpy(entry.name, shortTag.c_str());
+    int count = tagIndex.size();
+    if (index < count)
+        tagIndex.InsertAt(entry, index);
+    else
+        tagIndex.push_back(entry);
+    return 1;
+}
+
+// FUNCTION: 0x00602780
+void CCModule::PreloadCifResources(const ECBase::ECString *name)
+{
+    ECBase::ECDynArray<ECBase::ECString> unused;
+    if (GetEclipseGame())
+    {
+        ECBase::ECDynArray<ECBase::ECString> addInNames;
+        GetEclipseGame()->GetAddInManager()->CollectEnabledAddInNames(*name, 1, addInNames);
+        for (unsigned i = 0; i < addInNames.size(); ++i)
+        {
+            Resources cif;
+            ECBase::ECString filename(addInNames[i]);
+            filename.append(L".cif");
+            cif = Resources::FindNoWait(filename, kReadPriorityMedium);
+            if (cif.resource)
+                cifs.push_back(cif);
+        }
+        if (GetEclipseGame()->GetOnlineFeatures()->offerMgr)
+        {
+            ECBase::ECDynArray<ECBase::ECString> addInUids;
+            OnlineFeatures *online = GetEclipseGame()->GetOnlineFeatures();
+            OfferManager *manager = online->offerMgr;
+            manager->GetAddInUidsForModule(name, true, &addInUids);
+            for (unsigned i = 0; i < addInUids.size(); ++i)
+            {
+                Resources cif;
+                ECBase::ECString filename(addInUids[i]);
+                filename.append(L".cif");
+                cif = Resources::FindNoWait(filename, kReadPriorityMedium);
+                if (cif.resource)
+                    cifs.push_back(cif);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00602AF0
+bool CCModule::ForScript_LinkAreaMiniMaps(const ECBase::ECString &a, const ECBase::ECString &b)
+{
+    linkedMiniMaps.push_back(std::pair<ECBase::ECString, ECBase::ECString>(a, b));
+    return true;
+}
+
+// FUNCTION: 0x00602B70
+unsigned char CCModule::ReloadModelInstances(ECBase::ECString *resource)
+{
+    ECBase::ECDynArray<Graphics::IBaseObject *> models(0);
+    if (!GraphicsStructures::GetManager()->FindObjectsByModelName(resource, &models))
+    {
+        return 0;
+    }
+    Graphics::ISceneInstance *scene = g_graphics->GetCurrentScene();
+    int count = models.InlineSize();
+    Quaternion orientation(0.0f, 0.0f, 0.0f, 1.0f);
+    Math::Vector4f position(0.0f, 0.0f, 0.0f, 1.0f);
+    ECBase::ECString name;
+    for (int i = 0; i < count; ++i)
+    {
+        Graphics::IBaseObject *object = models[i];
+        position = object->GetPlace();
+        orientation = object->GetOrientation();
+        name = *(object->slot02());
+        if (scene)
+            scene->RemoveObject(object, false);
+        GraphicsStructures::GetManager()->UnregisterObject(object);
+        delete object;
+        Graphics::IBaseObject *replacement = GraphicsStructures::GetManager()->CreateObjectFromArgs(
+            resource, &name, -1, -1, 0, &g_emptyString, &g_emptyString);
+        if (replacement)
+        {
+            replacement->SetPlace(&position);
+            replacement->SetOrientation(&orientation);
+            scene->AddObject(replacement, true);
+        }
+    }
+    return 1;
+}
+
+// FUNCTION: 0x00602DC0
+template <>
+WStringMap<int>::WStringMap(const WStringMap &other)
+    : map(other.map), name(other.name), defaultValue(other.defaultValue)
+{
+}
+
+// FUNCTION: 0x00602EF0
+unsigned int __cdecl Gff4::DefineModuleStruct(RootedFile *file)
+{
+    Template t(0x55444f4d);
+    CGameObject::DefineObjectIdField(&t, file);
+    AddField(t, Gff4::FieldId::SavegameCampaignResource, Gff4::kFieldTypeString);
+    AddField(t, Gff4::FieldId::CampaignCIFEntryAreaList, Gff4::kFieldTypeString);
+    AddField(t, Gff4::FieldId::CampaignCIFEntryArea, Gff4::kFieldTypeString);
+    AddField(t, Gff4::FieldId::CampaignCIFEntryPosition, Gff4::kFieldTypeVector3f);
+    AddField(t, Gff4::FieldId::CampaignCIFEntryOrientation, Gff4::kFieldTypeVector3f);
+    AddField(t, Gff4::FieldId::SavegameCreatureTimeBeforeDecay, Gff4::kFieldTypeSint32);
+    ScriptVariableTable::DefineSaveStruct(&t, file);
+    GroupHostility::Save(&t, file);
+    AddField(t, Gff4::FieldId::SavegameJournal, Journal::DefineSaveStruct(file) | 0x40000000);
+    AddField(t, Gff4::FieldId::SavegameWorldmap, DefineWorldMapStruct(file) | 0x40000000);
+    AddField(t, Gff4::FieldId::SavegamePlotActions, ArmyControl::SaveSchema(file) | 0x40000000);
+    CAmbientDialogManager::DefineSaveStruct(&t, file);
+    return file->AddTemplate(&t);
+}
+
+// FUNCTION: 0x00603090
+void CCModule::OpenCampaignCif(const ECBase::ECString &name)
+{
+    ECBase::ECString filename(name);
+    filename.RemoveInvalidCharacters(true, false, false);
+    filename.append(L".cif");
+    res = Resources::FindNoWait(filename, kReadPriorityMedium);
+    if (res.resource == 0)
+    {
+        filename.Assign(L"campaign.cif");
+        res.Release();
+        res = Resources::FindNoWait(filename, kReadPriorityMedium);
+    }
+    PreloadCifResources(&name);
+}
+
+// FUNCTION: 0x006031C0
+void __cdecl ECResMan::ReloadChangedResources(bool flag)
+{
+    ECBase::ECDynArray<ECBase::ECString> names(0);
+    names.push_back(L"PATCH:");
+    names.push_back(L"ADDINS:");
+    names.push_back(L"BUILD_ADDINS:");
+    GetEclipseGame()->LoadAddInsXml(flag);
+    if (flag && EclipseGame::Get())
+    {
+        OnlineFeatures *online = EclipseGame::Get()->GetOnlineFeatures();
+        online->RefreshEntitlements();
+    }
+    ECBase::ECDynArray<ECBase::ECString> *changed = Manager()->RescanDirectorySources(&names);
+    if (changed)
+    {
+        bool reloadTextures = false;
+        ECBase::ECString name;
+        ECBase::ECString ext;
+        const unsigned int count = changed->InlineSize();
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            name = (*changed)[i];
+            unsigned int pos = name.find(L'.', 0);
+            if (pos != ECBase::ECString::npos)
+            {
+                ext = name.CheckedSubstring(pos + 1, 3);
+                if (ext == L"msh" || ext == L"mmh" || ext == L"phy" || ext == "skl")
+                {
+                    name = name.Left(pos);
+                    if (g_clientExoApp && g_clientExoApp->GetModule())
+                    {
+                        g_clientExoApp->GetModule()->ReloadModelInstances(&name);
+                    }
+                }
+                else if (ext == L"dds" || ext == L"xds" || ext == L"tga")
+                {
+                    reloadTextures = true;
+                }
+                else
+                {
+                    (void)(ext == L"gda");
+                }
+            }
+        }
+        delete changed;
+        if (reloadTextures == true)
+        {
+            TexManager::TextureManager *tm = TexManager::TextureManager::Get();
+            tm->ReloadTextures(false);
+        }
+        if (g_rules)
+        {
+            g_rules->gdaStore->LoadEnvironmentTables();
+            g_rules->gdaStore->Load();
+        }
+        if (EclipseGame::Get() && EclipseGame::Get()->GetOnlineFeatures()->offerMgr)
+        {
+            EclipseGame::Get()->GetOnlineFeatures()->offerMgr->ReloadOffers();
+        }
+        if (g_clientExoApp && g_clientExoApp->GetModule())
+        {
+            if (CSAreaList *area = g_clientExoApp->GetModule()->areaList)
+            {
+                area->CollectPRCScripts();
+                area->RunPRCScripts();
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00603990 ECBase::ECDynArray<WStringMap<int> >::~ECDynArray
+
+// FUNCTION: 0x00603E70
+CCModule::~CCModule()
+{
+    ECBase::ECString msg;
+    ECBase::ECString::Format(&msg, L"%u", GetTickCount() - loadTickCount);
+    EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414D45, 0x54525354, msg, 0);
+    if (overrideArea)
+    {
+        delete overrideArea;
+        overrideArea = 0;
+    }
+    g_pVirtualMachine->scriptCache->preloaded.Clear();
+    DropAreaList();
+    if (g_clientExoApp)
+    {
+        CCPlayer *player = g_clientExoApp->player;
+        if (player)
+            player->DestroyParty();
+    }
+    if (tutorialControl)
+    {
+        delete tutorialControl;
+        tutorialControl = 0;
+    }
+    if (armyControl)
+    {
+        delete armyControl;
+        armyControl = 0;
+    }
+    if (journal)
+    {
+        delete journal;
+        journal = 0;
+    }
+    if (worldMap)
+    {
+        delete worldMap;
+        worldMap = 0;
+    }
+    if (timer)
+    {
+        delete timer;
+        timer = 0;
+    }
+    if (currentEvent)
+    {
+        delete currentEvent;
+        currentEvent = 0;
+    }
+    if (redirectedEvent)
+    {
+        delete redirectedEvent;
+        redirectedEvent = 0;
+    }
+    name = "";
+    if (idInfo)
+        delete idInfo;
+    ReleaseResources();
+    CGameObjectArray *objects = g_clientExoApp->objectArray;
+    objects->RemoveObject(CGameObject_data.Get());
+    SpellRimSlots::ReleaseAll();
+    Multithreading::SynchSafeDeleteQueue::Get()->DeleteUnreferenced(true);
+    ECResMan::Manager()->SweepClosedSources(true);
+    GdaTables::ClearAnimNames();
+    {
+        ECBase::ECDynArray<unsigned int> ids(0);
+        if (WorldDatabase::Get()->GetObjectIds(ids))
+        {
+            for (unsigned int i = 0; i < ids.size(); ++i)
+            {
+                CCObject *obj = g_clientExoApp->GetObjectById(ids[i]);
+                if (obj)
+                    delete obj;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x006042C0
+inline int CGameObject::ReadFields(CResGFF *gff, unsigned int *gffStruct, unsigned int flags)
+{
+    return 1;
+}
+
+// FUNCTION: 0x006043A0 ECBase::ECDynArray<WStringMap<int> >::ECDynArray
+
+// FUNCTION: 0x00604410
+CCModule::CCModule(ECBase::ECString n)
+    : CGameObject(kObjectTypeModule, -1), CResIFO(&ResRef("CAMPAIGN")), hasCampaignCif(false), eventListeners(0),
+      tagIndex(0), extraEventScriptNames(0), clientScriptNames(0), areaMap(-1), addInAreaMaps(0),
+      campaignStruct(0, 0, 0), areaListReader(0, 0, 0, 0), cifAreaLists(0), unk33C(-1), linkedMiniMaps(0), cifs(0),
+      worldMap(0), journal(0), armyControl(0), tutorialControl(0)
+{
+    idInfo = new ModuleIdInfo;
+    arrival.areaTag.Assign(L"");
+    arrival.areaResRef.SetFromWideCString(L"");
+    arrival.waypointTag.Assign(L"");
+    arrival.facing = Math::VectorXYZ4f(0.0f, 0.0f, 0.0f);
+    arrival.position = Math::VectorXYZ4f(0.0f, 0.0f, 0.0f);
+    name = n;
+    allowScriptDebugger = 1;
+    unk170 = 1;
+    unk195 = 2;
+    xpScale = 10;
+    unk480 = 0;
+    unk484 = 0;
+    if (g_clientExoApp->saveGame)
+    {
+        Gff4::BlockRef b;
+        g_clientExoApp->saveGame->GetCampaignStruct(&b);
+        if (b.block)
+        {
+            unsigned int defId = CGameObject_data.Get();
+            CGameObject_data.Set(b.GetRawDword(Gff4::FieldId::ObjectID, defId));
+        }
+    }
+    CGameObjectArray *objects = g_clientExoApp->objectArray;
+    CGameObject_data.Set(objects->AddObject(CGameObject_data.Get(), this));
+    currentEvent = 0;
+    redirectedEvent = 0;
+    overrideArea = 0;
+    areaList = 0;
+    timer = new ObjectTimer;
+    worldMap = new WorldMap;
+    journal = new Journal;
+    armyControl = new ArmyControl;
+    tutorialControl = new TutorialControl;
+}
+
+static inline bool IsValidAreaRow(const Gff4::StructReader &reader)
+{
+    return reader.dataPtr != 0;
+}
+
+// FUNCTION: 0x006048B0
+void CCModule::ReadCifAreaLists()
+{
+    for (unsigned int i = 0; i < cifs.size(); ++i)
+    {
+        Gff4::ImageView image(cifs[i].Data(), cifs[i].Size());
+        if (!image.IsValid())
+            continue;
+        Gff4::StructReader root;
+        image.GetRootStructReader(&root);
+        ResRef eventScript(root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryScript, ECBase::ECString()));
+        if (eventScript.IsNotEmpty())
+        {
+            ECBase::ECString name;
+            eventScript.ToString(&name);
+            extraEventScriptNames.push_back(name);
+        }
+        ResRef clientScript(root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryClientScript, ECBase::ECString()));
+        if (clientScript.IsNotEmpty())
+        {
+            ECBase::ECString name;
+            clientScript.ToString(&name);
+            clientScriptNames.push_back(name);
+        }
+        Gff4::StructReader area = root.GetStructField(FindField(root, Gff4::FieldId::RimTreeRootNode));
+        Gff4::ListReader areaList;
+        Gff4::Field *field = FindField(area, Gff4::FieldId::RimTreeChildList);
+        unsigned int offset;
+        if (field && (offset = Gff4::ReadListOffset(area, field)) != ~0u)
+        {
+            const unsigned int type = field->typeWord & 0xffffu;
+            const unsigned int dataOffset = area.image->dataOffset;
+            areaList.base = area.image->Bytes() + dataOffset + offset;
+            areaList.image = area.image;
+            areaList.imageSize = area.imageSize;
+            areaList.elementType = type;
+        }
+        else
+        {
+            areaList.base = 0;
+            areaList.image = 0;
+            areaList.imageSize = 0;
+            areaList.elementType = ~0u;
+        }
+        cifAreaLists.push_back(areaList);
+        unsigned int listIndex = cifAreaLists.size() - 1;
+        unsigned int count = ListCount(cifAreaLists[listIndex]);
+        AreaListEntry areaMapEntry(0);
+        for (unsigned int j = 0; j < count; ++j)
+        {
+            Gff4::StructReader item = cifAreaLists[listIndex].GetStructElement(j);
+            if (IsValidAreaRow(item))
+            {
+                Gff4::ListReader names = Gff4::ReadListField(item, FindField(item, Gff4::FieldId::RimTreeChildList));
+                for (unsigned int k = 0; k < ListCount(names); ++k)
+                {
+                    Gff4::StructReader entry = names.GetStructElement(k);
+                    if (IsValidAreaRow(entry))
+                        areaMapEntry.Insert(entry.ReadWStringById(Gff4::FieldId::RimTreeNodeTag, ECBase::ECString()),
+                                            j);
+                }
+            }
+        }
+        addInAreaMaps.push_back(areaMapEntry);
+    }
+}
+
+static inline Math::VectorXYZ4f ReadCampaignVector(Gff4::StructReader &reader, unsigned int id,
+                                                   const Math::VectorXYZ4f &fallback)
+{
+    Math::VectorXYZ4f out;
+    reader.ReadFloatVector3(&out, FindField(reader, id), &fallback.x);
+    return out;
+}
+
+static inline unsigned int CampaignListCount(const Gff4::ListReader &list)
+{
+    if (list.base)
+        return Gff4::ListCount(list);
+    return 0;
+}
+
+// FUNCTION: 0x00604E30
+void CCModule::LoadCampaignCif()
+{
+    unsigned int size = res.Size();
+    Gff4::ImageView image(res.Data(), size);
+    if (!image.IsValid())
+        return;
+
+    Gff4::StructReader root;
+    image.GetRootStructReader(&root);
+    arrival.areaResRef.SetFromWString(root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryAreaList, L""));
+    arrival.areaTag = root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryArea, L"");
+    arrival.position = ReadCampaignVector(root, Gff4::FieldId::CampaignCIFEntryPosition, Math::VectorXYZ4f(0, 0, 0));
+    arrival.facing = ReadCampaignVector(root, Gff4::FieldId::CampaignCIFEntryOrientation, Math::VectorXYZ4f(1, 0, 0));
+    ReadScriptVariablesFromCifs();
+    variableTable.ReadFromListField17000(&root, 1, false);
+
+    ResRef eventName(root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryScript, ECBase::ECString()));
+    eventName.ToString(&eventScriptName);
+    ResRef clientEventName(root.ReadWStringById(Gff4::FieldId::CampaignCIFEntryClientScript, ECBase::ECString()));
+    clientEventName.ToString(&clientEventScriptName);
+    if (idInfo)
+    {
+        delete idInfo;
+        idInfo = 0;
+    }
+
+    {
+        Gff4::StructReader area = root.GetStructField(FindField(root, Gff4::FieldId::RimTreeRootNode));
+        campaignStruct = area;
+    }
+    {
+        Gff4::ListReader children;
+        campaignStruct.ReadList(&children, FindField(campaignStruct, Gff4::FieldId::RimTreeChildList));
+        areaListReader = children;
+    }
+    unsigned int count = CampaignListCount(areaListReader);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        Gff4::StructReader row = areaListReader.GetStructElement(i);
+        if (IsValidAreaRow(row))
+        {
+            Gff4::ListReader list = Gff4::ReadListField(row, FindField(row, Gff4::FieldId::RimTreeChildList));
+            for (unsigned int j = 0; j < CampaignListCount(list); ++j)
+            {
+                Gff4::StructReader item = list.GetStructElement(j);
+                if (IsValidAreaRow(item))
+                    areaMap.Insert(item.ReadWStringById(Gff4::FieldId::RimTreeNodeTag, ECBase::ECString()), i);
+            }
+        }
+    }
+
+    ReadCifAreaLists();
+    ReadRimTreesFromCifs(&root);
+    g_clientExoApp->RunScriptOnControlledCreature(&clientEventScriptName);
+    for (unsigned int k = 0; k < clientScriptNames.InlineSize(); ++k)
+        g_clientExoApp->RunScriptOnControlledCreature(&clientScriptNames[k]);
+}
+
+extern ECBase::ECString s_defaultCharStageName;
+
+extern ECBase::ECString g_partyPickerName;
+
+// FUNCTION: 0x00605430
+int CCModule::Load()
+{
+    ECBase::ECString resourceName;
+    ResRef resourceRef;
+    ECBase::ECString formattedName;
+
+    levelLoaded = 0;
+    bool resourceLoaded = Resources::WaitLoaded(&res);
+    if (resourceLoaded == true)
+    {
+        hasCampaignCif = resourceLoaded;
+        for (unsigned index = 0; index < cifs.InlineSize(); ++index)
+            Resources::WaitLoaded(&cifs[index]);
+    }
+    else if (CResGFF::loaded == 0)
+    {
+        return 17;
+    }
+
+    vf68();
+    ECBase::ECString::Format(&formattedName, L"(%u)%ls", CGameObject_data.Get(), name.c_str());
+    vf70(formattedName.c_str());
+    if (hasCampaignCif)
+    {
+        LoadCampaignCif();
+    }
+    else
+    {
+        int result = LoadModuleIFO();
+        if (result != 0)
+        {
+            return result;
+        }
+    }
+
+    if (disabledEvents.count(ScriptConst::EVENT_TYPE_MODULE_LOAD) == 0)
+    {
+        CScriptEvent *event = new CScriptEvent();
+        event->type = ScriptConst::EVENT_TYPE_MODULE_LOAD;
+        unsigned int id = CGameObject_data.Get();
+        unsigned int other = CGameObject_data.Get();
+        g_clientExoApp->aiMaster->AddEventDeltaTime(0, 0, other, id, 10, event);
+    }
+
+    GroupHostility &hostility = *g_clientExoApp->groupHostility;
+    hostility.LoadMasterlist(this);
+    worldMap->LoadMapResources();
+    armyControl->LoadArmyInfosFromGda();
+    tutorialControl->CallInitMessageReceiver();
+
+    bool read = ReadFromSave();
+    worldMap->ApplyLoadedMaps();
+    if (!read && disabledEvents.count(ScriptConst::EVENT_TYPE_MODULE_START) == 0)
+    {
+        CScriptEvent *event = new CScriptEvent();
+        event->type = ScriptConst::EVENT_TYPE_MODULE_START;
+        unsigned int id = CGameObject_data.Get();
+        unsigned int other = CGameObject_data.Get();
+        AIMaster *ai = g_clientExoApp->aiMaster;
+        ai->AddEventDeltaTime(0, 0, other, id, 10, event);
+    }
+
+    CScriptEvent *event = new CScriptEvent();
+    event->type = ScriptConst::EVENT_TYPE_MODULE_GETCHARSTAGE;
+    event->creator = CGameObject_data.Get();
+    event->target = CGameObject_data.Get();
+    RunEventScripts(event);
+
+    if (sharedCharAreaName.empty())
+    {
+        sharedCharAreaName = s_defaultCharStageName;
+        partyPicker = g_partyPickerName;
+    }
+
+    overrideArea = new SharedCharacterStage(&sharedCharAreaName);
+    unk170 = 0;
+    vf64();
+    loadTickCount = GetTickCount();
+    return 0;
+}
+
+// Stub virtuals the exe shares with identical code (folded by the linker); this unit owns the vftable.
+CCArea *CGameObject::AsArea()
+{
+    return 0;
+}
+
+CCItem *CGameObject::AsItem()
+{
+    return 0;
+}
+
+MapLocation *CGameObject::AsMapLocation()
+{
+    return 0;
+}
+
+MapObject *CGameObject::AsMapObject()
+{
+    return 0;
+}
+
+CProjectile *CGameObject::AsProjectile()
+{
+    return 0;
+}
+
+CCVisualEffect *CGameObject::AsVisualEffect()
+{
+    return 0;
+}
+
+CCCreature *CGameObject::GetCreature()
+{
+    return 0;
+}
+
+ItemPossessor *CGameObject::GetItemContainer()
+{
+    return 0;
+}
+
+unsigned char CGameObject::LoadPlacementFromStruct(Gff4::StructReader *, int)
+{
+    return true;
+}
+
+void CGameObject::SetId(int)
+{
+}
+
+void *CGameObject::vf38()
+{
+    return 0;
+}
+
+void CGameObject::vf64()
+{
+}
+
+void CGameObject::vf68()
+{
+}
+
+void CGameObject::vf6C()
+{
+}
+
+void CGameObject::vf70(wchar_t const *)
+{
+}
+
+CCPlaceable *CGameObject::AsPlaceable()
+{
+    return 0;
+}
+
+CCModule *CCModule::AsModule()
+{
+    return this;
+}
+
+CCObject *CGameObject::AsObject()
+{
+    return 0;
+}
+
+CCAreaOfEffectObject *CGameObject::AsAreaOfEffectObject()
+{
+    return 0;
+}
+
+SEffectsHolder *CGameObject::AsEffectsHolder()
+{
+    return 0;
+}
+
+CCSoundObject *CGameObject::AsSoundObject()
+{
+    return 0;
+}
+
+CCSoundObjectPannable *CGameObject::AsSoundObjectPannable()
+{
+    return 0;
+}
+
+Store *CGameObject::AsStore()
+{
+    return 0;
+}
+
+CCTrigger *CGameObject::AsTrigger()
+{
+    return 0;
+}
+
+CCWayPoint *CGameObject::AsWayPoint()
+{
+    return 0;
+}
+
+// FUNCTION: 0x00AD0420 `dynamic initializer for 'ECBase::ECDynArray<TagIndexEntry>::s_default''
+// FUNCTION: 0x00AD0460 `dynamic initializer for 'ECBase::ECDynArray<WStringMap<int> >::s_default''
+// FUNCTION: 0x00AD0480 `dynamic initializer for 'ECBase::ECDynArray<Resources>::s_default''
+// FUNCTION: 0x00AD64C0 `dynamic atexit destructor for 'ECBase::ECDynArray<Resources>::s_default''
+// FUNCTION: 0x00AD64D0 `dynamic atexit destructor for 'ECBase::ECDynArray<WStringMap<int> >::s_default''

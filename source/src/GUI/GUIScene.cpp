@@ -1,0 +1,110 @@
+#include "PCH/GUIPCH.h"
+#include "GUI/GUIScene.h"
+#include "GUI/GUIBookback.h"
+#include "GUI/GUISystem.h"
+#include "CClientExoApp.h"
+#include "Eclipse/IGraphicsInternal.h"
+
+Messages::ClassInfo GUI::GUIScene::s_classInfo = {-1, 0};
+
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+// FUNCTION: 0x00A55820
+void GUI::GUIScene::OnShow()
+{
+    if (!name.empty())
+    {
+        if ((behaviourMask & 1) != 0)
+        {
+            g_graphics->SetWorldVisible(false);
+        }
+        system->OpenScreen(name);
+        if ((behaviourMask & 2) != 0)
+        {
+            GUIManager::Get()->PlayGUISound(2, L"Click");
+        }
+        shown = true;
+        hiddenKept = false;
+        if ((behaviourMask & 8) != 0)
+        {
+            g_clientExoApp->guiSystem->SetShowBookBack(true);
+            g_clientExoApp->guiSystem->ShowScene(GUIBookback::SceneId);
+        }
+    }
+}
+
+// FUNCTION: 0x00A55910
+void GUI::GUIScene::Close()
+{
+    if (!name.empty())
+    {
+        if ((behaviourMask & 1) != 0)
+        {
+            g_graphics->SetWorldVisible(true);
+        }
+        if ((behaviourMask & 4) != 0)
+        {
+            system->PlayOutroByName(name);
+        }
+        else
+        {
+            system->CloseScreen(name);
+        }
+        shown = false;
+        hiddenKept = false;
+        if ((behaviourMask & 8) != 0)
+        {
+            g_clientExoApp->guiSystem->SetShowBookBack(false);
+        }
+    }
+}
+
+// FUNCTION: 0x00A55990
+void GUI::GUIScene::Hide()
+{
+    if (!name.empty())
+    {
+        if ((behaviourMask & 1) != 0)
+        {
+            g_graphics->SetWorldVisible(true);
+        }
+        system->HideScreen(name);
+        shown = false;
+        hiddenKept = true;
+    }
+}
+
+// FUNCTION: 0x00A559E0
+GUI::GUIScene::~GUIScene()
+{
+}
+
+// FUNCTION: 0x00A55A70
+inline void GUI::GUIScene::OnNotify(void *message)
+{
+    if (message == &cached)
+    {
+        int id = system->SceneIdByName(name);
+        if (cached.Get())
+        {
+            system->CacheScene(id);
+            return;
+        }
+        system->UncacheScene(id);
+    }
+}
+
+// FUNCTION: 0x00A55AC0
+GUI::GUIScene::GUIScene(const ECBase::ECString &name, const ECBase::ECString &file, int layer, unsigned int behaviour,
+                        unsigned int flags)
+    : name(name), filename(file), layer(layer), behaviourMask(behaviour), movieFlags(flags), cached(false)
+{
+    system = 0;
+    shown = false;
+    hiddenKept = false;
+    field_0xBE = 0;
+    field_0xBF = 0;
+    AddNamedMember(L"Filename", &filename);
+    AddNamedMember(L"Cached", &cached);
+    Observe(&cached);
+}

@@ -1,0 +1,778 @@
+// Store and its messages, 0x007EAF60..0x007EDB60. The Buy, Sell and Close factory pointers
+// are registered by the Store constructor at 0x007ED830.
+
+// Store: a merchant (CCObject + ItemPossessor), 0x007EB340..0x007ED830.
+#include "PCH/GamePCH.h"
+#include "Store.h"
+#include "BuyItemMessage.h"
+#include "CCCreature.h"
+#include "CCItem.h"
+#include "CClientExoApp.h"
+#include "CCModule.h"
+#include "CCObject.h"
+#include "CCParty.h"
+#include "CExoGFF.h"
+#include "CloseStoreMessage.h"
+#include "CResGFF.h"
+#include "ECBase/ECDynArray.h"
+#include "ECBase/ECString.h"
+#include "EclipseGame.h"
+#include "Gff4/BlockRef.h"
+#include "Gff4/FieldIds.h"
+#include "Gff4/FieldTypeCode.h"
+#include "Gff4/RootedFile.h"
+#include "Gff4/Template.h"
+#include "Gff4/ZeroWordDefault.h"
+#include "GUI/InvokeCallbackMessage.h"
+#include "IGUISystem.h"
+#include "Inventory.h"
+#include "InventoryFlagsGuard.h"
+#include "ItemIteratorHandle.h"
+#include "ItemIteratorImpl.h"
+#include "ItemLocation.h"
+#include "ItemMove.h"
+#include "ItemPossessor.h"
+#include "ItemRepository.h"
+#include "ListItemLocation.h"
+#include "KeyTexts.h"
+#include "MessageRegistry.h"
+#include "Messages/DataStream.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "Money.h"
+#include "OnlineFeatures.h"
+#include "OpenStoreMessage.h"
+#include "ResRef.h"
+#include "SaveSchema.h"
+#include "SellItemMessage.h"
+#include "SetFullScreenGUIMessage.h"
+#include "SmartData/TokenManager.h"
+
+extern const unsigned char kObjectTypeStore;
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD3490 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD34C0 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD34F0 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD3520 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD8830 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD8840 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD8850 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD8860 `dynamic atexit destructor for 'g_triggerTexts''
+
+Messages::ClassInfo BuyItemMessage::s_classInfo = {-1, 0};
+Messages::ClassInfo SellItemMessage::s_classInfo = {-1, 0};
+Messages::ClassInfo Store::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x007EAF60
+Messages::Message *BuyItemMessage::Create()
+{
+    return new BuyItemMessage();
+}
+
+// FUNCTION: 0x007EAFE0
+Messages::Message *SellItemMessage::Create()
+{
+    return new SellItemMessage();
+}
+
+// FUNCTION: 0x007EB060
+Messages::Message *CloseStoreMessage::Create()
+{
+    return new CloseStoreMessage();
+}
+
+// FUNCTION: 0x007EB0C0
+Messages::ClassInfo *BuyItemMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007EB0F0
+Messages::Message *BuyItemMessage::Clone()
+{
+    return new BuyItemMessage(*this);
+}
+
+// FUNCTION: 0x007EB170
+void BuyItemMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007EB190
+ECBase::ECString *BuyItemMessage::GetName()
+{
+    static ECBase::ECString s_name(L"BuyItemMessage");
+    return &s_name;
+}
+
+// the exe folds this body with 0x00773BD0
+void BuyItemMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&itemId);
+    input->ReadInt32(&count);
+}
+
+// FUNCTION: 0x007EB200
+Messages::ClassInfo *SellItemMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007EB230
+Messages::Message *SellItemMessage::Clone()
+{
+    return new SellItemMessage(*this);
+}
+
+// FUNCTION: 0x007EB2B0
+void SellItemMessage::InitType()
+{
+    StaticClassInfo();
+}
+
+// FUNCTION: 0x007EB2D0
+ECBase::ECString *SellItemMessage::GetName()
+{
+    static ECBase::ECString s_name(L"SellItemMessage");
+    return &s_name;
+}
+
+// the exe folds this body with 0x00773BD0
+void SellItemMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&itemId);
+    input->ReadInt32(&count);
+}
+
+// FUNCTION: 0x007EB340
+inline DAO_IMPLEMENT_CLASS_INFO(Store, SmartData::SmartObject::StaticClassInfo());
+
+// FUNCTION: 0x007EB3A0
+int Store::LoadTemplate(const ResRef *resref, bool skipItems, int unused)
+{
+    CExoGFF *gff = new CExoGFF(resref, 0x803);
+    if (gff->loaded == 0)
+    {
+        delete gff;
+        {
+            ECBase::ECString s;
+            resref->ToString(&s);
+        }
+        return 0;
+    }
+    unsigned int root;
+    gff->GetRootStruct(&root);
+    wsA = resref->ToCString();
+    this->ReadFields(gff, &root, skipItems ? 9u : 1u);
+    delete gff;
+    return 1;
+}
+
+// FUNCTION: 0x007EB4E0
+CCItem *Store::FindItemByTag(ECBase::ECString *tag)
+{
+    return inventory.Get()->FindByTag(*tag);
+}
+
+// FUNCTION: 0x007EB500
+ItemLocation *Store::GetItemLocation()
+{
+    return inventory.Get();
+}
+
+// FUNCTION: 0x007EB510
+void Store::SaveToStruct(Gff4::BlockRef *saveBlock)
+{
+    Gff4::BlockRef *block = saveBlock;
+    if (block->block != 0)
+    {
+        CCObject::SaveToStruct(block);
+        int value = markDown.Get();
+        block->SetInt32(Gff4::FieldId::SavegameStoreMarkDown, value);
+        value = markUp.Get();
+        block->SetInt32(Gff4::FieldId::SavegameStoreMarkUp, value);
+        value = money;
+        block->SetInt32(Gff4::FieldId::SavegameStoreGold, value);
+        value = maxBuyPrice;
+        block->SetInt32(Gff4::FieldId::SavegameStoreMaxBuyPrice, value);
+
+        Gff4::BlockRef notBuy;
+        block->GetStructFieldRef(&notBuy, Gff4::FieldId::SavegameStoreWillNotBuy);
+        if (notBuy.block != 0)
+        {
+            notBuy.ResizeList(willNotBuy.size());
+            for (unsigned int i = 0; i < willNotBuy.size(); ++i)
+                notBuy.SetListElementDword(i, willNotBuy[i]);
+        }
+
+        Gff4::BlockRef onlyBuy;
+        block->GetStructFieldRef(&onlyBuy, Gff4::FieldId::SavegameStoreWillOnlyBuy);
+        if (onlyBuy.block != 0)
+        {
+            onlyBuy.ResizeList(willOnlyBuy.size());
+            for (unsigned int i = 0; i < willOnlyBuy.size(); ++i)
+                onlyBuy.SetListElementDword(i, willOnlyBuy[i]);
+        }
+
+        inventory.Get()->SaveItemList(block, Gff4::FieldId::SavegameStoreItemList);
+    }
+}
+
+// FUNCTION: 0x007EB6F0
+int Store::GetSellPrice(CCItem *item, int count)
+{
+    int cost = item->cost.Get();
+    int sell;
+    if (item->storeFlag.Get() == 1)
+        sell = (int)(markUp.Get() / 100.0 * cost);
+    else
+        sell = (int)(markDown.Get() / 100.0 * cost);
+    return (count > 0 ? count : 1) * sell;
+}
+
+// FUNCTION: 0x007EB770
+int Store::GetBuyPrice(CCItem *item, int count)
+{
+    int cost = item->cost.Get();
+    int sell;
+    if (item->storeFlag.Get() == 2)
+        sell = (int)(markDown.Get() / 100.0 * cost);
+    else
+        sell = (int)(markUp.Get() / 100.0 * cost);
+    return (count > 0 ? count : 1) * sell;
+}
+
+// FUNCTION: 0x007EB7F0
+unsigned int Store::LoadFromAreaStruct(CResGFF *gff, unsigned int *structHandle, Gff4::BlockRef *blockRef)
+{
+    int result = 0;
+
+    vf68();
+    if (blockRef->block != 0)
+    {
+        InventoryFlagsGuard guard(2);
+        // GOG 0x007EB883 passes a single zero word. A missing field makes
+        // GetStringById read beyond that word when it copies the default.
+        ResRef templateRef(
+            blockRef->GetStringById(Gff4::FieldId::TemplateResRef, Gff4::ZeroWordDefault<ECBase::ECString>()));
+        result = LoadTemplate(&templateRef, true, 0);
+        if (result != 0)
+            result = LoadFromStruct(blockRef);
+    }
+    else
+    {
+        ResRef defaultRef("");
+        ResRef templateRef = gff->ReadFieldCResRef(structHandle, "TemplateResRef", &result, defaultRef);
+        if (result != 0)
+        {
+            result = LoadTemplate(&templateRef, false, 0);
+            if (result != 0)
+                result = ReadFields(gff, structHandle, 2);
+        }
+    }
+
+    int id = CGameObject_data.Get();
+    g_clientExoApp->GetModule()->SetNamedSlot(&tagText, id);
+    vf70(tagText.c_str());
+    vf64();
+    return result;
+}
+
+// FUNCTION: 0x007EB9D0
+bool Store::HandleMessage(const ::OpenStoreMessage &message)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"Store", this);
+    Messages::Send(&SetFullScreenGUIMessage(L"Store"), g_clientExoApp->GetGUISystem());
+    return true;
+}
+
+// FUNCTION: 0x007EBB40
+Store::~Store()
+{
+    if (GetArea() != 0)
+        RemoveFromArea();
+    CCModule *module = g_clientExoApp->GetModule();
+    if (module != 0)
+    {
+        int v = CGameObject_data.Get();
+        module->RemoveNamedSlot(&tagText, v);
+    }
+    ItemRepository *repo = inventory.Get();
+    if (repo != 0)
+        delete repo;
+    inventory.Set(0);
+}
+
+// FUNCTION: 0x007EBCE0
+inline Messages::ClassInfo *Store::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// ItemPossessor's slot 5 (this is the ItemPossessor at +0x440); CCCreature's
+// and CCPlaceable's are the same body.
+// FUNCTION: 0x007EBCF0
+inline unsigned int Store::GetOwnerId()
+{
+    return CGameObject_data.Get();
+}
+
+// FUNCTION: 0x007EBD00
+bool Store::WillBuy(CCItem *item, CCCreature *creature, int count)
+{
+    bool listed = true;
+    if (!willNotBuy.IsEmpty())
+    {
+        unsigned int key = item->baseItemRow;
+        listed = !willNotBuy.VectorContains(key);
+    }
+    else if (!willOnlyBuy.IsEmpty())
+    {
+        unsigned int key = item->baseItemRow;
+        listed = willOnlyBuy.VectorContains(key) == 1;
+    }
+    int price = GetSellPrice(item, count);
+    bool ok;
+    if ((money == -1 || money >= price) && (maxBuyPrice == -1 || maxBuyPrice >= price))
+        ok = true;
+    else
+        ok = false;
+    return listed && ok;
+}
+
+// FUNCTION: 0x007EBDD0
+int Store::ReadFields(CResGFF *gff, unsigned int *structRef, unsigned int flags)
+{
+    CCObject::ReadFields(gff, structRef, flags);
+    int success = 0;
+    int value = gff->ReadFieldINT(structRef, "MarkDown", &success, markDown.Get());
+    markDown.Set(value);
+    value = gff->ReadFieldINT(structRef, "MarkUp", &success, markUp.Get());
+    markUp.Set(value);
+    value = money;
+    money = gff->ReadFieldINT(structRef, "StoreGold", &success, value);
+    value = maxBuyPrice;
+    maxBuyPrice = gff->ReadFieldINT(structRef, "MaxBuyPrice", &success, value);
+    CResGFF::ListRef willNotBuyList;
+    if (gff->GetList(&willNotBuyList, structRef, "WillNotBuy") == 1)
+    {
+        for (unsigned int i = 0; i < gff->GetListCount(&willNotBuyList); ++i)
+        {
+            unsigned int element;
+            gff->GetListElement(&element, &willNotBuyList, i);
+            unsigned int baseItem = gff->ReadFieldINT(&element, "BaseItem", &success, 0);
+            willNotBuy.push_back(baseItem);
+        }
+    }
+    CResGFF::ListRef willOnlyBuyList;
+    if (gff->GetList(&willOnlyBuyList, structRef, "WillOnlyBuy") == 1)
+    {
+        for (unsigned int i = 0; i < gff->GetListCount(&willOnlyBuyList); ++i)
+        {
+            unsigned int element;
+            gff->GetListElement(&element, &willOnlyBuyList, i);
+            unsigned int baseItem = gff->ReadFieldINT(&element, "BaseItem", &success, 0);
+            willOnlyBuy.push_back(baseItem);
+        }
+    }
+    if ((flags & 9) != 9)
+    {
+        CResGFF::ListRef storeList;
+        if (gff->GetList(&storeList, structRef, "StoreList") == 1)
+        {
+            for (unsigned int i = 0; i < gff->GetListCount(&storeList); ++i)
+            {
+                unsigned int element;
+                gff->GetListElement(&element, &storeList, i);
+                (*inventory.GetValueAddress())->LoadItemsFromTemplate(gff, &element);
+            }
+        }
+        (*inventory.GetValueAddress())->SetMaxInventorySize(-1);
+    }
+    return 1;
+}
+
+// FUNCTION: 0x007EC0B0
+int Store::LoadFromStruct(Gff4::BlockRef *block)
+{
+    if (block->block != 0)
+    {
+        CCObject::LoadFromStruct(block);
+        const int down = block->GetRawDword(Gff4::FieldId::SavegameStoreMarkDown, markDown.Get());
+        markDown.Set(down);
+        const int up = block->GetRawDword(Gff4::FieldId::SavegameStoreMarkUp, markUp.Get());
+        markUp.Set(up);
+        money = block->GetUInt32(Gff4::FieldId::SavegameStoreGold, money);
+        maxBuyPrice = block->GetUInt32(Gff4::FieldId::SavegameStoreMaxBuyPrice, maxBuyPrice);
+
+        Gff4::BlockRef notBuy;
+        block->GetStructFieldRef(&notBuy, Gff4::FieldId::SavegameStoreWillNotBuy);
+        if (notBuy.block != 0)
+        {
+            for (unsigned int i = 0; i < notBuy.GetListCount(); ++i)
+            {
+                willNotBuy.push_back(notBuy.GetListElementDword(i));
+            }
+        }
+
+        Gff4::BlockRef onlyBuy;
+        block->GetStructFieldRef(&onlyBuy, Gff4::FieldId::SavegameStoreWillOnlyBuy);
+        if (onlyBuy.block != 0)
+        {
+            for (unsigned int i = 0; i < onlyBuy.GetListCount(); ++i)
+            {
+                willOnlyBuy.push_back(onlyBuy.GetListElementDword(i));
+            }
+        }
+
+        ItemRepository **repository = inventory.GetValueAddress();
+        (*repository)->LoadItemList(block, Gff4::FieldId::SavegameStoreItemList);
+        (*repository)->SetMaxInventorySize(-1);
+        return 1;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x007EC2C0
+bool Store::SellItem(CCCreature *creature, CCItem *item, int count)
+{
+    if (creature != 0 && item != 0)
+    {
+        if (WillBuy(item, creature, count))
+        {
+            InventoryFlagsGuard guard(0x400);
+            int price = GetSellPrice(item, count);
+            unsigned int flag = item->storeFlag.Get();
+            ItemMove removed = RemoveItemFromItsLocation(item, count);
+            if (removed.success != 0)
+            {
+                if (flag == 1)
+                    removed.item->storeFlag.Set(0);
+                else
+                    removed.item->storeFlag.Set(2);
+                removed = ItemLocation::MoveItemFindingPlace(removed.item, inventory.Get());
+                if (removed.success != 0)
+                {
+                    if (money != -1)
+                        money = money - price;
+                    SmartData::Attribute<Money *, SmartData::PointerMemberLookup> *purse =
+                        &creature->inventory.Get()->money;
+                    (*purse->GetValueAddress())->Add(price);
+                    inventory.NotifyObservers();
+                }
+                else
+                {
+                    ItemLocation::MoveItemFindingPlace(removed.item, creature->inventory.Get());
+                    removed.item->storeFlag.Set(flag);
+                }
+            }
+            return removed.success;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x007EC4F0 Store::Store(const Store &)
+
+// FUNCTION: 0x007EC600
+unsigned int __cdecl SaveSchema::MakeSTO1Template(Gff4::RootedFile *schema)
+{
+    Gff4::Template tmpl(0x314f5453);
+    CCObject::SaveSchema_IdTagPosition(&tmpl, schema);
+    CCObject::SaveSchema_TemplateResRef(&tmpl, schema);
+    AddObjectEventScriptField(&tmpl, schema);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreMarkDown, Gff4::kFieldTypeSint32);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreMarkUp, Gff4::kFieldTypeSint32);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreGold, Gff4::kFieldTypeSint32);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreMaxBuyPrice, Gff4::kFieldTypeSint32);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreWillNotBuy, 0x80000000u | Gff4::kFieldTypeUint32);
+    AddField(tmpl, Gff4::FieldId::SavegameStoreWillOnlyBuy, 0x80000000u | Gff4::kFieldTypeUint32);
+    ListItemLocation::AddSaveFieldsToSchema(&tmpl, schema, Gff4::FieldId::SavegameStoreItemList);
+    return schema->AddTemplate(&tmpl);
+}
+
+// FUNCTION: 0x007EC740
+bool Store::HandleMessage(const ::SellItemMessage &message)
+{
+    CCCreature *creature = g_clientExoApp->GetCreatureById(message.creatureId);
+    CCItem *item = g_clientExoApp->GetItemById(message.itemId);
+    if (!creature || !item)
+        return false;
+    if (message.count <= 1 || item->IsStackable())
+        return SellItem(creature, item, message.count);
+
+    int group = item->stackingGroupId.Get();
+    int count = 0;
+    ItemLocation *location = item->location;
+    ItemIteratorHandle it(location);
+    for (;; IteratorNext(it))
+    {
+        if (!it.IsValid())
+            return true;
+        CCItem *current = IteratorCurrent(it);
+        if (current->stackingGroupId.Get() == group)
+        {
+            CCItem *sold = IteratorCurrent(it);
+            if (!SellItem(creature, sold, 1))
+                break;
+            if (++count >= message.count)
+                return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x007EC8B0
+bool Store::HandleMessage(const CloseStoreMessage &)
+{
+    ECBase::ECDynArray<CCItem *> bought(0), sold(0);
+    int total;
+    for (ItemIteratorHandle it(inventory.Get()); it.IsValid(); IteratorNext(it))
+    {
+        if (IteratorCurrent(it)->storeFlag.Get() == 2)
+        {
+            CCItem *item = IteratorCurrent(it);
+            sold.push_back(item);
+        }
+        IteratorCurrent(it)->storeFlag.Set(0);
+    }
+    ItemLocation *container = g_clientExoApp->GetParty()->inventory;
+    for (ItemIteratorHandle it(container); it.IsValid(); IteratorNext(it))
+    {
+        if (IteratorCurrent(it)->storeFlag.Get() == 1)
+        {
+            CCItem *item = IteratorCurrent(it);
+            bought.push_back(item);
+        }
+        IteratorCurrent(it)->storeFlag.Set(0);
+    }
+    InventoryFlagsGuard guard(6);
+    if (EclipseGame::Get())
+    {
+        total = 0;
+        for (unsigned i = 0; i < bought.size(); ++i)
+        {
+            int count = bought[i]->stackSize.Get();
+            total += GetBuyPrice(bought[i], count);
+            ECBase::ECString text;
+            unsigned short baseItem = bought[i]->GetBaseItem();
+            ECBase::ECString::Format(&text, L"%d/%d", bought[i]->stackSize.Get(), baseItem);
+            EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry('GAME', 'IMCH', text, 0);
+        }
+        if (total > 0)
+        {
+            ECBase::ECString text;
+            ECBase::ECString::Format(&text, L"%d", total);
+            EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry('GAME', 'IMON', text, 0);
+        }
+    }
+    for (unsigned i = 0; i < bought.size(); ++i)
+    {
+        RemoveItemFromItsLocation(bought[i], -1);
+    }
+    for (unsigned i = 0; i < bought.size(); ++i)
+    {
+        InventoryFlagsGuard flag(16);
+        ItemLocation *dest = g_clientExoApp->GetParty()->inventory;
+        ItemLocation::AddItemTo(bought[i], dest);
+    }
+    for (unsigned i = 0; i < sold.size(); ++i)
+    {
+        RemoveItemFromItsLocation(sold[i], -1);
+    }
+    for (unsigned i = 0; i < sold.size(); ++i)
+    {
+        InventoryFlagsGuard flag(16);
+        ItemLocation::AddItemTo(sold[i], inventory.Get());
+    }
+    {
+        ECBase::ECString name(L"Store");
+        SmartData::TokenManager *manager = SmartData::TokenManager::Get();
+        manager->ClearObject(manager->tokens.GetMemberId(&name));
+    }
+    return true;
+}
+
+// FUNCTION: 0x007ECF00
+bool Store::BuyItem(CCCreature *creature, CCItem *item, int count)
+{
+    if (creature && item)
+    {
+        int price = GetBuyPrice(item, count);
+        SmartData::Attribute<Inventory *, SmartData::IndexedPointerMemberLookup> *buyer = &creature->inventory;
+        SmartData::Attribute<Money *, SmartData::PointerMemberLookup> *purse = &buyer->Get()->money;
+        Money *wallet = purse->Get();
+        if (price <= wallet->total.Get())
+        {
+            InventoryFlagsGuard guard(0x404);
+            unsigned int flag = item->storeFlag.Get();
+            ItemMove removed = RemoveItemFromItsLocation(item, count);
+            if (removed.success)
+            {
+                removed.item->infiniteStock.Set(false);
+                if (flag == 2)
+                    removed.item->storeFlag.Set(0);
+                else
+                    removed.item->storeFlag.Set(1);
+                removed = ItemLocation::MoveItemFindingPlace(removed.item, buyer->Get());
+                if (removed.success)
+                {
+                    if (money != -1)
+                        money += price;
+                    purse = &buyer->Get()->money;
+                    (*purse->GetValueAddress())->Subtract(price);
+                }
+                else
+                {
+                    if (item->infiniteStock.Get())
+                    {
+                        removed.item->ForScript_DestroyObject(0);
+                    }
+                    else
+                    {
+                        removed.item->storeFlag.Set(flag);
+                        ItemLocation::MoveItemFindingPlace(removed.item, inventory.Get());
+                    }
+                    Messages::Send(
+                        &GUI::InvokeCallbackMessage(L"Store", L"Store.FlashFullOverlay", *removed.message.GetText()),
+                        g_clientExoApp->GetGUISystem());
+                }
+            }
+            return removed.success;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x007ED2D0
+Store *Store::Clone()
+{
+    return new Store(*this);
+}
+
+// FUNCTION: 0x007ED340
+bool Store::HandleMessage(const ::BuyItemMessage &message)
+{
+    CCCreature *creature = g_clientExoApp->GetCreatureById(message.creatureId);
+    CCItem *item = g_clientExoApp->GetItemById(message.itemId);
+    bool result = true;
+    if (!creature || !item)
+    {
+        result = false;
+    }
+    else if (message.count > 1 && !item->IsStackable())
+    {
+        int group = item->stackingGroupId.Get();
+        int count = 0;
+        ItemIteratorHandle it(inventory.Get());
+        for (;; IteratorNext(it))
+        {
+            if (!it.IsValid())
+                break;
+            CCItem *c = IteratorCurrent(it);
+            if (c->stackingGroupId.Get() == group)
+            {
+                c = IteratorCurrent(it);
+                if (c->infiniteStock.Get())
+                {
+                    while (count < message.count)
+                    {
+                        c = IteratorCurrent(it);
+                        if (!BuyItem(creature, c, 1))
+                        {
+                            result = false;
+                            break;
+                        }
+                        ++count;
+                    }
+                    break;
+                }
+                c = IteratorCurrent(it);
+                if (!BuyItem(creature, c, 1))
+                {
+                    result = false;
+                    break;
+                }
+                if (++count >= message.count)
+                    break;
+            }
+        }
+    }
+    else
+    {
+        result = BuyItem(creature, item, message.count);
+    }
+    inventory.NotifyObservers();
+    return result;
+}
+
+// FUNCTION: 0x007ED530 MessageFactoryRegistry::RegisterText<BuyItemMessage>
+
+// FUNCTION: 0x007ED5F0 MessageFactoryRegistry::RegisterText<SellItemMessage>
+
+// FUNCTION: 0x007ED6B0 MessageFactoryRegistry::RegisterText<CloseStoreMessage>
+
+// FUNCTION: 0x007ED7D0 Store::Clone
+
+// FUNCTION: 0x007EBAE0 MessageRegistry::RegisterHandler<Store,OpenStoreMessage,{Store::HandleMessage,0}>
+
+// FUNCTION: 0x007ED210 MessageRegistry::RegisterHandler<Store,SellItemMessage,{Store::HandleMessage,0}>
+
+// FUNCTION: 0x007ED270 MessageRegistry::RegisterHandler<Store,CloseStoreMessage,{Store::HandleMessage,0}>
+
+// FUNCTION: 0x007ED770 MessageRegistry::RegisterHandler<Store,BuyItemMessage,{Store::HandleMessage,0}>
+
+// FUNCTION: 0x007ED7E0
+void Store::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()->RegisterHandler<Store, BuyItemMessage, &Store::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<Store, SellItemMessage, &Store::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<Store, OpenStoreMessage, &Store::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<Store, CloseStoreMessage, &Store::HandleMessage>();
+}
+
+// FUNCTION: 0x007ED810
+inline void Store::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        SmartData::SmartObject::RegisterClass();
+        Store::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x007ED830
+Store::Store()
+    : CCObject(kObjectTypeStore, -1), inventory(0), markUp(100), markDown(100), money(-1), maxBuyPrice(-1),
+      willNotBuy(), willOnlyBuy()
+{
+    inventory.Set(new ItemRepository(GetOwnerId()));
+    AddNamedMember(L"Inventory", &inventory);
+    AddNamedMember(L"MarkUp", &markUp);
+    AddNamedMember(L"MarkDown", &markDown);
+
+    Store::RegisterClass();
+
+    RegisterMessageText<BuyItemMessage>(L"BuyItemMessage");
+    RegisterMessageText<SellItemMessage>(L"SellItemMessage");
+    RegisterMessageText<CloseStoreMessage>(L"CloseStoreMessage");
+}
+
+// Slots of Store's tables that the exe fills with shared trivial bodies.
+Store *Store::AsStore()
+{
+    return this;
+}
+
+int Store::vf1C0(int, int)
+{
+    return 0;
+}
+
+void Store::vf1C4()
+{
+}

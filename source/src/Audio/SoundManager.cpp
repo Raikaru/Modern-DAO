@@ -1,0 +1,3045 @@
+// The original translation unit of the object 0x005B5E70..0x005BDCE0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/AudioPCH.h"
+#include "Math/MathEpsilon.h"
+#include "Math/MathPi.h"
+#include "Math/Vector3f.h"
+#ifndef WIN32
+#define WIN32
+#endif
+#include <limits>
+#include "SoundManager.h"
+#include "EclipsePrivate/CContentRenderer_FMOD.h"
+#include "Quaternion.h"
+#include "CRules.h"
+#include "SoundEventInstance.h"
+#include "SoundEmitter.h"
+#include "EclipsePrivate/CContentBank.h"
+#include "MusicController.h"
+#include "SoundPlayParams.h"
+#include "EclipsePrivate/CContent_FMOD.h"
+#include "SoundDuck.h"
+#include "ECResMan/ResMan.h"
+#include "MusicThemeWrapper.h"
+#include "EclipsePrivate/CMusicThemeContent_FMOD.h"
+extern const wchar_t *g_voiceCategoryNames[4];
+
+static inline const ECBase::ECString *StringArgument(const ECBase::ECString &value)
+{
+    return &value;
+}
+
+extern CRules *g_rules;
+
+typedef ECBase::ECDynArray<SoundEventInstance *> InstanceVec;
+
+class CCCreature;
+
+namespace Audio
+{
+float __stdcall VolumeSliderToDecibels(float slider);
+unsigned char __cdecl ShouldPlayMovementSound(CCCreature *creature);
+
+} // namespace Audio
+
+float DAT_00c323bc = std::numeric_limits<float>::infinity();
+
+double DAT_00c323c0 = std::numeric_limits<double>::infinity();
+
+// FUNCTION: 0x00ACFEE0 `dynamic initializer for 'DAT_00c323bc''
+// FUNCTION: 0x00ACFEF0 `dynamic initializer for 'DAT_00c323c0''
+
+// FUNCTION: 0x00ACFF00 `dynamic initializer for 'g_allLinesListName''
+// FUNCTION: 0x00AD6200 `dynamic atexit destructor for 'g_allLinesListName''
+ECBase::ECString g_allLinesListName(L"all_lines_list");
+
+// FUNCTION: 0x00ACFF20 `dynamic initializer for 'ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString>>::s_default''
+// FUNCTION: 0x00AD6280 `dynamic atexit destructor for 'ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString>>::s_default''
+
+// FUNCTION: 0x005B5E70
+Math::Vector4f *SoundManager::GetListenerPosition(Math::Vector4f *out)
+{
+    EclipsePrivate::CContentRenderer *r = renderer;
+    if (r)
+    {
+        out->x = r->listenerPosition.x;
+        out->y = r->listenerPosition.y;
+        out->z = r->listenerPosition.z;
+    }
+    else
+    {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+    }
+    return out;
+}
+
+// FUNCTION: 0x005B5EA0
+bool SoundManager::GetCPUUsage(float *dsp, float *stream, float *update, float *total)
+{
+    if (renderer != 0)
+    {
+        return renderer->GetCPUUsage(dsp, stream, update, total);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B5EC0
+void SoundManager::GetMemoryStats(int *current, int *maximum)
+{
+    if (renderer == 0)
+    {
+        if (current != 0)
+        {
+            *current = -1;
+        }
+        if (maximum != 0)
+        {
+            *maximum = -1;
+        }
+        return;
+    }
+    renderer->GetMemoryStats(current, maximum);
+}
+
+// FUNCTION: 0x005B5F00
+unsigned char SoundManager::StopEvent(FMOD::Event *event)
+{
+    if (renderer != 0)
+    {
+        return renderer->StopEvent(event);
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005B5F20
+bool SoundManager::LoadSoundSettings()
+{
+    CRules *rules = g_rules;
+    if (rules)
+    {
+        GdaStore *store = rules->gdaStore;
+        if (store)
+        {
+            float value;
+            C2DASource *soundTable = store->FindTable(0x111);
+            if (!soundTable)
+                return false;
+            {
+                soundTable->GetFloatByRowId(0, 0x3fc13de1, &settings.stealthVolumeDb);
+                bool ok = soundTable->GetFloatByRowId(1, 0x3fc13de1, &value);
+                if (ok)
+                {
+                    settings.listener.maxAmbientVoices = (int)value;
+                }
+                ok = soundTable->GetFloatByRowId(9, 0x3fc13de1, &value);
+                if (value > 0.0f && ok)
+                {
+                    settings.enableAltAudioMode = 1;
+                }
+                soundTable->GetFloatByRowId(0xe, 0x3fc13de1, &settings.conversationDistanceScale);
+                ok = soundTable->GetFloatByRowId(0xf, 0x3fc13de1, &value);
+                if (value > 0.0f && ok)
+                {
+                    settings.usePcm16SoftwareOutput = 1;
+                }
+                ok = soundTable->GetFloatByRowId(0x14, 0x3fc13de1, &value);
+                if (ok)
+                {
+                    settings.output.limitSurroundTo51 = 0;
+                    if (value > 0.0f)
+                        settings.output.limitSurroundTo51 = 1;
+                }
+                soundTable->GetFloatByRowId(0x11, 0x3fc13de1, &settings.listener.listenerBalance);
+                C2DASource *outputTable = store->FindTable(0x112);
+                if (!outputTable)
+                    return false;
+                {
+                    outputTable->GetIntByRowId(0, 0x3fc13de1, &settings.output.softwareChannels);
+                    outputTable->GetIntByRowId(1, 0x3fc13de1, &settings.output.maxEventChannels);
+                    outputTable->GetIntByRowId(5, 0x3fc13de1, &settings.output.maxAdpcmCodecs);
+                    outputTable->GetIntByRowId(6, 0x3fc13de1, &settings.output.maxMpegCodecs);
+                    return outputTable->GetIntByRowId(10, 0x3fc13de1, &settings.output.streamBufferBytes);
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B60D0
+bool SoundManager::GetSpeakerModeName(ECBase::ECString *name)
+{
+    if (renderer != 0)
+    {
+        return renderer->GetSpeakerModeName(name);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B60F0
+void *SoundManager::GetOutputHandle()
+{
+    if (renderer != 0)
+    {
+        return renderer->GetOutputHandle();
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005B6110
+float SoundManager::DecibelsToGain(float decibels)
+{
+    float t = decibels / 20.0;
+    float g = pow(10.0f, t);
+    if (g <= 0.001f)
+    {
+        g = 0.0f;
+    }
+    else if (g > 1.0f)
+    {
+        g = 1.0f;
+    }
+    return g;
+}
+
+// FUNCTION: 0x005B6180
+bool __cdecl SoundEventInstance::LessByDistance(SoundEventInstance *a, SoundEventInstance *b)
+{
+    if (a->listenerDistance < b->listenerDistance)
+        return true;
+    return false;
+}
+
+// FUNCTION: 0x005B61B0
+float SoundManager::VolumeSliderToDecibels(float slider)
+{
+    float result = -60.0f;
+    if (slider > 9.99f)
+    {
+        result = 0.0f;
+    }
+    else
+    {
+        if (slider > 0.01f)
+        {
+            result = (10.0f - slider) * -3.0f;
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x005B6210
+bool SoundManager::SetCategory(const ECBase::ECString *name, float *gain, float *volume, float *pitch)
+{
+    if (renderer)
+    {
+        return renderer->SetCategory(*name, gain, volume, pitch);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6230
+void SoundDuck::OnStop()
+{
+    eventStopped = 1;
+}
+
+// FUNCTION: 0x005B6240
+void SoundDuck::OnStart()
+{
+    int s = state;
+    eventStopped = 0;
+    if (s != 1)
+    {
+        time = 0.0f;
+    }
+    if (s == 3 || s == 0 || s == 4)
+    {
+        state = 1;
+    }
+}
+
+// VC8 uses this same-unit definition to keep the duck pointer in ECX across
+// Update.
+// FUNCTION: 0x005B6270
+bool SoundDuck::Update(float dt)
+{
+    switch (state)
+    {
+    case 3:
+        time += dt;
+        gainNow = gain + ((1.0f - gain) * time) / release;
+        pitchNow = (1.0f - time / attack) * pitch;
+        if (time > release)
+        {
+            state = 4;
+            gainNow = 1.0f;
+            pitchNow = 0.0f;
+            return true;
+        }
+        break;
+    case 2:
+        if (eventStopped != 0)
+        {
+            time += dt;
+            if (hold <= time)
+            {
+                state = 3;
+                time = 0.0f;
+                return false;
+            }
+        }
+        break;
+    case 1:
+        time += dt;
+        gainNow = 1.0f - ((1.0f - gain) * time) / attack;
+        pitchNow = (time * pitch) / attack;
+        if (time > attack)
+        {
+            state = 2;
+            gainNow = gain;
+            pitchNow = pitch;
+            time = 0.0f;
+        }
+        break;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6390
+bool SoundManager::SetListenerPosition(const Math::Vector4f *camera, const Math::Vector4f *player)
+{
+    Math::Vector4f pos(camera->x, camera->y, camera->z);
+    bool result = false;
+    if (player != 0)
+    {
+        float balance = settings.listener.listenerBalance;
+        Math::Vector4f delta(_mm_sub_ps(camera->v, player->v));
+        Math::Vector4f offset(delta.x * balance, delta.y * balance, delta.z * balance);
+        pos.v = _mm_add_ps(player->v, offset.v);
+    }
+    if (Vector3::NotEquals<Math::Vector4f>(&pos, &listenerPosition))
+    {
+        listenerPosition = pos;
+        result = true;
+    }
+    return result;
+}
+
+// FUNCTION: 0x005B6440
+bool SoundManager::FlushListenerPosition()
+{
+    EclipsePrivate::CContentRenderer *currentRenderer = renderer;
+    if (currentRenderer != 0)
+    {
+        Math::Vector4f position(currentRenderer->listenerPosition.x, currentRenderer->listenerPosition.y,
+                                currentRenderer->listenerPosition.z);
+        if (Vector3::NotEquals<Math::Vector4f>(&listenerPosition, &position))
+        {
+            renderer->SetListenerPosition(&listenerPosition);
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B64A0
+void SoundManager::SetListenerOrientation(const Math::Vector4f *forward, const Math::Vector4f *up)
+{
+    if (renderer)
+    {
+        renderer->SetListenerOrientation(forward, up);
+    }
+}
+
+// FUNCTION: 0x005B64C0
+void SoundManager::SetListenerOrientationFromQuat(const Quaternion *quat)
+{
+    Math::Vector4f axis(0.0f, 1.0f, 0.0f);
+    Math::Vector4f up;
+    Math::Vector4f forward;
+    Quaternion::RotateVector(&forward, quat, &axis);
+
+    axis.x = 0.0f;
+    axis.y = 0.0f;
+    axis.z = -1.0f;
+    Quaternion::RotateVector(&up, quat, &axis);
+    SetListenerOrientation(&forward, &up);
+}
+
+// FUNCTION: 0x005B6530
+bool SoundEventInstance::ApplyEventProperties()
+{
+    EclipsePrivate::CContent *c = content;
+    if (c != 0)
+    {
+        EventProperties *p = cachedProperties;
+        if (p != 0)
+        {
+            is3D = p->is3D;
+            maxDistance = p->maxDistance;
+            return c->SetEventProperties(p);
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6560
+bool SoundEventInstance::IsPlaying(bool needChannels)
+{
+    if (content != 0)
+        return content->IsPlaying(needChannels);
+    return false;
+}
+
+// FUNCTION: 0x005B6580
+bool SoundEventInstance::IsValid()
+{
+    if (content != 0)
+        return content->IsValid();
+    return false;
+}
+
+// FUNCTION: 0x005B65A0
+unsigned char SoundEventInstance::FreeEvent()
+{
+    if (content)
+        return content->FreeEvent();
+    return 0;
+}
+
+// FUNCTION: 0x005B65C0
+unsigned char SoundEventInstance::GetPlaybackPositionMs(unsigned long long *position)
+{
+    if (content == 0)
+        return 0;
+    return content->GetPlaybackPositionMs(position);
+}
+
+// FUNCTION: 0x005B65E0
+bool SoundEventInstance::GetInfo(float *audibility, int *numInstances, int *instancesActive)
+{
+    if (content == 0)
+        return false;
+    return content->GetInfo(audibility, numInstances, instancesActive);
+}
+
+// FUNCTION: 0x005B6600
+unsigned char SoundEventInstance::SetPlaybackPositionMs(unsigned long long ms)
+{
+    if (content == 0)
+        return 0;
+    return content->SetPlaybackPositionMs(ms);
+}
+
+// FUNCTION: 0x005B6630
+bool SoundEventInstance::ApplyVolumeAndPitch()
+{
+    if (content == 0)
+        return false;
+    return content->ApplyVolumeAndPitch();
+}
+
+// FUNCTION: 0x005B6650
+bool SoundEventInstance::GetLengthMs(unsigned long long *lengthMs, bool allowPlayback)
+{
+    if (content == 0)
+        return false;
+    return content->GetLengthMs(lengthMs, allowPlayback);
+}
+
+// FUNCTION: 0x005B6670
+bool SoundEventInstance::Pause()
+{
+    if (content != 0)
+    {
+        notWanted = 1;
+        return content->Pause();
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6690
+bool SoundEventInstance::Resume()
+{
+    if (content != 0)
+    {
+        notWanted = 0;
+        return content->Resume();
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B66B0
+bool SoundEventInstance::SetParameter(const ECBase::ECString &name, float value, bool seek)
+{
+    if (content != 0)
+        return content->SetParameter(&name, value, seek);
+    return false;
+}
+
+// FUNCTION: 0x005B66E0
+int SoundEventInstance::GetParameterIndex(ECBase::ECString *name)
+{
+    if (content != 0)
+        return content->GetParameterIndex(name);
+    return -1;
+}
+
+// FUNCTION: 0x005B6700
+bool SoundEventInstance::GetProperty(ECBase::ECString *name, void *out)
+{
+    if (content != 0)
+        return content->GetProperty(name, out);
+    return false;
+}
+
+// FUNCTION: 0x005B6720
+bool SoundEventInstance::GetParameterInfoByIndex(int index, EclipsePrivate::ParamInfo *info)
+{
+    if (content)
+        return content->GetParameterInfoByIndex(index, info);
+    return false;
+}
+
+// FUNCTION: 0x005B6740
+unsigned char SoundEventInstance::SetParameterByIndex(int index, const EclipsePrivate::ParamInfo *info)
+{
+    unsigned char r = 0;
+    if (content != 0)
+        r = content->SetParameterByIndex(index, info);
+    return r;
+}
+
+// FUNCTION: 0x005B6760
+bool SoundEventInstance::GetGroupName(ECBase::ECString *out)
+{
+    if (content != 0)
+        return content->GetGroupName(out);
+    return false;
+}
+
+// FUNCTION: 0x005B6780
+void SoundEventInstance::Set3DVelocity(const Math::Vector4f *velocity)
+{
+    if (content)
+        content->Set3DVelocity(velocity);
+}
+
+// FUNCTION: 0x005B67A0
+Math::Vector4f *SoundEventInstance::GetPosition(Math::Vector4f *out)
+{
+    EclipsePrivate::CContent *c = content;
+    if (c)
+    {
+        out->x = c->position.x;
+        out->y = c->position.y;
+        out->z = c->position.z;
+        return out;
+    }
+    out->x = 0.0f;
+    out->y = 0.0f;
+    out->z = 0.0f;
+    return out;
+}
+
+// FUNCTION: 0x005B67D0
+void SoundEventInstance::Set3DPosition(const Math::Vector4f *position)
+{
+    if (content)
+        content->Set3DPosition(position);
+}
+
+// FUNCTION: 0x005B67F0
+void SoundEventInstance::Set3DOrientation(const Math::Vector4f *forward)
+{
+    if (content)
+        content->Set3DOrientation(forward);
+}
+
+// FUNCTION: 0x005B6810
+void SoundEventInstance::SetOrientationFromQuat(const Quaternion *quat)
+{
+    if (content)
+    {
+        Math::Vector4f forward;
+        Math::Vector4f forwardAxis(0.0f, 1.0f, 0.0f);
+        Quaternion::RotateVector(&forward, quat, &forwardAxis);
+        content->Set3DOrientation(&forward);
+    }
+}
+
+// FUNCTION: 0x005B6860
+bool SoundEventInstance::GetEventPath(ECBase::ECString *outName)
+{
+    if (content != 0)
+    {
+        *outName = content->eventPath;
+        ECBase::ECString soundDef;
+        int index = -1;
+        content->GetSoundDefIndex(&index, soundDef);
+        if (index >= 0)
+        {
+            index = outName->find_last_of(L"/");
+            if (index > 0)
+            {
+                *outName = outName->Left(index + 1) + soundDef;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6980
+void SoundEventInstance::SetPitchOffset(float pitch)
+{
+    if (content != 0)
+        content->SetPitchOffset(pitch);
+}
+
+// FUNCTION: 0x005B69A0
+void SoundEventInstance::SetReverbPresetName(const ECBase::ECString &name)
+{
+    reverbPreset = name;
+    if (content != 0)
+        content->SetReverbPresetName(name);
+}
+
+// FUNCTION: 0x005B69D0
+bool SoundEventInstance::ApplyReverbInstance()
+{
+    if (content != 0)
+        return content->ApplyReverbInstance();
+    return false;
+}
+
+// FUNCTION: 0x005B69F0
+void SoundEventInstance::GetOcclusion(float *direct, float *reverb)
+{
+    if (content)
+        content->GetOcclusion(direct, reverb);
+}
+
+// FUNCTION: 0x005B6A10
+void SoundEventInstance::SetOcclusion(float direct, float reverb)
+{
+    if (content != 0)
+        content->SetOcclusion(direct, reverb);
+}
+
+// FUNCTION: 0x005B6A40
+FMOD::Event *SoundEventInstance::GetEvent()
+{
+    if (content != 0)
+        return content->GetEvent();
+    return 0;
+}
+
+// FUNCTION: 0x005B6A60
+bool SoundEventInstance::GetEventProperties(EventProperties *out, bool fromEvent)
+{
+    if (content != 0)
+    {
+        if (!fromEvent && cachedProperties != 0)
+        {
+            *out = *cachedProperties;
+            return true;
+        }
+        return content->GetEventProperties(out, !fromEvent);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6AB0
+bool SoundEventInstance::SetEventProperties(const EventProperties *block)
+{
+    if (block)
+    {
+        if (cachedProperties == 0)
+            cachedProperties = new EventProperties;
+        *cachedProperties = *block;
+        return ApplyEventProperties();
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6AF0
+bool SoundEventInstance::ApplyMaxDistanceScale()
+{
+    if (content != 0)
+    {
+        if (content->SetCustomRolloffMaxDistance(distanceScale * maxDistance))
+            return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6B30
+bool SoundEventInstance::GetCategoryName(ECBase::ECString &outName)
+{
+    if (content != 0)
+    {
+        content->GetCategoryName(outName);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6B60
+bool SoundManager::GetProjectEventNames(const ECBase::ECString &project, ECBase::ECDynArray<ECBase::ECString> *names)
+{
+    if (renderer != 0)
+    {
+        return renderer->GetProjectEventNames(&project, names);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6B80
+void SoundManager::SetReverbPresets(ECBase::ECDynArray<ECBase::ECString> *names)
+{
+    if (renderer)
+    {
+        renderer->SetReverbPresets(names);
+    }
+}
+
+// FUNCTION: 0x005B6BA0
+bool SoundManager::GetStringByRowId(int tableId, int rowId, int columnId, ECBase::ECString *out)
+{
+    GdaStore *store = g_rules->gdaStore;
+    C2DASource *table = store->FindTable(tableId);
+    if (table && rowId >= 0)
+    {
+        return table->GetStringByRowId(rowId, columnId, out);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6BE0
+MusicController::MusicController()
+{
+    lastMode = -1;
+    volume = 1.0f;
+    initialised = 0;
+    optionsVolume = 1.0f;
+    musicDisabled = 0;
+    theme = 0;
+    pendingStateDelay = -1.0f;
+    oneShotTheme = 0;
+    themePlayingSeen = 0;
+    pendingState = 0.0f;
+    endOfGameCredits = 0;
+    creditsUseChargenTrack = 1;
+    pendingTrack.delay = -1.0f;
+}
+
+// FUNCTION: 0x005B6CB0
+bool MusicController::Initialize(bool musicDisabled)
+{
+    this->musicDisabled = musicDisabled;
+    this->initialised = true;
+    return true;
+}
+
+// FUNCTION: 0x005B6CD0
+bool MusicController::SetIntensity(float state, float delay)
+{
+    this->pendingStateDelay = delay;
+    this->pendingState = state;
+    return false;
+}
+
+// FUNCTION: 0x005B6CF0
+MusicThemeWrapper::~MusicThemeWrapper()
+{
+    if (content != 0)
+    {
+        delete content;
+        content = 0;
+    }
+}
+
+// FUNCTION: 0x005B6D10
+void MusicThemeWrapper::Restart()
+{
+    if (content != 0)
+        content->Restart();
+}
+
+// FUNCTION: 0x005B6D20
+bool MusicThemeWrapper::SetTheme(const ECBase::ECString &name, int delay)
+{
+    if (content != 0)
+        return content->SetTheme(name, delay);
+    return false;
+}
+
+// FUNCTION: 0x005B6D40
+bool MusicThemeWrapper::SetTrack(const ECBase::ECString *track, bool returnToMain, bool force)
+{
+    if (content != 0)
+        return content->SetTrack(track, returnToMain, force);
+    return false;
+}
+
+// FUNCTION: 0x005B6D60
+void MusicThemeWrapper::Update(float dt, bool mode)
+{
+    if (content != 0)
+        content->Update(dt, mode);
+}
+
+// FUNCTION: 0x005B6D80
+void MusicThemeWrapper::SetVolume(float volume)
+{
+    if (content != 0)
+        content->SetVolume(volume);
+}
+
+// FUNCTION: 0x005B6DA0
+void MusicThemeWrapper::Stop(int arg)
+{
+    if (content != 0)
+        content->Stop(arg);
+}
+
+// FUNCTION: 0x005B6DB0
+bool MusicThemeWrapper::GetReturnToMainOnEnd()
+{
+    if (content != 0)
+        return content->GetReturnToMainOnEnd();
+    return false;
+}
+
+// FUNCTION: 0x005B6DC0
+bool MusicThemeWrapper::IsPlaying(bool needChannels)
+{
+    if (content != 0)
+        return content->IsPlaying(needChannels);
+    return false;
+}
+
+// FUNCTION: 0x005B6DE0
+bool MusicThemeWrapper::HasTrackEnded()
+{
+    if (content != 0)
+        return content->HasTrackEnded();
+    return false;
+}
+
+// FUNCTION: 0x005B6DF0
+bool MusicThemeWrapper::SetMusicState(float state)
+{
+    if (content != 0)
+        return content->SetMusicState(state);
+    return false;
+}
+
+// FUNCTION: 0x005B6E10
+bool MusicThemeWrapper::GetCurrentTrackName(ECBase::ECString *outName)
+{
+    if (content != 0)
+        return content->GetCurrentTrackName(outName);
+    return false;
+}
+
+// FUNCTION: 0x005B6E30 std::pair<ECBase::ECString,ECBase::ECString>::pair<ECBase::ECString,ECBase::ECString>
+
+// FUNCTION: 0x005B6E80
+bool SoundManager::SetMusicIntensity(float state, float delay)
+{
+    if (music != 0)
+    {
+        return music->SetIntensity(state, delay);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B6EB0
+void SoundEventInstance::SmoothOcclusion(float dt)
+{
+    if (occlusionDirectWanted == occlusionDirectApplied)
+        return;
+    if (dt > 0.0f)
+    {
+        if (occlusionDirectApplied > occlusionDirectWanted)
+        {
+            occlusionDirectApplied -= dt * 1.2f;
+            if (occlusionDirectApplied < occlusionDirectWanted)
+                occlusionDirectApplied = occlusionDirectWanted;
+        }
+        else
+        {
+            occlusionDirectApplied += dt * 1.2f;
+            if (occlusionDirectApplied > occlusionDirectWanted)
+                occlusionDirectApplied = occlusionDirectWanted;
+        }
+    }
+    else
+        occlusionDirectApplied = occlusionDirectWanted;
+    occlusionReverbApplied = occlusionReverbWanted;
+    SetOcclusion(occlusionDirectApplied, occlusionReverbApplied);
+}
+
+// FUNCTION: 0x005B6F60
+unsigned int SoundManager::GetMaterialLabelHash(int tableId, int row)
+{
+    ECBase::ECString name;
+    GetStringByRowId(tableId, row, 0xb49ca166, &name);
+    if (name.size() == 0)
+    {
+        name = ECBase::ECString("Unknown");
+    }
+    return name.Trim(L" \t").ToLowerAscii().Crc32();
+}
+
+// FUNCTION: 0x005B7070
+void MusicController::RestartTheme()
+{
+    if (this->theme != 0)
+    {
+        this->theme->Restart();
+    }
+}
+
+// FUNCTION: 0x005B7080
+void MusicController::StopTheme(int arg)
+{
+    if (this->initialised && this->theme)
+    {
+        this->theme->Stop(arg);
+    }
+}
+
+// FUNCTION: 0x005B70A0
+bool MusicController::IsThemePlaying()
+{
+    if (this->initialised && this->theme != 0)
+    {
+        return this->theme->IsPlaying(true);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B70C0
+bool MusicController::PlayTrack(SoundEventInstance::MusicTrack *trackInfo)
+{
+    SoundEventInstance::MusicTrack *info = trackInfo;
+    if (this->theme != 0)
+    {
+        if (info->delay <= 0.0f)
+        {
+            return this->theme->SetTrack(&info->name, info->returnToMain, false);
+        }
+        this->pendingTrack.name = info->name;
+        this->pendingTrack.delay = info->delay;
+        this->pendingTrack.returnToMain = info->returnToMain;
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B7110
+bool MusicController::SetTrack(const ECBase::ECString *track, bool returnToMain, bool force)
+{
+    if (this->theme != 0)
+    {
+        return this->theme->SetTrack(track, returnToMain, force);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B7130
+void MusicController::SetVolume(float volume)
+{
+    this->volume = volume;
+    if (this->theme != 0)
+    {
+        this->theme->SetVolume(volume * this->optionsVolume);
+    }
+}
+
+typedef std::pair<ECBase::ECString, ECBase::ECString> ProjectPair;
+
+// SyncProjects uses the same array element and default at 0x00C324BC.
+// FUNCTION: 0x005B7170 ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString> >::At
+template ProjectPair *ECBase::ECDynArray<ProjectPair>::At(unsigned int index);
+
+// TestOcclusion's test percentage (0x00BF981C): file-scope, since it lies in the unit's plain .data block right in
+// front of g_voiceCategoryNames, which three SoundManager functions read.
+static int g_testPercent = 100;
+
+// FUNCTION: 0x005B7220
+void SoundManager::TestOcclusion(SoundEventInstance *instance, bool atStart)
+{
+
+    float dist;
+    float occ;
+    float info;
+
+    if (occlusionEnabled == 0)
+        return;
+    if (instance->occludable == 0)
+        return;
+    if (gameMode == 0xc)
+        return;
+    if (instance->is3D != 1)
+        return;
+    if (atStart)
+    {
+        Math::Vector4f source;
+        instance->GetPosition(&source);
+        if (instance->headRelative & 1)
+        {
+            dist = Vector3::Magnitude(source);
+        }
+        else
+        {
+            Math::Vector4f listener;
+            GetListenerPosition(&listener);
+            dist = Vector3::Magnitude(Math::Vector4f(_mm_sub_ps(source.v, listener.v)));
+        }
+
+        if (dist > instance->maxDistance * 1.25)
+            return;
+    }
+    instance->GetOcclusion(&occ, &dist);
+    if (instance->GetInfo(&info, 0, 0))
+    {
+        if (!(info > 0.0f) && occ != 1.0f && !atStart)
+        {
+            instance->occlusionSnap = 1;
+            return;
+        }
+        const Math::Vector4f &position = renderer->listenerPosition;
+        Math::Vector4f listener;
+        listener.x = position.x;
+        listener.y = position.y;
+        listener.z = position.z;
+
+        Math::Vector4f source;
+        instance->GetPosition(&source);
+        if (Vector3::Magnitude(Math::Vector4f(_mm_sub_ps(source.v, listener.v))) > 0.05f)
+        {
+            if (rand() % 100 > g_testPercent)
+                return;
+            occlusionCache.Query(&source, &listener, &occ, &dist);
+        }
+        else
+        {
+            occ = 0.0f;
+            dist = 0.0f;
+        }
+        instance->occlusionDirectWanted = occ;
+        instance->occlusionReverbWanted = dist;
+        if (instance->occlusionSnap != 0)
+        {
+            instance->SmoothOcclusion(-1.0f);
+            instance->occlusionSnap = 0;
+        }
+    }
+}
+
+// FUNCTION: 0x005B73F0
+void MusicController::ReturnToMainIfFlagged()
+{
+    if (this->theme != 0)
+    {
+        if (this->theme->GetReturnToMainOnEnd())
+        {
+            this->SetTrack(StringArgument(L"main"), false, true);
+        }
+    }
+}
+
+// FUNCTION: 0x005B7470
+void MusicController::ResetTheme()
+{
+    if (theme)
+    {
+        delete theme;
+        theme = 0;
+    }
+    this->pendingStateDelay = -1.0f;
+    this->pendingState = 0.0f;
+    this->themeName.Assign(L"");
+    this->returnTheme.Assign(L"");
+    this->lastMode = -1;
+    this->oneShotTheme = 0;
+}
+
+// FUNCTION: 0x005B74E0 ECBase::ECDynArray<int>::At
+
+// FUNCTION: 0x005B7540
+bool SoundManager::SetCategoryPaused(const ECBase::ECString &categoryName, bool paused)
+{
+    bool result;
+    if (renderer)
+    {
+        int voice = categoryName.Find(L"VO", 0);
+        bool ambient = categoryName == L"ambient";
+        if (!ambient)
+        {
+            ambient = categoryName == L"vfxamb_combat";
+        }
+        if (ambient || voice == 0)
+        {
+            unsigned count = liveInstances.size();
+            for (unsigned i = 0; i < count; ++i)
+            {
+                SoundEventInstance *instance = liveInstances[i];
+                if (instance)
+                {
+                    ECBase::ECString category;
+                    instance->GetCategoryName(category);
+                    if (category == categoryName)
+                    {
+                        if (paused)
+                        {
+                            instance->Pause();
+                        }
+                        else
+                        {
+                            instance->Resume();
+                        }
+                    }
+                }
+            }
+        }
+        result = renderer->SetCategoryPaused(categoryName, paused);
+    }
+    else
+    {
+        result = false;
+    }
+    return result;
+}
+
+// FUNCTION: 0x005B76B0
+void SoundEmitter::SetReverbPresetName(const ECBase::ECString &name)
+{
+    unsigned count = instances.size();
+    for (unsigned i = 0; i < count; ++i)
+        instances[i]->SetReverbPresetName(name);
+    reverbPreset = name;
+}
+
+// FUNCTION: 0x005B7710
+void SoundEmitter::FlushTransformToInstances()
+{
+    unsigned count = instances.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        SoundEventInstance *instance = instances[i];
+        if (instance && dirty)
+        {
+            instance->Set3DPosition(&position);
+            instance->Set3DOrientation(&direction);
+            instance->Set3DVelocity(&velocity);
+        }
+    }
+    dirty = 0;
+}
+
+// FUNCTION: 0x005B7790
+bool SoundManager::SetReverbPreset(const ECBase::ECString &name, float unused, float time)
+{
+    if (renderer != 0)
+    {
+        bool ok = renderer->SetReverb(&name, unused, time);
+        if (ok)
+        {
+            const ECBase::ECDynArray<SoundEventInstance *> &instances = liveInstances;
+            unsigned int count = instances.size();
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                SoundEventInstance *instance = instances[i];
+                if (instance != 0)
+                    instance->ApplyReverbInstance();
+            }
+            listenerReverbPreset = name;
+        }
+        return ok;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B7850
+MusicController::~MusicController()
+{
+    ResetTheme();
+}
+
+// FUNCTION: 0x005B78D0 WStringMap<CategoryDuckingEvent *>::GetFoundValue
+
+// FUNCTION: 0x005B7AC0
+void SoundManager::UnregisterInstance(SoundEventInstance *instance)
+{
+    liveInstances.RemoveValue(instance);
+    unsigned emitterCount = emitters.InlineSize();
+    for (unsigned i = 0; i < emitterCount; ++i)
+    {
+        SoundEmitter *emitter = emitters[i];
+        unsigned instanceCount = emitter->instances.InlineSize();
+        for (unsigned j = 0; j < instanceCount; ++j)
+        {
+            SoundEventInstance *item = j < emitter->instances.InlineSize() ? emitter->instances[j] : 0;
+            if (item == instance)
+            {
+                SoundEventInstance *value = item;
+                emitter->instances.RemoveValue(value);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x005B7BC0 WStringMap<EclipsePrivate::CContentBank *>::ClearAndDeleteValues
+
+// FUNCTION: 0x005B8060 WStringMap<EclipsePrivate::CContentBank *>::FindValue
+
+// FUNCTION: 0x005B80B0
+bool SoundManager::GetProjectGroupProperty(const ECBase::ECString &project, ECBase::ECString *group,
+                                           ECBase::ECString *property, int *out)
+{
+    WStringMap<EclipsePrivate::CContentBank *>::FindResult r = projects->map.Find(project);
+    if (r.found)
+    {
+        EclipsePrivate::CContentBank *bank = r.it->second;
+        if (bank != 0)
+        {
+            return bank->GetGroupProperty(group, property, out);
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B8120
+static void __fastcall ClearAndDeleteSoundProjectsInner(WStringMap<EclipsePrivate::CContentBank *> *projects)
+{
+    projects->ClearAndDeleteValues();
+}
+
+// FUNCTION: 0x005B8130 Map<int,ECBase::ECDynArray<int> *>::Erase
+
+// FUNCTION: 0x005B81A0 ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString> >::~ECDynArray
+
+// FUNCTION: 0x005B81E0 ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString> >::RemoveAt
+
+// FUNCTION: 0x005B82A0
+unsigned char SoundProjectMap::UnloadProject(const ECBase::ECString *name, unsigned char force)
+{
+    WStringMap<EclipsePrivate::CContentBank *>::FindResult r = map.Find(*name);
+    if (r.found)
+    {
+        EclipsePrivate::CContentBank *p = r.it->second;
+        if (p->users == 1 || force)
+        {
+            map.map.erase(r.it);
+            delete p;
+        }
+        else
+        {
+            p->users -= 1;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x005B8330
+static void __fastcall ClearAndDeleteSoundProjects(WStringMap<EclipsePrivate::CContentBank *> *projects)
+{
+    ClearAndDeleteSoundProjectsInner(projects);
+}
+
+// FUNCTION: 0x005B8630
+unsigned char SoundManager::UnloadProject(const ECBase::ECString *name, unsigned char force)
+{
+    unsigned char r = 0;
+    if (projects != 0)
+    {
+        r = projects->UnloadProject(name, force);
+    }
+    return r;
+}
+
+// Emitted by SoundProjectMap's constructor at 0x005B8B40.
+// FUNCTION: 0x005B8710 WStringMap<EclipsePrivate::CContentBank *>::WStringMap
+
+// FUNCTION: 0x005B8820 ECBase::ECDynArray<std::pair<ECBase::ECString,ECBase::ECString> >::ECDynArray(unsigned int)
+
+// FUNCTION: 0x005B8890
+int SoundManager::PickRandomSoundSetEntry(const ECBase::ECString &project, int set)
+{
+    if (projects == 0)
+    {
+        return -1;
+    }
+    EclipsePrivate::CContentBank *bank = projects->map.FindValue(project);
+    if (bank == 0)
+    {
+        return -1;
+    }
+    Map<int, ECBase::ECDynArray<int> *>::Iterator it = bank->soundSets.TryFind(set);
+    if (!it.valid)
+    {
+        return -1;
+    }
+    ECBase::ECDynArray<int> *entries = bank->soundSets.ValueOrDefault(it);
+    unsigned int count = entries->Count();
+    if (count != 0)
+    {
+        unsigned int index = rand() % count;
+        int entry = *entries->At(index);
+        entries->RemoveAt(index);
+        bank->lastPlayed.entries[set] = entry;
+        return entry;
+    }
+    bank->soundSets.Erase(it);
+    delete entries;
+    return -1;
+}
+
+// FUNCTION: 0x005B8970
+unsigned char SoundManager::AddSoundSetEntries(const ECBase::ECString &project, int set,
+                                               ECBase::ECDynArray<int> *entries)
+{
+    if (projects == 0)
+    {
+        return 0;
+    }
+    EclipsePrivate::CContentBank *bank = projects->map.FindValue(project);
+    if (bank == 0)
+    {
+        return 0;
+    }
+    {
+        Map<int, ECBase::ECDynArray<int> *>::Iterator found = bank->soundSets.TryFind(set);
+        if (found.valid)
+        {
+            return 0;
+        }
+    }
+    ECBase::ECDynArray<int> *list = new ECBase::ECDynArray<int>(0);
+    int last = -1;
+    bank->soundSets.entries[set] = list;
+    {
+        Map<int, int>::Iterator found = bank->lastPlayed.TryFind(set);
+        if (found.valid)
+        {
+            last = bank->lastPlayed.ValueOrDefault(found);
+        }
+    }
+    for (unsigned int i = 0; i < entries->size(); i++)
+    {
+        const int entry = (*entries)[i];
+        if (entry != last)
+        {
+            list->push_back(entry);
+        }
+    }
+    return 1;
+}
+
+// FUNCTION: 0x005B8AA0
+SoundEmitter::SoundEmitter() : position(0.0f, 0.0f, 0.0f), direction(0.0f, 0.0f, 0.0f), velocity(0.0f, 0.0f, 0.0f)
+{
+    registered = 0;
+    dirty = 1;
+    Math::Vector4f down(0.0f, -1.0f, 0.0f);
+    direction.v = down.v;
+}
+
+// FUNCTION: 0x005B8B40
+SoundProjectMap::SoundProjectMap() : map(0)
+{
+}
+
+// FUNCTION: 0x005B8B50
+SoundProjectMap::~SoundProjectMap()
+{
+    ClearAndDeleteSoundProjects(&map);
+}
+
+// FUNCTION: 0x005B8BB0
+void SoundManager::AppendTableCellPath(unsigned int table, unsigned int row, unsigned int column,
+                                       ECBase::ECDynArray<ECBase::ECString> *paths)
+{
+    ECBase::ECString s;
+    if (GetStringByRowId(table, row, column, &s) == 1)
+    {
+        paths->FindOrAppend(s);
+    }
+}
+
+// FUNCTION: 0x005B8C60
+bool SoundManager::LookupSoundEventPaths(unsigned int, ECBase::ECDynArray<ECBase::ECString> *output,
+                                         const unsigned int *key)
+{
+    ECBase::ECString path;
+    switch (key[0])
+    {
+    case 1: {
+        AppendTableCellPath(0x94, key[2], key[1], output);
+        unsigned int materialHash = GetMaterialLabelHash(0x99, key[3]);
+        AppendTableCellPath(0x93, key[2], materialHash, output);
+        break;
+    }
+    case 2:
+        AppendTableCellPath(0x97, key[2], key[1], output);
+        break;
+    case 3:
+        AppendTableCellPath(0x92, key[2], key[1], output);
+        break;
+    case 4: {
+        unsigned int materialHash = GetMaterialLabelHash(0x99, key[2]);
+        AppendTableCellPath(key[1], key[3], materialHash, output);
+        break;
+    }
+    case 5:
+        if (key[3] & 1)
+        {
+            if (GetStringByRowId(0x95, key[1], 0xB4498545, &path))
+                output->FindOrAppend(path);
+        }
+        else
+        {
+            if (GetStringByRowId(0x96, key[1], key[2], &path))
+                output->FindOrAppend(path);
+        }
+        break;
+    }
+    return true;
+}
+
+// FUNCTION: 0x005B8DF0
+SoundManager::SoundManager()
+    : listenerPosition(0.0f, 0.0f, 0.0f), settings(s_stealthDuckingDecibels), volumeOptions(10.0f), tableProjects(0),
+      liveInstances(0), maxPlaybackGroups(0), emitters(0), categoryDuckingEvents(0)
+{
+    Math::Vector4f position;
+    position.x = 0.0f;
+    renderer = 0;
+    position.y = 0.0f;
+    projects = 0;
+    position.z = 0.0f;
+    music = 0;
+    gameMode = -1;
+    initialised = false;
+    occlusionEnabled = true;
+    allowMusicProjectLoad = false;
+    ambientVoicesPlaying = 0;
+    listenerPosition = position;
+}
+
+// FUNCTION: 0x005B8F70
+SoundManager::~SoundManager()
+{
+}
+
+// FUNCTION: 0x005B9020
+SoundManager *SoundManager::Get()
+{
+    if (s_instance == 0)
+    {
+        s_instance = new SoundManager();
+    }
+    return s_instance;
+}
+
+// FUNCTION: 0x005B90A0
+void SoundEventInstance::CreateContent()
+{
+    if (SoundManager::Get()->renderer != 0)
+    {
+        content = SoundManager::Get()->renderer->CreateContent();
+        return;
+    }
+    content = 0;
+}
+
+// FUNCTION: 0x005B90E0
+unsigned char SoundEventInstance::UpdateDucks(float dt)
+{
+    unsigned char result = 1;
+    unsigned count = ducks.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        SoundDuck *d = ducks[i];
+        if (d != 0)
+        {
+            d->Update(dt);
+            if (!SoundManager::Get()->SetCategory(&d->category, &d->gainNow, 0, &d->pitchNow))
+                result = 0;
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x005B9170
+void SoundEventInstance::OnStart()
+{
+    unsigned n = ducks.size();
+    for (unsigned i = 0; i < n; ++i)
+        ducks[i]->OnStart();
+    unsigned m = pauseCategories.size();
+    for (unsigned j = 0; j < m; ++j)
+        SoundManager::Get()->SetCategoryPaused(pauseCategories[j], true);
+}
+
+// FUNCTION: 0x005B9250
+void SoundEventInstance::OnStop()
+{
+    unsigned n = ducks.size();
+    for (unsigned i = 0; i < n; ++i)
+        ducks[i]->OnStop();
+    unsigned m = pauseCategories.size();
+    for (unsigned j = 0; j < m; ++j)
+        SoundManager::Get()->SetCategoryPaused(pauseCategories[j], false);
+    pauseCategories.Clear(false);
+}
+
+typedef WStringMap<CategoryDuckingEvent *> CategoryMap;
+
+// FUNCTION: 0x005B9330
+bool SoundEventInstance::Stop(bool immediate)
+{
+    if (content != 0)
+    {
+        if (ownedByManager != 0)
+        {
+            timeSinceStart = 9999.0f;
+            timeAudible = 9999.0f;
+        }
+        OnStop();
+        ECBase::ECString category;
+        GetCategoryName(category);
+        if (category.size() != 0)
+        {
+            CategoryMap::FindResult entry;
+            entry = SoundManager::Get()->categoryDuckingEvents.Find(category);
+            if (entry.found)
+            {
+                CategoryDuckingEvent *event = SoundManager::Get()->categoryDuckingEvents.GetFoundValue(entry);
+                event->count -= 1;
+            }
+        }
+        notWanted = 1;
+        return content->Stop(immediate);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005B9450
+void SoundEventInstance::SetVolume(float db)
+{
+    if (content)
+        content->SetVolume(SoundManager::Get()->DecibelsToGain(db));
+}
+
+// FUNCTION: 0x005B9490
+SoundEmitter::~SoundEmitter()
+{
+    instances.Clear(true);
+    if (registered != 0)
+    {
+        SoundEmitter *self = this;
+        SoundManager *mgr = SoundManager::Get();
+        mgr->emitters.RemoveValue(self);
+    }
+}
+
+// FUNCTION: 0x005B9520
+void SoundEmitter::AttachInstance(SoundEventInstance *instance)
+{
+    if (instance != 0)
+    {
+        SoundEventInstance *inst = instance;
+        if (instances.IndexOf(instance) == -1)
+        {
+            instances.push_back(instance);
+        }
+        inst->Set3DPosition(&position);
+        inst->Set3DOrientation(&direction);
+        inst->Set3DVelocity(&velocity);
+        SoundManager *mgr = SoundManager::Get();
+        if (mgr != 0 && registered == 0)
+        {
+            SoundEmitter *self = this;
+            ECBase::ECDynArray<SoundEmitter *> *emitters = &SoundManager::Get()->emitters;
+            if (emitters->IndexOf(self) == -1)
+            {
+                emitters->push_back(self);
+            }
+            registered = 1;
+        }
+    }
+}
+
+// FUNCTION: 0x005B95C0
+void SoundEmitter::StopAllInstances()
+{
+    unsigned count = instances.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        SoundEventInstance *instance = instances[i];
+        if (instance)
+        {
+            instance->Stop(0);
+        }
+    }
+    dirty = 0;
+}
+
+// FUNCTION: 0x005B9620
+unsigned char SoundProjectMap::LoadProject(const ECBase::ECString *name, unsigned char precache)
+{
+    if (name->size() == 0)
+    {
+        return 0;
+    }
+    if (*name == L"music")
+    {
+        if (SoundManager::Get()->allowMusicProjectLoad == 0)
+        {
+            return 0;
+        }
+    }
+    WStringMap<EclipsePrivate::CContentBank *>::FindResult r = map.Find(*name);
+    if (r.found != 0)
+    {
+        r.it->second->users += 1;
+        return 1;
+    }
+    EclipsePrivate::CContentBank *p = SoundManager::Get()->renderer->CreateContentBank();
+    if (p == 0)
+    {
+        return 0;
+    }
+    p->name = *name;
+    if (!p->Load())
+    {
+        delete p;
+        return 0;
+    }
+    map.map[*name] = p;
+    if (precache != 0)
+    {
+        if (!p->Precache(true))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// FUNCTION: 0x005B9710
+MusicThemeWrapper::MusicThemeWrapper()
+{
+    content = 0;
+    if (SoundManager::Get()->renderer != 0)
+    {
+        content = SoundManager::Get()->renderer->CreateMusicThemeContent();
+    }
+}
+
+static inline bool Different(const ECBase::ECString &left, const ECBase::ECString &right)
+{
+    return left != &right;
+}
+
+// FUNCTION: 0x005B9750
+bool SoundEventInstance::ParseEventParameters()
+{
+    EclipsePrivate::ParamInfo info;
+    int index = 0;
+    ducks.Clear(false);
+    if (GetParameterInfoByIndex(index, &info))
+        do
+        {
+            ++index;
+            ECBase::ECString name(info.name);
+            ECBase::ECString duckPrefix(L"#duck:");
+            int duckPrefixPos = name.find(duckPrefix, 0);
+            if (duckPrefixPos >= 0)
+            {
+                SoundDuck *duck = new SoundDuck;
+                ECBase::ECString rest = name.Right(name.GetLength() - duckPrefix.GetLength());
+                unsigned comma = rest.Find(L",", 0);
+                duck->category = rest.Left(comma);
+                duck->category.ReplaceAll(L" ", L"");
+                ECBase::ECString values = rest.Right(rest.GetLength() - comma - 1);
+                duck->attack = values.WideToFloat() * 0.001f;
+                int next = values.Find(L",", 0);
+                values = values.Right(values.GetLength() - next - 1);
+                duck->hold = values.WideToFloat() * 0.001f;
+                next = values.Find(L",", 0);
+                values = values.Right(values.GetLength() - next - 1);
+                duck->release = values.WideToFloat() * 0.001f;
+                next = values.Find(L",", 0);
+                values = values.Right(values.GetLength() - next - 1);
+                duck->gain = SoundManager::Get()->DecibelsToGain(values.WideToFloat());
+                next = values.Find(L",", 0);
+                if (next >= 0)
+                {
+                    values = values.Right(values.GetLength() - next - 1);
+                    duck->pitch = values.WideToFloat();
+                }
+                if (duck->release < 0.0 || duck->hold < 0.0 || duck->attack < 0.0 || duck->gain > 1 || duck->gain < 0)
+                {
+                    ECBase::ECString path;
+                    GetEventPath(&path);
+                    delete duck;
+                }
+                else
+                    ducks.push_back(duck);
+            }
+            ECBase::ECString pausePrefix(L"#pause:");
+            int pausePrefixPos = name.find(pausePrefix, 0);
+            if (pausePrefixPos >= 0)
+            {
+                ECBase::ECString pause = name.Right(name.GetLength() - pausePrefix.GetLength());
+                pause.ReplaceAll(L" ", L"");
+                int comma = pause.Find(L",", 0);
+                if (comma > 0)
+                    pause = pause.Left(comma);
+                if (pauseCategories.IndexOf(pause) == -1)
+                    pauseCategories.push_back(pause);
+            }
+            ECBase::ECString musicPrefix(L"#music:");
+            int musicPrefixPos = name.find(musicPrefix, 0);
+            if (musicPrefixPos >= 0)
+            {
+                ECBase::ECString music = name.Right(name.GetLength() - musicPrefix.GetLength());
+                int comma = music.Find(L",", 0);
+                music.ReplaceAll(L" ", L"");
+                musicTrack.name = music.Left(comma);
+                musicTrack.returnToMain = 0;
+                comma = music.Find(L",", 0);
+                if (comma >= 0)
+                {
+                    music = music.Right(music.GetLength() - comma - 1);
+                    if (music.WideToLongSigned() > 0 && Different(musicTrack.name, "combat") &&
+                        Different(musicTrack.name, "main"))
+                        musicTrack.returnToMain = 1;
+                }
+                comma = music.Find(L",", 0);
+                if (comma >= 0)
+                {
+                    music = music.Right(music.GetLength() - comma - 1);
+                    musicTrack.delay = music.WideToFloat() * 0.001f;
+                }
+            }
+        } while (GetParameterInfoByIndex(index, &info));
+    return true;
+}
+
+// FUNCTION: 0x005BA090
+void SoundManager::StopAllEmitters()
+{
+    unsigned count = emitters.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        SoundEmitter *e = emitters[i];
+        if (e)
+            e->StopAllInstances();
+    }
+}
+
+// FUNCTION: 0x005BA100
+void SoundManager::StopByPath(const ECBase::ECString *path)
+{
+    unsigned int count = liveInstances.size();
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        ECBase::ECString name;
+        liveInstances[i]->GetEventPath(&name);
+        if (name == *path)
+        {
+            liveInstances[i]->Stop(false);
+        }
+    }
+}
+
+// FUNCTION: 0x005BA220
+unsigned char SoundManager::LoadProject(const ECBase::ECString *name, unsigned char precache)
+{
+    SoundProjectMap *p = projects;
+    unsigned char result = false;
+    if (p)
+    {
+        result = p->LoadProject(name, precache);
+    }
+    return result;
+}
+
+// FUNCTION: 0x005BA240
+SoundEventInstance::SoundEventInstance()
+    : timeSinceStart(-1.0f), timeAudible(-1.0f), projectName(), reverbPreset(), content(0), ducks(0),
+      pauseCategories(0), musicTrack()
+{
+    maxDistance = listenerDistance = -1.0f;
+    ownedByManager = 0;
+    holdsProject = 0;
+    occlusionDirectWanted = 0.0f;
+    occludable = 1;
+    occlusionReverbWanted = 0.0f;
+    useMaxPlaybacksFix = 0;
+    occlusionDirectApplied = 0.0f;
+    notWanted = 1;
+    occlusionReverbApplied = 0.0f;
+    maxPlaybacks = 0;
+    is3D = 0;
+    distanceScale = 1.0f;
+    headRelative = 0;
+    timeParamIndex = -1;
+    lengthMs = 0;
+    cachedProperties = 0;
+    occlusionSnap = 1;
+    CreateContent();
+}
+
+// FUNCTION: 0x005BA350
+SoundEventInstance::~SoundEventInstance()
+{
+    ducks.DeleteAll(false);
+    Stop(false);
+    if (useMaxPlaybacksFix != 0)
+    {
+        ECBase::ECString path;
+        GetEventPath(&path);
+        typedef WStringMap<ECBase::ECDynArray<SoundEventInstance *> *> GroupMap;
+        GroupMap::FindResult r = SoundManager::Get()->maxPlaybackGroups.Find(path);
+        if (r.found)
+        {
+            SoundManager::Get();
+            ECBase::ECDynArray<SoundEventInstance *> *group = r.it->second;
+            if (group != 0)
+            {
+                group->RemoveValue(this);
+                if (group->InlineSize() == 0)
+                {
+                    SoundManager::Get()->maxPlaybackGroups.Erase(&r);
+                    delete group;
+                }
+            }
+        }
+    }
+    SoundManager::Get()->UnregisterInstance(this);
+    if (cachedProperties != 0)
+    {
+        delete cachedProperties;
+        cachedProperties = 0;
+    }
+    if (content != 0)
+    {
+        delete content;
+        content = 0;
+    }
+    if (holdsProject != 0)
+        SoundManager::Get()->UnloadProject(&projectName, 0);
+}
+
+static inline SoundSettings GetSoundSettings(SoundManager *manager)
+{
+    return manager->settings;
+}
+
+// FUNCTION: 0x005BA530
+bool SoundEventInstance::Resolve(const ECBase::ECString &path, bool loadProject, bool precache, bool nonblocking)
+{
+    if (path.empty())
+        return false;
+    timeSinceStart = -1.0f;
+    timeAudible = -1.0f;
+    bool resolved = false;
+    if (content)
+    {
+        if (loadProject)
+        {
+            ECBase::ECString project;
+            int pos = path.find_first_of(L"/");
+            if (pos >= 0)
+            {
+                project = path.Left(pos);
+            }
+            holdsProject = SoundManager::Get()->LoadProject(&project, precache);
+            projectName = project;
+        }
+        {
+            SoundSettings settings = GetSoundSettings(SoundManager::Get());
+            const int limit = settings.listener.maxAmbientVoices;
+            if (limit >= 0 && content->IsAmbientVO(&path) && SoundManager::Get()->ambientVoicesPlaying >= limit)
+                return false;
+        }
+        resolved = content->LoadEvent(&path, nonblocking, false);
+        if (!resolved)
+        {
+            ECBase::ECString prefix;
+            ECBase::ECString suffix;
+            const int slash = path.find_last_of(L"/");
+            if (slash >= 0)
+            {
+                const unsigned int next = slash + 1;
+                prefix = path.Left(next).ToLowerAscii();
+                suffix = path.CheckedSubstring(next, ECBase::ECString::npos);
+            }
+            if (prefix.Find(L"/vo/", 0) > 0)
+            {
+                ECBase::ECString voicePath;
+                for (int i = 0; i < 4; ++i)
+                {
+                    ECBase::ECString::Format(&voicePath, L"%s%s", prefix.c_str(), g_voiceCategoryNames[i]);
+                    if (!content->LoadEvent(&voicePath, nonblocking, true))
+                        continue;
+                    const char *lines;
+                    int index = -1;
+                    if (!GetProperty(&g_allLinesListName, &lines))
+                        continue;
+                    ECBase::PoolCharString lineName = suffix.ToNarrow();
+                    const char *target = lineName.c_str();
+                    char token[16];
+                    const int maxTokenLength = sizeof(token) - 1;
+                    const char *cursor = lines;
+                    int length = 0;
+                    char c;
+                    // The property is a semicolon-separated list of voice line names.
+                    do
+                    {
+                        c = *cursor;
+                        if (c == 0 || c == ';')
+                        {
+                            token[length] = 0;
+                            ++index;
+                            if (strcmp(token, target) == 0)
+                            {
+                                SoundManager::Get()->StopByPath(&path);
+                                content->SetSoundDefIndex(index, suffix);
+                                resolved = true;
+                                break;
+                            }
+                            length = 0;
+                        }
+                        else
+                        {
+                            token[length++] = c;
+                            if (length > maxTokenLength)
+                                length = maxTokenLength;
+                        }
+                        ++cursor;
+                    } while (c);
+                    if (resolved)
+                        break;
+                }
+            }
+        }
+        if (resolved)
+        {
+            static ECBase::ECString s_useMaxPlaybacksFix(L"UseMaxPlaybacksFix");
+            int fix = -1;
+            GetProperty(&s_useMaxPlaybacksFix, &fix);
+            if (fix == 1)
+                useMaxPlaybacksFix = 1;
+            EventProperties props;
+            bool hasProperties = GetEventProperties(&props, false);
+            if (hasProperties)
+            {
+                maxDistance = props.maxDistance;
+                is3D = props.is3D;
+                headRelative = props.headRelative;
+            }
+            {
+                ECBase::ECString time(L"time");
+                timeParamIndex = GetParameterIndex(&time);
+            }
+            if (useMaxPlaybacksFix)
+            {
+                typedef WStringMap<InstanceVec *> GroupMap;
+                GroupMap::FindResult found = SoundManager::Get()->maxPlaybackGroups.Find(path);
+                if (found.found)
+                {
+                    InstanceVec *list = SoundManager::Get()->maxPlaybackGroups.GetFoundValue(found);
+                    list->push_back(this);
+                }
+                else
+                {
+                    InstanceVec *list = new InstanceVec(0);
+                    SoundManager::Get()->maxPlaybackGroups.Insert(path, list);
+                    list->push_back(this);
+                }
+                if (hasProperties)
+                {
+                    maxPlaybacks = props.maxPlaybacks;
+                    if (props.is3D == 1 && props.headRelative == 0 && props.fadeInMs < 100)
+                    {
+                        props.fadeInMs = 100;
+                        SetEventProperties(&props);
+                    }
+                }
+            }
+            GetLengthMs(&lengthMs, false);
+            ParseEventParameters();
+            {
+                ECBase::ECString category;
+                GetCategoryName(category);
+                if (category == L"VOnarration" || category == L"VOconversation")
+                    occludable = 0;
+                if (category == L"music")
+                {
+                    ECBase::ECString group;
+                    GetGroupName(&group);
+                    if (group != L"cutscene")
+                        return false;
+                }
+            }
+        }
+    }
+    return resolved;
+}
+
+// FUNCTION: 0x005BAC80
+bool SoundEventInstance::Start(bool startPaused, bool cutsceneScale)
+{
+    if (content != 0)
+    {
+        SoundSettings settings = GetSoundSettings(SoundManager::Get());
+        OnStart();
+        if (musicTrack.name.size() != 0)
+        {
+            if (SoundManager::Get()->music != 0)
+            {
+                MusicController *mc = SoundManager::Get()->music;
+                mc->PlayTrack(&musicTrack);
+            }
+        }
+        ECBase::ECString category;
+        if (content->EnsureEventLoaded())
+        {
+            ApplyEventProperties();
+            GetCategoryName(category);
+            if (cutsceneScale)
+            {
+                int m = SoundManager::Get()->gameMode;
+                if (m == 4 || m == 5)
+                {
+                    int idx = category.Find(L"VO", 0);
+                    if (idx < 0 && distanceScale == 1.0f)
+                    {
+                        if (category != L"CRambient_ss" && category != L"dog_main" && category != L"dog_ambient")
+                        {
+                            distanceScale = settings.conversationDistanceScale;
+                            ApplyMaxDistanceScale();
+                        }
+                        SetParameter(L"cutscene", 1.0f, false);
+                    }
+                }
+            }
+            SoundManager::Get()->TestOcclusion(this, true);
+            if (content->Play(startPaused))
+            {
+                notWanted = 0;
+                SoundManager::Get()->liveInstances.FindOrAppend(this);
+                timeSinceStart = 0.0f;
+                if (category.size() != 0)
+                {
+                    CategoryMap::FindResult entry;
+                    entry = SoundManager::Get()->categoryDuckingEvents.Find(category);
+                    if (entry.found)
+                    {
+                        CategoryDuckingEvent *event = SoundManager::Get()->categoryDuckingEvents.GetFoundValue(entry);
+                        event->count += 1;
+                    }
+                }
+                if (content->IsPlaying(true))
+                {
+                    timeAudible = 0.0f;
+                    GetLengthMs(&lengthMs, false);
+                }
+            }
+        }
+        else
+        {
+            return false;
+        }
+    }
+    if (timeSinceStart >= 0.0f)
+        return true;
+    return false;
+}
+
+// FUNCTION: 0x005BAF30
+void SoundEventInstance::PinProject(bool pin)
+{
+    if (ownedByManager == 0 && holdsProject == 0 && pin)
+    {
+        ECBase::ECString path;
+        if (GetEventPath(&path))
+        {
+            int slash = path.find_first_of(L"/");
+            if (slash >= 0)
+            {
+                projectName = path.Left(slash);
+            }
+            holdsProject = SoundManager::Get()->LoadProject(&projectName, false);
+        }
+    }
+    ownedByManager = 1;
+}
+
+static const unsigned int projectNameColumn = 0xb49ca166;
+
+static const unsigned int precacheColumn = 0x0c64ddba;
+
+static inline const ECBase::ECString &PathCopySource(const ECBase::ECString &name)
+{
+    return name;
+}
+
+// FUNCTION: 0x005BB040
+bool SoundManager::SyncProjects()
+{
+    if (!g_rules)
+        return false;
+    C2DASource *table = g_rules->gdaStore->FindTable(0x9d);
+    if (!table)
+        return false;
+
+    int current = 0, next = 0;
+    GetMemoryStats(&current, 0);
+    ECBase::ECString name;
+    for (unsigned i = 0; i < tableProjects.InlineSize();)
+    {
+        ECBase::ECString project(tableProjects[i].first);
+        bool found = false;
+        int rows = table->GetRowCount();
+        for (int row = 0; row < rows; ++row)
+        {
+            if (table->GetStringByRowIndex(row, projectNameColumn, &name) && name == project)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        bool changed = false;
+        if (found)
+        {
+            ECBase::ECString oldPath(tableProjects[i].second);
+            ECBase::ECString path(PathCopySource(project + L".fev"));
+            ECResMan::Manager()->ResolveFilePath(&path);
+            if (oldPath != &path)
+                changed = true;
+        }
+        if (!found || changed)
+        {
+            if (UnloadProject(&project, 0))
+            {
+                GetMemoryStats(&next, 0);
+                current = next;
+            }
+            tableProjects.RemoveAt(i);
+        }
+        else
+        {
+            ++i;
+        }
+    }
+
+    int rows = table->GetRowCount();
+    for (int row = 0; row < rows; ++row)
+    {
+        if (!table->GetStringByRowIndex(row, projectNameColumn, &name) || name.empty())
+            continue;
+        bool loaded = false;
+        for (unsigned i = 0; i < tableProjects.InlineSize(); ++i)
+        {
+            if (tableProjects[i].first == name)
+            {
+                loaded = true;
+                break;
+            }
+        }
+        if (loaded)
+            continue;
+
+        bool precache = false;
+        table->GetBoolByRowIndex(row, precacheColumn, &precache);
+        if (LoadProject(&name, precache))
+        {
+            ECBase::ECString path(PathCopySource(name + L".fev"));
+            ECResMan::Manager()->ResolveFilePath(&path);
+            tableProjects.push_back(ProjectPair(name, path));
+            GetMemoryStats(&next, 0);
+            current = next;
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x005BB510
+bool MusicController::SetTheme(const ECBase::ECString &name, bool oneShot)
+{
+    if (!initialised || musicDisabled || name.size() == 0)
+    {
+        StopTheme(0);
+        return false;
+    }
+    if (theme == 0)
+    {
+        theme = new MusicThemeWrapper();
+    }
+    else if (name == themeName)
+    {
+        return true;
+    }
+    if (theme->SetTheme(name, 5))
+    {
+        SetVolume(volume);
+        themeName = name;
+        oneShotTheme = oneShot;
+        if (!oneShot)
+        {
+            returnTheme = name;
+        }
+    }
+    lastMode = -1;
+    return true;
+}
+
+// FUNCTION: 0x005BB630
+void MusicController::Update(float dt)
+{
+    int mode = SoundManager::Get()->gameMode;
+    if (!theme)
+        return;
+
+    if (mode != 9 && pendingStateDelay >= 0.0f)
+    {
+        pendingStateDelay -= dt;
+        if (pendingStateDelay <= 0.0f)
+        {
+            pendingStateDelay = -1.0f;
+            theme->SetMusicState(pendingState);
+        }
+    }
+
+    if (lastMode != mode)
+    {
+        if (lastMode == 9)
+            RestartTheme();
+        pendingTrack.delay = -1.0f;
+        if (mode == 1)
+        {
+            static ECBase::ECString s_combatTrack(L"combat");
+            if (lastMode == 5 || lastMode == 4 || lastMode == 3)
+            {
+                pendingTrack.delay = 6.0f;
+                pendingTrack.name = s_combatTrack;
+                pendingTrack.returnToMain = false;
+            }
+            else
+            {
+                theme->SetTrack(&s_combatTrack, false, false);
+            }
+        }
+        else if (mode == 5)
+        {
+            if (lastMode != 4)
+            {
+                static ECBase::ECString s_mainTrack5(L"main");
+                theme->SetTrack(&s_mainTrack5, false, false);
+            }
+        }
+        else if (mode == 4)
+        {
+            if (lastMode != 5)
+            {
+                static ECBase::ECString s_mainTrack4(L"main");
+                theme->SetTrack(&s_mainTrack4, false, false);
+            }
+        }
+        else if (mode == 0 || mode == 8)
+        {
+            static ECBase::ECString s_mainTrack0(L"main");
+            theme->SetTrack(&s_mainTrack0, false, false);
+        }
+        else if (mode == 2)
+        {
+            static ECBase::ECString s_deathTrack(L"death");
+            theme->SetTrack(&s_deathTrack, false, false);
+        }
+        else if (mode == 11)
+        {
+            static ECBase::ECString s_chargenTrack(L"chargen");
+            theme->SetTrack(&s_chargenTrack, false, false);
+        }
+        lastMode = mode;
+    }
+    else if (pendingTrack.delay >= 0.0f)
+    {
+        pendingTrack.delay -= dt;
+        if (pendingTrack.delay <= 0.0f)
+        {
+            pendingTrack.delay = -1.0f;
+            if (pendingTrack.name.size() != 0)
+            {
+                theme->SetTrack(&pendingTrack.name, pendingTrack.returnToMain, false);
+                pendingTrack.name.Assign(L"");
+            }
+        }
+    }
+
+    if (oneShotTheme && theme->HasTrackEnded())
+    {
+        SetTheme(returnTheme, false);
+        oneShotTheme = 0;
+    }
+
+    theme->Update(dt, mode == 5 || mode == 4);
+}
+
+// FUNCTION: 0x005BBA20
+void MusicController::StartCreditsMusic()
+{
+    if (endOfGameCredits != 0)
+    {
+        SetTheme(L"music/_EndOfGameCredits", false);
+    }
+    else
+    {
+        if (theme == 0)
+            return;
+        if (creditsUseChargenTrack != 0)
+        {
+            theme->SetTrack(StringArgument(L"chargen"), false, false);
+        }
+        else
+        {
+            theme->SetTrack(StringArgument(L"credits_df"), false, false);
+        }
+    }
+}
+
+// FUNCTION: 0x005BBB00
+void MusicController::EndCreditsMusic()
+{
+    if (endOfGameCredits != 0)
+    {
+        {
+            SetTheme(L"music/_menu", false);
+        }
+        endOfGameCredits = 0;
+    }
+    else if (theme != 0)
+    {
+        theme->SetTrack(StringArgument(L"main"), false, false);
+    }
+}
+
+// FUNCTION: 0x005BBBD0
+bool SoundManager::EventExists(const ECBase::ECString &name)
+{
+    SoundEventInstance instance;
+    if (instance.content->LoadEvent(&name, false, false))
+    {
+        return true;
+    }
+    ECBase::ECString folder;
+    ECBase::ECString suffix;
+    int slash = name.find_last_of(L"/");
+    if (slash >= 0)
+    {
+        unsigned next = slash + 1;
+        folder = name.Left(next).ToLowerAscii();
+        suffix = name.CheckedSubstring(next, ECBase::ECString::npos);
+    }
+    if (folder.Find(L"/vo/", 0) > 0)
+    {
+        ECBase::ECString categoryPath;
+        const char *lines;
+        int i = 0;
+        do
+        {
+            ECBase::ECString::Format(&categoryPath, L"%s%s", folder.c_str(), g_voiceCategoryNames[i]);
+            if (instance.content->LoadEvent(&categoryPath, false, true))
+            {
+                if (instance.GetProperty(&g_allLinesListName, &lines))
+                {
+                    ECBase::PoolCharString lineName = suffix.ToNarrow();
+                    const char *target = lineName.c_str();
+                    char token[16];
+                    const int maxTokenLength = sizeof(token) - 1;
+                    int n = 0;
+                    char c;
+                    const char *cursor = lines;
+                    do
+                    {
+                        c = *cursor;
+                        if (c == 0 || c == ';')
+                        {
+                            token[n] = 0;
+                            if (strcmp(token, target) == 0)
+                            {
+                                return true;
+                            }
+                            n = 0;
+                        }
+                        else
+                        {
+                            token[n] = c;
+                            n++;
+                            if (n > maxTokenLength)
+                                n = maxTokenLength;
+                        }
+                        cursor++;
+                    } while (c != 0);
+                }
+            }
+            i++;
+        } while (i < 4);
+    }
+    return false;
+}
+
+// FUNCTION: 0x005BBF60
+void SoundManager::Shutdown()
+{
+    StopAllEmitters();
+    if (music)
+    {
+        delete music;
+        music = 0;
+    }
+    if (projects)
+    {
+        delete projects;
+        projects = 0;
+    }
+    if (renderer)
+    {
+        delete renderer;
+        renderer = 0;
+    }
+    initialised = 0;
+    if (s_instance)
+    {
+        delete s_instance;
+        s_instance = 0;
+    }
+}
+
+// FUNCTION: 0x005BBFF0
+void SoundManager::UpdatePlaybackLimits()
+{
+    Math::Vector4f lpos;
+    const Math::Vector4f &listener = renderer->listenerPosition;
+    lpos.x = listener.x;
+    lpos.y = listener.y;
+    lpos.z = listener.z;
+    WStringMap<InstanceVec *>::Iterator it;
+    maxPlaybackGroups.Begin(it);
+    if (it.valid)
+    {
+        do
+        {
+            InstanceVec *v = maxPlaybackGroups.Value(it);
+            int maxPlay = 0;
+            unsigned n;
+            if (v->RawFirst() == 0)
+                n = 0;
+            else
+                n = v->size();
+            {
+                unsigned i = 0;
+                Math::Vector4f d;
+                float len;
+                if (n > 0)
+                {
+                    do
+                    {
+                        SoundEventInstance *p = (*v)[i];
+                        Math::Vector4f pos;
+                        p->GetPosition(&pos);
+                        d.v = _mm_sub_ps(pos.v, lpos.v);
+                        len = sqrt((d.x * d.x + d.y * d.y) + d.z * d.z);
+                        p->listenerDistance = len;
+                        if (p->maxPlaybacks > 0)
+                            maxPlay = p->maxPlaybacks;
+                        i++;
+                    } while (i < n);
+                }
+            }
+            std::sort(v->begin(), v->end(), SoundEventInstance::LessByDistance);
+
+            float cutoff = 0.0f;
+            int groupSize = v->size();
+            if (groupSize >= maxPlay && maxPlay > 0)
+            {
+                cutoff = (*v)[maxPlay - 1]->listenerDistance;
+            }
+            groupSize = v->size();
+            for (int k = groupSize - 1; k >= 0; --k)
+            {
+                SoundEventInstance *p = (*v)[k];
+                bool stop = false;
+                if (k < maxPlay)
+                {
+                    if (!p->IsPlaying(false))
+                    {
+                        if (p->notWanted == 0 && p->listenerDistance < p->maxDistance * 1.1f + 2.0f)
+                        {
+                            p->Start(false, false);
+                            p->notWanted = 0;
+                        }
+                        continue;
+                    }
+                    else
+                    {
+                        if (!(p->listenerDistance < 0.0f))
+                            continue;
+                        if (p->notWanted != 0)
+                            continue;
+                        stop = true;
+                    }
+                }
+                else
+                {
+                    float diff = p->listenerDistance - cutoff;
+                    if (p->notWanted == 0 && diff > 0.5f && p->IsValid())
+                        stop = true;
+                    else
+                        continue;
+                }
+                if (stop)
+                {
+                    p->Stop(false);
+                    p->notWanted = 0;
+                }
+            }
+            maxPlaybackGroups.Next(it);
+        } while (it.valid);
+    }
+}
+
+// FUNCTION: 0x005BC2F0
+void SoundManager::ApplyVolumeOptions(const SoundOptions *options)
+{
+    float gain;
+    MusicController *controller;
+    if (volumeOptions.voiceSlider != options->voiceSlider || volumeOptions.voiceOff != options->voiceOff)
+    {
+        gain = VolumeSliderToDecibels(options->voiceSlider);
+        if (options->voiceOff != 0)
+        {
+            gain = -60.0f;
+        }
+        gain = DecibelsToGain(gain);
+        for (int i = 0; i < 4; ++i)
+            SetCategory(StringArgument(g_voiceCategoryNames[i]), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"CRambient_ss")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"hespith_duck")), 0, &gain, 0);
+    }
+    if (volumeOptions.soundSlider != options->soundSlider || volumeOptions.soundOff != options->soundOff)
+    {
+        gain = VolumeSliderToDecibels(options->soundSlider);
+        if (options->soundOff != 0)
+        {
+            gain = -60.0f;
+        }
+        gain = DecibelsToGain(gain);
+        SetCategory(StringArgument(ECBase::ECString(L"footsteps")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"movement")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"gui")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"combat")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"vfx")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"placeables")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"ambient")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"vfxambient")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"unducked")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"cutscene")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"amb_oneshots")), 0, &gain, 0);
+        SetCategory(StringArgument(ECBase::ECString(L"dog_main")), 0, &gain, 0);
+    }
+    if ((volumeOptions.musicSlider != options->musicSlider || volumeOptions.musicOff != options->musicOff) &&
+        (controller = music) != 0)
+    {
+        gain = VolumeSliderToDecibels(options->musicSlider);
+        if (options->musicOff != 0)
+        {
+            gain = -60.0f;
+        }
+        controller->optionsVolume = DecibelsToGain(gain);
+        music->SetVolume(music->volume);
+        if (gain <= -60.0)
+        {
+            {
+                StopByPath(StringArgument(L"audio_categories/ducking/OnCombatMusic"));
+            }
+            {
+                StopByPath(StringArgument(L"audio_categories/ducking/OnExploreMusic"));
+            }
+        }
+    }
+    volumeOptions = *options;
+}
+
+// FUNCTION: 0x005BC7F0
+bool SoundManager::PlayOneShot(const ECBase::ECString *path, Math::Vector4f *pos, bool loadProject,
+                               SoundPlayParams *params)
+{
+    bool result = false;
+    if (path->size() == 0)
+    {
+        return false;
+    }
+    SoundEventInstance *inst = new SoundEventInstance();
+    if (inst->Resolve(*path, loadProject, false, false))
+    {
+        inst->PinProject(false);
+        if (pos != 0)
+        {
+            inst->Set3DPosition(pos);
+        }
+        bool cutscene = false;
+        if (params != 0)
+        {
+            if (params->flags & 1)
+            {
+                inst->SetVolume(params->volume);
+            }
+            if (params->flags & 2)
+            {
+                inst->SetPitchOffset(params->pitch);
+            }
+            cutscene = (params->flags & 4) > 0;
+            if (params->flags & 8)
+            {
+                inst->occludable = params->occludable;
+            }
+            if (params->flags & 0x10)
+            {
+                inst->SetParameter(params->text, params->paramValue, 0);
+            }
+        }
+        if (inst->Start(0, cutscene))
+        {
+            result = true;
+        }
+    }
+    if (!result && inst != 0)
+    {
+        delete inst;
+    }
+    return result;
+}
+
+// FUNCTION: 0x005BC940
+bool SoundManager::PlayOnEmitter(ECBase::ECString *path, SoundEmitter *emitter, SoundPlayParams *params)
+{
+    if (path->empty())
+    {
+        return false;
+    }
+    bool result = false;
+    SoundEventInstance *inst = new SoundEventInstance();
+    if (inst->Resolve(*path, false, false, false))
+    {
+        inst->PinProject(false);
+        emitter->AttachInstance(inst);
+        bool cutsceneScale = false;
+        if (params != 0)
+        {
+            if (params->flags & 1)
+            {
+                inst->SetVolume(params->volume);
+            }
+            if (params->flags & 2)
+            {
+                inst->SetPitchOffset(params->pitch);
+            }
+            cutsceneScale = (params->flags & 4) > 0;
+            if (params->flags & 8)
+            {
+                inst->occludable = params->occludable;
+            }
+            if (params->flags & 0x10)
+            {
+                inst->SetParameter(params->text, params->paramValue, 0);
+            }
+        }
+        if (inst->Start(0, cutsceneScale))
+            result = true;
+        else
+        {
+            SoundEventInstance *failed = inst;
+            emitter->instances.RemoveValue(failed);
+        }
+    }
+    if (!result && inst != 0)
+    {
+        delete inst;
+    }
+    return result;
+}
+
+// FUNCTION: 0x005BCAB0
+bool SoundManager::PlayWeaponHitSound(int soundMatType, int surfaceMaterial, Math::Vector4f *position)
+{
+    ECBase::ECString material;
+    if (g_rules->GetString(0x9c, surfaceMaterial, 0xb49ca166, &material))
+    {
+        if (material.size() == 0 || material == "INVALID")
+        {
+            material = ECBase::ECString("Unknown");
+        }
+
+        unsigned column = material.Trim(L" \t").ToLowerAscii().Crc32();
+        ECBase::ECString path;
+        if (GetStringByRowId(0x9a, soundMatType, column, &path))
+        {
+            return PlayOneShot(&path, position, false, 0);
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x005BCCD0
+void MusicController::UpdateDucks()
+{
+    unsigned char playing = IsThemePlaying();
+    ECBase::ECString track;
+    if (theme != 0)
+        theme->GetCurrentTrackName(&track);
+    if (themePlayingSeen != playing || seenTrack != &track)
+    {
+        if (track == L"main")
+        {
+            if (playing && optionsVolume > 0.0f)
+            {
+                {
+                    ECBase::ECString name(L"audio_categories/ducking/OnExploreMusic");
+                    SoundManager::Get()->PlayOneShot(&name, 0, false, 0);
+                }
+                {
+                    ECBase::ECString name(L"audio_categories/ducking/OnCombatMusic");
+                    SoundManager::Get()->StopByPath(&name);
+                }
+            }
+        }
+        else if (track == L"combat")
+        {
+            if (playing && optionsVolume > 0.0f)
+            {
+                {
+                    ECBase::ECString name(L"audio_categories/ducking/OnCombatMusic");
+                    SoundManager::Get()->PlayOneShot(&name, 0, false, 0);
+                }
+                {
+                    ECBase::ECString name(L"audio_categories/ducking/OnExploreMusic");
+                    SoundManager::Get()->StopByPath(&name);
+                }
+            }
+        }
+        else
+        {
+            {
+                ECBase::ECString name(L"audio_categories/ducking/OnCombatMusic");
+                SoundManager::Get()->StopByPath(&name);
+            }
+            {
+                ECBase::ECString name(L"audio_categories/ducking/OnExploreMusic");
+                SoundManager::Get()->StopByPath(&name);
+            }
+        }
+        if (!playing)
+        {
+            {
+                ECBase::ECString name(L"audio_categories/ducking/OnCombatMusic");
+                SoundManager::Get()->StopByPath(&name);
+            }
+            {
+                ECBase::ECString name(L"audio_categories/ducking/OnExploreMusic");
+                SoundManager::Get()->StopByPath(&name);
+            }
+        }
+    }
+    seenTrack = track;
+    themePlayingSeen = playing;
+}
+
+// FUNCTION: 0x005BCF60
+void SoundManager::LoadCategoryDuckingEvents()
+{
+    ECBase::ECDynArray<ECBase::ECString> categories(0);
+    GetProjectEventNames(ECBase::ECString(L"audio_categories"), &categories);
+    unsigned count = categories.size();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        ECBase::ECString name(categories[i]);
+        ECBase::ECString prefix(L"/CategoryDucking/");
+        int pos = name.find(prefix, 0);
+        if (pos > 0)
+        {
+            unsigned prefixLength = prefix.size();
+            ECBase::ECString sub = categories[i].CheckedSubstring(prefixLength + pos, 0xffffffff);
+            CategoryDuckingEvent *entry = new CategoryDuckingEvent();
+            entry->instance = new SoundEventInstance();
+            entry->instance->CreateContent();
+            if (entry->instance->Resolve(name, false, false, false))
+            {
+                categoryDuckingEvents.Insert(sub, entry);
+            }
+            else
+            {
+                delete entry->instance;
+                delete entry;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x005BD220
+void SoundManager::UpdateDucking(float dt)
+{
+    if (previousGameMode != gameMode)
+    {
+        switch (gameMode)
+        {
+        default:
+            break;
+        case 4:
+            if (previousGameMode != 5)
+                PlayOneShot(StringArgument(L"audio_categories/ducking/OnCutscene"), 0, false, 0);
+            break;
+        case 5:
+            if (previousGameMode != 4)
+                PlayOneShot(StringArgument(L"audio_categories/ducking/OnCutscene"), 0, false, 0);
+            break;
+        case 2:
+            PlayOneShot(StringArgument(L"audio_categories/ducking/OnDeath"), 0, false, 0);
+            break;
+        case 9:
+            PlayOneShot(StringArgument(L"audio_categories/ducking/OnGameLoading"), 0, false, 0);
+            break;
+        }
+        switch (previousGameMode)
+        {
+        case 4:
+            if (gameMode != 5)
+                StopByPath(StringArgument(L"audio_categories/ducking/OnCutscene"));
+            break;
+        case 5:
+            if (gameMode != 4)
+                StopByPath(StringArgument(L"audio_categories/ducking/OnCutscene"));
+            break;
+        case 2:
+            StopByPath(StringArgument(L"audio_categories/ducking/OnDeath"));
+            break;
+        case 9:
+            StopByPath(StringArgument(L"audio_categories/ducking/OnGameLoading"));
+            break;
+        }
+    }
+    if (music)
+    {
+        music->UpdateDucks();
+    }
+    WStringMap<CategoryDuckingEvent *>::Iterator it;
+    categoryDuckingEvents.Begin(it);
+    if (it.valid)
+    {
+        do
+        {
+            CategoryDuckingEvent *e = categoryDuckingEvents.Value(it);
+            if (e->count > 0)
+                e->instance->Start(0, false);
+            else
+                e->instance->Stop(0);
+            categoryDuckingEvents.Next(it);
+        } while (it.valid);
+    }
+    ECBase::ECString empty(L"");
+    float gain = 1.0f;
+    float pitch = 0.0f;
+    SetCategory(&empty, &gain, 0, &pitch);
+    unsigned int n = liveInstances.size();
+    for (unsigned int i = 0; i < n; i++)
+    {
+        SoundEventInstance **p = &liveInstances[i];
+        if (*p)
+            (*p)->UpdateDucks(dt);
+    }
+}
+
+// FUNCTION: 0x005BD660
+bool SoundManager::Initialize(bool loadMusicProject, bool forceStereo, void *outputData)
+{
+    if (initialised != 0)
+    {
+        return true;
+    }
+    settings.output.forceStereo = forceStereo;
+    LoadSoundSettings();
+    if (renderer == 0)
+        renderer = EclipsePrivate::CreateContentRenderer_FMOD();
+    if (renderer != 0)
+    {
+        if (projects == 0)
+        {
+            projects = new SoundProjectMap();
+        }
+        // The renderer reads its settings from the contiguous option fields.
+        if (!renderer->Init(&settings, loadMusicProject, outputData))
+        {
+            Shutdown();
+        }
+        else
+        {
+            allowMusicProjectLoad = loadMusicProject;
+            if (!projects->Initialize())
+            {
+                Shutdown();
+            }
+            else
+            {
+                if (music == 0)
+                {
+                    music = new MusicController();
+                    music->Initialize(false);
+                }
+                initialised = true;
+            }
+        }
+    }
+    LoadCategoryDuckingEvents();
+    ECBase::ECDynArray<ECBase::ECString> presets(0);
+    int i = 3;
+    do
+    {
+        presets.push_back(ECBase::ECString(L"force_generic"));
+        --i;
+    } while (i != 0);
+    Get()->SetReverbPresets(&presets);
+    presets.Clear(false);
+    i = 3;
+    do
+    {
+        presets.push_back(ECBase::ECString(L""));
+        --i;
+    } while (i != 0);
+    Get()->SetReverbPresets(&presets);
+    return initialised;
+}
+
+// FUNCTION: 0x005BD880
+void SoundManager::Update(int mode, float dt)
+{
+    previousGameMode = gameMode;
+    gameMode = mode;
+
+    if (renderer)
+    {
+        UpdateDucking(dt);
+        occlusionCache.Invalidate();
+        ambientVoicesPlaying = 0;
+
+        for (unsigned i = 0; i < liveInstances.size(); ++i)
+        {
+            SoundEventInstance *inst = liveInstances[i];
+            if (!inst)
+                continue;
+
+            inst->SmoothOcclusion(dt);
+            if (inst->timeSinceStart >= 0.0f)
+                inst->timeSinceStart += dt;
+
+            if (gameMode != 4 && gameMode != 5 && inst->distanceScale != 1.0f)
+            {
+                inst->distanceScale = 1.0f;
+                inst->ApplyMaxDistanceScale();
+                inst->SetParameter(L"cutscene", 0.0f, 0);
+            }
+
+            if (!inst->IsPlaying(1))
+            {
+                inst->occlusionSnap = true;
+                if (inst->timeSinceStart >= 0.0f && inst->lengthMs > 0)
+                    inst->OnStop();
+
+                if (inst->ownedByManager && ((inst->timeAudible >= 0.0f && inst->timeSinceStart >= 0.0f) ||
+                                             (inst->timeAudible < 0.0f && inst->timeSinceStart >= 2.0f)))
+                {
+                    bool keep = false;
+                    EclipsePrivate::ParamInfo info;
+                    if (inst->timeParamIndex >= 0 && inst->GetParameterInfoByIndex(inst->timeParamIndex, &info) &&
+                        inst->timeSinceStart < info.rangeMax)
+                        keep = true;
+
+                    unsigned count = inst->ducks.size();
+                    for (unsigned j = 0; j < count; ++j)
+                    {
+                        if (inst->ducks[j]->state != 4)
+                        {
+                            keep = true;
+                            break;
+                        }
+                    }
+
+                    if (inst->pauseCategories.empty() && !keep)
+                    {
+                        delete inst;
+                        --i;
+                    }
+                }
+            }
+            else
+            {
+                EclipsePrivate::ParamInfo info;
+                if (inst->ownedByManager && inst->timeParamIndex >= 0 &&
+                    inst->GetParameterInfoByIndex(inst->timeParamIndex, &info) &&
+                    inst->timeSinceStart >= info.rangeMax + 3.0)
+                    inst->Stop(0);
+
+                ECBase::ECString category;
+                inst->GetCategoryName(category);
+                if (category == L"VOambient" || category == L"VOambient_ss" || category == L"CRambient_ss")
+                    ++ambientVoicesPlaying;
+
+                if (inst->timeAudible < 0.0f)
+                    inst->timeAudible = dt;
+                else
+                    inst->timeAudible += dt;
+
+                TestOcclusion(inst, false);
+                inst->ApplyVolumeAndPitch();
+            }
+        }
+    }
+
+    if (initialised)
+    {
+        UpdatePlaybackLimits();
+        unsigned count = emitters.size();
+        for (unsigned i = 0; i < count; ++i)
+        {
+            SoundEmitter *emitter = emitters[i];
+            if (emitter)
+                emitter->FlushTransformToInstances();
+        }
+        music->Update(dt);
+        renderer->Update(dt);
+    }
+}
+
+const float SoundManager::s_listenerBalance = 0.17f;
+
+const float SoundManager::s_stealthDuckingDecibels = -12.0f;
+
+const wchar_t *g_voiceCategoryNames[4] = {L"VOconversation", L"VOambient", L"VOambient_ss", L"VOnarration"};
+
+SoundManager *SoundManager::s_instance;

@@ -1,0 +1,132 @@
+// The original translation unit of the object 0x00A2CB60..0x00A2CE80 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/CorePCH.h"
+#include <limits>
+#include "CRules.h"
+#include "PooledList.h"
+
+// GdaStore expands one level of _Erase in DeleteIndexedTables. Preserve normal inlining for range erase.
+typedef Map<unsigned int, M2DA *>::Tree IndexedTableTree;
+
+extern CRules *g_rules;
+
+// FUNCTION: 0x00A2CB60
+void CRules::PurgeUnused()
+{
+    if (placeableStateTableCache)
+    {
+        placeableStateTableCache->PurgeUnused();
+    }
+}
+
+// FUNCTION: 0x00A2CB70
+CRules::~CRules()
+{
+    if (gdaStore)
+    {
+        delete gdaStore;
+        gdaStore = 0;
+    }
+    if (placeableStateTableCache)
+    {
+        delete placeableStateTableCache;
+        placeableStateTableCache = 0;
+    }
+}
+
+// FUNCTION: 0x00A2CBC0
+void CRules::Load()
+{
+    if (gdaStore == 0)
+    {
+        gdaStore = new GdaStore();
+    }
+    gdaStore->LoadEnvironmentTables();
+    gdaStore->Load();
+}
+
+// FUNCTION: 0x00A2CC40
+bool CRules::GetString(unsigned int tableId, unsigned int a, unsigned int b, ECBase::ECString *c)
+{
+    C2DASource *table = gdaStore->FindTable(tableId);
+    if (table != 0)
+    {
+        return table->GetStringByRowId(a, b, c);
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A2CC80
+bool CRules::GetFloat(unsigned int table, unsigned int row, unsigned int column, float *out)
+{
+    C2DASource *src = gdaStore->FindTable(table);
+    if (src)
+    {
+        return src->GetFloatByRowId(row, column, out);
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A2CCC0
+bool CRules::GetInt(unsigned int table, unsigned int row, unsigned int column, int *out)
+{
+    C2DASource *src = gdaStore->FindTable(table);
+    if (src)
+    {
+        return src->GetIntByRowId(row, column, out);
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A2CD00
+bool CRules::GetBool(int table, unsigned int row, unsigned int column, bool *out)
+{
+    C2DASource *src = gdaStore->FindTable(table);
+    if (src)
+    {
+        return src->GetBoolByRowId(row, column, out);
+    }
+    return false;
+}
+
+// FUNCTION: 0x00A2CD40
+int CRules::FindRow(unsigned int tableId, unsigned int key)
+{
+    C2DASource *src = gdaStore->FindTable(tableId);
+    if (src)
+    {
+        return src->FindRow(key);
+    }
+    return -1;
+}
+
+// FUNCTION: 0x00A2CD70
+float CRules::GetGlobalFloat(unsigned int row, unsigned int columnHash, float defaultValue)
+{
+    C2DASource *table = g_rules->gdaStore->FindTable(0x69);
+    if (table)
+    {
+        table->GetFloatByRowId(row, columnHash, &defaultValue);
+    }
+    return defaultValue;
+}
+
+// FUNCTION: 0x00A2CDA0 Container12<PlaceableStateTable>::~Container12
+
+// FUNCTION: 0x00A2CDC0
+CRules::CRules()
+{
+    gdaStore = 0;
+    placeableStateTableCache = new PlaceableStateTableCache();
+}
+
+// FUNCTION: 0x00A2CE70
+void CRules::Reload()
+{
+    Load();
+}
+
+static float DAT_00c4be08 = std::numeric_limits<float>::infinity();
+
+// FUNCTION: 0x00AD4760 `dynamic initializer for 'DAT_00c4be08''

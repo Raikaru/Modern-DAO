@@ -1,0 +1,815 @@
+// The original translation unit of the object 0x00830CF0..0x00837090 (tools/tu_map.py), functions in exe order.
+
+#include "PCH/PhysicsPCH.h"
+#ifndef WIN32
+#define WIN32
+#endif
+#include <string.h>
+#include <NxPhysics.h>
+#include "VC8StringOperations.h"
+#include "Physics/CylindricalJoint.h"
+#include "Physics/D6Joint.h"
+#include "Physics/DistanceJoint.h"
+#include "Physics/FixedJoint.h"
+#include "Physics/PointInPlaneJoint.h"
+#include "Physics/PointOnLineJoint.h"
+#include "Physics/PrismaticJoint.h"
+#include "Physics/PulleyJoint.h"
+#include "Physics/RevoluteJoint.h"
+#include "Physics/SphericalJoint.h"
+#include "Physics/JointPrototype.h"
+#include "Physics/D6JointPrototype.h"
+#include "Physics/FixedJointPrototype.h"
+#include "Physics/CylindricalJointPrototype.h"
+#include "Physics/SphericalJointPrototype.h"
+#include "Physics/PulleyJointPrototype.h"
+#include "Physics/RevoluteJointPrototype.h"
+#include "Physics/DistanceJointPrototype.h"
+#include "Physics/PointInPlaneJointPrototype.h"
+#include "Physics/PointOnLineJointPrototype.h"
+#include "Physics/PrismaticJointPrototype.h"
+#include "Physics/ShapePrototype.h"
+#include "Physics/PhysicsActor.h"
+#include "Physics/PhysicsScene.h"
+#include "Graphics/IMemoryFootprint.h"
+#include "ECBase/ECString.h"
+#include <xmmintrin.h>
+#include "dao_vc8_intrin.h"
+#include <limits>
+#include "Physics/NxConversions.h"
+class NxQuat;
+
+inline Physics::PrismaticJointPrototype::PrismaticJointPrototype(const ECBase::ECString &name) : JointPrototype(name)
+{
+}
+
+namespace Physics
+{
+
+NxJointLimitDesc ToNxJointLimitDesc(const float *value);
+
+NxJointLimitSoftDesc ToNxJointLimitSoftDesc(const D6JointPrototype::SoftLimit *value);
+
+NxJointDriveDesc ToNxJointDriveDesc(const D6JointPrototype::Drive *value);
+
+NxMotorDesc ToNxMotorDesc(const JointMotor *motor);
+
+NxD6JointMotion __cdecl ToNxD6JointMotion(int *motion);
+
+NxJointProjectionMode __cdecl ToNxJointProjectionMode(int *mode);
+
+// 0x00837A40: folded with ToNxVec3 (the same three float copies; the result is a plain 12-byte NxSpringDesc).
+NxSpringDesc ToNxSpringDesc(const float *value);
+
+static const float s_infinity = std::numeric_limits<float>::infinity();
+
+inline D6JointPrototype::Drive::Drive() : type(0), spring(0.0f), damping(0.0f), forceLimit(s_infinity)
+{
+}
+
+inline SphericalJointPrototype::Limit::Limit()
+{
+}
+
+inline SphericalJointPrototype::Limit::Limit(float value, float restitution, float hardness)
+    : value(value), restitution(restitution), hardness(hardness)
+{
+}
+
+inline SphericalJointPrototype::TwistSettings::TwistSettings() : projectionDistance(0.01f)
+{
+    low.value = 0.0f;
+    low.restitution = 0.0f;
+    high.value = 0.0f;
+    high.restitution = 0.0f;
+    low.hardness = 1.0f;
+    high.hardness = 1.0f;
+}
+
+inline SphericalJointPrototype::TwistSettings::TwistSettings(float distance) : projectionDistance(distance)
+{
+    low.hardness = 1.0f;
+    high.hardness = 1.0f;
+    low.value = 0.0f;
+    low.restitution = 0.0f;
+    high.value = 0.0f;
+    high.restitution = 0.0f;
+}
+
+inline SphericalJointPrototype::Springs::Springs()
+{
+    twist.spring = 0.0f;
+    twist.damper = 0.0f;
+    twist.targetValue = 0.0f;
+    swing.spring = 0.0f;
+    swing.damper = 0.0f;
+    swing.targetValue = 0.0f;
+    joint.spring = 0.0f;
+    joint.damper = 0.0f;
+    joint.targetValue = 0.0f;
+}
+
+// FUNCTION: 0x00830CF0
+unsigned int SphericalJointPrototype::GetFlags()
+{
+    return flags & 0x1f;
+}
+
+// FUNCTION: 0x00830D00
+unsigned int D6JointPrototype::GetFlags()
+{
+    int value = flags;
+    if (value == 1)
+        return 1;
+    return ((value != 2) - 1) & 2;
+}
+
+// FUNCTION: 0x00830D20
+unsigned int RevoluteJointPrototype::GetFlags()
+{
+    return options.flags & 7;
+}
+
+// FUNCTION: 0x00830D30
+unsigned int DistanceJointPrototype::GetFlags()
+{
+    return flags & 7;
+}
+
+// FUNCTION: 0x00830D40
+unsigned int PulleyJointPrototype::GetFlags() const
+{
+    return flags & 3;
+}
+
+static inline void WriteJointFootprint(int *size, int *other, int bytes);
+static inline void CopyJointString(ECBase::ECString &dst, const ECBase::ECString &src);
+
+// PhysX's inline Nx*JointDesc virtuals, emitted with the descriptors' vftables by
+// the CreateJoint methods below.
+// FUNCTION: 0x00830ED0 NxPointInPlaneJointDesc::isValid
+// FUNCTION: 0x008316D0 NxJointDesc::setToDefault
+
+// FUNCTION: 0x00831FC0 Physics::D6Joint::`scalar deleting destructor'
+// FUNCTION: 0x00831FF0 Physics::DistanceJoint::`scalar deleting destructor'
+// FUNCTION: 0x00832020 Physics::FixedJoint::`scalar deleting destructor'
+// FUNCTION: 0x00832050 Physics::PointInPlaneJoint::`scalar deleting destructor'
+// FUNCTION: 0x00832080 Physics::PointOnLineJoint::`scalar deleting destructor'
+// FUNCTION: 0x008320B0 Physics::PrismaticJoint::`scalar deleting destructor'
+// FUNCTION: 0x008320E0 Physics::PulleyJoint::`scalar deleting destructor'
+// FUNCTION: 0x00832140 Physics::SphericalJoint::`scalar deleting destructor'
+
+// FUNCTION: 0x00832170
+JointPrototype::JointPrototype() : maxForce(s_infinity), maxTorque(s_infinity), collisionEnabled(true)
+{
+    localNormalA = localNormalB = Vector3f(1.0f, 0.0f, 0.0f);
+    localAxisA = localAxisB = Vector3f(0.0f, 0.0f, 1.0f);
+    localAnchorA = localAnchorB = Vector3f(0.0f, 0.0f, 0.0f);
+}
+
+// FUNCTION: 0x00832270
+JointPrototype::JointPrototype(const ECBase::ECString &n)
+    : maxForce(s_infinity), maxTorque(s_infinity), collisionEnabled(true), name(n)
+{
+    localNormalA = localNormalB = Vector3f(1.0f, 0.0f, 0.0f);
+    localAxisA = localAxisB = Vector3f(0.0f, 0.0f, 1.0f);
+    localAnchorA = localAnchorB = Vector3f(0.0f, 0.0f, 0.0f);
+}
+
+// FUNCTION: 0x00832370
+RevoluteJointPrototype::RevoluteJointPrototype() : spring(0.0f, 0.0f, 0.0f)
+{
+    projectionDistance = 1.0f;
+    projectionAngle = 0.0872f;
+}
+
+// FUNCTION: 0x008323E0 Physics::RevoluteJointPrototype::GetMemoryFootprint
+
+// FUNCTION: 0x00832400 Physics::RevoluteJointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x00832430
+RevoluteJointPrototype::RevoluteJointPrototype(const ECBase::ECString &name)
+    : JointPrototype(name), spring(0.0f, 0.0f, 0.0f)
+{
+    projectionDistance = 1.0f;
+    projectionAngle = 0.0872f;
+}
+
+// FUNCTION: 0x008324B0
+D6JointPrototype::D6JointPrototype()
+    : xMotion(2), yMotion(2), zMotion(2), swing1Motion(2), swing2Motion(2), twistMotion(2),
+      drivePosition(0.0f, 0.0f, 0.0f), driveOrientation(true)
+{
+    projectionMode = 0;
+    projectionDistance = 0.1f;
+    flags = -1;
+    projectionAngle = 0.0872f;
+    gearRatio = 1.0f;
+}
+
+// FUNCTION: 0x00832650 Physics::D6JointPrototype::GetMemoryFootprint
+
+// Emitted by VC8 with the vftable.
+// FUNCTION: 0x00832670 Physics::D6JointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x008326A0
+D6JointPrototype::D6JointPrototype(const ECBase::ECString &name)
+    : JointPrototype(name), drivePosition(0.0f, 0.0f, 0.0f), driveOrientation(true)
+{
+    xMotion = 2;
+    projectionDistance = 0.1f;
+    yMotion = 2;
+    double limit = 0.0872f;
+    zMotion = 2;
+    projectionAngle = static_cast<float>(limit);
+    swing1Motion = 2;
+    swing2Motion = 2;
+    twistMotion = 2;
+    gearRatio = 1.0f;
+    projectionMode = 0;
+    flags = -1;
+}
+
+// FUNCTION: 0x00832840
+DistanceJointPrototype::DistanceJointPrototype() : maxDistance(0.0f), minDistance(0.0f), spring(0.0f, 0.0f, 0.0f)
+{
+    flags = 0;
+}
+
+// FUNCTION: 0x00832880 Physics::DistanceJointPrototype::GetMemoryFootprint
+
+// FUNCTION: 0x008328A0 Physics::DistanceJointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x008328D0
+DistanceJointPrototype::DistanceJointPrototype(const ECBase::ECString &name)
+    : JointPrototype(name), spring(0.0f, 0.0f, 0.0f)
+{
+    maxDistance = 0.0f;
+    flags = 0;
+    minDistance = 0.0f;
+}
+
+// FUNCTION: 0x00832920
+PulleyJointPrototype::PulleyJointPrototype()
+{
+    distance = 0.0f;
+    flags = 0;
+    stiffness = 1.0f;
+    ratio = 1.0f;
+}
+
+// FUNCTION: 0x00832980 Physics::PulleyJointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x008329B0
+PulleyJointPrototype::PulleyJointPrototype(const ECBase::ECString &name) : JointPrototype(name)
+{
+    distance = 0.0f;
+    flags = 0;
+    stiffness = 1.0f;
+    ratio = 1.0f;
+}
+
+// FUNCTION: 0x00832A10
+SphericalJointPrototype::SphericalJointPrototype() : swingAxis(0.0f, 0.0f, 1.0f), swingLimit(0.0f, 0.0f, 1.0f)
+{
+    flags = 0;
+    projectionMode = 0;
+}
+
+// FUNCTION: 0x00832AD0 Physics::SphericalJointPrototype::GetMemoryFootprint
+
+// FUNCTION: 0x00832AF0 Physics::SphericalJointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x00832B20
+SphericalJointPrototype::SphericalJointPrototype(const ECBase::ECString &name)
+    : JointPrototype(name), twist(1.0f), swingLimit(0.0f, 0.0f, 1.0f)
+{
+    flags = 0;
+    swingAxis = Vector3f(0.0f, 0.0f, 1.0f);
+    projectionMode = 0;
+}
+
+// FUNCTION: 0x00832C00
+CylindricalJointPrototype::CylindricalJointPrototype()
+{
+}
+
+// FUNCTION: 0x00832C20 Physics::CylindricalJointPrototype::`scalar deleting destructor'
+
+// FUNCTION: 0x00832C50
+CylindricalJointPrototype::CylindricalJointPrototype(const ECBase::ECString &name) : JointPrototype(name)
+{
+}
+
+// FUNCTION: 0x00832C70
+void JointPrototype::CopyCommonFieldsTo(JointPrototype *d)
+{
+    d->localNormalA = localNormalA;
+    d->localNormalB = localNormalB;
+    d->localAxisA = localAxisA;
+    d->localAxisB = localAxisB;
+    d->localAnchorA = localAnchorA;
+    d->localAnchorB = localAnchorB;
+    d->maxForce = maxForce;
+    d->maxTorque = maxTorque;
+    d->collisionEnabled = collisionEnabled;
+    d->name = name;
+}
+
+// FUNCTION: 0x00832CD0
+JointPrototype *CylindricalJointPrototype::Clone()
+{
+    CylindricalJointPrototype *result = new CylindricalJointPrototype(L"");
+    CopyCommonFieldsTo(result);
+    return result;
+}
+
+// FUNCTION: 0x00832D80
+D6JointPrototype *D6JointPrototype::Clone()
+{
+    D6JointPrototype *dest = new D6JointPrototype(L"");
+    CopyCommonFieldsTo(dest);
+    dest->xMotion = xMotion;
+    dest->yMotion = yMotion;
+    dest->zMotion = zMotion;
+    dest->swing1Motion = swing1Motion;
+    dest->swing2Motion = swing2Motion;
+    dest->twistMotion = twistMotion;
+    dest->linearLimit = linearLimit;
+    dest->swing1Limit = swing1Limit;
+    dest->swing2Limit = swing2Limit;
+    dest->twistLow = twistLow;
+    dest->twistHigh = twistHigh;
+    dest->xDrive = xDrive;
+    dest->yDrive = yDrive;
+    dest->zDrive = zDrive;
+    dest->swingDrive = swingDrive;
+    dest->twistDrive = twistDrive;
+    dest->slerpDrive = slerpDrive;
+    dest->drivePosition = drivePosition;
+    dest->driveOrientation.x = driveOrientation.x;
+    dest->driveOrientation.y = driveOrientation.y;
+    dest->driveOrientation.z = driveOrientation.z;
+    dest->driveOrientation.w = driveOrientation.w;
+    dest->driveLinearVelocity = driveLinearVelocity;
+    dest->driveAngularVelocity = driveAngularVelocity;
+    dest->projectionMode = projectionMode;
+    dest->projectionDistance = projectionDistance;
+    dest->projectionAngle = projectionAngle;
+    dest->gearRatio = gearRatio;
+    dest->flags = flags;
+    // The executable repeats the assignment to the same inherited string.
+    dest->name = name;
+    dest->name = name;
+    dest->name = name;
+    dest->name = name;
+    return dest;
+}
+
+// FUNCTION: 0x00833150
+JointPrototype *DistanceJointPrototype::Clone()
+{
+    DistanceJointPrototype *dest = new DistanceJointPrototype(L"");
+    CopyCommonFieldsTo(dest);
+    dest->maxDistance = maxDistance;
+    dest->minDistance = minDistance;
+    dest->spring = spring;
+    dest->flags = flags;
+    return dest;
+}
+
+// FUNCTION: 0x00833250
+PulleyJointPrototype *PulleyJointPrototype::Clone()
+{
+    PulleyJointPrototype *dest = new PulleyJointPrototype(L"");
+    CopyCommonFieldsTo(dest);
+    dest->pulleyA = pulleyA;
+    dest->pulleyB = pulleyB;
+    dest->distance = distance;
+    dest->stiffness = stiffness;
+    dest->ratio = ratio;
+    dest->flags = flags;
+    dest->motor = motor;
+    return dest;
+}
+
+// FUNCTION: 0x00833370
+RevoluteJointPrototype *RevoluteJointPrototype::Clone()
+{
+    RevoluteJointPrototype *result = new RevoluteJointPrototype(L"");
+    CopyCommonFieldsTo(result);
+    result->lowLimit = lowLimit;
+    result->highLimit = highLimit;
+    result->motor = motor;
+    result->spring = spring;
+    result->projectionDistance = projectionDistance;
+    result->projectionAngle = projectionAngle;
+    result->options = options;
+    return result;
+}
+
+// FUNCTION: 0x008334E0
+JointPrototype *SphericalJointPrototype::Clone()
+{
+    SphericalJointPrototype *dest = new SphericalJointPrototype(L"");
+    CopyCommonFieldsTo(dest);
+    dest->twist.low = twist.low;
+    dest->twist.high = twist.high;
+    dest->swingAxis = swingAxis;
+    dest->twist.projectionDistance = twist.projectionDistance;
+    dest->springs.twist = springs.twist;
+    dest->springs.swing = springs.swing;
+    dest->springs.joint = springs.joint;
+    dest->flags = flags;
+    return dest;
+}
+
+// FUNCTION: 0x00833670 NxJointDesc::`scalar deleting destructor'
+
+// FUNCTION: 0x00833690
+Joint *FixedJointPrototype::CreateJoint(PhysicsActor *p1, PhysicsActor *p2)
+{
+    NxFixedJointDesc desc;
+    PhysicsActor *actorObjA = p1;
+    PhysicsActor *actorObjB = p2;
+    NxActor *nxActorA = actorObjA->GetNxActor(0);
+    NxActor *nxActorB = actorObjB->GetNxActor(0);
+    PhysicsScene *physicsScene = actorObjA->scene;
+    NxScene *scene = physicsScene->nxScene;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.actor[0] = nxActorA;
+    desc.actor[1] = nxActorB;
+    desc.jointFlags |= (collisionEnabled == 1);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new FixedJoint(joint);
+}
+
+// FUNCTION: 0x00833A70
+Joint *SphericalJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxSphericalJointDesc desc;
+    PhysicsActor *actorA = a;
+    PhysicsActor *actorB = b;
+    NxActor *actor0 = actorA->GetNxActor(0);
+    NxActor *actor1 = actorB->GetNxActor(0);
+    PhysicsScene *owner = actorA->scene;
+    NxScene *scene = owner->nxScene;
+    desc.actor[1] = actor1;
+    desc.actor[0] = actor0;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    desc.swingAxis = ToNxVec3(&swingAxis.x);
+    desc.projectionDistance = twist.projectionDistance;
+    desc.twistLimit.low = ToNxJointLimitDesc(&twist.low.value);
+    desc.twistLimit.high = ToNxJointLimitDesc(&twist.high.value);
+    desc.swingLimit = ToNxJointLimitDesc(&swingLimit.value);
+    // The original converts each spring as a triplet, in NxSpringDesc field
+    // order.
+    desc.twistSpring = ToNxSpringDesc(&springs.twist.spring);
+    desc.swingSpring = ToNxSpringDesc(&springs.swing.spring);
+    desc.jointSpring = ToNxSpringDesc(&springs.joint.spring);
+    desc.flags = GetFlags();
+    desc.projectionMode = ToNxJointProjectionMode(&projectionMode);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new SphericalJoint(joint);
+}
+
+// FUNCTION: 0x00834230
+Joint *RevoluteJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxRevoluteJointDesc desc;
+    PhysicsActor *actorA = a;
+    PhysicsActor *actorB = b;
+    NxActor *actor0 = actorA->GetNxActor(0);
+    NxActor *actor1 = actorB->GetNxActor(0);
+    PhysicsScene *owner = actorA->scene;
+    NxScene *scene = owner->nxScene;
+    desc.actor[0] = actor0;
+    desc.actor[1] = actor1;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    desc.limit.low = ToNxJointLimitDesc(&lowLimit.value);
+    desc.limit.high = ToNxJointLimitDesc(&highLimit.value);
+    desc.projectionDistance = projectionDistance;
+    desc.projectionAngle = projectionAngle;
+    desc.flags = GetFlags();
+    desc.projectionMode = ToNxJointProjectionMode(&options.projectionMode);
+    // The original converts the spring as a triplet, in NxSpringDesc field order.
+    desc.spring = ToNxSpringDesc(&spring.x);
+    desc.motor = ToNxMotorDesc(&motor);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new RevoluteJoint(joint);
+}
+
+// FUNCTION: 0x008348C0
+Joint *CylindricalJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxCylindricalJointDesc desc;
+    PhysicsActor *actorObjA = a;
+    PhysicsActor *actorObjB = b;
+    NxActor *actorA = actorObjA->GetNxActor(0);
+    NxActor *actorB = actorObjB->GetNxActor(0);
+    PhysicsScene *physicsScene = actorObjA->scene;
+    NxScene *scene = physicsScene->nxScene;
+    desc.actor[0] = actorA;
+    desc.actor[1] = actorB;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new CylindricalJoint(joint);
+}
+
+// FUNCTION: 0x00834CA0
+Joint *DistanceJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxDistanceJointDesc desc;
+    PhysicsActor *actorA = a;
+    PhysicsActor *actorB = b;
+    NxActor *actor0 = actorA->GetNxActor(0);
+    NxActor *actor1 = actorB->GetNxActor(0);
+    PhysicsScene *owner = actorA->scene;
+    NxScene *scene = owner->nxScene;
+    desc.actor[0] = actor0;
+    desc.actor[1] = actor1;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.maxDistance = maxDistance;
+    desc.minDistance = minDistance;
+    desc.jointFlags |= (collisionEnabled == 1);
+    // The original converts the spring as a triplet, in NxSpringDesc field order.
+    desc.spring = ToNxSpringDesc(&spring.x);
+    desc.flags = GetFlags();
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new DistanceJoint(joint);
+}
+
+// FUNCTION: 0x008351A0
+Joint *PointInPlaneJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxPointInPlaneJointDesc desc;
+    PhysicsActor *actorObjA = a;
+    PhysicsActor *actorObjB = b;
+    NxActor *actorA = actorObjA->GetNxActor(0);
+    NxActor *actorB = actorObjB->GetNxActor(0);
+    PhysicsScene *physicsScene = actorObjA->scene;
+    NxScene *scene = physicsScene->nxScene;
+    desc.actor[0] = actorA;
+    desc.actor[1] = actorB;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new PointInPlaneJoint(joint);
+}
+
+// FUNCTION: 0x00835580
+Joint *PointOnLineJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxPointOnLineJointDesc desc;
+    PhysicsActor *actorObjA = a;
+    PhysicsActor *actorObjB = b;
+    NxActor *actorA = actorObjA->GetNxActor(0);
+    NxActor *actorB = actorObjB->GetNxActor(0);
+    PhysicsScene *physicsScene = actorObjA->scene;
+    NxScene *scene = physicsScene->nxScene;
+    desc.actor[0] = actorA;
+    desc.actor[1] = actorB;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new PointOnLineJoint(joint);
+}
+
+// FUNCTION: 0x00835960
+Joint *PrismaticJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxPrismaticJointDesc desc;
+    PhysicsActor *actorObjA = a;
+    PhysicsActor *actorObjB = b;
+    NxActor *actorA = actorObjA->GetNxActor(0);
+    NxActor *actorB = actorObjB->GetNxActor(0);
+    PhysicsScene *physicsScene = actorObjA->scene;
+    NxScene *scene = physicsScene->nxScene;
+    desc.actor[1] = actorB;
+    desc.actor[0] = actorA;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new PrismaticJoint(joint);
+}
+
+// FUNCTION: 0x00835D40
+Joint *PulleyJointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxPulleyJointDesc desc;
+    PhysicsActor *actorA = a;
+    PhysicsActor *actorB = b;
+    NxActor *actor0 = actorA->GetNxActor(0);
+    NxActor *actor1 = actorB->GetNxActor(0);
+    PhysicsScene *owner = actorA->scene;
+    NxScene *scene = owner->nxScene;
+    desc.actor[0] = actor0;
+    desc.actor[1] = actor1;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    desc.pulley[0] = ToNxVec3(&pulleyA.x);
+    desc.pulley[1] = ToNxVec3(&pulleyB.x);
+    desc.distance = distance;
+    desc.stiffness = stiffness;
+    desc.ratio = ratio;
+    desc.flags = GetFlags();
+    desc.motor = ToNxMotorDesc(&motor);
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new PulleyJoint(joint);
+}
+
+// FUNCTION: 0x008362B0
+Joint *D6JointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+{
+    NxD6JointDesc desc;
+    PhysicsActor *actorA = a;
+    PhysicsActor *actorB = b;
+    NxActor *actor0 = actorA->GetNxActor(0);
+    NxActor *actor1 = actorB->GetNxActor(0);
+    PhysicsScene *owner = actorA->scene;
+    NxScene *scene = owner->nxScene;
+    desc.actor[0] = actor0;
+    desc.actor[1] = actor1;
+    desc.localNormal[0] = ToNxVec3(&localNormalA.x);
+    desc.localNormal[1] = ToNxVec3(&localNormalB.x);
+    desc.localAxis[0] = ToNxVec3(&localAxisA.x);
+    desc.localAxis[1] = ToNxVec3(&localAxisB.x);
+    desc.localAnchor[0] = ToNxVec3(&localAnchorA.x);
+    desc.localAnchor[1] = ToNxVec3(&localAnchorB.x);
+    desc.maxForce = maxForce;
+    desc.maxTorque = maxTorque;
+    desc.jointFlags |= (collisionEnabled == 1);
+    desc.xMotion = ToNxD6JointMotion(&xMotion);
+    desc.yMotion = ToNxD6JointMotion(&yMotion);
+    desc.zMotion = ToNxD6JointMotion(&zMotion);
+    desc.swing1Motion = ToNxD6JointMotion(&swing1Motion);
+    desc.swing2Motion = ToNxD6JointMotion(&swing2Motion);
+    desc.twistMotion = ToNxD6JointMotion(&twistMotion);
+    desc.linearLimit = ToNxJointLimitSoftDesc(&linearLimit);
+    desc.swing1Limit = ToNxJointLimitSoftDesc(&swing1Limit);
+    desc.swing2Limit = ToNxJointLimitSoftDesc(&swing2Limit);
+    desc.twistLimit.low = ToNxJointLimitSoftDesc(&twistLow);
+    desc.twistLimit.high = ToNxJointLimitSoftDesc(&twistHigh);
+    desc.xDrive = ToNxJointDriveDesc(&xDrive);
+    desc.yDrive = ToNxJointDriveDesc(&yDrive);
+    desc.zDrive = ToNxJointDriveDesc(&zDrive);
+    desc.swingDrive = ToNxJointDriveDesc(&swingDrive);
+    desc.twistDrive = ToNxJointDriveDesc(&twistDrive);
+    desc.slerpDrive = ToNxJointDriveDesc(&slerpDrive);
+    desc.drivePosition = ToNxVec3(&drivePosition.x);
+    desc.driveOrientation = ToNxQuat(driveOrientation);
+    desc.driveLinearVelocity = ToNxVec3(&driveLinearVelocity.x);
+    desc.driveAngularVelocity = ToNxVec3(&driveAngularVelocity.x);
+    desc.projectionMode = ToNxJointProjectionMode(&projectionMode);
+    desc.projectionDistance = projectionDistance;
+    desc.projectionAngle = projectionAngle;
+    desc.gearRatio = gearRatio;
+    desc.flags = GetFlags();
+    if (!desc.isValid())
+        return 0;
+    NxJoint *joint = scene->createJoint(desc);
+    return new D6Joint(joint);
+}
+
+// FUNCTION: 0x00836DD0
+JointPrototype *FixedJointPrototype::Clone()
+{
+    JointPrototype *result = new FixedJointPrototype(L"");
+    CopyCommonFieldsTo(result);
+    return result;
+}
+
+// FUNCTION: 0x00836E80
+JointPrototype *PointInPlaneJointPrototype::Clone()
+{
+    JointPrototype *n = new PointInPlaneJointPrototype(L"");
+    CopyCommonFieldsTo(n);
+    return n;
+}
+
+// FUNCTION: 0x00836F30
+JointPrototype *PointOnLineJointPrototype::Clone()
+{
+    JointPrototype *r = new PointOnLineJointPrototype(L"");
+    this->CopyCommonFieldsTo(r);
+    return r;
+}
+
+// FUNCTION: 0x00836FE0
+JointPrototype *PrismaticJointPrototype::Clone()
+{
+    JointPrototype *result = new PrismaticJointPrototype(L"");
+    CopyCommonFieldsTo(result);
+    return result;
+}
+
+// Folded overrides (emitted after RevoluteJointPrototype::GetMemoryFootprint 0x008323E0 so /OPT:ICF
+// retains RevoluteJointPrototype::GetMemoryFootprint at its GOG slot).
+void ShapePrototype::GetMemoryFootprint(int *size, int *other)
+{
+    WriteJointFootprint(size, other, 0xe0);
+}
+
+void CylindricalJointPrototype::GetMemoryFootprint(int *size, int *other)
+{
+    WriteJointFootprint(size, other, sizeof(*this));
+}
+
+void PulleyJointPrototype::GetMemoryFootprint(int *size, int *other)
+{
+    WriteJointFootprint(size, other, sizeof(*this));
+}
+
+static inline void WriteJointFootprint(int *size, int *other, int bytes)
+{
+    *size = bytes;
+    *other = 0;
+}
+
+} // namespace Physics
+
+// FUNCTION: 0x00AD3830 Physics::`dynamic initializer for 's_infinity''

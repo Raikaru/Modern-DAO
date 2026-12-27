@@ -1,0 +1,44 @@
+#pragma once
+#include "ECBase/ECString.h"
+#include "Gff4/FlatRef.h"
+#include "GraphicsStructures/XMLBuilder.h"
+#include "Multithreading/SynchSafePointer.h"
+#include <vector>
+#include <stddef.h>
+namespace Gff4
+{
+class FlatRef;
+}
+namespace GraphicsStructures
+{
+class Mesh;
+}
+
+namespace GraphicsStructures
+{
+class MeshChunkXMLBuilder;
+
+class MeshXMLBuilder : public GraphicsStructures::XMLBuilder
+{
+  public:
+    virtual void AddChunk(MeshChunkXMLBuilder *chunkBuilder);   // new slot 3, 0x00580240
+    virtual Multithreading::SynchSafePointer<Mesh> TakeModel(); // new slot 4, 0x00581180
+    // Slot 0 uses the scalar deleting destructor at 0x00580040.
+    virtual ~MeshXMLBuilder();                               // 0x0057FF30
+    virtual void ReadAttributes(const wchar_t **attributes); // override slot 1, 0x0057F780
+    virtual void Finish();                                   // override slot 2, 0x00581640
+    MeshXMLBuilder(const Multithreading::SynchSafePointer<Mesh> &modelPointer,
+                   Gff4::FlatRef flatRef); // 0x005810F0
+    void SetName(const wchar_t *n);        // 0x0057F610
+    void SetVersion(int value);            // 0x0057F620 (folded)
+    void WriteIndexFormat();               // 0x005815E0
+    void WriteVertexAndIndexData(const void *vertices, const void *indices, int vertexBytes, int indexByteCount,
+                                 bool flag); // 0x00580B30
+
+    ECBase::ECString name;                        // +0x8
+    int version;                                  // +0x24
+    Multithreading::SynchSafePointer<Mesh> model; // +0x28
+    std::vector<MeshChunkXMLBuilder *> chunks;    // +0x30
+    Gff4::FlatRef flatRef40;                      // +0x40
+};
+} // namespace GraphicsStructures

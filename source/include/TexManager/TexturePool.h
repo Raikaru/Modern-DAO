@@ -1,0 +1,61 @@
+#pragma once
+#include "Multithreading/Mutex.h"
+#include "ECBase/ECDynArray.h"
+#include "TexManager/TextureShape.h"
+#include "Map.h"
+#include <stddef.h>
+
+namespace ECBase
+{
+class ECString;
+}
+namespace Graphics
+{
+class GraphicsDriver;
+class Texture2D;
+class TextureInternal;
+} // namespace Graphics
+namespace TexManager
+{
+struct PoolEntry
+{
+    Graphics::Texture2D *texture; // +0x00
+    bool available;               // +0x04
+};
+
+class TexturePool
+{
+  public:
+    typedef ECBase::ECDynArray<PoolEntry> PoolEntries;
+    typedef Map<TextureShape, PoolEntries> ShapeTable;
+
+    struct Spec
+    {
+        TextureShape shape; // +0x00
+        unsigned int count; // +0x14
+    };
+
+    void AddTextureSize(Graphics::TextureInternal *texture);      // 0x008477B0
+    void DestroyAll();                                            // 0x008490A0
+    void DestroyFreeTextures(int maxCount);                       // 0x008481F0
+    bool Initialize(const ECBase::ECString &name);                // 0x00849960
+    void ReleaseTexture(Graphics::TextureInternal *ptr);          // 0x00848410
+    void SubtractTextureSize(Graphics::TextureInternal *texture); // 0x008477F0
+    TexturePool();                                                // 0x00849B90
+    ~TexturePool();                                               // 0x00849780
+    void RecreateTextures();                                      // 0x00847C80
+    void PreallocateTextures();                                   // 0x00849820
+    Graphics::Texture2D *AcquireTexture(int width, int height, int mips, int format,
+                                        int pool); // 0x00849980
+    Graphics::Texture2D *CreatePooledDeviceTexture(const TextureShape *shape,
+                                                   Graphics::GraphicsDriver *renderer); // 0x00847830
+
+    ECBase::ECDynArray<Spec> specs; // +0x00
+    int unk10;                      // +0x10
+    ShapeTable shapes;              // +0x14
+    Multithreading::Mutex mutex;    // +0x44
+    int pooledSystemBytes;          // +0x64
+    int pooledBytes;                // +0x68
+    int freeCount;                  // +0x6C
+};
+} // namespace TexManager

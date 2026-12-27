@@ -1,0 +1,213 @@
+#include "PCH/CorePCH.h"
+#include "DateTimeLocalization.h"
+
+#include "CClientOptions.h"
+#include "CRules.h"
+#include "LocString.h"
+#include <stdlib.h>
+#include <time.h>
+#include <windows.h>
+
+extern CClientOptions *g_ClientOptions;
+extern CRules *g_rules;
+
+using ECBase::ECString;
+
+// FUNCTION: 0x0061FBA0
+bool __cdecl DateTimeLocalization::ReadColumnForTag(const ECString &tag, unsigned int columnHash,
+                                                    ECBase::ECString *outString)
+{
+    bool found = false;
+    GdaStore *store = 0;
+    if (g_rules != 0)
+    {
+        store = g_rules->gdaStore;
+    }
+    if (store != 0)
+    {
+        C2DASource *table = store->FindTable(0xa2);
+        if (table != 0)
+        {
+            int count = table->GetRowCount();
+            int row = 0;
+            if (count > 0)
+            {
+                do
+                {
+                    {
+                        ECString s;
+                        table->GetStringByRowIndex(row, 0x2496775e, &s);
+                        if (s == tag)
+                        {
+                            table->GetStringByRowIndex(row, columnHash, outString);
+                            found = true;
+                            break;
+                        }
+                    }
+                    ++row;
+                } while (row < count);
+            }
+        }
+    }
+    return found;
+}
+
+// FUNCTION: 0x0061FCC0
+bool __cdecl DateTimeLocalization::ReadColumn(unsigned int columnHash, ECBase::ECString *outString)
+{
+    ECString tag(L"");
+    if (g_ClientOptions != 0)
+    {
+        tag = *g_ClientOptions->locale.GetValueAddress();
+    }
+    bool ok = ReadColumnForTag(tag, columnHash, outString);
+    if (!ok)
+    {
+        ok = ReadColumnForTag(L"en-us", columnHash, outString);
+    }
+    return ok;
+}
+
+// FUNCTION: 0x0061FDB0
+void __cdecl DateTimeLocalization::FormatElapsedTime(int seconds, ECString *outString)
+{
+    int minutes = 0;
+    int hours = 0;
+    int secs = 0;
+    if (seconds > 0)
+    {
+        minutes = seconds / 60;
+        secs = seconds - minutes * 60;
+        hours = minutes / 60;
+        minutes += hours * -60;
+    }
+    DateTimeLocalization::ReadColumn(0x9c75fe7c, outString);
+    outString->ReplaceAll(L"[hh]", L"%d");
+    ECString::Format(outString, outString->c_str(), hours);
+    outString->ReplaceAll(L"[mm]", L"%02d");
+    ECString::Format(outString, outString->c_str(), minutes);
+    outString->ReplaceAll(L"[ss]", L"%02d");
+    ECString::Format(outString, outString->c_str(), secs);
+}
+
+static const unsigned s_monthNameStringIds[] = {0x52433, 0x52434, 0x52435, 0x52436, 0x52437, 0x52438,
+                                                0x52439, 0x5243a, 0x5243b, 0x5243c, 0x5243d, 0x5243e};
+
+// FUNCTION: 0x0061FFE0
+void __cdecl DateTimeLocalization::ApplyDateTimeFormat(__time64_t time, ECString *formatInOut)
+{
+    const tm *t = _localtime64(&time);
+    int year = t->tm_year + 1900;
+    int hour = t->tm_hour;
+    int day = t->tm_mday;
+    int month = t->tm_mon;
+    int minute = t->tm_min;
+    ECString locale(L"");
+    if (g_ClientOptions)
+    {
+        locale = *g_ClientOptions->locale.GetValueAddress();
+    }
+    if (day == 1 && locale.EqualsNoCase(L"fr-fr"))
+    {
+        formatInOut->ReplaceAll(L"[d]", L"%der");
+    }
+    formatInOut->ReplaceAll(L"[d]", L"%d");
+    ECString::Format(formatInOut, formatInOut->c_str(), day);
+    formatInOut->ReplaceAll(L"[dd]", L"%02d");
+    ECString::Format(formatInOut, formatInOut->c_str(), day);
+    formatInOut->ReplaceAll(L"[mon]", L"%ls");
+    {
+        ECString::Format(formatInOut, formatInOut->c_str(), LocString(s_monthNameStringIds[month]).GetText()->c_str());
+    }
+    formatInOut->ReplaceAll(L"[M]", L"%d");
+    int monthNumber = month;
+    ECString::Format(formatInOut, formatInOut->c_str(), monthNumber + 1);
+    formatInOut->ReplaceAll(L"[MM]", L"%02d");
+    ECString::Format(formatInOut, formatInOut->c_str(), monthNumber + 1);
+    formatInOut->ReplaceAll(L"[yyyy]", L"%d");
+    ECString::Format(formatInOut, formatInOut->c_str(), year);
+    formatInOut->ReplaceAll(L"[12h]", L"%d");
+    int hour12;
+    if (hour >= 13)
+        hour12 = hour - 12;
+    else if (hour == 0)
+        hour12 = 12;
+    else
+        hour12 = hour;
+    ECString::Format(formatInOut, formatInOut->c_str(), hour12);
+    formatInOut->ReplaceAll(L"[24h]", L"%d");
+    ECString::Format(formatInOut, formatInOut->c_str(), hour);
+    formatInOut->ReplaceAll(L"[AM/PM]", L"%ls");
+    {
+        ECString::Format(formatInOut, formatInOut->c_str(),
+                         LocString(hour >= 12 ? 0x52440 : 0x5243f).GetText()->c_str());
+    }
+    formatInOut->ReplaceAll(L"[mm]", L"%02d");
+    ECString::Format(formatInOut, formatInOut->c_str(), minute);
+}
+
+// FUNCTION: 0x00620680
+bool __cdecl DateTimeLocalization::FormatNumber(ECString *number, ECString *out, int decimals)
+{
+    bool ok = true;
+    ECString *outp = out;
+    ECString localeIdText;
+    unsigned long locale = 0;
+    if (ReadColumn(0xa906972, &localeIdText))
+    {
+        locale = wcstoul(localeIdText.c_str(), 0, 0);
+    }
+    if (locale == 0)
+    {
+        locale = 0x400;
+    }
+    ECString thou;
+    ECString dec;
+    ReadColumn(0x2fca2941, &thou);
+    ReadColumn(0xc10b603e, &dec);
+
+    wchar_t thousandSeparator[2] = {0};
+    wchar_t decimalSeparator[2] = {0};
+    thousandSeparator[0] = *thou.c_str();
+    decimalSeparator[0] = *dec.c_str();
+
+    NUMBERFMTW fmt;
+    memset(&fmt.LeadingZero, 0, sizeof(fmt) - sizeof(fmt.NumDigits));
+    fmt.NumDigits = decimals;
+    fmt.LeadingZero = 1;
+    fmt.Grouping = 3;
+    fmt.NegativeOrder = 1;
+    fmt.lpThousandSep = thousandSeparator;
+    fmt.lpDecimalSep = decimalSeparator;
+
+    const wchar_t *lpValue = number->c_str();
+    wchar_t buf[256];
+    int n = GetNumberFormatW(locale, 0, lpValue, &fmt, buf, 0xff);
+    if (n > 0)
+    {
+        outp->Assign(buf);
+    }
+    else
+    {
+        ok = false;
+    }
+    return ok;
+}
+
+// FUNCTION: 0x006208A0
+void __cdecl DateTimeLocalization::FormatDate(__time64_t time, ECBase::ECString *outString)
+{
+    if (DateTimeLocalization::ReadColumn(0x10d9d04a, outString))
+    {
+        DateTimeLocalization::ApplyDateTimeFormat(time, outString);
+    }
+}
+
+// FUNCTION: 0x006208D0
+void __cdecl DateTimeLocalization::FormatDateAndTime(__time64_t time, ECBase::ECString *outString)
+{
+    if (ReadColumn(0x658dcbbf, outString))
+    {
+        ApplyDateTimeFormat(time, outString);
+    }
+}

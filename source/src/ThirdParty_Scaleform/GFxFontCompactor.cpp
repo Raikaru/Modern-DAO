@@ -1,0 +1,635 @@
+// FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR
+#include "gfx/GFxFontCompactor.h"
+#include "gfx/GMath2D.h"
+#include <math.h>
+
+static inline void GrowBounds(int *minX, int *minY, int *maxX, int *maxY, int x, int y)
+{
+    if (x < *minX)
+        *minX = x;
+    if (y < *minY)
+        *minY = y;
+    if (x > *maxX)
+        *maxX = x;
+    if (y > *maxY)
+        *maxY = y;
+}
+
+// FUNCTION: 0x009D7110
+bool GFxPairLess(const GFxFontCompactor::KerningPairType &a, const GFxFontCompactor::KerningPairType &b)
+{
+    return a.Char1 == b.Char1 ? a.Char2 < b.Char2 : a.Char1 < b.Char1;
+}
+
+// The bounding box of the glyph being built: its on-curve points, plus the
+// extrema of each quadratic segment (an odd x marks a control point).
+// FUNCTION: 0x009D7140
+void GFxFontCompactor::computeBounds(int *x1, int *y1, int *x2, int *y2) const
+{
+    *x1 = 0x3FFF;
+    *y1 = 0x3FFF;
+    *x2 = -0x3FFF;
+    *y2 = -0x3FFF;
+    for (UInt c = 0; c < TmpContours.size(); ++c)
+    {
+        const ContourType &contour = TmpContours[c];
+        VertexType last = TmpVertices[contour.DataStart];
+        last.x >>= 1;
+        int y = last.y;
+        int x = last.x;
+        GrowBounds(x1, y1, x2, y2, x, y);
+        for (UInt k = 1; k < contour.DataSize; ++k)
+        {
+            const VertexType *ctrl = &TmpVertices[contour.DataStart + k];
+            if (ctrl->x & 1)
+            {
+                const VertexType *end = &TmpVertices[contour.DataStart + (++k)];
+                int endX = end->x >> 1;
+                Float t = GMath2D::CalcQuadCurveExtremum(x, ctrl->x >> 1, endX);
+                Float px, py;
+                if (t > 0.0f && t < 1.0f)
+                {
+                    GMath2D::CalcPointOnQuadCurve(x, y, ctrl->x >> 1, ctrl->y, end->x >> 1, end->y, t, &px, &py);
+                    int roundedY = int(Float(floor(py)) + 0.5);
+                    int roundedX = int(Float(floor(px)) + 0.5);
+                    GrowBounds(x1, y1, x2, y2, roundedX, roundedY);
+                }
+                int endY = end->y;
+                t = GMath2D::CalcQuadCurveExtremum(y, ctrl->y, endY);
+                if (t > 0.0f && t < 1.0f)
+                {
+                    GMath2D::CalcPointOnQuadCurve(x, y, ctrl->x >> 1, ctrl->y, end->x >> 1, end->y, t, &px, &py);
+                    int roundedY = int(Float(floor(py)) + 0.5);
+                    int roundedX = int(Float(floor(px)) + 0.5);
+                    GrowBounds(x1, y1, x2, y2, roundedX, roundedY);
+                }
+                last = *end;
+            }
+            else
+                last = *ctrl;
+            last.x >>= 1;
+            y = last.y;
+            x = last.x;
+            GrowBounds(x1, y1, x2, y2, x, y);
+        }
+    }
+}
+
+// FUNCTION: 0x009D7590
+void GFxFontCompactor::StartGlyph()
+{
+    TmpVertices.removeAll();
+    TmpContours.removeAll();
+}
+
+static inline UInt GFx_SkipSInt15(UInt x)
+{
+    UByte b = UByte(x);
+    if (b & 1)
+        return 2;
+    return 1;
+}
+
+// FUNCTION: 0x009D75A0
+UInt GFxFontCompactor::navigateToEndGlyph(UInt pos) const
+{
+    SInt bound;
+    UInt contourCount;
+    UInt value;
+    UByte rawEdge[12];
+    pos += Decoder.ReadSInt15(pos, &bound);
+    pos += Decoder.ReadSInt15(pos, &bound);
+    pos += Decoder.ReadSInt15(pos, &bound);
+    pos += Decoder.ReadSInt15(pos, &bound);
+    pos += Decoder.ReadUInt15(pos, &contourCount);
+    if (contourCount)
+    {
+        const UByte *const *pages = Decoder.Data->GetBlocks();
+        do
+        {
+            --contourCount;
+            pos += GFx_SkipSInt15(pages[pos >> ContainerType::BlockShift][pos & ContainerType::BlockMask]);
+            pos += GFx_SkipSInt15(pages[pos >> ContainerType::BlockShift][pos & ContainerType::BlockMask]);
+            pos += Decoder.ReadUInt30(pos, &value);
+            if (!(value & 1))
+            {
+                value >>= 1;
+                while (value--)
+                    pos += Decoder.ReadRawEdge(pos, rawEdge);
+            }
+        } while (contourCount);
+    }
+    return pos;
+}
+
+// FUNCTION: 0x009D76C0
+bool GFxFontCompactor::contoursEqual(UInt pos, const GFxFontCompactor *other, UInt otherPos) const
+{
+    UInt count;
+    UInt otherCount;
+    UByte left[12];
+    UByte right[12];
+    UInt next = Decoder.ReadUInt30(pos, &count) + pos;
+    UInt otherNext = other->Decoder.ReadUInt30(otherPos, &otherCount) + otherPos;
+    if (count != otherCount)
+        return false;
+
+    count >>= 1;
+    while (count--)
+    {
+        UInt length = Decoder.ReadRawEdge(next, left);
+        UInt otherLength = other->Decoder.ReadRawEdge(otherNext, right);
+        if (length != otherLength || memcmp(left, right, length) != 0)
+            return false;
+        next += length;
+        otherNext += otherLength;
+    }
+    return true;
+}
+
+// FUNCTION: 0x009D7830
+UPInt GFxFontCompactor::computeContourHash(UInt pos) const
+{
+    UInt count;
+    UByte bytes[12];
+    UPInt hash = 0;
+    pos += Decoder.ReadUInt30(pos, &count);
+    count >>= 1;
+    while (count != 0)
+    {
+        --count;
+        UInt size = Decoder.ReadRawEdge(pos, bytes);
+        pos += size;
+        for (UInt i = 0; i < size; ++i)
+            hash = bytes[i] ^ (hash * 33);
+    }
+    return hash;
+}
+
+// FUNCTION: 0x009D78C0
+void GFxFontCompactor::SetAdvance(UInt glyphIndex, SInt16 advance)
+{
+    if (glyphIndex < GlyphInfoTable.size())
+        GlyphInfoTable[glyphIndex].AdvanceX = UInt16(advance);
+}
+
+// FUNCTION: 0x009D78F0 std::ghash_set<GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType,std::ghashset_cached_entry<GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType> >::clear
+
+// FUNCTION: 0x009D7930 GPodBVector<GFxFontCompactor::ContourType,6>::allocateBlock
+
+// FUNCTION: 0x009D79A0 GPodBVector<unsigned char,12>::allocateBlock
+
+// FUNCTION: 0x009D7A10 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::UpdateUInt32Fixlen
+// FUNCTION: 0x009D7AA0 GAlg::QuickSort<GPodBVector<GFxFontCompactor::KerningPairType,6>,bool (__cdecl*)(GFxFontCompactor::KerningPairType const &,GFxFontCompactor::KerningPairType const &)>
+// The contour and glyph key hashes have the same layout; the linker keeps
+// one add for both.
+// FUNCTION: 0x009D7F40 std::ghash_set<GFxFontCompactor::ContourKeyType>::add
+
+// Inserts a two-byte value into a chained hash table.
+// FUNCTION: 0x009D8080 std::ghash_set<unsigned short>::add
+
+// Hash-table lookup: walks the chain of entries starting at slot idx.
+// FUNCTION: 0x009D8190 std::ghash_set<unsigned short>::find_index_core
+
+// FUNCTION: 0x009D81E0
+UPInt GFxFontCompactor::computeGlyphHash(UInt pos) const
+{
+    UPInt result = 0;
+    UInt end = navigateToEndGlyph(pos);
+    if (pos < end)
+    {
+        do
+        {
+            result = (UPInt)(*Decoder.Data)[pos] ^ (result * 33);
+            ++pos;
+        } while (pos < end);
+    }
+    return result;
+}
+
+// Compares two compacted glyph ranges in paged byte arrays.
+// FUNCTION: 0x009D8230
+bool GFxFontCompactor::glyphsEqual(UInt pos1, const GFxFontCompactor *p2, UInt pos2) const
+{
+    UInt start = pos1;
+    UInt end = navigateToEndGlyph(start);
+    UInt otherEnd = p2->navigateToEndGlyph(pos2);
+    if (end - start != otherEnd - pos2)
+        return false;
+    if (start < end)
+    {
+        do
+        {
+            if ((*Decoder.Data)[start] != (*p2->Decoder.Data)[pos2])
+                return false;
+            ++start;
+            ++pos2;
+        } while (start < end);
+    }
+    return true;
+}
+
+static inline void StoreFontMetric(GFxPathDataEncoder<GFxFontCompactor::ContainerType> &encoder, UInt pos, int value)
+{
+    (*encoder.Data)[pos] = UByte(value);
+    (*encoder.Data)[pos + 1] = UByte(value >> 8);
+}
+
+// Writes three 16-bit font metric values into paged storage at FontStartPos.
+// FUNCTION: 0x009D82D0
+void GFxFontCompactor::SetFontMetrics(int ascent, int descent, int leading)
+{
+    StoreFontMetric(Encoder, FontStartPos + 4, ascent);
+    StoreFontMetric(Encoder, FontStartPos + 6, descent);
+    StoreFontMetric(Encoder, FontStartPos + 8, leading);
+}
+
+// Hashes two bytes in reverse order and inserts into the U16 hash table.
+// FUNCTION: 0x009D83A0 std::ghash_set<unsigned short>::add
+
+// FUNCTION: 0x009D83D0 std::ghash_set<unsigned short>::find_index<unsigned short>
+
+// FUNCTION: 0x009D8420 std::ghash_set<GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType,std::ghashset_cached_entry<GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType> >::set_raw_capacity
+// FUNCTION: 0x009D86C0 std::ghash_set<GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType,std::ghashset_cached_entry<GFxFontCompactor::ContourKeyType,GFxFontCompactor::ContourKeyType> >::find_index_core<GFxFontCompactor::ContourKeyType>
+// FUNCTION: 0x009D9A30 std::ghash_set<GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType,std::ghashset_cached_entry<GFxFontCompactor::GlyphKeyType,GFxFontCompactor::GlyphKeyType> >::find_index_core<GFxFontCompactor::GlyphKeyType>
+// FUNCTION: 0x009D8570 std::ghash_set<unsigned short>::set_raw_capacity
+
+// FUNCTION: 0x009D8730
+GFxFontCompactor::GFxFontCompactor(ContainerType *container) : Encoder(*container), Decoder(*container)
+{
+}
+
+// FUNCTION: 0x009D87C0
+GFxFontCompactor::~GFxFontCompactor()
+{
+}
+
+// FUNCTION: 0x009D8820 GPodBVector<unsigned char,12>::add
+
+// FUNCTION: 0x009D8860 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteUInt16fixlen
+
+// FUNCTION: 0x009D88D0 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteUInt32fixlen
+
+// FUNCTION: 0x009D89B0 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteSInt16fixlen
+
+// Writes an unsigned value of up to 15 bits in one or two bytes.
+// FUNCTION: 0x009D8A20 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteUInt15
+
+// FUNCTION: 0x009D8AD0 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteUInt30
+
+// FUNCTION: 0x009D8C50 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteSInt30
+
+// FUNCTION: 0x009D8D00 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteHLine
+
+// FUNCTION: 0x009D8E20 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteVLine
+
+// FUNCTION: 0x009D8F50 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteLine
+
+// FUNCTION: 0x009D91E0 GFxPathDataEncoder<GPodBVector<unsigned char,12> >::WriteQuad
+
+// Normalizes the most recently added glyph contour in GFxFontCompactor.
+// FUNCTION: 0x009D9AC0
+void GFxFontCompactor::normalizeLastContour()
+{
+    ContourType &c = TmpContours.last();
+    VertexType v2 = TmpVertices.last();
+    VertexType v1;
+    if ((v2.x & 1) == 0)
+    {
+        v1 = TmpVertices[c.DataStart];
+        if (v1.x == v2.x && v1.y == v2.y)
+        {
+            --c.DataSize;
+            TmpVertices.removeLast();
+        }
+    }
+
+    if (c.DataSize < 3)
+    {
+        TmpVertices.cutAt(c.DataStart);
+        TmpContours.removeLast();
+        return;
+    }
+
+    unsigned start = 0;
+    int minX = TmpVertices[c.DataStart].x >> 1;
+    int minY = TmpVertices[c.DataStart].y;
+    unsigned i;
+    for (i = 1; i < c.DataSize; ++i)
+    {
+        v1 = TmpVertices[c.DataStart + i];
+        if (v1.x & 1)
+        {
+            ++i;
+        }
+        else
+        {
+            if (v1.y < minY)
+            {
+                minY = v1.y;
+                start = i;
+            }
+            else if (v1.y == minY && (v1.x >> 1) < minX)
+            {
+                minX = v1.x;
+                start = i;
+            }
+        }
+    }
+
+    if (start == 0)
+        return;
+
+    TmpVertices2.removeAll();
+    v1 = TmpVertices[c.DataStart + start];
+    v1.x &= ~1;
+    TmpVertices2.add(v1);
+
+    for (i = 1; i < c.DataSize; ++i)
+    {
+        ++start;
+        v1 = TmpVertices[c.DataStart + start % c.DataSize];
+        if (v1.x & 1)
+        {
+            ++start;
+            ++i;
+            v2 = TmpVertices[c.DataStart + start % c.DataSize];
+            TmpVertices2.add(v1);
+            TmpVertices2.add(v2);
+        }
+        else
+        {
+            if ((TmpVertices2.last().x & ~1) != (v1.x & ~1) || v1.y != TmpVertices2.last().y)
+            {
+                TmpVertices2.add(v1);
+            }
+        }
+    }
+
+    TmpVertices.cutAt(c.DataStart);
+    for (i = 0; i < TmpVertices2.size(); ++i)
+    {
+        TmpVertices.add(TmpVertices2[i]);
+    }
+    c.DataSize = TmpVertices2.size();
+}
+
+// Appends a quadratic Bezier segment to the current glyph contour, collapsing
+// nearly collinear curves to LineTo.
+// FUNCTION: 0x009D9E80
+void GFxFontCompactor::MoveTo(SInt16 x, SInt16 y)
+{
+    if (TmpContours.size())
+        normalizeLastContour();
+
+    ContourType c;
+    c.DataStart = TmpVertices.size();
+    c.DataSize = 1;
+    TmpContours.add(c);
+
+    VertexType v;
+    v.x = x << 1;
+    v.y = y;
+    TmpVertices.add(v);
+}
+
+// FUNCTION: 0x009D9F10
+void GFxFontCompactor::LineTo(SInt16 x, SInt16 y)
+{
+    VertexType v;
+    if (TmpContours.last().DataSize)
+    {
+        v = TmpVertices.last();
+        if (x == (v.x >> 1) && y == v.y)
+            return;
+    }
+    v.x = SInt16(x << 1);
+    v.y = y;
+    TmpVertices.add(v);
+    TmpContours.last().DataSize++;
+}
+
+// FUNCTION: 0x009D9FD0
+void GFxFontCompactor::QuadTo(SInt16 cx, SInt16 cy, SInt16 ax, SInt16 ay)
+{
+    VertexType t;
+    if (TmpContours.last().DataSize)
+    {
+        t = TmpVertices.last();
+        t.x >>= 1;
+        int cp = (cx - ax) * (ay - t.y) - (cy - ay) * (ax - t.x);
+        if (cp < 0)
+            cp = -cp;
+        if (cp <= 5)
+        {
+            LineTo(ax, ay);
+            return;
+        }
+    }
+    t.x = SInt16((cx << 1) | 1);
+    t.y = cy;
+    TmpVertices.add(t);
+    t.x = SInt16((ax << 1) | 1);
+    t.y = ay;
+    TmpVertices.add(t);
+    TmpContours.last().DataSize += 2;
+}
+
+// FUNCTION: 0x009DA110
+void GFxFontCompactor::AssignGlyphCode(UInt glyphIndex, UInt code)
+{
+    if (glyphIndex < GlyphInfoTable.size())
+    {
+        GlyphInfoTable[glyphIndex].GlyphCode = UInt16(code);
+        if (GlyphCodes.get(UInt16(code)) == 0)
+            GlyphCodes.add(UInt16(code));
+    }
+}
+
+// FUNCTION: 0x009DA170
+void GFxFontCompactor::AddKerningPair(UInt char1, UInt char2, int adjustment)
+{
+    if (GlyphCodes.get(UInt16(char1)) && GlyphCodes.get(UInt16(char2)))
+    {
+        KerningPairType kp;
+        kp.Char1 = UInt16(char1);
+        kp.Char2 = UInt16(char2);
+        kp.Adjustment = adjustment;
+        KerningTable.add(kp);
+    }
+}
+
+template <class T>
+static inline void WriteFontWord(GFxPathDataEncoder<GFxFontCompactor::ContainerType> &encoder, T value)
+{
+    encoder.WriteChar(UByte(value));
+    value >>= 8;
+    encoder.WriteChar(UByte(value));
+}
+
+// Serializes the glyph info table and sorted kerning table at the end of a compacted font.
+// FUNCTION: 0x009DA220
+void GFxFontCompactor::EndFont()
+{
+    UInt i;
+    for (i = 0; i < GlyphInfoTable.size(); ++i)
+    {
+        const GlyphInfoType &gi = GlyphInfoTable[i];
+        WriteFontWord<UInt>(Encoder, gi.GlyphCode);
+        WriteFontWord<SInt>(Encoder, SInt16(gi.AdvanceX));
+        Encoder.WriteUInt32fixlen(gi.GlobalOffset);
+    }
+    GAlg::QuickSort(KerningTable, GFxPairLess);
+    Encoder.WriteUInt30(KerningTable.size());
+    for (i = 0; i < KerningTable.size(); ++i)
+    {
+        const KerningPairType &kp = KerningTable[i];
+        WriteFontWord<UInt>(Encoder, kp.Char1);
+        WriteFontWord<UInt>(Encoder, kp.Char2);
+        WriteFontWord<SInt>(Encoder, kp.Adjustment);
+    }
+}
+
+// Writes the font header: the name, flags, nominal size and metrics, then
+// room for the glyph count and the glyph-table position, and empties the
+// per-font tables.
+// FUNCTION: 0x009DA6E0
+void GFxFontCompactor::StartFont(const char *name, UInt flags, UInt nominalSize, int ascent, int descent, int leading)
+{
+    while (*name)
+        Encoder.WriteChar(*name++);
+    Encoder.WriteChar(0);
+
+    FontStartPos = Encoder.GetSize();
+    Encoder.WriteUInt16fixlen(flags);
+    Encoder.WriteUInt16fixlen(nominalSize);
+    Encoder.WriteSInt16fixlen(ascent);
+    Encoder.WriteSInt16fixlen(descent);
+    Encoder.WriteSInt16fixlen(leading);
+
+    FontNumGlyphs = 0;
+    FontTotalGlyphBytes = 0;
+    FontMetricsPos = Encoder.GetSize();
+    Encoder.WriteUInt32fixlen(0);
+    Encoder.WriteUInt32fixlen(0);
+
+    GlyphCodes.clear();
+    GlyphInfoTable.removeAll();
+    KerningTable.removeAll();
+}
+
+// FUNCTION: 0x009DA7E0
+void GFxFontCompactor::EndGlyph(bool mergeContours)
+{
+    GlyphInfoType glyphInfo;
+    glyphInfo.GlyphCode = UInt16(FontNumGlyphs);
+    glyphInfo.AdvanceX = 0;
+    glyphInfo.GlobalOffset = Encoder.GetSize();
+
+    if (TmpContours.size())
+    {
+        normalizeLastContour();
+    }
+
+    {
+        int x1, y1, x2, y2;
+        computeBounds(&x1, &y1, &x2, &y2);
+        Encoder.WriteSInt30(x1);
+        Encoder.WriteSInt30(y1);
+        Encoder.WriteSInt30(x2);
+        Encoder.WriteSInt30(y2);
+    }
+    Encoder.WriteUInt15(TmpContours.size());
+
+    bool newContour = false;
+    if (TmpContours.size())
+    {
+        for (UInt i = 0; i < TmpContours.size(); ++i)
+        {
+            const ContourType &c = TmpContours[i];
+            UInt numEdges = 0;
+            for (UInt j = 1; j < c.DataSize; ++j)
+            {
+                ++numEdges;
+                if (TmpVertices[c.DataStart + j].x & 1)
+                    ++j;
+            }
+
+            const VertexType &v0 = TmpVertices[c.DataStart];
+            int x = v0.x >> 1;
+            int y = v0.y;
+            Encoder.WriteSInt30(x);
+            Encoder.WriteSInt30(y);
+            UInt contourStart = Encoder.GetSize();
+            Encoder.WriteUInt30(numEdges << 1);
+
+            for (UInt j = 1; j < c.DataSize; ++j)
+            {
+                const VertexType &v1 = TmpVertices[c.DataStart + j];
+                if (v1.x & 1)
+                {
+                    const VertexType &v2 = TmpVertices[c.DataStart + ++j];
+                    int cx = v1.x >> 1;
+                    int cy = v1.y;
+                    int ax = v2.x >> 1;
+                    int ay = v2.y;
+                    Encoder.WriteQuad(cx - x, cy - y, ax - cx, ay - cy);
+                    x = ax;
+                    y = ay;
+                }
+                else
+                {
+                    int ax = v1.x >> 1;
+                    int ay = v1.y;
+                    if (ax == x)
+                        Encoder.WriteVLine(ay - y);
+                    else if (ay == y)
+                        Encoder.WriteHLine(ax - x);
+                    else
+                        Encoder.WriteLine(ax - x, ay - y);
+                    x = ax;
+                    y = ay;
+                }
+            }
+
+            if (mergeContours)
+            {
+                ContourKeyType key(this, computeContourHash(contourStart), contourStart);
+                const ContourKeyType *found = ContourHash.get(key);
+                if (found)
+                {
+                    Encoder.CutAt(contourStart);
+                    Encoder.WriteUInt30((found->DataStart << 1) | 1);
+                }
+                else
+                {
+                    ContourHash.add(key);
+                    newContour = true;
+                }
+            }
+        }
+    }
+
+    ++FontNumGlyphs;
+
+    UInt glyphStart = glyphInfo.GlobalOffset;
+    if (mergeContours && !newContour)
+    {
+        GlyphKeyType key(this, computeGlyphHash(glyphStart), glyphStart);
+        const GlyphKeyType *found = GlyphHash.get(key);
+        if (found)
+        {
+            Encoder.CutAt(glyphStart);
+            glyphInfo.GlobalOffset = found->DataStart;
+        }
+        else
+        {
+            GlyphHash.add(key);
+        }
+    }
+
+    FontTotalGlyphBytes += Encoder.GetSize() - glyphStart;
+    Encoder.UpdateUInt32Fixlen(FontMetricsPos, FontNumGlyphs);
+    Encoder.UpdateUInt32Fixlen(FontMetricsPos + 4, FontTotalGlyphBytes);
+    GlyphInfoTable.add(glyphInfo);
+}

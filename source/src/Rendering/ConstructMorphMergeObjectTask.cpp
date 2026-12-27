@@ -1,0 +1,1678 @@
+// Graphics structures tasks and resource management (0x00572810..0x0057B5A0).
+
+#include "PCH/GraphicsPCH.h"
+#include "GraphicsStructures/Array.h"
+#include "GraphicsStructures.h"
+#include "Renderer/SubmissionQueueProgram.h"
+
+#include "GraphicsStructures/ConstructObjectTask.h"
+#include "GraphicsStructures/DependencyList.h"
+#include "Multithreading/SynchSafePointerBodies.h"
+#include "Multithreading/Event.h"
+#include "ECMemory/Pools.h"
+#include "ECMemory/PoolScope.h"
+#include "GraphicsStructures/GraphicsStructuresManager.h"
+#include "Multithreading/Mutex.h"
+#include "Multithreading/SynchSafeDeleteQueue.h"
+#include "GraphicsStructures/ConstructLightmapForExistingModelTask.h"
+#include "GraphicsStructures/ConstructMorphMergeObjectTask.h"
+#include "GraphicsStructures/ConstructMergeObjectTask.h"
+#include "GraphicsStructures/ConstructCrustObjectTask.h"
+#include "IntLimits.h"
+#include "ECBase/ECDynArray.h"
+#include "Graphics/IBaseObject.h"
+#include "GraphicsStructures/IObjectNodeMesh.h"
+#include <fstream>
+#include "dao_vc8_intrin.h"
+#include "GraphicsStructures/Object.h"
+#include "GraphicsStructures/Mesh.h"
+#include "GraphicsStructures/Morph.h"
+#include "GraphicsStructures/ObjectBlueprint.h"
+#include "GraphicsStructures/XMLToGff4Converter.h"
+#include "GraphicsStructures/ModelHierarchyReader.h"
+#include "GraphicsStructures/PHYLoader.h"
+#include "GraphicsStructures/MeshBuilderGFF.h"
+#include "GraphicsStructures/MeshBuilderXML2.h"
+#include "GraphicsStructures/StreamDataXMLBuilder.h"
+#include "XMLParser2/IXMLParser.h"
+#include "GraphicsStructures/ObjectParams.h"
+#include "D3DDriver/D3DGraphicsDriverManager.h"
+#include "Graphics/ISceneInstance.h"
+#include "Graphics/GraphicsDriver.h"
+#include "Math/Point4f.h"
+#include "ChunkPool.h"
+#include "Renderer/LightState.h"
+#include <new>
+#include "Multithreading/ScopedLock.h"
+#include "Multithreading/ThreadManager.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "ECBase/ECString.h"
+#include "Resources.h"
+#include <string>
+#include <vector>
+#include "GraphicsStructures/LoadMorph.h"
+#include <xmmintrin.h>
+#include "Math/Vector3f.h"
+#include "Math/Vector4f.h"
+#include "Math/VectorUA4f.h"
+#include "GraphicsStructures/LightmapRecord.h"
+#include "GraphicsStructures/MorphBuilderXML.h"
+#include "XMLParser3000/ExpatParser.h"
+#include "ECResMan.h"
+#include "Gff4/StructReader.h"
+#include "Geometry.h"
+#include <limits>
+#include "WideStringStream.h"
+
+// FUNCTION: 0x00ACF9D0 `dynamic initializer for 'g_triangulateInfinity''
+float g_triangulateInfinity = std::numeric_limits<float>::infinity();
+
+// FUNCTION: 0x00ACF9E0 `dynamic initializer for 'g_morExtension''
+// FUNCTION: 0x00AD5F30 `dynamic atexit destructor for 'g_morExtension''
+ECBase::ECString g_morExtension(L".mor");
+
+// FUNCTION: 0x00ACFA00 `dynamic initializer for 'g_mmhExtension''
+// FUNCTION: 0x00AD5F40 `dynamic atexit destructor for 'g_mmhExtension''
+ECBase::ECString g_mmhExtension(L".mmh");
+
+// FUNCTION: 0x00ACFA20 `dynamic initializer for 's_mshExtension''
+// FUNCTION: 0x00AD5F50 `dynamic atexit destructor for 's_mshExtension''
+static ECBase::ECString s_mshExtension(L".msh");
+
+// FUNCTION: 0x00ACFA40 `dynamic initializer for 'g_xmlExtension''
+// FUNCTION: 0x00AD5F60 `dynamic atexit destructor for 'g_xmlExtension''
+ECBase::ECString g_xmlExtension(L".xml");
+
+// FUNCTION: 0x00ACFA60 `dynamic initializer for 's_phyExtension''
+// FUNCTION: 0x00AD5F70 `dynamic atexit destructor for 's_phyExtension''
+static ECBase::ECString s_phyExtension(L".phy");
+
+GraphicsStructures::GraphicsStructuresManager *GraphicsStructures::GraphicsStructuresManager::s_instance = 0;
+
+// FUNCTION: 0x00ACFA80 `dynamic initializer for 'ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::Morph> >::s_default''
+// FUNCTION: 0x00AD5FC0 `dynamic atexit destructor for 'ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::Morph> >::s_default''
+
+extern Eclipse::IGraphicsInternal *g_graphics;
+
+extern ECBase::ECString g_emptyString;
+
+extern const unsigned int kReadPriorityHigh;
+
+extern unsigned char g_vfxModelLoadInProgress;
+
+// FUNCTION: 0x00572810 Multithreading::SynchSafePointer<GraphicsStructures::Morph>::MakeStrong
+template void Multithreading::SynchSafePointer<GraphicsStructures::Morph>::MakeStrong();
+
+namespace GraphicsStructures
+{
+// FUNCTION: 0x00572830 GraphicsStructures::Array<Vector3f>::PushBack
+
+// FUNCTION: 0x005728B0 GraphicsStructures::Array<Vector3f>::operator[]
+
+// FUNCTION: 0x005728C0
+template <> Array<Math::Point4f> &Array<Math::Point4f>::operator=(const Array &other)
+{
+    size = other.size;
+    capacity = other.capacity;
+    if (data != 0)
+    {
+        delete[] data;
+    }
+    data = new Math::Point4f[other.capacity];
+    memcpy(data, other.data, size * sizeof(*data));
+    return *this;
+}
+
+// FUNCTION: 0x00572980
+template <> void Array<Math::Point4f>::SetCapacity(unsigned int n)
+{
+    Math::Point4f *old = data;
+    capacity = n;
+    data = new Math::Point4f[n];
+    for (unsigned int i = 0; i < size; ++i)
+    {
+        Math::Point4f *dest = &data[i];
+        Math::Point4f *source = &old[i];
+        if (dest != source)
+        {
+            *dest = *source;
+        }
+    }
+    if (old != 0)
+    {
+        ::operator delete(old);
+    }
+}
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x00572A50 Multithreading::Task::~Task
+
+// FUNCTION: 0x00572A60
+GraphicsStructures::ConstructMergeObjectTask::ConstructMergeObjectTask() : GraphicsStructures::ConstructTask()
+{
+    mergePartNames = 0;
+}
+
+// FUNCTION: 0x00572AD0
+GraphicsStructures::ConstructCrustObjectTask::ConstructCrustObjectTask() : GraphicsStructures::ConstructTask()
+{
+}
+
+// FUNCTION: 0x00572B40 GraphicsStructures::ConstructCrustObjectTask::~ConstructCrustObjectTask
+
+// FUNCTION: 0x00572BA0 std::_Copy_opt<MeshLightmapRecord *,MeshLightmapRecord *,std::forward_iterator_tag>
+
+// FUNCTION: 0x00572BF0 std::_Copy_backward_opt<MeshLightmapRecord *,MeshLightmapRecord *,std::forward_iterator_tag>
+
+// FUNCTION: 0x00572C40
+int GraphicsStructures::ConstructObjectTask::Execute(float timeout)
+{
+    ECMemory::PoolScope scope(memoryPoolId);
+    Multithreading::SynchSafeDeleteQueue *q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Lock(-1);
+    GraphicsStructures::GraphicsStructuresManager *mgr = GraphicsStructuresManager::Get();
+    constructedObject = mgr->CreateObjectDirect(
+        &objectParams.name, &objectParams.name2, limit, memoryPoolId, objectParams.objectId, objectParams.actorObjectId,
+        objectParams.groupsMask, &objectParams.word, &objectParams.pool, &objectParams.meshes);
+    Multithreading::SynchSafeDeleteQueue *q2 = Multithreading::SynchSafeDeleteQueue::Get();
+    q2->drainMutex.Unlock();
+    if (completionEvent != 0)
+    {
+        completionEvent->Set();
+    }
+    return 3;
+}
+
+// FUNCTION: 0x00572D10
+int GraphicsStructures::ConstructLightmapForExistingModelTask::Execute(float timeout)
+{
+    ECMemory::PoolScope scope(memoryPoolId);
+    Multithreading::SynchSafeDeleteQueue *q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Lock(-1);
+    GraphicsStructures::GraphicsStructuresManager *mgr = GraphicsStructures::GraphicsStructuresManager::Get();
+    mgr->ApplyLightmapToExistingModel(constructedObject, &objectParams, limit, memoryPoolId);
+    q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Unlock();
+    if (completionEvent != 0)
+    {
+        completionEvent->Set();
+    }
+    return 3;
+}
+
+// From
+// src/Rendering/0x00572DC0_GraphicsStructures_ConstructMorphMergeObjectTask_Execute.cpp
+// FUNCTION: 0x00572DC0
+int GraphicsStructures::ConstructMorphMergeObjectTask::Execute(float timeout)
+{
+    ECMemory::PoolScope scope(memoryPoolId);
+    Multithreading::SynchSafeDeleteQueue *q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Lock(-1);
+    GraphicsStructuresManager *mgr = GraphicsStructuresManager::Get();
+    constructedObject = mgr->CreateMergeObjectDirect(mergePartNames, &objectName, limit, memoryPoolId, objectId,
+                                                     actorObjectId, groupsMask);
+    constructedObject->SetMorph(&morph, highLod);
+    q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Unlock();
+    if (completionEvent != 0)
+    {
+        completionEvent->Set();
+    }
+    return 3;
+}
+
+// From
+// src/Rendering/0x00572E90_GraphicsStructures_ConstructMergeObjectTask_Execute.cpp
+// FUNCTION: 0x00572E90
+int GraphicsStructures::ConstructMergeObjectTask::Execute(float timeout)
+{
+    ECMemory::PoolScope scope(memoryPoolId);
+    Multithreading::SynchSafeDeleteQueue *q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Lock(-1);
+    GraphicsStructures::GraphicsStructuresManager *mgr = GraphicsStructures::GraphicsStructuresManager::Get();
+    constructedObject =
+        mgr->CreateMergeObjectDirect(mergePartNames, &name, limit, memoryPoolId, objectId, actorObjectId, groupsMask);
+    q = Multithreading::SynchSafeDeleteQueue::Get();
+    q->drainMutex.Unlock();
+    if (completionEvent != 0)
+    {
+        completionEvent->Set();
+    }
+    return 3;
+}
+
+// From
+// src/Rendering/0x00572F50_GraphicsStructures_ConstructCrustObjectTask_Execute.cpp
+// FUNCTION: 0x00572F50
+int GraphicsStructures::ConstructCrustObjectTask::Execute(float timeout)
+{
+    ECMemory::PoolScope pool(this->poolId);
+    Multithreading::SynchSafeDeleteQueue *q0 = Multithreading::SynchSafeDeleteQueue::Get();
+    q0->drainMutex.Lock(-1);
+    GraphicsStructures::GraphicsStructuresManager *mgr = GraphicsStructures::GraphicsStructuresManager::Get();
+    this->constructedObject =
+        mgr->CreateCrustObjectDirect(&this->first, &this->second, this->crustTarget, this->maxLimit, this->poolId,
+                                     this->objectId, this->actorObjectId, this->groupsMask);
+    Multithreading::SynchSafeDeleteQueue *q1 = Multithreading::SynchSafeDeleteQueue::Get();
+    q1->drainMutex.Unlock();
+    if (this->doneEvent != 0)
+        this->doneEvent->Set();
+    return 3;
+}
+
+// From
+// src/Rendering/0x00573010_GraphicsStructures_GraphicsStructuresManager_GetUnitSphereDeviceMesh.cpp
+// FUNCTION: 0x00573010
+Graphics::Batch *GraphicsStructures::GraphicsStructuresManager::GetUnitSphereDeviceMesh()
+{
+    if (unitSphereDeviceMesh == 0)
+    {
+        Math::Vector4f centre;
+        centre.x = 0.0f;
+        centre.y = 0.0f;
+        centre.z = 0.0f;
+        unitSphereDeviceMesh = GraphicsStructures::CreateSphereDeviceMesh(&centre, 1.0f, 8);
+    }
+    return unitSphereDeviceMesh;
+}
+
+// FUNCTION: 0x00573060
+Graphics::Batch *GraphicsStructures::GraphicsStructuresManager::GetUnitBoxDeviceMesh()
+{
+    if (unitBoxDeviceMesh == 0)
+    {
+        Math::Vector4f lo;
+        Math::Vector4f hi;
+        lo.x = -0.5f;
+        lo.y = -0.5f;
+        lo.z = -0.5f;
+        hi.x = 0.5f;
+        hi.y = 0.5f;
+        hi.z = 0.5f;
+        unitBoxDeviceMesh = GraphicsStructures::CreateBoxDeviceMesh(&lo.x, &hi.x);
+    }
+    return unitBoxDeviceMesh;
+}
+
+// FUNCTION: 0x005730C0 MeshLightmapRecord::MeshLightmapRecord()
+
+// FUNCTION: 0x00573200 GraphicsStructures::Array<Math::Point4f>::Array(const GraphicsStructures::Array<Math::Point4f> &)
+
+// FUNCTION: 0x00573220 GraphicsStructures::Array<Math::Point4f>::Array(unsigned int)
+
+// FUNCTION: 0x00573250 GraphicsStructures::Array<GraphicsStructures::Array<Math::Point4f> >::~Array
+
+namespace GraphicsStructures
+{
+// FUNCTION: 0x00573280 ECBase::ECDynArray<Renderer::LightStateOwner *>::At
+
+// FUNCTION: 0x005732B0 std::_Fill<MeshLightmapRecord *,MeshLightmapRecord>
+
+// FUNCTION: 0x005732F0 GraphicsStructures::Array<Math::Point4f>::`default constructor closure'
+
+// FUNCTION: 0x00573320 std::_Copy_backward_opt<MeshLightmapRecord *,MeshLightmapRecord *>
+
+// FUNCTION: 0x00573380
+void ApplyLightmapsOrTextureVariant(Graphics::IBaseObject *object, ECBase::ECDynArray<MeshLightmapRecord> *lightmaps,
+                                    ECBase::ECString *variant)
+{
+    if (lightmaps && !lightmaps->IsEmpty())
+    {
+        object->ApplyLightmapRecords(lightmaps);
+        return;
+    }
+    if (!variant->empty())
+        object->SetTextureVariant(variant);
+}
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x00AD5F90 `GraphicsStructures::GraphicsStructuresManager::CreateCrustObject'::`5'::`dynamic atexit destructor for 's_doneEvent''
+// FUNCTION: 0x00AD5FB0 `GraphicsStructures::GraphicsStructuresManager::CreateCrustObject'::`5'::`dynamic atexit destructor for 's_task''
+
+// FUNCTION: 0x005733C0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateCrustObject(ECBase::ECString *name,
+                                                                                        ECBase::ECString *effectName,
+                                                                                        Graphics::IBaseObject *target,
+                                                                                        int objectId, int actorObjectId,
+                                                                                        int groupsMask)
+{
+    if (Multithreading::GetCurrentThreadId() != g_graphicsThreadId)
+    {
+        static Multithreading::Event s_doneEvent(0, 0);
+        static ConstructCrustObjectTask s_task;
+        s_doneEvent.Reset();
+        s_task.SetParameters(&s_doneEvent, *name, *effectName, target, GetMaxInt(), PoolIdTop(), objectId,
+                             actorObjectId, groupsMask);
+        Multithreading::ThreadManager::Get()->QueueTask(&s_task, 0);
+        s_doneEvent.Wait(0xffffffff);
+        return s_task.constructedObject;
+    }
+    return CreateCrustObjectDirect(name, effectName, target, GetMaxInt(), PoolIdTop(), objectId, actorObjectId,
+                                   groupsMask);
+}
+
+// FUNCTION: 0x00573590 stdext::unchecked_copy<MeshLightmapRecord *,MeshLightmapRecord *>
+
+// FUNCTION: 0x005735F0 GraphicsStructures::Array<GraphicsStructures::Array<Math::Point4f> >::SetCapacity
+
+// FUNCTION: 0x00573740 std::_Uninit_copy<MeshLightmapRecord *,MeshLightmapRecord *,std::allocator<MeshLightmapRecord> >
+
+// FUNCTION: 0x00573880
+void GraphicsStructures::GraphicsStructuresManager::ApplyLightmapToExistingModel(Graphics::IBaseObject *object,
+                                                                                 ObjectParams *params, int, int pool)
+{
+    ECMemory::PoolScope scope(pool);
+    ::GraphicsStructures::ApplyLightmapsOrTextureVariant(object, &params->meshes, &params->pool);
+}
+
+// FUNCTION: 0x005738F0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::FindByName(ECBase::ECString *name)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    unsigned int count = objects.InlineSize();
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        if ((*objects.GetOrDefault(i))->slot02()->EqualsNoCase(*name))
+        {
+            return *objects.GetOrDefault(i);
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00573A00
+void GraphicsStructures::GraphicsStructuresManager::GetMemoryFootprint(int *total, int *other)
+{
+    int systemBytes;
+    int videoBytes;
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    *total = 0;
+    *other = 0;
+    *total += 0xf4;
+    {
+        int count = meshes.InlineSize();
+        for (int i = 0; i < count; ++i)
+        {
+            if (meshes[i].target)
+            {
+                meshes[i].Get()->GetMemoryFootprint(&systemBytes, &videoBytes);
+                *total += systemBytes;
+                *other += videoBytes;
+            }
+        }
+    }
+    {
+        int count = objectBlueprints.InlineSize();
+        for (int i = 0; i < count; ++i)
+        {
+            if (objectBlueprints[i].target)
+            {
+                objectBlueprints[i].Get()->GetMemoryFootprint(&systemBytes, &videoBytes);
+                *total += systemBytes;
+                *other += videoBytes;
+            }
+        }
+    }
+    {
+        int count = morphs.InlineSize();
+        for (int i = 0; i < count; ++i)
+        {
+            if (morphs[i].target)
+            {
+                morphs[i].Get()->GetMemoryFootprint(&systemBytes, &videoBytes);
+                *total += systemBytes;
+                *other += videoBytes;
+            }
+        }
+    }
+    {
+        int count = objects.InlineSize();
+        for (int i = 0; i < count; ++i)
+        {
+            if (objects[i])
+            {
+                objects[i]->GetMemoryFootprint(&systemBytes, &videoBytes);
+                *total += systemBytes;
+                *other += videoBytes;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00573F20 GraphicsStructures::Array<GraphicsStructures::Array<Math::Point4f> >::Array(unsigned int)
+
+// FUNCTION: 0x00573F50 stdext::_Unchecked_move_backward<MeshLightmapRecord *,MeshLightmapRecord *>
+
+// FUNCTION: 0x00573F80 std::_Destroy_range<MeshLightmapRecord,std::allocator<MeshLightmapRecord> >
+
+// FUNCTION: 0x00573FF0 std::_Uninit_fill_n<MeshLightmapRecord *,unsigned int,MeshLightmapRecord,std::allocator<MeshLightmapRecord> >
+
+// FUNCTION: 0x005744F0 std::vector<MeshLightmapRecord>::_Ucopy<MeshLightmapRecord *>
+
+// FUNCTION: 0x00574C10 std::vector<MeshLightmapRecord>::_Destroy
+
+// FUNCTION: 0x00574C30 std::vector<MeshLightmapRecord>::_Ufill
+
+// FUNCTION: 0x00574CB0 ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::Mesh>>::Back
+// FUNCTION: 0x00574D10 ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::Morph>>::Back
+// FUNCTION: 0x00574D70 ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint>>::Back
+
+// FUNCTION: 0x00574DD0 ChunkPool<Renderer::LightStateOwner>::Release
+
+// FUNCTION: 0x00574EF0 ChunkPool<Renderer::LightStateOwner>::ReleaseAll
+
+// FUNCTION: 0x00575110
+void GraphicsStructures::GraphicsStructuresManager::ReleaseDeviceResources()
+{
+    Graphics::GraphicsDriver *drv = Graphics::GetSubmitDriver();
+    if (unitSphereDeviceMesh != 0)
+    {
+        drv->DestroyBatch(unitSphereDeviceMesh);
+        unitSphereDeviceMesh = 0;
+    }
+    if (unitBoxDeviceMesh != 0)
+    {
+        drv->DestroyBatch(unitBoxDeviceMesh);
+        unitBoxDeviceMesh = 0;
+    }
+    lightStatePool.ReleaseAll();
+}
+
+// FUNCTION: 0x00575170
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateMergeObjectWithMorph(
+    ECBase::ECString *name, ECBase::ECString *objectName, int objectId, int actorObjectId, int groupsMask)
+{
+    if (name->empty())
+    {
+        return 0;
+    }
+    Multithreading::SynchSafePointer<Morph> morph = GetMorph(name);
+    if (morph.target == 0)
+    {
+        return 0;
+    }
+    Morph *data = morph.Get();
+    Graphics::IBaseObject *p = CreateMergeObject(&data->partNames, *objectName, objectId, actorObjectId, groupsMask);
+    if (p != 0)
+    {
+        p->SetMorph(&morph, 0);
+    }
+    return p;
+}
+
+// FUNCTION: 0x00575250
+void GraphicsStructures::GraphicsStructuresManager::UnregisterObject(Graphics::IBaseObject *object)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    objects.RemoveValue(object);
+}
+
+// FUNCTION: 0x005752D0
+void GraphicsStructures::GraphicsStructuresManager::ReleaseLightState(Renderer::LightStateOwner *lightState)
+{
+    lightStatePool.Release(&lightState);
+}
+
+static inline void LoadDependencies(GraphicsStructures::DependencyList &dependencies, const ECBase::ECString &file)
+{
+    dependencies.Load(file);
+}
+
+// FUNCTION: 0x00575500 std::vector<MeshLightmapRecord>::erase
+
+// FUNCTION: 0x00575560 ChunkPool<Renderer::LightStateOwner>::~ChunkPool
+
+// FUNCTION: 0x00575610 std::vector<MeshLightmapRecord>::clear
+
+// The lightmap atlas array's destructor: the header's out-of-line ~ECDynArray with the vector's destructor inline
+// (ObjectParams' destructor calls it); Clear(true) inlines the swapped-out vector's own destructor.
+// FUNCTION: 0x00575740 ECBase::ECDynArray<MeshLightmapRecord>::~ECDynArray
+
+// FUNCTION: 0x00576060
+GraphicsStructures::ModelHierarchyReader::~ModelHierarchyReader()
+{
+}
+
+// FUNCTION: 0x00576100 std::vector<MeshLightmapRecord>::_Buy
+
+// FUNCTION: 0x00576250 std::vector<MeshLightmapRecord>::_Insert_n
+
+// FUNCTION: 0x00576630 ECBase::ECDynArray<Resources>::~ECDynArray
+
+// FUNCTION: 0x00576640 std::vector<MeshLightmapRecord>::operator=
+
+// FUNCTION: 0x00576A60
+GraphicsStructures::ObjectParams::~ObjectParams()
+{
+}
+
+// FUNCTION: 0x00576AE0
+GraphicsStructures::ConstructObjectTask::~ConstructObjectTask()
+{
+}
+
+// FUNCTION: 0x00576B40 GraphicsStructures::ConstructObjectTask::`scalar deleting destructor'
+
+// FUNCTION: 0x00576B60
+GraphicsStructures::ConstructMergeObjectTask::~ConstructMergeObjectTask()
+{
+    if (mergePartNames != 0)
+    {
+        delete mergePartNames;
+        mergePartNames = 0;
+    }
+}
+
+// FUNCTION: 0x00576C00 std::vector<MeshLightmapRecord>::resize
+
+// FUNCTION: 0x00576D20 ECBase::ECDynArray<MeshLightmapRecord>::ECDynArray(const ECBase::ECDynArray<MeshLightmapRecord> &)
+
+// FUNCTION: 0x00576D80 ECBase::ECDynArray<MeshLightmapRecord>::operator=
+
+// FUNCTION: 0x00576E90 GraphicsStructures::ObjectParams::ObjectParams
+// FUNCTION: 0x00576F40 GraphicsStructures::ObjectParams::operator=
+
+Math::VectorUA4f g_primitiveColor(Math::VectorUA4f::Uninitialized);
+
+// FUNCTION: 0x00576FA0
+GraphicsStructures::ConstructMergeObjectTask::ConstructMergeObjectTask(
+    Multithreading::Event *event, const ECBase::ECDynArray<ECBase::ECString> &partNames,
+    const ECBase::ECString &nameArg, int limit, int pool, int objectId, int actorObjectId, int groupsMask)
+    : GraphicsStructures::ConstructTask(), completionEvent(event), mergePartNames(0), name(nameArg)
+{
+    this->objectId = objectId;
+    this->actorObjectId = actorObjectId;
+    this->groupsMask = groupsMask;
+    this->limit = limit;
+    memoryPoolId = pool;
+    mergePartNames = new ECBase::ECDynArray<ECBase::ECString>(partNames);
+}
+
+// From
+// src/Rendering/0x00577070_GraphicsStructures_ConstructMergeObjectTask_Reset.cpp
+// FUNCTION: 0x00577070
+void GraphicsStructures::ConstructMergeObjectTask::Reset(Multithreading::Event *event,
+                                                         const ECBase::ECDynArray<ECBase::ECString> &partNames,
+                                                         const ECBase::ECString &nameArg, int limit, int pool,
+                                                         int objectId, int actorObjectId, int groupsMask)
+{
+    completionEvent = event;
+    if (mergePartNames != 0)
+    {
+        delete mergePartNames;
+        mergePartNames = 0;
+    }
+    mergePartNames = new ECBase::ECDynArray<ECBase::ECString>(partNames);
+    name = nameArg;
+    this->limit = limit;
+    memoryPoolId = pool;
+    this->objectId = objectId;
+    this->actorObjectId = actorObjectId;
+    this->groupsMask = groupsMask;
+}
+
+// FUNCTION: 0x00577140
+GraphicsStructures::DependencyList::~DependencyList()
+{
+}
+
+// FUNCTION: 0x00AD5FA0 `GraphicsStructures::GraphicsStructuresManager::CreateMergeObject'::`5'::`dynamic atexit destructor for 's_doneEvent''
+// FUNCTION: 0x00AD5FE0 `GraphicsStructures::GraphicsStructuresManager::CreateMergeObject'::`5'::`dynamic atexit destructor for 's_task''
+
+// FUNCTION: 0x005771B0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateMergeObject(
+    ECBase::ECDynArray<ECBase::ECString> *partNames, const ECBase::ECString &objectName, int objectId,
+    int actorObjectId, int groupsMask)
+{
+    if (Multithreading::GetCurrentThreadId() != g_graphicsThreadId)
+    {
+        static Multithreading::Event s_doneEvent(0, 0);
+        static ConstructMergeObjectTask s_task;
+        s_doneEvent.Reset();
+        s_task.Reset(&s_doneEvent, *partNames, objectName, GetMaxInt(), PoolIdTop(), objectId, actorObjectId,
+                     groupsMask);
+        Multithreading::ThreadManager::Get()->QueueTask(&s_task, 0);
+        s_doneEvent.Wait(0xffffffff);
+        return s_task.constructedObject;
+    }
+    return this->CreateMergeObjectDirect(partNames, &objectName, GetMaxInt(), PoolIdTop(), objectId, actorObjectId,
+                                         groupsMask);
+}
+
+// FUNCTION: 0x00577310 ECBase::ECDynArray<MeshLightmapRecord>::Clear
+
+// FUNCTION: 0x00577430 ECBase::ECDynArray<MeshLightmapRecord>::ECDynArray(unsigned int)
+
+// FUNCTION: 0x005774A0
+GraphicsStructures::ConstructObjectTask::ConstructObjectTask(Multithreading::Event *event, const ObjectParams *params,
+                                                             int limit, int pool)
+    : ConstructTask(), completionEvent(event), objectParams(*params)
+{
+    this->limit = limit;
+    memoryPoolId = pool;
+}
+
+// FUNCTION: 0x00577520
+void GraphicsStructures::ConstructObjectTask::Reset(Multithreading::Event *event, const ObjectParams *params, int limit,
+                                                    int pool)
+{
+    completionEvent = event;
+    this->limit = limit;
+    memoryPoolId = pool;
+    objectParams = *params;
+}
+
+// FUNCTION: 0x00577550
+GraphicsStructures::ConstructLightmapForExistingModelTask::ConstructLightmapForExistingModelTask(
+    Multithreading::Event *event, const ObjectParams *params, Graphics::IBaseObject *existingObject, int word, int pool)
+    : GraphicsStructures::ConstructObjectTask(event, params, word, pool)
+{
+    constructedObject = existingObject;
+}
+
+// FUNCTION: 0x00577590 GraphicsStructures::ConstructLightmapForExistingModelTask::`scalar deleting destructor'
+
+namespace GraphicsStructures
+{
+// FUNCTION: 0x005775C0
+void __cdecl TriangulatePolygon(ECBase::ECDynArray<unsigned int> *indices, Array<Vector3f> *points,
+                                Array<Vector3f> *out)
+{
+    // Clip the leftmost ear, splitting the polygon if another vertex projects inside it.
+    while (indices->size() > 2)
+    {
+        unsigned int earPosition = -1;
+        float minX = g_triangulateInfinity;
+        for (unsigned int i = 0; i < indices->size(); ++i)
+        {
+            unsigned int index = (*indices)[i];
+            if ((*points)[index].x < minX)
+            {
+                minX = (*points)[index].x;
+                earPosition = i;
+            }
+        }
+
+        unsigned int before = (indices->size() + earPosition - 1) % indices->size();
+        unsigned int after = (indices->size() + earPosition + 1) % indices->size();
+        unsigned int firstVertex = (*indices)[before];
+        unsigned int currentVertex = (*indices)[earPosition];
+        unsigned int lastVertex = (*indices)[after];
+
+        Array<Vector3f> triangle(0);
+        triangle.PushBack((*points)[firstVertex]);
+        triangle.PushBack((*points)[currentVertex]);
+        triangle.PushBack((*points)[lastVertex]);
+
+        float minZ = g_triangulateInfinity;
+        float maxZ = -g_triangulateInfinity;
+        for (unsigned int j = 0; j < triangle.size; ++j)
+        {
+            if (minZ > triangle[j].z)
+                minZ = triangle[j].z - 10.0;
+            if (maxZ < triangle[j].z)
+                maxZ = triangle[j].z + 10.0;
+        }
+
+        minX = g_triangulateInfinity;
+        int interiorPosition = -1;
+        for (unsigned int k = 0; k < indices->size(); ++k)
+        {
+            unsigned int index = (*indices)[k];
+            if (index != firstVertex && index != currentVertex && index != lastVertex)
+            {
+                Math::Vector4f upper, lower, normal;
+                Vector3f *point = &(*points)[index];
+                upper.x = point->x;
+                upper.y = point->y;
+                upper.z = point->z;
+                point = &(*points)[index];
+                lower.x = point->x;
+                lower.y = point->y;
+                upper.z = maxZ;
+                lower.z = minZ;
+                normal.x = 0;
+                normal.y = 0;
+                normal.z = 0;
+                // The lower endpoint also receives the intersection point.
+                if (Geometry::SegmentIntersectsPolygon(&triangle[0], 3, &upper, &lower, &lower, &normal) &&
+                    upper.x < minX)
+                {
+                    minX = upper.x;
+                    interiorPosition = k;
+                }
+            }
+        }
+
+        int splitVertex = -1;
+        if (interiorPosition >= 0)
+        {
+            firstVertex = (*indices)[interiorPosition];
+
+            if (earPosition == indices->size() - 1)
+            {
+                const unsigned replacement = firstVertex;
+                indices->push_back(replacement);
+            }
+            else
+            {
+                const unsigned replacement = firstVertex;
+                indices->InsertAt(replacement, earPosition + 1);
+                splitVertex = firstVertex;
+            }
+        }
+        else
+        {
+            indices->RemoveAt(earPosition);
+        }
+        out->PushBack((*points)[firstVertex]);
+        out->PushBack((*points)[currentVertex]);
+        out->PushBack((*points)[lastVertex]);
+
+        if (splitVertex >= 0)
+        {
+            const unsigned split = splitVertex;
+            for (unsigned int i = 0; i < indices->size(); ++i)
+            {
+                if ((*indices)[i] == split)
+                {
+                    ECBase::ECDynArray<unsigned int> subpolygon(0);
+                    unsigned int cutPosition = i + 1;
+                    unsigned int vertex;
+                    do
+                    {
+                        vertex = (*indices)[cutPosition];
+                        subpolygon.push_back(vertex);
+                        indices->RemoveAt(cutPosition);
+                    } while (vertex != split);
+                    TriangulatePolygon(&subpolygon, points, out);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x00577B70
+void GraphicsStructures::GraphicsStructuresManager::ExportObjectMeshXml(const ECBase::ECString *modelName,
+                                                                        ECBase::ECString *dir, ECBase::ECString *name)
+{
+    Array<Math::Point4f> positions(0);
+    Array<Math::Point4f> normals(0);
+    Array<Math::Point4f> tangents(0);
+    Array<Math::Point4f> binormals(0);
+    Array<Array<Math::Point4f> > texCoords(0);
+    ECBase::ECDynArray<unsigned int> indices(0);
+    Graphics::GraphicsDriver *dev = D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver();
+    dev->LoadMeshFromXFile(modelName, &positions, &normals, &tangents, &binormals, &texCoords, &indices);
+    std::wofstream *stream = OpenMeshXml(*dir, *name);
+    WriteMeshGroupXml(stream, name, &positions, &normals, &tangents, &binormals, &texCoords, &indices);
+    CloseMeshXml(stream);
+}
+
+// FUNCTION: 0x00577F50 ECBase::ECDynArray<Resources>::ECDynArray(unsigned int)
+
+// FUNCTION: 0x00577FC0 ChunkPool<Renderer::LightStateOwner>::Grow
+
+// FUNCTION: 0x00578080 ChunkPool<Renderer::LightStateOwner>::Acquire
+
+// FUNCTION: 0x00578170
+GraphicsStructures::ObjectParams::ObjectParams() : objectId(-1), actorObjectId(-1), groupsMask(0), meshes(0)
+{
+}
+
+// FUNCTION: 0x00578200
+GraphicsStructures::ConstructObjectTask::ConstructObjectTask()
+{
+}
+
+// FUNCTION: 0x00578260
+GraphicsStructures::ConstructObjectTask::ConstructObjectTask(Multithreading::Event *event, const ECBase::ECString *name,
+                                                             const ECBase::ECString *objectName, int limit, int pool,
+                                                             int objectId, int actorObjectId, int groupsMask,
+                                                             const ECBase::ECString *replaceNode,
+                                                             const ECBase::ECString *variant)
+    : ConstructTask(), completionEvent(event)
+{
+    this->limit = limit;
+    memoryPoolId = pool;
+    objectParams.name = *name;
+    objectParams.name2 = *objectName;
+    objectParams.objectId = objectId;
+    objectParams.actorObjectId = actorObjectId;
+    objectParams.groupsMask = groupsMask;
+    objectParams.word = *replaceNode;
+    objectParams.pool = *variant;
+    objectParams.meshes.Clear(false);
+}
+
+// FUNCTION: 0x00AD5F80 `GraphicsStructures::GraphicsStructuresManager::CreateObject'::`5'::`dynamic atexit destructor for 's_doneEvent''
+// FUNCTION: 0x00AD5FD0 `GraphicsStructures::GraphicsStructuresManager::CreateObject'::`5'::`dynamic atexit destructor for 's_task''
+
+// FUNCTION: 0x00578340
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateObject(ObjectParams *objectParams)
+{
+    if (Multithreading::GetCurrentThreadId() != g_graphicsThreadId)
+    {
+        static Multithreading::Event s_doneEvent(0, 0);
+        static ConstructObjectTask s_task;
+        s_doneEvent.Reset();
+        s_task.Reset(&s_doneEvent, objectParams, GetMaxInt(), PoolIdTop());
+        Multithreading::ThreadManager::Get()->QueueTask(&s_task, 0);
+        s_doneEvent.Wait(0xffffffff);
+        return s_task.constructedObject;
+    }
+    ObjectParams *o = objectParams;
+    return this->CreateObjectDirect(&o->name, &o->name2, GetMaxInt(), PoolIdTop(), o->objectId, o->actorObjectId,
+                                    o->groupsMask, &o->word, &o->pool, &o->meshes);
+}
+
+// FUNCTION: 0x005784A0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateObjectFromArgs(
+    const ECBase::ECString *name, const ECBase::ECString *name2, int objectId, int actorObjectId, int groupsMask,
+    ECBase::ECString *replaceNode, ECBase::ECString *variant)
+{
+    ECBase::ECString *v = variant;
+    ObjectParams params;
+    params.name = *name;
+    params.name2 = *name2;
+    params.objectId = objectId;
+    params.actorObjectId = actorObjectId;
+    params.groupsMask = groupsMask;
+    params.word = *replaceNode;
+    params.pool = *v;
+    Graphics::IBaseObject *result = this->CreateObject(&params);
+    return result;
+}
+
+// FUNCTION: 0x005785B0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreatePolygonObject(const Vector3f *points,
+                                                                                          unsigned int count,
+                                                                                          Math::Vector4f *a,
+                                                                                          Math::Vector4f *b)
+{
+    unsigned int index = 0;
+    Array<Vector3f> triangles(0);
+    Array<Vector3f> pointsArr(0);
+    ECBase::ECDynArray<unsigned int> indices(0);
+    pointsArr.SetSize(count);
+    indices.Resize(count);
+    if (count > 0)
+    {
+        const Vector3f *src = points;
+        do
+        {
+            indices[index] = index;
+            Vector3f *dst = &pointsArr[index];
+            index = index + 1;
+            *dst = *src;
+            src = src + 1;
+        } while (index < count);
+    }
+    TriangulatePolygon(&indices, &pointsArr, &triangles);
+    Graphics::IBaseObject *prim = CreatePolygonPrimitive(points, count, &triangles[0], triangles.size, a, b);
+    static_cast<Object *>(prim)->CreateTriggerSubObject(points, &triangles[0], count, triangles.size);
+    return prim;
+}
+
+// FUNCTION: 0x00578700
+void GraphicsStructures::GraphicsStructuresManager::RegisterObject(Graphics::IBaseObject *object)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    objects.push_back(object);
+}
+
+// FUNCTION: 0x00578780
+bool GraphicsStructures::GraphicsStructuresManager::FindObjectsByModelName(
+    ECBase::ECString *name, ECBase::ECDynArray<Graphics::IBaseObject *> *out)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    out->Clear(false);
+    unsigned int count = objects.size();
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        if (objects[i]->GetModelName()->EqualsNoCase(*name))
+        {
+            out->push_back(objects[i]);
+        }
+    }
+    if (out->size() > 0)
+    {
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x005788B0
+std::wofstream *GraphicsStructures::GraphicsStructuresManager::OpenMeshXml(const ECBase::ECString &dir,
+                                                                           const ECBase::ECString &name)
+{
+    std::wofstream *stream = new std::wofstream();
+    ECBase::ECString fullName = dir + name + L".msh.xml";
+    ECBase::PoolString path = fullName.c_str();
+    std::string narrow(path.begin(), path.end());
+    stream->open(narrow.c_str(), std::ios::out);
+    *stream << L"<?xml version=\"1.0\" ?>\n";
+    *stream << L"<ModelMeshData Name=\"" << name.c_str() << L"\" Version=\"1\">\n";
+    return stream;
+}
+
+// FUNCTION: 0x00578B90
+void GraphicsStructures::GraphicsStructuresManager::WriteMeshGroupXml(
+    std::wofstream *os, ECBase::ECString *name, Array<Math::Point4f> *positions, Array<Math::Point4f> *normals,
+    Array<Math::Point4f> *tangents, Array<Math::Point4f> *binormals, Array<Array<Math::Point4f> > *texCoords,
+    ECBase::ECDynArray<unsigned int> *triangleIndices)
+{
+    const wchar_t *nameText = name->c_str();
+    *os << L"<MeshGroup Name=\"" << nameText << L"\">\n";
+    unsigned int count = positions->size;
+    if (count > 0)
+    {
+        *os << L"<Data Semantic=\"POSITION\" Type=\"Float4\" ElementCount=\"" << count << L"\">\n";
+        *os << L"<![CDATA[";
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            Array<Math::Point4f> *arr = positions;
+            float w = (*arr)[i].w;
+            float z = (*arr)[i].z;
+            float y = (*arr)[i].y;
+            float x = (*arr)[i].x;
+            *os << x << L" " << y << L" " << z << L" " << w << L"\n";
+        }
+        *os << L"]]>\n" << L"</Data>\n";
+    }
+    Array<Array<Math::Point4f> > *arrays = texCoords;
+    count = arrays->size;
+    if (count > 0)
+    {
+        for (unsigned int j = 0; j < count; ++j)
+        {
+            Array<Math::Point4f> local((*arrays)[j]);
+            unsigned int n = local.size;
+            *os << L"<Data Semantic=\"TEXCOORD\" Type=\"Float2\" ElementCount=\"" << n << L"\">\n";
+            *os << L"<![CDATA[";
+            for (unsigned int i = 0; i < n; ++i)
+            {
+                const Math::Point4f &v = local[i];
+                float y = v.y;
+                float x = v.x;
+                *os << x << L" " << y << L"\n";
+            }
+            *os << L"]]>\n" << L"</Data>\n";
+        }
+    }
+    count = tangents->size;
+    if (count > 0)
+    {
+        *os << L"<Data Semantic=\"TANGENT\" Type=\"Float4\" ElementCount=\"" << count << L"\">\n";
+        *os << L"<![CDATA[";
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            Array<Math::Point4f> *arr = tangents;
+            float w = (*arr)[i].w;
+            float z = (*arr)[i].z;
+            float y = (*arr)[i].y;
+            float x = (*arr)[i].x;
+            *os << x << L" " << y << L" " << z << L" " << w << L"\n";
+        }
+        *os << L"]]>\n" << L"</Data>\n";
+    }
+    count = binormals->size;
+    if (count > 0)
+    {
+        *os << L"<Data Semantic=\"BINORMAL\" Type=\"Float4\" ElementCount=\"" << count << L"\">\n";
+        *os << L"<![CDATA[";
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            Array<Math::Point4f> *arr = binormals;
+            float w = (*arr)[i].w;
+            float z = (*arr)[i].z;
+            float y = (*arr)[i].y;
+            float x = (*arr)[i].x;
+            *os << x << L" " << y << L" " << z << L" " << w << L"\n";
+        }
+        *os << L"]]>\n" << L"</Data>\n";
+    }
+    count = normals->size;
+    if (count > 0)
+    {
+        *os << L"<Data Semantic=\"NORMAL\" Type=\"Float4\" ElementCount=\"" << count << L"\">\n";
+        *os << L"<![CDATA[";
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            Array<Math::Point4f> *arr = normals;
+            float w = (*arr)[i].w;
+            float z = (*arr)[i].z;
+            float y = (*arr)[i].y;
+            float x = (*arr)[i].x;
+            *os << x << L" " << y << L" " << z << L" " << w << L"\n";
+        }
+        *os << L"]]>\n" << L"</Data>\n";
+    }
+    ECBase::ECDynArray<unsigned int> *indices = triangleIndices;
+    unsigned int n = indices->size();
+    if (n > 0)
+    {
+        *os << L"<Data Semantic=\"Indices\" IndexType=\"Index32\" IndexCount=\"" << n << L"\">\n";
+        *os << L"<![CDATA[";
+        for (unsigned int i = 0; i < n / 3; ++i)
+        {
+            *os << (*indices)[i * 3] << L" " << (*indices)[i * 3 + 1] << L" " << (*indices)[i * 3 + 2] << L"\n";
+        }
+        *os << L"]]>\n" << L"</Data>\n";
+    }
+    *os << L"</MeshGroup>";
+}
+
+// From
+// src/Rendering/0x00579300_GraphicsStructures_GraphicsStructuresManager_CloseMeshXml.cpp
+// FUNCTION: 0x00579300
+void GraphicsStructures::GraphicsStructuresManager::CloseMeshXml(std::wofstream *s)
+{
+    if (s != 0)
+    {
+        std::operator<<(*s, L"</ModelMeshData>");
+        s->close();
+        delete s;
+    }
+}
+
+// FUNCTION: 0x005793F0 ChunkPool<Renderer::LightStateOwner>::ChunkPool
+
+// FUNCTION: 0x00579480 ChunkPool<Renderer::LightStateOwner>::AcquireAndInit
+
+// The entry at 0x005794E0 receives the manager and tail-calls its embedded
+// pool.
+// FUNCTION: 0x005794E0
+Renderer::LightStateOwner *GraphicsStructures::GraphicsStructuresManager::AcquireLightState()
+{
+    return lightStatePool.AcquireAndInit();
+}
+
+// From
+// src/Rendering/0x005794F0_GraphicsStructures_ConstructMorphMergeObjectTask_ConstructMorphMergeObjectTask.cpp
+// FUNCTION: 0x005794F0
+GraphicsStructures::ConstructMorphMergeObjectTask::ConstructMorphMergeObjectTask(
+    Multithreading::Event *event, ECBase::ECDynArray<ECBase::ECString> *partNames,
+    Multithreading::SynchSafePointer<Morph> morphHandle, bool flag, const ECBase::ECString &name, int limit, int pool,
+    int objectId, int actorObjectId, int groupsMask)
+    : ConstructTask(), completionEvent(event), mergePartNames(0), morph(morphHandle), highLod(flag), objectName(name)
+{
+    this->objectId = objectId;
+    this->actorObjectId = actorObjectId;
+    this->groupsMask = groupsMask;
+    this->limit = limit;
+    memoryPoolId = pool;
+    mergePartNames = new ECBase::ECDynArray<ECBase::ECString>(*partNames);
+}
+
+// From
+// src/Rendering/0x005795F0_GraphicsStructures_ConstructMorphMergeObjectTask_ConstructMorphMergeObjectTask.cpp
+// FUNCTION: 0x005795F0
+inline GraphicsStructures::ConstructMorphMergeObjectTask::~ConstructMorphMergeObjectTask()
+{
+    if (mergePartNames)
+    {
+        delete mergePartNames;
+        mergePartNames = 0;
+    }
+}
+
+// FUNCTION: 0x005796A0
+GraphicsStructures::DependencyList::DependencyList()
+{
+}
+
+// FUNCTION: 0x00579710
+GraphicsStructures::GraphicsStructuresManager::~GraphicsStructuresManager()
+{
+}
+
+// FUNCTION: 0x005797C0
+Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::GraphicsStructuresManager::FindMesh(
+    ECBase::ECString *name)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    unsigned int count = meshes.InlineSize();
+    unsigned int i = 0;
+    if (i < count)
+    {
+        do
+        {
+            if (meshes[i].target != 0)
+            {
+                if (meshes[i].target != 0)
+                {
+                    if (meshes[i].Get()->GetName()->EqualsNoCase(*name))
+                    {
+                        Multithreading::SynchSafePointer<Mesh> local(meshes[i]);
+                        local.MakeStrong();
+                        return local;
+                    }
+                }
+            }
+            ++i;
+        } while (i < count);
+    }
+    return Multithreading::SynchSafePointer<Mesh>(0);
+}
+
+// FUNCTION: 0x00579960
+Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::GraphicsStructuresManager::
+    FindOrLoadMesh(ECBase::ECString *name, Graphics::GraphicsDriver *unused)
+{
+    Multithreading::SynchSafePointer<Mesh> local = this->FindMesh(name);
+    if (local.target != 0)
+    {
+        return local;
+    }
+    return this->LoadMesh(name);
+}
+
+// FUNCTION: 0x00579A30
+Multithreading::SynchSafePointer<GraphicsStructures::Morph> GraphicsStructures::GraphicsStructuresManager::GetMorph(
+    const ECBase::ECString *name)
+{
+    return FindOrLoadMorph(name, D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver());
+}
+
+// FUNCTION: 0x00579A70
+Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::GraphicsStructuresManager::LoadMesh(
+    ECBase::ECString *name)
+{
+    GraphicsStructures::StreamDataXMLBuilder::SetFullPrecisionFromMeshName(name);
+    ECBase::ECString lower = name->ToLowerAscii();
+    const ECBase::ECString &extension = lower.find(s_mshExtension, 0) != -1 ? g_emptyString : s_mshExtension;
+    ECBase::ECString meshName = lower + extension;
+    Multithreading::SynchSafePointer<GraphicsStructures::Mesh> result(0);
+    Resources res = Resources::Find(meshName + g_xmlExtension, kReadPriorityHigh);
+    if (res.resource != 0)
+    {
+        XMLParser2::IXMLParser *parser = XMLParser2::CreateXMLParser(res.Data(), res.Size());
+        GraphicsStructures::MeshBuilderXML2 *builder = new GraphicsStructures::MeshBuilderXML2(
+            parser, D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver());
+        if (parser->Parse())
+        {
+            result = builder->TakeResult();
+        }
+        delete builder;
+        XMLParser2::DestroyXMLParser(parser);
+    }
+    GraphicsStructures::StreamDataXMLBuilder::ClearFullPrecisionPositions();
+    if (result.target == 0)
+    {
+        GraphicsStructures::MeshBuilderGFF gff(D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver());
+        if (gff.Load(name))
+        {
+            result = gff.GetMesh();
+        }
+    }
+    if (result.target != 0)
+    {
+        this->AddMesh(&result);
+    }
+    return result;
+}
+
+// FUNCTION: 0x00579D20
+Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsStructures::GraphicsStructuresManager::
+    FindObjectBlueprint(const ECBase::ECString *name)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    unsigned int count = objectBlueprints.InlineSize();
+    unsigned int i = 0;
+    if (i < count)
+    {
+        do
+        {
+            if (objectBlueprints[i].target != 0)
+            {
+                if (objectBlueprints[i].target != 0)
+                {
+                    ECBase::ECString *s = &objectBlueprints[i].Get()->name;
+                    if (s->EqualsNoCase(*name))
+                    {
+                        Multithreading::SynchSafePointer<ObjectBlueprint> local(objectBlueprints[i]);
+                        local.MakeStrong();
+                        return local;
+                    }
+                }
+            }
+            ++i;
+        } while (i < count);
+    }
+    return Multithreading::SynchSafePointer<ObjectBlueprint>(0);
+}
+
+// FUNCTION: 0x00579EB0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateCrustObjectDirect(
+    ECBase::ECString *name, ECBase::ECString *effectName, Graphics::IBaseObject *target, int, int pool, int objectId,
+    int actorObjectId, int groupsMask)
+{
+    ECMemory::PoolScope scope(pool);
+    if (target != 0)
+    {
+        Object &object = static_cast<Object &>(*target);
+        if (object.GetCrustMap() != 0)
+        {
+            ECBase::ECString lowered = name->ToLowerAscii();
+            unsigned int pos = lowered.find(g_mmhExtension, 0);
+            if (pos != ECBase::ECString::npos)
+                lowered = lowered.CheckedSubstring(0, pos);
+            Multithreading::SynchSafePointer<ObjectBlueprint> handle = FindObjectBlueprint(&lowered);
+            if (handle.target == 0)
+                handle = LoadObjectBlueprint(&lowered);
+            if (handle.target == 0)
+                return 0;
+            return handle.Get()->InstantiateAsCrust(*effectName, &object, objectId, actorObjectId, groupsMask);
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0057A0A0
+unsigned char GraphicsStructures::GraphicsStructuresManager::ExportObjectMorphXml(Graphics::IBaseObject *object8,
+                                                                                  ECBase::ECString *name,
+                                                                                  WideStringStream *arg)
+{
+    if (object8 != 0)
+    {
+        Multithreading::SynchSafePointer<Morph> *other = static_cast<Object *>(object8)->GetMorphSafePointer();
+        Multithreading::SynchSafePointer<Morph> sp(*other);
+        if (sp.target == 0)
+        {
+            return 0;
+        }
+        if (!name->empty())
+        {
+            Morph *holder = sp.Get();
+            holder->name = *name;
+        }
+        return sp.Get()->WriteXML(*arg);
+    }
+    return 0;
+}
+
+// FUNCTION: 0x0057A180
+unsigned char GraphicsStructures::GraphicsStructuresManager::ExportObjectMorph(Graphics::IBaseObject *object8,
+                                                                               ECBase::ECString *name,
+                                                                               unsigned int platformTag,
+                                                                               unsigned char **outData,
+                                                                               unsigned int *outSize)
+{
+    if (object8)
+    {
+        Object *object = static_cast<Object *>(object8);
+        Multithreading::SynchSafePointer<Morph> morph(*object->GetMorphSafePointer());
+        if (!morph.target)
+            return 0;
+        ECBase::ECString *outputName = name;
+        if (!outputName->empty())
+        {
+            Morph *target = morph.Get();
+            target->name = *outputName;
+        }
+        return morph.Get()->Write(platformTag, outData, outSize);
+    }
+    return 0;
+}
+
+namespace GraphicsStructures
+{
+// FUNCTION: 0x0057A260
+Multithreading::SynchSafePointer<Morph> LoadMorph(const ECBase::ECString *name, Graphics::GraphicsDriver *device)
+{
+    Multithreading::SynchSafePointer<Morph> result(0);
+    ECBase::ECString lower = name->ToLowerAscii();
+    unsigned int extension = lower.find(g_morExtension, 0);
+    const ECBase::ECString &suffix = extension != ECBase::ECString::npos ? g_emptyString : g_morExtension;
+    ECBase::ECString morphName = lower + suffix;
+    ECBase::ECString xmlName = morphName + g_xmlExtension;
+    if (ECResMan::IsValidResourceName(xmlName, false))
+    {
+        Resources res = Resources::Find(xmlName, kReadPriorityHigh);
+        if (res.resource)
+        {
+            XMLParser3000::ExpatParser parser;
+            MorphBuilderXML builder(device);
+            const bool parsed = parser.Parse(static_cast<const char *>(res.Data()), res.Size(), &builder);
+            if (parsed)
+            {
+                result = builder.TakeMorph();
+            }
+        }
+    }
+    if (!result.target)
+    {
+        Resources res = Resources::Find(morphName, kReadPriorityHigh);
+        if (res.resource)
+        {
+            MorphBuilderXML builder(device);
+            const bool loaded = builder.Load(&res);
+            if (loaded)
+            {
+                result = builder.TakeMorph();
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace GraphicsStructures
+
+// FUNCTION: 0x0057A510
+Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsStructures::ModelHierarchyReader::
+    GetBlueprint()
+{
+    return blueprint;
+}
+
+// FUNCTION: 0x0057A550
+GraphicsStructures::XMLToGff4Converter::~XMLToGff4Converter()
+{
+}
+
+// FUNCTION: 0x0057A6F0
+Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsStructures::GraphicsStructuresManager::
+    LoadObjectBlueprint(const ECBase::ECString *name)
+{
+    ECBase::ECString lower = name->ToLowerAscii();
+    const ECBase::ECString &ext = lower.find(g_mmhExtension, 0) != -1 ? g_emptyString : g_mmhExtension;
+    ECBase::ECString path = lower + ext;
+    Multithreading::SynchSafePointer<ObjectBlueprint> result(0);
+    Graphics::GraphicsDriver *driver = D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver();
+    Resources res = Resources::Find(path + g_xmlExtension, kReadPriorityHigh);
+    if (res.resource != 0)
+    {
+        unsigned char *mmhData = 0;
+        unsigned char *phyData = 0;
+        int mmhSize = 0;
+        int phySize = 0;
+        XMLToGff4Converter conv(static_cast<const char *>(res.Data()), res.Size());
+        bool mmhOk = conv.BuildMMH(&mmhData, &mmhSize, 0x20204350);
+        unsigned char hasPhy = 0;
+        if (mmhOk && conv.BuildPHY(&phyData, &phySize, &hasPhy, 0x20204350))
+        {
+            ModelHierarchyReader reader(driver);
+            if (reader.ReadGff4(mmhData, mmhSize))
+            {
+                result = reader.GetBlueprint();
+                if (result.target != 0 && hasPhy != 0)
+                {
+                    PHYLoader loader(result);
+                    loader.LoadPHY(phyData, phySize, 1);
+                }
+            }
+        }
+    }
+    else
+    {
+        ModelHierarchyReader reader(driver);
+        if (reader.LoadModelHierarchy(&path))
+        {
+            result = reader.GetBlueprint();
+            if (result.target != 0)
+            {
+                if (Multithreading::GetCurrentThreadId() != g_graphicsThreadId || g_vfxModelLoadInProgress == 0)
+                {
+                    PHYLoader loader(result);
+                    ECBase::ECString phyPath = path.Left(path.length() - 4) + s_phyExtension;
+                    loader.LoadFromResource(&phyPath, 1);
+                }
+            }
+        }
+    }
+    if (result.target != 0)
+    {
+        this->AddObjectBlueprint(&result);
+    }
+    return result;
+}
+
+// FUNCTION: 0x0057AB20 ECBase::ECDynArray<Multithreading::SynchSafePointer<GraphicsStructures::Morph> >::VectorEraseAt
+
+// FUNCTION: 0x0057ABC0
+void GraphicsStructures::GraphicsStructuresManager::PurgeExpired()
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+
+    unsigned int i = 0;
+    while (i < meshes.size())
+    {
+        if (meshes[i].target != 0)
+        {
+            i = i + 1;
+        }
+        else
+        {
+            meshes.VectorEraseAt(i);
+        }
+    }
+
+    i = 0;
+    while (i < objectBlueprints.size())
+    {
+        if (objectBlueprints[i].target != 0)
+        {
+            i = i + 1;
+        }
+        else
+        {
+            objectBlueprints.VectorEraseAt(i);
+        }
+    }
+
+    i = 0;
+    while (i < morphs.size())
+    {
+        if (morphs[i].target != 0)
+        {
+            i = i + 1;
+        }
+        else
+        {
+            morphs.VectorEraseAt(i);
+        }
+    }
+
+    lock.Unlock();
+}
+
+// FUNCTION: 0x0057AD10
+void GraphicsStructures::GraphicsStructuresManager::AddMesh(Multithreading::SynchSafePointer<Mesh> *handle)
+{
+    Multithreading::ScopedLock lock(&mutex, false);
+    lock.Lock(-1);
+    meshes.push_back(*handle);
+    meshes.Back().MakeWeak();
+}
+
+// FUNCTION: 0x0057ADA0
+Multithreading::SynchSafePointer<GraphicsStructures::Morph> GraphicsStructures::GraphicsStructuresManager::
+    FindOrLoadMorph(const ECBase::ECString *name, Graphics::GraphicsDriver *device)
+{
+    Multithreading::SynchSafePointer<Morph> result(0);
+    {
+        Multithreading::ScopedLock lock(&mutex, false);
+        lock.Lock(-1);
+        unsigned int count = morphs.size();
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            if (morphs[i].target)
+            {
+                ECBase::ECString *str = &morphs[i].Get()->name;
+                if (str->EqualsNoCase(*name))
+                {
+                    result = morphs[i];
+                    result.MakeStrong();
+                    return result;
+                }
+            }
+        }
+    }
+    result = LoadMorph(name, device);
+    if (result.target)
+    {
+        Multithreading::ScopedLock lock(&mutex, false);
+        lock.Lock(-1);
+        morphs.push_back(result);
+        morphs.Back().MakeWeak();
+    }
+    return result;
+}
+
+// FUNCTION: 0x0057AFB0
+unsigned char GraphicsStructures::GraphicsStructuresManager::AddObjectMorphTargets(Graphics::IBaseObject *object8,
+                                                                                   const ECBase::ECString &name,
+                                                                                   GUI::HeadPreset *preset)
+{
+    if (!object8)
+        return 0;
+    {
+        GraphicsStructures::Object *obj = static_cast<Object *>(object8);
+        Multithreading::SynchSafePointer<Morph> p(*obj->GetMorphSafePointer());
+        if (p.target != 0)
+        {
+            p.MakeWeak();
+        }
+        unsigned char success = object8->AddMorphTargets(&name, preset);
+        if (!success)
+        {
+            return 0;
+        }
+        if (!(*obj->GetMorphSafePointer() == p))
+        {
+            if (!g_graphics->IsGameRenderingEnabled() && p.target != 0)
+            {
+                Morph *current = obj->GetMorphSafePointer()->Get();
+                const ECBase::ECString &previousName = p.Get()->name;
+                if (previousName == current->name)
+                {
+                    Multithreading::SynchSafeDeleteQueue::Get()->DeleteUnreferenced(true);
+                }
+            }
+            {
+                Multithreading::ScopedLock lock(&mutex, false);
+                lock.Lock(-1);
+                Multithreading::SynchSafePointer<Morph> *ptr = obj->GetMorphSafePointer();
+                morphs.push_back(*ptr);
+                morphs.Back().MakeWeak();
+            }
+        }
+        return obj->GetMorphSafePointer()->target != 0;
+    }
+}
+
+// FUNCTION: 0x0057B150
+GraphicsStructures::GraphicsStructuresManager::GraphicsStructuresManager()
+    : mutex(true, 0), unitSphereDeviceMesh(0), unitBoxDeviceMesh(0), lightStatePool(500)
+{
+    LoadDependencies(dependencies, L"modelhierarchies.fdl");
+}
+
+// FUNCTION: 0x0057B250
+GraphicsStructures::GraphicsStructuresManager *GraphicsStructures::GraphicsStructuresManager::Create()
+{
+    GraphicsStructuresManager *p = new GraphicsStructuresManager();
+    s_instance = p;
+    return p;
+}
+
+// FUNCTION: 0x0057B2D0
+void GraphicsStructures::GraphicsStructuresManager::AddObjectBlueprint(
+    Multithreading::SynchSafePointer<ObjectBlueprint> *handle)
+{
+    if (handle->target != 0)
+    {
+        Multithreading::ScopedLock lock(&mutex, false);
+        lock.Lock(-1);
+        objectBlueprints.push_back(*handle);
+        objectBlueprints.Back().MakeWeak();
+    }
+}
+
+// FUNCTION: 0x0057B370
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateObjectDirect(
+    const ECBase::ECString *name, const ECBase::ECString *objectName, int, int pool, int objectId, int actorObjectId,
+    int groupsMask, ECBase::ECString *replaceNode, ECBase::ECString *variant,
+    ECBase::ECDynArray<MeshLightmapRecord> *lightmaps)
+{
+    ECMemory::PoolScope scope(pool);
+    ECBase::ECString lowered = name->ToLowerAscii();
+    unsigned int idx = lowered.find(g_mmhExtension, 0);
+    if (idx != ECBase::ECString::npos)
+        lowered = lowered.CheckedSubstring(0, idx);
+
+    Multithreading::SynchSafePointer<ObjectBlueprint> handle = FindObjectBlueprint(&lowered);
+    if (!handle.target)
+    {
+        handle = LoadObjectBlueprint(&lowered);
+        if (!handle.target)
+            return 0;
+    }
+
+    Object *inst = handle.Get()->Instantiate(*objectName, objectId, actorObjectId, groupsMask,
+                                             ECBase::ECDynArray<Multithreading::SynchSafePointer<ObjectBlueprint> >(0));
+    Graphics::IBaseObject *result;
+    if (inst)
+    {
+        inst->CacheSoundMaterial();
+        if (replaceNode->size() != 0)
+            ReplaceFirstMeshNode(inst, replaceNode);
+        result = inst;
+        ApplyLightmapsOrTextureVariant(result, lightmaps, variant);
+    }
+    else
+    {
+        result = 0;
+    }
+    return result;
+}
+
+// FUNCTION: 0x0057B5A0
+Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateMergeObjectDirect(
+    ECBase::ECDynArray<ECBase::ECString> *partNames, const ECBase::ECString *objectName, int, int pool, int objectId,
+    int actorObjectId, int groupsMask)
+{
+    ECMemory::PoolScope guard(pool);
+    const ECBase::ECDynArray<ECBase::ECString> *names = partNames;
+    if (names->size() == 0)
+    {
+        return 0;
+    }
+    ECBase::ECDynArray<Multithreading::SynchSafePointer<ObjectBlueprint> > parts(0);
+    Multithreading::SynchSafePointer<ObjectBlueprint> cur(0);
+    const unsigned n = names->size();
+    for (unsigned j = 0; j < n; ++j)
+    {
+        cur = FindObjectBlueprint(&(*names)[j]);
+        if (cur.target == 0)
+            cur = LoadObjectBlueprint(&(*names)[j]);
+        if (cur.target != 0)
+            parts.push_back(cur);
+    }
+    Graphics::IBaseObject *result;
+    if (parts.RawFirst() != 0 && parts.InlineSize() != 0)
+    {
+        cur = parts[0];
+        parts.VectorEraseAt(0);
+        result = cur.Get()->Instantiate(*objectName, objectId, actorObjectId, groupsMask, parts);
+    }
+    else
+    {
+        result = 0;
+    }
+    return result;
+}

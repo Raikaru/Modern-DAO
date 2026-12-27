@@ -1,0 +1,386 @@
+// The original translation unit of the object 0x004BE890..0x004BF090 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/ResourcesPCH.h"
+#include "Resource.h"
+#include "ECMemory/ECMemory.h"
+#include "ECResMan.h"
+#include "ECResMan/ReadRequest.h"
+#include "ECResMan/ResMan.h"
+#include "ECResMan/ResourceSource.h"
+#include "ECResMan/RIMSource.h"
+#include "Resources.h"
+#include <string.h>
+#include <wchar.h>
+
+extern unsigned int g_streamingThreadId;
+
+// FUNCTION: 0x004BE890
+Resource::Resource()
+    : source(0), bytes(0), request(0), offset(0xffffffff), fileSize(0xffffffff), length(0xffffffff), state(0)
+{
+    referenceCount = 0;
+    markedForRemoval = 0;
+    hasReplacementBuffer = false;
+    borrowed = false;
+    read = false;
+}
+
+// FUNCTION: 0x004BE8D0
+void Resource::AddReference()
+{
+    ++referenceCount;
+}
+
+// FUNCTION: 0x004BE8E0
+ECResMan::ReadRequest *Resource::GetReadRequest()
+{
+    if (request == 0)
+    {
+        request = new ECResMan::ReadRequest(this);
+    }
+    return request;
+}
+
+// FUNCTION: 0x004BE950
+void Resource::ReadOnFirstUse()
+{
+    if (read)
+    {
+        return;
+    }
+    if (!source->Lock(false))
+    {
+        return;
+    }
+    if (source->Decrypt(bytes, fileSize))
+    {
+        ECBase::ECString ext = ECResMan::GetFileExtension(&name);
+        EC::PureResourceHelper *proc = FindProcessor(ext);
+        if (!proc)
+        {
+            state = 2;
+        }
+        else
+        {
+            void *processedBytes = 0;
+            unsigned int processedSize = 0;
+            if (proc->LoadResource(bytes, fileSize, this, &processedBytes, &processedSize) == 1)
+            {
+                if (!proc->InPlace())
+                {
+                    if (!borrowed)
+                    {
+                        delete[] bytes;
+                    }
+                    bytes = static_cast<unsigned char *>(processedBytes);
+                }
+                state = 2;
+            }
+            else
+            {
+                state = 3;
+            }
+        }
+    }
+    else
+    {
+        state = 3;
+    }
+    ECResMan::ResourceSource *src = source;
+    read = true;
+    src->Unlock();
+}
+
+// FUNCTION: 0x004BEA90
+void Resource::FreeReadRequest()
+{
+    ECResMan::ReadRequest *req = request;
+    request = 0;
+    req->mutex.Unlock();
+    delete req;
+}
+
+// FUNCTION: 0x004BEAC0
+Resource::~Resource()
+{
+    if (request != 0)
+    {
+        request->mutex.Lock(-1);
+        // A pending read (state 1 or 2) is told to cancel (4) and left to its
+        // reader; any other is freed here. The flag tested twice gives the
+        // exe's block order (FreeReadRequest out of line after the delete
+        // path) and the local the unlock's reload through eax.
+        bool pending = request->status == 1 || request->status == 2;
+        if (pending)
+        {
+            request->status = 4;
+        }
+        if (!pending)
+        {
+            FreeReadRequest();
+        }
+        else
+        {
+            ECResMan::ReadRequest *pendingRequest = request;
+            pendingRequest->mutex.Unlock();
+        }
+    }
+    if (!borrowed)
+    {
+        if (bytes != 0)
+        {
+            delete[] bytes;
+            bytes = 0;
+        }
+    }
+    else if (state == 2 && bytes != 0)
+    {
+        EC::PureResourceHelper *proc = FindProcessor(ECResMan::GetFileExtension(&name));
+        if (proc != 0)
+        {
+            proc->FreeResource(bytes, length, this);
+            if (!proc->InPlace())
+            {
+                bytes = 0;
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x004BEBC0
+int Resource::UpdateLoadState()
+{
+    if (state == 1)
+    {
+        ECResMan::ResourceSource *lockedSource = source;
+        if (lockedSource->Lock(false))
+        {
+            if (request != 0)
+            {
+                if (request->mutex.Lock(0))
+                {
+                    switch (request->status)
+                    {
+                    case 3:
+                        state = 2;
+                        FreeReadRequest();
+                        break;
+                    case 1:
+                    case 2:
+                        state = 1;
+                        break;
+                    case 5:
+                        state = 3;
+                        FreeReadRequest();
+                        break;
+                    case 0:
+                    case 4:
+                        state = 0;
+                        break;
+                    }
+                    if (request != 0)
+                    {
+                        request->mutex.Unlock();
+                    }
+                }
+            }
+            else
+            {
+                if (lockedSource->GetSortRank() == 2 && !lockedSource->closed)
+                {
+                    if (g_streamingThreadId == -1 || Multithreading::GetCurrentThreadId() == g_streamingThreadId)
+                    {
+                        static_cast<ECResMan::RIMSource *>(source)->Pump();
+                    }
+                }
+                else
+                {
+                    state = 0;
+                }
+            }
+            lockedSource->Unlock();
+        }
+    }
+    return state;
+}
+
+// FUNCTION: 0x004BECD0
+void Resource::StartLoad(int a, Multithreading::Task *b, bool wait)
+{
+    ECResMan::ResourceSource *src = source;
+    if (!src->closed && state != 1 && state != 2 && length > 0)
+    {
+        state = 1;
+        if (offset != 0xffffffff)
+        {
+            if (src->RequestRead(this, a, b, wait) != true)
+            {
+                state = 3;
+            }
+        }
+        else
+        {
+            Resource *other = ECResMan::Manager()->FindResourceInSource(&name, &src->name, a, 0);
+            if (other != this && other != 0)
+            {
+                int r = other->UpdateLoadState();
+                while (r == 1)
+                {
+                    ECResMan::Manager()->Unlock();
+                    Multithreading::Yield();
+                    ECResMan::Manager()->Lock(0);
+                    r = other->UpdateLoadState();
+                }
+                r = other->UpdateLoadState();
+                if (r == 2)
+                {
+                    bytes = new unsigned char[other->length];
+                    if (bytes != 0)
+                    {
+                        memcpy(bytes, other->bytes, other->length);
+                        state = 2;
+                        return;
+                    }
+                }
+            }
+            state = 3;
+        }
+    }
+}
+
+// FUNCTION: 0x004BEDE0
+bool Resource::FreeWhenUnused()
+{
+    bool result = false;
+    if (source->Lock(false))
+    {
+        if (referenceCount == 0 && !borrowed)
+        {
+            if (request != 0)
+            {
+                request->mutex.Lock(-1);
+                int st = request->status;
+                if (st == 1 || st == 2)
+                {
+                    ECResMan::ReadRequest *r = request;
+                    r->status = 4;
+                    r = request;
+                    r->mutex.Unlock();
+                    request = 0;
+                }
+                else
+                {
+                    FreeReadRequest();
+                    delete[] bytes;
+                    bytes = 0;
+                    hasReplacementBuffer = false;
+                    state = 0;
+                }
+            }
+            if (state == 2)
+            {
+                if (bytes != 0)
+                {
+                    ECBase::ECString ext = ECResMan::GetFileExtension(&name);
+                    EC::PureResourceHelper *p = FindProcessor(ext);
+                    if (p != 0 && read)
+                    {
+                        p->FreeResource(bytes, length, this);
+                        if (!p->InPlace())
+                        {
+                            bytes = 0;
+                        }
+                    }
+                    delete[] bytes;
+                    bytes = 0;
+                }
+                state = 0;
+                read = false;
+                hasReplacementBuffer = false;
+            }
+            result = true;
+        }
+        source->Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004BEF40
+bool Resource::ReplaceBuffer(unsigned int length, unsigned int fileSize, unsigned char *newBytes)
+{
+    int st;
+    bool result = false;
+    st = UpdateLoadState();
+    while (st == 1)
+    {
+        ECResMan::Manager()->Unlock();
+        Multithreading::Yield();
+        ECResMan::Manager()->Lock(0);
+        st = UpdateLoadState();
+    }
+    if (source->Lock(false))
+    {
+        if (referenceCount == 0 && !borrowed)
+        {
+            result = true;
+            this->fileSize = fileSize;
+            this->length = length;
+            markedForRemoval = 0;
+            delete[] bytes;
+            bytes = newBytes;
+            if (newBytes != 0)
+            {
+                hasReplacementBuffer = true;
+                read = false;
+                ReadOnFirstUse();
+            }
+            else
+            {
+                hasReplacementBuffer = false;
+                state = 0;
+            }
+        }
+        source->Unlock();
+    }
+    return result;
+}
+
+// FUNCTION: 0x004BF010
+void Resource::DropReference()
+{
+    if (referenceCount > 0)
+    {
+        --referenceCount;
+    }
+    if (referenceCount == 0)
+    {
+        FreeWhenUnused();
+    }
+}
+
+// FUNCTION: 0x004BF030
+void Resource::AttachMemory(unsigned char *data, unsigned int size)
+{
+    FreeWhenUnused();
+    this->bytes = data;
+    this->length = size;
+    this->fileSize = size;
+    this->borrowed = true;
+    ReadOnFirstUse();
+    this->request = 0;
+}
+
+// FUNCTION: 0x004BF060
+void *Resource::GetBuffer()
+{
+    if (UpdateLoadState() == 2)
+    {
+        ReadOnFirstUse();
+        if (UpdateLoadState() == 2)
+        {
+            return bytes;
+        }
+    }
+    return 0;
+}

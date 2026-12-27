@@ -1,0 +1,139 @@
+#pragma once
+// sizeof 0x1D0.
+#include "Math/SineFade.h"
+#include "Math/Vector4f.h"
+#include "Math/VectorXYZ4f.h"
+#include "Camera/VectorEase.h"
+#include "EC/ChunkViewer.h"
+#include "CameraControllerBase.h"
+#include "Point2i.h"
+#include <stddef.h>
+#include <ECBase/ECDynArray.h>
+class CCObject;
+class CameraRig;
+class CCCreature;
+// Each entry pairs an active party creature with its selection state.
+struct ActivePartyMember
+{
+    CCCreature *creature;
+    bool selected;
+};
+
+class ActivePartyList : public ECBase::ECDynArray<ActivePartyMember *>
+{
+  public:
+    // The address library calls this constructor CollectActivePartyMembers.
+    ActivePartyList();
+    // 0x00770FA0: deletes the members, then the array's own out-of-line destructor (0x0046C760).
+    ~ActivePartyList();
+};
+
+class CameraControllerExplore : public CameraControllerBase
+{
+  public:
+    typedef ECBase::ECDynArray<ActivePartyMember *> PartyMembers;
+
+    virtual void OnTargetChanged(CCObject *target,
+                                 CCObject *p2);             // override slot 0, 0x007709B0
+    virtual void OnZoomChanged(float zoom);                 // override slot 1, 0x0076FAA0
+    virtual bool IsTacticalCamera();                        // override slot 2, 0x0076EF50
+    virtual bool IsTacticalView();                          // override slot 3, 0x0076EF10
+    virtual ~CameraControllerExplore();                     // 0x0076EF00 (slot 4 uses the scalar
+                                                            // deleting destructor at 0076FA80)
+    virtual void SyncZoomToScene();                         // override slot 5, 0x0076FD70
+    virtual void vf18();                                    // override slot 6, 0x0076EA10
+    virtual void Update(float dt);                          // override slot 7, 0x007714B0
+    virtual void SnapToTarget();                            // override slot 8, 0x0076FCE0
+    virtual void ResetBehind();                             // override slot 9, 0x00770FF0
+    virtual ECBase::ECString GetModeName();                 // override slot 11, 0x0076EF20
+    virtual Math::Vector4f GetFocus() const;                // override slot 12, 0x0076EC30
+    virtual Math::Vector4f GetPivotOffset();                // override slot 13, 0x0076F640
+    virtual bool IsCameraAboveRoofCutoff();                 // override slot 14, 0x0076F6E0
+    virtual bool vf3C();                                    // slot 15, folded with IsTacticalCamera (0076EF50)
+    virtual bool vf44();                                    // slot 17, folded with IsTacticalCamera (0076EF50)
+    virtual bool IsPanDragging();                           // override slot 18, 0x0076EF60
+    virtual void SendCameraTelemetry();                     // override slot 19, 0x0076EC50
+    void ApplyOrbit();                                      // 0x0076EFA0
+    void BeginFocusEase(CCObject *param1, CCObject *from);  // 0x007707D0
+    CameraControllerExplore(CameraRig *sceneCamera);        // 0x0076F890
+    void ClearPan();                                        // 0x0076EC00
+    void EaseFocusBackToTarget(CCObject *target);           // 0x0076F470
+    void EaseTacticalHeight(float dt, PartyMembers *party); // 0x00770030
+    Math::Vector4f GetFocusOffset();                        // 0x0076EBB0
+    float GetRoofCutoffHeight();                            // 0x0076FD30
+    float GetViewBlend(int towardTactical);                 // 0x0076EAB0
+    bool IsHostileTargetInCentre(CCCreature *leader,
+                                 PartyMembers *party); // 0x00770A10
+    bool IsTacticalViewClear(bool wide);               // 0x0076F380
+    bool PanClearsLevel(const Math::Vector4f *pos);    // 0x0076F420
+    void ReleaseBlockedTactical();                     // 0x0076FBC0
+    void SetPitchFromZoom();                           // 0x0076F550
+    void SetPitchLockForView();                        // 0x0076EA90
+    void StepFocusEase(float dt, CCObject *target);    // 0x0076FB60
+    void TacticalStep(float dt, CCCreature *target,
+                      PartyMembers *party); // 0x00771060
+    void UpdateCollisionMode();             // 0x0076F0B0
+    void UpdateFieldOfView();               // 0x0076F120
+    void UpdatePitch(float dt);             // 0x0076F1B0
+    void UpdateRoofFade(bool immediate);    // 0x0076F5A0
+    void UpdateFocus(float dt);             // 0x00771250
+    void UpdateUsageStats(float dt);        // 0x0076F750
+    void UpdateViewSwitch(float dt);        // 0x0076FBF0
+    unsigned char ObjectScreenPosition(CCObject *object,
+                                       const Math::Vector4f *offset); // 0x0076EBE0: IsObjectOnScreen's result
+    bool PartyInView(CCObject *obj, PartyMembers *party,
+                     const Math::Vector4f *offset);               // 0x00770230
+    void PullToParty(float dt, bool inView, PartyMembers *party); // 0x0076FDD0
+    void KeepInView(CCCreature *leader, PartyMembers *party);     // 0x00770BB0
+
+    struct PanInput
+    {
+        int x;
+        int y;
+        char directional;
+    };
+    void PlayerPan(float dt, PanInput *input, CCObject *target,
+                   PartyMembers *party); // 0x007703F0
+
+    static float s_sidewaysFocusFactor; // 0x00C379A0
+    static float s_closeViewZoom;
+    static float s_closeFieldOfView;
+    static float s_tacticalFieldOfView;
+    static float s_tacticalPitchDegrees;
+    static float s_closeViewPitchDegrees;
+    static float s_roofFadeSeconds;
+    static float s_wheelStepScale;
+    static float g_closeDistance;
+    static float g_farDistance;
+    static float s_focusEaseSeconds;     // 0x00C0E044
+    static float s_focusEaseMinSeconds;  // 0x00C0E048
+    static float s_focusEaseMaxDistance; // 0x00C0E04C
+    static float s_closeViewMinPitchDegrees;
+
+    // +0x0..0x70: CameraControllerBase
+    Math::VectorXYZ4f focus;              // +0x70
+    Math::VectorXYZ4f targetLastPosition; // +0x80
+    int tacticalViewFlag;                 // +0x90
+    float closePitchDegrees;              // +0x94
+    float keptPitchDegrees;               // +0x98
+    unsigned char roofFadeOn;             // +0x9C
+    unsigned char roomLevel;              // +0x9D
+    unsigned char tacticalBlocked;        // +0x9E
+    float roofCutoffHeight;               // +0xA0
+    EC::ChunkViewer viewer;               // +0xB0
+    Point2i panDragAnchor;                // +0xE0
+    float partyHeight;                    // +0xE8
+    float pullSpeed;                      // +0xEC
+    Math::Vector4f dragPanOffset;         // +0xF0
+    Math::VectorXYZ4f panOffset;          // +0x100
+    Math::Vector4f flatForward;           // +0x110
+    Math::Vector4f flatRight;             // +0x120
+    Camera::VectorEase focusEase;         // +0x130
+    Math::SineFade heightRamp;            // +0x190
+    float usageTimer;                     // +0x1B0
+    float usageZoomSum;                   // +0x1B4
+    unsigned usageCloseSeconds;           // +0x1B8
+    unsigned usageTacticalSeconds;        // +0x1BC
+    char pad_01C0[0x4];                   // +0x1C0 nothing proves a field here
+    unsigned usageSeconds;                // +0x1C4
+};

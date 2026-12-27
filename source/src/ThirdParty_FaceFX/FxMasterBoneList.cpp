@@ -1,0 +1,416 @@
+#include "OC3Ent/Face/FxArchive.h"
+#include "OC3Ent/Face/FxArraySerialize.h"
+#include "OC3Ent/Face/FxBonePoseNode.h"
+#include "OC3Ent/Face/FxClass.h"
+#include "OC3Ent/Face/FxCompiledFaceGraph.h"
+#include "OC3Ent/Face/FxFaceGraph.h"
+#include "OC3Ent/Face/FxMasterBoneList.h"
+#include "dao_vc8_intrin.h"
+#include <new>
+
+namespace OC3Ent
+{
+namespace Face
+{
+
+// FUNCTION: 0x00A186E0
+void ConstructAtFxMasterBonePose(FxMasterBonePose *storage)
+{
+    new (storage) FxMasterBonePose;
+}
+
+// FUNCTION: 0x00A18740
+void ConstructMasterBonePose(FxMasterBonePose *destination, const FxMasterBonePose *source)
+{
+    new (destination) FxMasterBonePose(*source);
+}
+
+// FUNCTION: 0x00A187A0
+FxArrayStorage<FxMasterBonePose>::~FxArrayStorage()
+{
+    FxMasterBonePose *end = data + count;
+    for (FxMasterBonePose *pose = data; pose != end; ++pose)
+        if (pose)
+            pose->~FxMasterBonePose();
+    ReleaseStorage();
+}
+
+// FUNCTION: 0x00A187F0
+template <> void FxArray<FxMasterBonePose>::Reserve(unsigned n)
+{
+    if (n > capacity)
+    {
+        FxArrayStorage<FxMasterBonePose> temp(n);
+        while (temp.count < count)
+        {
+            const FxMasterBonePose *source = data + temp.count;
+            FxMasterBonePose *dest = temp.data + temp.count;
+            new (dest) FxMasterBonePose(source);
+            ++temp.count;
+        }
+        Swap(temp);
+    }
+}
+
+// Appends a bone pose, growing and copying the backing storage when full.
+// FUNCTION: 0x00A18930
+template <> void FxArray<FxMasterBonePose>::PushBack(const FxMasterBonePose &value)
+{
+    if (count >= capacity)
+    {
+        unsigned newCapacity = capacity == 0 ? 1 : capacity * 2;
+        FxArrayStorage<FxMasterBonePose> replacement(newCapacity);
+        while (replacement.count < count)
+        {
+            const FxMasterBonePose *source = data + replacement.count;
+            FxMasterBonePose *destination = replacement.data + replacement.count;
+            new (destination) FxMasterBonePose(source);
+            ++replacement.count;
+        }
+        ConstructMasterBonePose(replacement.data + replacement.count, &value);
+        ++replacement.count;
+        Swap(replacement);
+    }
+    else
+    {
+        ConstructMasterBonePose(data + count, &value);
+        ++count;
+    }
+}
+
+template <> inline void SerializeArrayElement(FxMasterBonePose *pose, FxArchive &archive)
+{
+    FxBone *bone = &pose->bone;
+    FxArchive &stream = archive << pose->index;
+    bone->Serialize(stream);
+}
+
+// FUNCTION: 0x00A18AD0
+template <> FxArchive &FxArray<FxMasterBonePose>::Serialize(FxArchive &archive)
+{
+    unsigned int length;
+    SerializeArrayLength(archive, count, length);
+    return SerializeObjectArray(*this, archive, length, ConstructAtFxMasterBonePose);
+}
+
+// Copies an array of bone poses.
+// FUNCTION: 0x00A18C50
+template <> FxArray<FxMasterBonePose>::FxArray(const FxArray &other) : FxArrayStorage<FxMasterBonePose>(&other)
+{
+    while (count < other.count)
+    {
+        const FxMasterBonePose *source = other.data + count;
+        FxMasterBonePose *destination = data + count;
+        new (destination) FxMasterBonePose(source);
+        ++count;
+    }
+}
+
+// FUNCTION: 0x00A18D60
+FxMasterBoneListEntry::FxMasterBoneListEntry(const FxBone &source)
+    : bone(source), inverseRotation(source.rotation.GetInverse()), index(0x7fffffff), defaultWeight(1.0f), weight(1.0f),
+      poses(0)
+{
+}
+
+// FUNCTION: 0x00A18E00
+inline FxMasterBoneListEntry::~FxMasterBoneListEntry()
+{
+}
+
+// FUNCTION: 0x00A18E60
+FxMasterBoneListEntry::FxMasterBoneListEntry(const FxMasterBoneListEntry &other)
+    : bone(other.bone), inverseRotation(other.inverseRotation), index(other.index), defaultWeight(other.defaultWeight),
+      weight(other.weight), poses(other.poses)
+{
+}
+
+// FUNCTION: 0x00A18EF0
+FxMasterBoneListEntry::FxMasterBoneListEntry()
+    : inverseRotation(), index(0x7fffffff), defaultWeight(1.0f), weight(1.0f), poses(0)
+{
+}
+
+extern FxClass *g_fxBonePoseNodeClass;
+extern FxClass *g_fxFaceGraphNodeClass;
+
+static inline FxClass *BonePoseClass()
+{
+    if (!g_fxBonePoseNodeClass)
+        g_fxBonePoseNodeClass = FxBonePoseNode::ConstructClassDesc();
+    return g_fxBonePoseNodeClass;
+}
+
+static inline FxClass *GraphNodeClass()
+{
+    if (!g_fxFaceGraphNodeClass)
+        g_fxFaceGraphNodeClass = FxFaceGraphNode::ConstructClassDesc();
+    return g_fxFaceGraphNodeClass;
+}
+
+namespace
+{
+class BonePoseIterator
+{
+  public:
+    BonePoseIterator(FxFaceGraphNode **node) : node(node)
+    {
+    }
+
+    bool operator!=(const BonePoseIterator &other) const
+    {
+        return node != other.node;
+    }
+
+    BonePoseIterator &operator++()
+    {
+        ++node;
+        return *this;
+    }
+
+    FxFaceGraphNode *operator*() const
+    {
+        return *node;
+    }
+
+  private:
+    FxFaceGraphNode **node;
+};
+} // namespace
+
+static __forceinline BonePoseIterator BeginBonePoses(FxFaceGraph *graph)
+{
+    FxClass *type = BonePoseClass();
+    if (type != GraphNodeClass())
+    {
+        int index = graph->FindNodeTypeIndex(type);
+        if (index != -1)
+            return graph->entries.data[index].nodes.data;
+        return graph->nodes.data + graph->nodes.count;
+    }
+    return graph->nodes.data;
+}
+
+static __forceinline BonePoseIterator EndBonePoses(FxFaceGraph *graph)
+{
+    FxClass *type = BonePoseClass();
+    if (type != GraphNodeClass())
+    {
+        int index = graph->FindNodeTypeIndex(type);
+        if (index != -1)
+        {
+            const FxArray<FxFaceGraphNode *> &nodes = graph->entries.data[index].nodes;
+            return nodes.count + nodes.data;
+        }
+        return graph->nodes.data + graph->nodes.count;
+    }
+    return graph->nodes.data + graph->nodes.count;
+}
+
+// Rebuilds this bone's poses, storing translation and scale relative to the base pose.
+// FUNCTION: 0x00A18F60
+void FxMasterBoneListEntry::LinkToFaceGraph(FxFaceGraph *graph, FxCompiledFaceGraph *compiled)
+{
+    {
+        FxArray<FxMasterBonePose> old;
+        old.Swap(poses);
+    }
+
+    unsigned int count = 0;
+    BonePoseIterator current = BeginBonePoses(graph);
+    BonePoseIterator last = EndBonePoses(graph);
+    for (; current != last; ++current)
+    {
+        FxFaceGraphNode *node = *current;
+        if (node)
+        {
+            FxClass *type = BonePoseClass();
+            FxClass *actual = node->vf00();
+            if (!actual || !actual->IsKindOf(type))
+                node = 0;
+        }
+        else
+        {
+            node = 0;
+        }
+
+        FxBonePoseNode *pose = static_cast<FxBonePoseNode *>(node);
+        for (unsigned int i = 0, num = pose->bones.count; i < num; ++i)
+        {
+            const FxBone &posedBone = pose->bones[i];
+            if (posedBone.name == bone.name)
+                ++count;
+        }
+    }
+
+    poses.Reserve(count);
+    for (current = BeginBonePoses(graph); current != last; ++current)
+    {
+        FxBonePoseNode *node = static_cast<FxBonePoseNode *>(*current);
+        for (unsigned int i = 0, num = node->bones.count; i < num; ++i)
+        {
+            const FxBone &posedBone = node->bones[i];
+            if (posedBone.name == bone.name)
+            {
+                FxMasterBonePose pose(compiled->FindNodeIndex(node->name), posedBone.name,
+                                      posedBone.position - bone.position, posedBone.rotation,
+                                      posedBone.scale - bone.scale);
+                poses.PushBack(pose);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x00A192E0
+void FUN_00A192E0(FxArchive &archive, FxMasterBoneListEntry &entry)
+{
+    if (archive.GetArchiveVersion() < 1700 && archive.IsLoading())
+    {
+        unsigned short version = 2;
+        archive << version;
+    }
+    entry.bone.Serialize(archive);
+    entry.poses.Serialize(archive << entry.inverseRotation << entry.index << entry.defaultWeight);
+}
+
+// FUNCTION: 0x00A19360
+void FxMasterBoneList::LinkToFaceGraph(FxFaceGraph *graph, FxCompiledFaceGraph *compiled)
+{
+    unsigned i = 0;
+    unsigned n = bones.count;
+    if (n > 0)
+    {
+        do
+        {
+            bones.data[i].LinkToFaceGraph(graph, compiled);
+            ++i;
+        } while (--n != 0);
+    }
+}
+
+// FUNCTION: 0x00A193A0
+void CopyConstructMasterBoneEntry(FxMasterBoneListEntry *destination, const FxMasterBoneListEntry *source)
+{
+    new (destination) FxMasterBoneListEntry(*source);
+}
+
+// FUNCTION: 0x00A193F0
+void ConstructAtFxMasterBoneListEntry(FxMasterBoneListEntry *storage)
+{
+    new (storage) FxMasterBoneListEntry;
+}
+
+// FUNCTION: 0x00A19440 OC3Ent::Face::FxArray<OC3Ent::Face::FxMasterBoneListEntry>::DestroyRange
+template void FxArray<FxMasterBoneListEntry>::DestroyRange(FxMasterBoneListEntry *, FxMasterBoneListEntry *);
+
+// FUNCTION: 0x00A194B0 OC3Ent::Face::FxArray<OC3Ent::Face::FxMasterBoneListEntry>::~FxArray
+
+// FUNCTION: 0x00A194F0
+template <> void FxArray<FxMasterBoneListEntry>::Reserve(unsigned int n)
+{
+    if (n > capacity)
+    {
+        FxArray pending(n);
+        while (pending.count < count)
+        {
+            const FxMasterBoneListEntry *source = data + pending.count;
+            FxMasterBoneListEntry *destination = pending.data + pending.count;
+            new (destination) FxMasterBoneListEntry(*source);
+            ++pending.count;
+        }
+        Swap(pending);
+    }
+}
+
+// FUNCTION: 0x00A195D0
+template <> void FxArray<FxMasterBoneListEntry>::PushBack(const FxMasterBoneListEntry &value)
+{
+    if (count >= capacity)
+    {
+        unsigned int n = capacity == 0 ? 1 : capacity * 2;
+        FxArray pending(n);
+        while (pending.count < count)
+        {
+            const FxMasterBoneListEntry *source = data + pending.count;
+            FxMasterBoneListEntry *destination = pending.data + pending.count;
+            new (destination) FxMasterBoneListEntry(*source);
+            ++pending.count;
+        }
+        CopyConstructMasterBoneEntry(pending.data + pending.count, &value);
+        ++pending.count;
+        Swap(pending);
+    }
+    else
+    {
+        CopyConstructMasterBoneEntry(data + count, &value);
+        ++count;
+    }
+}
+
+template <> inline void SerializeArrayElement(FxMasterBoneListEntry *item, FxArchive &arc)
+{
+    FUN_00A192E0(arc, *item);
+}
+
+// FUNCTION: 0x00A19710
+template <> FxArchive &FxArray<FxMasterBoneListEntry>::Serialize(FxArchive &arc)
+{
+    unsigned int length;
+    SerializeArrayLength(arc, count, length);
+    return SerializeObjectArray(*this, arc, length, ConstructAtFxMasterBoneListEntry);
+}
+
+// FUNCTION: 0x00A19870
+FxMasterBoneList::~FxMasterBoneList()
+{
+}
+
+// FUNCTION: 0x00A198B0
+FxMasterBoneList::FxMasterBoneList()
+{
+}
+// FUNCTION: 0x00A198D0 OC3Ent::Face::FxMasterBoneList::`scalar deleting destructor'
+
+// FUNCTION: 0x00A19920
+FxArchive &operator<<(FxArchive &archive, FxMasterBoneList &list)
+{
+    unsigned short version = archive.SerializeClassVersion("FxMasterBoneList", 1, 2);
+    if (version < 2)
+    {
+        if (archive.IsLoading())
+        {
+            FxArray<FxMasterBoneListEntry> &bones = list.bones;
+            {
+                FxArray<FxMasterBoneListEntry> old;
+                bones.Swap(old);
+            }
+            unsigned int length = 0;
+            archive << length;
+            bones.Reserve(length);
+            for (unsigned int i = 0; i < length; ++i)
+            {
+                FxBone bone;
+                archive << bone;
+                FxMasterBoneListEntry entry(bone);
+                unsigned int index;
+                archive << index;
+                entry.index = index;
+                if (version >= 1)
+                {
+                    float weight;
+                    archive << weight;
+                    entry.defaultWeight = weight;
+                }
+                bones.PushBack(entry);
+            }
+        }
+    }
+    else
+    {
+        list.bones.Serialize(archive);
+    }
+    return archive;
+}
+
+} // namespace Face
+} // namespace OC3Ent

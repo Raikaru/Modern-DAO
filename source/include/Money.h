@@ -1,0 +1,39 @@
+#pragma once
+// sizeof 0xA4; 3 virtual slots of its own, 1 overrides.
+#include "SmartData/Attribute.h"
+#include "SmartData/SmartObject.h"
+#include "DirtyFlaggable.h"
+#include <stddef.h>
+
+namespace Gff4
+{
+class BlockRef;
+class Template;
+class RootedFile;
+} // namespace Gff4
+
+class Money : public SmartData::SmartObject, public DirtyFlaggable
+{
+  public:
+    virtual void Save(Gff4::BlockRef *blockRef);      // new slot 5, 0x007CA060
+    virtual void SaveEmpty(Gff4::BlockRef *blockRef); // new slot 6, 0x007CA090
+    virtual void Load(Gff4::BlockRef *blockRef);      // new slot 7, 0x007CA0C0
+    virtual ~Money();                       // override slot 4, 0x007CA220
+    // virtual ~Money();  // override slot 2 of the table at +8, 0x007CA1E0 (not
+    // declared: secondary table) virtual ~Money();  // override slot 1 of the
+    // table at +28, 0x007CA200 (not declared: secondary table) virtual ~Money();
+    // // override slot 0 of the table at +32, 0x007CA210 (not declared: secondary
+    // table) virtual ~Money();  // override slot 0 of the table at +88,
+    // 0x007CA1F0 (not declared: secondary table)
+    void Add(int amount);                                       // 0x007C9FE0
+    Money(int owner);                                           // 0x007CA240
+    static void SaveSchema(Gff4::Template *saveTemplate, Gff4::RootedFile *registry); // 0x007CA4B0
+    void Subtract(int amount);                                  // 0x007CA020
+    void UpdateDenominations();                                 // 0x007C9F50
+
+    SmartData::Attribute<int> gold;   // +0x60
+    SmartData::Attribute<int> silver; // +0x70
+    SmartData::Attribute<int> copper; // +0x80
+    SmartData::Attribute<int> total;  // +0x90
+    unsigned int ownerId;             // +0xA0
+};

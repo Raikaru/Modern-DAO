@@ -1,0 +1,95 @@
+#include "PCH/GamePCH.h"
+#include "GameModeCombat.h"
+#include "CClientExoApp.h"
+#include "KeyTexts.h"
+#include "InputModes.h"
+#include "SmartData/TokenManager.h"
+#include "Game/ScriptConstants.h"
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD2C70 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD2CA0 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD2CD0 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD2D00 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD7E00 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD7E10 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD7E20 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD7E30 `dynamic atexit destructor for 'g_triggerTexts''
+class CameraRig;
+
+Messages::ClassInfo GameModeCombat::s_classInfo = {-1, 0};
+
+// FUNCTION: 0x0076E5B0
+void GameModeCombat::Enter()
+{
+    GameModeExplore::Enter();
+    ActivateInputMode(0, "GameModeCombat");
+}
+
+// FUNCTION: 0x0076E630
+void GameModeCombat::Leave(int arg)
+{
+    {
+        DeactivateInputMode(0, "GameModeCombat");
+    }
+    GameModeExplore::Leave(arg);
+}
+
+// FUNCTION: 0x0076E6C0
+void GameModeCombat::Update(float dt)
+{
+    GameModeExplore::Update(dt);
+}
+
+// FUNCTION: 0x0076E6D0
+GameModeCombat::~GameModeCombat()
+{
+    RemoveNamedMember(this, L"InCombatMode");
+    ClearToken(L"GameModeCombat");
+}
+
+// FUNCTION: 0x0076E7F0
+Messages::ClassInfo *GameModeCombat::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x0076E830
+void GameModeCombat::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        GameModeExplore::RegisterClass();
+    }
+}
+
+// FUNCTION: 0x0076E8A0
+SmartData::SmartObject *GameModeCombat::Clone()
+{
+    return new GameModeCombat(*this);
+}
+
+// FUNCTION: 0x0076E920
+GameModeCombat::GameModeCombat(GameModeController *a, CameraRig *b) : GameModeExplore(a, b)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"GameModeCombat", this);
+    modeNumber = ScriptConst::GM_COMBAT;
+    disablesSaving = 1;
+    enablesSaving = 0;
+}
+
+// the exe folds this trivial body with Stub::ReturnTrue (0x004137C0)
+bool GameModeCombat::ShouldShowSelectionRings()
+{
+    return 1;
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void GameModeCombat::RegisterMessageHandlers()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void GameModeCombat::UpdateLookAtOffset()
+{
+}

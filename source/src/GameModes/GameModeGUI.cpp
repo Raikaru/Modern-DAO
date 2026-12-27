@@ -1,0 +1,493 @@
+// The original translation unit of the object 0x00717BA0..0x00719200 (tools/tu_map.py), functions in exe order.
+
+#include "PCH/GamePCH.h"
+#include "FindAbilityChainsMessage.h"
+#include "KeyTexts.h"
+#include "ECBase/ECString.h"
+#include "Messages/DataStream.h"
+#include "AreaTransitionMessage.h"
+#include "VC8StringOperations.h"
+#include "GameModeGUI.h"
+#include "AIMaster.h"
+#include "CScriptEvent.h"
+#include "CCCreature.h"
+#include "CCCreatureStats.h"
+#include "CCModule.h"
+#include "GUI/GUICharacterRecord.h"
+#include "GUI/GUICharGen.h"
+#include "GUI/GUIInventory.h"
+#include "Game/ScriptConstants.h"
+#include "HideFullScreenGUIMessage.h"
+#include "InputModes.h"
+#include "LodManager.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "SmartData/TokenManager.h"
+#include "TutorialControl.h"
+#include "WorldMap.h"
+#include "CClientExoApp.h"
+#include "GiftItemMessage.h"
+#include "CCParty.h"
+#include "MessageRegistry.h"
+#include "Messages/Message.h"
+#include "Messages/GameMessage.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "ExitToStartMenuMessage.h"
+#include "GameModeCharGen.h"
+#include "PerformAbilityMessage.h"
+#include "ShowAllGuiLabelsMessage.h"
+#include "ShowPartyPickerMessage.h"
+#include "GameModeController.h"
+#include "GUI/DragonAgeGUISystem.h"
+#include "GameMode.h"
+#include "CameraRig.h"
+#include "IGUISystem.h"
+#include "LocString.h"
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD1E30 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD1E60 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD1E90 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD1EC0 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD7630 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD7640 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD7650 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD7660 `dynamic atexit destructor for 'g_triggerTexts''
+
+Messages::ClassInfo FindAbilityChainsMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GameModeGUI::s_classInfo = {-1, 0};
+
+extern LodManager g_lodManager;
+
+extern CClientExoApp *g_clientExoApp;
+
+// FUNCTION: 0x00717BA0
+void GameModeGUI::SetFinished()
+{
+    closeSceneCompletely.Set(true);
+}
+
+// FUNCTION: 0x00717BC0
+Messages::ClassInfo *ExitToStartMenuMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00717C00
+Messages::ClassInfo *FindAbilityChainsMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00717C40
+void FindAbilityChainsMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00717CA0
+void FindAbilityChainsMessage::Read(Messages::DataStream *ar)
+{
+    ar->ReadUInt32(&this->creatureId);
+    ar->ReadInt32(&this->abilityKind);
+    ar->ReadUInt32(&this->showInCharGenMask);
+}
+
+// FUNCTION: 0x00717CE0
+Messages::Message *FindAbilityChainsMessage::Create()
+{
+    return new FindAbilityChainsMessage();
+}
+
+// FUNCTION: 0x00717D60
+AreaTransitionMessage::AreaTransitionMessage()
+{
+    toPinIndex = 0;
+}
+
+// FUNCTION: 0x00717DC0
+Messages::ClassInfo *AreaTransitionMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00717E00
+void AreaTransitionMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00717E60
+ECBase::ECString *AreaTransitionMessage::GetName()
+{
+    static ECBase::ECString s_name(L"AreaTransitionMessage");
+    return &s_name;
+}
+
+// From
+// src/Messaging/0x00717ED0_AreaTransitionMessage_AreaTransitionMessage_constAreaTransitionMessage.cpp
+// FUNCTION: 0x00717ED0 AreaTransitionMessage::AreaTransitionMessage(const AreaTransitionMessage &)
+
+// FUNCTION: 0x00717FA0
+void GameModeGUI::Update(float dt)
+{
+    if (ShouldUpdateLod())
+    {
+        g_lodManager.Update(dt);
+    }
+    UpdateInputContext();
+    UpdateCursorShape(dt);
+    IGUISystem *gui = g_clientExoApp->guiSystem;
+    if (gui != 0)
+    {
+        GUI::GUIInventory *inventory = GUI::GUIInventory::FromSystem(*gui);
+        if (inventory != 0 && inventory->shown)
+        {
+            inventory->UpdatePaperdoll(dt);
+        }
+        GUI::GUICharGen *characterGeneration = GUI::GUICharGen::FromSystem(*gui);
+        if (characterGeneration != 0 && characterGeneration->shown)
+        {
+            characterGeneration->UpdatePaperdoll(dt);
+        }
+        GUI::GUICharacterRecord *characterRecord = GUI::GUICharacterRecord::FromSystem(*gui);
+        if (characterRecord != 0 && characterRecord->shown)
+        {
+            characterRecord->UpdatePaperdoll(dt);
+        }
+    }
+    if (g_clientExoApp->GetParty() != 0)
+    {
+        g_clientExoApp->GetParty()->UpdateMemberGuiStats();
+    }
+    ProcessGUIRequest();
+}
+
+// FUNCTION: 0x00718090
+bool GameModeGUI::HandleMessage(const FindAbilityChainsMessage &message)
+{
+    CCCreature *creature = g_clientExoApp->GetCreatureById(message.creatureId);
+    if (creature != 0)
+    {
+        if (creature->GetStats() != 0)
+        {
+            creature->GetStats()->FindAbilityChains(message.abilityKind, message.showInCharGenMask);
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x007180E0
+bool GameModeGUI::HandleMessage(const ::AreaTransitionMessage &messageRef)
+{
+    WorldMap *wm = g_clientExoApp->GetWorldMap();
+    if (wm != 0)
+    {
+        wm->BeginTravelFromAreaTransition(&messageRef.fromAreaTag, messageRef.toPinIndex);
+    }
+    return true;
+}
+
+// FUNCTION: 0x00718110
+bool GameModeGUI::HandleMessage(const PerformAbilityMessage &message)
+{
+    // GameModeRequest exposes its mode word through the request storage.
+    int mode = g_clientExoApp->gameModeController->baseRequest.mode;
+    GameMode *currentMode = g_clientExoApp->gameModeController->currentModeObject;
+    if (currentMode != 0)
+    {
+        GameModeController *controller = g_clientExoApp->gameModeController;
+        GameMode *target = controller->modes[mode];
+        Messages::Send(&message, target);
+        GameModeController *controllerAfterSend = g_clientExoApp->gameModeController;
+        GameMode *modeObject = controllerAfterSend->modes[mode];
+        if (modeObject->IsInTargetingMode() == 1)
+        {
+            CClientExoApp *app = g_clientExoApp;
+            GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*app);
+            if (gui != 0)
+            {
+                app->GetParty()->Select(gui->selectedChar.Get(), false);
+            }
+            HideFullScreenGUIMessage msg;
+            GameModeController *currentController = g_clientExoApp->gameModeController;
+            Messages::Send(&msg, currentController);
+        }
+    }
+    return true;
+}
+
+// FUNCTION: 0x00718210
+bool GameModeGUI::HandleMessage(const ::GiftItemMessage &messageRef)
+{
+    unsigned int hero = g_clientExoApp->GetParty()->GetHero();
+    CScriptEvent *ev = new CScriptEvent();
+    ev->creator = hero;
+    ev->SetObject(0, messageRef.itemId);
+    ev->type = ScriptConst::EVENT_TYPE_GIFT_ITEM;
+    g_clientExoApp->aiMaster->DeliverNow(hero, messageRef.recipientId, 10, ev);
+    g_clientExoApp->aiMaster->Update(0);
+    return true;
+}
+
+// FUNCTION: 0x007182E0
+bool GameModeGUI::HandleMessage(const ShowAllGuiLabelsMessage &msg)
+{
+    ECBase::ECString text(static_cast<long>(msg.showLabels), 0);
+    ECBase::ECString name(L"Map.ShowAllLabels");
+    g_clientExoApp->guiSystem->InvokeOnScene(ScriptConst::GUI_MAP, name, text);
+    return true;
+}
+
+// From
+// src/GameModes/0x007183A0_GameMode_HandleMessage_ShowPartyPickerMessage.cpp
+// FUNCTION: 0x007183A0
+bool GameMode::HandleMessage(const ShowPartyPickerMessage &)
+{
+    g_clientExoApp->gameModeController->SetGameMode(ScriptConst::GM_PARTYPICKER, 0, 0);
+    return true;
+}
+
+// the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
+int GameMode::IsInTargetingMode()
+{
+    return 0;
+}
+
+// FUNCTION: 0x007183C0
+void GameModeGUI::SetScreen(int screenId)
+{
+    screen = screenId;
+    GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+    if (g_clientExoApp->gameModeController->GetGameMode() == ScriptConst::GM_GUI && gui != 0)
+    {
+        gui->ShowOnlyFullScreen(screen);
+    }
+}
+
+// FUNCTION: 0x00718400
+Messages::Message *FindAbilityChainsMessage::Clone()
+{
+    return new FindAbilityChainsMessage(*this);
+}
+
+// FUNCTION: 0x00718480
+ECBase::ECString *FindAbilityChainsMessage::GetName()
+{
+    static ECBase::ECString s_name(L"FindAbilityChainsMessage");
+    return &s_name;
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void FindAbilityChainsMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp (0x005BDCF0)
+void FindAbilityChainsMessage::vf0C()
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void FindAbilityChainsMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void FindAbilityChainsMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void FindAbilityChainsMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x007184F0
+Messages::Message *AreaTransitionMessage::Create()
+{
+    return new AreaTransitionMessage();
+}
+
+// FUNCTION: 0x00718560
+Messages::Message *AreaTransitionMessage::Clone()
+{
+    return new AreaTransitionMessage(*this);
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void AreaTransitionMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void AreaTransitionMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void AreaTransitionMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void AreaTransitionMessage::vf20(int, int, int, int)
+{
+}
+
+// FUNCTION: 0x007185F0
+GameModeGUI::~GameModeGUI()
+{
+    g_clientExoApp->guiSystem->PopAllFullScreens();
+    ClearTokenObject(L"SaveLoad");
+}
+
+// FUNCTION: 0x007186D0 [thunk]:GameModeGUI::`vector deleting destructor'
+
+// FUNCTION: 0x007186E0 [thunk]:GameModeGUI::`vector deleting destructor'
+
+// FUNCTION: 0x007186F0 [thunk]:GameModeGUI::`vector deleting destructor'
+
+// FUNCTION: 0x00718700
+inline Messages::ClassInfo *GameModeGUI::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00718730
+inline bool GameModeGUI::IsFinished()
+{
+    return closeSceneCompletely.Get();
+}
+
+// FUNCTION: 0x00718740
+inline bool GameModeGUI::IsInterruptible()
+{
+    return !closeSceneCompletely.Get();
+}
+
+// FUNCTION: 0x00718760 GameModeGUI::GameModeGUI(const GameModeGUI &)
+
+// FUNCTION: 0x007187D0
+inline void GameModeGUI::Enter()
+{
+    closeSceneCompletely.Set(false);
+    popFullScreensOnLeave = 1;
+    GameMode::Enter();
+    ActivateInputMode(0, L"GameModeGUI");
+    wasPaused = g_clientExoApp->pausedFlag.Get();
+    g_clientExoApp->SetPaused(true, false);
+    GUI::DragonAgeGUISystem *gui = GUI::DragonAgeGUISystem::FromClient(*g_clientExoApp);
+    if (gui != 0)
+    {
+        gui->SelectDefaultCharacter();
+        gui->ShowOnlyFullScreen(screen);
+    }
+}
+
+// FUNCTION: 0x007188C0
+inline void GameModeGUI::Leave(int arg)
+{
+    DeactivateInputMode(0, L"GameModeGUI");
+    if (popFullScreensOnLeave)
+    {
+        g_clientExoApp->guiSystem->PopAllFullScreens();
+    }
+    GameMode::Leave(arg);
+    if (g_clientExoApp->GetModule() != 0)
+    {
+        if (g_clientExoApp->GetModule()->tutorialControl != 0)
+        {
+            CCModule *m = g_clientExoApp->GetModule();
+            m->tutorialControl->SetEnabled(0);
+        }
+    }
+    CClientExoApp *app = g_clientExoApp;
+    if (app->pausedFlag.Get() && !wasPaused)
+    {
+        app->SetPaused(false, false);
+    }
+}
+
+// FUNCTION: 0x00718DC0
+SmartData::SmartObject *GameModeGUI::Clone()
+{
+    return new GameModeGUI(*this);
+}
+
+// identical body: the linker folds it with GameModeCharGen's and GameModeController's handlers (0x006400C0)
+bool GameModeGUI::HandleMessage(const ::ExitToStartMenuMessage &)
+{
+    g_clientExoApp->ReturnToStartMenu(0);
+    return true;
+}
+
+// FUNCTION: 0x007189D0 MessageRegistry::RegisterHandler<GameModeGUI,FindAbilityChainsMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718A60 MessageRegistry::RegisterHandler<GameModeGUI,AreaTransitionMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718AF0 MessageRegistry::RegisterHandler<GameModeGUI,ExitToStartMenuMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718B80 MessageRegistry::RegisterHandler<GameModeGUI,PerformAbilityMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718C10 MessageRegistry::RegisterHandler<GameModeGUI,GiftItemMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718CA0 MessageRegistry::RegisterHandler<GameModeGUI,ShowAllGuiLabelsMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718D30 MessageRegistry::RegisterHandler<GameModeGUI,ShowPartyPickerMessage,{GameModeGUI::HandleMessage,0}>
+
+// FUNCTION: 0x00718E30 GameModeGUI::`scalar deleting destructor'
+
+// FUNCTION: 0x00718E50
+void GameModeGUI::RegisterMessageHandlers()
+{
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, FindAbilityChainsMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, AreaTransitionMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, ExitToStartMenuMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, PerformAbilityMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, GiftItemMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, ShowAllGuiLabelsMessage, &GameModeGUI::HandleMessage>();
+    MessageRegistry::Get()->RegisterHandler<GameModeGUI, ShowPartyPickerMessage, &GameModeGUI::HandleMessage>();
+}
+
+// FUNCTION: 0x00718EB0
+inline void GameModeGUI::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GameMode::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+            GameMode::RegisterMessageHandlers();
+        }
+        GameModeGUI::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00718F00 MessageFactoryRegistry::RegisterText<FindAbilityChainsMessage>
+
+// FUNCTION: 0x00718FC0 MessageFactoryRegistry::RegisterText<AreaTransitionMessage>
+
+// FUNCTION: 0x00719080
+GameModeGUI::GameModeGUI(GameModeController *controller, CameraRig *camera)
+    : GameMode(controller, camera), closeSceneCompletely(false)
+{
+    wasPaused = false;
+    popFullScreensOnLeave = 1;
+    screen = -1;
+    modeNumber = ScriptConst::GM_GUI;
+
+    RegisterMessageText<FindAbilityChainsMessage>(L"FindAbilityChainsMessage");
+    RegisterMessageText<AreaTransitionMessage>(L"AreaTransitionMessage");
+    AddNamedMember(L"CloseSceneCompletely", &closeSceneCompletely);
+}
+
+// FUNCTION: 0x00AD7610 `AreaTransitionMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+// FUNCTION: 0x00AD7620 `FindAbilityChainsMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

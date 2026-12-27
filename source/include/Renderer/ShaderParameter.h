@@ -1,0 +1,63 @@
+#pragma once
+// Renderer::ShaderParameter: a named shader parameter record, 0x40 bytes (the
+// element stride of the vector 0x00459DB0 erases `add esi, 0x40`; the
+// constructor 0x005279D0 pops 0x40 bytes of by-value arguments and fills
+// +0..+0x3F). No virtual functions. Not D3DDriver::ShaderParameter (that one
+// has a different layout). The destructor is the implicit one: the vector's
+// destroy loop calls only the string destructor (0x004C0DB0) on each element.
+#include "ECBase/ECString.h"
+#include "Graphics/Rect.h"
+#include <stddef.h>
+#include "ECFileAccess/ImageTextInfoFwd.h"
+
+namespace Renderer
+{
+class ShaderParameter
+{
+  public:
+    // inline: the out-of-range element's initializer 0x00ACE6E0 (empty name, -1 at +0x3C)
+    ShaderParameter() : name(L""), crop(), imageFormat(0), captureMode(0), unk3C(-1)
+    {
+    }
+    struct Vec4I
+    {
+        int x, y, z, w;
+        Vec4I() : x(0), y(0), z(0), w(0)
+        {
+        }
+    };
+    // The string and screenshot save arguments are passed by value.
+    ShaderParameter(ECBase::ECString name, int imageFormat, int captureMode, Vec4I crop,
+                    ECFileAccess::ImageTextInfo *imageInfo, bool saveAsynchronously,
+                    int a15); // 0x005279D0, ret 0x40
+
+    static inline void CopyCrop(Graphics::Rect &dst, const Graphics::Rect &src)
+    {
+        dst.x = src.x;
+        dst.y = src.y;
+        dst.width = src.width;
+        dst.height = src.height;
+    }
+    ShaderParameter &operator=(const ShaderParameter &other)
+    {
+        int ShaderParameter::*const deviceFormatField = &ShaderParameter::unk3C;
+        name = other.name;
+        CopyCrop(crop, other.crop);
+        imageFormat = other.imageFormat;
+        captureMode = other.captureMode;
+        imageInfo = other.imageInfo;
+        saveAsynchronously = other.saveAsynchronously;
+        this->*deviceFormatField = other.*deviceFormatField;
+        return *this;
+    }
+
+    ECBase::ECString name;                  // +0x00
+    Graphics::Rect crop;                    // +0x1C: x, y, width, height
+    int imageFormat;                        // +0x2C
+    int captureMode;                        // +0x30
+    ECFileAccess::ImageTextInfo *imageInfo; // +0x34
+    bool saveAsynchronously;                // +0x38
+    // +0x39..+0x3B: nothing proves a field
+    int unk3C; // +0x3C: a15
+};
+} // namespace Renderer

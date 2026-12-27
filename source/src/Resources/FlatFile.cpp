@@ -1,0 +1,692 @@
+// The original translation unit of the object 0x00A2A3F0..0x00A2C4F0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/ResourcesPCH.h"
+#include "Endian.h"
+#include "Gff4/Field.h"
+#include "Gff4/FieldTypeCode.h"
+#include "Gff4/FlatFile.h"
+#include "Gff4/FlatListRef.h"
+#include "Gff4/FlatRef.h"
+#include "Gff4/ImageView.h"
+#include "Gff4/StructReader.h"
+#include "Gff4/TemplateView.h"
+#include "Gff4/TypeWord.h"
+#include "Math/Matrix4x4f.h"
+#include <algorithm>
+#include <new>
+#include <string.h>
+#include <utility>
+#include <vector>
+
+namespace Gff4
+{
+static inline TypeWord ReadFieldTypeWord(const Field &field)
+{
+    return TypeWord(field.typeWord);
+}
+
+static inline void InitializeField(Field &field, unsigned int id, unsigned int type, unsigned int offset)
+{
+    memset(&field, 0, sizeof(field));
+    field.label = id;
+    field.typeWord = type;
+    field.offset = offset;
+}
+
+unsigned int __cdecl GetPrimitiveSize(unsigned int type);
+
+void __cdecl SwapPrimitiveArray(unsigned int type, void *data, int count);
+
+void __cdecl SwapStructEndian(ImageView image, TypeWord type, unsigned int offset, std::vector<bool> &visited);
+
+void SwapImageEndian(void *image, unsigned int size);
+
+} // namespace Gff4
+
+namespace
+{
+inline unsigned int ReadDword(const char *source)
+{
+    unsigned int value;
+    memcpy(&value, source, sizeof(value));
+    return value;
+}
+
+inline char *FieldAt(const Gff4::ImageView &image, unsigned int offset)
+{
+    return image.data->Data() + offset;
+}
+
+// VC8 loads the header offset separately for list and string payloads in SwapStructEndian.
+inline char *DataAt(const Gff4::ImageView &image, unsigned int offset)
+{
+    unsigned int dataBase = image.data->dataOffset;
+    return image.data->Bytes() + dataBase + offset;
+}
+
+} // namespace
+
+// FUNCTION: 0x00A2A3F0
+Gff4::FlatRef *Gff4::FlatRef::Set(FlatFile *file, unsigned int index, unsigned int offset)
+{
+    this->file = file;
+    this->index = index;
+    this->dataOffset = offset;
+    return this;
+}
+
+// FUNCTION: 0x00A2A410
+Gff4::FlatRef *Gff4::FlatFile::GetRootRef(FlatRef *out)
+{
+    out->Set(this, 0, 0);
+    return out;
+}
+
+namespace Gff4
+{
+// FUNCTION: 0x00A2A430
+void __cdecl SwapPrimitiveArray(unsigned int type, void *data, int count)
+{
+    switch (type)
+    {
+    case Gff4::kFieldTypeUint16:
+        Endian::SwapUInt16Array(data, count);
+        return;
+    case Gff4::kFieldTypeSint16:
+        Endian::SwapWordArray(data, count);
+        return;
+    case Gff4::kFieldTypeUint32:
+        Endian::SwapUInt32Array(data, count);
+        return;
+    case Gff4::kFieldTypeSint32:
+        Endian::SwapDWordArray(data, count);
+        return;
+    case Gff4::kFieldTypeUint64:
+        Endian::SwapUInt64Array(data, count);
+        return;
+    case Gff4::kFieldTypeSint64:
+        Endian::SwapQWordArray(data, count);
+        return;
+    case Gff4::kFieldTypeFloat32:
+        Endian::SwapFloatArray(data, count);
+        return;
+    case Gff4::kFieldTypeFloat64:
+        Endian::SwapDoubleArray(data, count);
+        return;
+    case Gff4::kFieldTypeVector3f:
+        Endian::SwapVector3Array(data, count);
+        return;
+    case Gff4::kFieldTypeVector4f:
+        Endian::SwapVector4Array(data, count);
+        return;
+    case Gff4::kFieldTypeQuaternionf:
+        Endian::SwapVector4Array(data, count);
+        return;
+    case Gff4::kFieldTypeColor4f:
+        Endian::SwapColorArray(data, count);
+        return;
+    case Gff4::kFieldTypeMatrix4x4f:
+        SwapMatrix4x4fArray(data, count);
+        return;
+    case Gff4::kFieldTypeString:
+        Endian::SwapUInt32Array(data, count);
+        return;
+    case Gff4::kFieldTypeTlkString:
+        Endian::SwapUInt32Array(data, count * 2);
+        return;
+    }
+}
+
+} // namespace Gff4
+
+// FUNCTION: 0x00A2A5B0
+void Gff4::Field::SwapEndian()
+{
+    unsigned int *p = &label;
+    int n = 3;
+    do
+    {
+        Endian::SwapUInt32(p);
+        ++p;
+        n = n - 1;
+    } while (n != 0);
+}
+
+// FUNCTION: 0x00A2A5E0
+Gff4::FlatBlockRef Gff4::FlatFile::GetBlockRef(unsigned offset)
+{
+    return FlatBlockRef(this, offset);
+}
+
+// FUNCTION: 0x00A2A5F0
+Gff4::FlatRef *Gff4::FlatRef::GetFieldRef(FlatRef *out, Field *field)
+{
+    if (field)
+    {
+        unsigned int off = field->offset + dataOffset;
+        out->Set(file, field->typeWord & 0xffff, off);
+        return out;
+    }
+    out->file = 0;
+    return out;
+}
+
+// FUNCTION: 0x00A2A630
+bool Gff4::FlatFile::FieldAlignmentGreater(const Field &a, const Field &b)
+{
+    unsigned int alignA = GetTypeAlignment(TypeWord(a.typeWord));
+    unsigned int alignB = GetTypeAlignment(TypeWord(b.typeWord));
+    return alignB < alignA;
+}
+
+// FUNCTION: 0x00A2A9C0
+unsigned char *Gff4::FlatRef::GetDataPtr() const
+{
+    return file->data.Begin() + dataOffset;
+}
+
+// FUNCTION: 0x00A2AA10
+void *Gff4::FlatRef::GetFieldPtr(Field *field) const
+{
+    int off = field->offset;
+    return GetDataPtr() + off;
+}
+
+static inline bool IsReference(unsigned int typeWord)
+{
+    return ((typeWord >> 29) & 1) != 0;
+}
+
+static inline bool IsList(unsigned int typeWord)
+{
+    return (typeWord & 0x80000000u) != 0;
+}
+
+// FUNCTION: 0x00A2AA30
+void Gff4::FlatRef::SetOffsetField(Field *field, unsigned int value)
+{
+    if (field)
+    {
+        const unsigned int flags = field->typeWord;
+        if (!IsReference(flags) && !IsList(flags) && (flags & 0xffff) != Gff4::kFieldTypeString)
+            return;
+        if ((flags & 0xffff) == 0xffff && !IsList(flags))
+            return;
+        memcpy(GetFieldPtr(field), &value, sizeof(value));
+    }
+}
+
+// FUNCTION: 0x00A2AA80
+void Gff4::FlatRef::SetGenericRef(Field *field, TypeWord type, unsigned int offset)
+{
+    if (field != 0)
+    {
+        const unsigned int flags = field->typeWord;
+        if (IsReference(flags) && (flags & 0xffff) == 0xffff)
+        {
+            unsigned int *entry = ::new (GetFieldPtr(field)) unsigned int[2];
+            entry[0] = type.value;
+            entry[1] = offset;
+        }
+    }
+}
+
+// FUNCTION: 0x00A2AAC0
+void Gff4::FlatRef::SetStructRefField(Field *field, FlatRef *target)
+{
+    if (field != 0 && IsReference(field->typeWord))
+    {
+        FlatFile *f = this->file;
+        const unsigned char *base = f->data.GetData();
+        unsigned int off = target->GetDataPtr() - base;
+        const TypeWord flags = ReadFieldTypeWord(*field);
+        if ((flags & 0xffff) == 0xffff)
+        {
+            TypeWord t(target->index | 0x40000000);
+            this->SetGenericRef(field, t, off);
+            return;
+        }
+        const unsigned short templateIndex = flags & 0xffff;
+        if (flags.IsStruct() && templateIndex == target->index)
+        {
+            this->SetOffsetField(field, off);
+        }
+    }
+}
+
+// FUNCTION: 0x00A2AE90
+Gff4::TemplateView *Gff4::FlatRef::GetTemplateView(Gff4::TemplateView *out) const
+{
+    file->GetTemplateView(out, index);
+    return out;
+}
+
+// The by-value overload: the same code, folded with FlatRef::GetTemplateView(void *) by the linker (/OPT:ICF).
+Gff4::TemplateView Gff4::FlatRef::GetTemplateView() const
+{
+    TemplateView view;
+    file->GetTemplateView(&view, index);
+    return view;
+}
+
+// FUNCTION: 0x00A2AEB0
+Gff4::FlatRef *Gff4::FlatFile::GetRefAtOffset(FlatRef *out, unsigned int offset)
+{
+    // the block's template index is the low word of the type word recorded when
+    // it was appended
+    out->Set(this, *refs.Find(offset) & 0xffff, offset);
+    return out;
+}
+
+// FUNCTION: 0x00A2AEE0
+Gff4::FlatListRef Gff4::FlatFile::GetOffsetFirstRefAt(unsigned int offset)
+{
+    FlatListRef result;
+    unsigned int key = offset;
+    const unsigned int *typeWord = refs.Find(key);
+    result.offset = offset;
+    result.file = this;
+    result.index = *typeWord & 0xffff;
+    return result;
+}
+
+// FUNCTION: 0x00A2B020
+void __cdecl Gff4::SwapStructEndian(ImageView image, TypeWord type, unsigned int offset, std::vector<bool> &visited)
+{
+    if (visited[offset])
+        return;
+
+    char *field = FieldAt(image, offset);
+    unsigned int target;
+
+    if (IsList(type))
+    {
+        target = ReadDword(field);
+        TypeWord elementType(type.value & 0x7fffffff);
+        Endian::SwapUInt32Array(field, 1);
+        if (target != 0xffffffff)
+        {
+            char *list = DataAt(image, target);
+            unsigned int count = ReadDword(list);
+            if (visited[target])
+                return;
+            Endian::SwapUInt32Array(list, 1);
+            visited[target] = true;
+
+            if (IsReference(elementType))
+            {
+                if ((elementType.value & 0xffff) == 0xffff)
+                {
+                    for (unsigned int i = 0; i < count; ++i)
+                        SwapStructEndian(image, elementType, target + 4 + i * 8, visited);
+                }
+                else
+                {
+                    for (unsigned int i = 0; i < count; ++i)
+                        SwapStructEndian(image, elementType, target + 4 + i * 4, visited);
+                }
+            }
+            else if (elementType.IsStruct())
+            {
+                unsigned int index = elementType.value & 0xffff;
+                TemplateView layout;
+                unsigned int stride = image.GetTemplateView(&layout, index)->GetStructSize();
+                for (unsigned int i = 0; i < count; ++i)
+                    SwapStructEndian(image, elementType, target + 4 + i * stride, visited);
+            }
+            else
+            {
+                unsigned int size = GetPrimitiveSize(elementType.value);
+                if (size > 1)
+                {
+                    for (unsigned int i = 0; i < count; ++i)
+                        SwapStructEndian(image, elementType, target + 4 + i * size, visited);
+                }
+            }
+        }
+    }
+    else if (IsReference(type))
+    {
+        TypeWord targetType(type);
+        char *value;
+        unsigned int valueOffset;
+        if ((type.value & 0xffff) == 0xffff)
+        {
+            targetType.value = ReadDword(field);
+            value = field + sizeof(unsigned int);
+            valueOffset = offset + 4;
+            Endian::SwapUInt32Array(field, 1);
+        }
+        else
+        {
+            valueOffset = offset;
+            targetType.value &= 0xdfffffff;
+            value = field;
+        }
+        if (!targetType.IsStruct() && (targetType.value & 0xffff) == Gff4::kFieldTypeString)
+        {
+            SwapStructEndian(image, TypeWord(Gff4::kFieldTypeString), valueOffset, visited);
+        }
+        else
+        {
+            unsigned int targetOffset = ReadDword(value);
+            Endian::SwapUInt32Array(value, 1);
+            if (targetOffset != 0xffffffff)
+                SwapStructEndian(image, targetType, targetOffset, visited);
+        }
+    }
+    else if (type.IsStruct())
+    {
+        StructReader reader(image.data, image.size, type.value & 0xffff, field);
+        TemplateView layout = reader.GetTemplateView();
+        for (unsigned int i = 0; i < layout.GetFieldCount(); ++i)
+        {
+            Field *member = layout.GetFieldByIndex(i);
+            unsigned int memberOffset = member->offset + offset;
+            SwapStructEndian(image, TypeWord(member->typeWord), memberOffset, visited);
+        }
+    }
+    else if ((type.value & 0xffff) == Gff4::kFieldTypeString)
+    {
+        target = ReadDword(field);
+        Endian::SwapUInt32Array(field, 1);
+        if (target != 0xffffffff && !visited[target])
+        {
+            char *text = DataAt(image, target);
+            const unsigned int count = ReadDword(text);
+            Endian::SwapWordArray(text + sizeof(unsigned int), count);
+            Endian::SwapUInt32Array(text, 1);
+            visited[target] = true;
+        }
+    }
+    else if ((type.value & 0xffff) == Gff4::kFieldTypeTlkString)
+    {
+        Endian::SwapUInt32Array(field, 1);
+        unsigned int textOffset = ReadDword(field + sizeof(unsigned int));
+        if (textOffset != 0)
+            SwapStructEndian(image, TypeWord(Gff4::kFieldTypeString), offset + 4, visited);
+    }
+    else if (GetPrimitiveSize(type.value) > 1)
+    {
+        SwapPrimitiveArray(type.value, field, 1);
+    }
+
+    visited[offset] = true;
+}
+
+// FUNCTION: 0x00A2B430 std::vector<unsigned int>::_Construct_n
+
+// FUNCTION: 0x00A2B6A0 stdext::_Hash<stdext::_Hmap_traits<unsigned int,unsigned int>>::_Hash
+
+// FUNCTION: 0x00A2B720 Gff4::File::MakeSortedStruct
+
+// FUNCTION: 0x00A2B800
+unsigned int Gff4::FlatFile::AppendData(unsigned int elementSize, unsigned int elementAlignment, const void *source,
+                                        bool hasCount, int count)
+{
+    ECBase::ECDynArray<unsigned char> &bytes = data;
+    unsigned int padding = 0;
+    unsigned int start = bytes.size();
+    padding = 0;
+    unsigned int countSize = 0;
+    unsigned int payloadSize = elementSize;
+    if (hasCount)
+    {
+        padding = (0u - start) & (sizeof(count) - 1);
+        countSize = sizeof(count);
+        alignment = countSize < alignment ? alignment : countSize;
+        payloadSize = elementSize * count;
+    }
+
+    padding += (elementAlignment - (start + countSize + padding) % elementAlignment) % elementAlignment;
+    alignment = alignment > elementAlignment ? alignment : elementAlignment;
+    bytes.Resize(bytes.size() + payloadSize + countSize + padding, 0xff);
+
+    unsigned int offset = start + padding;
+    unsigned char *destination = bytes.Begin() + offset;
+    if (hasCount)
+    {
+        memcpy(destination, &count, sizeof(count));
+        destination += sizeof(count);
+    }
+    if (source)
+        memcpy(destination, source, payloadSize);
+    return offset;
+}
+
+// FUNCTION: 0x00A2B900
+void Gff4::SwapImageEndian(void *image, unsigned int size)
+{
+    ImageView view(image, size);
+    int dataBase = view.data->dataOffset;
+    unsigned int dataSize = view.size - dataBase;
+    std::vector<bool> visited(dataSize);
+    SwapStructEndian(view, TypeWord(0x40000000), 0, visited);
+
+    FileHeader *header = view.data;
+    for (unsigned int templateIndex = 0; templateIndex < header->structCount; ++templateIndex)
+    {
+        TemplateView layout;
+        view.GetTemplateView(&layout, templateIndex);
+        for (unsigned int fieldIndex = 0; fieldIndex < layout.GetFieldCount(); ++fieldIndex)
+        {
+            layout.GetFieldByIndex(fieldIndex)->SwapEndian();
+        }
+
+        TemplateRecord *record = layout.record;
+        Endian::SwapUInt32(&record->fieldCount);
+        Endian::SwapUInt32(&record->fieldOffset);
+        Endian::SwapUInt32(&record->structSize);
+    }
+
+    Endian::SwapUInt32(&header->structCount);
+    Endian::SwapUInt32(&header->dataOffset);
+}
+
+// FUNCTION: 0x00A2BA50 ECBase::ECDynArray<unsigned char>::Clear
+
+// FUNCTION: 0x00A2BB00
+Gff4::Template Gff4::FlatFile::MakeAlignedStruct(Template value)
+{
+    std::sort(value.fields.begin(), value.fields.end(), FieldAlignmentOrder(this));
+
+    unsigned total = 0;
+    unsigned i = 0;
+    if (value.fieldCount > 0)
+    {
+        do
+        {
+            Field &field = value.fields[i];
+            unsigned alignment = GetTypeAlignment(ReadFieldTypeWord(field));
+            total += (alignment - total % alignment) % alignment;
+            field.offset = total;
+            total += GetTypeSize(ReadFieldTypeWord(field));
+            ++i;
+        } while (i < value.fieldCount);
+    }
+
+    if (value.fieldCount)
+    {
+        Field &firstField = value.fields[0];
+        unsigned alignment = GetTypeAlignment(ReadFieldTypeWord(firstField));
+        total += (alignment - total % alignment) % alignment;
+    }
+
+    Field *data = value.fields.Begin();
+    TemplateView view;
+    view.imageBase = 0;
+    view.imageSize = 0;
+    view.record = &value;
+    view.fields = data;
+
+    Template result;
+    ECBase::ECDynArray<Field> &fields = result.fields;
+    result.templateId = view.GetLabel();
+    result.structSize = total;
+    for (unsigned i = 0; i < view.GetFieldCount(); ++i)
+    {
+        Field *source = view.GetFieldByIndex(i);
+        Field field;
+        InitializeField(field, source->label, source->typeWord, source->offset);
+        fields.push_back(field);
+        result.fieldCount = result.fields.size();
+    }
+    return result;
+}
+
+// FUNCTION: 0x00A2BD90
+unsigned int Gff4::FlatFile::AllocStruct(unsigned int templateIndex, const void *data)
+{
+    TemplateView view;
+    GetTemplateView(&view, templateIndex);
+    unsigned int size = view.GetStructSize();
+    unsigned int alignment = GetStructAlignment(&view);
+    unsigned int r = AppendData(size, alignment, data, false, 0);
+    refs.insert(RefMap::value_type(r, templateIndex | 0x40000000));
+    return r;
+}
+
+// FUNCTION: 0x00A2BE00
+unsigned int Gff4::FlatFile::AllocStructArray(unsigned int templateIndex, int count, const void *data)
+{
+    if (count == 0)
+    {
+        return 0xffffffff;
+    }
+    TemplateView view;
+    GetTemplateView(&view, templateIndex);
+    unsigned int size = view.GetStructSize();
+    unsigned int alignment = GetStructAlignment(&view);
+    unsigned int r = AppendData(size, alignment, data, true, count);
+    refs.insert(RefMap::value_type(r, templateIndex | 0xc0000000));
+    return r;
+}
+
+// FUNCTION: 0x00A2BE90
+int Gff4::FlatFile::AddDwordArray(unsigned int typeId, unsigned int count, const unsigned int *data)
+{
+    if (count == 0)
+    {
+        return -1;
+    }
+    unsigned int r = AppendData(4, 4, data, true, count);
+    refs.insert(RefMap::value_type(r, typeId | 0xe0000000));
+    return r;
+}
+
+// FUNCTION: 0x00A2BEF0
+int Gff4::FlatFile::AddCountedBlock(int count, const void *data)
+{
+    if (count == 0)
+        return -1;
+    unsigned int r = AppendData(8, 4, data, true, count);
+    refs.insert(RefMap::value_type(r, 0xa000ffff));
+    return r;
+}
+
+// FUNCTION: 0x00A2BF50
+void Gff4::FlatFile::BuildImage(unsigned int platform, unsigned char **outData, int *outSize)
+{
+    union {
+        unsigned char bytes[2];
+        unsigned short val;
+    } endianTest;
+    endianTest.bytes[0] = 1;
+    endianTest.bytes[1] = 0;
+    bool hostLittleEndian = (endianTest.val == 1);
+    bool targetLittleEndian;
+    switch (platform)
+    {
+    case 0x20204350:
+        targetLittleEndian = true;
+        break;
+    case 0x20335350:
+    case 0x30363358:
+        targetLittleEndian = false;
+        break;
+    default:
+        targetLittleEndian = hostLittleEndian;
+        break;
+    }
+    bool needSwap = (hostLittleEndian != targetLittleEndian);
+
+    image.Clear(false);
+
+    unsigned int numTemplates = templates.size();
+    int totalFields = 0;
+    for (unsigned int i = 0; i < numTemplates; ++i)
+    {
+        TemplateView view;
+        totalFields += GetTemplateView(&view, i)->GetFieldCount();
+    }
+
+    unsigned int headerSize = numTemplates * sizeof(TemplateRecord) + sizeof(FileHeader) + totalFields * sizeof(Field);
+    unsigned int alignPad = (alignment - headerSize % alignment) % alignment;
+    unsigned int alignedHeaderSize = alignPad + headerSize;
+
+    image.Resize(data.size() + alignPad + headerSize, 0xff);
+    unsigned char *imgPtr = image.Begin();
+
+    head.structCount = templates.size();
+    head.dataOffset = alignedHeaderSize;
+    head.platform = platform;
+    memcpy(imgPtr, &head, sizeof(head));
+
+    TemplateRecord *tmplOut = new (imgPtr + sizeof(FileHeader)) TemplateRecord[numTemplates];
+    unsigned char *fieldOut = imgPtr + sizeof(FileHeader) + numTemplates * sizeof(TemplateRecord);
+    for (unsigned int i = 0; i < numTemplates; ++i)
+    {
+        TemplateView view;
+        GetTemplateView(&view, i);
+        *tmplOut = *view.record;
+        tmplOut->fieldOffset = fieldOut - imgPtr;
+        unsigned int fc = view.GetFieldCount();
+        for (unsigned int j = 0; j < fc; ++j)
+        {
+            memcpy(fieldOut, view.GetFieldByIndex(j), sizeof(Field));
+            fieldOut += sizeof(Field);
+        }
+        ++tmplOut;
+    }
+
+    unsigned int dataSize = data.size();
+    memcpy(imgPtr + alignedHeaderSize, data.GetData(), dataSize);
+
+    if (needSwap)
+    {
+        unsigned int imageSize = image.size();
+        SwapImageEndian(image.Begin(), imageSize);
+    }
+
+    *outData = image.Begin();
+    *outSize = image.size();
+}
+
+// FUNCTION: 0x00A2C240
+int Gff4::FlatFile::Reset(const Template &root)
+{
+    templates[0] = MakeSortedStruct(root);
+    data.Clear(false);
+    image.Clear(false);
+    refs.clear();
+    strings.map.clear();
+    TemplateView view;
+    unsigned int align = GetStructAlignment(GetTemplateView(&view, 0));
+    AppendData(templates[0].structSize, align, 0, false, 0);
+    return 0;
+}
+
+// FUNCTION: 0x00A2C3C0
+Gff4::FlatFile::FlatFile(unsigned int fileType, unsigned int fileVersion)
+    : File(File::EmptyHeader()), data(0), refs(0, 0), image(0), strings(0)
+{
+    head.magic = 0x20464647;
+    head.version = 0x302e3456;
+    head.fileType = fileType;
+    head.fileVersion = fileVersion;
+    Template value;
+    value.structSize = -1;
+    templates.push_back(value);
+    alignment = 1;
+}

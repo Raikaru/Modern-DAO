@@ -1,0 +1,158 @@
+#pragma once
+#include "SmartData/NullAttribute.h"
+#include "ECBase/ECString.h"
+#include "SmartData/IAttribute.h"
+#include "SmartData/PointerArrayMemberIteratorImpl.h"
+
+namespace SmartData
+{
+
+template <class A> struct IndexedPointerObjectTraits
+{
+    static int Count(A *obj)
+    {
+        return obj->CountItems();
+    }
+    static SmartData::IAttribute *GetAt(A *obj, unsigned int index)
+    {
+        return obj->GetItemAttributeByIndex(static_cast<int>(index));
+    }
+};
+
+// the member lookup over an array of pointers
+// (Attribute<ECDynArray<PRCInstalledContent*>, IndexedPointerMemberLookup, ...>
+// 0x004AB920 GetMemberName; CCPlaceable and Store attributes). GetMemberName is
+// one out-of-line body per array type: thiscall on the (empty) lookup, the
+// array unused, the index as text in a function-local string.
+template <class A> class IndexedPointerMemberLookup
+{
+  public:
+    ECBase::ECString *GetMemberName(A *array, unsigned int index);
+
+    static unsigned int ParseMemberIndex(const ECBase::ECString *name)
+    {
+        return static_cast<unsigned int>(name->WideToLongSigned());
+    }
+    static IAttribute *FindMemberPolicy(A *array, unsigned int index)
+    {
+        if (index < array->InlineSize())
+        {
+            IAttribute *attribute = (*array)[index];
+            return attribute;
+        }
+        return &g_nullAttribute;
+    }
+    static bool HasMemberPolicy(A *array, unsigned int index)
+    {
+        return index < array->size();
+    }
+    static void AddMemberPolicy(A *, unsigned int, SmartData::IAttribute *)
+    {
+    }
+    static void RemoveMemberPolicy(A *, unsigned int)
+    {
+    }
+    static void SetMemberNamePolicy(A *, const ECBase::ECString *, unsigned int)
+    {
+    }
+    static unsigned int GetMemberIdPolicy(A *, const ECBase::ECString *name)
+    {
+        return ParseMemberIndex(name);
+    }
+    ECBase::ECString *GetMemberNamePolicy(A *array, unsigned int index)
+    {
+        return this->GetMemberName(array, index);
+    }
+    static int GetMemberCountPolicy(A *array)
+    {
+        return static_cast<int>(array->size());
+    }
+    static MemberIteratorImpl *CreateMemberIteratorPolicy(A *array)
+    {
+        return new PointerArrayMemberIteratorImpl<A>(array);
+    }
+    static void *GetOwnerPolicy(A *)
+    {
+        return 0;
+    }
+};
+
+// A pointer-valued attribute (Attribute<Backpack *, IndexedPointerMemberLookup>):
+// the same lookup over the pointed-to collection. Its own class, no base: the
+// exe's RTTI has IndexedPointerMemberLookup<Backpack *> and no
+// IndexedPointerMemberLookup<Backpack> (0x0073F870 GetMemberName).
+template <class A> class IndexedPointerMemberLookup<A *>
+{
+  public:
+    ECBase::ECString *GetMemberName(A *object, unsigned int index);
+
+    static IAttribute *FindMemberPolicy(A **p, unsigned int index)
+    {
+        A *obj = *p;
+        if (obj != 0)
+        {
+            unsigned int count = static_cast<unsigned int>(IndexedPointerObjectTraits<A>::Count(obj));
+            if (index < count)
+            {
+                return IndexedPointerObjectTraits<A>::GetAt(obj, index);
+            }
+        }
+        return &g_nullAttribute;
+    }
+    static bool HasMemberPolicy(A **p, unsigned int index)
+    {
+        A *obj = *p;
+        if (obj != 0)
+        {
+            return index < static_cast<unsigned int>(IndexedPointerObjectTraits<A>::Count(obj));
+        }
+        return false;
+    }
+    static void AddMemberPolicy(A **, unsigned int, SmartData::IAttribute *)
+    {
+    }
+    static void RemoveMemberPolicy(A **, unsigned int)
+    {
+    }
+    static void SetMemberNamePolicy(A **, const ECBase::ECString *, unsigned int)
+    {
+    }
+    static unsigned int GetMemberIdPolicy(A **, const ECBase::ECString *name)
+    {
+        return IndexedPointerMemberLookup<A>::ParseMemberIndex(name);
+    }
+    ECBase::ECString *GetMemberNamePolicy(A **p, unsigned int index)
+    {
+        return this->GetMemberName(*p, index);
+    }
+    static int GetMemberCountPolicy(A **p)
+    {
+        A *obj = *p;
+        if (obj != 0)
+        {
+            return IndexedPointerObjectTraits<A>::Count(obj);
+        }
+        return 0;
+    }
+    static MemberIteratorImpl *CreateMemberIteratorPolicy(A **p)
+    {
+        A *obj = *p;
+        if (obj != 0)
+        {
+            return new PointerArrayMemberIteratorImpl<A>(obj);
+        }
+        return 0;
+    }
+    static void *GetOwnerPolicy(A **)
+    {
+        return 0;
+    }
+};
+
+template <class A> ECBase::ECString *IndexedPointerMemberLookup<A>::GetMemberName(A *, unsigned int index)
+{
+    static ECBase::ECString s_name;
+    s_name.IntToWide(index);
+    return &s_name;
+}
+} // namespace SmartData

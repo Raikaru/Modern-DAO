@@ -1,0 +1,36 @@
+#pragma once
+#include "Fesl/ManagerBase.h"
+
+namespace Fesl
+{
+
+class RegisteredService;
+
+// TitleParametersImpl constructs this 0x14-byte registration list at +0x1D8.
+class ServiceRegistrar : public ManagerBase
+{
+  public:
+    ServiceRegistrar();
+    virtual ~ServiceRegistrar();                // 0x00429AF0 (scalar deleting)
+    void Clear();                               // 0x0041F450
+    void FUN_0041F4A0(RegisteredService *node); // 0x0041F4A0
+    void FUN_0041F530(RegisteredService *node); // 0x0041F530
+    void InitializeInitTimeServices();          // 0x0041F5C0
+    void ShutdownInitTimeServices();            // 0x0041F5E0
+    void InitializeServices();                  // 0x0041F600
+    void ShutdownConnectTimeServices();         // 0x0041F620
+    void Dump() const;                          // 0x0041F640
+    void RegisterCoreServices();                // 0x004241F0
+    void RegisterGameSummaryService();          // 0x00424260
+    void RegisterRankingService();              // 0x004242D0
+    void RegisterAchievementManager();          // 0x00424340
+    void RegisterTelemetryManager();            // 0x004243B0
+
+  private:
+    RegisteredService *first;
+    RegisteredService *last;
+    RegisteredService *otherFirst;
+    RegisteredService *otherLast;
+};
+
+} // namespace Fesl

@@ -1,0 +1,37 @@
+#pragma once
+#include "IExternalDeviceCaps.h"
+#include "ECBase/ECDynArray.h"
+
+namespace Graphics
+{
+struct DisplayModeEntry
+{
+    unsigned int width;
+    unsigned int height;
+    unsigned int refreshRate;
+};
+
+class ExternalDeviceCaps : public IExternalDeviceCaps
+{
+  public:
+    virtual ~ExternalDeviceCaps()
+    {
+    }
+    virtual unsigned int GetMaxAnisotropy()
+    {
+        return maxAnisotropy;
+    }
+    virtual ECBase::ECDynArray<MultisampleType> *GetMultisampleTypes()
+    {
+        return &multisampleTypes;
+    }
+    virtual ECBase::ECDynArray<DisplayModeEntry> *GetDisplayModes()
+    {
+        return &displayModes;
+    }
+    ExternalDeviceCaps();
+    ECBase::ECDynArray<MultisampleType> multisampleTypes;
+    ECBase::ECDynArray<DisplayModeEntry> displayModes;
+    unsigned int maxAnisotropy;
+};
+} // namespace Graphics

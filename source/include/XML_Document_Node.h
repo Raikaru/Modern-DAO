@@ -1,0 +1,27 @@
+#pragma once
+#include <vector>
+#include <utility>
+#include "ECBase/ECString.h"
+#include <string.h>
+#include "XMLParser3000/XMLNodeBuilder.h"
+
+#include "Online/NameValueMap.h"
+class XML_Document_Node : public XMLParser3000::XMLNodeBuilder
+{
+  public:
+    XML_Document_Node();
+    virtual ~XML_Document_Node();
+    virtual void ReadAttributes(Online::NameValueMap *);
+    virtual XMLParser3000::XMLNodeBuilder *StartChildElement(const wchar_t *, Online::NameValueMap *);
+    virtual bool EndChildElement(const wchar_t *, XMLParser3000::XMLNodeBuilder *, bool *);
+    virtual void AppendText(const wchar_t *, int);
+    ECBase::ECString GetName(); // 0x00596940: returns the name by value
+    ECBase::ECString GetText(); // 0x00596960: returns the text by value
+    template <class String> String &GetAttribute(const ECBase::ECString &name, String &defaultValue); // 0x005B5270
+    bool HasDescendant(const ECBase::ECString *);
+    void AddAttribute(const ECBase::ECString *, const ECBase::ECString *);
+    ECBase::ECString XML_Document_Node_data;
+    std::vector<std::pair<ECBase::ECString, ECBase::ECString> > attributes;
+    std::vector<XML_Document_Node *> children;
+    ECBase::ECString text;
+};

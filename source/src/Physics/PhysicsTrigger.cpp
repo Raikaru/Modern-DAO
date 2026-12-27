@@ -1,0 +1,96 @@
+// The original translation unit of the object 0x00838CA0..0x00838E60 (tools/tu_map.py; one object with
+// 0x00838E60..0x00838FF0: GetActorUserData, the deleting destructors and onTrigger, whose only out-of-line helper
+// ~TriggerEventObjImp 0x00838DD0 and TriggerEventObjImp's vftable 0x00B27780 sit in this object), functions in exe
+// order (tools/tu_restore.py).
+
+#include "PCH/PhysicsPCH.h"
+#ifndef WIN32
+#define WIN32
+#endif
+#include <new>
+#include "Physics/PhysicsTrigger.h"
+#include "Physics/TriggerEventObjImp.h"
+#include <NxPhysics.h>
+#include "Physics/PhysicsTriggerReport.h"
+#include "Physics/IPhysicsTriggerReport.h"
+#include "Physics/TriggerEventObj.h"
+#include "Physics/NxConversions.h"
+
+namespace Physics
+{
+unsigned int __cdecl FromNxTriggerFlags(NxTriggerFlag *flags);
+} // namespace Physics
+
+// FUNCTION: 0x00838CA0 Physics::TriggerEventObj::`scalar deleting destructor'
+// FUNCTION: 0x00838CC0 Physics::IPhysicsTrigger::~IPhysicsTrigger
+// FUNCTION: 0x00838CD0 Physics::IPhysicsTrigger::`scalar deleting destructor'
+// FUNCTION: 0x00838CF0
+void Physics::TriggerEventObjImp::ReadShape()
+{
+    actor = &shape->getActor();
+    actorGroup = shape->getActor().getGroup();
+    if (shape->getActor().isDynamic())
+    {
+        linearVelocity = ToNxVec3(shape->getActor().getLinearVelocity());
+    }
+    else
+    {
+        linearVelocity.x = 0.0f;
+        linearVelocity.y = 0.0f;
+        linearVelocity.z = 0.0f;
+    }
+    groupsMaskBits0 = shape->getGroupsMask().bits0;
+    globalPosition = ToNxVec3(shape->getActor().getGlobalPosition());
+}
+
+// FUNCTION: 0x00838DC0
+Physics::PhysicsTriggerReport::PhysicsTriggerReport()
+{
+    handler = 0;
+}
+
+// The evA/evB unwind funclets of onTrigger (0x00838EB0) call it out of line.
+// FUNCTION: 0x00838DD0 Physics::TriggerEventObjImp::~TriggerEventObjImp
+
+// folded in the exe with Stub::SetDword_0x4 (0x00837BF0)
+void Physics::PhysicsTriggerReport::SetHandler(IPhysicsTriggerReport *h)
+{
+    handler = h;
+}
+
+// FUNCTION: 0x00838DE0
+Physics::PhysicsTrigger::PhysicsTrigger(Physics::PhysicsActor *p)
+{
+    actor = p;
+}
+
+// FUNCTION: 0x00838E00
+Physics::PhysicsTrigger::~PhysicsTrigger()
+{
+    delete actor;
+}
+
+// FUNCTION: 0x00838E80
+void *Physics::TriggerEventObjImp::GetActorUserData()
+{
+    if (actor != 0)
+    {
+        return actor->userData;
+    }
+    return 0;
+}
+
+// FUNCTION: 0x00838E90 Physics::PhysicsTrigger::`scalar deleting destructor'
+
+// FUNCTION: 0x00838EB0
+void Physics::PhysicsTriggerReport::onTrigger(NxShape &a, NxShape &b, NxTriggerFlag flags)
+{
+    if (handler)
+    {
+        TriggerEventObjImp evA, evB;
+        evA.shape = &a;
+        evB.shape = &b;
+        unsigned int f = FromNxTriggerFlags(&flags);
+        handler->OnTrigger(&evA, a.getGroupsMask().bits0, &evB, b.getGroupsMask().bits0, f);
+    }
+}

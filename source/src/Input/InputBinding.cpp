@@ -1,0 +1,225 @@
+// Proven separate from GroupedInputMappings.cpp by GOG .CRT$XCU (slots 2910..2918: 4 key text map
+// initializers + 1 COMDAT ECDynArray<InputBinding>::s_default + 4 zeros, followed by GroupedInputMappings'
+// own 4 key text map initializers + 4 zeros at slots 2919..2926).
+
+#include "PCH/CorePCH.h"
+#include "KeyTexts.h"
+#include "Input/DeviceStates.h"
+#include "Input/StateAnswer.h"
+#include "InputModes.h"
+#include "InputWord.h"
+#include "ECBase/ECListFront.h"
+
+// KeyTexts.h: this unit's copies of the four key text maps
+// FUNCTION: 0x00AD4230 `dynamic initializer for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD4260 `dynamic initializer for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD4290 `dynamic initializer for 'g_axisTexts''
+// FUNCTION: 0x00AD42C0 `dynamic initializer for 'g_triggerTexts''
+// FUNCTION: 0x00AD8ED0 `dynamic atexit destructor for 'g_keyboardKeyTexts''
+// FUNCTION: 0x00AD8EE0 `dynamic atexit destructor for 'g_mouseKeyTexts''
+// FUNCTION: 0x00AD8EF0 `dynamic atexit destructor for 'g_axisTexts''
+// FUNCTION: 0x00AD8F00 `dynamic atexit destructor for 'g_triggerTexts''
+
+extern Input *g_input;
+
+// The list insertion is shared with InputMapper.
+
+using namespace ECBase;
+
+// FUNCTION: 0x00891090
+InputBinding::InputBinding()
+{
+    firstKey.value = 0;
+    secondKey.value = 0;
+    hasFirstKey = false;
+    hasSecondKey = false;
+}
+
+// FUNCTION: 0x008910A0
+InputBinding::InputBinding(int key)
+{
+    firstKey.value = key;
+    secondKey.value = 0;
+    hasFirstKey = true;
+    hasSecondKey = false;
+}
+
+// FUNCTION: 0x008910C0
+InputBinding::InputBinding(int key1, int key2)
+{
+    firstKey.value = key1;
+    secondKey.value = key2;
+    hasFirstKey = true;
+    hasSecondKey = true;
+}
+
+// FUNCTION: 0x008910E0
+InputWord InputBinding::FirstKey()
+{
+    return firstKey;
+}
+
+// FUNCTION: 0x008910F0
+InputWord InputBinding::SecondKey()
+{
+    return secondKey;
+}
+
+// FUNCTION: 0x00891100
+int Input::IsKeyValidForBinding(int *index, InputWord *word)
+{
+    unsigned int idx = *index;
+    InputBinding *b = &bindings[idx];
+    if (word->value != 0)
+    {
+        if (InputWord::Validated(&b->FirstKey(), word).value == 0)
+            return 0;
+    }
+    return 1;
+}
+
+// FUNCTION: 0x00891170
+void Input::Bind(int *key, const InputWord *input)
+{
+    const unsigned idx = *key;
+    InputWord copy;
+    bindings[idx] = InputBinding(copy.CopyDword(input)->value);
+}
+
+// FUNCTION: 0x008918E0 ECBase::ECDynArray<InputBinding>::ECDynArray
+
+// FUNCTION: 0x008919E0 stdext::_Hash<ListQueue>::_Hash
+
+// FUNCTION: 0x00891B40
+template <>
+ECBase::ECHashMap<int, Input::BindingList>::ECHashMap(Input::BindingList value)
+    : Base(Base::key_compare(), Base::allocator_type()), defaultKey(0), defaultValue(value)
+{
+}
+
+// FUNCTION: 0x00891BC0
+Input::Input() : bindings(0), map(BindingList(0))
+{
+}
+
+// FUNCTION: 0x00891C30
+Input *Input::Get()
+{
+    if (g_input == 0)
+    {
+        g_input = new Input();
+    }
+    return g_input;
+}
+
+// FUNCTION: 0x00892210
+int Input::AppendBinding(const InputWord *key, const int *input)
+{
+    bindings.push_back(InputBinding(key->value));
+    unsigned int index = bindings.InlineSize() - 1;
+    map[*input].push_back(index);
+    return bindings.InlineSize() - 1;
+}
+
+// FUNCTION: 0x008922A0
+int Input::AppendBindingPair(const InputWord *key1, const InputWord *key2, const int *input)
+{
+    bindings.push_back(InputBinding(key1->value, key2->value));
+    unsigned int index = bindings.InlineSize() - 1;
+    map[*input].push_back(index);
+    return bindings.InlineSize() - 1;
+}
+
+// True when any binding of the input is down (a pair binding needs both keys);
+// false when the input modes block it.
+// FUNCTION: 0x00892340
+bool Input::IsDown(const int *key)
+{
+    if (!InputModes::Get()->AllowsInput(key))
+        return false;
+    BindingList *list = &map[*key];
+    BindingList::Cursor it;
+    bool result = false;
+    list->GetFirst(&it);
+    while (it.second)
+    {
+        InputBinding *b = &bindings[ECBase::CurrentListValue(*list, it)];
+        if (b->hasSecondKey)
+        {
+            StateAnswer a, c;
+            DeviceStates::Get()->GetInputState(&b->FirstKey(), &a);
+            DeviceStates::Get()->GetInputState(&b->SecondKey(), &c);
+            result = result || (a.AsBool() && c.AsBool());
+        }
+        else
+        {
+            StateAnswer a;
+            if (b->FirstKey().value)
+            {
+                DeviceStates::Get()->GetInputState(&b->FirstKey(), &a);
+                result = result || a.AsBool();
+            }
+        }
+        list->GetNext_0xC(&it);
+    }
+    return result;
+}
+
+// FUNCTION: 0x008924F0
+int Input::IntValue(const int *key)
+{
+    if (!InputModes::Get()->AllowsInput(key))
+        return 0;
+    BindingList *lst = &map[*key];
+    unsigned int idx = lst->front();
+    InputBinding *b = &bindings[idx];
+    if (b->FirstKey().value == 0)
+        return 0;
+    StateAnswer ans;
+    DeviceStates::Get()->GetInputState(&b->FirstKey(), &ans);
+    return ans.AsInt();
+}
+
+// FUNCTION: 0x008925B0
+float Input::FloatValue(const int *key)
+{
+    if (!InputModes::Get()->AllowsInput(key))
+        return 0.0f;
+    BindingList *lst = &map[*key];
+    unsigned int idx = lst->front();
+    InputBinding *b = &bindings[idx];
+    if (b->FirstKey().value == 0)
+        return 0.0f;
+    StateAnswer ans;
+    DeviceStates::Get()->GetInputState(&b->FirstKey(), &ans);
+    return ans.AsFloat();
+}
+
+// FUNCTION: 0x00892670
+Input::AxisPoint *Input::AxisPair(AxisPoint *out, const int *key)
+{
+    const int *k = key;
+    if (InputModes::Get()->AllowsInput(k))
+    {
+        BindingList *lst = &map[*k];
+        unsigned int idx = lst->front();
+        InputBinding *b = &bindings[idx];
+        if (b->FirstKey().value != 0)
+        {
+            if (b->SecondKey().value != 0)
+            {
+                StateAnswer a;
+                StateAnswer c;
+                DeviceStates::Get()->GetInputState(&b->FirstKey(), &a);
+                DeviceStates::Get()->GetInputState(&b->SecondKey(), &c);
+                int hi = c.AsInt();
+                out->x = a.AsInt();
+                out->y = hi;
+                return out;
+            }
+        }
+    }
+    out->y = 0;
+    out->x = 0;
+    return out;
+}

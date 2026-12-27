@@ -1,0 +1,456 @@
+#include "PCH/WorldPCH.h"
+#include "ResRef.h"
+#include "ECBase/ECString.h"
+#include "CSAreaList.h"
+#include "CCArea.h"
+#include "CClientExoApp.h"
+#include "CCModule.h"
+#include "CVirtualMachine.h"
+#include "SaveGame.h"
+#include "Gff4/Block.h"
+#include "Gff4/BlockRef.h"
+#include "Gff4/FieldIds.h"
+#include "M2DA.h"
+#include "ECResMan/NameList.h"
+#include "ECResMan/ResMan.h"
+#include <string.h>
+
+extern ECBase::ECString g_emptyString;
+
+// FUNCTION: 0x005FE590 ECBase::ECDynArray<CSAreaList::Entry>::At
+
+// FUNCTION: 0x006FA260
+CResLST::CResLST(const ResRef *arg) : CResGFF(0x814, L"LST ", arg)
+{
+    strncpy(fileTypeTag, "LST ", 4);
+}
+
+// FUNCTION: 0x006FA480
+void CSAreaList::RunPRCScripts()
+{
+    int count = prcScripts.size();
+    int controlled = -1;
+    if (g_clientExoApp != 0)
+    {
+        controlled = g_clientExoApp->GetControlledCreatureId();
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        ECBase::ECString *s;
+        s = &prcScripts[i];
+        g_pVirtualMachine->RunScript(*s, controlled, 1, 0x50);
+    }
+}
+
+// FUNCTION: 0x006FA5C0
+int CSAreaList::WriteNextAreaToSave()
+{
+    if (buildCursor < (int)entries.size())
+    {
+        unsigned idx = buildCursor;
+        CSAreaList::Entry *e;
+        e = &entries[idx];
+        CCArea *area = g_clientExoApp->GetAreaById(e->id);
+        buildCursor = buildCursor + 1;
+        if (area != 0)
+        {
+            area->WriteToSave();
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x006FA660
+void CSAreaList::RestoreStateOnAreas()
+{
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        CSAreaList::Entry *e;
+        e = &entries[i];
+        CCArea *area = g_clientExoApp->GetAreaById(e->id);
+        if (area != 0)
+        {
+            area->RestoreStateOnObjects();
+        }
+    }
+}
+
+// FUNCTION: 0x006FA700
+int CSAreaList::UpdateStep()
+{
+    if (prcScriptsRan == 0)
+    {
+        RunPRCScripts();
+        prcScriptsRan = 1;
+    }
+    int count = entries.size();
+    int index = updateCursor;
+    if (index < count && index >= 0)
+    {
+        CClientExoApp *app = g_clientExoApp;
+        CSAreaList::Entry *e = entries.At(index);
+        CCArea *area = app->GetAreaById(e->id);
+        if (area != 0)
+        {
+            area->UpdateTimerAndEffects();
+        }
+        updateCursor = updateCursor + 1;
+        return 1;
+    }
+    updateCursor = 0;
+    return 0;
+}
+
+// FUNCTION: 0x006FA790
+CCArea *CSAreaList::GetAreaById(unsigned areaId)
+{
+    char key[8];
+    memcpy(key, &areaId, sizeof(areaId));
+    unsigned keyId;
+    memcpy(&keyId, key, sizeof(keyId));
+    CClientExoApp *app = g_clientExoApp;
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        // At performs a checked lookup even when its result is discarded.
+        (void)&entries[i];
+        if (entries[i].id == keyId)
+        {
+            CCArea *area = app->GetAreaById(entries[i].id);
+            if (area)
+            {
+                return area;
+            }
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x006FA8B0
+CCArea *CSAreaList::GetAreaByIndex(int index)
+{
+    CClientExoApp *app = g_clientExoApp;
+    if (index >= 0)
+    {
+        if (index < (int)entries.size())
+        {
+            CSAreaList::Entry *e = entries.At(index);
+            return app->GetAreaById(e->id);
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x006FA910
+CCArea *CSAreaList::FindArea(ECBase::ECString *param)
+{
+    CClientExoApp *app = g_clientExoApp;
+    ECBase::ECString name;
+    const ECBase::ECString key = param->ToIdentifier().ToUpperAscii();
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        CCArea *area = app->GetAreaById(entries[i].id);
+        if (area)
+        {
+            const ECBase::ECString &tag = area->tag;
+            name = tag;
+            if (name.ToUpperAscii() == key)
+                return area;
+        }
+    }
+    return 0;
+}
+
+// FUNCTION: 0x006FAAF0
+int CSAreaList::FindAreaIndexById(unsigned areaId)
+{
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        if (entries[i].id == areaId)
+            return i;
+    }
+    return -1;
+}
+
+// FUNCTION: 0x006FABB0
+int CSAreaList::LoadAreas()
+{
+    if (buildCursor >= (int)entries.size())
+        return 1;
+    unsigned id = entries[buildCursor].id;
+    ECBase::ECString name(entries[buildCursor].ref.ToCString());
+    SaveGame *save = g_clientExoApp->saveGame;
+    Gff4::BlockRef block = save->GetAreaStruct(name, false);
+    if (block.block != 0)
+    {
+        id = block.GetRawDword(Gff4::FieldId::ObjectID, id);
+    }
+    CCArea *area = g_clientExoApp->GetAreaById(id);
+    if (area != 0)
+    {
+        ECBase::ECString msg;
+        ECBase::ECString::Format(&msg, L"CSAreaList::LoadAreas() Trying to load an already loaded area! %i", id);
+        return 0x12;
+    }
+    area = new CCArea(entries.At(buildCursor)->ref, 0, id);
+    if (!area)
+        return 0x12;
+    if (!area->Load())
+    {
+        delete area;
+        return 0x12;
+    }
+    unsigned areaId = area->CGameObject_data.Get();
+    entries.At(buildCursor)->id = areaId;
+    ++buildCursor;
+    return 0;
+}
+
+// A generic list element resolved to the struct it references, as
+// GenericBlockRef::ResolveStruct (0x00642D10) does; inline at its first use below.
+static inline void ResolveListElement(Gff4::GenericBlockRef &element, Gff4::BlockRef &result)
+{
+    Gff4::Block *child = 0;
+    if (element.block->FindChild(element.offset + 4, &child) && element.GetTypeWord().IsStruct())
+    {
+        unsigned int type = element.GetTypeWord().ClearStructFlag();
+        result.block = child;
+        result.offset = type;
+    }
+    else
+    {
+        result.block = 0;
+        result.offset = 0;
+    }
+}
+
+// The three words of a struct reference (a resolved Handle or a list element
+// written through its out pointer), copied into a BlockRef.
+static inline void CopyRef(Gff4::BlockRef &to, const Gff4::BlockRef *from)
+{
+    Gff4::Block *block = from->block;
+    unsigned int blockOffset = from->blockOffset;
+    unsigned int offset = from->offset;
+    to.block = block;
+    to.blockOffset = blockOffset;
+    to.offset = offset;
+}
+
+// FUNCTION: 0x006FB3A0
+void CSAreaList::PrepareSaveStructs()
+{
+    using ECBase::ECString;
+    using Gff4::BlockRef;
+    buildCursor = 0;
+    SaveGame *saveGame = g_clientExoApp->saveGame;
+    BlockRef root = saveGame->GetRootStruct();
+    BlockRef genericList;
+    root.GetGenericListField(&genericList, Gff4::FieldId::SavegameAreaList);
+    BlockRef structList;
+    root.GetStructListField(&structList, Gff4::FieldId::SavegameAreaList);
+    ECBase::ECDynArray<ECString> saved(0);
+    ECBase::ECDynArray<ECString> added(0);
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        CCArea *area = g_clientExoApp->GetAreaById(entries[i].id);
+        if (area)
+        {
+            ECString name(area->GetResRef().ToCString());
+            SaveGame *currentSave = g_clientExoApp->saveGame;
+            if (currentSave->GetAreaStruct(name, false).block)
+                saved.push_back(name);
+            else
+                added.push_back(name);
+        }
+    }
+
+    const unsigned savedCount = saved.size();
+    const unsigned addedCount = added.size();
+    for (unsigned i = 0; i < savedCount; ++i)
+    {
+        ECString name(saved[i]);
+        if (genericList.block)
+        {
+            unsigned j = 0;
+            if (j < genericList.GetListCount())
+            {
+                BlockRef record;
+                record.blockOffset = 0;
+                do
+                {
+                    Gff4::GenericBlockRef element = genericList.GetGenericListElement(j);
+                    ResolveListElement(element, record);
+                    if (record.block && name == record.GetWideStringPointer(Gff4::FieldId::Tag, 0))
+                    {
+                        genericList.RemoveListElement(j);
+                        --j;
+                    }
+                } while (++j < genericList.GetListCount());
+            }
+        }
+        else if (structList.block)
+        {
+            for (unsigned j = 0; j < structList.GetListCount(); ++j)
+            {
+                BlockRef record;
+                structList.GetStructListElement(&record, j);
+                if (record.block && name == record.GetWideStringPointer(Gff4::FieldId::Tag, 0))
+                {
+                    structList.RemoveListElement(j);
+                    --j;
+                }
+            }
+        }
+    }
+
+    unsigned start = 0;
+    if (genericList.block)
+    {
+        start = genericList.GetListCount();
+        genericList.ResizeList(genericList.GetListCount() + addedCount + savedCount);
+    }
+    else if (structList.block)
+    {
+        start = structList.GetListCount();
+        structList.ResizeList(structList.GetListCount() + addedCount + savedCount);
+    }
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        CCArea *area = g_clientExoApp->GetAreaById(entries[i].id);
+        if (area)
+        {
+            BlockRef record(0, 0, 0);
+            if (genericList.block)
+            {
+                Gff4::GenericBlockRef element = genericList.GetGenericListElement(start + i);
+                element.NewStructBlock(SaveGame::s_areaTemplate);
+                Gff4::BlockRef handle;
+                CopyRef(record, element.ResolveStruct(&handle));
+            }
+            else if (structList.block)
+            {
+                BlockRef listed;
+                CopyRef(record, structList.GetStructListElement(&listed, start + i));
+            }
+            ECString name(area->GetResRef().ToCString());
+            const wchar_t *text = name.c_str();
+            record.SetWideString(Gff4::FieldId::Tag, &text);
+        }
+    }
+}
+
+// FUNCTION: 0x006FBA00
+int CSAreaList::CollectPRCScripts()
+{
+    ECResMan::NameList names((ECBase::ECString()));
+    M2DA parts(L"PRCSCR_");
+    {
+        ECBase::ECString gda(L"GDA");
+        ECBase::ECString empty(L"");
+        ECResMan::Manager()->ListNames(&names, empty, gda, 0, g_emptyString);
+    }
+
+    int added = parts.AddMatchingParts(&names, false);
+    if (added != 0)
+    {
+        int count = parts.rowCount;
+        int col1 = parts.M2DA::FindColumn(0xf41e4134);
+        int col2 = parts.M2DA::FindColumn(0xf333fe09);
+        ECBase::ECString module;
+        ECBase::ECString area(GetResRef().ToCString());
+        ECBase::ECString script;
+        for (int i = 0; i < count; ++i)
+        {
+            if (parts.M2DA::GetStringByIndices(i, col1, &module) &&
+                (module.EqualsNoCase(L"any") == true || module.EqualsNoCase(area) == true) &&
+                parts.M2DA::GetStringByIndices(i, col2, &script) == true)
+            {
+                if (script.EqualsNoCase(L"mem000_additem") &&
+                    !g_clientExoApp->GetModule()->ForScript_GetName().EqualsNoCase(L"Single Player"))
+                    continue;
+                else
+                    prcScripts.push_back(script);
+            }
+        }
+    }
+    return prcScripts.size();
+}
+
+// FUNCTION: 0x006FBE50
+CSAreaList::CSAreaList(ResRef name)
+    : CResLST(&name), entries(0), updateCursor(0), buildCursor(0), prcScripts(0), prcScriptsRan(false)
+{
+}
+
+// FUNCTION: 0x006FBEE0
+CSAreaList::~CSAreaList()
+{
+    CClientExoApp *app = g_clientExoApp;
+    for (unsigned i = 0; i < entries.size(); ++i)
+    {
+        CCArea *area = app->GetAreaById(entries[i].id);
+        if (area)
+        {
+            area->DestroyContents();
+            delete area;
+        }
+    }
+    entries.Resize(0);
+}
+
+// FUNCTION: 0x006FBFF0
+int CSAreaList::ReadAreas(int)
+{
+    unsigned element;
+    int ok;
+    unsigned root;
+    Entry entry;
+    CResGFF::ListRef list;
+
+    CollectPRCScripts();
+    std::vector<Entry> &e = entries;
+    if (!e.empty())
+    {
+        entries.Resize(0);
+    }
+
+    int isLoaded = loaded;
+    if (isLoaded)
+    {
+        GetRootStruct(&root);
+        if (GetList(&list, &root, "Area_List"))
+        {
+            int count = GetListCount(&list);
+            for (int i = 0; i < count; ++i)
+            {
+                GetListElement(&element, &list, i);
+                entry.id = ReadFieldDWORD(&element, "Area_ID", &ok, -1);
+                entry.ref = ReadFieldCResRef(&element, "Area_Name", &ok, ResRef(""));
+                if (ok)
+                    e.push_back(entry);
+            }
+        }
+    }
+    else
+    {
+        ECResMan::NameList names((ECBase::ECString()));
+        ECResMan::Manager()->ListNames(&names, g_clientExoApp->BuildModuleFolder(L"OVERRIDE", 0), L"are", 0,
+                                       g_emptyString);
+        if (!names.size())
+            return 0;
+
+        entry.id = -1;
+        ECBase::ECString name;
+        while (names.size())
+        {
+            name = names.PopFront();
+            name = name.CheckedSubstring(0u, name.rfind(L'.'));
+            entry.ref.SetFromWString(name);
+            e.push_back(entry);
+        }
+    }
+
+    updateCursor = 0;
+    buildCursor = 0;
+    return 1;
+}

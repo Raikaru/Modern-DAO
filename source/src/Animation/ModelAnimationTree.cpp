@@ -1,0 +1,713 @@
+// The GOG 1.05 code range [0x00813630, 0x008150F0) starts with ModelAnimationTree::GetWeightByName.
+// The ModelAnimationTree constructor precedes WeightTween::WeightTween.
+
+#include "PCH/AnimationPCH.h"
+#include "Animation/ModelAnimationTree.h"
+#include "Animation/AnimationManager.h"
+#include "Animation/AnimationTree.h"
+#include "Animation/BlendNode.h"
+#include "Animation/ClipContribution.h"
+#include "Animation/ModelAnimation.h"
+#include "GraphicsStructures/Object.h"
+using namespace Animation;
+
+// FUNCTION: 0x00813630
+float ModelAnimationTree::GetWeightByName(const wchar_t *name)
+{
+    int index = FindNode(name);
+    return GetWeight(index);
+}
+
+// FUNCTION: 0x00813650
+bool ModelAnimationTree::HasNode(const wchar_t *nameKey)
+{
+    return FindNode(nameKey) != -1;
+}
+
+// FUNCTION: 0x00813670
+void ModelAnimationTree::Entry::SetTime(float *seconds)
+{
+    double t = *seconds * 65535.0;
+    double r = t / GetClipLength();
+    playhead = (unsigned short)(int)r;
+}
+
+// FUNCTION: 0x008136C0
+void ModelAnimationTree::Entry::SetPreviousTime(float *seconds)
+{
+    double t = *seconds * 65535.0;
+    double r = t / GetClipLength();
+    previousTime = (unsigned short)(int)r;
+}
+
+// FUNCTION: 0x00813710
+const wchar_t *ModelAnimationTree::GetTreeName()
+{
+    return treeDefinition.Get()->treeName;
+}
+
+// FUNCTION: 0x00813720
+int ModelAnimationTree::FindNode(const wchar_t *nameKey)
+{
+    return treeDefinition.Get()->FindEntryIndex((nameKey));
+}
+
+// FUNCTION: 0x00813740
+bool ModelAnimationTree::SetWeight(const wchar_t *node, float target, float blend)
+{
+    int idx = FindNode(node);
+    WeightTween *tw = 0;
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e)
+            tw = &e->tween;
+    }
+    if (!tw)
+        return false;
+    if (blend == -1.0f)
+        tw->SetImmediate(target);
+    else
+        tw->SetLinear(target, blend);
+    return true;
+}
+
+// FUNCTION: 0x008137E0
+bool ModelAnimationTree::SetWeightEased(const wchar_t *name, float target, float blend)
+{
+    int idx = FindNode(name);
+    WeightTween *tw = 0;
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e)
+            tw = &e->tween;
+    }
+    if (!tw)
+        return false;
+    tw->SetEased(target, blend);
+    return true;
+}
+
+// FUNCTION: 0x00813860
+bool ModelAnimationTree::SetWeightCurve(const wchar_t *node, float *curve, bool fadeIn)
+{
+    int idx = FindNode(node);
+    Entry *e = 0;
+    if (idx != -1)
+        e = &entries[idx];
+    WeightTween *tw = e ? &e->tween : 0;
+    if (!tw)
+        return false;
+    tw->SetCurve(curve, fadeIn);
+    return true;
+}
+
+// FUNCTION: 0x008138D0
+bool ModelAnimationTree::SetNotifyTime(const wchar_t *name, float seconds)
+{
+    bool ok = false;
+    int index = FindNode(name);
+    if (index != -1)
+    {
+        Entry *entry = &entries[index];
+        if (entry)
+        {
+            entry->notifyTime = seconds;
+            ok = true;
+        }
+    }
+    return ok;
+}
+
+// FUNCTION: 0x00813950
+float ModelAnimationTree::GetWeight(int index)
+{
+    Entry *e = 0;
+    if (index != -1)
+    {
+        e = &entries[index];
+    }
+    WeightTween *t = 0;
+    if (e != 0)
+    {
+        t = &e->tween;
+    }
+    if (t == 0)
+    {
+        return -1.0f;
+    }
+    return t->currentWeight;
+}
+
+// FUNCTION: 0x008139B0
+unsigned char ModelAnimationTree::IsActive(int index)
+{
+    Entry *e = 0;
+    if (index != -1)
+    {
+        e = &entries[index];
+    }
+    return e->alive;
+}
+
+// FUNCTION: 0x00813A00
+bool ModelAnimationTree::StopNode(const wchar_t *name)
+{
+    int idx = FindNode(name);
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e != 0)
+        {
+            e->alive = false;
+            if (e->clipId != 0xffff)
+            {
+                model->ReleaseTrackRow(e->clipId);
+                e->clipId = 0xffff;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813A80
+bool ModelAnimationTree::SetSpeed(const wchar_t *name, float speed)
+{
+    int idx = FindNode(name);
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e != 0)
+        {
+            double t = speed * 65535.0;
+            e->rate = (float)(t / e->GetClipLength());
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813B00
+bool ModelAnimationTree::Seek(const wchar_t *name, float seconds, bool fireEvents)
+{
+    int idx = FindNode(name);
+    const AnimationTree::Node *records = treeDefinition.Get()->nodes;
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e != 0)
+        {
+            model->ResetClipKeyCursors(e);
+            e->previousTime = e->playhead;
+            e->SetTime(&seconds);
+            if (fireEvents && e->alive && e->tween.currentWeight > 0.0f)
+            {
+                e->FireEvents(model->GetObjectId(), treeDefinition.Get()->GetNodeName(idx), records[idx].playbackFlags,
+                              0.1f);
+                e->SetPreviousTime(&seconds);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813C10
+float ModelAnimationTree::GetTime(const wchar_t *name)
+{
+    float result = 0.0f;
+    int idx = FindNode(name);
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e)
+        {
+            float t = e->GetPlayhead();
+            float len = e->GetClipLength();
+            result = (t / 65535.0) * len;
+        }
+    }
+    return result;
+}
+
+// FUNCTION: 0x00813CA0
+bool ModelAnimationTree::IsLooping(const wchar_t *name, bool *looping)
+{
+    bool found = false;
+    int node = FindNode(name);
+    if (node != -1)
+    {
+        found = true;
+        AnimationTree *tree = treeDefinition.Get();
+        *looping = (tree->nodes[node].playbackFlags & 1) == 0;
+    }
+    return found;
+}
+
+// FUNCTION: 0x00813CF0
+unsigned char ModelAnimationTree::GetNodesWithClips(ECBase::ECDynArray<const wchar_t *> *outVector)
+{
+    return treeDefinition.Get()->GetNodesWithClips(*outVector);
+}
+
+// FUNCTION: 0x00813D10
+bool ModelAnimationTree::GetClipNames(ECBase::ECDynArray<const wchar_t *> *out)
+{
+    return treeDefinition.Get()->GetClipNames(out);
+}
+
+// FUNCTION: 0x00813D30
+void ModelAnimationTree::GetNodeNames(ECBase::ECDynArray<const wchar_t *> *outVector)
+{
+    treeDefinition.Get()->GetNodeNames(outVector);
+}
+
+// FUNCTION: 0x00813D50
+bool ModelAnimationTree::BindClip(Entry *entry, ECBase::ECDynArray<GraphicsStructures::ExportValue> *nodes,
+                                  TrackCursor *out)
+{
+    entry->Get()->BindTracks(*nodes, out);
+    return true;
+}
+
+// FUNCTION: 0x00813D70
+bool ModelAnimationTree::PlayNode(const wchar_t *node, float speed, float startTime)
+{
+    int idx = FindNode(node);
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e != 0)
+        {
+            double t = speed * 65535.0;
+            e->alive = true;
+            e->rate = (float)(t / e->GetClipLength());
+            e->SetTime(&startTime);
+            e->SetPreviousTime(&startTime);
+            if (e->target != 0)
+            {
+                e->eventIndex = e->Get()->FindEventIndex(startTime);
+            }
+            else
+            {
+                e->eventIndex = -1;
+            }
+            e->notifyTime = -1.0f;
+            model->ResetClipKeyCursors(e);
+            return true;
+        }
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813E60
+float ModelAnimationTree::GetClipLength(const wchar_t *node)
+{
+    float result = -1.0f;
+    int idx = FindNode(node);
+    if (idx != -1)
+    {
+        Entry *e = &entries[idx];
+        if (e != 0)
+        {
+            result = e->GetClipLength();
+        }
+    }
+    return result;
+}
+
+static inline bool ReadClipAdditive(ModelAnimationTree::Entry *entry)
+{
+    if (entry->target)
+    {
+        ModelAnimation *animation = entry->Get();
+        animation->Load();
+        return animation->isAdditive;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813EE0
+bool ModelAnimationTree::IsAdditive(const wchar_t *node, bool *out)
+{
+    bool result = false;
+    int index = FindNode(node);
+    Entry *entry = 0;
+    if (index != -1)
+        entry = &entries[index];
+    if (entry)
+    {
+        result = true;
+        *out = ReadClipAdditive(entry);
+    }
+    return result;
+}
+
+static inline bool ReadClipOverride(ModelAnimationTree::Entry *entry)
+{
+    if (entry->target)
+    {
+        ModelAnimation *animation = entry->Get();
+        animation->Load();
+        return animation->isOverride;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00813F70
+bool ModelAnimationTree::IsOverride(const wchar_t *node, bool *out)
+{
+    bool result = false;
+    int index = FindNode(node);
+    Entry *entry = 0;
+    if (index != -1)
+        entry = &entries[index];
+    if (entry)
+    {
+        result = true;
+        *out = ReadClipOverride(entry);
+    }
+    return result;
+}
+
+// FUNCTION: 0x00814000
+int ModelAnimationTree::CountClips()
+{
+    int count = 0;
+    for (unsigned int i = 0; i < entries.size(); ++i)
+    {
+        if (entries[i].target != 0)
+            ++count;
+    }
+    return count;
+}
+
+// FUNCTION: 0x00814080
+ModelAnimationTree::Entry *ModelAnimationTree::GetEntry(const wchar_t *name)
+{
+    int idx = FindNode(name);
+    if (idx != -1)
+        return &entries[idx];
+    return 0;
+}
+
+// FUNCTION: 0x008140E0
+void ModelAnimationTree::ClearClipIds()
+{
+    unsigned count = entries.InlineSize();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        entries[i].clipId = 0xffff;
+    }
+}
+
+// FUNCTION: 0x00814160
+void ModelAnimationTree::GetMemoryFootprint(int *bytes, int *other)
+{
+    *bytes = 0;
+    *other = 0;
+    *bytes += entries.InlineSize() * sizeof(Entry) + sizeof(*this);
+}
+
+// FUNCTION: 0x008141B0 ECBase::ECDynArray<Animation::ModelAnimationTree::Entry>::GetRange
+
+// FUNCTION: 0x00814260
+void ModelAnimationTree::Advance(double dt, bool fireEvents)
+{
+    const AnimationTree::Node *node = treeDefinition.Get()->nodes;
+    AnimationTree *tree = treeDefinition.Get();
+    GraphicsStructures::Object *obj = model;
+    unsigned int owner = obj->GetObjectId();
+    Entry *p;
+    Entry *end;
+    entries.GetRange(&p, &end);
+    unsigned int index = 0;
+    Entry *e = p;
+    if (e < end)
+    {
+        do
+        {
+            unsigned int flags = node->playbackFlags;
+            e->RetireIfFinished(obj, flags);
+            e->previousTime = e->playhead;
+            if (e->alive)
+            {
+                e->Advance(dt, flags);
+                if (fireEvents == 1)
+                {
+                    e->FireEvents(owner, tree->GetNodeName(index), flags, dt);
+                }
+            }
+            node++;
+            e++;
+            index++;
+        } while (e < end);
+    }
+}
+
+// FUNCTION: 0x00814340
+void ModelAnimationTree::UpdateWeights()
+{
+    GraphicsStructures::Object *obj = model;
+    float dt =
+        static_cast<float>(AnimationManager::Get()->GetFrameDelta((obj->flags & 0x2000) == 0) * obj->animationSpeed);
+
+    Entry *it;
+    Entry *end;
+    {
+        Entry *begin;
+        Entry *last;
+        entries.GetRange(&begin, &last);
+        it = begin;
+        end = last;
+    }
+
+    for (; it < end; ++it)
+    {
+        if (it->alive)
+        {
+            float w = it->tween.Update(dt);
+            if (it->target != 0 && w > 0.0f && it->clipId == 0xffff)
+            {
+                model->AcquireTrackRow(this, it);
+            }
+        }
+    }
+}
+
+// FUNCTION: 0x008143F0 ECBase::ECDynArray<Animation::ModelAnimationTree::Entry>::Back
+
+// FUNCTION: 0x00814460 ECBase::ECDynArray<Animation::ClipContribution>::Back
+
+// FUNCTION: 0x008144D0 std::vector<Animation::ModelAnimationTree::Entry>::_Tidy
+
+// FUNCTION: 0x00814520 ECBase::ECDynArray<Animation::ModelAnimationTree::Entry>::~ECDynArray
+
+// FUNCTION: 0x00814530
+ModelAnimationTree::~ModelAnimationTree()
+{
+}
+
+// FUNCTION: 0x008145A0 std::vector<Animation::BlendNode>::insert
+
+// FUNCTION: 0x00814650 Animation::ModelAnimationTree::`scalar deleting destructor'
+
+// FUNCTION: 0x00814670 std::vector<Animation::BlendNode>::push_back
+
+// FUNCTION: 0x00814710
+void ModelAnimationTree::DumpDebug(ECBase::ECDynArray<ECBase::ECString> *outLines)
+{
+    ECBase::ECString line;
+    ECBase::ECString nodes(L"     Nodes: | ");
+    ECBase::ECString fmt;
+    bool hasNodes = false;
+    for (unsigned int i = 0; i < entries.size(); ++i)
+    {
+        Entry &e = entries[i];
+        float w = e.tween.currentWeight;
+        if (e.GetClipLength() < 0.0f)
+        {
+            if (w > 0.0f)
+            {
+                hasNodes = true;
+                const wchar_t *name = treeDefinition.Get()->GetNodeName(i);
+                nodes.append(name);
+                ECBase::ECString::Format(&fmt, L" %.4f | ", w);
+                nodes.append(fmt);
+            }
+        }
+        else if (e.alive)
+        {
+            line.Assign(L"     ");
+            if (w > 0.0f)
+            {
+                line.append(L"..........");
+            }
+            if (e.GetClipLength() > -1.0f)
+            {
+                const wchar_t *name = treeDefinition.Get()->GetNodeName(i);
+                line.append(name);
+                line.append(L"");
+                unsigned short ph = e.GetPlayhead();
+                float pos = ph / 65535.0;
+                ECBase::ECString::Format(&fmt, L"   	Pos: %.2f   	Wt: %.4f", pos, w);
+                line.append(fmt);
+            }
+            outLines->push_back(line);
+        }
+    }
+    if (hasNodes)
+    {
+        outLines->InsertAt(nodes, 0);
+    }
+}
+
+namespace Animation
+{
+static inline ModelAnimation &LoadedClip(ModelAnimationTree::Entry &entry)
+{
+    ModelAnimation *clip = entry.Get();
+    clip->Load();
+    return *clip;
+}
+
+// FUNCTION: 0x008149D0
+void ModelAnimationTree::CollectActiveClips(ECBase::ECDynArray<BlendTreeNode> *normal,
+                                            ECBase::ECDynArray<ClipContribution> *overrides,
+                                            ECBase::ECDynArray<ClipContribution> *additives, Math::Vector4f *scale)
+{
+    unsigned count = treeDefinition.Get()->nodeCount;
+    const AnimationTree::Node *nodes = treeDefinition.Get()->nodes;
+    float maximumWeight = 0.0f;
+    Math::Vector4f currentScale(0.0f, 0.0f, 0.0f);
+    unsigned base = normal->size();
+    activeNodeIndices.ReserveIfAboveSize(count);
+    if (entries.Back().tween.currentWeight > 0.0f)
+    {
+        for (unsigned i = 0; i < count; ++i)
+        {
+            Entry &entry = entries[i];
+            if (!entry.alive)
+                continue;
+            if (entry.IsValid() && LoadedClip(entry).ignoreScale == 1)
+            {
+                currentScale.x = currentScale.y = currentScale.z = 1.0f;
+            }
+            else
+            {
+                currentScale.v = scale->v;
+            }
+            if (entry.IsValid() && LoadedClip(entry).isAdditive)
+            {
+                float weight = entry.tween.currentWeight;
+                if (weight > 0)
+                {
+                    additives->Resize(additives->GetSize() + 1);
+                    ClipContribution &out = additives->Back();
+                    out.time = entry.GetPlayhead();
+                    out.weight = weight;
+                    out.track = entry.clipId;
+                    memcpy(out.scale, &currentScale.x, sizeof(out.scale));
+                }
+                continue;
+            }
+            if (entry.IsValid() && LoadedClip(entry).isOverride)
+            {
+                float weight = entry.tween.currentWeight;
+                if (weight > 0)
+                {
+                    overrides->Resize(overrides->GetSize() + 1);
+                    ClipContribution &out = overrides->Back();
+                    out.time = entry.GetPlayhead();
+                    out.weight = weight;
+                    out.track = entry.clipId;
+                    memcpy(out.scale, &currentScale.x, sizeof(out.scale));
+                }
+                continue;
+            }
+            const AnimationTree::Node &node = nodes[i];
+            float pathWeight = 0.0f;
+            unsigned children = 0;
+            unsigned first = 0;
+            bool keepSingleChild = false;
+            unsigned cursor = 0;
+            if (!node.childCount && entry.clipId != 0xffff)
+            {
+                pathWeight = entry.tween.currentWeight;
+                unsigned parent = node.parent;
+                while (pathWeight > 0.0f && parent != ~0u)
+                {
+                    pathWeight *= entries[parent].tween.currentWeight;
+                    parent = nodes[parent].parent;
+                }
+            }
+            else
+            {
+                unsigned size = activeNodeIndices.size();
+                for (; cursor < size; ++cursor)
+                {
+                    unsigned index = activeNodeIndices[cursor];
+                    if (index >= node.firstChild && index < node.firstChild + node.childCount)
+                    {
+                        first = cursor;
+                        children = 1;
+                        while (++cursor < size && activeNodeIndices[cursor] < node.firstChild + node.childCount)
+                            ++children;
+                        break;
+                    }
+                }
+                if (children == 1)
+                {
+                    // Reuse a lone child near the end of the active list.
+                    if (first + 2 >= activeNodeIndices.size())
+                    {
+                        float childWeight = entry.tween.currentWeight;
+                        normal->At(first + base)->weight = childWeight;
+                        *activeNodeIndices.At(first) = i;
+                    }
+                    else
+                        keepSingleChild = true;
+                }
+            }
+            if (!(pathWeight > 0.0f))
+            {
+                if (children <= 1 && keepSingleChild != true)
+                    continue;
+            }
+            activeNodeIndices.push_back(i);
+            normal->Resize(normal->GetSize() + 1);
+            BlendNode &out = normal->Back();
+            out.time = entry.GetPlayhead();
+            out.weight = entry.tween.currentWeight;
+            out.track = entry.clipId;
+            out.firstChild = first + base;
+            out.childCount = children;
+            memcpy(out.sample, &currentScale.x, sizeof(out.sample));
+            maximumWeight = maximumWeight > pathWeight ? maximumWeight : pathWeight;
+        }
+        if (activeNodeIndices.size())
+        {
+            cachedRoot = normal->Back();
+            cachedRoot.weight = maximumWeight;
+            normal->Resize(normal->size() - 1);
+            activeNodeIndices.Resize(0);
+            return;
+        }
+        else
+            cachedRoot.weight = 0.0f;
+    }
+    else
+        cachedRoot.weight = 0.0f;
+    activeNodeIndices.Resize(0);
+}
+
+} // namespace Animation
+
+// FUNCTION: 0x00814FA0
+bool ModelAnimationTree::AppendCachedRoot(std::vector<BlendTreeNode> *normalNodes)
+{
+    if (cachedRoot.weight > 0)
+    {
+        normalNodes->push_back(cachedRoot);
+        return true;
+    }
+    return false;
+}
+
+// FUNCTION: 0x00814FD0
+inline Multithreading::SynchSafePointer<AnimationTree> ModelAnimationTree::GetTreeHandle()
+{
+    return treeDefinition;
+}
+
+// FUNCTION: 0x00814FF0 ECBase::ECDynArray<Animation::ModelAnimationTree::Entry>::ECDynArray
+
+// FUNCTION: 0x00815070
+ModelAnimationTree::ModelAnimationTree()
+    : IModelAnimationTree(), model(0), treeDefinition(0), entries(0), activeNodeIndices(0)
+{
+}
+
+// FUNCTION: 0x00AD3650 `dynamic initializer for 'ECBase::ECDynArray<Animation::ClipContribution>::s_default''

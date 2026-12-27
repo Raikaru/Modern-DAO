@@ -1,0 +1,62 @@
+#pragma once
+#include "Math/Vector4f.h"
+#include "Math/Vector3.h"
+#include "Math/Vector3f.h"
+#include <xmmintrin.h>
+#include <windows.h>
+#include "ECBase/ECString.h"
+#include "Graphics/ICamera.h"
+#include "Graphics/ISceneInstance.h"
+#include "Renderer/ICameraInternal.h"
+namespace Math
+{
+class Plane;
+}
+namespace GraphicsStructures
+{
+class SceneCamera : public Graphics::ICamera
+{
+  public:
+    virtual ~SceneCamera(); // slot 0, 0x00537C40
+    virtual void SetPositionOrientation(
+        const float *position, const float *rotation); // override slot 1, folded forwarder to innerCamera (0x004694F0)
+    virtual void SetViewport(int x, int y, int width,
+                             int height);   // override slot 2, matched, 0x00537710
+    virtual void SetFieldOfView(float fov); // override slot 3, matched, 0x00537760
+    virtual void SetVec120(float *value);   // override slot 4, matched, 0x00537B80
+    virtual float *GetVec120();             // override slot 5, folded getter of &shakeOffset.x (0x0050FC90)
+    virtual void SetNearFar(float nearPlane,
+                            float farPlane);             // override slot 6, matched, 0x00537780
+    virtual float GetAspectRatio();                      // override slot 7, folded forwarder, 0x00A22060
+    virtual void SetFloat13C(float value);               // override slot 8, matched, 0x005377F0
+    virtual void SetFloat138(float value);               // override slot 9, matched, 0x005377D0
+    virtual const ECBase::ECString *GetName();           // override slot 10, folded getter of &name (0x004F9390)
+    virtual float *GetForward(float *out);               // override slot 11, matched, 0x00537820
+    virtual float *GetUp(float *out);                    // override slot 12, matched, 0x00537830
+    virtual float *GetRight(float *out);                 // override slot 13, matched, 0x00537840
+    virtual float *GetPosition(float *out);              // override slot 14, matched, 0x005377A0
+    virtual Quaternion *GetOrientation(Quaternion *out); // override slot 15, matched, 0x005377B0
+    virtual float GetFar();                              // override slot 16, matched, 0x005377C0
+    virtual void UnprojectScreenPoint(int x, int y, Math::Vector4f *outNear,
+                                      Math::Vector4f *outFar); // override slot 17, matched, 0x00537870
+    virtual void ProjectToScreenInt(const Math::Vector4f &worldPoint, long *outX, long *outY,
+                                    char *inFront); // override slot 18, matched, 0x00537850
+    virtual void ProjectToScreen(const Math::Vector4f &worldPoint, float *outX, float *outY,
+                                 char *outClipZNotNegative); // override slot 19, matched, 0x00537860
+    virtual void GetFrustumCorners(Vector3f *outCorners);    // override slot 20, matched, 0x00537880
+    virtual void GetFrustumPlanes(Math::Plane *planesOut);   // override slot 21, folded forwarder, 0x00A21F40
+    virtual Graphics::ISceneInstance *GetScene();            // override slot 22, folded getter of +0x28 (0x0055CBD0)
+    virtual Graphics::ISceneInstance *CreateGuiScene();      // override slot 23, matched, 0x005378E0
+    virtual void SetScene(Graphics::ISceneInstance *scene);  // override slot 24, matched, 0x005379E0
+    virtual Renderer::SubmissionQueue *GetSubmissionQueue(int which); // override slot 25, matched, 0x00537890
+    virtual int GetCameraType();                                      // slot 26, returns 2
+    virtual float GetFloat138();                                      // new slot 27, matched, 0x00537810
+    SceneCamera(const ECBase::ECString &name, bool applyAspectCorrection, int orthogonal);
+    Renderer::ICameraInternal *innerCamera; // +0x4
+    ECBase::ECString name;                  // +0x8
+    Graphics::ICamera *sceneCamera;         // +0x24
+    Graphics::ISceneInstance *scene;        // +0x28
+    unsigned char ownsScene;                // +0x2C
+    Vector3f shakeOffset;                   // +0x30: SetVec120 stores all four lanes at 0x00537B80
+};
+} // namespace GraphicsStructures

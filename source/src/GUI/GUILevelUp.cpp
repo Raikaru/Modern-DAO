@@ -1,0 +1,220 @@
+// The original translation unit of the object 0x00733930..0x00734360 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/GUIPCH.h"
+#include "GUI/GUICharGenBase.h"
+#include "AIMaster.h"
+#include "AutoLevelUpMessage.h"
+#include "CCModule.h"
+#include "CClientExoApp.h"
+#include "CScriptEvent.h"
+#include "CharGenAssignAbilityMessage.h"
+#include "CharGenAssignAttributeMessage.h"
+#include "CharGenEndMessage.h"
+#include "CharGenStartMessage.h"
+#include "LoadSeededCharactersMessage.h"
+#include "MessageRegistry.h"
+#include "Messages/MessageFactoryRegistry.h"
+#include "Messages/Private/MemberFunctionMessageHandler.h"
+#include "ResetMessage.h"
+#include "UpdatePaperDollFromSeededCharacterMessage.h"
+#include "GUI/GUILevelUp.h"
+#include "CharGenSelectLevelupClassMessage.h"
+#include "SmartData/TokenManager.h"
+#include "ECBase/ECString.h"
+#include "Messages/DataStream.h"
+#include "Game/ScriptConstants.h"
+
+Messages::ClassInfo CharGenSelectLevelupClassMessage::s_classInfo = {-1, 0};
+
+Messages::ClassInfo GUI::GUILevelUp::s_classInfo = {-1, 0};
+
+namespace GUI
+{
+// Unwind handlers for GUILevelUp and GUICharGen call this implicit base destructor.
+// FUNCTION: 0x00733930 GUI::GUICharGenBase::~GUICharGenBase
+
+// FUNCTION: 0x00733940
+GUILevelUp::~GUILevelUp()
+{
+}
+
+} // namespace GUI
+
+// FUNCTION: 0x00733960 [thunk]:GUI::GUILevelUp::`vector deleting destructor'
+
+// FUNCTION: 0x00733970 [thunk]:GUI::GUILevelUp::`vector deleting destructor'
+
+// FUNCTION: 0x00733980 [thunk]:GUI::GUILevelUp::`vector deleting destructor'
+
+// FUNCTION: 0x00733990
+Messages::ClassInfo *CharGenSelectLevelupClassMessage::GetType() const
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x007339D0
+void CharGenSelectLevelupClassMessage::InitType()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        Messages::GameMessage::StaticClassInfo();
+    }
+}
+
+// FUNCTION: 0x00733A30
+ECBase::ECString *CharGenSelectLevelupClassMessage::GetName()
+{
+    static ECBase::ECString s_name(L"CharGenSelectLevelupClassMessage");
+    return &s_name;
+}
+
+namespace GUI
+{
+// FUNCTION: 0x00733AA0
+Messages::ClassInfo *GUILevelUp::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+} // namespace GUI
+
+// FUNCTION: 0x00733AE0 GUI::GUILevelUp::`scalar deleting destructor'
+
+// FUNCTION: 0x00733B00
+Messages::Message *CharGenSelectLevelupClassMessage::Create()
+{
+    return new CharGenSelectLevelupClassMessage();
+}
+
+// FUNCTION: 0x00733B80
+Messages::Message *CharGenSelectLevelupClassMessage::Clone()
+{
+    return new CharGenSelectLevelupClassMessage(*this);
+}
+
+// the exe folds this trivial body with Stub::NoOp_4 (0x00455850)
+void CharGenSelectLevelupClassMessage::vf28(int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenSelectLevelupClassMessage::vf1C(int, int)
+{
+}
+
+// the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)
+void CharGenSelectLevelupClassMessage::vf24(int, int)
+{
+}
+
+// the exe folds this trivial body with bytes c21000cccccc (0x0041D430)
+void CharGenSelectLevelupClassMessage::vf20(int, int, int, int)
+{
+}
+
+// the exe folds this body with 0x007738C0
+void CharGenSelectLevelupClassMessage::Read(Messages::DataStream *input)
+{
+    input->ReadUInt32(&creatureId);
+    input->ReadUInt32(&classId);
+}
+
+namespace GUI
+{
+// FUNCTION: 0x00733BF0
+void GUICharGenBase::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        if (GUIScene::StaticClassInfo()->id == -1)
+        {
+            SmartData::SmartObject::RegisterClass();
+        }
+        GUICharGenBase::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00733C60
+Messages::ClassInfo *GUICharGenBase::GetClassInfo()
+{
+    return StaticClassInfo();
+}
+
+// FUNCTION: 0x00733CB0 GUI::GUILevelUp::GUILevelUp(const GUI::GUILevelUp &)
+
+// FUNCTION: 0x00733D10
+bool GUILevelUp::HandleMessage(const ::CharGenStartMessage &message)
+{
+    CCModule *module = g_clientExoApp->GetModule();
+    ObjectId creator = module->CGameObject_data.Get();
+    CScriptEvent *event = new CScriptEvent();
+    event->creator = creator;
+    event->SetObject(0, message.creatureId);
+    event->type = ScriptConst::EVENT_TYPE_CHARGEN_START;
+    event->SetInteger(0, message.isLevelUp);
+    g_clientExoApp->aiMaster->DeliverNow(creator, creator, 10, event);
+    return true;
+}
+
+// FUNCTION: 0x00733DD0
+bool GUILevelUp::HandleMessage(const ::CharGenSelectLevelupClassMessage &message)
+{
+    CCModule *module = g_clientExoApp->GetModule();
+    ObjectId creator = module->CGameObject_data.Get();
+    CScriptEvent *event = new CScriptEvent();
+    event->creator = creator;
+    event->SetObject(0, message.creatureId);
+    event->type = ScriptConst::EVENT_TYPE_CHARGEN_SELECT_LEVELUP_CLASS;
+    event->SetInteger(0, message.classId);
+    g_clientExoApp->aiMaster->DeliverNow(creator, creator, 10, event);
+    return true;
+}
+
+// FUNCTION: 0x00733E90 MessageRegistry::RegisterHandler<GUI::GUILevelUp,CharGenStartMessage,{GUI::GUILevelUp::HandleMessage,0}>
+
+// FUNCTION: 0x00733F40 MessageRegistry::RegisterHandler<GUI::GUILevelUp,CharGenSelectLevelupClassMessage,{GUI::GUILevelUp::HandleMessage,0}>
+
+// FUNCTION: 0x00733FF0
+SmartData::SmartObject *GUICharGenBase::Clone()
+{
+    return new GUICharGenBase(*this);
+}
+
+// FUNCTION: 0x00734080
+SmartData::SmartObject *GUILevelUp::Clone()
+{
+    return new GUILevelUp(*this);
+}
+
+// FUNCTION: 0x007340F0
+void GUILevelUp::RegisterMessageHandlers()
+{
+    GUICharGenBase::RegisterMessageHandlers();
+    MessageRegistry::Get()->RegisterHandler<GUI::GUILevelUp, CharGenStartMessage, &GUI::GUILevelUp::HandleMessage>();
+    MessageRegistry::Get()
+        ->RegisterHandler<GUI::GUILevelUp, CharGenSelectLevelupClassMessage, &GUI::GUILevelUp::HandleMessage>();
+}
+
+// FUNCTION: 0x00734110
+void GUILevelUp::RegisterClass()
+{
+    if (StaticClassInfo()->id == -1)
+    {
+        GUICharGenBase::RegisterClass();
+        GUILevelUp::RegisterMessageHandlers();
+    }
+}
+
+// FUNCTION: 0x00734170 MessageFactoryRegistry::RegisterText<CharGenSelectLevelupClassMessage>
+
+// FUNCTION: 0x00734230
+GUILevelUp::GUILevelUp() : GUICharGenBase(L"LevelUp", 8)
+{
+    SmartData::TokenManager::Get()->RegisterToken(L"GUILevelUp", this);
+    MessageFactoryRegistry::Get()->RegisterText<CharGenSelectLevelupClassMessage>(L"CharGenSelectLevelupClassMessage");
+}
+
+} // namespace GUI
+
+// FUNCTION: 0x00AD78B0 `CharGenSelectLevelupClassMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

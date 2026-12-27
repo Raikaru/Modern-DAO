@@ -1,0 +1,31 @@
+// The original translation unit of the object 0x004C52E0..0x004C5390 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/WorldPCH.h"
+#include "WorldDatabase.h"
+#include "EC/GameObjectProxy.h"
+
+WorldDatabase *g_worldDatabase;
+
+// FUNCTION: 0x004C52E0
+WorldDatabase *WorldDatabase::CreateInstance()
+{
+    WorldDatabase::InitHooks();
+    return g_worldDatabase = new WorldDatabase();
+}
+
+// FUNCTION: 0x004C5360
+void WorldDatabase::DestroyInstance()
+{
+    if (g_worldDatabase != 0)
+    {
+        g_worldDatabase->Reset(false);
+        g_worldDatabase = 0;
+    }
+}
+
+// FUNCTION: 0x004C5380
+WorldDatabase *WorldDatabase::Get()
+{
+    return g_worldDatabase;
+}

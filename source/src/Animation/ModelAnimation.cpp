@@ -1,0 +1,481 @@
+// The original translation unit of the object 0x00815800..0x008169F0 (tools/tu_map.py), functions in exe order
+// (tools/tu_restore.py).
+
+#include "PCH/AnimationPCH.h"
+#include "Animation/ModelAnimation.h"
+#include "Animation/AnimationManager.h"
+#include "AnimationEvent.h"
+#include "Clip.h"
+#include "Animation/ModelAnimationNode.h"
+#include "Gff4/Field.h"
+#include "Gff4/FieldIds.h"
+#include "Gff4/GenericRef.h"
+#include "Gff4/ReadList.h"
+#include "GraphicsStructures/ExportValue.h"
+#include "MovementAnimController.h"
+#include "Renderer/SubmissionQueueProgram.h"
+#include "Animation/AnimationTreeBuilder.h"
+#include "Multithreading/ScopedLock.h"
+#include "Multithreading/SynchSafePointerList.h"
+
+namespace Animation
+{
+extern const unsigned char g_keySizeByTarget[12] = {0x00, 0x12, 0x06, 0x08, 0x0A, 0x00,
+                                                    0x0E, 0x12, 0x06, 0x06, 0x12, 0x00};
+} // namespace Animation
+
+static inline double ReadDoubleAt(Gff4::StructReader *reader, int index, double def)
+{
+    Gff4::TemplateView view;
+    Gff4::Field *field = reader->GetTemplateView(&view)->GetFieldByIndex(index);
+    return reader->ReadDouble(field, &def);
+}
+
+// FUNCTION: 0x00815800
+Gff4::GenericRef *Gff4::StructReader::GetGenericRef(GenericRef *out, Field *arg)
+{
+    if (arg != 0)
+    {
+        unsigned typeWord;
+        const unsigned typeIndex = *GetFieldTypeWord(&typeWord, arg) & 0xffffu;
+        const unsigned offset = GetFieldRawDword(arg);
+        out->image = image;
+        out->typeIndex = typeIndex;
+        out->imageSize = imageSize;
+        out->offset = offset;
+        return out;
+    }
+    out->image = 0;
+    out->imageSize = 0;
+    out->typeIndex = 0xffffffff;
+    out->offset = 0xffffffff;
+    return out;
+}
+
+// FUNCTION: 0x00815860
+Animation::ModelAnimationNode::ModelAnimationNode()
+{
+}
+
+// FUNCTION: 0x00815870 Graphics::IMemoryFootprint::~IMemoryFootprint
+
+// FUNCTION: 0x00815880 Animation::ModelAnimationNode::`vector deleting destructor'
+
+// FUNCTION: 0x008158E0
+void Animation::ModelAnimation::GetMemoryFootprint(int *bytes, int *other)
+{
+    *bytes = 0;
+    *other = 0;
+    *bytes += GetListByteSize() + sizeof(ModelAnimation);
+    *bytes += name.size() * sizeof(wchar_t);
+    if (eventResource.resource != 0)
+    {
+        *bytes += eventResource.Size();
+    }
+    *bytes += animationResource.Size();
+    *bytes = tracks.count * sizeof(ModelAnimationNode) + *bytes;
+}
+
+// FUNCTION: 0x00815950
+unsigned int Clip::EventKey::GetTarget()
+{
+    unsigned int defaultValue = 0;
+    Gff4::TemplateView view;
+    Gff4::Field *field = GetTemplateView(&view)->GetFieldByIndex(2);
+    return ReadDword(field, &defaultValue);
+}
+
+namespace
+{
+struct EventOutSlot
+{
+    void *ptr;
+};
+
+} // namespace
+
+inline void *operator new(size_t, EventOutSlot slot) throw()
+{
+    return slot.ptr;
+}
+
+namespace
+{
+
+struct EventLookup
+{
+    Gff4::StructReader reader;
+    Gff4::TemplateView view;
+    Gff4::StructReader &GetElement(Gff4::ListReader &list, unsigned index)
+    {
+        EventOutSlot slot = {&reader};
+        return *::new (slot) Gff4::StructReader(list.GetStructElement(index));
+    }
+};
+
+struct SampledEvent
+{
+    double time;
+    Clip::EventKey key;
+
+    __forceinline void Read(Gff4::ListReader &list, unsigned index)
+    {
+        EventLookup lookup;
+        const Gff4::StructReader &element = lookup.GetElement(list, index);
+        key.image = element.image;
+        time = 0.0;
+        key.imageSize = element.imageSize;
+        key.typeIndex = element.typeIndex;
+        key.dataPtr = element.dataPtr;
+        Gff4::Field *field = key.GetTemplateView(&lookup.view)->GetFieldByIndex(0);
+        time = key.ReadDouble(field, &time);
+    }
+};
+
+} // namespace
+
+// FUNCTION: 0x00815990
+int Animation::ModelAnimation::SweepEvents(unsigned int owner, const wchar_t *nodeName, double dt, double currentTime,
+                                           double previousTime, float blendStart, int initialIndex, bool looping,
+                                           bool emit)
+{
+    int direction = currentTime >= previousTime ? 1 : -1;
+    int index = initialIndex + direction;
+    int lastIndex = initialIndex;
+    double distance = direction > 0 ? currentTime - previousTime : previousTime - currentTime;
+    if (dt > 0.0 && eventList.base != 0 && Gff4::ListCount(eventList) > 0.0f)
+    {
+        double elapsed = 0.0;
+        double lastTime = previousTime;
+        int count = Gff4::ListCount(eventList);
+        SampledEvent sample;
+        sample.key.image = 0;
+        sample.key.imageSize = 0;
+        sample.key.dataPtr = 0;
+        if (looping)
+        {
+            if (index < 0)
+                index = count - 1;
+            else if (index >= count)
+                index = 0;
+        }
+        for (;;)
+        {
+            if (direction > 0)
+            {
+                if (looping && index >= count)
+                {
+                    index = 0;
+                    elapsed += clipLength - lastTime;
+                    lastTime = 0.0;
+                }
+                if (index >= count)
+                    break;
+                sample.Read(eventList, index);
+                double delta = sample.time - lastTime;
+                if (delta < 0.0 || (delta == 0.0 && index == lastIndex))
+                    delta += clipLength;
+                elapsed += delta;
+                lastTime = sample.time;
+                if (!(elapsed <= distance))
+                    break;
+                if (emit)
+                {
+                    AnimationEvent *event =
+                        new AnimationEvent(owner, nodeName, sample.time, sample.key.GetString(), sample.key.GetId());
+                    AnimationManager::Get()->AddEvent(event, sample.key.GetTarget());
+                }
+                lastIndex = index;
+                index += direction;
+            }
+            else
+            {
+                if (looping && index < 0)
+                {
+                    index = count - 1;
+                    elapsed += lastTime;
+                    lastTime = clipLength;
+                }
+                if (index < 0)
+                    break;
+                sample.Read(eventList, index);
+                double delta = lastTime - sample.time;
+                if (delta < 0.0 || (delta == 0.0 && index == lastIndex))
+                    delta += clipLength;
+                elapsed += delta;
+                lastTime = sample.time;
+                if (!(elapsed <= distance))
+                    break;
+                if (emit)
+                {
+                    AnimationEvent *event =
+                        new AnimationEvent(owner, nodeName, sample.time, sample.key.GetString(), sample.key.GetId());
+                    AnimationManager::Get()->AddEvent(event, sample.key.GetTarget());
+                }
+                lastIndex = index;
+                index += direction;
+            }
+        }
+    }
+    if (!looping)
+    {
+        if (blendStart >= 0.0f)
+        {
+            if (direction > 0)
+            {
+                if (blendStart > previousTime && blendStart <= currentTime)
+                {
+                    AnimationEvent *event = new AnimationEvent(owner, nodeName, blendStart, L"", 11);
+                    AnimationManager::Get()->AddEvent(event, 1);
+                }
+            }
+            else
+            {
+                float threshold = clipLength - blendStart;
+                if (threshold < previousTime && threshold >= currentTime)
+                {
+                    AnimationEvent *event = new AnimationEvent(owner, nodeName, blendStart, L"", 11);
+                    AnimationManager::Get()->AddEvent(event, 1);
+                }
+            }
+        }
+        if (direction > 0)
+        {
+            if (clipLength > previousTime && clipLength <= currentTime)
+            {
+                AnimationEvent *event = new AnimationEvent(owner, nodeName, clipLength, L"", 13);
+                AnimationManager::Get()->AddEvent(event, 1);
+            }
+        }
+        else if (previousTime > 0.0 && currentTime <= 0.0)
+        {
+            AnimationEvent *event = new AnimationEvent(owner, nodeName, clipLength, L"", 13);
+            AnimationManager::Get()->AddEvent(event, 1);
+        }
+    }
+    return lastIndex;
+}
+
+// FUNCTION: 0x00815EE0
+int Animation::ModelAnimation::FindEventIndex(double t)
+{
+    bool found = false;
+    unsigned count = 0;
+    int result = -1;
+    if (eventList.base != 0)
+    {
+        count = Gff4::ListCount(eventList);
+    }
+    for (unsigned i = 0; !found && t > 0.0 && i < count; ++i)
+    {
+        Gff4::StructReader element;
+        element = eventList.GetStructElement(i);
+        const double eventTime = ReadDoubleAt(&element, 0, 0.0);
+        if (t > eventTime)
+        {
+            result = i;
+        }
+        else
+        {
+            found = true;
+        }
+    }
+    return result;
+}
+
+static inline float ReadFloatField(Gff4::StructReader &reader, unsigned int id, float def)
+{
+    Gff4::Field *field = reader.GetTemplateView().FindFieldById(id);
+    return reader.ReadFloat(field, &def);
+}
+
+static inline unsigned char ReadByteField(Gff4::StructReader &reader, unsigned int id, unsigned char def)
+{
+    unsigned char value = def;
+    Gff4::Field *field = reader.GetTemplateView().FindFieldById(id);
+    return reader.ReadByte(field, &value);
+}
+
+static inline unsigned int ReadDwordField(Gff4::StructReader &reader, unsigned int id, unsigned int def)
+{
+    Gff4::Field *field = reader.GetTemplateView().FindFieldById(id);
+    return reader.ReadDword(field, &def);
+}
+
+static inline const wchar_t *ReadStringField(Gff4::StructReader &reader, unsigned int id, const wchar_t *def)
+{
+    Gff4::Field *field = reader.GetTemplateView().FindFieldById(id);
+    return reader.ReadStringPtr(field, &def);
+}
+
+// FUNCTION: 0x00815FB0
+void Animation::ModelAnimation::Load()
+{
+    if (isLoaded)
+        return;
+    if (animationResource.resource)
+    {
+        Gff4::StructReader reader(0, 0, 0);
+        Gff4::ImageView image(animationResource.Data(), animationResource.Size());
+        if (image.IsValid())
+        {
+            Gff4::StructReader root;
+            reader = *image.GetRootStructReader(&root);
+        }
+        float duration = ReadFloatField(reader, Gff4::FieldId::AnimationAnimLength, 0);
+        clipLength = duration;
+        isAdditive = ReadByteField(reader, Gff4::FieldId::AnimationIsAdditive, 0) != 0;
+        isOverride = ReadByteField(reader, Gff4::FieldId::AnimationIsOverride, 0) != 0;
+        ignoreScale = ReadByteField(reader, Gff4::FieldId::AnimationIgnoreScale, 0) != 0;
+        overridePriority = ReadDwordField(reader, Gff4::FieldId::AnimationOverridePriority, 0);
+        name.Assign(ReadStringField(reader, Gff4::FieldId::AnimationName, 0));
+        Gff4::ListReader list;
+        Gff4::ReadListField(list, reader, reader.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationNodeList));
+        const unsigned int count = Gff4::ListCount(list);
+        ModelAnimationNode *nodes = new ModelAnimationNode[Gff4::ListCount(list)];
+        if (count > 0)
+        {
+            const wchar_t *defaultName = 0;
+            unsigned char defaultTarget = 0;
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                Gff4::StructReader item = list.GetStructElement(i);
+                Gff4::Field *field = item.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationNodeName);
+                const wchar_t *trackName = item.ReadStringPtr(field, &defaultName);
+                field = item.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationTarget);
+                unsigned char target = item.ReadByte(field, &defaultTarget);
+                const unsigned int keySize = g_keySizeByTarget[target];
+                Gff4::GenericRef ref;
+                item.GetGenericRef(&ref, item.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationNodeData));
+                Gff4::StructReader track = ref.GetStructReader();
+                Gff4::ListReader keys;
+                Gff4::ReadListField(keys, track,
+                                    track.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationNodeData));
+                const unsigned int keyCount = Gff4::ListCount(keys);
+                ModelAnimationNode &node = nodes[i];
+                ::Animation::KeyTrack &keyTrack = node.keyTrack;
+                node.name = trackName;
+                node.ownsKeyData = 1;
+                node.keyType = target;
+                keyTrack.count = keyCount;
+                keyTrack.stride = keySize;
+                keyTrack.duration = duration;
+                keyTrack.data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(keys.base, 0);
+            }
+        }
+        tracks.count = count;
+        tracks.data = nodes;
+    }
+    if (eventResource.resource)
+    {
+        Gff4::ImageView image(eventResource.Data(), eventResource.Size());
+        if (image.IsValid())
+        {
+            Gff4::StructReader reader;
+            image.GetRootStructReader(&reader);
+            const Gff4::Field *field = reader.GetTemplateView().FindFieldById(Gff4::FieldId::AnimationEventList);
+            Gff4::ListReader events;
+            const unsigned int offset = field ? Gff4::ReadListOffset(reader, field) : ~0u;
+            if (offset != ~0u)
+            {
+                events.elementType = field->typeWord & 0xffffu;
+                events.base = reader.image->Data() + offset;
+                events.image = reader.image;
+                events.imageSize = reader.imageSize;
+            }
+            else
+                events = Gff4::ListReader(0, 0, 0, ~0u);
+            eventList = events;
+        }
+    }
+    isLoaded = 1;
+}
+
+// FUNCTION: 0x008164C0
+void Animation::ModelAnimation::BindTracks(const ECBase::ECDynArray<GraphicsStructures::ExportValue> &exportValues,
+                                           TrackCursor *cursors)
+{
+    Load();
+    unsigned count = exportValues.size();
+    const GraphicsStructures::ExportValue *values = exportValues.GetData();
+    unsigned out = 0;
+    unsigned node = 0;
+    if (tracks.count > 0)
+    {
+        do
+        {
+            if (out >= count)
+                return;
+            const wchar_t *key;
+            switch (values[out].valueType)
+            {
+            case 0:
+                key = values[out].GetName<0>();
+                break;
+            case 1:
+                key = values[out].GetName<1>();
+                break;
+            case 2:
+                key = values[out].GetName<2>();
+                break;
+            case 3:
+                key = values[out].GetName<3>();
+                break;
+            default:
+                key = L"";
+                break;
+            }
+            int r = wcscmp(tracks.data[node].name, key);
+            if (r == 0)
+            {
+                cursors[out].keys = tracks.data[node].GetKeys();
+                cursors[out].key = 0;
+                out++;
+                node++;
+            }
+            else if (r < 0)
+            {
+                node++;
+            }
+            else
+            {
+                cursors[out].keys = 0;
+                cursors[out].key = 0;
+                out++;
+            }
+        } while (node < tracks.count);
+    }
+    for (; out < count; out++)
+    {
+        cursors[out].keys = 0;
+        cursors[out].key = 0;
+    }
+}
+
+// FUNCTION: 0x00816660 Multithreading::SynchSafePointerList<Animation::ModelAnimation>::SynchSafePointerList
+// FUNCTION: 0x008166B0 Multithreading::SynchSafePointerList<Animation::ModelAnimation>::~SynchSafePointerList
+
+// FUNCTION: 0x00816770
+Animation::ModelAnimation::ModelAnimation(Resources *res1, Resources *res2)
+    : Multithreading::SynchSafePointerList<ModelAnimation>(), name(), animationResource(*res1), eventResource(*res2),
+      eventList(0, 0, 0, 0)
+{
+    overridePriority = 1;
+    isOverride = 0;
+    isAdditive = 0;
+    tracks.data = 0;
+    isLoaded = 0;
+    Load();
+}
+
+// FUNCTION: 0x00816860 [thunk]:Animation::ModelAnimation::`vector deleting destructor'
+
+// FUNCTION: 0x00816870
+inline Animation::ModelAnimation::~ModelAnimation()
+{
+    delete[] tracks.data;
+}
+
+// FUNCTION: 0x00816930 Multithreading::SynchSafePointerList<Animation::ModelAnimation>::`scalar deleting destructor'
+
+// FUNCTION: 0x00816960 Animation::ModelAnimation::`scalar deleting destructor'

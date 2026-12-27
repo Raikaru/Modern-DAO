@@ -1,0 +1,279 @@
+// Search heap operations and the abstract search that uses them, in executable order.
+// Compiling these together lets VC8 copy the Quad returned by HeapFront directly into Search's current node.
+#include "PCH/AIPCH.h"
+#include "Pathfinding/AbstractSearch.h"
+#include <limits.h>
+
+// A* heap index sentinels in .rdata (0x00B59330..0x00B59334).
+extern const unsigned int kAStarClosedHeapIndex = 0xFFFF;    // 0x00B59330
+extern const unsigned int kAStarUnvisitedHeapIndex = 0xFFFE; // 0x00B59334
+
+static inline Pathfinding::AStarSearch::Node UnvisitedNode()
+{
+    // The missing-key entry in the hash map carries only the unvisited index.
+    // NodeState checks that index before using any of the quad's fields.
+    Pathfinding::Quad quad;
+    return Pathfinding::AStarSearch::Node(quad, kAStarUnvisitedHeapIndex);
+}
+
+// The heap sift routines pass an empty comparison functor in ECX.
+// FUNCTION: 0x00A52350
+bool Pathfinding::AStarSearch::IsWorse::operator()(const Pathfinding::AStarSearch::Node &a,
+                                                   const Pathfinding::AStarSearch::Node &b) const
+{
+    const double epsilon = 0.001f;
+    const double upper = b.quad.priority + epsilon;
+    if (a.quad.priority > upper)
+        return true;
+    if (a.quad.priority > b.quad.priority - epsilon && a.quad.priority < upper)
+        return a.quad.costSoFar < b.quad.costSoFar - epsilon;
+    return false;
+}
+
+// FUNCTION: 0x00A52470
+int Pathfinding::AStarSearch::NodeState(Quad *out)
+{
+    unsigned key = out->id;
+    Node node = *nodes.Find(key);
+    if (node.heapIndex != kAStarUnvisitedHeapIndex)
+    {
+        *out = node.quad;
+        return node.heapIndex == kAStarClosedHeapIndex;
+    }
+    return 2;
+}
+
+// FUNCTION: 0x00A52570
+void Pathfinding::AStarSearch::BuildPath(const Quad *goal, std::vector<unsigned> *route)
+{
+    unsigned key = goal->id;
+    route->push_back(key);
+    Quad node;
+    node.parent = goal->parent;
+    while (node.parent != UINT_MAX)
+    {
+        node.id = node.parent;
+        if (NodeState(&node) != 1)
+            break;
+        key = node.id;
+        route->push_back(key);
+    }
+}
+
+// FUNCTION: 0x00A52620 stdext::_Hash<Pathfinding::AStarSearch::Node>::_Hash
+
+// FUNCTION: 0x00A52B20 stdext::hash_map<unsigned int,Pathfinding::AStarSearch::Node>::operator[]
+// FUNCTION: 0x00A52BD0
+void Pathfinding::AStarSearch::HeapSiftUp(unsigned short index)
+{
+    IsWorse isWorse;
+    for (;;)
+    {
+        if (index == 0)
+        {
+            nodes[heap[index]].heapIndex = index;
+            return;
+        }
+
+        unsigned short parent = (index - 1) / 2;
+        const Node &childNode = nodes[heap[index]];
+        const Node &parentNode = nodes[heap[parent]];
+        if (!isWorse(parentNode, childNode))
+        {
+            nodes[heap[index]].heapIndex = index;
+            return;
+        }
+
+        unsigned saved = heap[index];
+        heap[index] = heap[parent];
+        nodes[heap[index]].heapIndex = index;
+        heap[parent] = saved;
+        index = parent;
+    }
+}
+
+// FUNCTION: 0x00A52DA0
+void Pathfinding::AStarSearch::HeapSiftDown(unsigned short index)
+{
+    IsWorse isWorse;
+    const unsigned short left = index * 2 + 1;
+    const unsigned short right = index * 2 + 2;
+    if (left >= heap.size())
+    {
+        nodes[heap[index]].heapIndex = index;
+        return;
+    }
+    unsigned short child;
+    if (right >= heap.size())
+    {
+        child = left;
+    }
+    else
+    {
+        const Node &rightNode = nodes[heap[right]];
+        const Node &leftNode = nodes[heap[left]];
+        if (isWorse(leftNode, rightNode))
+        {
+            child = right;
+        }
+        else
+        {
+            child = left;
+        }
+    }
+    const Node &childNode = nodes[heap[child]];
+    const Node &curNode = nodes[heap[index]];
+    if (isWorse(curNode, childNode))
+    {
+        unsigned saved = heap[index];
+        heap[index] = heap[child];
+        nodes[heap[index]].heapIndex = index;
+        heap[child] = saved;
+        HeapSiftDown(child);
+    }
+    else
+    {
+        nodes[heap[index]].heapIndex = index;
+    }
+}
+
+// FUNCTION: 0x00A53020
+Pathfinding::AStarSearch::AStarSearch() : nodes(0, UnvisitedNode())
+{
+    heap.reserve(0x80);
+}
+
+// FUNCTION: 0x00A530D0
+void Pathfinding::AStarSearch::Clear()
+{
+    heap.resize(0, 0);
+    nodes.clear();
+}
+
+// FUNCTION: 0x00A530F0
+void Pathfinding::AStarSearch::HeapPop()
+{
+    nodes[heap[0]].heapIndex = kAStarClosedHeapIndex;
+    heap[0] = heap.back();
+    heap.pop_back();
+    if (!heap.empty())
+        HeapSiftDown(0);
+}
+
+// FUNCTION: 0x00A531B0
+Pathfinding::Quad Pathfinding::AStarSearch::HeapFront()
+{
+    return nodes[heap[0]].quad;
+}
+
+// FUNCTION: 0x00A53200
+void Pathfinding::AStarSearch::HeapPush(const Quad &input)
+{
+    unsigned key = input.id;
+    nodes[key] = Node(input, kAStarClosedHeapIndex);
+    key = input.id;
+    heap.push_back(key);
+    HeapSiftUp(heap.size() - 1);
+}
+
+// FUNCTION: 0x00A53290
+void Pathfinding::AStarSearch::HeapUpdate(const Quad &input)
+{
+    unsigned key = input.id;
+    Node *stored = nodes.Find(key);
+    stored->quad = input;
+    HeapSiftUp(stored->heapIndex);
+}
+
+// FUNCTION: 0x00A532E0
+Pathfinding::AbstractSearch::AbstractSearch() : AStarSearch()
+{
+    neighbours.reserve(0x10);
+}
+
+// FUNCTION: 0x00A53340
+void Pathfinding::AbstractSearch::PushOpenNode(Quad *cur, Quad *node, SearchEnvironment *env, unsigned int goal)
+{
+    const float currentCost = cur->costSoFar;
+    const unsigned nextId = node->id;
+    const unsigned currentId = cur->id;
+    const float nextCost = node->costSoFar = env->Cost(currentId, nextId, goal) + currentCost;
+    const unsigned successorId = node->id;
+    const float heuristic = env->Cost(successorId, goal, goal);
+    node->priority = heuristic * 1.2f + nextCost;
+    node->parent = cur->id;
+    HeapPush(*node);
+}
+
+// FUNCTION: 0x00A533C0
+void Pathfinding::AbstractSearch::RelaxOpenNode(Quad *cur, Quad *node, SearchEnvironment *env, unsigned int goal)
+{
+    const float currentCost = cur->costSoFar;
+    const unsigned int nextId = node->id;
+    const unsigned int currentId = cur->id;
+    const float nextCost = currentCost + env->Cost(currentId, nextId, goal);
+    if (node->costSoFar > nextCost)
+    {
+        node->priority -= node->costSoFar - nextCost;
+        node->costSoFar = nextCost;
+        node->parent = cur->id;
+        HeapUpdate(*node);
+    }
+}
+
+// FUNCTION: 0x00A53440
+void Pathfinding::AbstractSearch::Search(SearchEnvironment *env, unsigned start, unsigned goal,
+                                         std::vector<unsigned> *route, EC::ITimer *timer, float timeLimit)
+{
+    if (timer)
+    {
+        timer->Update(0.0f);
+    }
+    bool timedOut = false;
+    Clear();
+    Quad current;
+    current.priority = env->Cost(start, goal, goal);
+    current.costSoFar = 0.0f;
+    current.id = start;
+    current.parent = UINT_MAX;
+    expanded = 0;
+    route->resize(0, 0);
+    HeapPush(current);
+    while (!timedOut)
+    {
+        current = HeapFront();
+        const unsigned id = current.id;
+        HeapPop();
+        ++expanded;
+        if (id == goal)
+        {
+            BuildPath(&current, route);
+            break;
+        }
+        neighbours.resize(0, 0);
+        env->GetSuccessors(id, &neighbours);
+        std::vector<unsigned>::iterator it;
+        for (it = neighbours.begin(); it != neighbours.end(); ++it)
+        {
+            Quad next;
+            next.id = *it;
+            switch (NodeState(&next))
+            {
+            case 0:
+                RelaxOpenNode(&current, &next, env, goal);
+                break;
+            case 2:
+                PushOpenNode(&current, &next, env, goal);
+                break;
+            }
+            if (timer && timer->SinceUpdate() > timeLimit)
+            {
+                timedOut = true;
+                break;
+            }
+        }
+        if (heap.size() <= 0)
+            break;
+    }
+    Clear();
+}
