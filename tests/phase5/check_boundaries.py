@@ -18,6 +18,7 @@ IGNORED = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^">\n]+)[>"]', re.M)
 
 TOKENS = {
+    "Winsock": r"\b(?:WSA[A-Za-z0-9_]+|sockaddr(?:_in)?|SOCKET(?:_ERROR)?|INVALID_SOCKET|closesocket|ioctlsocket)\b",
     "DirectInput": r"\b(?:DIK_[A-Z0-9_]+|DIMOFS_[A-Z0-9_]+|DIDEVICEOBJECTDATA|DIMOUSESTATE2|IDirectInput\w*|DirectInput8Create)\b",
     "Bink": r"\b(?:BINK[A-Z_0-9]*|Bink[A-Z]\w*)\b",
     "FMOD": r"\b(?:FMOD|FMOD_[A-Za-z0-9_]+)\b",
@@ -26,6 +27,7 @@ TOKENS = {
     "Umbra": r"\bUmbra\s*::",
 }
 INCLUDES = {
+    "Winsock": r"(?:.*/)?winsock2?\.h",
     "DirectInput": r"(?:.*/)?dinput\.h",
     "Bink": r"(?:.*/)?(?:bink|binkvideo|binkw32)\.h",
     "FMOD": r"(?:.*/)?(?:fmod(?:_\w+)?|C\w+_FMOD)\.h(?:pp)?",
@@ -35,6 +37,7 @@ INCLUDES = {
 }
 # This list intentionally describes who still owns concrete integration.
 OWNERS = {
+    "Winsock": ("Network/CNetLayerInternalWin32.cpp", "Network/CNetLayerInternal.cpp", "Network/CNetLayer.cpp"),
     "Bink": ("Video/BinkVideo.cpp",),
     "FMOD": ("Audio/CContent_FMOD.cpp",),
     "PhysX": ("Physics/",),
@@ -58,7 +61,7 @@ HOST = re.compile(
     r"(?:CopyFile|DeleteFile|RemoveDirectory|CreateDirectory|SetCurrentDirectory|GetCurrentDirectory|"
     r"GetModuleFileName|GetFullPathName|SHGetFolderPath|CreateProcess|WritePrivateProfileString|"
     r"GetPrivateProfileString)W)\s*\(")
-CONTRACTS = ("Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
+CONTRACTS = ("DADM.h", "Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
     "EclipsePrivate/CContent.h", "EclipsePrivate/CContentBank.h",
     "EclipsePrivate/CContentRenderer.h", "GraphicsStructures/ObjectNode.h",
     "GraphicsStructures/PhysicsSpriteParticle.h", "GraphicsStructures/SpeedTreeInstance.h",

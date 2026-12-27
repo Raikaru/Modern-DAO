@@ -1,5 +1,6 @@
 #pragma once
 #include "Port/UpdateService.h"
+#include "Port/Providers/WindowsUpdaterChannel.h"
 #include <windows.h>
 #include <winsvc.h>
 
@@ -41,6 +42,17 @@ class Backend final : public Service
         if (owner)
             ::CloseServiceHandle(owner);
     }
+    bool installed()
+    {
+        if (!manager())
+            return false;
+        const auto handle = ::OpenServiceW(owner, L"DAUpdaterSvc", SERVICE_QUERY_STATUS);
+        if (!save(handle != nullptr))
+            return false;
+        ::CloseServiceHandle(handle);
+        return true;
+    }
+    Connection createChannel(unsigned &error) { return WindowsChannel::create(error); }
     bool manager() override
     {
         if (!owner)

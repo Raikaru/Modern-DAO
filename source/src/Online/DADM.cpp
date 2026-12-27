@@ -50,12 +50,13 @@ inline StartDADMServiceTask::StartDADMServiceTask(DADM *service) : Multithreadin
     started = 0;
 }
 
-inline DWORD ClampPort(DWORD x, DWORD lo, DWORD hi)
+inline unsigned ClampPort(unsigned x, unsigned lo, unsigned hi)
 {
     return (((x) > (lo) ? (x) : (lo)) < (hi) ? ((x) > (lo) ? (x) : (lo)) : (hi));
 }
 
 extern CClientExoApp *g_clientExoApp;
+namespace localUpdater = ::dao::port::updater;
 
 // FUNCTION: 0x004A49B0
 DADM::PacketBuffer::PacketBuffer()
@@ -140,49 +141,21 @@ void DADM::PacketBuffer::WriteWChars(const wchar_t *src, unsigned int count)
 // FUNCTION: 0x004A4AD0
 void DADM::CloseHeartBeatSocket()
 {
-    if (state == 2 && heartBeatSocket != INVALID_SOCKET)
-    {
-        closesocket(heartBeatSocket);
-    }
+    if (channel)
+        channel->closeHeartbeat();
 }
 
 // FUNCTION: 0x004A4AF0
 bool DADM::ConnectControlSocket()
 {
-    if (state == 4)
-    {
-        return true;
-    }
-    controlSocket = socket(AF_INET, SOCK_STREAM, 0);
-    unsigned long ip = inet_addr("127.0.0.1");
-    sockaddr_in sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons(tcpPort);
-    sa.sin_addr.s_addr = ip;
-    int r = connect(controlSocket, (const sockaddr *)&sa, sizeof(sa));
-    if (r != 0)
-    {
-        if (controlSocket != INVALID_SOCKET)
-        {
-            closesocket(controlSocket);
-            controlSocket = INVALID_SOCKET;
-        }
-        return false;
-    }
-    u_long mode = 1;
-    int r2 = ioctlsocket(controlSocket, FIONBIO, &mode);
-    bool ok = r2 == 0;
-    return ok;
+    return state == 4 || (channel && channel->connectControl(tcpPort));
 }
 
 // FUNCTION: 0x004A4BD0
 void DADM::CloseControlSocket()
 {
-    if (state == 4 && controlSocket != 1)
-    {
-        closesocket(controlSocket);
-    }
+    if (channel)
+        channel->closeControl();
 }
 
 // FUNCTION: 0x004A4BF0
@@ -207,16 +180,7 @@ DADM::ContentEntry::ContentEntry()
 // FUNCTION: 0x004A4CD0
 bool DADM::SendToControlSocket(const char *data, unsigned int length)
 {
-    bool result = false;
-    if (state == 4 && controlSocket != INVALID_SOCKET)
-    {
-        int n = send(controlSocket, data, length, 0);
-        if (n != -1)
-        {
-            result = true;
-        }
-    }
-    return result;
+    return state == 4 && channel && channel->sendCommand(data, length);
 }
 
 // FUNCTION: 0x004A4D00
@@ -239,7 +203,7 @@ bool DADM::QueueStartServiceTask()
 }
 
 // FUNCTION: 0x004A4DC0
-bool DADM::StartService()
+bool DADM::StartUpdaterService()
 {
     using ::dao::port::updater::Outcome;
     ::dao::port::updater::Backend service;
@@ -426,7 +390,7 @@ int StartDADMServiceTask::Execute(float arg)
 {
     if (this->dadm != 0)
     {
-        this->started = this->dadm->StartService();
+        this->started = this->dadm->StartUpdaterService();
     }
     delete this;
     return 3;
@@ -447,7 +411,6 @@ void DADM::PacketBuffer::WriteWString(const ECBase::PoolString &str)
 // FUNCTION: 0x004A5790
 bool DADM::Initialize(bool a, bool b, bool c, bool d, bool e)
 {
-    WSADATA wsa;
     autoDownloadOffers = a;
     autoDownloadNewEntitlements = b;
     autoDownloadOldEntitlements = c;
@@ -456,37 +419,20 @@ bool DADM::Initialize(bool a, bool b, bool c, bool d, bool e)
     offersXmlLoaded = 0;
     if (state == 1)
     {
-        if (QueueStartServiceTask())
+        localUpdater::Backend backend;
+        unsigned error = 0;
+        channel = localUpdater::openChannel(backend, error);
+        if (channel)
         {
-            if (!IsLogSuppressed())
-            {
-                if (EngineServices::Get())
-                    ECLog::Log(EngineServices::GetLog(), L".\\DADM.cpp", 0x168, 0xe, L"Service was started!");
-            }
+            if (!QueueStartServiceTask())
+                ++connectFailureCount;
+            state = 3;
         }
         else
         {
-            if (!IsLogSuppressed())
-            {
-                if (EngineServices::Get())
-                    ECLog::Log(EngineServices::GetLog(), L".\\DADM.cpp", 0x16c, 0xe, L"Service was not started!");
-            }
-            connectFailureCount++;
+            LOG(0x176, L"Local updater unavailable (%u). Continuing offline.", error);
+            state = 0;
         }
-        if (WSAStartup(0x202, &wsa) != 0)
-        {
-            state = 1;
-            if (!IsLogSuppressed())
-            {
-                if (EngineServices::Get())
-                {
-                    int err = WSAGetLastError();
-                    ECLog::Log(EngineServices::GetLog(), L".\\DADM.cpp", 0x176, 0xe, L"WSAStarup failed! [%d]", err);
-                }
-            }
-            return false;
-        }
-        state = 3;
     }
     const auto documents = ::dao::port::paths::documents();
     if (!documents.empty())
@@ -772,13 +718,12 @@ template <> void ECBase::ECDynArray<DADM::MessageEntry *>::Clear(bool release)
 
 // FUNCTION: 0x004A69B0
 DADM::DADM()
-    : state(1), isBusy(0), heartBeatSocket(-1), pendingPacketSize(0), hasPendingPacketSize(0),
+    : state(1), isBusy(0), pendingPacketSize(0), hasPendingPacketSize(0),
       offerXmlRequestPending(0), entitlementRefreshPending(0), autoDownloadOffers(1), autoDownloadNewEntitlements(1),
       autoDownloadOldEntitlements(0), autoInstall(1), installPromptInGame(0), optionsChanged(0), isConfigured(0),
       contentOperationFailed(0), addInWarningShown(0), failureLimitReached(0), tcpPort(8000), udpPort(8001),
       disconnectCount(0), connectFailureCount(0)
 {
-    addressLen = sizeof(sockaddr_in);
     const auto ports = ::dao::port::machine::ports();
     if (ports.hasTcp)
         tcpPort = ClampPort(ports.tcp, 1, 65535);
@@ -1110,10 +1055,7 @@ void DADM::Shutdown()
     {
         CloseControlSocket();
     }
-    if (state != 1)
-    {
-        WSACleanup();
-    }
+    channel.reset();
     ClearContentEntries();
     ClearMessageEntries();
     if (EclipseGame::Get() != 0)
@@ -1151,24 +1093,10 @@ bool DADM::OpenHeartBeatSocket()
             cm->MarkProgressDirty();
         }
     }
-    heartBeatSocket = socket(AF_INET, SOCK_DGRAM, 0);
-    sockaddr_in *p = static_cast<sockaddr_in *>(malloc(sizeof(sockaddr_in)));
-    memset(p, 0, sizeof(*p));
-    p->sin_family = AF_INET;
-    p->sin_port = htons(udpPort);
-    if (bind(heartBeatSocket, (const sockaddr *)p, sizeof(*p)) == SOCKET_ERROR)
-    {
-        free(p);
+    if (!channel || !channel->openHeartbeat(udpPort))
         return false;
-    }
-    free(p);
-    unsigned long mode = 1;
-    if (ioctlsocket(heartBeatSocket, FIONBIO, &mode) == 0)
-    {
-        QueueStartServiceTask();
-        return true;
-    }
-    return false;
+    QueueStartServiceTask();
+    return true;
 }
 
 // FUNCTION: 0x004A7AF0
@@ -1785,40 +1713,24 @@ void DADM::Update()
 
     if (state == 2)
     {
-        int n = recvfrom(heartBeatSocket, heartbeat, sizeof(heartbeat), 0, (&address), &addressLen);
-        if (n < 0)
+        const auto read = channel->readHeartbeat(heartbeat, sizeof(heartbeat));
+        if (read.result == localUpdater::Receive::Failed || read.result == localUpdater::Receive::Closed)
         {
-            if (WSAGetLastError() != 0x2733)
-            {
-                CloseHeartBeatSocket();
-                state = 0;
-            }
+            CloseHeartBeatSocket();
+            state = 0;
         }
-        else if (n > 0)
-        {
-            if (n != 10)
-            {
-                LOG(0x2b8, L"bytesReceived is not 10! This should not happen!");
-            }
-            heartbeat[9] = 0;
-            if (strcmp(heartbeat, "DADMALIVE") == 0)
-                ShutdownHeartBeat();
-        }
+        else if (read.result == localUpdater::Receive::Data && read.count == sizeof(heartbeat) &&
+                 !memcmp(heartbeat, "DADMALIVE", sizeof(heartbeat) - 1))
+            ShutdownHeartBeat();
     }
     else if (state == 4)
     {
-        int n = recv(controlSocket, recvBuffer, 256, 0);
-        if (n < 0)
-        {
-            if (WSAGetLastError() != 0x2733)
-                HandleDisconnect();
-        }
-        else if (!n)
-        {
+        const auto read = channel->readControl(recvBuffer, sizeof(recvBuffer));
+        if (read.result == localUpdater::Receive::Closed || read.result == localUpdater::Receive::Failed)
             HandleDisconnect();
-        }
-        else
+        else if (read.result == localUpdater::Receive::Data && read.count)
         {
+            const unsigned n = read.count;
             PacketBuffer *old = packet;
             if (!old)
             {

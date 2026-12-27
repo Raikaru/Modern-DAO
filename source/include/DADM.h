@@ -4,7 +4,8 @@
 // member of OnlineFeatures at +0x6D2C. No RTTI and no virtual function (the
 // constructor stores no vftable).
 //
-// Size 0x1BC: the OnlineFeatures constructor builds it in place (call
+// Original Win32 size 0x1BC. The port owns a shared channel instead of two socket handles.
+// Reference layout: the OnlineFeatures constructor builds it in place (call
 // 0x004A69B0 on [esi+0x6D2C], 0x0048F499) and the next member starts at +0x6EE8
 // (0x0048F4AA mov [esi+0x6EE8],ebx); the last member, the ECDynArray at +0x1AC
 // (0x10 bytes), ends at 0x1BC. Layout and widths come from the copy constructor
@@ -17,11 +18,7 @@
 #include <string.h>
 #include "ECBase/ECString.h"
 #include "ECBase/ECDeque.h"
-#include <windows.h> // SOCKET, sockaddr and the socket calls (winsock.h)
-#ifndef _WINSOCKAPI_
-#include <winsock.h>
-#endif
-#undef StartService // winsvc.h renames the member StartService to StartServiceA
+#include "Port/UpdaterChannel.h"
 #include "ECBase/ECDynArray.h"
 
 struct OnlineRec24; // HttpManager.h
@@ -113,7 +110,7 @@ class DADM
     // Only methods whose signatures the exe settles with plain types are declared
     // (ret N and the argument reads, see the address library's signature rows);
     // the others take types the exe does not show and stay out.
-    bool StartService();                  // 0x004A4DC0 (returns in al: xor al,al at 0x004A4E15,
+    bool StartUpdaterService();                  // 0x004A4DC0 (returns in al: xor al,al at 0x004A4E15,
                                           // plain ret)
     void CloseHeartBeatSocket();          // 0x004A4AD0
     void CloseControlSocket();            // 0x004A4BD0
@@ -190,15 +187,8 @@ class DADM
                                        // compares it with 2
     unsigned char offerResetRequested; // +0x20: copied as a byte (0x0048E87B)
     unsigned char isBusy;              // +0x21: 0 in the constructor
-    SOCKET
-    heartBeatSocket;                    // +0x24: -1 (INVALID_SOCKET) in the constructor;
-                                        // bind(heartBeatSocket, ..., 16) in OpenHeartBeatSocket
-    sockaddr address;                   // +0x28: four dwords copied (0x0048E88F..0x0048E8A4); the
-                                        // 16 bytes bind() takes
-    int addressLen;                     // +0x38: 0x10 in the constructor (0x004A6ADA)
-    char heartbeat[10];                 // +0x3C: the "DADMALIVE" datagram recvfrom reads (10 bytes); copied
-                                        // as two dwords and a word (0x0048E8AD..0x0048E8BD)
-    SOCKET controlSocket;               // +0x48: one dword copied
+    dao::port::updater::Connection channel;
+    char heartbeat[10]{};
     char recvBuffer[256];               // +0x4C: `rep movsd` of 0x40 dwords (0x0048E8CD)
     unsigned int pendingPacketSize;     // +0x14C: 0 in the constructor; ProcessReceivedData
                                         // compares it with 0 (0x004A8E73)
