@@ -37,7 +37,7 @@ INCLUDES = {
 }
 # This list intentionally describes who still owns concrete integration.
 OWNERS = {
-    "Winsock": ("Network/CNetLayerInternalWin32.cpp", "Network/CNetLayerInternal.cpp"),
+    "Winsock": ("Network/CNetLayerInternalWin32.cpp",),
     "Bink": ("Video/BinkVideo.cpp",),
     "FMOD": ("Audio/CContent_FMOD.cpp",),
     "PhysX": ("Physics/",),
@@ -66,14 +66,15 @@ DISPLAY_CONTRACTS = ("Eclipse/IPlatform.h", "Eclipse/IGraphics.h", "Eclipse/IGra
                      "Renderer/Renderer.h", "Renderer/ThreadedGraphicsDriver.h", "Graphics/GraphicsDriver.h",
                      "Graphics/GraphicsDriverManager.h", "Graphics/SwapChain.h", "Graphics/Texture2D.h",
                      "Graphics/TextureCubeMap.h", "Graphics/TextureInternal.h")
-CONTRACTS = DISPLAY_CONTRACTS + ("DADM.h", "Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
+NETWORK_CONTRACTS = ("INetLayer.h", "CNetLayer.h", "CNetLayerInternal.h", "ReceiveUDPTask.h")
+CONTRACTS = DISPLAY_CONTRACTS + NETWORK_CONTRACTS + ("DADM.h", "Input/DeviceStates.h", "AnimBase.h", "CCCreature.h", "CPhysicsTriggerReport.h", "Offer.h", "RandomGenerator.h", "SoundEventInstance.h", "SoundManager.h",
     "EclipsePrivate/CContent.h", "EclipsePrivate/CContentBank.h",
     "EclipsePrivate/CContentRenderer.h", "GraphicsStructures/ObjectNode.h",
     "GraphicsStructures/PhysicsSpriteParticle.h", "GraphicsStructures/SpeedTreeInstance.h",
     "GraphicsStructures/SpeedTreeForest.h", "GraphicsStructures/SpeedTreeLibrary.h",
     "Physics/Contact.h", "Renderer/UmbraBinding.h",
     "Renderer/ShadowMaps.h", "Renderer/ShadowMaps/Partition.h")
-WIN_HEADER = re.compile(r"(?:windows[x]?|shlobj|winuser|winsvc|d3d\w*|dinput)\.h", re.I)
+WIN_HEADER = re.compile(r"(?:windows[x]?|shlobj|winuser|winsvc|winsock2?|ws2tcpip|winbase|windef|psapi|shellapi|mmsystem|d3d\w*|dinput)\.h", re.I)
 WIN_TYPE = re.compile(r"\b(?:DWORD|HANDLE|HINSTANCE|HWND|LPVOID|HRESULT|CRITICAL_SECTION|"
                       r"OVERLAPPED|LARGE_INTEGER|D3DMATRIX|IDirect\w+|WINAPI)\b")
 PATTERNS = {k: re.compile(pattern) for k, pattern in TOKENS.items()}
@@ -127,16 +128,26 @@ def inventory(root):
     hits = {name: [] for name in (*TOKENS, "Selected Windows calls")}
     violations = []
     count = 0
+    win_includes = {"units": [], "headers": []}
     for path in sorted(units.rglob("*.cpp")):
         if any(SKIP.match(part) for part in path.relative_to(units).parts):
             continue
         count += 1
         name = path.relative_to(units).as_posix()
-        _, _, uses = inspect_source(read_text(path))
+        _, includes, uses = inspect_source(read_text(path))
+        if any(WIN_HEADER.fullmatch(h) for h in includes):
+            win_includes["units"].append(name)
         for group, token in uses.items():
             hits[group].append(name)
             if not allowed(group, name):
                 violations.append(f"{name} uses {group} directly ({token})")
+
+    for path in sorted(headers.rglob("*.h")):
+        relative = path.relative_to(headers)
+        if relative.parts[0] == "Port" or any(SKIP.match(part) for part in relative.parts):
+            continue
+        if any(WIN_HEADER.fullmatch(h) for h in clean(read_text(path))[1]):
+            win_includes["headers"].append(relative.as_posix())
 
     portable = 0
     selector = re.compile(r"\bDAO_\w+_PROVIDER_HEADER\b")
@@ -152,6 +163,11 @@ def inventory(root):
     extra = (raw_input,) if (headers / raw_input).is_file() else ()
     for name in CONTRACTS + extra:
         code, includes, uses = inspect_source(read_text(headers / name))
+        if name in NETWORK_CONTRACTS and (
+            re.search(r"\b(?:hostent|in_addr|addrinfo|fd_set)\b", code)
+            or any(WIN_HEADER.fullmatch(h) for h in includes)
+        ):
+            violations.append(f"include/{name} exposes native network types")
         if name in DISPLAY_CONTRACTS and (
             re.search(r"\b(?:HWND__|HWND|tagRECT|RECT|tagPOINT|POINT)\b", code)
             or any(WIN_HEADER.fullmatch(h) for h in includes)
@@ -162,6 +178,7 @@ def inventory(root):
     return {
         "translation_units_inspected": count,
         "portable_headers_inspected": portable,
+        "direct_windows_includes_outside_port": win_includes,
         "direct_use_counts": {key: len(value) for key, value in hits.items()},
         "translation_units": hits,
         "violations": violations,

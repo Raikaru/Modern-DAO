@@ -36,6 +36,8 @@ class DependencyChecks(unittest.TestCase):
         self.assertEqual(self.groups('FMOD::Event *p;'), {"FMOD"})
 
     def test_authorized_sources(self):
+        self.assertTrue(scan.allowed("Winsock", "Network/CNetLayerInternalWin32.cpp"))
+        self.assertFalse(scan.allowed("Winsock", "Network/CNetLayerInternal.cpp"))
         self.assertTrue(scan.allowed("Bink", "Video/BinkVideo.cpp"))
         self.assertTrue(scan.allowed("PhysX", "Physics/PhysicsScene.cpp"))
         self.assertFalse(scan.allowed("PhysX", "PhysicsExtra/RawAccess.cpp"))
@@ -62,6 +64,12 @@ class DependencyChecks(unittest.TestCase):
             unit.write_text('#include "Port/Movie.h"\n', encoding="utf-8")
             (inc / "Port/Test.h").write_text('struct Movie {};\n', encoding="utf-8")
             self.assertEqual(scan.inventory(root)["violations"], [])
+            (inc / "CNetLayer.h").write_text('struct hostent;\n', encoding="utf-8")
+            (inc / "Eclipse/IGraphics.h").write_text('struct HWND__;\n', encoding="utf-8")
+            (inc / "Other.h").write_text('#include <Windows.h>\n', encoding="utf-8")
+            results = scan.inventory(root)
+            self.assertEqual(len(results["violations"]), 2)
+            self.assertEqual(results["direct_windows_includes_outside_port"]["headers"], ["Other.h"])
 
 
 if __name__ == "__main__":

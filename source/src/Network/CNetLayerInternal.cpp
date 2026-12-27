@@ -3,7 +3,6 @@
 
 #include "PCH/CorePCH.h"
 #include "ReceiveUDPTask.h"
-#include <winsock2.h>
 #include "AddressTranslationTask.h"
 #include "ECBase/ECString.h"
 #include "Multithreading/ThreadManager.h"
@@ -34,12 +33,15 @@ CNetLayerInternal::CNetLayerInternal(CClientExoApp *owner) : endpointMutex(true,
     localAddressCount = 0;
 
     for (int i = 0; i < 8; ++i)
-        sockets[i] = INVALID_SOCKET;
+    {
+        sockets[i] = tcpSockets[i] = ::dao::port::network::invalid;
+        tcpStates[i] = 0;
+    }
 
     endpointKinds = new unsigned char[endpointCapacity];
     endpointLastSeenTicks = new unsigned int[endpointCapacity];
     endpointPins = new unsigned int[endpointCapacity];
-    endpointRecords = new sockaddr_in[endpointCapacity];
+    endpointRecords = new ::dao::port::network::Endpoint[endpointCapacity];
     unsigned int i = 0;
     if (i < endpointCapacity)
     {
@@ -48,13 +50,12 @@ CNetLayerInternal::CNetLayerInternal(CClientExoApp *owner) : endpointMutex(true,
             endpointKinds[i] = 0;
             endpointLastSeenTicks[i] = 0;
             endpointPins[i] = 0;
-            sockaddr_in *r = endpointRecords + i;
-            *r = sockaddr_in();
+            endpointRecords[i] = {};
             ++i;
         } while (i < endpointCapacity);
     }
     endpointHighWater = 0;
-    StartWinSock();
+    StartNetwork();
     bufferPool = new CNetLayerBufferPool();
     reading = 0;
     readCurrentId = kNetInvalidBufferId;
@@ -65,7 +66,7 @@ CNetLayerInternal::CNetLayerInternal(CClientExoApp *owner) : endpointMutex(true,
 // FUNCTION: 0x00A408E0
 int CNetLayerInternal::IsSocketOpen(int kind)
 {
-    if (kind != 1 || sockets[1] == INVALID_SOCKET)
+    if (kind != 1 || sockets[1] == ::dao::port::network::invalid)
         return 0;
     return 1;
 }
@@ -74,35 +75,11 @@ int CNetLayerInternal::IsSocketOpen(int kind)
 unsigned int CNetLayerInternal::GetBoundPort(int kind)
 {
     unsigned int result = 0xffffffff;
-    if (kind == 1 && sockets[1] != INVALID_SOCKET)
+    if (kind == 1 && sockets[1] != ::dao::port::network::invalid)
     {
         result = udpPort;
     }
     return result;
-}
-
-// FUNCTION: 0x00A40920
-int CNetLayerInternal::SendDatagram(int endpointId, const void *data, unsigned int size, int kind, unsigned short port)
-{
-    const char *payload = static_cast<const char *>(data);
-    sockaddr_in sa;
-    if (endpointId == -1 && kind == 1)
-    {
-        sa.sin_family = AF_INET;
-        sa.sin_port = htons(port);
-        sa.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-        int r = sendto(sockets[3], payload, size, 0, (sockaddr *)&sa, sizeof(sa));
-        return r != SOCKET_ERROR;
-    }
-    if ((unsigned int)endpointId < endpointCapacity && endpointKinds[endpointId] == 1)
-    {
-        sa.sin_family = AF_INET;
-        sa.sin_port = htons(endpointRecords[endpointId].sin_port);
-        sa.sin_addr = endpointRecords[endpointId].sin_addr;
-        int r = sendto(sockets[3], payload, size, 0, (sockaddr *)&sa, sizeof(sa));
-        return r != SOCKET_ERROR;
-    }
-    return 0;
 }
 
 // FUNCTION: 0x00A40A30
@@ -149,18 +126,13 @@ int CNetLayerInternal::EndReadDatagrams()
 int CNetLayerInternal::ParseAddressString(const char *text, int *outKind, unsigned int *outAddress, void *unused,
                                           unsigned long *outPort)
 {
-    unsigned long a, b, c, d;
-    char buf[32];
-    int n = sscanf(text, "%lu.%lu.%lu.%lu:%lu", &a, &b, &c, &d, outPort);
-    strcpy(buf, text);
-    char *cp = strtok(buf, ":");
-    if (n == 5)
-    {
-        *outKind = 1;
-        *outAddress = inet_addr(cp);
-        return 1;
-    }
-    return 0;
+    ::dao::port::network::Endpoint parsed{};
+    if (!::dao::port::network::parseEndpoint(text, parsed))
+        return 0;
+    *outKind = 1;
+    *outAddress = parsed.address;
+    *outPort = parsed.port;
+    return 1;
 }
 
 // FUNCTION: 0x00A40C00
@@ -180,8 +152,8 @@ int CNetLayerInternal::FindOrAddEndpoint(int kind, const void *address, void *un
 
         if (endpointKinds[index] == 1 && kind == 1)
         {
-            int comparison = memcmp(address, &endpointRecords[index].sin_addr, sizeof(endpointRecords->sin_addr));
-            if (comparison >= 0 && comparison == 0 && port == endpointRecords[index].sin_port)
+            int comparison = memcmp(address, &endpointRecords[index].address, sizeof(endpointRecords->address));
+            if (comparison == 0 && port == endpointRecords[index].port)
             {
                 mutex->Unlock();
                 return index;
@@ -196,7 +168,7 @@ int CNetLayerInternal::FindOrAddEndpoint(int kind, const void *address, void *un
         unsigned char *kinds = new unsigned char[capacity];
         unsigned int *ticks = new unsigned int[capacity];
         unsigned int *pins = new unsigned int[capacity];
-        sockaddr_in *records = new sockaddr_in[capacity];
+        ::dao::port::network::Endpoint *records = new ::dao::port::network::Endpoint[capacity];
 
         memcpy(kinds, endpointKinds, endpointCapacity);
         memcpy(ticks, endpointLastSeenTicks, endpointCapacity * sizeof(*ticks));
@@ -206,13 +178,13 @@ int CNetLayerInternal::FindOrAddEndpoint(int kind, const void *address, void *un
         slot = endpointCapacity;
         if (slot < capacity)
         {
-            sockaddr_in *record = records + slot;
+            ::dao::port::network::Endpoint *record = records + slot;
             do
             {
                 kinds[slot] = 0;
                 ticks[slot] = 0;
                 pins[slot] = 0;
-                *record = sockaddr_in();
+                *record = ::dao::port::network::Endpoint();
                 ++slot;
                 ++record;
             } while (slot < capacity);
@@ -235,8 +207,8 @@ int CNetLayerInternal::FindOrAddEndpoint(int kind, const void *address, void *un
         if (kind == 1)
         {
             endpointKinds[slot] = 1;
-            memcpy(&endpointRecords[slot].sin_addr, address, sizeof(endpointRecords->sin_addr));
-            endpointRecords[slot].sin_port = static_cast<unsigned short>(port);
+            memcpy(&endpointRecords[slot].address, address, sizeof(endpointRecords->address));
+            endpointRecords[slot].port = static_cast<unsigned short>(port);
         }
         for (unsigned int i = slot; i < endpointCapacity; ++i)
         {
@@ -258,7 +230,7 @@ int CNetLayerInternal::GetEndpointPort(unsigned int endpointId)
 {
     if (endpointId < endpointCapacity)
     {
-        return endpointRecords[endpointId].sin_port;
+        return endpointRecords[endpointId].port;
     }
     return -1;
 }
@@ -270,15 +242,15 @@ int CNetLayerInternal::GetEndpointAddress(unsigned int endpointId, int *outKind,
     if (endpointId < endpointCapacity && endpointKinds[endpointId] != 0 && endpointKinds[endpointId] == 1)
     {
         *outKind = 1;
-        **outAddress = endpointRecords[endpointId].sin_addr.s_addr;
-        *outPort = endpointRecords[endpointId].sin_port;
+        **outAddress = endpointRecords[endpointId].address;
+        *outPort = endpointRecords[endpointId].port;
         return 1;
     }
     return 0;
 }
 
 // FUNCTION: 0x00A40F90
-int CNetLayerInternal::IsLocalAddress(int kind, const in_addr &address, int unused)
+int CNetLayerInternal::IsLocalAddress(int kind, const ::dao::port::network::Address &address, int unused)
 {
     if (kind == 1)
     {
@@ -290,7 +262,7 @@ int CNetLayerInternal::IsLocalAddress(int kind, const in_addr &address, int unus
         }
         for (int i = 0; i < localAddressCount; ++i)
         {
-            if (memcmp(&address.s_addr, &localAddresses[i].sin_addr.s_addr, sizeof(address.s_addr)) == 0)
+            if (address == localAddresses[i].address)
                 return 1;
         }
     }
@@ -363,7 +335,7 @@ void CNetLayerInternal::PurgeIdleEndpoints(unsigned int idleSeconds)
             {
                 endpointKinds[i] = 0;
                 endpointLastSeenTicks[i] = 0;
-                memset(endpointRecords + i, 0, sizeof(sockaddr_in));
+                memset(endpointRecords + i, 0, sizeof(::dao::port::network::Endpoint));
             }
             ++i;
         } while (i < endpointCapacity);
@@ -371,7 +343,7 @@ void CNetLayerInternal::PurgeIdleEndpoints(unsigned int idleSeconds)
 }
 
 // FUNCTION: 0x00A411F0
-ReceiveUDPTask::ReceiveUDPTask(SOCKET udpSocket, CClientExoApp *owner) : Multithreading::Task(4)
+ReceiveUDPTask::ReceiveUDPTask(::dao::port::network::Socket udpSocket, CClientExoApp *owner) : Multithreading::Task(4)
 {
     receiveTimer = new EC::ITimer();
     this->udpSocket = udpSocket;
@@ -399,27 +371,20 @@ int ReceiveUDPTask::Execute(float timeBudget)
     int result;
     if (net != 0)
     {
-        timeval tv;
-        fd_set readfds;
         int ready;
-
-        tv.tv_sec = 0;
-        tv.tv_usec = DAO_FloatToInt((float)(timeBudget * 1000000.0));
-
+        int remaining = DAO_FloatToInt(static_cast<float>(timeBudget * 1000000.0));
         do
         {
-            FD_ZERO(&readfds);
-            FD_SET(udpSocket, &readfds);
-            ready = select(udpSocket + 1, &readfds, 0, 0, &tv);
+            ready = ::dao::port::network::waitForInput(udpSocket, remaining);
             if (ready > 0)
             {
                 EngineServices::GetRandomGenerator()->AddTimingEntropy();
                 net->ReceiveDatagram(g_udpProtocolKind, udpSocket, 0, 1);
             }
-            tv.tv_usec -= DAO_FloatToInt((float)(receiveTimer->SinceUpdate() * 1000000.0));
-        } while (ready > 0 && tv.tv_usec > 0);
+            remaining -= DAO_FloatToInt((float)(receiveTimer->SinceUpdate() * 1000000.0));
+        } while (ready > 0 && remaining > 0);
 
-        if (ready != SOCKET_ERROR)
+        if (ready >= 0)
         {
             result = 2;
         }
@@ -443,26 +408,15 @@ int ReceiveUDPTask::Execute(float timeBudget)
 // FUNCTION: 0x00A41410
 void CNetLayerInternal::ReleaseTables()
 {
-    if (bufferPool != 0)
-    {
-        delete bufferPool;
-    }
-    if (endpointKinds != 0)
-    {
-        operator delete(endpointKinds);
-    }
-    if (endpointLastSeenTicks != 0)
-    {
-        operator delete(endpointLastSeenTicks);
-    }
-    if (endpointPins != 0)
-    {
-        operator delete(endpointPins);
-    }
-    if (endpointRecords != 0)
-    {
-        operator delete(endpointRecords);
-    }
+    delete bufferPool;
+    delete[] endpointKinds;
+    delete[] endpointLastSeenTicks;
+    delete[] endpointPins;
+    delete[] endpointRecords;
+    bufferPool = nullptr;
+    endpointKinds = nullptr;
+    endpointLastSeenTicks = endpointPins = nullptr;
+    endpointRecords = nullptr;
     endpointHighWater = 0;
 }
 
@@ -488,7 +442,7 @@ int CNetLayerInternal::IsEndpointAddressLocal(unsigned int endpointId)
 {
     if (endpointId < endpointCapacity && endpointKinds[endpointId] != 0 && endpointKinds[endpointId] == 1)
     {
-        return IsLocalAddress(1, endpointRecords[endpointId].sin_addr, 0);
+        return IsLocalAddress(1, endpointRecords[endpointId].address, 0);
     }
     return 0;
 }
@@ -497,11 +451,12 @@ int CNetLayerInternal::IsEndpointAddressLocal(unsigned int endpointId)
 int AddressTranslationTask::Execute(float unused)
 {
     INetLayer *obj = holder18->netLayer;
-    hostent *host = gethostbyname(hostName.c_str());
+    ::dao::port::network::Address address{};
+    const bool found = ::dao::port::network::resolve(hostName.c_str(), address);
     int result;
     if (obj != 0)
     {
-        obj->SetResolvedHost(host);
+        obj->SetResolvedHost(found ? &address : nullptr);
         result = 3;
     }
     else

@@ -4,6 +4,7 @@
 #include "Port/Files.h"
 #include "Port/Locations.h"
 #include "Port/Movie.h"
+#include "Port/Network.h"
 #include "Port/Settings.h"
 #include "Port/Simulation.h"
 #include "Port/Timing.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <thread>
 #include <vector>
@@ -39,6 +41,27 @@ struct Host final : Application
     void warning(const wchar_t *, const wchar_t *) override {}
     bool openWebPage(const wchar_t *url) override { return webAddress(url); }
 };
+
+static void networkTests()
+{
+    static_assert(sizeof(network::Socket) == sizeof(void *), "Socket must retain a native handle");
+    static_assert(sizeof(network::Address) == 4, "IPv4 address width");
+    network::Endpoint ep{};
+    const unsigned char loopback[] = {127, 0, 0, 1};
+    EXPECT(network::parseEndpoint("127.0.0.1:1234", ep));
+    EXPECT(std::memcmp(&ep.address, loopback, sizeof(loopback)) == 0 && ep.port == 1234);
+    EXPECT(network::parseEndpoint("0.0.0.0:0", ep) && ep.port == 0 && ep.address == 0);
+    EXPECT(network::parseEndpoint("255.255.255.255:65535", ep));
+    EXPECT(ep.address == 0xffffffffu && ep.port == 65535);
+    const char *invalid[] = {nullptr, "", "1.2.3:4", "1.2.3.4", "1.2.3.4:",
+        "256.1.2.3:4", "1..2.3:4", "1.2.3.-4:5", "1.2.3.4:65536", "1.2.3.4:5!",
+        "1.2.3.4:99999999999999999999999"};
+    for (const char *text : invalid)
+    {
+        EXPECT(!network::parseEndpoint(text, ep));
+        EXPECT(ep.address == 0xffffffffu && ep.port == 65535);
+    }
+}
 
 static void hostTests()
 {
@@ -446,6 +469,7 @@ int main()
 {
     if (!poolContract() || !textAndCalendar() || !syncContract())
         return 1;
+    networkTests();
     hostTests();
     windowTests();
     updaterTests();

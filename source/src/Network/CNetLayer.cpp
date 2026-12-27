@@ -19,7 +19,6 @@
 #include <zlib.h>
 #include "VC8StringOperations.h"
 #include "Port/Time.h"
-struct hostent;
 
 extern const unsigned int kNetInvalidEndpointId;
 
@@ -272,7 +271,7 @@ int CNetLayer::Initialize(CClientExoApp *owner)
 }
 
 // FUNCTION: 0x00A330A0
-int CNetLayer::ReceiveDatagram(int kind, unsigned int socket, int unused, int consume)
+int CNetLayer::ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused, int consume)
 {
     if (initialized == 1)
         return internal->ReceiveDatagram(kind, socket, unused, consume);
@@ -280,9 +279,9 @@ int CNetLayer::ReceiveDatagram(int kind, unsigned int socket, int unused, int co
 }
 
 // FUNCTION: 0x00A330C0
-void CNetLayer::SetResolvedHost(hostent *hostent)
+void CNetLayer::SetResolvedHost(const ::dao::port::network::Address *resolved)
 {
-    internal->SetResolvedHost(hostent);
+    internal->SetResolvedHost(resolved);
 }
 
 // FUNCTION: 0x00A330D0
@@ -1196,7 +1195,7 @@ ECBase::ECString *CNetLayer::GetLocalHostAddressString()
 }
 
 // FUNCTION: 0x00A345E0
-unsigned int CNetLayer::GetUdpSocket()
+::dao::port::network::Socket CNetLayer::GetUdpSocket()
 {
     return internal->GetUdpSocket();
 }
@@ -1691,7 +1690,7 @@ int CNetLayer::StartSessionListing(int pageSize, int kind, int *hostAddress, uns
         if (hostAddress == 0)
             return 0;
         CNetLayerInternal *p = internal;
-        p->listingHostIpv4Address.s_addr = *hostAddress;
+        p->listingHostIpv4Address = *hostAddress;
         p->listingHostPort = hostPort;
     }
     listingValue = value;

@@ -1,8 +1,8 @@
 #pragma once
+#include "Port/Network.h"
 class CNetLayerPlayerInfo;
 class CNetLayerSessionListEntry;
 class CNetLayerSessionInfo;
-struct hostent;
 
 namespace ECBase
 {
@@ -82,7 +82,7 @@ class INetLayer
                                    unsigned long *outPort) = 0;
     virtual ECBase::ECString *GetHostAddressPortString() = 0;
     virtual ECBase::ECString *GetLocalHostAddressString() = 0;
-    virtual unsigned int GetUdpSocket() = 0;
+    virtual ::dao::port::network::Socket GetUdpSocket() = 0;
     virtual void ReturnToStartMenu(int value) = 0;
     virtual void vf65(void *unused) = 0;
     virtual void vfunction67(unsigned short value) = 0;
@@ -97,6 +97,6 @@ class INetLayer
     virtual CNetLayerSessionInfo *GetJoinedSessionInfo() = 0;
     virtual int OpenUdpSocketsIfInitialized(int kind, int secondPort, int port, int flag) = 0;
     virtual int CloseUdpSocketsIfInitialized(int kind) = 0;
-    virtual int ReceiveDatagram(int kind, unsigned int socket, int unused, int consume) = 0;
-    virtual void SetResolvedHost(hostent *hostent) = 0;
+    virtual int ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused, int consume) = 0;
+    virtual void SetResolvedHost(const ::dao::port::network::Address *resolved) = 0;
 };

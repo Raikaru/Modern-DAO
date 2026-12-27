@@ -92,7 +92,7 @@ class CNetLayer : public INetLayer
                                    unsigned long *outPort); // 0x00A33E50
     virtual ECBase::ECString *GetHostAddressPortString();   // 0x00A34FC0
     virtual ECBase::ECString *GetLocalHostAddressString();  // 0x00A345D0
-    virtual unsigned int GetUdpSocket();                    // 0x00A345E0
+    virtual ::dao::port::network::Socket GetUdpSocket();                    // 0x00A345E0
     virtual void ReturnToStartMenu(int value);              // 0x00A345F0
     virtual void vf65(void *unused);                        // 0x00455850
     virtual void vfunction67(unsigned short value);         // 0x00A35720
@@ -112,9 +112,9 @@ class CNetLayer : public INetLayer
     virtual int OpenUdpSocketsIfInitialized(int kind, int secondPort, int port,
                                             int flag);  // 0x00A34790
     virtual int CloseUdpSocketsIfInitialized(int kind); // 0x00A347B0
-    virtual int ReceiveDatagram(int kind, unsigned int socket, int unused,
+    virtual int ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused,
                                 int consume);                // 0x00A330A0
-    virtual void SetResolvedHost(hostent *hostent);          // 0x00A330C0
+    virtual void SetResolvedHost(const ::dao::port::network::Address *resolved);          // 0x00A330C0
     CNetLayer();                                             // 0x00A35520
     int AllocateConnection(int idA, int idB, int *outIndex); // 0x00A337F0
     int DecodeAndDeliverFrame(int sender, void *frame,
