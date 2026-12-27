@@ -56,6 +56,8 @@ class PhysicsManager : public IPhysicsManager
                                              // unnamed in the library
     // slots 8-10: the exe's functions ignore this and take two stack arguments
     // (ret 8); the library lists them as static
+    static float DefaultWakeUpCounter();
+    void CheckCookedMesh(MemoryStream &stream, bool convex);
     virtual bool CookConvexMesh(ConvexShapePrototype *src, MemoryStream *owner);   // slot 8, 0x00819680
     virtual bool CookTriangleMesh(MeshShapePrototype *src, MemoryStream *owner); // slot 9, 0x008195C0
     virtual bool CookClothMesh(ClothMeshPrototype *src, MemoryStream *owner);    // slot 10, 0x008196F0

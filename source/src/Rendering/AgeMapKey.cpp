@@ -34,7 +34,6 @@
 #include "Physics/PhysicsActor.h"
 #include "GraphicsStructures/SpriteParticle.h"
 #include "Physics/IPhysicsScene.h"
-#include "Physics/PhysicsUserRecord.h"
 #include "Graphics/ISceneInstance.h"
 #include "Math/CollisionOutputParameter.h"
 #include "Math/Vector3.h"
@@ -1274,8 +1273,8 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
         unsigned int count = physActor->shapes.size();
         for (unsigned int i = 0; i < count; ++i)
         {
-            NxShape *shape = physActor->shapes[i].Get();
-            if (shape != 0 && Physics::GetShapeAllowEmitterSpawn(shape))
+            const auto &shape = physActor->shapes[i];
+            if (shape.AllowsEmitterSpawn())
             {
                 unsigned int bindingIndex = shapes.size();
                 shapes.ResizeZeroFilled(bindingIndex + 1);
@@ -1283,7 +1282,7 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
                 shapes[bindingIndex].spawnAccumulator = 0.0f;
                 shapes[bindingIndex].spawnOnSurface = spawnOnSurface;
                 shapes[bindingIndex].useNormalForVelocity = useNormalForVelocity;
-                attachmentTotalVolume += Physics::GetShapeVolume(shape);
+                attachmentTotalVolume += shape.Volume();
                 bound = true;
                 attachmentBound = true;
             }

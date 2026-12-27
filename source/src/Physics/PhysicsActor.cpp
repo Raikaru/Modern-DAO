@@ -1237,3 +1237,26 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
     }
     return failed;
 }
+
+float Physics::ShapeRef::Volume() const
+{
+    return ptr ? GetShapeVolume(ptr) : 0.0f;
+}
+
+bool Physics::ShapeRef::AllowsEmitterSpawn() const
+{
+    return ptr && GetShapeAllowEmitterSpawn(ptr);
+}
+
+void Physics::PhysicsActor::ConfigureSelection(unsigned int id, unsigned int mask)
+{
+    // Preserve the original order of the owner and room callbacks. The game
+    // requests a coarse selection actor without borrowing an SDK actor.
+    SetActorObjectId(GetNxActor(0), id);
+    SetGroupsMask(mask);
+    auto *owner = GetActorOwner(GetNxActor(0));
+    auto *simulatable = owner ? owner->GetOwnerSimulatable() : nullptr;
+    GetActorRoomId(GetNxActor(0));
+    if (simulatable)
+        simulatable->GetAnimatable();
+}

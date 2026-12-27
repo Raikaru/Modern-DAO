@@ -511,3 +511,27 @@ EC::ITimer *Physics::PhysicsManager::GetTimer()
 {
     return timer;
 }
+
+void Physics::PhysicsManager::CheckCookedMesh(MemoryStream &stream, bool convex)
+{
+    if (convex)
+    {
+        if (auto *mesh = sdk->createConvexMesh(stream.MakeReadStream()))
+            ReleaseConvexMesh(mesh);
+    }
+    else if (auto *mesh = sdk->createTriangleMesh(stream.MakeReadStream()))
+        ReleaseTriangleMesh(mesh);
+}
+
+void Physics::ClothMeshPrototype::SetTearable(bool enabled)
+{
+    if (enabled)
+        flags |= NX_CLOTH_MESH_TEARABLE;
+    else
+        flags &= ~NX_CLOTH_MESH_TEARABLE;
+}
+
+float Physics::PhysicsManager::DefaultWakeUpCounter()
+{
+    return NX_SLEEP_INTERVAL;
+}

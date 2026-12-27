@@ -36,6 +36,7 @@ class PhysicsCloth : public IPhysicsCloth
     void SetStatic();
     void ClearStatic();
     void WakeUp();
+    void ApplyWind(float x, float y, float z, bool wake);
     bool CreateClothMesh();
     void AttachToShapes();
     void GetBoundingSphere(Math::Sphere *);

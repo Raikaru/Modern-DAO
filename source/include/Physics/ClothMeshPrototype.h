@@ -26,6 +26,7 @@ class ClothMeshPrototype : public Graphics::IMemoryFootprint
     unsigned int triangleStrideBytes;   // +0x10, the index width (x3 in CookClothMesh)
     const void *points;                 // +0x14
     const void *triangles;              // +0x18
+    void SetTearable(bool enabled);
     unsigned int flags;                 // +0x1C
     unsigned int vertexMassStrideBytes; // +0x20
     unsigned int vertexFlagStrideBytes; // +0x24

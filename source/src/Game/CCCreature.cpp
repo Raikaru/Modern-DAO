@@ -370,12 +370,6 @@ namespace Physics
 {
 RigidBodyPrototype *MakeCapsuleBody(float radius, float height, const Vector3f &pos, const Quaternion &orientation);
 
-IPhysicsActor *GetActorOwner(NxActor *actor);
-
-int GetActorRoomId(NxActor *actor);
-
-void SetActorObjectId(NxActor *actor, int objectId);
-
 } // namespace Physics
 
 int __fastcall ControlledCreatureId(CCParty *party);
@@ -2117,16 +2111,7 @@ void CCCreature::CreateCoarseSelectionActor()
                             delete rb;
                             if (actor != 0)
                             {
-                                unsigned int id = simulatable->GetActorObjectId();
-                                Physics::SetActorObjectId(actor->GetNxActor(0), id);
-                                actor->SetGroupsMask(0x20000);
-                                Physics::IPhysicsActor *owner = Physics::GetActorOwner(actor->GetNxActor(0));
-                                Physics::ISimulatable *ownerSimulatable = owner->GetOwnerSimulatable();
-                                Physics::GetActorRoomId(actor->GetNxActor(0));
-                                if (ownerSimulatable != 0)
-                                {
-                                    ownerSimulatable->GetAnimatable();
-                                }
+                                actor->ConfigureSelection(simulatable->GetActorObjectId(), 0x20000);
                                 UpdateCoarseSelectionActor();
                             }
                         }

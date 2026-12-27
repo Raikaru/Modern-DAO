@@ -18,7 +18,6 @@
 #include "Graphics/ISceneInstance.h"
 #include "Graphics/ICamera.h"
 #include "GraphicsStructures/ParticleUpdate.h"
-#include "Physics/PhysicsUserRecord.h"
 #include "Math/Vector3f.h"
 #include "Math/Vector3Scale.h"
 #include "GraphicsStructures/SplatObject.h"
@@ -380,7 +379,7 @@ template <class T> void GraphicsStructures::ObjectNodeEmitterMesh<T>::Update(boo
                     const Physics::ShapeRef *shape = actorShapes.size() != 0 ? &actorShapes[0] : 0;
                     if (shape == 0)
                         continue;
-                    float volume = Physics::GetShapeVolume(shape->Get());
+                    float volume = shape->Volume();
                     it->spawnAccumulator += spawnCount * (volume / attachmentTotalVolume);
                     if (it->spawnAccumulator > 1.0f)
                     {

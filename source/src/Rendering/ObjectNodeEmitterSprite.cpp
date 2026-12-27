@@ -35,7 +35,6 @@
 #include "Graphics/MaterialTechnique.h"
 #include "Graphics/MaterialObjectManager.h"
 #include "Physics/MaterialPrototype.h"
-#include "Physics/PhysicsUserRecord.h"
 #include <fvec.h>
 #include "GraphicsStructures/ParticleVertexStandard.h"
 #include "GraphicsStructures/ParticleVertexTangent.h"
@@ -1097,8 +1096,7 @@ template <class T> void GraphicsStructures::ObjectNodeEmitterSprite<T>::Update(b
                             shapeCount != 0 ? actor->shapes.GetOrDefault(abs(rand()) % shapeCount) : 0;
                         if (shape == 0)
                             continue;
-                        NxShape *nx = shape->Get();
-                        float volume = Physics::GetShapeVolume(nx);
+                        const float volume = shape->Volume();
                         float accumulated = count * (volume / attachmentTotalVolume) + it->spawnAccumulator;
                         it->spawnAccumulator = accumulated;
                         if (accumulated > 1.0f)

@@ -255,3 +255,14 @@ bool Physics::PhysicsCloth::Create(int group)
     collisionGroup = group;
     return CreateNxCloth() ? true : false;
 }
+
+void Physics::PhysicsCloth::ApplyWind(float x, float y, float z, bool wake)
+{
+    // The scene queues component updates using the original parameter IDs.
+    auto *ownerScene = physicsObject->scene;
+    ownerScene->SetClothParameter(nxCloth, x, 0xc);
+    ownerScene->SetClothParameter(nxCloth, y, 0xd);
+    ownerScene->SetClothParameter(nxCloth, z, 0xe);
+    if (wake)
+        nxCloth->wakeUp(0.39999998f);
+}

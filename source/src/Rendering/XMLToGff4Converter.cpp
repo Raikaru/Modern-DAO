@@ -494,10 +494,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookClothMesh(Mes
         desc.vertexFlags = 0;
     }
     desc.reserved30 = 0;
-    if (!vertexFlags->empty())
-        desc.flags |= NX_CLOTH_MESH_TEARABLE;
-    else
-        desc.flags &= ~NX_CLOTH_MESH_TEARABLE;
+    desc.SetTearable(!vertexFlags->empty());
 
     Physics::MemoryStream *stream = new Physics::MemoryStream();
     if (stream == 0)
@@ -738,9 +735,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
         PhysicsManager::Get()->CookConvexMesh(&shape, stream);
         shape.triangles = 0;
         shape.points = 0;
-        PhysicsManager *manager = PhysicsManager::Get();
-        NxConvexShapeDesc desc;
-        desc.meshData = manager->sdk->createConvexMesh(stream->MakeReadStream());
+        PhysicsManager::Get()->CheckCookedMesh(*stream, true);
     }
     else
     {
@@ -755,9 +750,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
         PhysicsManager::Get()->CookTriangleMesh(&shape, stream);
         shape.triangleIndices = 0;
         shape.vertices = 0;
-        PhysicsManager *manager = PhysicsManager::Get();
-        NxTriangleMeshShapeDesc desc;
-        desc.meshData = manager->sdk->createTriangleMesh(stream->MakeReadStream());
+        PhysicsManager::Get()->CheckCookedMesh(*stream, false);
     }
     return stream;
 }
@@ -2026,7 +2019,7 @@ void GraphicsStructures::XMLToGff4Converter::ReadXMLNodeCloth(XML_Document_Node 
     unsigned int solverIterations = attr.empty() ? 5 : attr.WideToLong();
 
     attr = node->GetAttribute(L"WakeUpCounter", g_emptyString);
-    float wakeUpCounter = attr.empty() ? NX_SLEEP_INTERVAL : attr.WideToFloat();
+    float wakeUpCounter = attr.empty() ? Physics::PhysicsManager::DefaultWakeUpCounter() : attr.WideToFloat();
 
     attr = node->GetAttribute(L"SleepLinearVelocity", g_emptyString);
     float sleepLinearVelocity = attr.empty() ? -1.0f : attr.WideToFloat();

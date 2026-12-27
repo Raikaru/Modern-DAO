@@ -1,6 +1,10 @@
 #pragma once
+#include <array>
 
 namespace dao { namespace port { namespace simulation {
+using Vector = std::array<float, 3>;
+static_assert(sizeof(Vector) == 3 * sizeof(float), "Contact vectors are three floats");
+
 enum class Lock { None, ManagerAndScene, Scene };
 struct Step
 {

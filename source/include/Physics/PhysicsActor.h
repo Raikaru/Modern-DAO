@@ -31,6 +31,8 @@ struct ShapeRef
     }
     NxShapeDesc *MakeTriggerBoxShapeDesc(float margin) const; // 0x0081C9B0
     ECBase::ECString &GetShapeName(ECBase::ECString *out);    // 0x0081CC30
+    float Volume() const;
+    bool AllowsEmitterSpawn() const;
     NxShape *Get() const
     {
         return ptr;
@@ -78,6 +80,7 @@ class PhysicsActor : public IPhysicsActor
     virtual unsigned int GetGroupsMask();                                      // 25 0x0081E6C0
     virtual int GetActorGroup();                                               // 26 folded getter of +0x48 (0x0081F0F0)
     virtual Vector3f *GetRandomPointInside(Vector3f *out);                     // 27 0x0081E970
+    void ConfigureSelection(unsigned int objectId, unsigned int groupsMask);
     virtual NxActor *GetNxActor(unsigned int index);                           // 28 0x0081E920
     virtual void ReleaseOwner();                                               // 29 0x0081CD70
     virtual void RemoveFromScene();                                            // 30 0x0081CD90

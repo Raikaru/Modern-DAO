@@ -1,16 +1,11 @@
 // The original translation unit of the object 0x00563500..0x005657D0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#ifndef WIN32
-#define WIN32
-#endif
-#include <NxPhysics.h>
 #include "Graphics/Format.h"
 #include "Graphics/PrimitiveType.h"
 #include <d3d9.h>
 #include "Quaternion.h"
 #include "Multithreading/SynchSafePointer.h"
-#include <cloth/NxCloth.h>
 #include "GraphicsStructures/ObjectNodeCloth.h"
 #include "Graphics/LockFlags.h"
 #include "Graphics/ResourceUsage.h"
@@ -120,9 +115,7 @@ void GraphicsStructures::ObjectNodeCloth::SetWindEnabled(bool enabled)
     windEnabled = enabled;
     if (!enabled && physicsCloth != 0)
     {
-        physicsCloth->physicsObject->scene->SetClothParameter(physicsCloth->nxCloth, 0.0f, 0xc);
-        physicsCloth->physicsObject->scene->SetClothParameter(physicsCloth->nxCloth, 0.0f, 0xd);
-        physicsCloth->physicsObject->scene->SetClothParameter(physicsCloth->nxCloth, 0.0f, 0xe);
+        physicsCloth->ApplyWind(0.0f, 0.0f, 0.0f, false);
     }
 }
 
@@ -282,7 +275,6 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(Math::Matrix4x4f 
 void GraphicsStructures::ObjectNodeCloth::Update()
 {
     float scale;
-    NxCloth *cloth;
     Math::Vector4f cameraOffset;
     Math::Vector4f windVector;
     Math::Vector4f position;
@@ -364,7 +356,6 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     {
         return;
     }
-    cloth = physicsCloth->nxCloth;
     if (!windEnabled)
     {
         simulationResultsPending = true;
@@ -385,10 +376,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
         Math::Vector4f rotatedWind;
         windVector.v = Quaternion::RotateVector(&rotatedWind, &orientation, &windVector)->v;
     }
-    physicsCloth->physicsObject->scene->SetClothParameter(cloth, windVector.x, 0xc);
-    physicsCloth->physicsObject->scene->SetClothParameter(cloth, windVector.y, 0xd);
-    physicsCloth->physicsObject->scene->SetClothParameter(cloth, windVector.z, 0xe);
-    physicsCloth->nxCloth->wakeUp(0.39999998f);
+    physicsCloth->ApplyWind(windVector.x, windVector.y, windVector.z, true);
     simulationResultsPending = true;
 }
 
