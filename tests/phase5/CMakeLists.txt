@@ -53,3 +53,11 @@ target_sources(engine_core PRIVATE
     ../../source/src/Core/Event.cpp
     ../../source/src/Core/Mutex.cpp
     ../../source/src/Core/Semaphore.cpp)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    foreach(script check_boundaries test_boundaries)
+        add_test(NAME ${script} COMMAND "${Python3_EXECUTABLE}" -B
+                 "${CMAKE_CURRENT_SOURCE_DIR}/${script}.py")
+    endforeach()
+endif()
