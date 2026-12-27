@@ -102,4 +102,12 @@ inline void close(Handle worker)
         worker->native.join();
     delete worker;
 }
+
+inline unsigned availableProcessors()
+{
+    const auto count = std::thread::hardware_concurrency();
+    return count ? count : 1;
+}
+// Scheduling policy stays with the platform. The engine still creates one worker.
+inline void pinSingleProcessor() {}
 }}} // namespace dao::port::threads

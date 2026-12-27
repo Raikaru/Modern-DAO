@@ -3,6 +3,7 @@
 #include "Multithreading/TaskDeque.h"
 #include <map>
 #include "Multithreading/Mutex.h"
+#include "Port/Sync.h"
 
 namespace Multithreading
 {
@@ -15,7 +16,7 @@ class Semaphore
     bool Wait(unsigned int timeout);
     bool Release(long count);
     ~Semaphore();
-    HANDLE handle;
+    ::dao::port::sync::Semaphore handle;
 };
 
 typedef std::map<unsigned int, TaskDeque, std::greater<unsigned int> > PriorityQueues;

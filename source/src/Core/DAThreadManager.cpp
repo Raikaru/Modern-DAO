@@ -3,6 +3,7 @@
 
 #include "Eclipse/DAThreadManager.h"
 #include "Multithreading/Thread.h"
+#include "Port/Threads.h"
 #include "ECBase/ECDynArray.h"
 #include "ECLog.h"
 #include "EngineServices.h"
@@ -58,23 +59,14 @@ namespace Eclipse
 void DAThreadManager::Initialize(bool singleThreaded)
 {
     SetThreadName(-1, "Eclipse::StartupThread");
-    DWORD_PTR processMask, systemMask;
-    int cores = 0;
+    int cores = 1;
     if (singleThreaded)
     {
-        SetProcessAffinityMask(GetCurrentProcess(), 1);
-        cores = 1;
+        ::dao::port::threads::pinSingleProcessor();
         multithreaded = false;
     }
-    else if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) && processMask > 0)
-    {
-        do
-        {
-            if (processMask & 1)
-                ++cores;
-            processMask >>= 1;
-        } while (processMask);
-    }
+    else
+        cores = static_cast<int>(::dao::port::threads::availableProcessors());
 
     int total = cores;
     if (cores > 1)

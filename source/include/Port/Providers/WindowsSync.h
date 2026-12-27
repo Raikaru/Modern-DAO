@@ -31,4 +31,25 @@ inline void close(Event e)
     if (e)
         ::CloseHandle(e);
 }
+
+using Semaphore = HANDLE;
+inline Semaphore createSemaphore(int initial, int limit)
+{
+    if (limit <= 0 || initial < 0 || initial > limit)
+        return nullptr;
+    return ::CreateSemaphoreW(nullptr, initial, limit, nullptr);
+}
+inline bool acquire(Semaphore sem, unsigned ms)
+{
+    return sem && ::WaitForSingleObject(sem, ms) == WAIT_OBJECT_0;
+}
+inline bool release(Semaphore sem, long count)
+{
+    return sem && count > 0 && ::ReleaseSemaphore(sem, count, nullptr) != FALSE;
+}
+inline void closeSemaphore(Semaphore sem)
+{
+    if (sem)
+        ::CloseHandle(sem);
+}
 }}} // namespace dao::port::sync

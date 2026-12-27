@@ -54,4 +54,25 @@ inline void close(Handle worker)
     if (worker)
         ::CloseHandle(worker);
 }
+
+inline unsigned availableProcessors()
+{
+    DWORD_PTR process = 0, system = 0;
+    if (!::GetProcessAffinityMask(::GetCurrentProcess(), &process, &system) || !process)
+        return 1;
+    unsigned count = 0;
+    while (process)
+    {
+        process &= process - 1;
+        ++count;
+    }
+    return count;
+}
+inline void pinSingleProcessor()
+{
+    DWORD_PTR process = 0, system = 0;
+    const HANDLE self = ::GetCurrentProcess();
+    if (::GetProcessAffinityMask(self, &process, &system) && process)
+        ::SetProcessAffinityMask(self, process & (~process + 1));
+}
 }}} // namespace dao::port::threads

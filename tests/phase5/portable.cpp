@@ -363,8 +363,12 @@ static void simulationTests()
     EXPECT(scene.finish() == 5);
 }
 
+#include "sync_contract.h"
+
 int main()
 {
+    if (!syncContract())
+        return 1;
     hostTests();
     windowTests();
     updaterTests();

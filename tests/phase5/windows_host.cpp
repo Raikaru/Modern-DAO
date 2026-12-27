@@ -184,8 +184,12 @@ static bool threadTests()
     return true;
 }
 
+#include "sync_contract.h"
+
 int main()
 {
+    if (!syncContract())
+        return 1;
     if (!threadTests() || !displayTests() || !fileTests() || !watchTests() || !profileTests())
         return 1;
     std::puts("Windows host providers passed.");
