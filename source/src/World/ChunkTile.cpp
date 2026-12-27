@@ -43,7 +43,6 @@
 #include "Graphics/IBaseObject.h"
 #include "TreeInstance.h"
 #include "GraphicsStructures/SpeedTreeLibrary.h"
-#include "GraphicsStructures/SpeedTreeModel.h"
 #include "GraphicsStructures/SpeedTreeInstance.h"
 #include "GraphicsStructures/SpeedTreeForest.h"
 #include "EC/ModelPlacement.h"
@@ -243,10 +242,8 @@ void EC::CExteriorChunk::BuildTreeForests(ChunkManager *mgr)
                 for (unsigned i = 0; i < count; ++i)
                 {
                     TreeInstance *rec = &records[i];
-                    GraphicsStructures::SpeedTreeModel *modelPtr = tree->GetModel(rec->id);
-                    if (modelPtr != 0)
+                    if (auto *inst = tree->CreateInstance(rec->id))
                     {
-                        GraphicsStructures::SpeedTreeInstance *inst = modelPtr->CreateInstance();
                         Vector3f rotated(Vector3f::Uninitialized);
                         Vector3f *rv = Quaternion::RotateVector(&rotated, &rotation, &rec->position);
                         placed.v = _mm_add_ps(position.simd, rv->simd);
@@ -263,8 +260,7 @@ void EC::CExteriorChunk::BuildTreeForests(ChunkManager *mgr)
                             Physics::IPhysicsScene *scene = mgr->scene->GetPhysicsScene(0);
                             inst->AttachToPhysicsScene(scene);
                         }
-                        int ncol = modelPtr->GetNumCollisionObjects();
-                        if (ncol > 0)
+                        if (inst->HasCollisionObjects())
                             collisionTreeForest->AddInstance(inst);
                         else
                             plainTreeForest->AddInstance(inst);

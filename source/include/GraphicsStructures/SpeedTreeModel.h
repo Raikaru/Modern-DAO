@@ -25,7 +25,7 @@ namespace Renderer
 {
 class RenderContext;
 }
-class CSpeedWind;
+
 
 namespace GraphicsStructures
 {
@@ -105,7 +105,7 @@ class SpeedTreeModel : public CSpeedTreeRT
                            unsigned int kind);                                                     // 0x00536E80
     void EnsureSptExtension(ECBase::ECString *wstr);                                               // 0x0052BFA0
     void ScaleExtent(float *colors, float scale);                                                  // 0x0052C040
-    bool LoadTree(const ECBase::ECString &name, CSpeedWind *speedWind, float width, float height); // 0x00531B80
+    bool LoadTree(const ECBase::ECString &name, unsigned windMatrixCount, float width, float height); // 0x00531B80
     bool Compute(CSpeedTreeRT::ELightingMethod *lightingMethods,
                  CSpeedTreeRT::EWindMethod *windMethods); // 0x00533DA0
 

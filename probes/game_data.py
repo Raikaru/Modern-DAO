@@ -130,11 +130,9 @@ class Gff:
 
 def wind_inputs(dest, entries):
     """Read exactly the fields used by CSpeedTreeWind and ChunkManager."""
-    source = Path(__file__).resolve().parents[1] / "source/src/Rendering/SpeedTreeForest.cpp"
-    body = source.read_text(encoding="utf8").split(
-        "void GraphicsStructures::SpeedTreeLibrary::LoadWinds(", 1
-    )[1].split("int len =", 1)[0]
-    lines = re.findall(r'<< (".*")', body)
+    source = Path(__file__).resolve().parents[1] / "source/include/Port/Providers/SpeedTreeWind.h"
+    body = source.read_text(encoding="utf8").split("char profile[] =", 1)[1].split(";", 1)[0]
+    lines = re.findall(r'".*"', body)
     config = "".join(ast.literal_eval(s) for s in lines).encode("ascii")
     require(config.startswith(b"NumWindMatricesAndLeafAngles 6 8 "), "Check SpeedTree wind recipe")
     (dest / "wind.txt").write_bytes(config)

@@ -3,6 +3,7 @@
 // encoder or decoder to produce its fingerprints.
 #include "protocol.h"
 #include "CSpeedTreeAllocator.h"
+#include "Port/VegetationProvider.h"
 #ifndef _WIN64
 #include "runtime32.h"
 #else
@@ -20,6 +21,7 @@ using RuntimeGeometry = Native<Geometry>;
 using RuntimeBank = Native<Bank>;
 }
 #endif
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -303,7 +305,7 @@ void CheckTree(const std::string &root, int i, FILE *report)
             frond.value, leaf.value, billboard.value, maps.value);
 }
 
-void CheckWind(const std::string &root, FILE *report)
+void CheckWind(const std::string &root, FILE *report, FILE *samples, bool useProvider)
 {
     auto config = Read(root + "/wind.txt");
     const Word length = Word(config.size());
@@ -313,69 +315,126 @@ void CheckWind(const std::string &root, FILE *report)
     Require(records.size() % stride == 0, "Wind record size");
     fprintf(report, "profile,frames,matrices,angles,wind_hash,camera_hash\n");
     for (Word i = 0; i < records.size() / stride; ++i) {
-        RuntimeWind owner;
-        auto &w = owner.Get();
-        auto copy = config;
-        Require(w.Load(reinterpret_cast<char *>(copy.data()), length), "Wind configuration");
+        // Start each path in a fresh process. The library keeps global camera
+        // state and may consume random numbers while a profile is advanced.
+        std::unique_ptr<RuntimeWind> direct;
+        dao::port::vegetation::WindOwner provider;
         float v[9];
         std::memcpy(v, records.data() + i * stride, sizeof(v));
-        w.SetWindStrengthAndDirection(v[0], v[1], v[2], v[3]);
-        w.SetGusting(v[4], v[5], v[6], v[7], v[8]);
-        Require(w.GetNumWindMatrices() == 6 && w.GetNumLeafAngleMatrices() == 8, "Wind profile counts");
-        Tree::SetNumWindMatrices(int(w.GetNumWindMatrices()));
+        unsigned matrices, angles;
+        auto copy = config;
+        if (useProvider) {
+            provider = dao::port::vegetation::createWind();
+            Require(provider->loadProfile(), "Load game wind profile");
+            provider->setDirection(v[0], {v[1], v[2], v[3]});
+            provider->setGust(v[4], v[5], v[6], v[7], v[8]);
+            matrices = provider->matrixCount();
+            angles = provider->leafAngleCount();
+        } else {
+            direct = std::make_unique<RuntimeWind>();
+            auto &w = direct->Get();
+            Require(w.Load(reinterpret_cast<char *>(copy.data()), length), "Wind configuration");
+            w.SetWindStrengthAndDirection(v[0], v[1], v[2], v[3]);
+            w.SetGusting(v[4], v[5], v[6], v[7], v[8]);
+            matrices = w.GetNumWindMatrices();
+            angles = w.GetNumLeafAngleMatrices();
+        }
+        Require(matrices == 6 && angles == 8, "Wind profile counts");
+        Tree::SetNumWindMatrices(int(matrices));
         Fingerprint wind, camera;
         bool moving = false;
         constexpr Word frames = 120;
         const float directions[4][3] = {{1,0,0}, {0,1,0}, {-1,0,0}, {0,0.8f,0.6f}};
         for (Word frame = 0; frame < frames; ++frame) {
             float eye[3]{float(frame), -3.f, 10.f}, p[3]{}, d[3]{};
-            Tree::SetCamera(eye, directions[frame / 30]);
-            Tree::GetCamera(p, d);
             float a, b;
-            Tree::GetCameraAngles(a, b);
+            if (useProvider) {
+                auto &view = dao::port::vegetation::view();
+                const float *dir = directions[frame / 30];
+                view.camera({{eye[0],eye[1],eye[2]}, {dir[0],dir[1],dir[2]}});
+                auto state = view.camera();
+                auto heading = view.angles();
+                std::copy_n(state.position.data(), 3, p);
+                std::copy_n(state.direction.data(), 3, d);
+                a = heading.azimuth;
+                b = heading.pitch;
+            } else {
+                Tree::SetCamera(eye, directions[frame / 30]);
+                Tree::GetCamera(p, d);
+                Tree::GetCameraAngles(a, b);
+            }
             camera.Floats(p, 3); camera.Floats(d, 3); camera.Add(a); camera.Add(b);
             RuntimeBillboard box;
             Tree::UpdateBillboardLighting(box.Get());
             camera.Floats(box.Get().normals, 12);
             camera.Floats(box.Get().binormals, 12);
             camera.Floats(box.Get().tangents, 12);
-            w.Advance(frame / 60.0f, true, false, d[0], d[1], d[2]);
-            for (Word j = 0; j < w.GetNumWindMatrices(); ++j)
-                wind.Floats(w.GetWindMatrix(j), 16);
-            float rock[8]{}, rustle[8]{};
-            Require(w.GetRockAngles(rock) && w.GetRustleAngles(rustle), "Leaf angle update");
-            wind.Floats(rock, 8); wind.Floats(rustle, 8);
-            float strength = w.GetFinalStrength();
+            dao::port::vegetation::Wind sample;
+            if (useProvider) {
+                sample = provider->sample(frame / 60.0f, {d[0], d[1], d[2]});
+            } else {
+                auto &w = direct->Get();
+                w.Advance(frame / 60.0f, true, false, d[0], d[1], d[2]);
+                for (Word j = 0; j < matrices; ++j)
+                    std::copy_n(w.GetWindMatrix(j), 16, sample.matrices[j].data());
+                Require(w.GetRockAngles(sample.rock.data()) && w.GetRustleAngles(sample.rustle.data()),
+                        "Leaf angle update");
+                sample.strength = w.GetFinalStrength();
+            }
+            auto record = [samples](const float *values, size_t n) {
+                Require(fwrite(values, sizeof(float), n, samples) == n, "Write wind sample");
+            };
+            for (const auto &matrix : sample.matrices)
+                record(matrix.data(), matrix.size());
+            record(sample.rock.data(), sample.rock.size());
+            record(sample.rustle.data(), sample.rustle.size());
+            record(&sample.strength, 1);
+            for (Word j = 0; j < matrices; ++j)
+                wind.Floats(sample.matrices[j].data(), 16);
+            wind.Floats(sample.rock.data(), angles);
+            wind.Floats(sample.rustle.data(), angles);
+            float strength = sample.strength;
             Require(std::isfinite(strength), "Non-finite wind");
-            moving |= (rock[0] != 0 || rustle[0] != 0) && strength > 0;
+            moving |= (sample.rock[0] != 0 || sample.rustle[0] != 0) && strength > 0;
             wind.Add(strength);
         }
         Require(moving, "The wind never moved");
-        fprintf(report, "%u,%u,%u,%u,%016llx,%016llx\n", i, frames, w.GetNumWindMatrices(),
-                w.GetNumLeafAngleMatrices(), wind.value, camera.value);
+        fprintf(report, "%u,%u,%u,%u,%016llx,%016llx\n", i, frames, matrices,
+                angles, wind.value, camera.value);
     }
 }
 } // namespace
 
 int main(int argc, char **argv)
 {
-    if (argc != 3) return 2;
+    const bool adapter = argc == 4 && std::string(argv[3]) == "--provider";
+    if (argc != 3 && !adapter) return 2;
     static Allocator allocator;
     int index = -1;
     try {
         const int count = std::atoi(argv[2]);
         Require(count > 0 && count <= 100000, "Number of trees");
         using File = std::unique_ptr<FILE, decltype(&fclose)>;
-        File wind(fopen("wind.csv", "wb"), fclose), trees(fopen("trees.csv", "wb"), fclose);
-        Require(wind && trees, "Open tree reports");
-        setvbuf(trees.get(), nullptr, _IONBF, 0);
-        fprintf(trees.get(), "id,vertices,indices,levels,leaves,cards,mesh_leaves,billboards,colliders,unused_nonfinite_positions,"
-                             "parameters,branches,fronds,leaf_geometry,billboard_geometry,maps\n");
+        File wind(fopen(adapter ? "provider-wind.csv" : "wind.csv", "wb"), fclose);
+        File samples(fopen(adapter ? "provider-wind.bin" : "direct-wind.bin", "wb"), fclose);
+        Require(wind && samples, "Open wind reports");
 #ifdef _WIN64
         Tree::SetAllocator(&allocator);
 #endif
         Tree::SetTextureFlip(true);
-        CheckWind(argv[1], wind.get());
+        CheckWind(argv[1], wind.get(), samples.get(), adapter);
+        Require(!fflush(samples.get()) && !fflush(wind.get()), "Flush wind results");
+        if (adapter) {
+#ifdef _WIN64
+            Tree::SetAllocator(nullptr);
+#endif
+            return 0;
+        }
+        File trees(fopen("trees.csv", "wb"), fclose);
+        Require(wind && trees, "Open tree reports");
+        setvbuf(trees.get(), nullptr, _IONBF, 0);
+        fprintf(trees.get(), "id,vertices,indices,levels,leaves,cards,mesh_leaves,billboards,colliders,unused_nonfinite_positions,"
+                             "parameters,branches,fronds,leaf_geometry,billboard_geometry,maps\n");
         for (index = 0; index < count; ++index)
             CheckTree(argv[1], index, trees.get());
 #ifdef _WIN64

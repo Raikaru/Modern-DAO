@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <memory>
 
 namespace dao { namespace port { namespace vegetation {
 using Vector = std::array<float, 3>;
@@ -64,6 +65,13 @@ class WindSource
 {
   public:
     virtual ~WindSource() = default;
+    virtual bool loadProfile() = 0;
+    virtual void setDirection(float strength, const Vector &direction) = 0;
+    virtual void setGust(float minimum, float maximum, float frequency, float shortest, float longest) = 0;
+    virtual unsigned matrixCount() const = 0;
+    virtual unsigned leafAngleCount() const = 0;
+    virtual void copyMatrices(Wind &result) const = 0;
     virtual Wind sample(float time, const Vector &direction) = 0;
 };
+using WindOwner = std::unique_ptr<WindSource>;
 }}} // namespace dao::port::vegetation

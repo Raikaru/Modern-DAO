@@ -254,6 +254,12 @@ def test(args):
         shutil.copyfile(app, out / app.name)
         run(out, out / app.name, args.fixtures, len(data["trees"]),
             log="lod.csv" if exe == "lod" else "trees.log")
+    run(out, out / "trees.exe", args.fixtures, len(data["trees"]), "--provider", log="wind.log")
+    direct, adapted = out / "direct-wind.bin", out / "provider-wind.bin"
+    require(direct.stat().st_size > 0 and direct.read_bytes() == adapted.read_bytes(),
+            "Wind matrices, angles or strength diverged from the direct API")
+    require((out / "wind.csv").read_bytes() == (out / "provider-wind.csv").read_bytes(),
+            "Camera or wind profile changed")
     for exe in (["forest", "forest-control"] if x64 else ["forest"]):
         app = file(root / (exe + ".exe"))
         shutil.copyfile(app, out / app.name)

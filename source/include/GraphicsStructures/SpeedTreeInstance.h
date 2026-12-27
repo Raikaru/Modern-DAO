@@ -1,7 +1,5 @@
 #pragma once
-#ifdef DAO_SPEEDTREE_BATCH
 #include "Port/Vegetation.h"
-#endif
 #include "Math/Vector4f.h"
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
@@ -21,7 +19,6 @@ class PhysicsObject;
 class PhysicsActor;
 class IPhysicsScene;
 } // namespace Physics
-class CSpeedWind;
 namespace ECBase
 {
 template <class T> class ECDynArray;
@@ -73,6 +70,7 @@ class SpeedTreeInstance : public Physics::ISimulatable
     void UpdateBoundingSphere();
     void UpdateYawVector();
     void SetDrawDistance(int step);
+    bool HasCollisionObjects() const;
     void CreatePhysicsActor();
     void UpdateRenderTransform();
     void SetPosition(float *position);
@@ -81,7 +79,7 @@ class SpeedTreeInstance : public Physics::ISimulatable
     void BuildBillboardData(BillboardVertex *out, unsigned short id);
     SpeedTreeInstance(SpeedTreeModel *model, int id);
     static unsigned int s_windCounter;
-    CSpeedWind *ownedBuffer; // +0x4
+    ::dao::port::vegetation::WindOwner customWind; // +0x4
     union {
         unsigned int flags;
         struct

@@ -1,6 +1,6 @@
 #pragma once
 #include <stddef.h>
-#include "CSpeedWind.h"
+#include "Port/Vegetation.h"
 #include "ECBase/ECDynArray.h"
 #include "Math/Float4.h"
 #include "Math/VectorUA4f.h"
@@ -16,11 +16,12 @@ namespace GraphicsStructures
 {
 class Mesh;
 class SpeedTreeModel;
+class SpeedTreeInstance;
 
 // The wind block LoadWinds (0x005369C0) reads: the direction's x, y, z
 // (+0x0..+0x8), the strength (+0x10, w[4]), the gust strength pair (+0x14,
 // +0x18), the gust duration pair (+0x1C, +0x20) and the gust frequency (+0x24)
-// passed to CSpeedWind::SetGusting; EC::ChunkManager::LoadTrees (0x005C89B0)
+// passed to the wind provider. EC::ChunkManager::LoadTrees (0x005C89B0)
 // fills it from the area's CSpeedTreeWind on a 16-aligned frame slot.
 struct WindSettings
 {
@@ -54,12 +55,13 @@ class SpeedTreeLibrary
                                                            ECBase::ECDynArray<SpeedTreeModel *> *trees);
     void LoadWinds(const WindSettings *windSettings);                      // 0x005369C0
     void DeleteTransientData(ECBase::ECDynArray<SpeedTreeModel *> &trees); // 0x00531AC0
+    SpeedTreeInstance *CreateInstance(unsigned index);
     SpeedTreeModel *GetModel(unsigned int index);                          // 0x00531B20
     void UpdateModels();                                                   // 0x00532A10
     void UpdateWinds(float dt);                                            // 0x0052ED90
 
-    CSpeedWind winds[5];                                     // +0x004
-    CSpeedWind extraWind;                                    // +0x018
+    ::dao::port::vegetation::WindOwner winds[5];             // +0x004
+    ::dao::port::vegetation::WindOwner extraWind;            // +0x018
     float windTime;                                          // +0x01C: accumulated by UpdateWinds
     ECBase::ECDynArray<Math::VectorUA4f> windMatrices[5];    // +0x020
     ECBase::ECDynArray<float> rustleAngles[5];               // +0x070

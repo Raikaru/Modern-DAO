@@ -12,7 +12,6 @@
 #include "Graphics/Format.h"
 #include "Graphics/PrimitiveType.h"
 #include "CSpeedTreeRT.h"
-#include "CSpeedWind.h"
 #include "Port/VegetationProvider.h"
 #include "ECSpeedTreeAllocator.h"
 
@@ -84,7 +83,6 @@
 #include <d3d9.h>
 #include <math.h>
 #include <new>
-#include <sstream>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -537,7 +535,7 @@ void SpeedTreeModel::FillLeafCardVertices(char *dest, const LeafLod *leaves)
     if ((kindMask & 4) != 0)
     {
         unsigned int numLods = GetNumLeafLodLevels();
-        unsigned int numWindAngles = library->winds[0].GetNumLeafAngleMatrices();
+        unsigned int numWindAngles = library->winds[0]->leafAngleCount();
         leafRockScalar = leaves->leafRockScalar;
         leafRustleScalar = leaves->leafRustleScalar;
         unsigned int outputOffset = 0;
@@ -613,7 +611,7 @@ void SpeedTreeModel::FillLeafMeshVertices(char *dest, const LeafLod *geometry)
     }
     unsigned int numLod = GetNumLeafLodLevels();
     int indexOffset = 0;
-    int numAngles = library->winds[0].GetNumLeafAngleMatrices();
+    int numAngles = library->winds[0]->leafAngleCount();
     int lodOffset = 0;
     for (unsigned int lod = 0; lod < numLod; ++lod)
     {
@@ -1380,13 +1378,7 @@ void SpeedTreeModel::SetInstanceConstants(SpeedTreeInstance *instance)
 GraphicsStructures::SpeedTreeInstance::~SpeedTreeInstance()
 {
     ReleasePhysics();
-    CSpeedWind *w = ownedBuffer;
-    if (w != 0)
-    {
-        w->~CSpeedWind();
-        operator delete(w);
-        ownedBuffer = 0;
-    }
+    // customWind is released after the physics connections are gone.
 }
 
 // FUNCTION: 0x0052E150
@@ -1584,7 +1576,7 @@ void GraphicsStructures::SpeedTreeLibrary::UpdateWinds(float dt)
     const auto direction = ::dao::port::vegetation::view().camera().direction;
     for (unsigned i = 0; i < 5; ++i)
     {
-        const auto wind = ::dao::port::vegetation::bind(winds[i]).sample(windPhases[i] + windTime, direction);
+        const auto wind = winds[i]->sample(windPhases[i] + windTime, direction);
         for (unsigned j = 0; j < wind.matrices.size(); ++j)
         {
             Math::Matrix4x4f matrix;
@@ -2367,8 +2359,19 @@ GraphicsStructures::SpeedTreeModel *GraphicsStructures::SpeedTreeLibrary::GetMod
     return models[index];
 }
 
+GraphicsStructures::SpeedTreeInstance *GraphicsStructures::SpeedTreeLibrary::CreateInstance(unsigned index)
+{
+    auto *model = GetModel(index);
+    return model ? model->CreateInstance() : nullptr;
+}
+
+bool GraphicsStructures::SpeedTreeInstance::HasCollisionObjects() const
+{
+    return model->GetNumCollisionObjects() > 0;
+}
+
 // FUNCTION: 0x00531B80
-bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name, CSpeedWind *speedWind, float width,
+bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name, unsigned windMatrixCount, float width,
                                                   float height)
 {
     if ((flags & 0x1000000) != 0)
@@ -2383,10 +2386,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name, 
     {
         return false;
     }
-    if (speedWind)
-    {
-        CSpeedTreeRT::SetNumWindMatrices(speedWind->GetNumWindMatrices());
-    }
+    CSpeedTreeRT::SetNumWindMatrices(windMatrixCount);
     treeSize = width;
     treeSizeVariance = height;
     bool failed = false;
@@ -2409,7 +2409,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name, 
 
 // FUNCTION: 0x00531D00
 GraphicsStructures::SpeedTreeInstance::SpeedTreeInstance(SpeedTreeModel *m, int id)
-    : model(m), flags(3), serial(id), ownedBuffer(0), position(0.0f, 0.0f, 0.0f), tint(0.0f, 0.0f, 0.0f, 1.0f),
+    : model(m), flags(3), serial(id), position(0.0f, 0.0f, 0.0f), tint(0.0f, 0.0f, 0.0f, 1.0f),
       tintFrond(0.0f, 0.0f, 0.0f, 1.0f), tintLeaf(0.0f, 0.0f, 0.0f, 1.0f), yaw(0), scale(1), windMatrixOffset(0),
       drawBillboard(0), billboardFade(1), lod(0), branchLod(0), frondLod(0), physicsObject(0), physicsActor(0),
       simulatableNode(0), branchAlpha(1.0f), frondAlpha(1.0f), sphereCenter(0.0f, 0.0f, 0.0f), billboardId(0xffff)
@@ -3566,27 +3566,18 @@ void __cdecl GetInstanceWindMatrices(GraphicsStructures::SpeedTreeInstance *inst
     GraphicsStructures::SpeedTreeInstance *instance = instanceData;
     GraphicsStructures::SpeedTreeModel *model = instance->model;
     GraphicsStructures::SpeedTreeLibrary *library = model->library;
-    if (instance->ownedBuffer)
+    if (instance->customWind)
     {
         static ECBase::ECDynArray<VectorUA4f> s_windMatrices(0);
         s_windMatrices.Resize(28);
-        int count = instance->ownedBuffer->GetNumWindMatrices();
-        for (int i = 0; i < count; ++i)
+        ::dao::port::vegetation::Wind wind;
+        instance->customWind->copyMatrices(wind);
+        for (unsigned i = 0; i < wind.matrices.size(); ++i)
         {
             Math::Matrix4x4f matrix;
-            matrix = instance->ownedBuffer->GetWindMatrix(i);
-            s_windMatrices[4 * i] = VectorUA4f(matrix.row[0].m128_f32);
-            s_windMatrices[4 * i + 1] = VectorUA4f(matrix.row[1].m128_f32);
-            s_windMatrices[4 * i + 2] = VectorUA4f(matrix.row[2].m128_f32);
-            s_windMatrices[4 * i + 3] = VectorUA4f(matrix.row[3].m128_f32);
-        }
-
-        for (unsigned i = count; i < 7; ++i)
-        {
-            s_windMatrices[4 * i] = VectorUA4f(1.0f, 0.0f, 0.0f, 0.0f);
-            s_windMatrices[4 * i + 1] = VectorUA4f(0.0f, 1.0f, 0.0f, 0.0f);
-            s_windMatrices[4 * i + 2] = VectorUA4f(0.0f, 0.0f, 1.0f, 0.0f);
-            s_windMatrices[4 * i + 3] = VectorUA4f(0.0f, 0.0f, 0.0f, 1.0f);
+            matrix = wind.matrices[i].data();
+            for (unsigned row = 0; row < 4; ++row)
+                s_windMatrices[4 * i + row] = VectorUA4f(matrix.row[row].m128_f32);
         }
         *outData = &s_windMatrices[0];
     }
@@ -4079,7 +4070,10 @@ static inline void AssignMeshName(GraphicsStructures::Mesh *target, const ECBase
 
 // FUNCTION: 0x005365C0
 GraphicsStructures::SpeedTreeLibrary::SpeedTreeLibrary()
-    : windTime(0.0f), windPhases(0), branchMesh(0), frondMesh(0), leafCardMesh(0), leafMeshMesh(0), models(0),
+    : winds{::dao::port::vegetation::createWind(), ::dao::port::vegetation::createWind(),
+            ::dao::port::vegetation::createWind(), ::dao::port::vegetation::createWind(),
+            ::dao::port::vegetation::createWind()},
+      extraWind(::dao::port::vegetation::createWind()), windTime(0.0f), windPhases(0), branchMesh(0), frondMesh(0), leafCardMesh(0), leafMeshMesh(0), models(0),
       billboardTexCoords(0)
 {
     flags = 1;
@@ -4109,44 +4103,27 @@ GraphicsStructures::SpeedTreeLibrary::SpeedTreeLibrary()
 // FUNCTION: 0x005369C0
 void GraphicsStructures::SpeedTreeLibrary::LoadWinds(const WindSettings *windSettings)
 {
-    std::stringstream ss(std::ios::in | std::ios::out);
-    ss << "NumWindMatricesAndLeafAngles 6 8 \n"
-       << "WindResponseAndLimit 0.4 0.01\n"
-       << "MaxBendAngle 35\n"
-       << "BranchExponent 2\n"
-       << "LeafExponent 2\n"
-       << "GustStrengthMinMax 0.25 1\n"
-       << "GustDurationMinMax 2 5\n"
-       << "GustFrequency 0.00166667\n"
-       << "BranchOscillationX_LaLsHaHs 0.3 3 6 3\n"
-       << "BranchOscillationY_LaLsHaHs 0.1 4 8 4\n"
-       << "LeafRocking_LaLsHaHs 1 2 2 10\n"
-       << "LeafRustling_LaLsHaHs 3 1 2 20\n";
-    int len = strlen(ss.str().c_str());
     const WindSettings &settings = *windSettings;
     int i = 0;
     do
     {
-        CSpeedWind *wind = &winds[i];
-        wind->Load(&ss.str()[0], len);
+        auto &wind = *winds[i];
+        wind.loadProfile();
         windMatrices[i].Resize(0x1c);
         rustleAngles[i].Resize(0x14);
         rockAngles[i].Resize(0x14);
-        wind->SetWindStrengthAndDirection(settings.strength, settings.direction.x, settings.direction.y,
-                                          settings.direction.z);
+        wind.setDirection(settings.strength, {settings.direction.x, settings.direction.y, settings.direction.z});
         float maxDuration =
             (settings.gustDurationMin > settings.gustDurationMax) ? settings.gustDurationMin : settings.gustDurationMax;
         float maxStrength =
             (settings.gustStrengthMin > settings.gustStrengthMax) ? settings.gustStrengthMin : settings.gustStrengthMax;
-        wind->SetGusting(settings.gustStrengthMin, maxStrength, settings.gustFrequency, settings.gustDurationMin,
-                         maxDuration);
+        wind.setGust(settings.gustStrengthMin, maxStrength, settings.gustFrequency, settings.gustDurationMin,
+                     maxDuration);
         ++i;
     } while (i != 5);
-    {
-        extraWind.Load(&ss.str()[0], len);
-    }
-    extraWind.SetGusting(0.5f, 0.8f, 0.8f, 0.3f, 0.6f);
-    extraWind.SetWindStrengthAndDirection(0.8f, 1.0f, 0.0f, 0.0f);
+    extraWind->loadProfile();
+    extraWind->setGust(0.5f, 0.8f, 0.8f, 0.3f, 0.6f);
+    extraWind->setDirection(0.8f, {1.0f, 0.0f, 0.0f});
 }
 
 // FUNCTION: 0x00536D30
@@ -4162,7 +4139,7 @@ bool GraphicsStructures::SpeedTreeLibrary::AddTree(ECBase::ECString &sptName, fl
             {
                 SpeedTreeModel *model = ::new SpeedTreeModel(s_nextModelId, this);
                 s_nextModelId++;
-                if (model->LoadTree(sptName, winds, size, sizeVariance))
+                if (model->LoadTree(sptName, winds[0]->matrixCount(), size, sizeVariance))
                 {
                     models.push_back(model);
                     return true;
