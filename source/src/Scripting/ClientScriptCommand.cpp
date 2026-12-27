@@ -2677,7 +2677,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
     {
         ECBase::ECString cmd(commandLine);
         ECBase::ECString script;
-        unsigned firstSeparator = cmd.find_first_of(L" \t\n", 0);
+        ECBase::ECString::size_type firstSeparator = cmd.find_first_of(L" \t\n", 0);
         if (firstSeparator != ECBase::ECString::npos)
         {
             script = cmd.CheckedSubstring(0, firstSeparator);
@@ -2692,7 +2692,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
         }
         ECBase::ECString args;
         ECBase::ECString spare;
-        unsigned pos = cmd.find_first_of(L" \t\n", firstSeparator);
+        ECBase::ECString::size_type pos = cmd.find_first_of(L" \t\n", firstSeparator);
         if (pos != ECBase::ECString::npos)
         {
             script = cmd.CheckedSubstring(0, pos);
@@ -2702,7 +2702,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
             pos = 0;
             script = cmd;
         }
-        unsigned argumentStart;
+        ECBase::ECString::size_type argumentStart;
         if (pos < cmd.size() && (argumentStart = cmd.find_first_not_of(L" \t\n", pos)) != ECBase::ECString::npos)
         {
             args = cmd.CheckedSubstring(argumentStart, cmd.size() - argumentStart);

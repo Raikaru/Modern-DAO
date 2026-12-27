@@ -189,7 +189,7 @@ void Console::Console::PrintCompletions()
 void Console::Console::ExtendToCommonPrefix()
 {
     unsigned int pos = inputLine.length();
-    unsigned int separator = inputLine.find_last_of(L" \t\n", pos);
+    ECBase::ECString::size_type separator = inputLine.find_last_of(L" \t\n", pos);
     if (separator != ECBase::ECString::npos)
         pos -= separator + 1;
     bool more = true;
@@ -470,7 +470,7 @@ const ECBase::ECString &Console::Console::ExecuteCommand(const ECBase::ECString 
         ECBase::ECString name(work.CheckedSubstring(start, end - start));
 
         ECBase::ECString args;
-        unsigned argStart;
+        ECBase::ECString::size_type argStart;
         if (end < work.size() && (argStart = work.find_first_not_of(L" \t\n", end)) != ECBase::ECString::npos)
         {
             args = work.CheckedSubstring(argStart, work.size() - argStart);

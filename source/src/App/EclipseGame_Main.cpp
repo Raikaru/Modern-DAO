@@ -189,7 +189,7 @@ void *__cdecl CreateGraphics();
 
 } // namespace Eclipse
 
-static inline wchar_t CommandLineCharAt(const ECBase::ECString &s, unsigned p)
+static inline wchar_t CommandLineCharAt(const ECBase::ECString &s, ECBase::ECString::size_type p)
 {
     if (p <= s.GetLength())
         return s[p];
@@ -1427,8 +1427,8 @@ void __cdecl EclipseGame::Destroy(void)
 // FUNCTION: 0x00407E30
 void EclipseGame::ProcessCommandLine(const ECBase::ECString &commandLine, bool applyDirs)
 {
-    const unsigned end = commandLine.size();
-    unsigned p = 0;
+    const ECString::size_type end = commandLine.size();
+    ECString::size_type p = 0;
     do
     {
         p = commandLine.find(L'-', p);

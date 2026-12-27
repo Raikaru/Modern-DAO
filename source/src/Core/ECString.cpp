@@ -239,7 +239,7 @@ ECBase::ECString::size_type ECBase::ECString::find(wchar_t ch, size_type offset)
 }
 
 // FUNCTION: 0x004C1030
-unsigned ECBase::ECString::rfind(const wchar_t *text) const
+ECBase::ECString::size_type ECBase::ECString::rfind(const wchar_t *text) const
 {
     if (!text)
         text = s_emptyChars;
@@ -247,7 +247,7 @@ unsigned ECBase::ECString::rfind(const wchar_t *text) const
 }
 
 // FUNCTION: 0x004C1070
-unsigned ECBase::ECString::rfind(wchar_t ch) const
+ECBase::ECString::size_type ECBase::ECString::rfind(wchar_t ch) const
 {
     return BaseString::rfind(ch);
 }

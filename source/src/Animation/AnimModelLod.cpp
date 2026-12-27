@@ -124,7 +124,7 @@ void AnimModelLod::Entry::RequestResources()
             {
                 const wchar_t *s = Gff4::ReadStringPtrAt(found.data, found.offset + 4 + i * 4);
                 s_fileName.Assign(s);
-                unsigned int dot = s_fileName.find(L'.', 0);
+                ECBase::ECString::size_type dot = s_fileName.find(L'.', 0);
                 if (dot != ECBase::ECString::npos)
                 {
                     s_extension = s_fileName.CheckedSubstring(dot + 1, ECBase::ECString::npos);

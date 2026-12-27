@@ -65,7 +65,8 @@ ECBase::ECString RIMTree::GetRimPath(const ECBase::ECString &name)
     if (addinFolder.empty())
     {
         ECBase::ECString path = name + L".arl";
-        const unsigned pos = ECResMan::Manager()->ResolveFilePath(&path) ? path.rfind(L".arl") : ECBase::ECString::npos;
+        const ECBase::ECString::size_type pos =
+            ECResMan::Manager()->ResolveFilePath(&path) ? path.rfind(L".arl") : ECBase::ECString::npos;
         if (pos != ECBase::ECString::npos)
             result = path.Left(pos) + L"\\";
         else

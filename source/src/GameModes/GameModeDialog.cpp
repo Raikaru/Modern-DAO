@@ -1591,7 +1591,7 @@ bool GameModeDialog::BeginConversation()
 
     g_clientExoApp->gameModeController->ShowRoofsForScene(false);
     soundProjectName = conversationName;
-    unsigned int dot2 = conversationName.rfind(L'.');
+    ECBase::ECString::size_type dot2 = conversationName.rfind(L'.');
     if (dot2 != ECBase::ECString::npos)
     {
         soundProjectName = soundProjectName.CheckedSubstring(0, dot2);

@@ -10722,8 +10722,8 @@ int CVirtualMachineCommands::GETPLOTSUMMARY(int commandId, int argumentCount)
     static ECBase::ECString g_plotSummaryOpenTag(L"<summary>");
     static ECBase::ECString g_plotSummaryCloseTag(L"</summary>");
 
-    unsigned int open = result.find(g_plotSummaryOpenTag, 0);
-    unsigned int close = result.find(g_plotSummaryCloseTag, 0);
+    ECBase::ECString::size_type open = result.find(g_plotSummaryOpenTag, 0);
+    ECBase::ECString::size_type close = result.find(g_plotSummaryCloseTag, 0);
     if (open == ECBase::ECString::npos || close == ECBase::ECString::npos)
     {
         if (!StackPushString(L""))

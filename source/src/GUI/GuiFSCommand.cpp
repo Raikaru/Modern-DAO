@@ -901,7 +901,7 @@ void ReplaceDesignerTags(ECBase::ECString *text)
         const wchar_t &ch = i <= text->size() ? (*text)[i] : (*text)[text->size()];
         if (ch == L'<')
         {
-            unsigned endTag = text->find(L'>', i);
+            ECBase::ECString::size_type endTag = text->find(L'>', i);
             if (endTag == ECBase::ECString::npos)
                 break;
             ECBase::ECString tag = text->CheckedSubstring(i, endTag - i + 1);

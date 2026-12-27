@@ -1095,7 +1095,7 @@ void __cdecl ECResMan::ReloadChangedResources(bool flag)
         for (unsigned int i = 0; i < count; ++i)
         {
             name = (*changed)[i];
-            unsigned int pos = name.find(L'.', 0);
+            ECBase::ECString::size_type pos = name.find(L'.', 0);
             if (pos != ECBase::ECString::npos)
             {
                 ext = name.CheckedSubstring(pos + 1, 3);

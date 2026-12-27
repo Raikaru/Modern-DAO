@@ -262,9 +262,9 @@ bool Offer::ParseDate(SYSTEMTIME *systemTime)
         return false;
     }
 
-    unsigned int pos = grantDate.find(L'-', 0);
+    ECBase::ECString::size_type pos = grantDate.find(L'-', 0);
     systemTime->wYear = grantDate.CheckedSubstring(0, pos).WideToLong();
-    unsigned start = pos + 1;
+    ECBase::ECString::size_type start = pos + 1;
     bool result = true;
     result &= (systemTime->wYear != 0) & (pos != ECBase::ECString::npos);
     pos = grantDate.find(L'-', start);

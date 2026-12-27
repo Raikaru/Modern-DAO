@@ -200,7 +200,7 @@ static __forceinline void SetDefaultObjectName(GraphicsStructures::ObjectBluepri
     {
         ++blueprint.instanceCount;
         name = blueprint.name;
-        const unsigned int dot = name.find_first_of(L".", 0);
+        const ECBase::ECString::size_type dot = name.find_first_of(L".", 0);
         if (dot != ECBase::ECString::npos)
             name = name.CheckedSubstring(0, dot);
         if (blueprint.instanceCount > 1)

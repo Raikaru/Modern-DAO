@@ -1267,7 +1267,7 @@ Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateCrus
         if (object.GetCrustMap() != 0)
         {
             ECBase::ECString lowered = name->ToLowerAscii();
-            unsigned int pos = lowered.find(g_mmhExtension, 0);
+            const ECBase::ECString::size_type pos = lowered.find(g_mmhExtension, 0);
             if (pos != ECBase::ECString::npos)
                 lowered = lowered.CheckedSubstring(0, pos);
             Multithreading::SynchSafePointer<ObjectBlueprint> handle = FindObjectBlueprint(&lowered);
@@ -1335,7 +1335,7 @@ Multithreading::SynchSafePointer<Morph> LoadMorph(const ECBase::ECString *name, 
 {
     Multithreading::SynchSafePointer<Morph> result(0);
     ECBase::ECString lower = name->ToLowerAscii();
-    unsigned int extension = lower.find(g_morExtension, 0);
+    const ECBase::ECString::size_type extension = lower.find(g_morExtension, 0);
     const ECBase::ECString &suffix = extension != ECBase::ECString::npos ? g_emptyString : g_morExtension;
     ECBase::ECString morphName = lower + suffix;
     ECBase::ECString xmlName = morphName + g_xmlExtension;
@@ -1611,7 +1611,7 @@ Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateObje
 {
     ECMemory::PoolScope scope(pool);
     ECBase::ECString lowered = name->ToLowerAscii();
-    unsigned int idx = lowered.find(g_mmhExtension, 0);
+    const ECBase::ECString::size_type idx = lowered.find(g_mmhExtension, 0);
     if (idx != ECBase::ECString::npos)
         lowered = lowered.CheckedSubstring(0, idx);
 
