@@ -46,6 +46,16 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(profile profile.cpp)
+    target_include_directories(profile PRIVATE ../../source/include)
+    target_compile_features(profile PRIVATE cxx_std_17)
+    set(DAO_SETTINGS "" CACHE PATH "Optional copy of a game-created Settings folder")
+    if(DAO_SETTINGS)
+        add_test(NAME profile COMMAND profile "${DAO_SETTINGS}")
+    endif()
+endif()
+
 provider_test(engine_core)
 target_include_directories(engine_core BEFORE PRIVATE standalone)
 target_sources(engine_core PRIVATE
@@ -56,7 +66,7 @@ target_sources(engine_core PRIVATE
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    foreach(script check_boundaries test_boundaries)
+    foreach(script check_boundaries test_boundaries test_stage)
         add_test(NAME ${script} COMMAND "${Python3_EXECUTABLE}" -B
                  "${CMAKE_CURRENT_SOURCE_DIR}/${script}.py")
     endforeach()

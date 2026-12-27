@@ -68,6 +68,35 @@ def find_file(base, filename):
     raise ValueError(f"Missing {p}")
 
 
+STARTUP_MOVIES = (
+    "dragon_age_ea_logo.bik", "dragon_age_main.bik",
+    "game_intro_head.bik", "game_intro_head2.bik", "game_introduction.bik",
+)
+
+
+def check_movies(game):
+    """Report absent or incomplete opening movies without blocking existing saves."""
+    directory = game / "packages/core/data/movies"
+    problems = {}
+    for name in STARTUP_MOVIES:
+        try:
+            path = find_file(directory, name)
+            with path.open("rb") as src:
+                header = src.read(12)
+            # PC Bink stores the complete length minus eight, then frame count.
+            if len(header) != 12 or not header.startswith(b"BIK"):
+                problems[name] = "missing Bink header"
+            else:
+                size, frames = struct.unpack_from("<II", header, 4)
+                if not frames or size + 8 > path.stat().st_size:
+                    problems[name] = "incomplete Bink file"
+        except ValueError:
+            problems[name] = "missing"
+        except OSError:
+            problems[name] = "unreadable"
+    return problems
+
+
 def check_pe(p, expected):
     with p.open("rb") as src:
         dos = src.read(64)
@@ -130,6 +159,9 @@ def stage(args):
     require(name.isascii() and name.replace("-", "").replace("_", "").isalnum()
             and 1 <= len(name) <= 48 and name.lower() not in {"bin_ship", "modules", "data", "packages"},
             "Choose a new folder name using letters, numbers, - and _")
+    reserved = {"con", "prn", "aux", "nul"}
+    reserved.update(prefix + str(n) for prefix in ("lpt", "com") for n in range(1, 10))
+    require(name.casefold() not in reserved, "Choose a folder name that is available on Windows")
     target = game / name
     require(not target.exists() and not target.is_symlink(), f"{target} exists. Use another --folder.")
     find_file(game / "bin_ship", "DAOrigins.exe")
@@ -138,6 +170,12 @@ def stage(args):
                  "materials", "shaders", "scripts", "textures"):
         find_file(game / "packages/core/data", stem + ".erf")
     find_file(game / "packages/core/audio/sound", "audio_categories.fev")
+    problems = check_movies(game)
+    for movie, problem in problems.items():
+        print(f"Warning - {movie} is {problem} in packages/core/data/movies.", file=sys.stderr)
+    if problems:
+        print("An intro may show a black screen. Restore the original movies or press Escape to skip.",
+              file=sys.stderr)
     inputs = {}
     for base, filename, arch, expected in deployment_sources(args):
         require(filename == Path(filename).name and filename.lower().endswith((".dll", ".exe")),
@@ -172,7 +210,7 @@ def main():
     p.add_argument("--game", required=True, type=Path, help="Parent of bin_ship and packages")
     p.add_argument("--physx284", required=True, type=Path, help="PhysX 2.8.4.6 SDK root or its Bin/win64")
     p.add_argument("--d3dx9", type=Path, help="x64 d3dx9_36.dll, defaults to the system copy on Windows")
-    p.add_argument("--folder", default="DAOPort64", help="New child of --game. Never overwrite a run.")
+    p.add_argument("--folder", default="DAOPhase5", help="New child of --game. Never overwrite a run.")
     p.add_argument("--check-only", action="store_true")
     for name in ("engine", "providers", "media"):
         p.add_argument("--" + name, type=Path, help="Developer build output")

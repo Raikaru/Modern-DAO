@@ -1,42 +1,51 @@
-# Phase 5 provider tests
+# Platform and middleware tests
 
-Use CMake 3.16 or later and a C++17 compiler. Run from the port root or from a directory created with the generator's --core option. The tests build without any game assets, middleware SDKs, third-party DLLs or Python packages.
+From the root of the port, use CMake 3.20 or newer and a C++17 compiler. The synthetic tests run without the game, vendor SDKs or proprietary runtime libraries. CMake 3.16 through 3.19 also work if you change into the build directory before running CTest and omit `--test-dir build-host`.
 
-    cmake -S tests/phase5 -B build-host
+    cmake -S tests/phase5 -B build-host -DCMAKE_BUILD_TYPE=Release
     cmake --build build-host --config Release
     ctest --test-dir build-host -C Release --output-on-failure
 
-Use CMake 3.20 or later for --test-dir. With older CMake, run ctest from build-host and omit --test-dir build-host. Set -A x64 when configuring with the Visual Studio 2022 generator.
+With Visual Studio 2022 use `-A x64` or `-A Win32` and separate build directories. Python 3.10 or newer enables three additional tests for source dependencies, violations introduced in a scratch tree and deployment checks. Run `python -B tests/phase5/check_boundaries.py --report` from the port root to list the files involved. The default command fails on new violations. Report mode prints an inventory even when checking a historical tree with `--root`.
 
-## Boundaries
+To include the optional read-only tests, configure again with the paths to a local installation, a save copy and a copy of the Settings directory. Keep the quotes around paths containing spaces.
 
-The Windows build keeps its existing runtime and helper processes. Provider selection is at compile time. Define a DAO_*_PROVIDER_HEADER macro to a quoted include path in the target's compile definitions before building its headers and precompiled headers. Rebuild the entire target if the configuration changes. Each implementation must use the same selection in every translation unit.
+    cmake -S tests/phase5 -B build-host -DDAO_GAME="D:/Games/Dragon Age Origins" -DDAO_SAVE="D:/Test/Slot_1/savegame.das" -DDAO_SETTINGS="D:/Test/Settings"
+    cmake --build build-host --config Release
+    ctest --test-dir build-host -C Release --output-on-failure
 
-| Host service | Macro suffix before _PROVIDER_HEADER | Entry point below dao::port |
+`game_data` checks ERF index ranges, the campaign file and an optional GFF4 save header. It does not hash every payload or validate the semantics of every record. `profile` compares single-key lookups against the entries in `DragonAge.ini` and `KeyBindings.ini`. Give it a game-created ASCII or UTF-8 profile with unique keys. It reports counts and line numbers only.
+
+## Selecting a provider
+
+The game calls these through `dao::port`. The third column names a service or type used at that boundary. Put the full selector in target-wide definitions, for example `DAO_TIME_PROVIDER_HEADER="Local/Clock.h"` with the quotes retained. Rebuild the whole target including its precompiled headers after a change. Some backend files also call native SDK methods directly and require changes when replacing the SDK. See [the migration notes](../../PHASE5.md).
+
+| Service | Selector between `DAO_` and `_PROVIDER_HEADER` | Contract or entry point |
 | --- | --- | --- |
-| Monotonic time and scheduling | TIME | Time |
-| Process launch and application quit | APPLICATION | application() |
-| Message pump, cursor, placement and styles | WINDOW | window::display() |
-| Optional updater lifecycle | UPDATE | updater::Backend |
-| Profile settings | SETTINGS | settings() |
-| File access, search, directory watches | FILE | files::Storage and files operations |
-| Locking and events | SYNC | sync |
-| Worker management | THREAD | threads |
-| Movie playback | MOVIE | movie::provider() |
-| Audio | AUDIO | audio::mixer() and audio::voice() |
-| Physics stepping | SIMULATION | simulation::bind() |
-| Visibility | VISIBILITY | visibility::bind() |
-| Vegetation | VEGETATION | vegetation::view() and vegetation::bind() |
+| Deadlines, performance counter and scheduling | TIME | `Time` |
+| Local and UTC time | CALENDAR | `calendar::local` and `calendar::utc` |
+| Text and number conversion | TEXT | `text::fromUtf8`, `text::toUtf8`, `text::formatNumber` |
+| Application launch, process locks and warnings | APPLICATION | `application()` and `openMutex` |
+| Install language, updater ports and host information | MACHINE | `machine::language`, `machine::ports` and `machine::details` |
+| Message pump, cursor, placement and styles | WINDOW | `window::display()` |
+| Optional updater lifecycle | UPDATE | `updater::Backend` |
+| Single-key profile settings | SETTINGS | `settings()` |
+| Paths and user data | LOCATION | `paths::absolute`, `paths::documents` |
+| File access, search and directory watches | FILE | `files::Storage` and operations in `files` |
+| Bootstrap allocation | POOL | `memory::Reservation` |
+| Locks, atomics, semaphores and events | SYNC | `sync` |
+| Worker lifecycle | THREAD | `threads` |
+| Movie playback | MOVIE | `movie::provider()` |
+| Audio | AUDIO | `audio::mixer()` and `audio::voice()` |
+| Simulation scheduling | SIMULATION | `simulation::bind` |
+| Visibility | VISIBILITY | `visibility::bind` and `visibility::selectedObjects()` |
+| Vegetation | VEGETATION | `vegetation::view()`, `vegetation::createWind()` and `vegetation::evaluate` |
 
-The portable target exercises timing, worker lifecycle, recursive locks, manual and auto-reset events, launch policy, updater checkpoints and timeouts, file arithmetic, projection, wind defaults, playback, audio retry rules and physics scheduling. The Windows target adds a hidden window with a filtered quit request, real file and directory notifications, profile reads, filename conversion, events and thread handles. Both use explicit checks in Release builds.
+## What the targets exercise
 
-The integration keeps the Windows file layout, byte counts and seek origins. The clock uses monotonic microseconds and retains unsigned 32-bit millisecond deadlines. Profile reads use the actual buffer capacity. Movie loading resolves an absolute path without changing the process directory. The splash message pump preserves quit requests for the main loop. The updater timeout tracks actual checkpoint progress. Tests never start a service. Thread descriptions are optional on older Windows. These are behavior changes to verify on the target host.
+* `portable` tests clock rollover, calendar boundaries, UTF-8 and tag conversion, allocation, recursive locks, manual and automatic events, semaphores, worker completion, updater timeouts, file arithmetic, visibility lifetime, wind defaults, movie sequencing, audio retry policy and simulation steps. It selects the standard implementations explicitly where possible.
+* `engine_core` compiles the production atomic, mutex, event and semaphore sources and exercises the graphics command ring. Only this target puts a minimal stand-in for the engine precompiled header on its include path.
+* `windows_host` exercises a hidden window and quit messages, named locks, file and directory notifications, INI operations, UTF-16 conversion, the heap and threads. It leaves services and web pages alone.
+* `linux_host` tests UTF-8 file paths, metadata, directory enumeration, inotify, profile updates and cleanup. The INI implementation accepts game-style ASCII section and key names, UTF-8 values and a UTF-8 BOM. It refuses to overwrite a link, a binary file or invalid text. Writes replace one file via a temporary sibling. Only concurrent writers in the same process are serialized.
 
-## Game regression checks
-
-1. Use a separate worktree, fresh build folders and isolated test saves. Follow LINKED.md to rebuild both helper architectures and the full AMD64 engine. Do not relink stale objects.
-2. Run the Phase 4 provider comparisons and stage the new image separately. Check the architecture and imports with the existing audit. Investigate changed imports before changing expectations. Preserve the original Phase 4 evidence.
-3. Test profile writes, a non-ASCII path, resource reload, intro video, skip, pause, resize, device reset and speech playback. Close the game during a pending watch.
-4. Load the same reference save, walk through vegetation and occlusion transitions, run combat and a conversation, quicksave, reload, quit and check for leftover helpers. Confirm the test save loads in an isolated original installation.
-
-The tests do not certify the full game. Renderer, input, native window handling, audio projects and DSP, physics objects, visibility scene objects and vegetation model loading still depend on the original APIs.
+A pass here covers specific components. The full Windows game also needs the [engine and provider tests](../../LINKED.md), installed game files and a playtest. Keep the private runtime, original saves, SDKs and profile contents outside the source tree.
