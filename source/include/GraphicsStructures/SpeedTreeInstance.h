@@ -1,4 +1,7 @@
 #pragma once
+#ifdef DAO_SPEEDTREE_BATCH
+#include "CSpeedTreeRT.h"
+#endif
 #include "Math/Vector4f.h"
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
@@ -53,7 +56,11 @@ class SpeedTreeInstance : public Physics::ISimulatable
         ECBase::ECDynArray<ECBase::ECString> *outNames); /* override slot 12, not yet matched, named after
                             GraphicsStructures::Object::GetPhysicsDescriptionNames
                           */
+#ifdef DAO_SPEEDTREE_BATCH
+    void SetLod(float lod, const CSpeedTreeRT::SLodValues *calculated = nullptr);
+#else
     void SetLod(float lod);
+#endif
     void WriteBillboardLod(BillboardVertex *quad);
     void GetKindLod(int kind, int *level, float *alpha, int slot);
     bool IsActive();

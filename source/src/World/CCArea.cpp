@@ -11,6 +11,9 @@
 #include "ECBase/ECStringHashParams.h"
 #include "ECBase/ECHashMap.h"
 #include "CCArea.h"
+#ifdef _WIN64
+#include "Physics/StaticPhysicsStream.h"
+#endif
 #include "CAIEvent.h"
 #include "ObjectTimer.h"
 #include "SoundManager.h"
@@ -802,8 +805,14 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
                         void *buf = ::operator new(size);
                         if (buf != 0)
                         {
+#ifdef _WIN64
+                            if (size >= 16 && file.Read(buf, 1, size) == size &&
+                                Physics::StaticStream::Read(buf) == size)
+                                physics->LoadStaticPhysics(buf, false);
+#else
                             file.Read(buf, 1, size);
                             physics->LoadStaticPhysics(buf, 0);
+#endif
                             ::operator delete(buf);
                         }
                     }
@@ -1833,7 +1842,14 @@ bool CCArea::LoadLevelPhysics(Resources *resource)
         Resources physics = Resources::Find(file, kReadPriorityHigh);
         if (physics.resource)
         {
+#ifdef _WIN64
+            void *bytes = physics.Data();
+            const int size = physics.Size();
+            if (bytes && size >= 16 && Physics::StaticStream::Read(bytes) == unsigned(size))
+                scene->GetPhysicsScene(0)->LoadStaticPhysics(bytes, true);
+#else
             scene->GetPhysicsScene(0)->LoadStaticPhysics(physics.Data(), true);
+#endif
         }
     }
     return true;

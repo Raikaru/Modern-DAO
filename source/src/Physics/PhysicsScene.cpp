@@ -41,6 +41,9 @@
     "NXU_schema.h",                                                                                                    \
     "C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/NXU_schema.h")
 #include "NXU_schema.h"
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#include "Physics/StaticPhysicsStream.h"
+#endif
 #include "Physics/RaycastReportClosest.h"
 #include "Physics/RaycastReportAll.h"
 #include "Physics/RaycastReportRay.h"
@@ -621,6 +624,10 @@ void Physics::PhysicsScene::LoadEnvStatPhys(Gff4::StructReader *in)
         unsigned int offset = list.offset;
         if (list.data != 0 && offset != 0xffffffffu)
             data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(list.data, offset);
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+        if (!data || list.Count() < 16 || StaticStream::Read(data) != list.Count())
+            return;
+#endif
         this->LoadStaticPhysics(data, false);
     }
 }
@@ -1486,6 +1493,11 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
 {
     if (scene != 0)
     {
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+        scene->RecordLoadedActor(actor);
+        bindings.Attach(actor, userProperties, scene->actorUserRecords, scene->shapeUserRecords,
+                        actorRecordCount, shapeRecordCount);
+#else
         int len = strlen(userProperties);
         if (propertiesCapacity < len)
         {
@@ -1531,6 +1543,7 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
                 i++;
             } while (i < count);
         }
+#endif
     }
 }
 
@@ -1662,6 +1675,20 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
     }
     if (out)
     {
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+        if (!size)
+            return false;
+        *out = nullptr;
+        *size = 0;
+        size_t dataSize = 0;
+        void *data = NXU::saveCollectionToMemory(&collection, "Physics", NXU::FT_BINARY, false, false, 0, 0, dataSize);
+        bool saved = StaticStream::Serialize(data, dataSize, encoder.actorRecords, encoder.actorRecordCount,
+                                            encoder.shapeRecords, encoder.shapeRecordCount, out, size);
+        if (data)
+            NXU::releaseCollectionMemory(data);
+        NXU::releasePersistentMemory();
+        return saved;
+#else
         int dataSize = 0;
         void *data = NXU::saveCollectionToMemory(&collection, "Physics", NXU::FT_BINARY, false, false, 0, 0, dataSize);
         int actors = encoder.actorRecordCount;
@@ -1689,6 +1716,7 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
             NXU::releaseCollectionMemory(data);
             NXU::releasePersistentMemory();
         }
+#endif
     }
     return true;
 }
@@ -1712,6 +1740,51 @@ inline Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNode
 // FUNCTION: 0x0082B990
 bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
 {
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+    StaticStream::Data source;
+    if (!data || !StaticStream::Parse(data, StaticStream::Read(data), source))
+        return false;
+    std::vector<unsigned char> bytes;
+    if (flag)
+        bytes.assign(source.collection, source.collection + source.collectionSize);
+    else if (!StaticStream::Collection(source, NX_SDK_VERSION_NUMBER, bytes))
+        return false;
+
+    auto *collection = NXU::loadCollection("Static Physics", flag ? NXU::FT_XML : NXU::FT_BINARY,
+                                            bytes.data(), int(bytes.size()));
+    if (!collection)
+        return false;
+
+    ReleaseStaticActors();
+    ReleaseStaticSecondaryObjects();
+    delete[] actorUserRecords;
+    delete[] shapeUserRecords;
+    actorUserRecords = source.actorCount ? new ActorUserRecord[source.actorCount] : nullptr;
+    shapeUserRecords = source.shapeCount ? new ShapeUserRecord[source.shapeCount] : nullptr;
+    for (unsigned i = 0; i < source.actorCount; ++i)
+        StaticStream::DecodeActor(actorUserRecords[i], source.actors + i * StaticStream::ActorStride);
+    for (unsigned i = 0; i < source.shapeCount; ++i)
+        StaticStream::DecodeShape(shapeUserRecords[i], source.shapes + i * StaticStream::ShapeStride);
+
+    UserDataEncoder encoder(0, this);
+    encoder.bindings.actors = source.actorCount;
+    encoder.bindings.shapes = source.shapeCount;
+    staticPhysicsLoaded = NXU::instantiateCollection(collection, nxScene->getPhysicsSDK(), nxScene, 0, &encoder) &&
+                          encoder.bindings.valid && encoder.actorRecordCount == source.actorCount &&
+                          encoder.shapeRecordCount == source.shapeCount;
+    NXU::releaseCollection(collection);
+    NXU::releasePersistentMemory();
+    if (!staticPhysicsLoaded)
+    {
+        ReleaseStaticActors();
+        ReleaseStaticSecondaryObjects();
+        delete[] actorUserRecords;
+        delete[] shapeUserRecords;
+        actorUserRecords = nullptr;
+        shapeUserRecords = nullptr;
+    }
+    return staticPhysicsLoaded;
+#else
     char *cur = static_cast<char *>(data);
     bool result = false;
     if (cur != 0)
@@ -1775,6 +1848,7 @@ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
         }
     }
     return result;
+#endif
 }
 
 // The material table's operator[], out of line (CreateMaterial).

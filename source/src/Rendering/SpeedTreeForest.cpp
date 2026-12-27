@@ -706,7 +706,11 @@ void SpeedTreeModel::UpdateAlphaMultiplier()
 } // namespace GraphicsStructures
 
 // FUNCTION: 0x0052CD60
+#ifdef DAO_SPEEDTREE_BATCH
+void GraphicsStructures::SpeedTreeInstance::SetLod(float lod, const CSpeedTreeRT::SLodValues *calculated)
+#else
 void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
+#endif
 {
     this->lod = lod;
     if (lod <= 0.0f)
@@ -716,7 +720,12 @@ void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
         return;
     }
     CSpeedTreeRT::SLodValues s;
-    model->GetLodValues(s, lod);
+#ifdef DAO_SPEEDTREE_BATCH
+    if (calculated)
+        s = *calculated;
+    else
+#endif
+        model->GetLodValues(s, lod);
     branchAlpha = s.branchAlpha;
     frondAlpha = s.frondAlpha;
     branchLod = s.branchLod;
@@ -3882,7 +3891,11 @@ SpeedTreeForest::ModelGroup *SpeedTreeForest::GetModelGroup(SpeedTreeModel *mode
 #define SPEEDTREE_LOD_MIN(value, high) ((value) < (high) ? (value) : (high))
 
 // FUNCTION: 0x00536010
+#ifdef DAO_SPEEDTREE_BATCH
+void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch, std::vector<dao_tree::LodQuery> &queries)
+#else
 void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
+#endif
 {
     unsigned int count = batch->instances.size();
     ECBase::ECDynArray<SpeedTreeInstance *> &instances = batch->instances;
@@ -3918,6 +3931,11 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
                 Math::Vector4f diff;
                 diff.v = _mm_sub_ps(g_speedTreeCameraPosition.v, inst->position.v);
                 float d = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
+#ifdef DAO_SPEEDTREE_BATCH
+                const float level =
+                    1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0);
+                queries.push_back({inst->model, level, {}, entry});
+#else
                 inst->SetLod(1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0));
                 if (!(fabsf(inst->lod) < 0.001f))
                 {
@@ -3927,6 +3945,7 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
                 {
                     billboards.push_back(entry);
                 }
+#endif
             }
             ++i;
         } while (i < count);
@@ -3992,10 +4011,36 @@ void SpeedTreeForest::UpdateLods()
     ModelGroup **arr = modelGroups.Begin();
     this->drawFlags &= 0xfffffffd;
     bool allEmpty = true;
+#ifdef DAO_SPEEDTREE_BATCH
+    // Gather all active instances before crossing the process boundary.
+    // The end offsets preserve empty groups and the original draw order.
+    std::vector<dao_tree::LodQuery> queries;
+    std::vector<size_t> ends(n);
+    for (i = 0; i < n; ++i)
+    {
+        UpdateGroupLods(arr[i], queries);
+        ends[i] = queries.size();
+    }
+    dao_tree::EvaluateLods(queries.data(), queries.size());
+    size_t next = 0;
+#endif
     for (i = 0; i < n; ++i)
     {
         batch = arr[i];
+#ifdef DAO_SPEEDTREE_BATCH
+        for (; next < ends[i]; ++next)
+        {
+            const auto &query = queries[next];
+            SpeedTreeInstance *inst = query.instance;
+            inst->SetLod(query.level, &query.values);
+            if (!(fabsf(inst->lod) < 0.001f))
+                batch->pendingInstances.push_back(inst);
+            if (inst->drawBillboard)
+                batch->thirdList.push_back(inst);
+        }
+#else
         UpdateGroupLods(batch);
+#endif
         if (!batch->pendingInstances.IsEmpty())
             allEmpty = false;
     }

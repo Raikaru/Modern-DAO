@@ -10,6 +10,9 @@
 #include <NxPhysics.h>
 #include <PhysXLoader.h>
 #include <NxCooking.h>
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#include "Physics/LegacyCloth.h"
+#endif
 #include <NxRemoteDebugger.h>
 #include "Physics/MemoryStreamAdapters.h"
 #include "Physics/MemoryStream.h"
@@ -257,8 +260,15 @@ NxConvexMesh *Physics::PhysicsManager::CreateConvexMesh(MemoryStream *stream)
 // FUNCTION: 0x00818E20
 NxClothMesh *Physics::PhysicsManager::CreateClothMesh(MemoryStream *streamHolder)
 {
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+    if (!streamHolder || !streamHolder->buffer)
+        return nullptr;
+    MemoryReadStream input = streamHolder->MakeReadStream();
+    return LegacyCloth::Load(*sdk, input);
+#else
     NxStream *s = streamHolder->buffer;
     return sdk->createClothMesh(*s);
+#endif
 }
 
 // FUNCTION: 0x00818E40

@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import physx284
 
 
 def prepare_physx(sdk, build):
@@ -62,6 +64,8 @@ def prepare(args):
         or build in ROOT.parents
         or build.is_relative_to(ROOT / "source")
         or build.is_relative_to(ROOT / "scripts")
+        or build.is_relative_to(ROOT / "probes")
+        or build.is_relative_to(ROOT / "speedtree")
     ):
         raise SystemExit(
             "Select a dedicated output directory away from the kit sources"
@@ -83,8 +87,7 @@ def prepare(args):
     if not os.environ.get("LIB") or not os.environ.get("INCLUDE"):
         raise SystemExit("Set the Windows SDK and compiler INCLUDE and LIB directories")
     for marker in (
-        "nxh/NxPhysics.h",
-        "nxu/NXU_tinyxmlparser.cpp",
+        *([] if args.physx284 else ["nxh/NxPhysics.h", "nxu/NXU_tinyxmlparser.cpp"]),
         "dx/d3dx9.h",
         "eastl/EASTL/vector.h",
         "fmod/fmod_event.h",
@@ -99,8 +102,22 @@ def prepare(args):
         raise SystemExit("Use a fresh build directory")
     for folder in ["out", "lib/third", "jconfig", "logs"]:
         (build / folder).mkdir(parents=True, exist_ok=True)
-    prepare_physx(sdk, build)
-    prepare_nxu(sdk, build)
+    if args.speedtree_bridge:
+        args.speedtree_bridge = args.speedtree_bridge.resolve()
+        if not args.speedtree_bridge.is_file() or args.speedtree_bridge.suffix.lower() != ".lib":
+            raise SystemExit("Supply the x64 SpeedTreeBridge.lib produced by providers.py")
+    selected = "2.8.4" if args.physx284 else "2.8.1"
+    pin = build / "physx-version.txt"
+    if pin.is_file() and pin.read_text() != selected:
+        raise SystemExit("Use a fresh build directory after changing PhysX")
+    pin.write_text(selected)
+    if args.physx284:
+        args.physx284 = args.physx284.resolve()
+        args.sdk_digest = physx284.stage(args.physx284, build)
+    else:
+        args.sdk_digest = ""
+        prepare_physx(sdk, build)
+        prepare_nxu(sdk, build)
     shutil.copyfile(sdk / "jpeg-6b/jconfig.vc", build / "jconfig/jconfig.h")
     src = ROOT / "source"
     env = os.environ.copy()
@@ -112,6 +129,9 @@ def prepare(args):
         SDK=str(sdk),
         MSVC_BIN=str(vc),
         DAO_BUILD_ARCH="x64",
+        DAO_PHYSX_VERSION=selected,
+        DAO_SPEEDTREE_BATCH="1" if args.speedtree_bridge else "0",
+        DAO_COMPACT_PCH="1" if args.compact_pch else "0",
         JOBS=str(args.jobs),
         PYTHONDONTWRITEBYTECODE="1",
         INCLUDE=env["INCLUDE"].rstrip(";")
@@ -152,6 +172,11 @@ def fingerprint():
 def run():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--compiler", type=Path)
+    p.add_argument("--speedtree-bridge", type=Path,
+                   help="Use the AMD64 bridge library and batch forest LOD queries")
+    p.add_argument("--physx284", type=Path, help="Root of the NVIDIA v2.8.4_win SDK")
+    p.add_argument("--compact-pch", action="store_true",
+                   help="Build one precompiled-header group at a time to limit disk use")
     p.add_argument("--sdk", required=True, type=Path)
     p.add_argument("--build", required=True, type=Path)
     p.add_argument("--jobs", type=int, default=4)
@@ -177,7 +202,11 @@ def run():
     env = prepare(args)
     failed = []
     build = Path(env["P"])
-    identity = fingerprint()
+    def inputs():
+        marker = fingerprint() + ("+" + args.sdk_digest if args.sdk_digest else "")
+        return marker + ("+tree-batch" if args.speedtree_bridge else "")
+
+    identity = inputs()
     print("Checked input manifest", identity, flush=True)
     markers = {part: build / ("verified-" + part + ".txt") for part in ("game", "libs")}
     for part, script in [("libs", "build_libs.py"), ("game", "build_game.py")]:
@@ -189,7 +218,7 @@ def run():
         )
         if result.returncode:
             failed.append(part)
-        elif identity != fingerprint():
+        elif identity != inputs():
             raise SystemExit("Source changed during the build. Rebuild before linking.")
         else:
             markers[part].write_text(identity)
@@ -206,6 +235,10 @@ def run():
             "--d3dx9",
             args.d3dx9.resolve(),
         ]
+        if args.speedtree_bridge:
+            args.lib.append(args.speedtree_bridge)
+        if args.physx284:
+            args.lib.extend(physx284.libraries(args.physx284))
         for lib in args.lib:
             command.extend(["--lib", lib.resolve()])
         raise SystemExit(subprocess.run(command, cwd=build, env=env).returncode)

@@ -1,0 +1,120 @@
+Checked input manifest b875a803ed4ae48d1e5670252522ac27c8dfaace898467e893a7779d746b31b5+95753c3907969e8f039fb1487cccc3e7b4e399ee305970356302a3a9d40b2e0e+tree-batch
+Static nxustream2-2.8.4-O2Ob1.lib 21 objects 4846448 bytes
+Static expat-1.95.7-wchar-dtd-ns-O2Ob1.lib 3 objects 316262 bytes
+Static libjpeg-6b-jmemnobs-O2Ob1.lib 46 objects 438334 bytes
+Static zlib-1.2.3-O2Ob1.lib 10 objects 112220 bytes
+Static tinyxml-2.5.3-nostl-O2Ob1.lib 4 objects 259230 bytes
+764 source units 25 PCH variants using MSVC 2022 x64
+Verified inherited flag groups and PCH assignments for 764 units.
+C++ without PCH 250 to build
+C++ without PCH 50 done 0 failed 52 seconds
+C++ without PCH 100 done 0 failed 64 seconds
+C++ without PCH 150 done 0 failed 85 seconds
+C++ without PCH 200 done 0 failed 115 seconds
+C++ without PCH 250 done 0 failed 157 seconds
+PCH 1 to build
+PCH 1 done 0 failed 158 seconds
+C++ 9 to build
+C++ 9 done 0 failed 168 seconds
+PCH 1 to build
+PCH 1 done 0 failed 169 seconds
+C++ 11 to build
+C++ 11 done 0 failed 174 seconds
+PCH 1 to build
+PCH 1 done 0 failed 179 seconds
+C++ 75 to build
+C++ 50 done 0 failed 202 seconds
+C++ 75 done 0 failed 219 seconds
+PCH 1 to build
+PCH 1 done 0 failed 220 seconds
+C++ 16 to build
+C++ 16 done 0 failed 230 seconds
+PCH 1 to build
+PCH 1 done 0 failed 232 seconds
+C++ 12 to build
+C++ 12 done 0 failed 237 seconds
+PCH 1 to build
+PCH 1 done 0 failed 238 seconds
+C++ 69 to build
+C++ 50 done 0 failed 254 seconds
+C++ 69 done 0 failed 267 seconds
+PCH 1 to build
+PCH 1 done 0 failed 267 seconds
+C++ 6 to build
+C++ 6 done 0 failed 277 seconds
+PCH 1 to build
+PCH 1 done 0 failed 278 seconds
+C++ 7 to build
+C++ 7 done 0 failed 284 seconds
+PCH 1 to build
+PCH 1 done 0 failed 285 seconds
+C++ 5 to build
+C++ 5 done 0 failed 289 seconds
+PCH 1 to build
+PCH 1 done 0 failed 290 seconds
+C++ 25 to build
+C++ 25 done 0 failed 303 seconds
+PCH 1 to build
+PCH 1 done 0 failed 304 seconds
+C++ 12 to build
+C++ 12 done 0 failed 313 seconds
+PCH 1 to build
+PCH 1 done 0 failed 315 seconds
+C++ 4 to build
+C++ 4 done 0 failed 320 seconds
+PCH 1 to build
+PCH 1 done 0 failed 321 seconds
+C++ 4 to build
+C++ 4 done 0 failed 322 seconds
+PCH 1 to build
+PCH 1 done 0 failed 323 seconds
+C++ 49 to build
+C++ 49 done 0 failed 369 seconds
+PCH 1 to build
+PCH 1 done 0 failed 370 seconds
+C++ 15 to build
+C++ 15 done 0 failed 382 seconds
+PCH 1 to build
+PCH 1 done 0 failed 383 seconds
+C++ 10 to build
+C++ 10 done 0 failed 393 seconds
+PCH 1 to build
+PCH 1 done 0 failed 399 seconds
+C++ 1 to build
+C++ 1 done 0 failed 402 seconds
+PCH 1 to build
+PCH 1 done 0 failed 403 seconds
+C++ 1 to build
+C++ 1 done 0 failed 404 seconds
+PCH 1 to build
+PCH 1 done 0 failed 406 seconds
+C++ 7 to build
+C++ 7 done 0 failed 420 seconds
+PCH 1 to build
+PCH 1 done 0 failed 421 seconds
+C++ 20 to build
+C++ 20 done 0 failed 432 seconds
+PCH 1 to build
+PCH 1 done 0 failed 433 seconds
+C++ 119 to build
+C++ 50 done 0 failed 465 seconds
+C++ 100 done 0 failed 492 seconds
+C++ 119 done 0 failed 501 seconds
+PCH 1 to build
+PCH 1 done 0 failed 502 seconds
+C++ 5 to build
+C++ 5 done 0 failed 504 seconds
+PCH 1 to build
+PCH 1 done 0 failed 505 seconds
+C++ 9 to build
+C++ 9 done 0 failed 514 seconds
+PCH 1 to build
+PCH 1 done 0 failed 515 seconds
+C++ 20 to build
+C++ 20 done 0 failed 530 seconds
+PCH 1 to build
+PCH 1 done 0 failed 531 seconds
+C++ 3 to build
+C++ 3 done 0 failed 534 seconds
+{"architecture": "AMD64", "game_units": 764, "pch_objects": 25, "archive_members": {"expat-1.95.7-wchar-dtd-ns-O2Ob1.lib": 3, "libjpeg-6b-jmemnobs-O2Ob1.lib": 46, "nxustream2-2.8.4-O2Ob1.lib": 21, "tinyxml-2.5.3-nostl-O2Ob1.lib": 4, "zlib-1.2.3-O2Ob1.lib": 10}, "external_libraries": ["d3dx9.lib", "SpeedTreeBridge.lib", "PhysXLoader64.lib", "PhysXCooking64.lib", "NxCharacter64.lib"], "link_exit": 96, "groups": {"Bink": 15, "FMOD": 67, "Umbra": 44}, "distinct_symbols": 126, "other_link_errors": []}
+x64 link failed. See out/link64.log and out/unresolved.csv.

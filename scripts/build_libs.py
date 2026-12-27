@@ -77,11 +77,12 @@ def imports():
 
 
 def third_party():
+    newer = X64 and os.environ.get("DAO_PHYSX_VERSION") == "2.8.4"
     groups = [
         (
             "nxu",
             (P if X64 else SDK) / "nxu",
-            sorted(f.name for f in (SDK / "nxu").glob("*.cpp")),
+            sorted(f.name for f in ((P if X64 else SDK) / "nxu").glob("*.cpp")),
             ["WIN32", "NDEBUG"],
             [(P if X64 else SDK) / "nxh"],
         ),
@@ -103,7 +104,7 @@ def third_party():
         wd.mkdir(parents=True, exist_ok=True)
         generated = (
             Path(B.prepare_source((P if X64 else SDK) / "nxu", B.PATCH_FILE, wd))
-            if name == "nxu"
+            if name == "nxu" and not newer
             else None
         )
         flags = (
@@ -125,7 +126,7 @@ def third_party():
 
         def build(fn):
             file = folder / fn
-            if fn == "NXU_tinyxmlparser.cpp":
+            if fn == "NXU_tinyxmlparser.cpp" and not newer:
                 file = generated
             if name == "jpeg":
                 file = wd / (file.stem + ".cpp")
@@ -141,6 +142,8 @@ def third_party():
 
         with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
             objs = list(pool.map(build, files))
+        if name == "nxu" and newer:
+            lib = lib.replace("2.8.1", "2.8.4")
         target = P / "lib/third" / lib
         run(
             "static-" + name,

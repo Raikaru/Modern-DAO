@@ -1,5 +1,7 @@
 # What it takes to run Dragon Age Origins on Windows x64
 
+> **Baseline inventory.** See [the current provider results](PROVIDERS.md) for the subsequent PhysX and SpeedTree work. That build resolves 71 of the 197 symbols below. The remaining groups are FMOD, Umbra and Bink.
+
 **All 764 game files compile. The game cannot link yet.** Two runs of the Microsoft x64 linker produced identical results. Each reported 197 distinct unresolved functions in five middleware families and no other link errors. The local installation has eight corresponding x86 DLLs. A 64-bit process needs a compatible native implementation for each interface it uses.
 
 The best first investment is to establish whether **PhysX 2.8.1 and SpeedTree** have viable licensed x64 SDKs for this data. Run a test of **FMOD Ex plus Event** against a real project and bank alongside that work. Those three choices determine how much legacy data needs conversion. Keep Direct3D 9 and DirectInput 8 during this step.

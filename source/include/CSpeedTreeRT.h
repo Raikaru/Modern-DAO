@@ -1,5 +1,5 @@
 #pragma once
-// CSpeedTreeRT: the SpeedTree SDK's tree class (statically linked into the exe;
+// CSpeedTreeRT: the SpeedTree SDK's tree class (imported from SpeedTreeRT.dll;
 // its members are the library names 0x0090A40A..0x0090A554, e.g. the
 // constructor 0x0090A530 that GraphicsStructures::SpeedTreeModel's constructor
 // 0x005355DC calls on its own address). The exe shows no size, so no data is

@@ -2,9 +2,11 @@
 
 Phase 4 starts from the [integrated VS 2022 x86 source](BUILD-X86.md). This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
 
-**Build status.** All 764 game translation units, 25 precompiled headers and five static libraries compile for AMD64. The x64 game link needs external providers for 197 functions. The [middleware report](MIDDLEWARE.md) identifies them and the remaining validation work. The runnable x64 tests cover selected code outside the full engine. Use an integrated x86 play kit for the base campaign.
+**The x64 game still cannot link.** All 764 game translation units, 25 precompiled headers and five static libraries compile for AMD64. [PhysX 2.8.4 and the SpeedTree bridge](PROVIDERS.md) reduce the unresolved symbols from 197 to 126 across FMOD, Umbra and Bink. The new tests run headlessly against local game data. The [original middleware inventory](MIDDLEWARE.md) and the reports directly under `evidence/` describe the baseline. The [new results](evidence/providers/measurements.json) are under `evidence/providers/`. Use the x86 build for the base campaign.
 
-## Build from a fresh directory
+For the current build and runnable tests, start with [the provider guide](PROVIDERS.md). It explains how to use the x64 NVIDIA SDK, build the Win32 SpeedTree helper and compare it with direct calls to the original DLL.
+
+## Reproduce the original middleware baseline
 
 Use an x64 Native Tools prompt for Visual Studio 2022 with the Desktop development with C++ workload and a Windows SDK. Use Python 3.11 or newer. Keep paths short and ASCII, with the output directory outside the source. Supply the SDK source trees and headers in the [SDK layout](BUILD-X86.md#sdk-layout). The x64 compile does not consume any x86 import libraries or the original game executable. The PhysX 2.8.1 and NXU headers are adjusted only in the output directory.
 

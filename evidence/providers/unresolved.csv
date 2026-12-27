@@ -1,0 +1,127 @@
+group,symbol,example_object
+Bink,__imp_BinkClose,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkDoFrame,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkGetFrameBuffersInfo,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkGetKeyFrame,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkGetSummary,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkGoto,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkNextFrame,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkOpen,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkOpenDirectSound,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkPause,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkRegisterFrameBuffers,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkSetSoundSystem,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkSetVolume,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkShouldSkip,MoviePlayerInternal.cpp.obj
+Bink,__imp_BinkWait,MoviePlayerInternal.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Channel::getCurrentSound(class FMOD::Sound * __ptr64 * __ptr64) __ptr64"" (?getCurrentSound@Channel@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAVSound@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Channel::getPosition(unsigned int * __ptr64,unsigned int) __ptr64"" (?getPosition@Channel@FMOD@@QEAA?AW4FMOD_RESULT@@PEAII@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Channel::setPosition(unsigned int,unsigned int) __ptr64"" (?setPosition@Channel@FMOD@@QEAA?AW4FMOD_RESULT@@II@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::addDSP(class FMOD::DSP * __ptr64,class FMOD::DSPConnection * __ptr64 * __ptr64) __ptr64"" (?addDSP@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@PEAVDSP@2@PEAPEAVDSPConnection@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::addGroup(class FMOD::ChannelGroup * __ptr64) __ptr64"" (?addGroup@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@PEAV12@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::getChannel(int,class FMOD::Channel * __ptr64 * __ptr64) __ptr64"" (?getChannel@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAPEAVChannel@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::getGroup(int,class FMOD::ChannelGroup * __ptr64 * __ptr64) __ptr64"" (?getGroup@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAPEAV12@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::getNumChannels(int * __ptr64) __ptr64"" (?getNumChannels@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@PEAH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::getNumGroups(int * __ptr64) __ptr64"" (?getNumGroups@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@PEAH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::ChannelGroup::setPaused(bool) __ptr64"" (?setPaused@ChannelGroup@FMOD@@QEAA?AW4FMOD_RESULT@@_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::DSP::getNumParameters(int * __ptr64) __ptr64"" (?getNumParameters@DSP@FMOD@@QEAA?AW4FMOD_RESULT@@PEAH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::DSP::setBypass(bool) __ptr64"" (?setBypass@DSP@FMOD@@QEAA?AW4FMOD_RESULT@@_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::DSP::setParameter(int,float) __ptr64"" (?setParameter@DSP@FMOD@@QEAA?AW4FMOD_RESULT@@HM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getCategory(class FMOD::EventCategory * __ptr64 * __ptr64) __ptr64"" (?getCategory@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAVEventCategory@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getChannelGroup(class FMOD::ChannelGroup * __ptr64 * __ptr64) __ptr64"" (?getChannelGroup@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAVChannelGroup@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getInfo(int * __ptr64,char * __ptr64 * __ptr64,struct FMOD_EVENT_INFO * __ptr64) __ptr64"" (?getInfo@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAHPEAPEADPEAUFMOD_EVENT_INFO@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getNumProperties(int * __ptr64) __ptr64"" (?getNumProperties@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getParameter(char const * __ptr64,class FMOD::EventParameter * __ptr64 * __ptr64) __ptr64"" (?getParameter@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEBDPEAPEAVEventParameter@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getParameterByIndex(int,class FMOD::EventParameter * __ptr64 * __ptr64) __ptr64"" (?getParameterByIndex@Event@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAPEAVEventParameter@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getParentGroup(class FMOD::EventGroup * __ptr64 * __ptr64) __ptr64"" (?getParentGroup@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAVEventGroup@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getPaused(bool * __ptr64) __ptr64"" (?getPaused@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEA_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getPitch(float * __ptr64,enum FMOD_EVENT_PITCHUNITS) __ptr64"" (?getPitch@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAMW4FMOD_EVENT_PITCHUNITS@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getProperty(char const * __ptr64,void * __ptr64,bool) __ptr64"" (?getProperty@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEBDPEAX_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getPropertyByIndex(int,void * __ptr64,bool) __ptr64"" (?getPropertyByIndex@Event@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAX_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getState(unsigned int * __ptr64) __ptr64"" (?getState@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAI@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::getVolume(float * __ptr64) __ptr64"" (?getVolume@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::set3DAttributes(struct FMOD_VECTOR const * __ptr64,struct FMOD_VECTOR const * __ptr64,struct FMOD_VECTOR const * __ptr64) __ptr64"" (?set3DAttributes@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEBUFMOD_VECTOR@@00@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::set3DOcclusion(float,float) __ptr64"" (?set3DOcclusion@Event@FMOD@@QEAA?AW4FMOD_RESULT@@MM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setCallback(enum FMOD_RESULT (__cdecl*)(struct FMOD_EVENT * __ptr64,enum FMOD_EVENT_CALLBACKTYPE,void * __ptr64,void * __ptr64,void * __ptr64),void * __ptr64) __ptr64"" (?setCallback@Event@FMOD@@QEAA?AW4FMOD_RESULT@@P6A?AW43@PEAUFMOD_EVENT@@W4FMOD_EVENT_CALLBACKTYPE@@PEAX22@Z2@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setPaused(bool) __ptr64"" (?setPaused@Event@FMOD@@QEAA?AW4FMOD_RESULT@@_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setPitch(float,enum FMOD_EVENT_PITCHUNITS) __ptr64"" (?setPitch@Event@FMOD@@QEAA?AW4FMOD_RESULT@@MW4FMOD_EVENT_PITCHUNITS@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setPropertyByIndex(int,void * __ptr64,bool) __ptr64"" (?setPropertyByIndex@Event@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAX_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setReverbProperties(struct FMOD_REVERB_CHANNELPROPERTIES const * __ptr64) __ptr64"" (?setReverbProperties@Event@FMOD@@QEAA?AW4FMOD_RESULT@@PEBUFMOD_REVERB_CHANNELPROPERTIES@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::setVolume(float) __ptr64"" (?setVolume@Event@FMOD@@QEAA?AW4FMOD_RESULT@@M@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::start(void) __ptr64"" (?start@Event@FMOD@@QEAA?AW4FMOD_RESULT@@XZ)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Event::stop(bool) __ptr64"" (?stop@Event@FMOD@@QEAA?AW4FMOD_RESULT@@_N@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::getInfo(int * __ptr64,char * __ptr64 * __ptr64) __ptr64"" (?getInfo@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@PEAHPEAPEAD@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::getRange(float * __ptr64,float * __ptr64) __ptr64"" (?getRange@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM0@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::getSeekSpeed(float * __ptr64) __ptr64"" (?getSeekSpeed@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::getValue(float * __ptr64) __ptr64"" (?getValue@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::getVelocity(float * __ptr64) __ptr64"" (?getVelocity@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::setSeekSpeed(float) __ptr64"" (?setSeekSpeed@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@M@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::setValue(float) __ptr64"" (?setValue@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@M@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::EventParameter::setVelocity(float) __ptr64"" (?setVelocity@EventParameter@FMOD@@QEAA?AW4FMOD_RESULT@@M@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Sound::getLength(unsigned int * __ptr64,unsigned int) __ptr64"" (?getLength@Sound@FMOD@@QEAA?AW4FMOD_RESULT@@PEAII@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Sound::getNumSyncPoints(int * __ptr64) __ptr64"" (?getNumSyncPoints@Sound@FMOD@@QEAA?AW4FMOD_RESULT@@PEAH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Sound::getSyncPoint(int,struct FMOD_SYNCPOINT * __ptr64 * __ptr64) __ptr64"" (?getSyncPoint@Sound@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAPEAUFMOD_SYNCPOINT@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::Sound::getSyncPointInfo(struct FMOD_SYNCPOINT * __ptr64,char * __ptr64,int,unsigned int * __ptr64,unsigned int) __ptr64"" (?getSyncPointInfo@Sound@FMOD@@QEAA?AW4FMOD_RESULT@@PEAUFMOD_SYNCPOINT@@PEADHPEAII@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::createChannelGroup(char const * __ptr64,class FMOD::ChannelGroup * __ptr64 * __ptr64) __ptr64"" (?createChannelGroup@System@FMOD@@QEAA?AW4FMOD_RESULT@@PEBDPEAPEAVChannelGroup@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::createDSPByType(enum FMOD_DSP_TYPE,class FMOD::DSP * __ptr64 * __ptr64) __ptr64"" (?createDSPByType@System@FMOD@@QEAA?AW4FMOD_RESULT@@W4FMOD_DSP_TYPE@@PEAPEAVDSP@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::getCPUUsage(float * __ptr64,float * __ptr64,float * __ptr64,float * __ptr64) __ptr64"" (?getCPUUsage@System@FMOD@@QEAA?AW4FMOD_RESULT@@PEAM000@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::getDriverCaps(int,unsigned int * __ptr64,int * __ptr64,int * __ptr64,enum FMOD_SPEAKERMODE * __ptr64) __ptr64"" (?getDriverCaps@System@FMOD@@QEAA?AW4FMOD_RESULT@@HPEAIPEAH1PEAW4FMOD_SPEAKERMODE@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::getDriverInfo(int,char * __ptr64,int,struct FMOD_GUID * __ptr64) __ptr64"" (?getDriverInfo@System@FMOD@@QEAA?AW4FMOD_RESULT@@HPEADHPEAUFMOD_GUID@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::getMasterChannelGroup(class FMOD::ChannelGroup * __ptr64 * __ptr64) __ptr64"" (?getMasterChannelGroup@System@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAVChannelGroup@2@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::getOutputHandle(void * __ptr64 * __ptr64) __ptr64"" (?getOutputHandle@System@FMOD@@QEAA?AW4FMOD_RESULT@@PEAPEAX@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setAdvancedSettings(struct FMOD_ADVANCEDSETTINGS * __ptr64) __ptr64"" (?setAdvancedSettings@System@FMOD@@QEAA?AW4FMOD_RESULT@@PEAUFMOD_ADVANCEDSETTINGS@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setDSPBufferSize(unsigned int,int) __ptr64"" (?setDSPBufferSize@System@FMOD@@QEAA?AW4FMOD_RESULT@@IH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setFileSystem(enum FMOD_RESULT (__cdecl*)(char const * __ptr64,int,unsigned int * __ptr64,void * __ptr64 * __ptr64,void * __ptr64 * __ptr64),enum FMOD_RESULT (__cdecl*)(void * __ptr64,void * __ptr64),enum FMOD_RESULT (__cdecl*)(void * __ptr64,void * __ptr64,unsigned int,unsigned int * __ptr64,void * __ptr64),enum FMOD_RESULT (__cdecl*)(void * __ptr64,unsigned int,void * __ptr64),int) __ptr64"" (?setFileSystem@System@FMOD@@QEAA?AW4FMOD_RESULT@@P6A?AW43@PEBDHPEAIPEAPEAX2@ZP6A?AW43@PEAX4@ZP6A?AW43@44I14@ZP6A?AW43@4I4@ZH@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setOutput(enum FMOD_OUTPUTTYPE) __ptr64"" (?setOutput@System@FMOD@@QEAA?AW4FMOD_RESULT@@W4FMOD_OUTPUTTYPE@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setSoftwareChannels(int) __ptr64"" (?setSoftwareChannels@System@FMOD@@QEAA?AW4FMOD_RESULT@@H@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setSoftwareFormat(int,enum FMOD_SOUND_FORMAT,int,int,enum FMOD_DSP_RESAMPLER) __ptr64"" (?setSoftwareFormat@System@FMOD@@QEAA?AW4FMOD_RESULT@@HW4FMOD_SOUND_FORMAT@@HHW4FMOD_DSP_RESAMPLER@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setSpeakerMode(enum FMOD_SPEAKERMODE) __ptr64"" (?setSpeakerMode@System@FMOD@@QEAA?AW4FMOD_RESULT@@W4FMOD_SPEAKERMODE@@@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::setStreamBufferSize(unsigned int,unsigned int) __ptr64"" (?setStreamBufferSize@System@FMOD@@QEAA?AW4FMOD_RESULT@@II@Z)",CContent_FMOD.cpp.obj
+FMOD,"""public: enum FMOD_RESULT __cdecl FMOD::System::update(void) __ptr64"" (?update@System@FMOD@@QEAA?AW4FMOD_RESULT@@XZ)",CContent_FMOD.cpp.obj
+FMOD,FMOD_EventSystem_Create,CContent_FMOD.cpp.obj
+FMOD,FMOD_Memory_GetStats,CContent_FMOD.cpp.obj
+FMOD,FMOD_Memory_Initialize,CContent_FMOD.cpp.obj
+Umbra,"""protected: __cdecl Umbra::Commander::Commander(void) __ptr64"" (??0Commander@Umbra@@IEAA@XZ)",ShadowMaps.cpp.obj
+Umbra,"""protected: char const * __ptr64 __cdecl Umbra::Commander::getTextMessage(void)const __ptr64"" (?getTextMessage@Commander@Umbra@@IEBAPEBDXZ)",ShadowMaps.cpp.obj
+Umbra,"""protected: class Umbra::Commander::Instance const * __ptr64 __cdecl Umbra::Commander::getInstance(void)const __ptr64"" (?getInstance@Commander@Umbra@@IEBAPEBVInstance@12@XZ)",ShadowMaps.cpp.obj
+Umbra,"""protected: class Umbra::Commander::OcclusionQuery * __ptr64 __cdecl Umbra::Commander::getOcclusionQuery(void)const __ptr64"" (?getOcclusionQuery@Commander@Umbra@@IEBAPEAVOcclusionQuery@12@XZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""protected: class Umbra::Commander::Viewer const * __ptr64 __cdecl Umbra::Commander::getViewer(void)const __ptr64"" (?getViewer@Commander@Umbra@@IEBAPEBVViewer@12@XZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""protected: enum Umbra::LibraryDefs::LineType __cdecl Umbra::Commander::getLine3D(class Umbra::Vector3 & __ptr64,class Umbra::Vector3 & __ptr64,class Umbra::Vector4 & __ptr64)const __ptr64"" (?getLine3D@Commander@Umbra@@IEBA?AW4LineType@LibraryDefs@2@AEAVVector3@2@0AEAVVector4@2@@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: __cdecl Umbra::Frustum::Frustum(void) __ptr64"" (??0Frustum@Umbra@@QEAA@XZ)",ShadowMaps.cpp.obj
+Umbra,"""public: __cdecl Umbra::LibraryDefs::Services::Services(void) __ptr64"" (??0Services@LibraryDefs@Umbra@@QEAA@XZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: bool __cdecl Umbra::Commander::OcclusionQuery::getWaitForResult(void)const __ptr64"" (?getWaitForResult@OcclusionQuery@Commander@Umbra@@QEBA_NXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: bool __cdecl Umbra::Object::test(enum Umbra::Object::Property)const __ptr64"" (?test@Object@Umbra@@QEBA_NW4Property@12@@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: bool __cdecl Umbra::ReferenceCount::release(void)const __ptr64"" (?release@ReferenceCount@Umbra@@QEBA_NXZ)",IRenderableNode.cpp.obj
+Umbra,"""public: class Umbra::Vector3 const * __ptr64 __cdecl Umbra::Commander::OcclusionQuery::getVertices(void)const __ptr64"" (?getVertices@OcclusionQuery@Commander@Umbra@@QEBAPEBVVector3@3@XZ)",D3DUmbraRenderer.cpp.obj
+Umbra,"""public: class Umbra::Vector3i const * __ptr64 __cdecl Umbra::Commander::OcclusionQuery::getTriangles(void)const __ptr64"" (?getTriangles@OcclusionQuery@Commander@Umbra@@QEBAPEBVVector3i@3@XZ)",D3DUmbraRenderer.cpp.obj
+Umbra,"""public: int __cdecl Umbra::Commander::OcclusionQuery::getIndex(void)const __ptr64"" (?getIndex@OcclusionQuery@Commander@Umbra@@QEBAHXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: int __cdecl Umbra::Commander::OcclusionQuery::getTriangleCount(void)const __ptr64"" (?getTriangleCount@OcclusionQuery@Commander@Umbra@@QEBAHXZ)",D3DUmbraRenderer.cpp.obj
+Umbra,"""public: int __cdecl Umbra::Commander::OcclusionQuery::getVertexCount(void)const __ptr64"" (?getVertexCount@OcclusionQuery@Commander@Umbra@@QEBAHXZ)",D3DUmbraRenderer.cpp.obj
+Umbra,"""public: static class Umbra::Camera * __ptr64 __cdecl Umbra::Camera::create(void)"" (?create@Camera@Umbra@@SAPEAV12@XZ)",ShadowMaps.cpp.obj
+Umbra,"""public: static class Umbra::Cell * __ptr64 __cdecl Umbra::Cell::create(void)"" (?create@Cell@Umbra@@SAPEAV12@XZ)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: static class Umbra::OBBModel * __ptr64 __cdecl Umbra::OBBModel::create(class Umbra::Vector3 const & __ptr64,class Umbra::Vector3 const & __ptr64)"" (?create@OBBModel@Umbra@@SAPEAV12@AEBVVector3@2@0@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: static class Umbra::Object * __ptr64 __cdecl Umbra::Object::create(class Umbra::Model * __ptr64)"" (?create@Object@Umbra@@SAPEAV12@PEAVModel@2@@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: static class Umbra::SphereModel * __ptr64 __cdecl Umbra::SphereModel::create(class Umbra::Vector3 const & __ptr64,float)"" (?create@SphereModel@Umbra@@SAPEAV12@AEBVVector3@2@M@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: static void __cdecl Umbra::Library::exit(void)"" (?exit@Library@Umbra@@SAXXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: static void __cdecl Umbra::Library::init(enum Umbra::LibraryDefs::MatrixFormat,enum Umbra::LibraryDefs::Configuration,class Umbra::LibraryDefs::Services * __ptr64)"" (?init@Library@Umbra@@SAXW4MatrixFormat@LibraryDefs@2@W4Configuration@42@PEAVServices@42@@Z)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: virtual __cdecl Umbra::Commander::~Commander(void) __ptr64"" (??1Commander@Umbra@@UEAA@XZ)",ShadowMaps.cpp.obj
+Umbra,"""public: virtual __cdecl Umbra::LibraryDefs::Services::~Services(void) __ptr64"" (??1Services@LibraryDefs@Umbra@@UEAA@XZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: virtual float __cdecl Umbra::LibraryDefs::Services::getTime(void) __ptr64"" (?getTime@Services@LibraryDefs@Umbra@@UEAAMXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: virtual void __cdecl Umbra::LibraryDefs::Services::enterMutex(void) __ptr64"" (?enterMutex@Services@LibraryDefs@Umbra@@UEAAXXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: virtual void __cdecl Umbra::LibraryDefs::Services::leaveMutex(void) __ptr64"" (?leaveMutex@Services@LibraryDefs@Umbra@@UEAAXXZ)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: void * __ptr64 __cdecl Umbra::Commander::Instance::getUserPointer(void)const __ptr64"" (?getUserPointer@Instance@Commander@Umbra@@QEBAPEAXXZ)",ShadowMaps.cpp.obj
+Umbra,"""public: void * __ptr64 __cdecl Umbra::ReferenceCount::getUserPointer(void)const __ptr64"" (?getUserPointer@ReferenceCount@Umbra@@QEBAPEAXXZ)",IRenderableNode.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::resolveVisibility(class Umbra::Commander * __ptr64,int,float)const __ptr64"" (?resolveVisibility@Camera@Umbra@@QEBAXPEAVCommander@2@HM@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::setBitMask(unsigned int) __ptr64"" (?setBitMask@Camera@Umbra@@QEAAXI@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::setCameraToCellMatrix(class Umbra::Matrix4x4 const & __ptr64) __ptr64"" (?setCameraToCellMatrix@Camera@Umbra@@QEAAXAEBVMatrix4x4@2@@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::setCell(class Umbra::Cell * __ptr64) __ptr64"" (?setCell@Camera@Umbra@@QEAAXPEAVCell@2@@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::setFrustum(struct Umbra::Frustum const & __ptr64) __ptr64"" (?setFrustum@Camera@Umbra@@QEAAXAEBUFrustum@2@@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Camera::setParameters(int,int,unsigned int,float,float) __ptr64"" (?setParameters@Camera@Umbra@@QEAAXHHIMM@Z)",ShadowMaps.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Cell::setCellToWorldMatrix(class Umbra::Matrix4x4 const & __ptr64) __ptr64"" (?setCellToWorldMatrix@Cell@Umbra@@QEAAXAEBVMatrix4x4@2@@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Commander::OcclusionQuery::setResult(bool,int) __ptr64"" (?setResult@OcclusionQuery@Commander@Umbra@@QEAAX_NH@Z)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Commander::Viewer::getCellToCameraMatrix(class Umbra::Matrix4x4 & __ptr64)const __ptr64"" (?getCellToCameraMatrix@Viewer@Commander@Umbra@@QEBAXAEAVMatrix4x4@3@@Z)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Commander::Viewer::getProjectionMatrix(class Umbra::Matrix4x4 & __ptr64,enum Umbra::Commander::Viewer::Handedness)const __ptr64"" (?getProjectionMatrix@Viewer@Commander@Umbra@@QEBAXAEAVMatrix4x4@3@W4Handedness@123@@Z)",EclipseUmbraCommander.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Object::set(enum Umbra::Object::Property,bool) __ptr64"" (?set@Object@Umbra@@QEAAXW4Property@12@_N@Z)",ObjectNode_GetWorldRotation.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Object::setCell(class Umbra::Cell * __ptr64) __ptr64"" (?setCell@Object@Umbra@@QEAAXPEAVCell@2@@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: void __cdecl Umbra::Object::setObjectToCellMatrix(class Umbra::Matrix4x4 const & __ptr64) __ptr64"" (?setObjectToCellMatrix@Object@Umbra@@QEAAXAEBVMatrix4x4@2@@Z)",EclipseUmbraScene.cpp.obj
+Umbra,"""public: void __cdecl Umbra::ReferenceCount::setUserPointer(void * __ptr64) __ptr64"" (?setUserPointer@ReferenceCount@Umbra@@QEAAXPEAX@Z)",IRenderableNode.cpp.obj

@@ -1,0 +1,21 @@
+{
+  "compared_to": "integrated VS 2022 x86 build at 02c7ac0",
+  "reference_input": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+  "prior_build": "d684f513c45becdb8465cfdfae70294eb0aeb564642450a328bf34d452966e4d",
+  "incremental_build": "f1b2401cfb821a24087cca7ab63d78df0c05eac687b985c2ee46a831aaf1be34",
+  "code_sha256": "dde09274d1112916e3ed19b5eb68d74faffbd3a16f959480aa979fe0426a6963",
+  "identical_sections": [
+    ".text",
+    ".data",
+    ".rsrc",
+    ".reloc"
+  ],
+  "debug_differences_in_rdata": 22,
+  "other_differences_in_rdata": 0,
+  "recompiled_units": 23,
+  "recompiled_pch": 1,
+  "linked_game_units": 764,
+  "linked_pch": 25,
+  "load_config_affinity": 3,
+  "reference_has_load_config": false
+}

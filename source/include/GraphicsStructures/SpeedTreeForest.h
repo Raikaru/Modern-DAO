@@ -1,4 +1,8 @@
 #pragma once
+#ifdef DAO_SPEEDTREE_BATCH
+#include "SpeedTreeBatch.h"
+#include <vector>
+#endif
 // GraphicsStructures::SpeedTreeForest: one forest of SpeedTree models, drawn as
 // a renderable node (vftable 0x00AF740C, 0x600 bytes, built by BuildTreeForests
 // 0x005CBE40 through the constructor 0x00535BB0).
@@ -78,7 +82,11 @@ class SpeedTreeForest : public Graphics::IRenderableNode
     bool TryDrawStaticBillboards(Renderer::RenderContext *context);                // 0x00533360
     void UpdateCameraMoved();                                                      // 0x0052E520
     void UpdateLightProbe();                                                       // 0x00531FA0
+#ifdef DAO_SPEEDTREE_BATCH
+    void UpdateGroupLods(ModelGroup *group, std::vector<dao_tree::LodQuery> &queries);
+#else
     void UpdateGroupLods(ModelGroup *group);                                       // 0x00536010
+#endif
     void UpdateLods();                                                             // 0x00536390
     void UpdateVisibility();                                                       // 0x00536430
 

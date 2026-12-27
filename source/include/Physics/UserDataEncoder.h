@@ -14,6 +14,9 @@
     "NXU_helper.h",                                                                                                    \
     "C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/NXU_helper.h")
 #include "NXU_helper.h"
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#include "Physics/StaticPhysicsStream.h"
+#endif
 #include "ECBase/ECDynArray.h"
 #include "Physics/ActorUserRecord.h"
 #include "Physics/ShapeUserRecord.h"
@@ -60,5 +63,8 @@ class UserDataEncoder : public NXU_userNotify
                                                         // new, grown to fit)
     int propertiesCapacity;                             // +0x40
     PhysicsScene *scene;                                // +0x44: NXU_notifyActor does nothing without it
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+    StaticStream::Bindings bindings;
+#endif
 };
 } // namespace Physics

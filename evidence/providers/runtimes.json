@@ -1,0 +1,136 @@
+{
+  "x64": [
+    {
+      "name": "NxCharacter64.dll",
+      "architecture": "x64",
+      "version": "2.8.4.6",
+      "bytes": 128352,
+      "sha256": "e742ca44b24aad0787d73c5da530eed16fa945bd539b1ab00ed0408ab69d0949"
+    },
+    {
+      "name": "PhysXCooking64.dll",
+      "architecture": "x64",
+      "version": "2.8.4.6",
+      "bytes": 465248,
+      "sha256": "4e91e4859be23c127d1aba38cc7e94a9ad32b563ecee96f22e9616c118a54c87"
+    },
+    {
+      "name": "PhysXCore64.dll",
+      "architecture": "x64",
+      "version": "2.8.4.6",
+      "bytes": 4434272,
+      "sha256": "0e88edff1575793a1d13a35f6439cf083be230801fcaf8f0c6e059b67a20830a"
+    },
+    {
+      "name": "PhysXDevice64.dll",
+      "architecture": "x64",
+      "version": "11.2.25.0",
+      "bytes": 68096,
+      "sha256": "8d8ef32baa325d8e963114e65e0c09d51b05584839b9e907da954c1d8b3bf62e"
+    },
+    {
+      "name": "PhysXLoader64.dll",
+      "architecture": "x64",
+      "version": "2.8.4.6",
+      "bytes": 66912,
+      "sha256": "9e04e342233164cc5c6228694fb416292325ca31b8c847734f029af67e70ab62"
+    },
+    {
+      "name": "cudart64_30_9.dll",
+      "architecture": "x64",
+      "version": "6.14.11.3000",
+      "bytes": 405608,
+      "sha256": "b523e160527e43c3dc6f4a4d478b1ed78d83444d3106672339df3c2724b126b3"
+    },
+    {
+      "name": "speedtreert.dll",
+      "architecture": "x86",
+      "version": null,
+      "bytes": 356352,
+      "sha256": "c3a26d2f68ff00424877b68e624aa03b57f06ca1d7f096a5021b9e6aa8d83018"
+    }
+  ],
+  "x86": [
+    {
+      "name": "NxCharacter.dll",
+      "architecture": "x86",
+      "version": null,
+      "bytes": 131072,
+      "sha256": "728d8351394ac2de11946a088dfd0a6111fb6d9687ba0e20cc5f16c45c94a025"
+    },
+    {
+      "name": "NxCooking.dll",
+      "architecture": "x86",
+      "version": null,
+      "bytes": 454656,
+      "sha256": "912e81e254e8125111dc84b0c118f08187985b9d7c23591fd7bd29ff41e698b1"
+    },
+    {
+      "name": "PhysXLoader.dll",
+      "architecture": "x86",
+      "version": "2.8.4.10",
+      "bytes": 66496,
+      "sha256": "8b02ca2408004401b41f568d1c320387fce145a1d9333c34e6111d88009623e1"
+    },
+    {
+      "name": "speedtreert.dll",
+      "architecture": "x86",
+      "version": null,
+      "bytes": 356352,
+      "sha256": "c3a26d2f68ff00424877b68e624aa03b57f06ca1d7f096a5021b9e6aa8d83018"
+    }
+  ],
+  "x86_control": [
+    {
+      "name": "PhysXCooking.dll",
+      "architecture": "x86",
+      "version": "2.8.4.6",
+      "bytes": 383840,
+      "sha256": "c6a1a1f4127bef756e8628775de18c57f93bb7cce22403efb3b519ea1f26a28d"
+    },
+    {
+      "name": "PhysXCore.dll",
+      "architecture": "x86",
+      "version": "2.8.4.6",
+      "bytes": 3567456,
+      "sha256": "c1758f8deada5dad54eb384b4f94a43f69b54c6f671cdcabef4f64d9c6f1da3a"
+    },
+    {
+      "name": "PhysXDevice.dll",
+      "architecture": "x86",
+      "version": "11.2.25.0",
+      "bytes": 65536,
+      "sha256": "6b9f40f2da693b935163935c7ab56847bf11f7160f5b268c4e4881d2973d9cb7"
+    },
+    {
+      "name": "PhysXLoader.dll",
+      "architecture": "x86",
+      "version": "2.8.4.6",
+      "bytes": 64352,
+      "sha256": "db9ea1334a6364c4d02c2e3fe826ab48fb6b07242fff00bd41feb17524fde4de"
+    },
+    {
+      "name": "cudart32_30_9.dll",
+      "architecture": "x86",
+      "version": "6.14.11.3000",
+      "bytes": 290408,
+      "sha256": "08c137f66758b6c342c0dd32fa45e8fc8c9f0c287997e46e515610c2aa84d0ed"
+    }
+  ],
+  "x86_installed": [
+    {
+      "name": "PhysXCore.dll",
+      "architecture": "x86",
+      "version": "2.8.1.57",
+      "bytes": 5833784,
+      "sha256": "256378634034b2bac142e21a34dc5cdbb154de8cfed5d6e95f085d41f341991b"
+    },
+    {
+      "name": "PhysXCooking.dll",
+      "architecture": "x86",
+      "version": "2.8.1.54",
+      "bytes": 371648,
+      "sha256": "089d4af117717cae2fc800d8fb39e748a9781ee20b341fdf3ac250efe5deeb0b"
+    }
+  ]
+}

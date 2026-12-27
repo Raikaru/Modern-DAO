@@ -9,6 +9,7 @@ import subprocess
 import re
 import json
 import time
+import tempfile
 import daocheck, pch_build, daodb
 from plan import check_plan
 from host import as_include, tool_command, includes, ARCH, CODEGEN, target_flags
@@ -53,6 +54,7 @@ def compile_one(task):
         "/bigobj",
         *CODEGEN,
         *strict_pointers,
+        *(["/DDAO_SPEEDTREE_BATCH"] if ARCH == "x64" and os.environ.get("DAO_SPEEDTREE_BATCH") == "1" else []),
         "/fp:precise",
         "/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS",
         "/D_CRT_SECURE_NO_WARNINGS",
@@ -99,6 +101,22 @@ def run(tasks, name):
                 )
     if failed:
         raise SystemExit(1)
+
+
+def compact_build(creators, tasks):
+    """Keep .obj files and create one temporary .pch per group."""
+    run([t for t in tasks if not t[3]], "C++ without PCH")
+    for creator in creators:
+        current = creator[3][1]
+        users = [t for t in tasks if t[3] and t[3][1] == current]
+        with tempfile.TemporaryDirectory(dir=P, prefix="headers-") as temp:
+            fp = "/Fp" + rel(Path(temp) / "group.pch")
+
+            def local(t):
+                return (*t[:3], [t[3][0], fp], t[4])
+
+            run([local(creator)], "PCH")
+            run([local(t) for t in users], "C++")
 
 
 if __name__ == "__main__":
@@ -161,5 +179,8 @@ if __name__ == "__main__":
         ).encode(),
     )
     check_plan(tasks, list(creators.values()))
-    run(list(creators.values()), "PCH")
-    run(tasks, "C++")
+    if ARCH == "x64" and os.environ.get("DAO_COMPACT_PCH") == "1":
+        compact_build(list(creators.values()), tasks)
+    else:
+        run(list(creators.values()), "PCH")
+        run(tasks, "C++")

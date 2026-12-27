@@ -1,0 +1,103 @@
+{
+  "speedtree": {
+    "trees": 47,
+    "vertices": 36393,
+    "indices": 129632,
+    "levels": 286,
+    "leaves": 852,
+    "cards": 784,
+    "mesh_leaves": 68,
+    "billboards": 85,
+    "colliders": 23,
+    "unused_nonfinite_positions": 2310,
+    "released_views": 3153,
+    "scalar_lods": 1551,
+    "forest_frames": 10,
+    "forest_groups": 59,
+    "forest_instances": 611,
+    "forest_active_updates": 4399,
+    "batched_lods": 24396,
+    "wind_profiles": 6,
+    "wind_frames": 720
+  },
+  "geometry": {
+    "CLTH": {
+      "records": 50,
+      "distinct": 20,
+      "vertices": 1648,
+      "triangles": 1652
+    },
+    "MESH": {
+      "records": 1195,
+      "distinct": 852,
+      "vertices": 424026,
+      "triangles": 734025
+    }
+  },
+  "cloth_peak_displacement_deltas": {
+    "records": 50,
+    "steps_per_configuration": 3000,
+    "anchor_drift": 0,
+    "output_buffer_delta": 0,
+    "recook_281": {
+      "changed": 0,
+      "mean": 0.0,
+      "maximum": 0.0
+    },
+    "port": {
+      "changed": 50,
+      "mean": 0.027756396,
+      "maximum": 0.24961519
+    },
+    "solver_x86": {
+      "changed": 50,
+      "mean": 0.0276233972,
+      "maximum": 0.25317812
+    },
+    "architecture_284": {
+      "changed": 48,
+      "mean": 0.0011241532,
+      "maximum": 0.00534225
+    }
+  },
+  "areas": {
+    "actors": 8397,
+    "shapes": 12616,
+    "meshes": 638,
+    "rays": 13312,
+    "hits": 7644,
+    "changed_distances": 1280,
+    "count": 13,
+    "sources": {
+      "272": 12,
+      "281": 1
+    },
+    "max_distance_delta": 0.000988
+  },
+  "motion": {
+    "x86": {
+      "steps": 180,
+      "body_z": 0.4,
+      "controller_x": -2.2,
+      "controller_z": 1.0,
+      "grounded_steps": 141,
+      "contacts": 23,
+      "spheres": 0,
+      "capsules": 23,
+      "boxes": 0,
+      "distance_sum": 59.911893
+    },
+    "x64": {
+      "steps": 180,
+      "body_z": 0.4,
+      "controller_x": -2.2,
+      "controller_z": 1.0,
+      "grounded_steps": 141,
+      "contacts": 23,
+      "spheres": 0,
+      "capsules": 23,
+      "boxes": 0,
+      "distance_sum": 59.9118892
+    }
+  }
+}

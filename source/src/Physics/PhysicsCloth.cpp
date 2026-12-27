@@ -3,6 +3,9 @@
 #define WIN32
 #endif
 #include <NxPhysics.h>
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#include "Physics/PhysicsManager.h"
+#endif
 #include <cloth/NxCloth.h>
 #include <cloth/NxClothMesh.h>
 #include <NxStream.h>
@@ -117,8 +120,12 @@ bool Physics::PhysicsCloth::CreateClothMesh()
     {
         return false;
     }
+#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+    NxClothMesh *res = PhysicsManager::Get()->CreateClothMesh(ms);
+#else
     Physics::MemoryReadStream buf = ms->MakeReadStream();
     NxClothMesh *res = scene->nxScene->getPhysicsSDK().createClothMesh(buf);
+#endif
     nxClothMesh = res;
     return res != 0;
 }
