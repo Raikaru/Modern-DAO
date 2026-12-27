@@ -1,6 +1,6 @@
 # Building and testing the AMD64 game
 
-The first [link experiment](evidence/link-summary.json) had 197 unresolved symbols. Adding NVIDIA PhysX and the SpeedTree bridge left [126](evidence/providers/link-summary.json). The two new AMD64 DLLs cover the remaining names, and MSVC links `DAOrigins64.exe` normally. For the prebuilt ZIP, read [the setup instructions](PLAY64.md). For the test record, see [the PE and link audit](evidence/linked/audit.json), [middleware comparisons](evidence/linked/comparison.json) and [playtest](evidence/linked/playtest.json).
+The first [link experiment](evidence/link-summary.json) had 197 unresolved symbols. Adding NVIDIA PhysX and the SpeedTree bridge left [126](evidence/providers/link-summary.json). The two new AMD64 DLLs cover the remaining names, and MSVC links `DAOrigins64.exe` normally. For the prebuilt ZIP, read [the setup instructions](PLAY64.md). See [the Phase 5 results](PHASE5.md) for current tests. The Phase 4 records include [the PE and link audit](evidence/linked/audit.json), [middleware comparisons](evidence/linked/comparison.json) and [playtest](evidence/linked/playtest.json).
 
 ## Process layout
 
@@ -51,13 +51,21 @@ This runs the same C++ tests against the original DLLs under Win32 and through t
 
     python stage64.py --game ..\game --physx284 ..\v2.8.4_win --d3dx9 ..\amd64\d3dx9_36.dll --engine ..\engine64 --providers ..\providers --media ..\media --check-only
 
-Run the same command without `--check-only` to create `..\game\DAOPort64`, then run the PE audit.
+Run the same command without `--check-only` to create `..\game\DAOPhase5`, then run the PE audit.
 
-    python tests\check_linked.py --engine ..\engine64 --stage ..\game\DAOPort64
-    ..\game\DAOPort64\Play64.cmd
+    python tests\check_linked.py --engine ..\engine64 --stage ..\game\DAOPhase5
+    ..\game\DAOPhase5\Play64.cmd
 
 The audit checks machine types, PE32+, large address awareness, NX, dynamic base, high-entropy VA, linker status, the absence of `/FORCE`, the exact names of the imports and the exports of the local providers. It compares the game with the linker output and checks the hashes of 12 supplied files. The audit does not prove ABI semantics or check every dynamic load. The x86 CRT is resolved by Windows side-by-side activation. See [the runtime hashes](evidence/linked/dependencies.json).
 
+
+### Build the private Windows ZIP
+
+After checking the linked game and its dependencies, run the packager from the same source revision. The output ZIP must be new. If you know the source commit, append `--revision` and its full hash. Use a clean source checkout for a release.
+
+    python package64.py --engine ..\engine64 --providers ..\providers --media ..\media --out ..\DAO-Phase5-Windows.zip
+
+Only the game executable, both AMD64 adapter DLLs, the three Win32 workers and setup files go into the ZIP. Extract the kit and follow [the staging instructions](PLAY64.md) on another writable game copy. Audit the extracted deployment and use a new profile. The vendor files remain local.
 
 ## Implementation notes and limits
 
@@ -68,7 +76,7 @@ The audit checks machine types, PE32+, large address awareness, NX, dynamic base
 * In the engine, the AMD64 build now uses native sizes for FaceFX archive stores and three render node types. It also fixes the online failure callback's object adjustment, puts the INI under `-writedir` and preserves `ECString::size_type` through `npos` comparisons. A truncated failed search suppressed the `.mor` extension and made the companion's head disappear. Both the world portrait and inventory model were checked after the fix.
 * The tests cover the supplied base campaign and specific DLL versions. They do not establish full playability, compatibility with mods, online services or encrypted add-ins. Keep test saves separate. A supported native replacement for each Win32 dependency would remove the associated WoW64 and IPC requirements.
 
-## What ran in the packaged build
+## Historical Phase 4 package tests
 
 Both launches used `Play64.cmd` from an extracted ZIP. The first created its own profile, played the intro movies and reached the offline menu. The second loaded a copy of the Elven Ruins slot, switched party members, displayed the inventory, moved, saved, moved again and quickloaded to the earlier position. The party then defeated two spiders, entered a conversation, advanced through response choices, returned to exploration and saved again. Both launches exited with status 0. The machine's prior Documents profile compared byte for byte with the backup.
 

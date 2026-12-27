@@ -1,6 +1,6 @@
-# Dragon Age Origins x64 test build
+# Dragon Age Origins • Phase 5 Windows x64 test kit
 
-This build runs the base PC campaign with a native AMD64 game executable. It needs your installed game and three small Win32 helpers. The game, commercial DLLs, SDKs, saves and profile settings are separate from the download. Keep this private test build and your local game files private.
+Use this experimental build for testing the base PC campaign. The game executable is AMD64. It needs your installed game and three small Win32 helpers. Supply the commercial DLLs, SDKs and game data separately. The package contains no saves or profile settings. Keep this test build private.
 
 ## What you need
 
@@ -13,6 +13,8 @@ This build runs the base PC campaign with a native AMD64 game executable. It nee
 
 ## Set up the prebuilt package
 
+The Windows ZIP contains six new compiler outputs, their checksums, the setup program, a runtime manifest and documentation. Keep the accompanying source ZIP with it. Setup uses a new folder, so an existing Phase 4 build in `DAOPort64` can stay in place.
+
 1. Extract the **entire** ZIP outside the game. Open a terminal in the folder containing `stage64.py` and `payload`. The compiled files are unsigned. The matching source and its verification steps are available separately.
 2. Change both paths below to your local folders. Run this first to check file versions and architectures without changing the game.
 
@@ -22,12 +24,16 @@ This build runs the base PC campaign with a native AMD64 game executable. It nee
 
        py -3 stage64.py --game "D:\Games\Dragon Age Origins" --physx284 "D:\SDK\v2.8.4_win"
 
-4. Open `DAOPort64\Play64.cmd` under the game directory. This starts the game from the correct working directory with a separate profile under `DAOPort64\UserData\BioWare\Dragon Age`. Use this launcher every time. An offline services warning is expected. Use the base campaign.
+4. Open `DAOPhase5\Play64.cmd` under the game directory. This starts the game from the correct working directory with a separate profile under `DAOPhase5\UserData\BioWare\Dragon Age`. Use this launcher every time. An offline services warning is expected. Use the base campaign.
 
-A new `DAOPort64` folder is created alongside `bin_ship`. Setup copies verified files locally without downloading anything or overwriting a previous build. Use `--folder DAOPort64_Test2` to stage another copy. Avoid running as administrator. If a path is protected, use a writable game copy.
+A new `DAOPhase5` folder is created alongside `bin_ship`. Setup copies verified files locally without downloading anything or overwriting a previous build. Use `--folder DAOPhase5_Test2` to stage another copy. Avoid running as administrator. If a path is protected, use a writable game copy.
+
+### If the opening movie is black
+
+Setup also checks the five opening movies under `packages\core\data\movies` for a readable Bink header and an incomplete file. A warning does not block setup. In a partial installation the prologue can play audio over black after the opening text. Check `game_introduction.bik` as well as `game_intro_head.bik` and `game_intro_head2.bik`. Restore missing movies from your installed game or press Escape during the prologue to reach character creation. These checks cover the opening sequence only.
 
 ## Test a save safely
 
-Close the game. Copy one **character folder** from your usual `Documents\BioWare\Dragon Age\Characters` into `DAOPort64\UserData\BioWare\Dragon Age\Characters`. Preserve its `Saves` subdirectory and metadata. Relaunch and choose **Load Game**. Keep your original save and use a separate save slot in the test build. Do not assume every campaign or modded save can round-trip.
+Close the game. Copy one **character folder** from your usual `Documents\BioWare\Dragon Age\Characters` into `DAOPhase5\UserData\BioWare\Dragon Age\Characters`. Preserve its `Saves` subdirectory and metadata. Relaunch and choose **Load Game**. Keep your original save and use a separate save slot in the test build. Do not assume every campaign or modded save can round-trip.
 
 For a startup failure, check the prerequisites and keep the executable, both adapter DLLs and all three helpers together. Look in `UserData\BioWare\Dragon Age\Logs` for a game log. The 32-bit helper processes run automatically. To remove this build, close it, back up any saves you want from `UserData`, then remove only the new port folder. The original launcher and `bin_ship` still work independently.

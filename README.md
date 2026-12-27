@@ -1,10 +1,12 @@
 # Dragon Age Origins for Windows x64
 
-Phase 4 starts from the [integrated VS 2022 x86 source](BUILD-X86.md). This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
+[Phase 5](PHASE5.md) moves host services and game-facing middleware calls behind interfaces. Start with the [Windows setup guide](PLAY64.md) to playtest, the [full build instructions](LINKED.md) to compile the engine, or the [component tests](tests/phase5/README.md) to work without SDKs. The original [Win32 integration](BUILD-X86.md) remains available. This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
 
 **The AMD64 game links and reaches gameplay.** [Build and verify the port](LINKED.md) or [set up the prebuilt package](PLAY64.md). MSVC resolves all 197 previously missing middleware symbols. This is an experimental base-campaign build tested under Wine. Keep backups and use copies of saves.
 
 The game and renderer run as x64, using native PhysX 2.8.4.6. Three Win32 helpers run the original SpeedTree, FMOD, Bink and Umbra libraries. See [the current results](evidence/linked/), [the earlier physics and vegetation work](PROVIDERS.md) and [the original middleware inventory](MIDDLEWARE.md). The commands below reproduce the original baseline and standalone tests.
+
+The `evidence/phase5` directory records this pass. Earlier evidence under `evidence/linked`, `evidence/providers` and the top level describes the Phase 4 and Win32 baselines. The port and its test packages are private.
 
 ## Reproduce the original middleware baseline
 
@@ -53,7 +55,7 @@ To count loose resources and identify likely local provider DLLs without loading
 
     python tests/runtime_inventory.py --map ../audit/amd64-api.csv --game ../game --extra ../PhysX --out ../audit/runtime.json
 
-## Changes in this kit
+## Changes inherited from the AMD64 port
 
 * The build selects the x64 compiler and real AMD64 libraries. It rejects pointer truncation diagnostics C4302, C4311, C4312 and C4313 in game code. It preserves the per-file flag and precompiled header assignments inherited from the matching project.
 * The math helpers use portable sine and cosine plus the SSE truncating conversion on x64. Win32 window callbacks, allocator sizes, typed LCD handles, interlocked pointer exchange and render-resource identity use native widths.

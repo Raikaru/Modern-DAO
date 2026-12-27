@@ -2,6 +2,12 @@
 
 This source kit builds the base campaign with Visual Studio 2022. It starts from [DAODecomp 594ba3b](https://github.com/Raikaru/DAODecomp/tree/594ba3be1a8c93af7f4a84696b7559d992bb3d23) and the private VC8 reference source. Keep the game executable, game data, middleware and SDK files local. The project source license is in source/LICENSE.
 
+## Phase 5 compatibility target
+
+The branch also builds the modern Win32 game. Keep the build folder separate from the AMD64 build. Add `--compact-pch` to the full compile command to process one group of precompiled headers at a time when disk space is limited. It preserves the compiler options and group assignments. The original VC8 comparison below describes the integrated snapshot before the portability changes.
+
+For testing, copy the Win32 executable and matching Win32 DLLs to a new directory beside `bin_ship` in a writable game copy. From that directory create `UserData` and launch `DAOrigins.exe -writedir=.\UserData`. The modified Win32 and x64 executables honor that path for settings and saves. The unmodified retail executable may still use Documents. Back up the original profile and use an isolated account or test prefix for the retail control.
+
 ## Integrated snapshot
 
 This private test build includes 41 changes from [Raikaru/DAODecomp](https://github.com/Raikaru/DAODecomp) through pull request 101. The matching source is at local commit `2a381cc048f9c586d330cccee171bd9af17d7eff`. The build also includes the private base-campaign compatibility changes described below. See [the exact PR heads](PR-snapshot.json), including 12 drafts. The branch has no effect on the PR status or the shared default branch.

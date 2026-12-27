@@ -1,5 +1,7 @@
 # Running the PhysX and SpeedTree tests
 
+Phase 5 adds a second wind pass to the tree tests. It runs the game provider in a fresh process with the same six profiles as the direct API. The program compares all seven matrix slots, both twenty-value leaf angle arrays and the final strength in each frame. The extra diagnostic files belong to the local test output only. Build both sets of tools from this revision before running the comparisons.
+
 This report describes the interim physics and vegetation tests. For the current build, see [the complete AMD64 link and runtime checks](LINKED.md).
 
 | Link configuration | Unresolved symbols | Evidence |
