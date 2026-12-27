@@ -1,6 +1,4 @@
-#if defined(_WIN32) && !defined(DAO_STANDALONE_CORE)
 #include "PCH/CorePCH.h"
-#endif
 #include "Multithreading/AtomicInt.h"
 
 // FUNCTION: 0x004EBB40

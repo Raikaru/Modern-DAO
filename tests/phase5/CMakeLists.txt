@@ -47,7 +47,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 provider_test(engine_core)
-target_compile_definitions(engine_core PRIVATE DAO_STANDALONE_CORE=1)
+target_include_directories(engine_core BEFORE PRIVATE standalone)
 target_sources(engine_core PRIVATE
     ../../source/src/Core/AtomicInt.cpp
     ../../source/src/Core/Event.cpp
