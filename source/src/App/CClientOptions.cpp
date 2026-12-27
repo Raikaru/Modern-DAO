@@ -1185,10 +1185,8 @@ CClientOptions::CClientOptions()
     Observe(&swapMouseButtons);
 
     settingsDirectory.Assign(L".\\");
-#if defined(_WIN64)
-    // Run parses -writedir before it creates the client options. Keep this
-    // build's INI (including LastPlayedGame) alongside its own profile and
-    // saves. Windows profile APIs expect the absolute INI path.
+    // Both architectures honor -writedir. Keep LastPlayedGame and the
+    // settings in the same isolated profile as the save slots.
     EclipseGame *game = GetEclipseGame();
     if (game && game->writeDirectory.size())
     {
@@ -1198,7 +1196,6 @@ CClientOptions::CClientOptions()
             settingsDirectory.append(L"\\");
     }
     else
-#endif
     {
         const auto documents = ::dao::port::paths::documents();
         if (!documents.empty())

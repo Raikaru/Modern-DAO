@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Port/LocationProvider.h"
 #include <string>
 #include <vector>
 #include <windows.h>
@@ -27,26 +28,20 @@ inline std::string narrowFileName(const wchar_t *path)
 
 inline std::string moviePath(const wchar_t *path)
 {
-    if (!path || !*path)
+    const auto full = paths::absolute(path);
+    if (full.empty())
         return {};
-    const DWORD capacity = ::GetFullPathNameW(path, 0, nullptr, nullptr);
-    if (!capacity || capacity > 32768)
-        return {};
-    std::vector<wchar_t> full(capacity);
-    const DWORD size = ::GetFullPathNameW(path, capacity, full.data(), nullptr);
-    if (!size || size >= capacity)
-        return {};
-    auto name = narrowFileName(full.data());
+    auto name = narrowFileName(full.c_str());
     if (!name.empty())
         return name;
 
     // An existing DOS alias sometimes handles names outside the active
     // code page. If there is no lossless spelling, report an open failure.
-    const DWORD shortCapacity = ::GetShortPathNameW(full.data(), nullptr, 0);
+    const DWORD shortCapacity = ::GetShortPathNameW(full.c_str(), nullptr, 0);
     if (!shortCapacity || shortCapacity > 32768)
         return {};
     std::vector<wchar_t> alias(shortCapacity);
-    const DWORD written = ::GetShortPathNameW(full.data(), alias.data(), shortCapacity);
+    const DWORD written = ::GetShortPathNameW(full.c_str(), alias.data(), shortCapacity);
     return written && written < shortCapacity ? narrowFileName(alias.data()) : std::string{};
 }
 }} // namespace dao::port
