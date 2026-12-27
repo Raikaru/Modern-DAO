@@ -3,7 +3,11 @@ project(DAOProviderTests LANGUAGES CXX)
 enable_testing()
 find_package(Threads REQUIRED)
 function(provider_test name)
-    add_executable(${name} ${name}.cpp)
+    if(ARGC GREATER 1)
+        add_executable(${name} ${ARGV1}.cpp)
+    else()
+        add_executable(${name} ${name}.cpp)
+    endif()
     target_include_directories(${name} PRIVATE ../../source/include)
     target_compile_features(${name} PRIVATE cxx_std_17)
     set_target_properties(${name} PROPERTIES CXX_EXTENSIONS OFF)
@@ -17,10 +21,13 @@ function(provider_test name)
     set_tests_properties(${name} PROPERTIES TIMEOUT 20)
 endfunction()
 provider_test(portable)
+provider_test(unicode)
 provider_test(input)
 provider_test(updater_channel)
 if(WIN32)
     target_link_libraries(updater_channel PRIVATE advapi32 ws2_32)
+    provider_test(updater_offline updater_channel)
+    target_compile_definitions(updater_offline PRIVATE DAO_DISABLE_UPDATER)
     target_link_libraries(input PRIVATE user32 dinput8 dxguid)
     provider_test(windows_host)
     target_link_libraries(windows_host PRIVATE user32 advapi32 shell32 dxguid)
@@ -60,16 +67,28 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
-provider_test(engine_core)
-target_include_directories(engine_core BEFORE PRIVATE standalone)
-target_sources(engine_core PRIVATE
-    ../../source/src/Core/AtomicInt.cpp
-    ../../source/src/Core/Event.cpp
-    ../../source/src/Core/Mutex.cpp
-    ../../source/src/Core/Semaphore.cpp)
+function(engine_test name)
+    provider_test(${name} engine_core)
+    target_include_directories(${name} BEFORE PRIVATE standalone)
+    target_sources(${name} PRIVATE
+        ../../source/src/Core/AtomicInt.cpp
+        ../../source/src/Core/Event.cpp
+        ../../source/src/Core/Mutex.cpp
+        ../../source/src/Core/Semaphore.cpp)
+endfunction()
+engine_test(engine_core)
+if(WIN32)
+    # These production files must also support the standard implementation
+    # when the compiler's native default would select Windows primitives.
+    engine_test(engine_standard)
+    target_compile_definitions(engine_standard PRIVATE
+        DAO_SYNC_PROVIDER_HEADER="Port/Providers/StandardSync.h")
+endif()
 
-find_package(Python3 COMPONENTS Interpreter QUIET)
+find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME unicode_reference COMMAND "${Python3_EXECUTABLE}" -B
+             "${CMAKE_CURRENT_SOURCE_DIR}/test_unicode.py" "$<TARGET_FILE:unicode>")
     foreach(script check_boundaries test_boundaries test_stage)
         add_test(NAME ${script} COMMAND "${Python3_EXECUTABLE}" -B
                  "${CMAKE_CURRENT_SOURCE_DIR}/${script}.py")
