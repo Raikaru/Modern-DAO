@@ -1,46 +1,86 @@
 #pragma once
 #include <algorithm>
-#include <codecvt>
 #include <cstddef>
-#include <locale>
-#include <stdexcept>
+#include <cstdint>
 #include <string>
-#include <type_traits>
 
 namespace dao { namespace port { namespace text {
-// The standalone tests exercise both UTF-16 (Windows) and scalar-value
-// wchar_t hosts. Do not use the current process locale for UTF-8 resources.
-using Codec = typename std::conditional<sizeof(wchar_t) == 2,
-                                       std::codecvt_utf8_utf16<wchar_t>, std::codecvt_utf8<wchar_t>>::type;
+// Files and settings need a lossless conversion, independent of the C locale.
+// Reject the whole string on malformed data so a write cannot silently change
+// the spelling of a path or the contents of a user's profile.
+static_assert(sizeof(wchar_t) == 2 || sizeof(wchar_t) == 4, "UTF-16 or UTF-32 required");
 inline std::wstring fromUtf8(const char *bytes, std::size_t size)
 {
     if (!bytes || !size)
         return {};
-    try
+    std::wstring result;
+    result.reserve(size);
+    for (std::size_t i = 0; i < size;)
     {
-        std::wstring_convert<Codec> converter;
-        auto result = converter.from_bytes(bytes, bytes + size);
-        return converter.converted() == size ? result : std::wstring{};
+        const auto lead = static_cast<unsigned char>(bytes[i++]);
+        if (lead < 0x80)
+        {
+            result.push_back(lead);
+            continue;
+        }
+        if (lead < 0xc2 || lead > 0xf4)
+            return {};
+        const unsigned tails = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+        if (size - i < tails)
+            return {};
+        std::uint32_t scalar = lead & (0x3fu >> tails);
+        for (unsigned n = 0; n < tails; ++n)
+        {
+            const auto next = static_cast<unsigned char>(bytes[i++]);
+            if ((next & 0xc0) != 0x80)
+                return {};
+            scalar = (scalar << 6) | (next & 0x3f);
+        }
+        if ((tails == 2 && scalar < 0x800) || (tails == 3 && scalar < 0x10000) ||
+            (scalar >= 0xd800 && scalar <= 0xdfff) || scalar > 0x10ffff)
+            return {};
+        if (sizeof(wchar_t) == 2 && scalar >= 0x10000)
+        {
+            scalar -= 0x10000;
+            result.push_back(static_cast<wchar_t>(0xd800 + (scalar >> 10)));
+            scalar = 0xdc00 + (scalar & 0x3ff);
+        }
+        result.push_back(static_cast<wchar_t>(scalar));
     }
-    catch (const std::range_error &)
-    {
-        return {};
-    }
+    return result;
 }
 inline std::string toUtf8(const wchar_t *text, std::size_t size)
 {
     if (!text || !size)
         return {};
-    try
+    std::string result;
+    result.reserve(size);
+    for (std::size_t i = 0; i < size; ++i)
     {
-        std::wstring_convert<Codec> converter;
-        auto result = converter.to_bytes(text, text + size);
-        return converter.converted() == size ? result : std::string{};
+        auto scalar = static_cast<std::uint32_t>(text[i]);
+        if (sizeof(wchar_t) == 2 && scalar >= 0xd800 && scalar <= 0xdbff)
+        {
+            if (++i == size)
+                return {};
+            const auto low = static_cast<std::uint32_t>(text[i]);
+            if (low < 0xdc00 || low > 0xdfff)
+                return {};
+            scalar = 0x10000 + ((scalar - 0xd800) << 10) + (low - 0xdc00);
+        }
+        if ((scalar >= 0xd800 && scalar <= 0xdfff) || scalar > 0x10ffff)
+            return {};
+        if (scalar < 0x80)
+        {
+            result.push_back(static_cast<char>(scalar));
+            continue;
+        }
+        const unsigned tails = scalar < 0x800 ? 1 : scalar < 0x10000 ? 2 : 3;
+        const unsigned prefix = tails == 1 ? 0xc0 : tails == 2 ? 0xe0 : 0xf0;
+        result.push_back(static_cast<char>(prefix | (scalar >> (6 * tails))));
+        for (unsigned n = tails; n > 0; --n)
+            result.push_back(static_cast<char>(0x80 | ((scalar >> (6 * (n - 1))) & 0x3f)));
     }
-    catch (const std::range_error &)
-    {
-        return {};
-    }
+    return result;
 }
 // Script protocol tags are fixed-width ASCII fields, without a terminator.
 inline bool writeTag(const wchar_t *input, char *output, std::size_t width)

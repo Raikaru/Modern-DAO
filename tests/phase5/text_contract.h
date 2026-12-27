@@ -15,6 +15,20 @@ static bool textAndCalendar()
     EXPECT(decoded[decoded.size() - 2] == 0 && decoded.back() == 'z');
     EXPECT(text::toUtf8(decoded.data(), decoded.size()) == std::string(bytes, sizeof(bytes) - 1));
     EXPECT(text::fromUtf8(nullptr, 8).empty() && text::toUtf8(nullptr, 8).empty());
+#if !defined(_WIN32) || defined(DAO_TEXT_PROVIDER_HEADER)
+    // Exercise both the UTF-16 and UTF-32 builds at every length transition.
+    const char edges[] = "\x7f\xc2\x80\xdf\xbf\xe0\xa0\x80\xed\x9f\xbf\xee\x80\x80"
+                         "\xef\xbf\xbf\xf0\x90\x80\x80\xf4\x8f\xbf\xbf";
+    const auto wide = text::fromUtf8(edges, sizeof(edges) - 1);
+    EXPECT(wide.size() == (sizeof(wchar_t) == 2 ? 11u : 9u));
+    EXPECT(text::toUtf8(wide.data(), wide.size()) == edges);
+    for (const char *invalid : {"\x80", "\xc2", "\xc3!", "\xc0\x80", "\xe0\x80\x80", "x\xed\xa0\x80",
+                                "\xed\xbf\xbf", "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xf0\x90\x80", "\xff"})
+        EXPECT(text::fromUtf8(invalid, std::strlen(invalid)).empty());
+    const wchar_t lone[] = {static_cast<wchar_t>(0xdc00), static_cast<wchar_t>(0xd800), L'A'};
+    EXPECT(text::toUtf8(lone, 1).empty() && text::toUtf8(lone + 1, 1).empty());
+    EXPECT(text::toUtf8(lone + 1, 2).empty());
+#endif
     char tag[4] = {'?', '?', '?', '!'};
     EXPECT(text::writeTag(L"TAG", tag, 3) && std::memcmp(tag, "TAG!", 4) == 0);
     EXPECT(!text::writeTag(nullptr, tag, 2));
