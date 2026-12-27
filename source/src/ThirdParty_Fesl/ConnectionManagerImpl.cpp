@@ -750,7 +750,17 @@ void Fesl::ConnectionState4::OnActivate(const void *arg)
 void __cdecl Fesl::FUN_00431FA0(MemberCallback *volatile callback, int status, int value)
 {
     MemberCallback *data = callback;
+#if defined(_WIN64)
+    // MSVC stores a signed this-adjustment after the complete code pointer.
+    // The second DWORD on x64 is still part of that pointer. For a single
+    // inheritance callback the descriptor's zeroed tail supplies adjustment 0.
+    int adjustment;
+    memcpy(&adjustment, reinterpret_cast<const char *>(&data->storage) + sizeof(data->storage.method),
+           sizeof(adjustment));
+    data->storage.method(static_cast<char *>(data->receiver) + adjustment, status, value);
+#else
     data->storage.method(static_cast<char *>(data->receiver) + data->storage.words[1], status, value);
+#endif
 }
 
 // FUNCTION: 0x004320C0

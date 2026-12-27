@@ -109,5 +109,5 @@ GraphicsStructures::ObjectNode *GraphicsStructures::ObjectNodeCrustBlueprint::In
 // the exe folds this trivial body with bytes b890010000c3 (0x005B0A90)
 unsigned int GraphicsStructures::ObjectNodeCrustBlueprint::GetNodeSize()
 {
-    return 400;
+    return sizeof(ObjectNodeCrust);
 }

@@ -27,7 +27,7 @@ GraphicsStructures::ObjectNodeCloth *__cdecl CreateObjectNodeCloth(
 // FUNCTION: 0x005B36B0
 unsigned GraphicsStructures::ObjectNodeClothBlueprint::GetNodeSize()
 {
-    return 1472;
+    return sizeof(ObjectNodeCloth);
 }
 
 // FUNCTION: 0x005B36C0

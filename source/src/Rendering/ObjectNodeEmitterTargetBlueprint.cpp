@@ -23,7 +23,7 @@
 // FUNCTION: 0x005B0A90
 unsigned GraphicsStructures::ObjectNodeEmitterTargetBlueprint::GetNodeSize()
 {
-    return 400;
+    return sizeof(ObjectNodeEmitterTarget);
 }
 
 // FUNCTION: 0x005B0AA0

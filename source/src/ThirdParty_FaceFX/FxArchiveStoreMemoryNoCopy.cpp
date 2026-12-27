@@ -59,7 +59,8 @@ int OC3Ent::Face::FxArchiveStoreMemoryNoCopy::vf20()
 
 unsigned OC3Ent::Face::FxArchiveStoreMemoryNoCopy::GetKind()
 {
-    return 0x14;
+    // FxArchive uses this value to return the store to the correct size class.
+    return sizeof(*this);
 }
 
 // FUNCTION: 0x00A1C480
