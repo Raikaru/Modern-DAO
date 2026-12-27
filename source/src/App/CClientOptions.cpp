@@ -1186,13 +1186,29 @@ CClientOptions::CClientOptions()
 
     settingsDirectory.Assign(L".\\");
     wchar_t pathBuf[MAX_PATH];
-    HRESULT result = SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, pathBuf);
-    if (result == S_OK)
+#if defined(_WIN64)
+    // Run parses -writedir before it creates the client options. Keep this
+    // build's INI (including LastPlayedGame) alongside its own profile and
+    // saves. Windows profile APIs expect the absolute INI path.
+    EclipseGame *game = GetEclipseGame();
+    if (game && game->writeDirectory.size())
     {
-        settingsDirectory.Assign(pathBuf);
+        DWORD length = GetFullPathNameW(game->writeDirectory.c_str(), MAX_PATH, pathBuf, 0);
+        settingsDirectory = length && length < MAX_PATH ? ECBase::ECString(pathBuf) : game->writeDirectory;
         if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
-        {
             settingsDirectory.append(L"\\");
+    }
+    else
+#endif
+    {
+        HRESULT result = SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, pathBuf);
+        if (result == S_OK)
+        {
+            settingsDirectory.Assign(pathBuf);
+            if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
+            {
+                settingsDirectory.append(L"\\");
+            }
         }
     }
     settingsDirectory = settingsDirectory + L"BioWare\\Dragon Age\\Settings\\";
