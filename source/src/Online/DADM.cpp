@@ -27,7 +27,7 @@
 #include "EngineServices.h"
 #include "ECLog.h"
 #include "GameModeController.h"
-#include <shlobj.h>
+#include "Port/LocationProvider.h"
 #include <string.h>
 #include "PopupData.h"
 #include "GUI/DragonAgeGUISystem.h"
@@ -447,7 +447,6 @@ void DADM::PacketBuffer::WriteWString(const ECBase::PoolString &str)
 bool DADM::Initialize(bool a, bool b, bool c, bool d, bool e)
 {
     WSADATA wsa;
-    wchar_t path[260];
     autoDownloadOffers = a;
     autoDownloadNewEntitlements = b;
     autoDownloadOldEntitlements = c;
@@ -488,9 +487,10 @@ bool DADM::Initialize(bool a, bool b, bool c, bool d, bool e)
         }
         state = 3;
     }
-    if (SHGetFolderPathW(0, 5, 0, 0, path) == 0)
+    const auto documents = ::dao::port::paths::documents();
+    if (!documents.empty())
     {
-        documentsPath.Assign(path);
+        documentsPath.Assign(documents.c_str());
         unsigned int len = documentsPath.length();
         unsigned int idx = len - 1;
         const wchar_t *ps = (idx <= len) ? (documentsPath.c_str() + idx) : (documentsPath.c_str() + len);

@@ -6,6 +6,8 @@
 #include "Port/UpdateProvider.h"
 #include "Port/WindowProvider.h"
 #include "Port/Time.h"
+#include "Port/LocationProvider.h"
+#include <thread>
 #include "Port/Sync.h"
 #include "Port/Providers/WindowsPath.h"
 
@@ -184,11 +186,37 @@ static bool threadTests()
     return true;
 }
 
+static bool processTests()
+{
+    const auto image = host::paths::executable();
+    EXPECT(!image.empty() && !host::paths::parentDirectory(image).empty());
+    EXPECT(host::paths::absolute(image.c_str()) == image);
+    EXPECT(host::paths::absolute(nullptr).empty() && host::paths::absolute(L"").empty());
+    EXPECT(!host::paths::absolute(L".").empty());
+    EXPECT(!host::openMutex(nullptr) && !host::openMutex(L""));
+    const auto name = L"DAOPhase5Test-" + std::to_wstring(::GetCurrentProcessId());
+    auto first = host::openMutex(name.c_str());
+    auto second = host::openMutex(name.c_str());
+    EXPECT(first && second && first->tryLock());
+    bool acquired = false;
+    auto contender = [&] {
+        acquired = second->tryLock();
+        if (acquired)
+            second->unlock();
+    };
+    std::thread(contender).join();
+    EXPECT(!acquired);
+    first->unlock();
+    std::thread(contender).join();
+    EXPECT(acquired);
+    return true;
+}
+
 #include "sync_contract.h"
 
 int main()
 {
-    if (!syncContract())
+    if (!syncContract() || !processTests())
         return 1;
     if (!threadTests() || !displayTests() || !fileTests() || !watchTests() || !profileTests())
         return 1;

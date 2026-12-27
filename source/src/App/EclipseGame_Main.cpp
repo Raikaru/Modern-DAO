@@ -85,7 +85,7 @@
 #include "ECResMan.h"
 #include "MessageRegistry.h"
 #include <direct.h>
-#include <shlobj.h>
+#include "Port/LocationProvider.h"
 #include <wctype.h>
 #include <windows.h>
 #include <string.h>
@@ -1820,10 +1820,10 @@ void EclipseGame::SetUpFileAliases()
     userDir.Assign(L".\\");
     if (writeDirectory.size() == 0)
     {
-        wchar_t folderPath[MAX_PATH];
-        if (SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, folderPath) == S_OK)
+        const auto documents = ::dao::port::paths::documents();
+        if (!documents.empty())
         {
-            userDir.Assign(folderPath);
+            userDir.Assign(documents.c_str());
             if (CharAtClamped(userDir, userDir.size() - 1) != L'\\')
             {
                 userDir.append(L"\\");

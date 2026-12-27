@@ -6,7 +6,7 @@
 #include "Multithreading/Mutex.h"
 #include "ECFileAccess/FileAccess.h"
 #include <windows.h>
-#include <shlobj.h>
+#include "Port/LocationProvider.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -334,18 +334,9 @@ ECLog::ECLog()
         channelEnabled[0x2f] = 0;
     }
     channelEnabled[0x2b] = 1;
-    wchar_t path[260];
-    wchar_t buf[260];
-    HRESULT hr = SHGetFolderPathW(0, 5, 0, 0, path);
-    if (hr == 0)
-    {
-        swprintf(buf, L"%ls\\BioWare\\Dragon Age\\Logs\\", path);
-    }
-    else
-    {
-        swprintf(buf, L"..\\Logs\\");
-    }
-    SetLogFolder(buf);
+    const auto documents = ::dao::port::paths::documents();
+    const std::wstring folder = documents.empty() ? L"..\\Logs\\" : documents + L"\\BioWare\\Dragon Age\\Logs\\";
+    SetLogFolder(ECBase::ECString(folder.c_str()));
     logName.Assign(L"DragonAge");
     LoadIni();
     lock = new Multithreading::Mutex(true, 0);

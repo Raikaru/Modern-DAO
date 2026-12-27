@@ -38,7 +38,7 @@
 #include "Diagnostics.h"
 #include "Renderer/Renderer.h"
 #include "KeyTexts.h"
-#include <shlobj.h>
+#include "Port/LocationProvider.h"
 #include "SmartData/AttributeFormatters.h"
 #include "String/String.h"
 
@@ -1185,7 +1185,6 @@ CClientOptions::CClientOptions()
     Observe(&swapMouseButtons);
 
     settingsDirectory.Assign(L".\\");
-    wchar_t pathBuf[MAX_PATH];
 #if defined(_WIN64)
     // Run parses -writedir before it creates the client options. Keep this
     // build's INI (including LastPlayedGame) alongside its own profile and
@@ -1193,18 +1192,18 @@ CClientOptions::CClientOptions()
     EclipseGame *game = GetEclipseGame();
     if (game && game->writeDirectory.size())
     {
-        DWORD length = GetFullPathNameW(game->writeDirectory.c_str(), MAX_PATH, pathBuf, 0);
-        settingsDirectory = length && length < MAX_PATH ? ECBase::ECString(pathBuf) : game->writeDirectory;
+        const auto absolute = ::dao::port::paths::absolute(game->writeDirectory.c_str());
+        settingsDirectory = absolute.empty() ? game->writeDirectory : ECBase::ECString(absolute.c_str());
         if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
             settingsDirectory.append(L"\\");
     }
     else
 #endif
     {
-        HRESULT result = SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, pathBuf);
-        if (result == S_OK)
+        const auto documents = ::dao::port::paths::documents();
+        if (!documents.empty())
         {
-            settingsDirectory.Assign(pathBuf);
+            settingsDirectory.Assign(documents.c_str());
             if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
             {
                 settingsDirectory.append(L"\\");

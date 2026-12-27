@@ -25,7 +25,8 @@
 #include "ECFileAccess/Aliases.h"
 #include <tinyxml.h>
 #include "ECResMan/ResMan.h"
-#include <windows.h>
+#include "Port/ApplicationProvider.h"
+#include "Port/FileProvider.h"
 #include "AddInRecord.h"
 #include "AddInXmlEntry.h"
 #include "CClientOptions.h"
@@ -189,21 +190,14 @@ bool AddInsManager::MarkAddInsXmlDirty()
 // FUNCTION: 0x005EDB20
 bool AddInsManager::TryLock()
 {
-    if (addInsXmlMutex != 0)
-    {
-        if (WaitForSingleObject(addInsXmlMutex, 0) == 0)
-        {
-            return true;
-        }
-    }
-    return false;
+    return addInsXmlMutex && addInsXmlMutex->tryLock();
 }
 
 // FUNCTION: 0x005EDB40
 void AddInsManager::Unlock()
 {
-    if (addInsXmlMutex != 0)
-        ReleaseMutex(addInsXmlMutex);
+    if (addInsXmlMutex)
+        addInsXmlMutex->unlock();
 }
 
 // FUNCTION: 0x005EDB60 std::vector<AddInXmlEntry>::size
@@ -537,84 +531,25 @@ void AddInsManager::FindAddInFolder(const ECBase::ECString &name, bool *found, b
 {
     *found = false;
     *hasFiles = false;
-    ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"ADDINS") + name;
     *isBuildAddIn = false;
-
-    WIN32_FIND_DATAW data;
-    HANDLE handle = FindFirstFileW(path.c_str(), &data);
-    if (handle != INVALID_HANDLE_VALUE)
+    // An empty user directory does not mask populated build content.
+    const wchar_t *aliases[] = {L"ADDINS", L"BUILD_ADDINS"};
+    for (unsigned i = 0; i < 2; ++i)
     {
-        DWORD error = 0;
-        while (error != ERROR_NO_MORE_FILES)
-        {
-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name.EqualsNoCase(data.cFileName))
-            {
-                *found = true;
-                FindClose(handle);
-                path = ECFileAccess::Aliases::Get()->Find(L"ADDINS") + name + L"\\" + "*";
-                handle = FindFirstFileW(path.c_str(), &data);
-                error = 0;
-                do
-                {
-                    if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0)
-                    {
-                        *hasFiles = true;
-                        FindClose(handle);
-                        return;
-                    }
-                    if (!FindNextFileW(handle, &data))
-                    {
-                        error = GetLastError();
-                    }
-                } while (error != ERROR_NO_MORE_FILES);
-                FindClose(handle);
-                break;
-            }
-            if (!FindNextFileW(handle, &data))
-            {
-                error = GetLastError();
-            }
-        }
-        FindClose(handle);
-    }
-
-    path = ECFileAccess::Aliases::Get()->Find(L"BUILD_ADDINS") + name;
-    handle = FindFirstFileW(path.c_str(), &data);
-    if (handle != INVALID_HANDLE_VALUE)
-    {
-        DWORD error = 0;
-        while (error != ERROR_NO_MORE_FILES)
-        {
-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name.EqualsNoCase(data.cFileName))
-            {
-                *found = true;
-                *isBuildAddIn = true;
-                FindClose(handle);
-                path = ECFileAccess::Aliases::Get()->Find(L"BUILD_ADDINS") + name + L"\\" + "*";
-                handle = FindFirstFileW(path.c_str(), &data);
-                error = 0;
-                do
-                {
-                    if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0)
-                    {
-                        *hasFiles = true;
-                        FindClose(handle);
-                        return;
-                    }
-                    if (!FindNextFileW(handle, &data))
-                    {
-                        error = GetLastError();
-                    }
-                } while (error != ERROR_NO_MORE_FILES);
-                FindClose(handle);
-                break;
-            }
-            if (!FindNextFileW(handle, &data))
-            {
-                error = GetLastError();
-            }
-        }
-        FindClose(handle);
+        ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(aliases[i]) + name;
+        bool exists = false;
+        ::dao::port::files::find(path.c_str(), [&](const ::dao::port::files::Entry &entry) {
+            if (entry.directory && name.EqualsNoCase(entry.name))
+                exists = true;
+        });
+        if (!exists)
+            continue;
+        *found = true;
+        *isBuildAddIn = i == 1;
+        path.append(L"\\*");
+        ::dao::port::files::find(path.c_str(), [&](const ::dao::port::files::Entry &) { *hasFiles = true; });
+        if (*hasFiles)
+            return;
     }
 }
 
@@ -1591,8 +1526,7 @@ AddInsManager::AddInsManager() : ECBase::ECDynArray<AddInRecord>(0), records10(0
 {
     hasCompletedAddInLoad = 0;
     isAddInsXmlDirty = 0;
-    addInsXmlMutex = 0;
-    addInsXmlMutex = CreateMutexW(0, 0, L"DragonAgeAddInsXML");
+    addInsXmlMutex = ::dao::port::openMutex(L"DragonAgeAddInsXML");
 }
 
 // FUNCTION: 0x005F9070
@@ -1657,7 +1591,7 @@ void AddInsManager::ReleaseAllResources()
     }
 
     entries20.Clear(false);
-    CloseHandle(addInsXmlMutex);
+    addInsXmlMutex.reset();
 }
 
 // FUNCTION: 0x005FA090

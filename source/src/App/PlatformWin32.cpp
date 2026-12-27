@@ -9,6 +9,7 @@
 #include "Port/ApplicationProvider.h"
 #include "Eclipse/SplashScreen.h"
 #include "Eclipse/PlatformWin32.h"
+#include "Port/LocationProvider.h"
 #include "KeyTexts.h"
 #include "CClientOptions.h"
 #include "CpuFeatures.h"
@@ -421,7 +422,6 @@ void CommitOptionsMessage::vf20(int, int, int, int)
 ECBase::ECString Eclipse::PlatformWin32::GetExecutableVersion()
 {
     UINT valueLength;
-    wchar_t modulePath[MAX_PATH];
     DWORD infoSize;
     BOOL success;
     DWORD translation;
@@ -430,7 +430,10 @@ ECBase::ECString Eclipse::PlatformWin32::GetExecutableVersion()
     if (!s_version.empty())
         return s_version;
     s_version.Assign(L"1.0");
-    GetModuleFileNameW(NULL, modulePath, MAX_PATH);
+    const auto filename = ::dao::port::paths::executable();
+    if (filename.empty())
+        return s_version;
+    const auto *modulePath = filename.c_str();
     DWORD handle;
     infoSize = GetFileVersionInfoSizeW(modulePath, &handle);
     if (infoSize == 0)

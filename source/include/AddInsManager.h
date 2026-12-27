@@ -2,6 +2,7 @@
 #include "ECBase/ECDynArray.h"
 #include "AddInRecord.h"
 #include "AddInXmlEntry.h"
+#include "Port/Application.h"
 
 class TiXmlElement;
 class TiXmlNode;
@@ -93,5 +94,5 @@ class AddInsManager : public ECBase::ECDynArray<AddInRecord>
     bool hasCompletedAddInLoad;                  // +0x2F4
     bool isAddInsXmlDirty;                       // +0x2F5
     char pad2F6[2];
-    void *addInsXmlMutex; // +0x2F8
+    ::dao::port::ProcessLock addInsXmlMutex; // +0x2F8
 };

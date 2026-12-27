@@ -1,6 +1,7 @@
 #include "Port/Application.h"
 #include "Port/Audio.h"
 #include "Port/Files.h"
+#include "Port/Locations.h"
 #include "Port/Movie.h"
 #include "Port/Settings.h"
 #include "Port/Simulation.h"
@@ -38,6 +39,11 @@ struct Host final : Application
 
 static void hostTests()
 {
+    EXPECT(paths::parentDirectory(L"C:\\test.exe") == L"C:\\");
+    EXPECT(paths::parentDirectory(L"C:\\program files\\app.exe") == L"C:\\program files");
+    EXPECT(paths::parentDirectory(L"/app") == L"/");
+    EXPECT(paths::parentDirectory(L"app").empty());
+    EXPECT(paths::parentDirectory(L"").empty());
     Host host;
     EXPECT(!launch(host, L"", L"", true) && host.runs == 0);
     EXPECT(!launch(host, L"app", L"args", true) && host.quits == 0);
