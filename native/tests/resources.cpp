@@ -1,5 +1,6 @@
 #include "data/dds.h"
 #include "data/save.h"
+#include "data/save_area.h"
 #include <iostream>
 
 namespace {
@@ -42,6 +43,39 @@ void area()
     invalid([&]{ areaLayout(b); });
     put(b, 96, 4); put(b, 72, nullRef);
     invalid([&]{ areaLayout(b); });
+}
+
+void visitedAreas()
+{
+    using namespace Gff4::FieldId;
+    // Inline campaign placement, followed by a list of two visited areas.
+    Bytes b(168);
+    write(b, 0, "GFF V4.0PC  SAVEV0.1");
+    put(b, 20, 3); put(b, 24, 124);
+    write(b, 28, "SAVE"); put(b, 32, 2); put(b, 36, 76); put(b, 40, 8);
+    write(b, 44, "MODU"); put(b, 48, 1); put(b, 52, 100); put(b, 56, 4);
+    write(b, 60, "ARE1"); put(b, 64, 1); put(b, 68, 112); put(b, 72, 4);
+    put(b, 76, SavegameCampaign); put(b, 80, 0x40000001);
+    put(b, 88, SavegameAreaList); put(b, 92, 0xc0000002); put(b, 96, 4);
+    put(b, 100, CampaignCIFEntryArea); put(b, 104, 14);
+    put(b, 112, Tag); put(b, 116, 14);
+    put(b, 124, 20); put(b, 128, 8);
+    put(b, 132, 2); put(b, 136, 28); put(b, 140, 36);
+    put(b, 144, 1); put(b, 148, 'B');
+    put(b, 152, 1); put(b, 156, 'a');
+    put(b, 160, 1); put(b, 164, 'b');
+    auto current = [&]{ return activeArea(Gff(b, "SAVE").root()); };
+    expect(current() == "b");
+    put(b, 136, 36); put(b, 140, 28);
+    expect(current() == "b");
+    put(b, 148, 'c');
+    invalid(current);
+    put(b, 148, 'b'); put(b, 140, 36);
+    invalid(current);
+    put(b, 124, nullRef); put(b, 140, 28);
+    invalid(current);
+    put(b, 132, 1);
+    expect(current() == "b");
 }
 
 void structure()
@@ -95,6 +129,7 @@ void texture()
 int main() try
 {
     area();
+    visitedAreas();
     structure();
     texture();
     std::cout << "Native data checks passed\n";

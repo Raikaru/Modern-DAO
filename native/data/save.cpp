@@ -1,4 +1,5 @@
 #include "save.h"
+#include "save_area.h"
 
 #include <Gff4/FieldIds.h>
 #include <algorithm>
@@ -92,10 +93,8 @@ Party readParty(const Installation &game, const fs::path &save)
 {
     const Gff file(readFile(save), "SAVE");
     const auto root = file.root();
-    const auto areas = root.children(SavegameAreaList);
-    check(areas.size() == 1, "Expected one active area in save");
     Party result;
-    result.area = lower(areas.front().text(Tag));
+    result.area = activeArea(root);
     result.layout = areaLayout(game.read(result.area + ".are"));
     const auto sizes = readSizes(game);
     const auto members = root.child(SavegamePartyList);
