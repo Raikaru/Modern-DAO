@@ -114,7 +114,7 @@ class CNetLayer : public INetLayer
     virtual int CloseUdpSocketsIfInitialized(int kind); // 0x00A347B0
     virtual int ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused,
                                 int consume);                // 0x00A330A0
-    virtual void SetResolvedHost(const ::dao::port::network::Address *resolved);          // 0x00A330C0
+    virtual void SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved);          // 0x00A330C0
     CNetLayer();                                             // 0x00A35520
     int AllocateConnection(int idA, int idB, int *outIndex); // 0x00A337F0
     int DecodeAndDeliverFrame(int sender, void *frame,

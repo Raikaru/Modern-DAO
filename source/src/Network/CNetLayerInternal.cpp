@@ -456,7 +456,7 @@ int AddressTranslationTask::Execute(float unused)
     int result;
     if (obj != 0)
     {
-        obj->SetResolvedHost(found ? &address : nullptr);
+        obj->SetResolvedHost(this, found ? &address : nullptr);
         result = 3;
     }
     else

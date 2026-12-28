@@ -1,5 +1,6 @@
 #pragma once
 #include "Port/Network.h"
+class AddressTranslationTask;
 class CNetLayerPlayerInfo;
 class CNetLayerSessionListEntry;
 class CNetLayerSessionInfo;
@@ -98,5 +99,5 @@ class INetLayer
     virtual int OpenUdpSocketsIfInitialized(int kind, int secondPort, int port, int flag) = 0;
     virtual int CloseUdpSocketsIfInitialized(int kind) = 0;
     virtual int ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused, int consume) = 0;
-    virtual void SetResolvedHost(const ::dao::port::network::Address *resolved) = 0;
+    virtual void SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved) = 0;
 };

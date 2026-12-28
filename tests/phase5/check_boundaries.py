@@ -37,7 +37,6 @@ INCLUDES = {
 }
 # This list intentionally describes who still owns concrete integration.
 OWNERS = {
-    "Winsock": ("Network/CNetLayerInternalWin32.cpp",),
     "Bink": ("Video/BinkVideo.cpp",),
     "FMOD": ("Audio/CContent_FMOD.cpp",),
     "PhysX": ("Physics/",),

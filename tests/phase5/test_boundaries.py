@@ -48,7 +48,7 @@ class DependencyChecks(unittest.TestCase):
             self.assertIn("GetClassInfo", scan.engine_symbols(path)[0])
 
     def test_authorized_sources(self):
-        self.assertTrue(scan.allowed("Winsock", "Network/CNetLayerInternalWin32.cpp"))
+        self.assertFalse(scan.allowed("Winsock", "Network/CNetLayerInternalWin32.cpp"))
         self.assertFalse(scan.allowed("Winsock", "Network/CNetLayerInternal.cpp"))
         self.assertTrue(scan.allowed("Bink", "Video/BinkVideo.cpp"))
         self.assertTrue(scan.allowed("PhysX", "Physics/PhysicsScene.cpp"))

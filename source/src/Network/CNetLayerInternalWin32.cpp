@@ -1,7 +1,7 @@
 // The original translation unit of CNetLayerInternal Win32/WinSock methods + WinSockError (0x00A43760..0x00A454D0).
 
 #include "PCH/CorePCH.h"
-#include <winsock2.h>
+#include "Port/NetworkProvider.h"
 #include "ReceiveUDPTask.h"
 #include "AddressTranslationTask.h"
 #include "ECBase/ECString.h"
@@ -25,61 +25,37 @@ extern const int kNetResolvePending;
 
 extern ECBase::ECString g_emptyString;
 
-extern const unsigned char kNetEndpointKindNone;
-
 extern const unsigned char kNetEndpointKindUdp;
 
-namespace Network
-{
-void FormatLastWinSockError();
-} // namespace Network
+namespace gameNet = dao::port::network;
+namespace transport = dao::port::network::transport;
 
-namespace dao { namespace port { namespace network {
-static_assert(sizeof(Socket) == sizeof(SOCKET), "Native socket must fit the worker argument");
-
-int waitForInput(Socket socket, int microseconds)
+// Both worker tasks include only the value types and these two entry points.
+// Keep all socket headers inside the provider chosen for this unit.
+int gameNet::waitForInput(Socket socket, int microseconds)
 {
-    if (socket == invalid || microseconds < 0)
-        return -1;
-    timeval timeout{microseconds / 1000000, microseconds % 1000000};
-    fd_set readable;
-    FD_ZERO(&readable);
-    FD_SET(socket, &readable);
-    return ::select(0, &readable, nullptr, nullptr, &timeout);
+    return transport::readable(socket, microseconds);
 }
 
-bool resolve(const char *name, Address &address)
+bool gameNet::resolve(const char *name, Address &address)
 {
-    const auto *host = ::gethostbyname(name);
-    if (!host || host->h_addrtype != AF_INET || host->h_length != sizeof(address) ||
-        !host->h_addr_list || !host->h_addr_list[0])
-        return false;
-    std::memcpy(&address, host->h_addr_list[0], sizeof(address));
-    return true;
+    return transport::lookup(name, address);
 }
-}}} // namespace dao::port::network
+
+static void FormatAddress(ECBase::ECString &text, gameNet::Address address)
+{
+    const auto *bytes = reinterpret_cast<const unsigned char *>(&address);
+    ECBase::ECString::Format(&text, L"%d.%d.%d.%d", bytes[0], bytes[1], bytes[2], bytes[3]);
+}
 
 // FUNCTION: 0x00A40920
 int CNetLayerInternal::SendDatagram(int endpointId, const void *data, unsigned int size, int kind, unsigned short port)
 {
-    const char *payload = static_cast<const char *>(data);
-    sockaddr_in sa{};
-    if (endpointId == -1 && kind == 1)
-    {
-        sa.sin_family = AF_INET;
-        sa.sin_port = htons(port);
-        sa.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-        int r = sendto(sockets[3], payload, size, 0, (sockaddr *)&sa, sizeof(sa));
-        return r != SOCKET_ERROR;
-    }
-    if ((unsigned int)endpointId < endpointCapacity && endpointKinds[endpointId] == 1)
-    {
-        sa.sin_family = AF_INET;
-        sa.sin_port = htons(endpointRecords[endpointId].port);
-        sa.sin_addr.s_addr = endpointRecords[endpointId].address;
-        int r = sendto(sockets[3], payload, size, 0, (sockaddr *)&sa, sizeof(sa));
-        return r != SOCKET_ERROR;
-    }
+    const auto socket = sockets[kNetUdpBroadcastSocketIndex];
+    if (endpointId == -1 && kind == kNetProtocolUdp)
+        return transport::sendDatagram(socket, {transport::broadcast(), port}, data, size);
+    if (static_cast<unsigned>(endpointId) < endpointCapacity && endpointKinds[endpointId] == kNetEndpointKindUdp)
+        return transport::sendDatagram(socket, endpointRecords[endpointId], data, size);
     return 0;
 }
 
@@ -90,95 +66,61 @@ CNetLayerInternal::~CNetLayerInternal()
     for (unsigned int i = 0; i < kNetSocketCount; ++i)
     {
         CloseTcpSocket(i);
-        if (sockets[i] != INVALID_SOCKET)
-        {
-            closesocket(sockets[i]);
-            sockets[i] = INVALID_SOCKET;
-        }
+        transport::release(sockets[i]);
+        sockets[i] = gameNet::invalid;
     }
     ReleaseTables();
-    if (networkStarted != 0)
-    {
-        WSACleanup();
-    }
+    if (networkStarted)
+        transport::stop();
 }
 
 // FUNCTION: 0x00A43810
 int CNetLayerInternal::CloseUdpSockets(int kind)
 {
-    if (kind == kNetProtocolUdp)
-    {
-        // The normal and broadcast slots can refer to the same socket.
-        const auto udp = sockets[kNetUdpSocketIndex];
-        const auto broadcast = sockets[kNetUdpBroadcastSocketIndex];
-        sockets[kNetUdpSocketIndex] = sockets[kNetUdpBroadcastSocketIndex] = INVALID_SOCKET;
-        if (udp != INVALID_SOCKET)
-            closesocket(udp);
-        if (broadcast != INVALID_SOCKET && broadcast != udp)
-            closesocket(broadcast);
-        return 1;
-    }
-    return 0;
+    if (kind != kNetProtocolUdp)
+        return 0;
+    const auto udp = sockets[kNetUdpSocketIndex];
+    const auto broadcast = sockets[kNetUdpBroadcastSocketIndex];
+    sockets[kNetUdpSocketIndex] = sockets[kNetUdpBroadcastSocketIndex] = gameNet::invalid;
+    transport::release(udp);
+    if (broadcast != udp)
+        transport::release(broadcast);
+    return 1;
 }
 
 // FUNCTION: 0x00A43880
 void CNetLayerInternal::StartNetwork()
 {
-    WSADATA wsaData;
-    if (WSAStartup(MAKEWORD(2, 0), &wsaData) == 0)
-    {
-        if (LOBYTE(wsaData.wVersion) == 2 && HIBYTE(wsaData.wVersion) == 0)
-        {
-            networkStarted = 1;
-            return;
-        }
-        WSACleanup();
-    }
-    networkStarted = 0;
+    networkStarted = transport::start();
 }
 
 // FUNCTION: 0x00A43900
-int CNetLayerInternal::ReceiveDatagram(int kind, SOCKET socket, int unused, int consume)
+int CNetLayerInternal::ReceiveDatagram(int kind, gameNet::Socket socket, int unused, int consume)
 {
-    int senderLength;
-    sockaddr_in sender;
     char data[960];
-
-    sender.sin_family = 0;
-    sender.sin_port = 0;
-    if (kind != kNetProtocolUdp)
+    if (kind != kNetProtocolUdp || kNetMaxFrameSize > sizeof(data))
         return 0;
-    senderLength = sizeof(sender);
-    int size = recvfrom(socket, data, kNetMaxFrameSize, consume ? 0 : MSG_PEEK, (sockaddr *)&sender, &senderLength);
-    if (size == SOCKET_ERROR || kind != kNetProtocolUdp)
+    gameNet::Endpoint sender{};
+    const int size = transport::receiveDatagram(socket, data, kNetMaxFrameSize, consume != 0, sender);
+    if (size < 0)
         return 0;
-    unsigned int port = ntohs(sender.sin_port);
-    unsigned int endpointId = FindOrAddEndpoint(kind, &sender.sin_addr, 0, port);
+    const auto endpointId = FindOrAddEndpoint(kind, &sender.address, nullptr, sender.port);
     if (endpointId != kNetInvalidEndpointId)
-    {
         QueueReceivedDatagram(data, size, endpointId);
-    }
     return 0;
 }
 
 // FUNCTION: 0x00A439E0
 int CNetLayerInternal::FillLocalAddressList(int kind)
 {
-    char name[256]{};
     if (kind == kNetProtocolUdp)
     {
-        localAddressCount = 0;
-        u_long addr = htonl(INADDR_LOOPBACK);
-        ++localAddressCount;
-        localAddresses[0].address = addr;
-        int i = 1;
-        const auto *h = gethostname(name, sizeof(name) - 1) == 0 ? gethostbyname(name) : nullptr;
-        for (; h && h->h_addrtype == AF_INET && h->h_length == 4 && h->h_addr_list &&
-               i < 128 && h->h_addr_list[i - 1]; ++i)
-        {
-            memcpy(&localAddresses[i].address, h->h_addr_list[i - 1], sizeof(localAddresses[i].address));
-            ++localAddressCount;
-        }
+        localAddressCount = 1;
+        localAddresses[0] = {transport::loopback(), 0};
+        transport::localAddresses([&](gameNet::Address address) {
+            localAddresses[localAddressCount++] = {address, 0};
+            return localAddressCount < 128;
+        });
         localAddressesFilled = 1;
     }
     return 1;
@@ -214,10 +156,9 @@ void CNetLayerInternal::GetResolvedAddress(unsigned int *outAddress)
 void CNetLayerInternal::EndResolveHost()
 {
     resolveMutex.Lock(-1);
-    if (resolveFinished == 0 && resolveRequest)
-    {
-        WSACancelAsyncRequest(resolveRequest);
-    }
+    // Resolution runs on an engine worker. Discard a late completion
+    // instead of trying to cancel a native asynchronous request.
+    resolveRequest = nullptr;
     resolving = 0;
     resolveFinished = 0;
     resolveSucceeded = 0;
@@ -227,55 +168,29 @@ void CNetLayerInternal::EndResolveHost()
 // FUNCTION: 0x00A43BA0
 int CNetLayerInternal::ReceiveTcpSocket(int *socketIndex, char **buffer, int *size)
 {
-    if (*socketIndex < 0 || *socketIndex >= 8 || !tcpStates[*socketIndex])
+    if (!socketIndex || !buffer || !size || static_cast<unsigned>(*socketIndex) >= kNetSocketCount ||
+        tcpStates[*socketIndex] != 1)
         return -1;
-    fd_set sockets;
-    FD_ZERO(&sockets);
-    if (tcpStates[*socketIndex] == 1)
-    {
-        FD_SET(tcpSockets[*socketIndex], &sockets);
-    }
-    if (select(*socketIndex + 1, &sockets, 0, 0, 0) == SOCKET_ERROR)
+    const int received = transport::receiveStream(tcpSockets[*socketIndex], *buffer, *size);
+    if (received <= 0)
         return -1;
-    if (FD_ISSET(tcpSockets[*socketIndex], &sockets) == 1)
-    {
-        int result = recv(tcpSockets[*socketIndex], *buffer, *size, 0);
-        if (result == 0)
-        {
-            return -1;
-        }
-        if (result == SOCKET_ERROR)
-        {
-            return -1;
-        }
-        if (result > 0)
-        {
-            *size = result;
-            return 1;
-        }
-    }
-    return 0;
+    *size = received;
+    return 1;
 }
 
 // FUNCTION: 0x00A43C80
 int CNetLayerInternal::SendTcpSocket(unsigned int index, const char *data, int size)
 {
-    if (index < 8 && tcpStates[index] != 0)
-    {
-        return send(tcpSockets[index], data, size, 0) == size;
-    }
-    return 0;
+    return index < kNetSocketCount && tcpStates[index] && transport::sendStream(tcpSockets[index], data, size);
 }
 
 // FUNCTION: 0x00A43CC0
 int CNetLayerInternal::CloseTcpSocket(unsigned int index)
 {
-    if (index >= 8 || tcpStates[index] == 0)
-    {
+    if (index >= kNetSocketCount || !tcpStates[index])
         return 0;
-    }
-    closesocket(tcpSockets[index]);
-    tcpSockets[index] = INVALID_SOCKET;
+    transport::release(tcpSockets[index]);
+    tcpSockets[index] = gameNet::invalid;
     tcpStates[index] = 0;
     return 1;
 }
@@ -283,124 +198,64 @@ int CNetLayerInternal::CloseTcpSocket(unsigned int index)
 // FUNCTION: 0x00A43D10
 int CNetLayerInternal::OpenUdpSockets(int kind, unsigned int secondPort, unsigned int port, int flag)
 {
-    sockaddr_in address;
-
     openUdpFlag = flag;
-    if (kind == kNetProtocolUdp && sockets[kNetUdpSocketIndex] == INVALID_SOCKET &&
-        sockets[kNetUdpBroadcastSocketIndex] == INVALID_SOCKET)
+    if (kind != kNetProtocolUdp || sockets[kNetUdpSocketIndex] != gameNet::invalid ||
+        sockets[kNetUdpBroadcastSocketIndex] != gameNet::invalid)
+        return 0;
+
+    // Both slots share one socket. Configure it completely before a receive
+    // task can see it, including discovery of any automatically chosen port.
+    const auto socket = transport::bindDatagram({0, static_cast<unsigned short>(port)}, true);
+    if (socket == gameNet::invalid)
+        return 0;
+    gameNet::Endpoint bound{};
+    if ((!port || !secondPort) && !transport::boundEndpoint(socket, bound))
     {
-        sockets[kNetUdpSocketIndex] = socket(AF_INET, SOCK_DGRAM, 0);
-        sockets[kNetUdpBroadcastSocketIndex] = sockets[kNetUdpSocketIndex];
-        if (sockets[kNetUdpSocketIndex] != INVALID_SOCKET && sockets[kNetUdpBroadcastSocketIndex] != INVALID_SOCKET)
-        {
-            memset(&address, 0, sizeof(address));
-            address.sin_family = AF_INET;
-            address.sin_addr.s_addr = htonl(INADDR_ANY);
-            address.sin_port = htons(static_cast<unsigned short>(port));
-            if (bind(sockets[kNetUdpSocketIndex], (sockaddr *)&address, sizeof(address)) != SOCKET_ERROR)
-            {
-                BOOL broadcast;
-                ReceiveUDPTask *waiter = new ReceiveUDPTask(sockets[kNetUdpSocketIndex], owner);
-                if (Multithreading::ThreadManager::Get()->QueueTask(waiter, 0))
-                {
-                    if (port == 0)
-                    {
-                        int addressSize = sizeof(address);
-                        if (getsockname(sockets[kNetUdpSocketIndex], (sockaddr *)&address, &addressSize) ==
-                            SOCKET_ERROR)
-                        {
-                            CloseUdpSockets(kind);
-                            return 0;
-                        }
-                        port = ntohs(address.sin_port);
-                    }
-                    broadcast = TRUE;
-                    if (setsockopt(sockets[kNetUdpBroadcastSocketIndex], SOL_SOCKET, SO_BROADCAST,
-                                   (const char *)&broadcast, sizeof(broadcast)) == SOCKET_ERROR)
-                    {
-                        CloseUdpSockets(kind);
-                        return 0;
-                    }
-                    if (secondPort == 0)
-                    {
-                        sockaddr_in secondAddress;
-                        int addressSize = sizeof(secondAddress);
-                        if (getsockname(sockets[kNetUdpBroadcastSocketIndex], (sockaddr *)&secondAddress,
-                                        &addressSize) == SOCKET_ERROR)
-                        {
-                            CloseUdpSockets(kind);
-                            return 0;
-                        }
-                        secondPort = ntohs(secondAddress.sin_port);
-                    }
-                    udpSecondPort = secondPort;
-                    udpPort = port;
-                    return 1;
-                }
-            }
-        }
-        CloseUdpSockets(kind);
+        transport::release(socket);
+        return 0;
     }
-    return 0;
+    sockets[kNetUdpSocketIndex] = sockets[kNetUdpBroadcastSocketIndex] = socket;
+    udpPort = port ? port : bound.port;
+    udpSecondPort = secondPort ? secondPort : bound.port;
+    auto *waiter = new ReceiveUDPTask(socket, owner);
+    if (!Multithreading::ThreadManager::Get()->QueueTask(waiter, nullptr))
+    {
+        delete waiter;
+        CloseUdpSockets(kind);
+        return 0;
+    }
+    return 1;
 }
 
 // FUNCTION: 0x00A43F60
 ECBase::ECString *CNetLayerInternal::GetEndpointAddressString(unsigned int endpointId)
 {
-    if (endpointId < endpointCapacity && endpointKinds[endpointId] != kNetEndpointKindNone &&
-        endpointKinds[endpointId] == kNetEndpointKindUdp)
-    {
-        in_addr address{};
-        address.s_addr = endpointRecords[endpointId].address;
-        static ECBase::ECString s_text;
-        s_text = ECBase::ECString(inet_ntoa(address));
-        return &s_text;
-    }
-    return &g_emptyString;
+    if (endpointId >= endpointCapacity || endpointKinds[endpointId] != kNetEndpointKindUdp)
+        return &g_emptyString;
+    static ECBase::ECString text;
+    FormatAddress(text, endpointRecords[endpointId].address);
+    return &text;
 }
 
 // FUNCTION: 0x00A44020
 ECBase::ECString *CNetLayerInternal::GetLocalHostAddressString()
 {
-    static ECBase::ECString s_text;
-    s_text.Assign(L"");
-    int started = 0;
-    char hostname[256]{};
-    WSADATA wsa;
-    if (gethostname(hostname, sizeof(hostname) - 1) != 0)
-    {
-        if (WSAStartup(MAKEWORD(2, 0), &wsa) != 0)
-            return &s_text;
-        started = 1;
-        if (gethostname(hostname, sizeof(hostname) - 1) != 0)
-        {
-            WSACleanup();
-            return &s_text;
-        }
-    }
-    ::dao::port::network::Address address{};
-    if (::dao::port::network::resolve(hostname, address))
-    {
-        in_addr native{};
-        native.s_addr = address;
-        s_text = ECBase::ECString(inet_ntoa(native));
-    }
-    if (started)
-        WSACleanup();
-    return &s_text;
+    static ECBase::ECString text;
+    text.Assign(L"");
+    gameNet::Address address{};
+    if (transport::localAddress(address))
+        FormatAddress(text, address);
+    return &text;
 }
 
 // FUNCTION: 0x00A44180
 ECBase::ECString *CNetLayerInternal::GetLocalAddressString(int kind, unsigned int index)
 {
-    if (kind == kNetProtocolUdp && localAddressesFilled != 0 && index < static_cast<unsigned int>(localAddressCount))
-    {
-        const auto *octets = reinterpret_cast<const unsigned char *>(&localAddresses[index].address);
-        static ECBase::ECString s_text;
-        ECBase::ECString::Format(&s_text, L"%d.%d.%d.%d", octets[0], octets[1], octets[2], octets[3]);
-        return &s_text;
-    }
-    return &g_emptyString;
+    if (kind != kNetProtocolUdp || !localAddressesFilled || index >= static_cast<unsigned>(localAddressCount))
+        return &g_emptyString;
+    static ECBase::ECString text;
+    FormatAddress(text, localAddresses[index].address);
+    return &text;
 }
 
 // FUNCTION: 0x00A44270
@@ -408,6 +263,7 @@ void CNetLayerInternal::BeginResolveHost(const ECBase::ECString &host)
 {
     resolveMutex.Lock(-1);
     resolvedRecord = {};
+    resolveRequest = nullptr;
     resolving = 1;
     resolveFinished = 0;
     resolveSucceeded = 0;
@@ -416,12 +272,17 @@ void CNetLayerInternal::BeginResolveHost(const ECBase::ECString &host)
         (*hostName.c_str() >= 'a' && *hostName.c_str() <= 'z'))
     {
         AddressTranslationTask *waiter = new AddressTranslationTask(owner, hostName);
-        if (!Multithreading::ThreadManager::Get()->QueueTask(waiter, 0))
+        resolveRequest = waiter;
+        if (!Multithreading::ThreadManager::Get()->QueueTask(waiter, nullptr))
+        {
+            resolveRequest = nullptr;
             resolving = 0;
+            delete waiter;
+        }
     }
     else
     {
-        u_long addr = inet_addr(hostName.c_str());
+        const auto addr = transport::numeric(hostName.c_str());
         resolveSucceeded = 1;
         resolveFinished = 1;
         resolvedRecord = {};
@@ -430,248 +291,41 @@ void CNetLayerInternal::BeginResolveHost(const ECBase::ECString &host)
     resolveMutex.Unlock();
 }
 
-namespace Network
-{
-// FUNCTION: 0x00A44410
-void __cdecl FormatLastWinSockError()
-{
-    ECBase::ECString text("No Error");
-    int error = WSAGetLastError();
-    switch (error)
-    {
-    case WSAEINTR:
-        text = "WSAEINTR";
-        break;
-    case WSAEBADF:
-        text = "WSAEBADF";
-        break;
-    case WSAEACCES:
-        text = "WSAEACCES";
-        break;
-    case WSAEFAULT:
-        text = "WSAEFAULT";
-        break;
-    case WSAEINVAL:
-        text = "WSAEINVAL";
-        break;
-    case WSAEMFILE:
-        text = "WSAEMFILE";
-        break;
-    case WSAEWOULDBLOCK:
-        text = "WSAEWOULDBLOCK";
-        break;
-    case WSAEINPROGRESS:
-        text = "WSAEINPROGRESS";
-        break;
-    case WSAEALREADY:
-        text = "WSAEALREADY";
-        break;
-    case WSAENOTSOCK:
-        text = "WSAENOTSOCK";
-        break;
-    case WSAEDESTADDRREQ:
-        text = "WSAEDESTADDRREQ";
-        break;
-    case WSAEMSGSIZE:
-        text = "WSAEMSGSIZE";
-        break;
-    case WSAEPROTOTYPE:
-        text = "WSAEPROTOTYPE";
-        break;
-    case WSAENOPROTOOPT:
-        text = "WSAENOPROTOOPT";
-        break;
-    case WSAEPROTONOSUPPORT:
-        text = "WSAEPROTONOSUPPORT";
-        break;
-    case WSAESOCKTNOSUPPORT:
-        text = "WSAESOCKTNOSUPPORT";
-        break;
-    case WSAEOPNOTSUPP:
-        text = "WSAEOPNOTSUPP";
-        break;
-    case WSAEPFNOSUPPORT:
-        text = "WSAEPFNOSUPPORT";
-        break;
-    case WSAEAFNOSUPPORT:
-        text = "WSAEAFNOSUPPORT";
-        break;
-    case WSAEADDRINUSE:
-        text = "WSAEADDRINUSE";
-        break;
-    case WSAEADDRNOTAVAIL:
-        text = "WSAEADDRNOTAVAIL";
-        break;
-    case WSAENETDOWN:
-        text = "WSAENETDOWN";
-        break;
-    case WSAENETUNREACH:
-        text = "WSAENETUNREACH";
-        break;
-    case WSAENETRESET:
-        text = "WSAENETRESET";
-        break;
-    case WSAECONNABORTED:
-        text = "WSAECONNABORTED";
-        break;
-    case WSAECONNRESET:
-        text = "WSAECONNRESET";
-        break;
-    case WSAENOBUFS:
-        text = "WSAENOBUFS";
-        break;
-    case WSAEISCONN:
-        text = "WSAEISCONN";
-        break;
-    case WSAENOTCONN:
-        text = "WSAENOTCONN";
-        break;
-    case WSAESHUTDOWN:
-        text = "WSAESHUTDOWN";
-        break;
-    case WSAETOOMANYREFS:
-        text = "WSAETOOMANYREFS";
-        break;
-    case WSAETIMEDOUT:
-        text = "WSAETIMEDOUT";
-        break;
-    case WSAECONNREFUSED:
-        text = "WSAECONNREFUSED";
-        break;
-    case WSAELOOP:
-        text = "WSAELOOP";
-        break;
-    case WSAENAMETOOLONG:
-        text = "WSAENAMETOOLONG";
-        break;
-    case WSAEHOSTDOWN:
-        text = "WSAEHOSTDOWN";
-        break;
-    case WSAEHOSTUNREACH:
-        text = "WSAEHOSTUNREACH";
-        break;
-    case WSAENOTEMPTY:
-        text = "WSAENOTEMPTY";
-        break;
-    case WSAEPROCLIM:
-        text = "WSAEPROCLIM";
-        break;
-    case WSAEUSERS:
-        text = "WSAEUSERS";
-        break;
-    case WSAEDQUOT:
-        text = "WSAEDQUOT";
-        break;
-    case WSAESTALE:
-        text = "WSAESTALE";
-        break;
-    case WSAEREMOTE:
-        text = "WSAEREMOTE";
-        break;
-    case WSASYSNOTREADY:
-        text = "WSASYSNOTREADY";
-        break;
-    case WSAVERNOTSUPPORTED:
-        text = "WSAVERNOTSUPPORTED";
-        break;
-    case WSANOTINITIALISED:
-        text = "WSANOTINITIALISED";
-        break;
-    case WSAEDISCON:
-        text = "WSAEDISCON";
-        break;
-    case WSAENOMORE:
-        text = "WSAENOMORE";
-        break;
-    case WSAECANCELLED:
-        text = "WSAECANCELLED";
-        break;
-    case WSAEINVALIDPROCTABLE:
-        text = "WSAEINVALIDPROCTABLE";
-        break;
-    case WSAEINVALIDPROVIDER:
-        text = "WSAEINVALIDPROVIDER";
-        break;
-    case WSAEPROVIDERFAILEDINIT:
-        text = "WSAEPROVIDERFAILEDINIT";
-        break;
-    case WSASYSCALLFAILURE:
-        text = "WSASYSCALLFAILURE";
-        break;
-    case WSASERVICE_NOT_FOUND:
-        text = "WSASERVICE_NOT_FOUND";
-        break;
-    case WSATYPE_NOT_FOUND:
-        text = "WSATYPE_NOT_FOUND";
-        break;
-    case WSA_E_NO_MORE:
-        text = "WSA_E_NO_MORE";
-        break;
-    case WSA_E_CANCELLED:
-        text = "WSA_E_CANCELLED";
-        break;
-    case WSAEREFUSED:
-        text = "WSAEREFUSED";
-        break;
-    }
-    ECBase::ECString::Format(&text, L"WinSockError: %i (%ls)", error, text.c_str());
-}
-
-} // namespace Network
-
 // FUNCTION: 0x00A45320
 int CNetLayerInternal::ConnectTcpSocket(unsigned int index, const ECBase::ECString *host, int port)
 {
-    if (index >= 8 || tcpStates[index] == 1)
-    {
+    if (!host || index >= kNetSocketCount || tcpStates[index] == 1)
         return 0;
-    }
-    ::dao::port::network::Address address{};
-    if (!::dao::port::network::resolve(host->ToNarrow().c_str(), address))
-    {
+    gameNet::Address address{};
+    if (!gameNet::resolve(host->ToNarrow().c_str(), address))
         return 0;
-    }
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET)
-    {
+    const auto socket = transport::connectStream({address, static_cast<unsigned short>(port)});
+    if (socket == gameNet::invalid)
         return 0;
-    }
-    sockaddr_in sa{};
-    sa.sin_family = AF_INET;
-    sa.sin_addr.s_addr = address;
-    sa.sin_port = htons(static_cast<u_short>(port));
-    int c = connect(s, (sockaddr *)&sa, sizeof(sa));
-    if (c == SOCKET_ERROR)
-    {
-        closesocket(s);
-        return 0;
-    }
-    tcpSockets[index] = s;
+    tcpSockets[index] = socket;
     tcpStates[index] = 1;
     return 1;
 }
 
 // FUNCTION: 0x00A45440
-void CNetLayerInternal::SetResolvedHost(const ::dao::port::network::Address *resolved)
+void CNetLayerInternal::SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved)
 {
     resolveMutex.Lock(-1);
-    resolveFinished = 1;
-    if (resolved)
+    if (task && task == resolveRequest)
     {
-        resolveSucceeded = 1;
+        resolveRequest = nullptr;
+        resolveFinished = 1;
+        resolveSucceeded = resolved != nullptr;
         resolvedRecord = {};
-        resolvedRecord.address = *resolved;
-        resolveMutex.Unlock();
-        return;
+        if (resolved)
+            resolvedRecord.address = *resolved;
     }
-    resolveSucceeded = 0;
-    Network::FormatLastWinSockError();
     resolveMutex.Unlock();
 }
 
-SOCKET CNetLayerInternal::GetUdpSocket()
+gameNet::Socket CNetLayerInternal::GetUdpSocket()
 {
-    return sockets[3];
+    return sockets[kNetUdpBroadcastSocketIndex];
 }
 
 // CNetLayerInternal / CNetLayerWindow timeout and sequence constants (GOG .rdata 0x00B58E7C..0x00B58EB3, 56 B).

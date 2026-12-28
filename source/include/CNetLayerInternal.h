@@ -1,5 +1,6 @@
 #pragma once
 #include "Port/Network.h"
+class AddressTranslationTask;
 #include <string.h>
 #include <stdio.h>
 #include "Multithreading/Mutex.h"
@@ -54,7 +55,7 @@ class CNetLayerInternal
     ECBase::ECString *GetLocalAddressString(int kind, unsigned int index);
     void BeginResolveHost(const ECBase::ECString &host);
     int ConnectTcpSocket(unsigned int index, const ECBase::ECString *host, int port);
-    void SetResolvedHost(const ::dao::port::network::Address *resolved);
+    void SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved);
     ::dao::port::network::Socket GetUdpSocket();               // folded getter of +0x10 (0x0041F050)
     int networkStarted;                  // +0x0
     ::dao::port::network::Socket sockets[8];                   // +0x4
@@ -75,7 +76,7 @@ class CNetLayerInternal
     unsigned short readCurrentId;        // +0x874
     unsigned short readNextId;           // +0x876
     Multithreading::Mutex resolveMutex;  // +0x878
-    void *resolveRequest = nullptr;               // +0x898
+    const AddressTranslationTask *resolveRequest = nullptr; // +0x898, borrowed while the task is pending
     char pad_089C[0x400];                // +0x89C unproven
     int resolving = 0;                       // +0xC9C
     int resolveFinished = 0;                 // +0xCA0

@@ -279,9 +279,9 @@ int CNetLayer::ReceiveDatagram(int kind, ::dao::port::network::Socket socket, in
 }
 
 // FUNCTION: 0x00A330C0
-void CNetLayer::SetResolvedHost(const ::dao::port::network::Address *resolved)
+void CNetLayer::SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved)
 {
-    internal->SetResolvedHost(resolved);
+    internal->SetResolvedHost(task, resolved);
 }
 
 // FUNCTION: 0x00A330D0
