@@ -27,3 +27,18 @@ The generated script contains only the test sources, generated shader arrays and
     colab run --gpu T4 ../dao-t4.py
 
 The test selects the EGL implementation using a temporary Vulkan ICD manifest scoped to the child process. It fails if the renderer reports a different adapter or a software driver. Check for the three raster results and a successful process exit. Check account usage again after the runtime stops.
+
+## Optional Linux physics
+
+Use an authorized Linux AMD64 PhysX 2.8.3.3 SDK with development headers, the five SDK include directories, NxuStream2 sources, the loader, the CPU runtime, cooking and the character controller. The four Debian packages can be extracted with dpkg-deb -x into one private prefix. Pass the parent of usr to CMake. The SDK is neither downloaded nor installed by the build. Its license and redistribution requirements remain separate.
+
+    python3 -B probes/game_data.py --game "/path/to/Dragon Age" --out ../private-inputs
+    cmake -S native -B ../dao-linux -DCMAKE_BUILD_TYPE=Release \
+      -DDAO_PHYSX_ROOT=/path/to/physx-linux \
+      -DDAO_PHYSICS_INPUTS="$PWD/../private-inputs"
+    cmake --build ../dao-linux --parallel
+    ctest --test-dir ../dao-linux --output-on-failure
+
+These tests require a game installation that includes area layouts and cooked meshes. Keep the generated inputs private. The build uses a private profile directory for the loader's .PhysX.conf and sets HOME only for the physics probes. It creates links to the original shared libraries inside the build directory. Keep the SDK in place while running tests.
+
+With the matching Windows x64 test data available, set DAO_PHYSICS_CONTROL to the directory containing its areaNNNN.csv, meshes.csv and cloth.csv files and build again. This supplies the same ray origins to both engines. The comparison checks mesh fingerprints, counts, ray hit flags and shape types, allows a 0.001 world unit difference in contact distances and reports cloth displacement differences separately. Both versions must still pass the anchor and output checks. See the Phase 6 results for the measured differences.

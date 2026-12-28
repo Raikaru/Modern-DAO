@@ -402,10 +402,10 @@ inline bool Collection(const Data &source, Word target, std::vector<Byte> &out)
 {
     const Byte *p = source.collection;
     if (!p || source.collectionSize < 51 || std::memcmp(p, "NXUSTREAM\0", 10) ||
-        p[10] != 0 || Read(p + 15) != 103 || (target != 281 && target != 284))
+        p[10] != 0 || Read(p + 15) != 103 || (target != 281 && target != 283 && target != 284))
         return false;
     const Word producer = Read(p + 11);
-    if (producer != 272 && producer != 281 && producer != 284)
+    if (producer != 272 && producer != 281 && producer != 283 && producer != 284)
         return false;
     std::vector<Byte> temp;
     if (!SceneConverter(source, target, temp).Convert(source))

@@ -105,7 +105,7 @@ int main(int argc, char **argv)
         check(scene != nullptr, "create scene");
         bool loaded = NXU::instantiateCollection(collection, *e.sdk, scene, nullptr, &observer);
         // Exercise NxuStream2's own writer too, independently of DAO's envelope.
-#if NX_SDK_VERSION_NUMBER == 284
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284
         size_t writtenSize = 0;
 #else
         int writtenSize = 0;
@@ -167,7 +167,7 @@ int main(int argc, char **argv)
                         a, b, z, int(!!picked), picked ? hit.distance : 0.f,
                         picked ? int(picked->getType()) : -1);
         }
-        printf("ray hits %u / 1024 mask %016llx SDK messages %u NXU warnings %u\n", hits, mask, e.diagnostics.messages, observer.warnings);
+        printf("ray hits %u / 1024 mask %016llx SDK messages %u NXU warnings %u\n", hits, static_cast<unsigned long long>(mask), e.diagnostics.messages, observer.warnings);
         e.sdk->releaseScene(*scene);
         return 0;
     } catch (const std::exception &e) {

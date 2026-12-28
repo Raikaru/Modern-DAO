@@ -3,7 +3,7 @@
 #include "Physics/MemoryStreamAdapters.h"
 #include "Physics/MemoryStream.h"
 #endif
-#if NX_SDK_VERSION_NUMBER == 284
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284
 #include "../source/include/Physics/LegacyCloth.h"
 #endif
 using namespace physics_test;
@@ -19,7 +19,7 @@ static bool inspect(NxPhysicsSDK &sdk, const char *type, Stream &in, Geometry &o
         out.verify(d, (d.flags & NX_MF_16_BIT_INDICES) != 0);
         sdk.releaseTriangleMesh(*mesh);
     } else if (std::strcmp(type, "CLTH") == 0) {
-#if NX_SDK_VERSION_NUMBER == 284
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284
         Stream cooked;
         check(Physics::LegacyCloth::Cook(in.data.data(), in.data.size(), cooked), "legacy cloth conversion");
         auto *mesh = sdk.createClothMesh(cooked);
@@ -61,7 +61,7 @@ static bool inspectGame(NxPhysicsSDK &sdk, const char *type, Stream &in, Geometr
         out.verify(desc, (desc.flags & NX_MF_16_BIT_INDICES) != 0);
         sdk.releaseTriangleMesh(*mesh);
     } else if (!strcmp(type, "CLTH")) {
-#if NX_SDK_VERSION_NUMBER == 284
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284
         auto *mesh = Physics::LegacyCloth::Load(sdk, input);
 #else
         auto *mesh = sdk.createClothMesh(input);
@@ -115,7 +115,8 @@ int main(int argc, char **argv)
             if (!inspect(*engine.sdk, tag, buffer, g)) ++failed;
 #endif
             fprintf(report.get(), "%u,%s,%u,%zu,%u,%u,%016llx,%016llx\n", count, tag, len,
-                    buffer.pos, g.vertices, g.triangles, g.points, g.topology);
+                    buffer.pos, g.vertices, g.triangles, static_cast<unsigned long long>(g.points),
+                    static_cast<unsigned long long>(g.topology));
             vertices += g.vertices;
             triangles += g.triangles;
             ++count;

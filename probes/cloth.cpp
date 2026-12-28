@@ -4,7 +4,7 @@
 #include "Physics/MemoryStream.h"
 #include "Physics/MemoryStreamAdapters.h"
 #include "Physics/MeshFootprint.h"
-#if NX_SDK_VERSION_NUMBER == 284 || defined(DAO_RECOOK_CONTROL)
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284 || defined(DAO_RECOOK_CONTROL)
 #include "Physics/LegacyCloth.h"
 #endif
 
@@ -18,7 +18,7 @@ static void Test(Engine &e, NxScene &scene, unsigned index, const std::vector<Nx
     Physics::MemoryStream stored;
     stored.storeBuffer(data.data(), unsigned(data.size()));
     auto input = stored.MakeReadStream();
-#if NX_SDK_VERSION_NUMBER == 284 || defined(DAO_RECOOK_CONTROL)
+#if NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284 || defined(DAO_RECOOK_CONTROL)
     auto *mesh = Physics::LegacyCloth::Load(*e.sdk, input);
 #else
     auto *mesh = e.sdk->createClothMesh(input);

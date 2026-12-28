@@ -1,4 +1,4 @@
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include "Physics/MemoryStreamAdapters.h"

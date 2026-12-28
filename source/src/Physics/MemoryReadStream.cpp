@@ -1,4 +1,6 @@
+#ifdef _MSC_VER
 #include "PCH/PhysicsPCH.h"
+#endif
 #include "Physics/MemoryStreamAdapters.h"
 
 #include <string.h>
