@@ -1,6 +1,6 @@
 # Native Linux build
 
-To load an area from a local save and explore it, follow [the Linux scene guide](SCENE.md).
+For the native game loop, see [Build and launch the offline game](ENGINE.md). To inspect a saved area with the direct Vulkan renderer, follow [the scene guide](SCENE.md). The backend tests below exercise the direct renderer independently of the game's DXVK Native path.
 
 See [GPU timings and the synthetic benchmark](benchmarks/RENDER.md) for the two-frame Vulkan path. For native physics, see [the Box3D adapter and fidelity tests](PHYSICS.md) and [the side-by-side CPU benchmark](benchmarks/README.md).
 

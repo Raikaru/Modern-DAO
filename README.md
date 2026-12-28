@@ -1,6 +1,9 @@
 # Modern DAO
 
-The [native Linux scene viewer](native/SCENE.md) reads a local PC installation and save, draws static environments through Vulkan and moves a party member's collision capsule with Box3D. See [the renderer tests](native/README.md), [GPU measurements](native/benchmarks/RENDER.md) and [physics comparisons](native/PHYSICS.md). The viewer does not yet run the full game loop.
+## Linux x86-64
+
+* **[Play the offline game](native/ENGINE.md)** with a private installation, SDKs and a separate save profile. The Linux executable uses SDL2, DXVK Native over Vulkan and Linux PhysX. [Playtests](evidence/phase6/linux-game.md) cover tactical combat, dialogue, an area transition and save comparisons with the Windows port and original PC game. Audio and online services are disabled.
+* **[Explore a saved area](native/SCENE.md)** with the direct Vulkan renderer and Box3D. This independent viewer draws static environments and moves a party member's collision capsule. See [renderer tests](native/README.md), [GPU measurements](native/benchmarks/RENDER.md) and [physics comparisons](native/PHYSICS.md).
 
 ## Windows x64 game
 
