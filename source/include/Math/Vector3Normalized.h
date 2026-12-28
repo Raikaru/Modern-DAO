@@ -23,7 +23,9 @@ template <class V> static __forceinline V *NormalizeXYZ(V *out, const V *v)
     return out;
 }
 
+#ifndef DAO_LINUX_ENGINE
 inline Math::Vector4f *Vector3::Normalized(Math::Vector4f *__restrict out, const Math::Vector4f *v)
 {
     return NormalizeXYZ(out, v);
 }
+#endif

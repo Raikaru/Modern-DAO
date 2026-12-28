@@ -299,6 +299,15 @@ float __cdecl Math::Vector4f::Distance(const Vector4f &a, const Vector4f &b)
     return sqrtf(s);
 }
 
+#ifdef DAO_LINUX_ENGINE
+// Many translation units only see Vector3.h. Give them one definition
+// even when Clang inlines all calls that include Vector3Normalized.h.
+Math::Vector4f *Vector3::Normalized(Math::Vector4f *__restrict out, const Math::Vector4f *v)
+{
+    return NormalizeXYZ(out, v);
+}
+#endif
+
 // FUNCTION: 0x00451A30
 Vector3 Vector3::Normalized(const Vector3 &v)
 {
