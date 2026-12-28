@@ -1,0 +1,496 @@
+#include <SDL.h>
+#include <sys/file.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include "PCH/AppPCH.h"
+#include "Port/ApplicationProvider.h"
+#include "Port/WindowProvider.h"
+#include "Port/LocationProvider.h"
+#include "ECInput/RawInput.h"
+#include "Input/DeviceStates.h"
+#include "Eclipse/IPlatform.h"
+#include "EclipseGame.h"
+#include "Multithreading/ThreadManager.h"
+#include "Physics/PhysicsManager.h"
+#include "Rect.h"
+#include "CClientOptions.h"
+
+extern CClientOptions *g_ClientOptions;
+float DAT_00c1d3d8 = std::numeric_limits<float>::infinity();
+double DAT_00c1d3d0 = std::numeric_limits<double>::infinity();
+
+namespace dao::port
+{
+class InstanceLock final : public NamedMutex
+{
+    int fd;
+
+  public:
+    explicit InstanceLock(int file) : fd(file)
+    {
+    }
+    ~InstanceLock() override
+    {
+        close(fd);
+    }
+    bool tryLock() override
+    {
+        return flock(fd, LOCK_EX | LOCK_NB) == 0;
+    }
+    void unlock() override
+    {
+        flock(fd, LOCK_UN);
+    }
+};
+ProcessLock openMutex(const wchar_t *name)
+{
+    if (!name)
+        return {};
+    const char *home = std::getenv("HOME");
+    if (!home || !*home)
+        return {};
+    const auto dir = std::filesystem::path(home) / ".local/share/modern-dao";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (ec)
+        return {};
+    std::string file;
+    for (auto c : paths::utf8(name))
+        file += (std::isalnum((unsigned char)c) ? c : '_');
+    const auto fd = open((dir / (file + ".lock")).c_str(), O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_RDWR, 0600);
+    if (fd < 0)
+        return {};
+    return std::make_unique<InstanceLock>(fd);
+}
+
+struct LinuxApp final : Application
+{
+    bool launch(const wchar_t *, const wchar_t *) override
+    {
+        return false;
+    }
+    bool openWebPage(const wchar_t *) override
+    {
+        return false;
+    }
+    void requestQuit() override
+    {
+        SDL_Event event{};
+        event.type = SDL_QUIT;
+        SDL_PushEvent(&event);
+    }
+    void warning(const wchar_t *message, const wchar_t *title) override
+    {
+        fprintf(stderr, "%s: %s\n", paths::utf8(title ? title : L"DAO").c_str(),
+                paths::utf8(message ? message : L"").c_str());
+    }
+};
+Application &application()
+{
+    static LinuxApp app;
+    return app;
+}
+
+namespace window
+{
+static SDL_Window *window(Surface p)
+{
+    return static_cast<SDL_Window *>(p);
+}
+
+class Host final : public Display
+{
+    bool captured = false;
+    Bounds clipBounds{};
+
+  public:
+    Quit pump(Surface filter) override
+    {
+        SDL_Event e{};
+        while (SDL_PollEvent(&e))
+        {
+            if (e.type == SDL_QUIT)
+                return {true, 0};
+            if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE)
+                return {true, 0};
+            if (filter)
+                continue;
+            auto *devices = Input::DeviceStates::Get();
+            auto *raw = devices ? devices->GetRawInputDevice() : nullptr;
+            if (!raw)
+                continue;
+            if (e.type == SDL_WINDOWEVENT)
+            {
+                if (e.window.event == SDL_WINDOWEVENT_ENTER)
+                    raw->SetCursorInside(true);
+                if (e.window.event == SDL_WINDOWEVENT_LEAVE)
+                    raw->SetCursorInside(false);
+                if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                    raw->SkipKeyboardBatch();
+            }
+            if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+            {
+                raw->SetCursorInside(true);
+                const Point position =
+                    e.type == SDL_MOUSEMOTION ? Point{e.motion.x, e.motion.y} : Point{e.button.x, e.button.y};
+                raw->SetHeldCursorPoint(SDL_GetRelativeMouseMode() ? Point{-1, -1} : position);
+            }
+            if (e.type == SDL_TEXTINPUT)
+                for (auto ch : paths::wide(e.text.text))
+                    raw->AddTypedCharacter({ch});
+            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)
+            {
+                int key = e.key.keysym.sym;
+                unsigned code = key < 128 ? unsigned(std::toupper(key)) : 0;
+                if (key >= SDLK_F1 && key <= SDLK_F12)
+                    code = 0x70 + key - SDLK_F1;
+                switch (key)
+                {
+                case SDLK_LEFT:
+                    code = 0x25;
+                    break;
+                case SDLK_UP:
+                    code = 0x26;
+                    break;
+                case SDLK_RIGHT:
+                    code = 0x27;
+                    break;
+                case SDLK_DOWN:
+                    code = 0x28;
+                    break;
+                case SDLK_HOME:
+                    code = 0x24;
+                    break;
+                case SDLK_END:
+                    code = 0x23;
+                    break;
+                case SDLK_DELETE:
+                    code = 0x2e;
+                    break;
+                case SDLK_INSERT:
+                    code = 0x2d;
+                    break;
+                case SDLK_PAGEDOWN:
+                    code = 0x22;
+                    break;
+                case SDLK_PAGEUP:
+                    code = 0x21;
+                    break;
+                default:
+                    break;
+                }
+                if (code)
+                    raw->QueueEvent({code, e.type == SDL_KEYDOWN ? 0x20000u : 0x10000u, raw->GetModifierMask(),
+                                     static_cast<unsigned char>(key > 0 && key < 127 ? key : 0)});
+            }
+        }
+        return {false, 0};
+    }
+    bool bounds(Surface s, Area area, Bounds &out) override
+    {
+        if (area == Area::Desktop)
+        {
+            SDL_Rect r{};
+            if (SDL_GetDisplayBounds(0, &r))
+                return false;
+            out = {r.x, r.y, r.x + r.w, r.y + r.h};
+            return true;
+        }
+        if (!s)
+            return false;
+        int x = 0, y = 0, w, h;
+        SDL_GetWindowSize(window(s), &w, &h);
+        if (area == Area::Outer)
+            SDL_GetWindowPosition(window(s), &x, &y);
+        out = {x, y, x + w, y + h};
+        return true;
+    }
+    std::uint32_t style(Surface s) override
+    {
+        return s ? SDL_GetWindowFlags(window(s)) : 0;
+    }
+    void restoreStyle(Surface s, bool windowed, std::uint32_t flags) override
+    {
+        if (!s)
+            return;
+        SDL_SetWindowFullscreen(window(s), windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+        SDL_SetWindowBordered(window(s), flags & SDL_WINDOW_BORDERLESS ? SDL_FALSE : SDL_TRUE);
+    }
+    Mode desktopMode() override
+    {
+        SDL_DisplayMode mode{};
+        SDL_GetDesktopDisplayMode(0, &mode);
+        return {unsigned(mode.w), unsigned(mode.h), false};
+    }
+    Bounds frame(int w, int h, std::uint32_t, bool) override
+    {
+        return {0, 0, w, h};
+    }
+    bool resize(Surface s, int w, int h) override
+    {
+        if (!s || w <= 0 || h <= 0)
+            return false;
+        SDL_SetWindowSize(window(s), w, h);
+        return true;
+    }
+    void move(Surface s, Point p) override
+    {
+        if (s)
+            SDL_SetWindowPosition(window(s), p.x, p.y);
+    }
+    void visible(Surface s, bool show) override
+    {
+        if (s)
+            (show ? SDL_ShowWindow : SDL_HideWindow)(window(s));
+    }
+    void showNormal(Surface s) override
+    {
+        if (s)
+        {
+            SDL_RestoreWindow(window(s));
+            SDL_ShowWindow(window(s));
+        }
+    }
+    void activate(Surface s) override
+    {
+        if (s)
+            SDL_RaiseWindow(window(s));
+    }
+    void title(Surface s, const wchar_t *text) override
+    {
+        if (s && text)
+            SDL_SetWindowTitle(window(s), paths::utf8(text).c_str());
+    }
+    bool pointer(Surface s, Point &p) override
+    {
+        if (!s)
+            return false;
+        SDL_GetMouseState(&p.x, &p.y);
+        return true;
+    }
+    bool warp(Surface s, Point p) override
+    {
+        if (!s)
+            return false;
+        SDL_WarpMouseInWindow(window(s), p.x, p.y);
+        return true;
+    }
+    bool clip(const Bounds *region) override
+    {
+        auto *s = SDL_GetMouseFocus();
+        if (!s)
+            return false;
+        captured = region;
+        if (region)
+            clipBounds = *region;
+        SDL_SetWindowGrab(s, region ? SDL_TRUE : SDL_FALSE);
+        return true;
+    }
+    bool clipping(Bounds &r) override
+    {
+        if (captured)
+            r = clipBounds;
+        return captured;
+    }
+    void cursorVisible(bool show) override
+    {
+        SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+    }
+};
+Display &display()
+{
+    static Host host;
+    return host;
+}
+} // namespace window
+} // namespace dao::port
+
+namespace
+{
+using namespace dao::port::window;
+class LinuxPlatform final : public Eclipse::IPlatform
+{
+    SDL_Window *handle = nullptr;
+    int pendingW = 0, pendingH = 0;
+    bool windowed = true;
+
+  public:
+    ~LinuxPlatform() override
+    {
+        DestroyMainWindow();
+    }
+    bool CreateMainWindow() override
+    {
+        if (handle)
+            return true;
+        int w = g_ClientOptions->resolutionWidth.Get(), h = g_ClientOptions->resolutionHeight.Get();
+        if (w < 320 || w > 8192)
+            w = 1280;
+        if (h < 200 || h > 8192)
+            h = 800;
+        fprintf(stderr, "Creating SDL Vulkan window %dx%d\n", w, h);
+        handle = SDL_CreateWindow("Modern DAO | Linux engine", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+                                  SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN);
+        if (!handle)
+            fprintf(stderr, "SDL %s\n", SDL_GetError());
+        SDL_StartTextInput();
+        return handle;
+    }
+    bool DestroyMainWindow() override
+    {
+        if (handle)
+        {
+            SDL_StopTextInput();
+            SDL_DestroyWindow(handle);
+            handle = nullptr;
+        }
+        return true;
+    }
+    Surface GetMainWindow() override
+    {
+        return handle;
+    }
+    bool IsWindowActive() override
+    {
+        return !handle || (SDL_GetWindowFlags(handle) & SDL_WINDOW_INPUT_FOCUS);
+    }
+    void SetForegroundWindow() override
+    {
+        display().activate(handle);
+    }
+    void ShowMainWindow() override
+    {
+        display().showNormal(handle);
+    }
+    void ClipCursorToWindow() override
+    {
+        if (handle)
+            SDL_SetWindowGrab(handle, SDL_TRUE);
+    }
+    void UnclipCursor() override
+    {
+        if (handle)
+            SDL_SetWindowGrab(handle, SDL_FALSE);
+    }
+    void HoldCursor() override
+    {
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+        if (auto *raw = Input::DeviceStates::Get()->GetRawInputDevice())
+            raw->SetHeldCursorPoint({-1, -1});
+    }
+    void ReleaseCursor() override
+    {
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+        Point p{};
+        if (auto *raw = Input::DeviceStates::Get()->GetRawInputDevice(); raw && display().pointer(handle, p))
+            raw->SetHeldCursorPoint(p);
+    }
+    void SetCursorClientPosition(Point p) override
+    {
+        if (display().warp(handle, p))
+            if (auto *raw = Input::DeviceStates::Get()->GetRawInputDevice())
+                raw->SetHeldCursorPoint(p);
+    }
+    bool GetCursorEdge(int *out) override
+    {
+        Point p{};
+        if (!out || !display().pointer(handle, p))
+            return false;
+        Rect client = GetClientRect();
+        out[0] = edge(p.x, client.w);
+        out[1] = edge(p.y, client.h);
+        return true;
+    }
+    bool PumpMessages(int *exitCode) override
+    {
+        if (auto *raw = Input::DeviceStates::Get()->GetRawInputDevice())
+            raw->ClearTypedInput();
+        const auto quit = display().pump();
+        if (!quit.requested)
+            return false;
+        Multithreading::ThreadManager::Get()->RequestShutdown();
+        if (exitCode)
+            *exitCode = quit.code;
+        return true;
+    }
+    bool SetPendingDisplayMode(int w, int h, bool mode) override
+    {
+        pendingW = w;
+        pendingH = h;
+        windowed = mode;
+        return true;
+    }
+    void ApplyPendingDisplayMode() override
+    {
+        if (!handle || !pendingW || !pendingH)
+            return;
+        display().restoreStyle(handle, windowed, 0);
+        if (windowed)
+            display().resize(handle, pendingW, pendingH);
+        pendingW = pendingH = 0;
+    }
+    Rect GetClientRect() override
+    {
+        Bounds b{};
+        display().bounds(handle, Area::Client, b);
+        return {b.left, b.top, b.width(), b.height()};
+    }
+    bool IsSSESupported() override
+    {
+        return true;
+    }
+    bool InitializePhysics() override
+    {
+        return Physics::PhysicsManager::Get()->Initialize(1, 1);
+    }
+    ECBase::ECString GetExecutableVersion() override
+    {
+        return ECBase::ECString(L"1.05.13263.0");
+    }
+};
+} // namespace
+
+int main(int argc, char **argv)
+try
+{
+    std::setlocale(LC_CTYPE, "");
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    fprintf(stderr, "Modern DAO Linux engine starting\n");
+    setenv("DXVK_WSI_DRIVER", "SDL2", 1);
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) < 0)
+    {
+        fprintf(stderr, "%s\n", SDL_GetError());
+        return 1;
+    }
+    auto lock = dao::port::openMutex(L"dragonage");
+    if (!lock || !lock->tryLock())
+        return 2;
+    int code = 1;
+    {
+        LinuxPlatform platform;
+        if (!Multithreading::ThreadManager::Create())
+            return 3;
+        if (auto *game = EclipseGame::Create(&platform))
+        {
+            fprintf(stderr, "Starting EclipseGame::Run\n");
+            std::string args = "-writedir=.\\UserData";
+            for (int i = 1; i < argc; i++)
+            {
+                args += ' ';
+                args += argv[i];
+            }
+            code = game->Run(ECBase::ECString(args.c_str()));
+            fprintf(stderr, "EclipseGame::Run returned %d\n", code);
+            EclipseGame::Destroy();
+        }
+        Multithreading::ThreadManager::Destroy();
+    }
+    lock->unlock();
+    SDL_Quit();
+    return code;
+}
+catch (const std::exception &e)
+{
+    fprintf(stderr, "Startup: %s\n", e.what());
+    return 4;
+}

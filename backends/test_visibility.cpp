@@ -1,6 +1,18 @@
 // Compare the original and x64 command streams on a deterministic moving scene.
 // The query sink supplies measured test values without a Direct3D device.
+#if defined(DAO_LINUX_ENGINE)
+#include "visibility.hpp"
+#include <stdexcept>
+namespace visibility {
+using namespace Umbra;
+using Byte = unsigned char;
+void Check(bool ok, const char *message) {
+    if (!ok) throw std::runtime_error(message);
+}
+}
+#else
 #include "visibility.h"
+#endif
 #include <array>
 #include <set>
 #include <cmath>
@@ -13,8 +25,13 @@ struct Services final : LibraryDefs::Services
     std::set<unsigned> queries;
     unsigned creates = 0, destroys = 0, errors = 0;
     void error(char *s) override { ++errors; fprintf(stderr,"Umbra error %s\n",s ? s : ""); }
+#if defined(DAO_LINUX_ENGINE)
+    void *allocateMemory(unsigned n) override { return std::malloc(n); }
+    void deallocateMemory(void *p) override { std::free(p); }
+#else
     void *allocateMemory(unsigned n) override { return _aligned_malloc(n, 16); }
     void deallocateMemory(void *p) override { _aligned_free(p); }
+#endif
     bool vf10(unsigned n) override { ++creates; return queries.insert(n).second; }
     void vf14(unsigned n) override { ++destroys; queries.erase(n); }
 };
@@ -167,6 +184,13 @@ void Test(FILE *f)
                     observer.vertices,observer.triangles,observer.view);
             fflush(f);
             Check(n[0] && n[0x30], "No reported visibility");
+#if defined(DAO_LINUX_ENGINE)
+            // The original renderer clears the depth target in this pass.
+            const bool mainPass = frame >= 4 && frame < 10;
+            Check(n[0xa0] == unsigned(mainPass) && n[0xa1] == unsigned(mainPass), "Depth pass boundaries");
+            Check(n[0x91] == unsigned(mainPass) && n[0x20] == (mainPass ? 2u : 1u), "Missing view or depth flush");
+            Check(!n[0x80] && !n[0x82] && !n[0x83], "Unexpected hardware query in CPU visibility");
+#endif
             if (!frame) {
                 Check(!(observer.visible & (1ull<<50)) && (observer.visible & (1ull<<51)),
                       "Cell or unbounded object");

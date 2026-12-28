@@ -1,0 +1,109 @@
+# Native x86-64 game. Keep its ABI compatibility definitions isolated from
+# the Vulkan scene, the SDK serializer and all other independent libraries.
+if(NOT TARGET dao_nxu OR NOT DAO_WINDOW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "DAO_ENGINE needs Clang, SDL2 (DAO_WINDOW) and DAO_PHYSX_ROOT on x86-64 Linux")
+endif()
+
+set(DAO_ENGINE_SDK "" CACHE PATH "Local root with fmod, eastl and tinyxml from the port kit")
+set(DAO_DXVK_ROOT "" CACHE PATH "DXVK Native prefix with include/dxvk and lib")
+foreach(file fmod/fmod_event.hpp eastl/EASTL/vector.h tinyxml/tinyxml.h)
+    if(NOT EXISTS "${DAO_ENGINE_SDK}/${file}")
+        message(FATAL_ERROR "Missing ${file} in DAO_ENGINE_SDK")
+    endif()
+endforeach()
+find_package(Python3 3.10 COMPONENTS Interpreter REQUIRED)
+find_package(JPEG REQUIRED)
+find_path(DXVK_HEADERS d3d9.h HINTS "${DAO_DXVK_ROOT}/include/dxvk" PATH_SUFFIXES dxvk REQUIRED)
+find_library(DXVK_D3D9 dxvk_d3d9 HINTS "${DAO_DXVK_ROOT}/lib" REQUIRED)
+find_path(STB_HEADERS stb/stb_image_resize.h REQUIRED)
+find_library(STB_LIB stb REQUIRED)
+find_path(AV_HEADERS libavcodec/avcodec.h REQUIRED)
+foreach(lib avcodec avformat avutil)
+    find_library(${lib}_LIB ${lib} REQUIRED)
+endforeach()
+
+# The original TinyXML sources are supplied separately. Do not apply the
+# engine PCH to them or use the engine allocator in shared libraries.
+set(xml "${DAO_ENGINE_SDK}/tinyxml")
+add_library(dao_tinyxml STATIC "${xml}/tinyxml.cpp" "${xml}/tinyxmlerror.cpp"
+    "${xml}/tinyxmlparser.cpp" "${xml}/tinystr.cpp")
+target_compile_features(dao_tinyxml PRIVATE cxx_std_17)
+
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/offline_audio.inl")
+set(root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(sdk "${DAO_ENGINE_SDK}/fmod")
+add_custom_command(OUTPUT "${generated}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/offline_audio.py" "${sdk}" "${generated}"
+    DEPENDS offline_audio.py "${root}/backends/fmod_plan.py" "${root}/evidence/amd64-api.csv"
+        "${sdk}/fmod.hpp" "${sdk}/fmod_event.hpp" VERBATIM)
+
+# Omit standalone PCH creators, a translation unit included by FeslCore,
+# Windows-only drivers, online transport, LCD support and the XML authoring tool.
+file(GLOB_RECURSE game CONFIGURE_DEPENDS "${root}/source/src/*.cpp")
+list(FILTER game EXCLUDE REGEX "(PCH|/FeslCore/IntrusiveList)[.]cpp$")
+list(FILTER game EXCLUDE REGEX "/ThirdParty_(AMDMultiGPU|ATL|NVAPI|LogitechLCD)/")
+list(FILTER game EXCLUDE REGEX "/App/(CKeyboardLCD|PlatformWin32|WinMain)[.]cpp$")
+list(FILTER game EXCLUDE REGEX "/Physics/PHYToXMLBuilder[.]cpp$")
+list(FILTER game EXCLUDE REGEX "/ThirdParty_Scaleform/(GAtomic|GFxMovieRootKoreanIME|GThreadsWin32)[.]cpp$")
+list(FILTER game EXCLUDE REGEX "/ThirdParty_DirtySDK/(DirtyLibWin|DirtyNet|DirtyNetWin|NetConn|NetConnLocalAddr|ProtoSSL|ProtoUpnp)[.]cpp$")
+list(LENGTH game game_count)
+message(STATUS "Building ${game_count} engine translation units for Linux")
+
+add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
+    threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
+target_compile_features(dao_game PRIVATE cxx_std_17)
+target_compile_definitions(dao_game PRIVATE DAO_LINUX_ENGINE _M_X64=100 _WIN64=1)
+target_include_directories(dao_game PRIVATE compat . "${CMAKE_CURRENT_BINARY_DIR}" "${root}/source/include")
+target_include_directories(dao_game SYSTEM PRIVATE "${DXVK_HEADERS}" "${sdk}" "${xml}"
+    "${DAO_ENGINE_SDK}/eastl" "${STB_HEADERS}" "${AV_HEADERS}")
+target_precompile_headers(dao_game PRIVATE compat/prefix.h)
+target_compile_options(dao_game PRIVATE -fms-extensions -fdeclspec -ffp-contract=off
+    -fno-strict-aliasing -ffunction-sections -fdata-sections
+    -Wno-address-of-temporary -Wno-ignored-attributes -Wno-microsoft -Wno-pragma-pack
+    -Wno-deprecated-declarations -Wno-inconsistent-missing-override -Wno-unknown-pragmas)
+target_link_libraries(dao_game PRIVATE dao_trees dao_nxu dao_tinyxml
+    SDL2::SDL2 glm::glm "${DXVK_D3D9}" EXPAT::EXPAT JPEG::JPEG ZLIB::ZLIB "${STB_LIB}"
+    "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
+# The game overrides operator new/delete. Do not interpose on DXVK, SDL or the SDK.
+set(exports "${CMAKE_CURRENT_SOURCE_DIR}/local.exports")
+target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--version-script=${exports}")
+set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
+
+
+if(BUILD_TESTING)
+    add_test(NAME engine_launcher COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/game_launcher.py")
+
+    # Build the adapters with the game's ABI. The fixtures do not require an
+    # SDL window, Vulkan device, running game, or any Windows helper.
+    function(host_check name)
+        add_executable(${name} ${ARGN})
+        target_compile_features(${name} PRIVATE cxx_std_17)
+        target_compile_definitions(${name} PRIVATE DAO_LINUX_ENGINE _M_X64=100 _WIN64=1 LINUX=1 NX64=1)
+        target_include_directories(${name} PRIVATE compat . "${root}/source/include")
+        target_include_directories(${name} SYSTEM PRIVATE "${DXVK_HEADERS}" "${AV_HEADERS}")
+        target_compile_options(${name} PRIVATE -fms-extensions -fdeclspec -Wno-ignored-attributes
+            -include "${CMAKE_CURRENT_SOURCE_DIR}/compat/prefix.h")
+    endfunction()
+    host_check(engine_formats ../tests/game_formats.cpp shader.cpp)
+    add_test(NAME engine_formats COMMAND engine_formats)
+    host_check(engine_visibility ../../backends/test_visibility.cpp visibility.cpp)
+    target_link_libraries(engine_visibility PRIVATE glm::glm)
+    add_test(NAME engine_visibility COMMAND engine_visibility "${CMAKE_CURRENT_BINARY_DIR}/visibility.csv")
+
+    host_check(engine_movie ../tests/game_movie.cpp movie.cpp)
+    target_link_libraries(engine_movie PRIVATE "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
+    set(DAO_GAME_ROOT "" CACHE PATH "Root containing the PC game's modules and packages")
+    if(DAO_GAME_ROOT)
+        foreach(dir "packages/core" "modules/single player")
+            file(GLOB movies CONFIGURE_DEPENDS "${DAO_GAME_ROOT}/${dir}/data/movies/*.bik")
+            foreach(path IN LISTS movies)
+                get_filename_component(clip "${path}" NAME_WE)
+                if(clip MATCHES "^(dragon_age_ea_logo|dragon_age_main|game_intro_head2?|dalish_elf_intro|hn_intro_pt01|bhmcs_intro)$")
+                    add_test(NAME "engine_movie_${clip}" COMMAND engine_movie "${path}")
+                    set_tests_properties("engine_movie_${clip}" PROPERTIES TIMEOUT 180)
+                endif()
+            endforeach()
+        endforeach()
+    endif()
+endif()

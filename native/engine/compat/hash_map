@@ -1,0 +1,44 @@
+#pragma once
+#include <map>
+#include <set>
+#include <functional>
+namespace stdext
+{
+template <class K, class Less = std::less<K>> struct hash_compare : Less
+{
+    enum
+    {
+        bucket_size = 4,
+        min_buckets = 8
+    };
+    using Less::operator();
+    std::size_t operator()(const K &k) const
+    {
+        return std::hash<K>()(k);
+    }
+};
+template <class K, class V, class P = hash_compare<K>, class A = std::allocator<std::pair<const K, V>>>
+class hash_map : public std::map<K, V, P, A>
+{
+    using M = std::map<K, V, P, A>;
+
+  public:
+    using M::M;
+    V &operator[](K const &k)
+    {
+        return M::operator[](k);
+    }
+    using key_compare = P;
+    auto lower_bound(const K &k)
+    {
+        return M::find(k);
+    }
+    auto lower_bound(const K &k) const
+    {
+        return M::find(k);
+    }
+};
+template <class K, class V, class P = hash_compare<K>, class A = std::allocator<std::pair<const K, V>>>
+using hash_multimap = std::multimap<K, V, P, A>;
+template <class K, class P = hash_compare<K>, class A = std::allocator<K>> using hash_set = std::set<K, P, A>;
+} // namespace stdext
