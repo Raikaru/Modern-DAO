@@ -2,7 +2,7 @@
 
 [Results on a Colab T4](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
 
-Use this harness to compare two release builds of `dao_game` under the same Linux game loop. One uses the port’s Vulkan device and one uses DXVK Native. Every launch loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
+Use this harness to compare two release builds of `dao_game` under the same Linux game loop. One uses the port’s Vulkan device and one uses DXVK Native. The main experiment loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. A separate experiment moves the player character. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ Use this harness to compare two release builds of `dao_game` under the same Linu
 
 ## Build the optional layer
 
-The benchmark uses an ordinary Vulkan layer manifest in the build tree. No system installation is needed. The following configuration also builds the optional API counters, which need Vulkan 1.4 headers. Omit `-DDAO_CAMPAIGN_COUNTERS=ON` if you only want timings.
+Set `BENCH` to a separate CMake build directory. The benchmark uses an ordinary Vulkan layer manifest in the build tree. No system installation is needed. The following configuration also builds the optional API counters, which need Vulkan 1.4 headers. Omit `-DDAO_CAMPAIGN_COUNTERS=ON` if you only want timings.
 
 ```sh
 cmake -S native -B "$BENCH" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -28,7 +28,7 @@ The window test checks a known center pixel and 75 timestamped frames across thr
 
 ## Run a comparison
 
-Set `DIRECT` and `DXVK_BUILD` to your two game build directories, `GAME` to the install, `TREES` to the cache, and `INDOOR` and `FOREST` to the two private `Characters` copies. The runner starts a new Xvfb display for each game process. Leave other applications off the benchmark GPU and avoid concurrent game instances.
+Set `DIRECT` and `DXVK_BUILD` to your two game build directories, `GAME` to the install, `TREES` to the cache, `OUT` to a new private results path, and `INDOOR` and `FOREST` to the two private `Characters` copies. The runner starts a new Xvfb display for each game process. Leave other applications off the benchmark GPU and avoid concurrent game instances.
 
 ```sh
 TOOL=native/benchmarks/campaign
@@ -41,6 +41,8 @@ python3 -B "$TOOL/report.py" --csv "$OUT/timings.csv"
 Pass `--smoke` to the runner first with a different output path for two short, unscored forest checks. On a machine with a single NVIDIA GPU, `--nvml` samples device 0 twice a second. It reads utilization, memory activity, graphics clock and board power. These are device-wide estimates. The runner separately measures game-process CPU seconds using Linux process statistics.
 
 The default experiment uses 32 launches. It covers two saves and two resolutions, 1280 × 800 and 1920 × 1080. Four rounds put each condition in each time slot once. Each renderer goes first twice per condition. Use `--uhd` on both commands with a new output directory for the separate 3840 × 2160 experiment. It uses 16 launches.
+
+Use `--movement` on both commands with a new output directory to measure running at 1920 × 1080. This takes four pairs per area, 16 launches in total. The runner holds W and A together to move forward while turning left. Each 16-second measurement follows a seven-second warm-up. The runner captures the party at rest, in motion before and after the timed window, and after releasing the keys. It checks the input timestamps and HUD. Inspect these images before accepting a run. Choose open ground with enough room to turn, clear of enemies, dialogue triggers and area exits. The game controls collision and animation, so an input trace cannot guarantee the same path on two runs.
 
 To check the character preview fix, use `--inventory-check` on both commands with a new output directory. This smaller comparison has two 1080p pairs per area, with the backend order reversed on the second visit. It uses the same timing windows as the main test. After the final camera capture, it opens and closes inventory five more times per launch. Each transition requires the expected view and a new readback outside the timed windows. Across eight launches this tests 48 openings and 48 closings, counting the ordinary timed visit. Keep this retest separate from the four-round results.
 

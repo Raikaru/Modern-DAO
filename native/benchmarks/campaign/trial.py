@@ -1,4 +1,5 @@
 """Worker launched by run.py inside a new Xvfb session."""
+from contextlib import ExitStack
 import ctypes as c
 import json
 import os
@@ -107,7 +108,7 @@ class Trial:
         self.engine, home, self.ini = profile(options, self.work, self.w, self.h)
         self.env = environment(options, self.dst, home)
         self.meta = {k: options[k] for k in ("area", "resolution", "tag", "backend", "quick")}
-        self.meta.update(warm=5, seconds=16, snapshots={}, windows={})
+        self.meta.update(warm=7 if options.get("movement") else 5, seconds=16, snapshots={}, windows={})
         self.controls = None
 
     def alive(self):
@@ -171,7 +172,7 @@ class Trial:
         # equipment page and portrait checks stay at their native size.
         check = in_inventory if label == "inventory" else in_game
         require(check(self.snapshot(label), self.w == 3840), f"Wrong view before {label}")
-        warm = 7 if label == "turn" else 5
+        warm = 7 if label in ("turn", "running") else 5
         seconds = self.meta["seconds"]
         if self.meta["quick"]:
             warm, seconds = (4 if label == "turn" else 1.1), 2.5
@@ -194,11 +195,30 @@ class Trial:
         self.meta["windows"][label] = dict(start=start, end=end, process_seconds=busy, samples=samples)
         require(check(self.snapshot(label + "_end"), self.w == 3840), f"Lost the {label} view")
 
+    def run_in_circle(self):
+        # A continuous turn limits travel in these saves. Review the character
+        # pose and route in the captures, especially if using a different save.
+        require(in_game(self.snapshot("rest")), "Missing party before movement")
+        with ExitStack() as release:
+            keys = ["w", "a"]
+            for key in keys:
+                self.controls.key(key, True)
+                release.callback(self.controls.key, key, False)
+            self.meta["movement"] = dict(held=keys, start=time.monotonic_ns())
+            time.sleep(1.25)
+            self.window("running")
+            self.meta["movement"]["end"] = time.monotonic_ns()
+        time.sleep(1.8)
+        require(in_game(self.snapshot("stopped")), "Missing party after movement")
+
     def drive(self):
         self.resume()
         ctl = self.controls
         ctl.move(110, self.h // 2)
         time.sleep(1.8)
+        if self.options.get("movement"):
+            self.run_in_circle()
+            return
         self.window("idle")
         ctl.key("i")
         ctl.move(110, self.h // 2)
@@ -244,7 +264,8 @@ class Trial:
                 "EnableFrameBufferEffects", "UseTrilinearFiltering"}
         self.meta["settings"] = {k: v for k, v in (ln.split("=", 1) for ln in saved.splitlines()
                                                   if "=" in ln) if k in keys}
-        self.meta["complete"] = len(self.meta["snapshots"]) == 7 and len(self.meta["windows"]) == 3
+        expected = (5, 1) if self.options.get("movement") else (7, 3)
+        self.meta["complete"] = (len(self.meta["snapshots"]), len(self.meta["windows"])) == expected
         (self.dst / "trial.json").write_text(json.dumps(self.meta, indent=2), encoding="utf-8")
 
     def execute(self):

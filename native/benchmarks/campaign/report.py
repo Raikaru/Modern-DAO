@@ -23,18 +23,21 @@ ORDERS = ((0, 1, 2, 3), (1, 3, 0, 2), (2, 0, 3, 1), (3, 2, 1, 0))
 
 
 UHD_CASES = (("forest", "3840x2160"), ("indoor", "3840x2160"))
-UHD_ORDERS = ((0, 1), (1, 0), (0, 1), (1, 0))
+TWO_AREA_ORDERS = ((0, 1), (1, 0), (0, 1), (1, 0))
+MOVEMENT_CASES = (("forest", "1920x1080"), ("indoor", "1920x1080"))
 INVENTORY_CASES = (("indoor", "1920x1080"), ("forest", "1920x1080"))
 INVENTORY_ORDERS = ((0, 1), (1, 0))
 EXTRA_CYCLES = 5
 
 
-def schedule(uhd=False, inventory_check=False):
-    require(not (uhd and inventory_check), "The inventory check uses 1080p")
-    cases, orders = (UHD_CASES, UHD_ORDERS) if uhd else (CASES, ORDERS)
+def schedule(uhd=False, inventory_check=False, movement=False):
+    require(sum((uhd, inventory_check, movement)) <= 1, "Choose a single experiment")
+    cases, orders = (UHD_CASES, TWO_AREA_ORDERS) if uhd else (CASES, ORDERS)
     prefix = "k" if uhd else "r"
     if inventory_check:
         cases, orders, prefix = INVENTORY_CASES, INVENTORY_ORDERS, "i"
+    if movement:
+        cases, orders, prefix = MOVEMENT_CASES, TWO_AREA_ORDERS, "m"
     for run, order in enumerate(orders, 1):
         for slot, case in enumerate(order, 1):
             area, resolution = cases[case]
@@ -136,24 +139,28 @@ def device_profile(folder, trial):
 
 def trial_rows(folder, trial):
     name = trial["tag"]
+    movement = name.startswith("m")
+    views = ("running",) if movement else WORKLOADS
     require((folder / "verified").is_file(), f"{name} did not finish")
     meta = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
     require(all(meta[k] == v for k, v in trial.items()), f"Unexpected conditions for {name}")
     require(not meta.get("quick") and not meta.get("audit") and not (folder / "calls.csv").exists(),
             f"{name} is a diagnostic run")
     require(meta["complete"] and meta["exit"] == 0, f"{name} failed")
-    require(meta["seconds"] == 16 and meta["warm"] == 5, f"{name} timing changed")
+    require(meta["seconds"] == 16 and meta["warm"] == (7 if movement else 5), f"{name} timing changed")
     w, h = meta["resolution"].split("x")
     settings = dict(FullScreen="0", ResolutionWidth=w, ResolutionHeight=h, UseVSync="0",
                     TexturePack="1", GraphicsDetailLevel="3", ShowTutorials="0", SoundDisabled="1",
                     AntialiasingLevel="0", EnableFrameBufferEffects="1", UseTrilinearFiltering="0")
     require(all(meta["settings"].get(k) == v for k, v in settings.items()), f"{name} settings changed")
-    require(set(meta["windows"]) == set(WORKLOADS), f"{name} has incomplete workloads")
+    require(set(meta["windows"]) == set(views), f"{name} has incomplete workloads")
     rows = read_frames(folder / "frames.csv", trial["resolution"])
     if name.startswith("i"):
         check_transitions(meta, rows)
+    if movement:
+        check_movement(meta, rows)
     last_end = 0
-    for mode in WORKLOADS:
+    for mode in views:
         window = meta["windows"][mode]
         start, end = window["start"], window["end"]
         require(end - start >= 16_000_000_000 and start >= last_end, f"{name} {mode} truncated or overlapping")
@@ -163,12 +170,27 @@ def trial_rows(folder, trial):
             require(1 <= idx <= len(rows) and rows[idx - 1].capture, f"{name} missing {key} capture")
             mark = rows[idx - 1].host_ns
             if before:
-                warm_ns = (7 if mode == "turn" else 5) * 1_000_000_000
+                warm_ns = (7 if mode in ("turn", "running") else 5) * 1_000_000_000
                 require(start - mark >= warm_ns, f"{name} {key} did not warm up")
             else:
                 require(mark > end, f"{name} no post-run check for {key}")
         yield dict(pair=name[:-1], order=name[-1], area=trial["area"], resolution=trial["resolution"],
                    workload=mode, backend=trial["backend"], **frame_stats(rows, window), **telemetry(window))
+
+
+def check_movement(meta, frames):
+    """The same continuous input must span both running captures and the entire timed window."""
+    keys = meta.get("movement", {})
+    require(keys.get("held") == ["w", "a"], "Missing running inputs")
+    marks = []
+    previous = 0
+    for name in ("menu", "rest", "running", "running_end", "stopped"):
+        index = meta["snapshots"].get(name, {}).get("frame", 0)
+        require(previous < index <= len(frames) and frames[index - 1].capture, f"Missing {name} capture")
+        previous = index
+        marks.append(frames[index - 1].host_ns)
+    require(marks[1] < keys.get("start", 0) < marks[2] and marks[3] < keys.get("end", 0) < marks[4],
+            "Movement input did not bracket the running captures")
 
 
 def check_transitions(meta, frames):
@@ -184,9 +206,9 @@ def check_transitions(meta, frames):
         previous = index
 
 
-def gather(root, uhd=False, inventory_check=False):
+def gather(root, uhd=False, inventory_check=False, movement=False):
     profiles = set()
-    for trial in schedule(uhd, inventory_check):
+    for trial in schedule(uhd, inventory_check, movement):
         folder = root / trial["tag"]
         profiles.add(device_profile(folder, trial))
         require(len(profiles) == 1, "Device, timestamp properties or output format changed")
@@ -201,15 +223,16 @@ def save_csv(rows, path):
             writer.writerow({k: f"{v:.5f}" if isinstance(v, float) else v for k, v in row.items()})
 
 
-def compare(records, uhd=False, inventory_check=False):
+def compare(records, uhd=False, inventory_check=False, movement=False):
     """Pair by adjacent launches. Never combine unrelated scenes by pooling frames."""
-    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check)}
+    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check, movement)}
+    views = ("running",) if movement else WORKLOADS
     by_case = defaultdict(lambda: defaultdict(dict))
     for row in records:
         condition = (row["area"], row["resolution"], row["workload"])
         name, order, build = row["pair"], row["order"], row["backend"]
         expected = plan.get(name + order)
-        require(expected and order in ("a", "b") and row["workload"] in WORKLOADS
+        require(expected and order in ("a", "b") and row["workload"] in views
                 and all(row[k] == expected[k] for k in ("area", "resolution", "backend")),
                 f"Unexpected pair or order at {name} {order}")
         pair = by_case[condition][name]
@@ -224,7 +247,7 @@ def compare(records, uhd=False, inventory_check=False):
     conditions = {(t["area"], t["resolution"]) for t in plan.values()}
     repeats = len(plan) // (2 * len(conditions))
     for area, res in sorted(conditions):
-        for mode in WORKLOADS:
+        for mode in views:
             case = area, res, mode
             pairs = by_case[case]
             require(len(pairs) == repeats and all(set(p) == set(BUILDS) for p in pairs.values()),
@@ -250,9 +273,11 @@ def grouped_changes(summary, resolution=None):
     """Weight views equally, irrespective of the number of frames rendered."""
     cases = [(view, data) for (_, size, view), data in summary.items()
              if resolution is None or size == resolution]
-    for name, views in (("Gameplay", ("idle", "turn")), ("Fixed", ("idle",)),
-                        ("Turning", ("turn",)), ("Inventory", ("inventory",)), ("All", WORKLOADS)):
+    for name, views in (("Gameplay", ("idle", "turn")), ("Fixed", ("idle",)), ("Turning", ("turn",)),
+                        ("Inventory", ("inventory",)), ("All", WORKLOADS), ("Running", ("running",))):
         rows = [data for view, data in cases if view in views]
+        if not rows:
+            continue
         yield (name, geometric_mean(r["ratio"] for r in rows) - 1,
                geometric_mean(r["low_ratio"] for r in rows) - 1, sum(r["wins"] for r in rows),
                sum(r["pairs"] for r in rows))
@@ -267,15 +292,16 @@ def main():
     experiment = parser.add_mutually_exclusive_group()
     experiment.add_argument("--uhd", action="store_true", help="Read the separate 4K experiment instead")
     experiment.add_argument("--inventory-check", action="store_true", help="Read the separate 1080p retest")
+    experiment.add_argument("--movement", action="store_true", help="Read the separate 1080p running test")
     args = parser.parse_args()
     if args.trials:
-        rows = list(gather(args.trials, args.uhd, args.inventory_check))
+        rows = list(gather(args.trials, args.uhd, args.inventory_check, args.movement))
     else:
         if args.write:
             parser.error("--write requires --trials")
         with args.csv.open(encoding="ascii", newline="") as stream:
             rows = list(csv.DictReader(stream))
-    summary = compare(rows, args.uhd, args.inventory_check)
+    summary = compare(rows, args.uhd, args.inventory_check, args.movement)
     if args.write:
         save_csv(rows, args.write)
     print("Area    Resolution Workload    Direct   DXVK  1% low (direct, DXVK)  Paired FPS  Wins")

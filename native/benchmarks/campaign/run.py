@@ -23,10 +23,10 @@ def run(args):
     require(not any(output.is_relative_to(p.resolve()) for p in sources),
             "Use a new private results directory outside your game, saves, builds and checkout")
     require(args.direct.resolve() != args.dxvk.resolve(), "Specify two separate release builds")
-    trials = list(schedule(args.uhd, args.inventory_check))
+    trials = list(schedule(args.uhd, args.inventory_check, args.movement))
     if args.pair:
         trials = [trial for trial in trials if trial["tag"][:-1] == args.pair]
-        require(len(trials) == 2, "Unknown pair for this schedule. Use --uhd for 4K pairs")
+        require(len(trials) == 2, "Unknown pair for the selected experiment")
     elif args.smoke:
         trials = trials[:2]
     elif args.counts:
@@ -46,7 +46,7 @@ def run(args):
         config = dict(trial, game=str(args.game.resolve()), trees=str(args.trees.resolve()),
                       layer=str(layer), build=str(build.resolve()), saves=str(source.resolve()),
                       quick=args.smoke or args.counts, counts=args.counts,
-                      inventory_check=args.inventory_check, nvml=args.nvml)
+                      inventory_check=args.inventory_check, movement=args.movement, nvml=args.nvml)
         flags = f"-screen 0 {size}x24 -nolisten tcp +extension XTEST -noreset"
         print(f"{i}/{len(trials)} {trial['tag']} {trial['backend']} {trial['area']} {size}", flush=True)
         subprocess.run([xvfb, "-a", "-s", flags, sys.executable, "-B", str(worker), str(folder)],
@@ -60,7 +60,7 @@ def run(args):
                 print(f"  {row['workload']} {row['fps']:.1f} FPS, 1% low {row['low1_fps']:.1f}", flush=True)
                 records.append(row)
     if records and not args.pair:
-        compare(records, args.uhd, args.inventory_check)
+        compare(records, args.uhd, args.inventory_check, args.movement)
         save_csv(records, output / "timings.csv")
     print(f"Review the private captures in {output / 'runs'} before using any results")
 
@@ -80,14 +80,16 @@ if __name__ == "__main__":
     experiment.add_argument("--uhd", action="store_true", help="Run a separate 16-trial 4K comparison")
     experiment.add_argument("--inventory-check", action="store_true",
                             help="Eight 1080p trials with repeated inventory transitions after timing")
+    experiment.add_argument("--movement", action="store_true",
+                            help="Measure running while turning at 1080p in 16 separate launches")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--counts", action="store_true", help="Four 1080p diagnostics, no scored timings")
     mode.add_argument("--smoke", action="store_true", help="Only check two short forest trials, no aggregate CSV")
     mode.add_argument("--pair", help="Repeat an entire pair in the original order, e.g. r4p3, in a new directory")
     try:
         options = parser.parse_args()
-        if options.inventory_check and (options.smoke or options.counts):
-            parser.error("Use --inventory-check separately from --smoke and --counts")
+        if (options.inventory_check or options.movement) and (options.smoke or options.counts):
+            parser.error("Inventory and movement experiments cannot be combined with --smoke or --counts")
         run(options)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))

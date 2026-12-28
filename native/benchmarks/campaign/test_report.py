@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 from counts import draw_samples, draw_summary
-from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_transitions, compare, device_profile, frame_stats,
-                    grouped_changes, read_frames, save_csv, schedule)
+from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_movement, check_transitions, compare,
+                    device_profile, frame_stats, grouped_changes, read_frames, save_csv, schedule)
 
 
 class Frames(unittest.TestCase):
@@ -51,6 +51,22 @@ class Frames(unittest.TestCase):
                     [dict(events[0], frame=9), *events[1:]], [dict(events[0], view="game"), *events[1:]]):
             with self.assertRaises(ValueError):
                 check_transitions(dict(meta, inventory_checks=bad), self.rows)
+
+    def test_run_inputs_and_captures(self):
+        names = ("menu", "rest", "running", "running_end", "stopped")
+        marks = {name: {"frame": index} for name, index in zip(names, (1, 10, 20, 170, 190))}
+        for entry in marks.values():
+            i = entry["frame"] - 1
+            self.rows[i] = replace(self.rows[i], capture=1)
+        event = dict(held=["w", "a"], start=15_000_000, end=180_000_000)
+        meta = dict(snapshots=marks, movement=event)
+        check_movement(meta, self.rows)
+        for bad in (dict(event, held=["a"]), dict(event, start=21_000_000), dict(event, end=166_000_000)):
+            with self.assertRaises(ValueError):
+                check_movement(dict(meta, movement=bad), self.rows)
+        del marks["stopped"]
+        with self.assertRaises(ValueError):
+            check_movement(meta, self.rows)
 
     def load(self, sequence):
         with tempfile.TemporaryDirectory() as folder:
@@ -142,6 +158,26 @@ class Pairs(unittest.TestCase):
             self.assertEqual(order.count("dxvk"), 2)
         with self.assertRaises(ValueError):
             compare(self.rows, uhd=True)
+
+    def test_movement_only(self):
+        trials = list(schedule(movement=True))
+        self.assertEqual(len(trials), 16)
+        self.assertEqual({t["resolution"] for t in trials}, {"1920x1080"})
+        for area in ("forest", "indoor"):
+            first = [t["backend"] for t in trials if t["area"] == area and t["tag"].endswith("a")]
+            self.assertCountEqual(first, ["direct", "dxvk"] * 2)
+        records = [dict(self.rows[0], pair=t["tag"][:-1], order=t["tag"][-1], backend=t["backend"],
+                        workload="running", resolution=t["resolution"], area=t["area"]) for t in trials]
+        summary = compare(records, movement=True)
+        self.assertEqual(len(summary), 2)
+        grouped = list(grouped_changes(summary))
+        self.assertEqual([(r[0], r[-1]) for r in grouped], [("Running", 8)])
+        with self.assertRaises(ValueError):
+            compare(records)
+        with self.assertRaises(ValueError):
+            compare([dict(records[0], workload="turn"), *records[1:]], movement=True)
+        with self.assertRaises(ValueError):
+            list(schedule(movement=True, inventory_check=True))
 
     def test_inventory_pairs(self):
         trials = list(schedule(inventory_check=True))
