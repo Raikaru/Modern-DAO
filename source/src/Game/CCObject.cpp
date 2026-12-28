@@ -103,7 +103,11 @@ extern unsigned char g_objectGlowEnabled;
 // no unwinding state for the string temporary around the call.
 template <>
 SmartData::Attribute<ECBase::ECString, SmartData::NoMemberLookup, SmartData::ExternalStorage,
+#if defined(DAO_LINUX_ENGINE)
+                     SmartData::ObserverNotification>::Attribute(const ECBase::ECString &value);
+#else
                      SmartData::ObserverNotification>::Attribute(const ECBase::ECString &value) throw();
+#endif
 
 template <class T> inline void DeleteAndClear(T *&ptr)
 {

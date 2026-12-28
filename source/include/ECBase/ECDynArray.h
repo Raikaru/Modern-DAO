@@ -56,7 +56,7 @@ template <class T> class ECDynArray : public std::vector<T>
 
     __forceinline const T &operator[](unsigned int n) const
     {
-        if (n < size())
+        if (n < this->size())
             return std::vector<T>::operator[](n);
         return s_default;
     }

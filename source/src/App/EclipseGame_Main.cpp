@@ -50,7 +50,11 @@
 #include "D3DDriver/D3DGraphicsDriverManager.h"
 #include "TexManager/TextureManager.h"
 #include "GUI/DragonAgeGUISystem.h"
+#if defined(DAO_LINUX_ENGINE)
+#include "Eclipse/IPlatform.h"
+#else
 #include "Eclipse/PlatformWin32.h"
+#endif
 #include "ECFileAccess/FileAccess.h"
 #include "Port/FileProvider.h"
 #include "Graphics/IMoviePlayer.h"
@@ -1305,7 +1309,7 @@ static inline int ResetTimers(EclipseGame &game, double gameTime, double renderT
 // Placed before ~EclipseGame so Destroyer::~Destroyer is instantiated first,
 // allowing ~EclipseGame (0x00406E10) and Destroy (0x00407E00) to emit in GOG order.
 // FUNCTION: 0x0040DCB0
-EclipseGame::EclipseGame(Eclipse::PlatformWin32 *platform)
+EclipseGame::EclipseGame(Eclipse::IPlatform *platform)
     : level(-1), textureQualityName(), installDirectory(), scenes(0), vec54(true), unk70(0.0f), unk74(4.0f),
       unk78(1.0f), unk7C(1.0f), unk80(0.0f), unk84(0.0f), unk88(0.0f), unk8C(1.0f), exitMutex(true, 0), unkB0(60.0f),
       exitCodeField(ResetTimers(*this, s_infinity, s_infinity)), platform(platform), exitRequested(0),
@@ -1547,7 +1551,7 @@ Graphics::ISceneInstance *EclipseGame::CreateScene(bool createCamera, bool creat
 }
 
 // FUNCTION: 0x0040DF70
-EclipseGame *EclipseGame::Create(Eclipse::PlatformWin32 *platform)
+EclipseGame *EclipseGame::Create(Eclipse::IPlatform *platform)
 {
     EclipseGame *p = new EclipseGame(platform);
     g_eclipseGame = p;
@@ -1692,9 +1696,11 @@ bool EclipseGame::Initialize()
 
     UpdateSplashScreenTask *task = new UpdateSplashScreenTask(platform);
     Multithreading::ThreadManager::Get()->QueueTask(task, 0);
+#if !defined(DAO_LINUX_ENGINE)
     int show = !IsInputSuspended();
     Eclipse::PlatformWin32 *pw = static_cast<Eclipse::PlatformWin32 *>(platform);
     pw->showCommand = show;
+#endif
 
     ECWINAPP_LOG(1589, 0x16, L"Initialize - Verify Platform capabilities");
     if (!platform->IsSSESupported())

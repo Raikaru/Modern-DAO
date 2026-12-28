@@ -26,12 +26,12 @@ FxClass *FxRefObject::ConstructClassDesc()
 }
 
 // FUNCTION: 0x00A17C00
-inline FxRefObject::FxRefObject() : referenceCount(0)
+FxRefObject::FxRefObject() : referenceCount(0)
 {
 }
 
 // FUNCTION: 0x00A17C20
-inline FxRefObject::~FxRefObject()
+FxRefObject::~FxRefObject()
 {
 }
 

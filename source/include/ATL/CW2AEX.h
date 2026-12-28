@@ -1,4 +1,7 @@
 #pragma once
+#if defined(DAO_LINUX_ENGINE)
+#include "utf8buffer.h"
+#else
 #include <stdlib.h>
 #include <windows.h>
 
@@ -104,3 +107,4 @@ template <int N> void CW2AEX<N>::Init(const wchar_t *text, unsigned int codePage
     }
 }
 } // namespace ATL
+#endif

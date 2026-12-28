@@ -99,7 +99,7 @@ QuickslotEntry::QuickslotEntry() : abilityId(0), resRef("")
 const wchar_t *__cdecl Gff4::Block::GetBlockData(const Block *block, unsigned int offset)
 {
     const Block *child = 0;
-    return block->FindChild(offset, &child) ? StructReader::ListPointer::EntriesAt<wchar_t>(child->data, 0) : 0;
+    return block->FindChild(offset, &child) ? StructReader::ListPointer::StringAt(child->data, 0) : 0;
 }
 
 // FUNCTION: 0x0062A090

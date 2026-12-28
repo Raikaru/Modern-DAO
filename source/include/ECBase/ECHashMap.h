@@ -135,7 +135,7 @@ template <class K, class V, class P = ECHashParams<K> > class ECHashMap : public
         if (cursor.second)
         {
             ++cursor.first;
-            if (cursor.first == end())
+            if (cursor.first == this->end())
                 cursor.second = false;
         }
     }
@@ -193,7 +193,7 @@ template <class K, class V, class P> void ECHashMap<K, V, P>::Advance(Cursor *cu
     if (cursor->second)
     {
         ++cursor->first;
-        if (cursor->first == end())
+        if (cursor->first == this->end())
             cursor->second = false;
     }
 }

@@ -80,7 +80,7 @@ GUI::GUIScene::~GUIScene()
 }
 
 // FUNCTION: 0x00A55A70
-inline void GUI::GUIScene::OnNotify(void *message)
+void GUI::GUIScene::OnNotify(void *message)
 {
     if (message == &cached)
     {

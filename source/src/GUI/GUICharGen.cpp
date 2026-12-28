@@ -200,7 +200,7 @@ ECBase::ECString *CharGenResetCreatureMessage::GetName()
 }
 
 // FUNCTION: 0x007347F0
-inline CharGenSelectGenderMessage::CharGenSelectGenderMessage()
+CharGenSelectGenderMessage::CharGenSelectGenderMessage()
 {
     creatureId = 0;
     previousGenderId = 0;
@@ -260,7 +260,7 @@ void CharGenSelectGenderMessage::Read(Messages::DataStream *input)
 }
 
 // FUNCTION: 0x00734920
-inline CharGenSelectRaceMessage::CharGenSelectRaceMessage()
+CharGenSelectRaceMessage::CharGenSelectRaceMessage()
 {
     creatureId = 0;
     previousRaceId = 0;
@@ -320,7 +320,7 @@ void CharGenSelectRaceMessage::Read(Messages::DataStream *input)
 }
 
 // FUNCTION: 0x00734A50
-inline CharGenSelectClassMessage::CharGenSelectClassMessage()
+CharGenSelectClassMessage::CharGenSelectClassMessage()
     : creatureId(0), previousClassId(0), classId(0), rebuildPaperdoll(0)
 {
 }
@@ -432,7 +432,7 @@ void CharGenSelectSpecializationMessage::Read(Messages::DataStream *input)
 }
 
 // FUNCTION: 0x00734C90
-inline CharGenSelectBackgroundMessage::CharGenSelectBackgroundMessage()
+CharGenSelectBackgroundMessage::CharGenSelectBackgroundMessage()
 {
     creatureId = 0;
     previousBackgroundId = 0;

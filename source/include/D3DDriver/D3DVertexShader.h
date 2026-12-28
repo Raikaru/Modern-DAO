@@ -44,7 +44,7 @@ class D3DVertexShader : public Graphics::VertexShader, private D3DResetable
   public:
     D3DVertexShader(const ECBase::ECString &, const ECBase::ECString &, const ECBase::ECString &, IDirect3DDevice9 *,
                     D3DGraphicsDriver *);
-    D3DVertexShader(const unsigned long *, IDirect3DDevice9 *, D3DGraphicsDriver *);
+    D3DVertexShader(const DWORD *, IDirect3DDevice9 *, D3DGraphicsDriver *);
     virtual ~D3DVertexShader();
     virtual ShaderParameter *GetParameterByName(const ECBase::PoolCharString &);
     virtual void SetParameterData(ShaderParameter *, const void *, unsigned int);

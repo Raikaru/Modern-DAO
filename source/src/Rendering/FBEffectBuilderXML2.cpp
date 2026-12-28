@@ -1,4 +1,5 @@
 #include "PCH/GraphicsPCH.h"
+#include <algorithm>
 #include "Renderer/FBEffectBuilderXML2.h"
 #include "Renderer/FrameBufferEffect.h"
 #include "Renderer/FrameBufferStage.h"
@@ -148,11 +149,9 @@ void Renderer::FBEffectBuilderXML2::OnCharacterData(const wchar_t *text, int len
             wchar_t c = text[i];
             if (c != 9 && c != 10 && c != 0x20)
             {
-                int count = (length - i) * 2;
-                if (count >= 0x200)
-                    count = 0x1fe;
-                memcpy(s_text, text + i, count);
-                s_text[count / 2] = 0;
+                int count = (std::min)(length - i, 255);
+                std::copy_n(text + i, count, s_text);
+                s_text[count] = 0;
                 if (StripHashComment(s_text) != true)
                     return;
                 if (FBParseFilterLine(effect, filter, s_text))
@@ -169,7 +168,7 @@ void Renderer::FBEffectBuilderXML2::OnCharacterData(const wchar_t *text, int len
 // From
 // src/Rendering/0x00469CA0_Renderer_FBEffectBuilderXML2_CharacterDataHandler.cpp
 // FUNCTION: 0x00469CA0
-void XMLCALL Renderer::FBEffectBuilderXML2::CharacterDataHandler(void *userData, const XML_Char *text, int length)
+void XMLCALL Renderer::FBEffectBuilderXML2::CharacterDataHandler(void *userData, const wchar_t *text, int length)
 {
     static_cast<FBEffectBuilderXML2 *>(userData)->OnCharacterData(text, length);
 }
@@ -364,7 +363,7 @@ void Renderer::FBEffectBuilderXML2::ReadElementAttributes(const wchar_t **attrs)
 // From
 // src/Rendering/0x0046A1B0_Renderer_FBEffectBuilderXML2_EndElementHandler.cpp
 // FUNCTION: 0x0046A1B0
-void XMLCALL Renderer::FBEffectBuilderXML2::EndElementHandler(void *userData, const XML_Char *name)
+void XMLCALL Renderer::FBEffectBuilderXML2::EndElementHandler(void *userData, const wchar_t *name)
 {
     static_cast<FBEffectBuilderXML2 *>(userData)->OnEndElement(name);
 }
@@ -458,8 +457,8 @@ void Renderer::FBEffectBuilderXML2::OnStartElement(const wchar_t *element, const
 // From
 // src/Rendering/0x0046A340_Renderer_FBEffectBuilderXML2_StartElementHandler.cpp
 // FUNCTION: 0x0046A340
-void XMLCALL Renderer::FBEffectBuilderXML2::StartElementHandler(void *userData, const XML_Char *name,
-                                                                const XML_Char **attrs)
+void XMLCALL Renderer::FBEffectBuilderXML2::StartElementHandler(void *userData, const wchar_t *name,
+                                                                const wchar_t **attrs)
 {
     static_cast<FBEffectBuilderXML2 *>(userData)->OnStartElement(name, attrs);
 }

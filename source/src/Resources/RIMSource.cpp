@@ -418,7 +418,7 @@ ECResMan::ErfSource::ErfSource()
 }
 
 // FUNCTION: 0x004CE240 ECResMan::ErfSource::GetSortRank
-inline int ECResMan::ErfSource::GetSortRank()
+int ECResMan::ErfSource::GetSortRank()
 {
     return 3;
 }

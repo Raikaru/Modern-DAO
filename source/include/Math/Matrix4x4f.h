@@ -23,7 +23,7 @@ class Matrix4x4f
     }
     Matrix4x4f(const float *src)
     {
-        *this = *(const Matrix4x4f *)src;
+        *this = src; // Raw float arrays need only float alignment.
     }
     static Matrix4x4f *__cdecl Multiply(Matrix4x4f *out, Matrix4x4f *a, Matrix4x4f *b);
     static Matrix4x4f *__cdecl GetIdentity();

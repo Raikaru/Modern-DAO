@@ -1,6 +1,10 @@
 #pragma once
 #include "Port/Movie.h"
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/LocationProvider.h"
+#else
 #include "Port/Providers/WindowsPath.h"
+#endif
 #include "Graphics/GraphicsDriver.h"
 #include "BinkVideo.h"
 #include <memory>
@@ -119,7 +123,11 @@ class BinkMovies final : public Movies
   public:
     Stream *open(const wchar_t *path) override
     {
+#if defined(DAO_LINUX_ENGINE)
+        const auto name = paths::native(path);
+#else
         const auto name = moviePath(path);
+#endif
         if (name.empty())
             return nullptr;
         MovieHandle source(BinkOpen(name.c_str(), BINKNOFRAMEBUFFERS), &BinkClose);

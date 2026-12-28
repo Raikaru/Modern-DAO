@@ -1399,7 +1399,11 @@ UInt GFxMovieRoot::HandleEvent(const GFxEvent &event)
         GPtr<GFxIMEManager> pime = GetIMEManager();
         if (pime)
             return pime->HandleIMEEvent(this, ime);
+#if defined(DAO_LINUX_ENGINE)
+        return HE_NotHandled;
+#else
         return HandleKoreanIME(ime);
+#endif
     }
     case GFxEvent::KillFocus:
         OnMovieFocus(false);

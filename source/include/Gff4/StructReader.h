@@ -1,4 +1,7 @@
 #pragma once
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/Utf16.h"
+#endif
 #include "Gff4/Field.h"
 #include "Gff4/ImageView.h"
 #include "Gff4/TemplateView.h"
@@ -123,6 +126,17 @@ class StructReader
         unsigned int Count() const
         {
             return data && offset != ~0u ? ReadCount(data, offset) : 0;
+        }
+        static const wchar_t *StringAt(const char *data, unsigned offset)
+        {
+#if defined(DAO_LINUX_ENGINE)
+            if (!data || offset == ~0u) return L"";
+            const unsigned units = ReadCount(data, offset);
+            if (!units || units > 0x100000u) return L"";
+            return ::dao::port::text::archiveString(data + offset + 4, units);
+#else
+            return EntriesAt<wchar_t>(data, offset);
+#endif
         }
         template <class T> static T *EntriesAt(char *data, unsigned int offset)
         {

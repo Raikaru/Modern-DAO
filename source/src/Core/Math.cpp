@@ -1,7 +1,8 @@
+#include "PCH/CorePCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x004EDE20..0x004EE610 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/CorePCH.h"
 #include "Math/Vector3.h"
 #include "Math/Vector3f.h"
 #include <math.h>
@@ -14,7 +15,7 @@
 
 static inline const float *VectorComponents(const Math::Vector4f *value)
 {
-    return value->v.m128_f32;
+    return ::dao::port::lanes(value->v);
 }
 
 static inline const float *VectorComponents(const float *xyz)
@@ -1121,7 +1122,7 @@ Quaternion Quaternion::FromTo(const float from[3], const float to[3])
         return result;
     }
 
-    if (Vector3::Equals(from, Vector3::UnitY()->simd.m128_f32))
+    if (Vector3::Equals(from, ::dao::port::lanes(Vector3::UnitY()->simd)))
         return Quaternion(0.0f, 0.0f, 1.0f, 0.0f);
     return Quaternion(0.0f, 1.0f, 0.0f, 0.0f);
 }
@@ -1139,9 +1140,9 @@ Quaternion Quaternion::FromYawPitchRoll(float yaw, float pitch, float roll)
     Quaternion zx;
     Quaternion result;
     Quaternion::Multiply(&result,
-                         *Quaternion::Multiply(&zx, *Quaternion().FromAxisAngle(zAxis.simd.m128_f32, yaw),
-                                               *Quaternion().FromAxisAngle(xAxis.simd.m128_f32, pitch)),
-                         *Quaternion().FromAxisAngle(yAxis.simd.m128_f32, roll));
+                         *Quaternion::Multiply(&zx, *Quaternion().FromAxisAngle(::dao::port::lanes(zAxis.simd), yaw),
+                                               *Quaternion().FromAxisAngle(::dao::port::lanes(xAxis.simd), pitch)),
+                         *Quaternion().FromAxisAngle(::dao::port::lanes(yAxis.simd), roll));
     return result;
 }
 
@@ -1178,12 +1179,12 @@ float Quaternion::Roll(Quaternion q)
     {
         Quaternion product;
         q = *Multiply(&product,
-                      *Quaternion().FromAxisAngle(Vector3f::UnitZ().simd.m128_f32, -Yaw(&q) * kRadiansPerDegree), q);
+                      *Quaternion().FromAxisAngle(::dao::port::lanes(Vector3f::UnitZ().simd), -Yaw(&q) * kRadiansPerDegree), q);
     }
     {
         Quaternion product;
         q = *Multiply(&product,
-                      *Quaternion().FromAxisAngle(Vector3f::UnitX().simd.m128_f32, -Pitch(&q) * kRadiansPerDegree), q);
+                      *Quaternion().FromAxisAngle(::dao::port::lanes(Vector3f::UnitX().simd), -Pitch(&q) * kRadiansPerDegree), q);
     }
     {
         AxisVector3 xAxisForZ, xAxisForX;

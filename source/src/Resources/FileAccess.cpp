@@ -1,7 +1,10 @@
+#include "PCH/ResourcesPCH.h"
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/Utf16.h"
+#endif
 // The original translation unit of the object 0x004C89D0..0x004C9E30 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/ResourcesPCH.h"
 #include "ECFileAccess/FileAccess.h"
 #include "ECBase/ECString.h"
 #include "Clock.h"
@@ -211,7 +214,12 @@ ECFileAccess::FileAccess::FileAccess(const ECBase::ECString &path, unsigned int 
 // FUNCTION: 0x004C9300
 unsigned int ECFileAccess::FileAccess::WriteWString(const ECBase::ECString &s, unsigned int count)
 {
+#if defined(DAO_LINUX_ENGINE)
+    const auto encoded = dao::port::text::toUtf16(s.c_str(), std::min(count, unsigned(s.size())));
+    return Write(encoded.data(), sizeof(char16_t), unsigned(encoded.size())) / sizeof(char16_t);
+#else
     return Write(s.c_str(), sizeof(wchar_t), count) / sizeof(wchar_t);
+#endif
 }
 
 // FUNCTION: 0x004C9390 std::list<ECFileAccess::DirectoryEntry>::_Splice

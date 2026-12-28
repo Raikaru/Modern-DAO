@@ -54,18 +54,22 @@ unsigned int Crc32(const char *data, unsigned int len)
 unsigned int Crc32Wide(const void *data, int length)
 {
     unsigned int crc = 0xFFFFFFFFu;
-    unsigned int n = length * 2u;
-    if (n != 0)
+    const auto *text = static_cast<const wchar_t *>(data);
+    auto unit = [&crc](unsigned value) {
+        crc = (crc >> 8) ^ g_crc32Table[(crc ^ value) & 255u];
+        crc = (crc >> 8) ^ g_crc32Table[(crc ^ (value >> 8)) & 255u];
+    };
+    // Lookup keys are CRCs of UTF-16LE code units, independent of host ABI.
+    for (int i = 0; i < length; ++i)
     {
-        const unsigned char *p = static_cast<const unsigned char *>(data) + 1;
-        unsigned int count = ((n - 1) >> 1) + 1;
-        do
+        auto value = static_cast<unsigned>(text[i]);
+        if (value > 0xffff)
         {
-            crc = (crc >> 8) ^ g_crc32Table[(crc & 0xFF) ^ p[-1]];
-            crc = (crc >> 8) ^ g_crc32Table[(crc & 0xFF) ^ p[0]];
-            p += 2;
-            --count;
-        } while (count != 0);
+            value -= 0x10000;
+            unit(0xd800 + (value >> 10));
+            value = 0xdc00 + (value & 1023);
+        }
+        unit(value);
     }
     return ~crc;
 }

@@ -240,7 +240,7 @@ inline unsigned short GameMode::GetLoadKind()
 }
 
 // FUNCTION: 0x0064D260
-inline GameMode::GameMode(const GameMode &other)
+GameMode::GameMode(const GameMode &other)
     : SmartObject(other), cameraRig(other.cameraRig), modeNumber(other.modeNumber), field_0x60(other.field_0x60),
       positionBlendFlag(other.positionBlendFlag), disablesSaving(other.disablesSaving),
       enablesSaving(other.enablesSaving), field_0x6C(other.field_0x6C), enterTime(other.enterTime),

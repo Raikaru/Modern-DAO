@@ -477,7 +477,7 @@ const wchar_t *Gff4::ReadStringPtrAt(const char *data, int offset)
     memcpy(&textOffset, data + offset, sizeof(textOffset));
     if (textOffset != ~0u)
     {
-        return StructReader::ListPointer::EntriesAt<wchar_t>(data, textOffset);
+        return StructReader::ListPointer::StringAt(data, textOffset);
     }
     return L"";
 }
@@ -648,7 +648,7 @@ float ValueRef::ReadFloat()
 Math::Vector4f ValueRef::ReadVector4()
 {
     const char *data = image->Data();
-    return *(const Math::Vector4f *)(data + offset);
+    return Math::Vector4f(_mm_loadu_ps(reinterpret_cast<const float *>(data + offset)));
 }
 } // namespace Gff4
 

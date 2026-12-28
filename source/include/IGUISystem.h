@@ -247,18 +247,19 @@ class IGUISystem : public SmartData::SmartObject
     virtual void ShowDeathScreen()
     {
     } // slot 64
-#pragma warning(push)
-#pragma warning(disable : 4716) // the exe's slots 65..67 are the shared empty stub: no value is set
+    // The base implementation has no UI to open or close.
     virtual bool CloseDeathScreen()
     {
+        return false;
     } // slot 65
     virtual bool ShowTactics()
     {
+        return false;
     } // slot 66
     virtual bool CloseTactics()
     {
-    }
-#pragma warning(pop) // slot 67
+        return false;
+    } // slot 67
     virtual void SetCursor(const ECBase::ECString &name)
     {
     } // slot 68

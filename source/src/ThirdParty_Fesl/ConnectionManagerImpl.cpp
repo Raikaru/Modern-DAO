@@ -233,7 +233,11 @@ Fesl::AccountInfo::AccountInfo(const char *newName, const char *newPassword, con
 }
 
 // FUNCTION: 0x004314E0
+#if defined(DAO_LINUX_ENGINE)
+Fesl::AccountInfo::~AccountInfo()
+#else
 inline Fesl::AccountInfo::~AccountInfo()
+#endif
 {
 }
 
@@ -869,7 +873,11 @@ Fesl::NameRequest::NameRequest(const char *name, bool flag, const char **strings
 }
 
 // FUNCTION: 0x004323B0
+#if defined(DAO_LINUX_ENGINE)
+Fesl::NameRequest::~NameRequest()
+#else
 inline Fesl::NameRequest::~NameRequest()
+#endif
 {
     SetStrings(0, 0);
 }
@@ -2106,7 +2114,12 @@ void Fesl::ConnectionState10::HandleNuGetTosResponse(TxnPacket *response, int un
         CopyText(GetConnectionStateMachine()->tosVersion, version, sizeof(reply.version));
         ConnectionStateMachine *owner = GetConnectionStateMachine();
         const ConnectionSession *session = owner->session;
+#if defined(DAO_LINUX_ENGINE)
+        char empty[] = "";
+        char *terms = session->termsOfService ? session->termsOfService : empty;
+#else
         char *terms = session->termsOfService ? session->termsOfService : "";
+#endif
         owner->GetListeners()->Notify1(&Fesl::ConnectionListener::OnTermsOfServiceReceived, terms);
     }
     else
@@ -2475,7 +2488,11 @@ namespace Fesl
 // Request builders use the hub's service table directly. Dispatch uses the virtual getter in some states.
 static inline AccountService *GetAccountService(ConnectionStateMachine *machine)
 {
+#if defined(DAO_LINUX_ENGINE)
+    return dynamic_cast<AccountService *>(machine->hub->services[0]);
+#else
     return static_cast<AccountService *>(machine->hub->services[0]);
+#endif
 }
 
 // FUNCTION: 0x00435360

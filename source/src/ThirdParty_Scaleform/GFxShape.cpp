@@ -3132,7 +3132,7 @@ GFxPathPacker::GFxPathPacker()
 }
 
 // FUNCTION: 0x0094CA80
-inline bool GFxConstShapeNoStyles::DefPointTestLocal(const GPointF &pt, bool testShape, const GFxCharacter *pinst) const
+bool GFxConstShapeNoStyles::DefPointTestLocal(const GPointF &pt, bool testShape, const GFxCharacter *pinst) const
 {
     return PointTestLocal(pt, testShape, pinst);
 }

@@ -4821,7 +4821,7 @@ inline void GraphicsStructures::Object::SetAnimationScaleVector(const Math::Vect
 // FUNCTION: 0x0054F7E0
 inline int *GraphicsStructures::Object::GetAnimationScaleVector()
 {
-    return animationScale.v.m128_i32;
+    return reinterpret_cast<int *>(&animationScale.v);
 }
 
 // FUNCTION: 0x0054F7F0

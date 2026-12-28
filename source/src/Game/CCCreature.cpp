@@ -1,3 +1,4 @@
+#include "Port/Simd.h"
 // The original translation unit of the object 0x0069E260..0x006C21C0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
@@ -322,7 +323,7 @@ static inline MeleeRing::Place *&StoreCornerAndGetPlace(FixedArray<MeleeRing::Pl
 
 unsigned __cdecl RandomBelow(unsigned limit);
 
-inline SoundPlayParams::SoundPlayParams()
+SoundPlayParams::SoundPlayParams()
 {
     flags = 0;
 }
@@ -2900,7 +2901,7 @@ void CCCreature::ApplyRootMotion(float dt)
             stepPosition.w = 1.0f;
             __declspec(align(16)) Quaternion angles;
             alignment->StepToGoal(dt, &model.position, &model.rotation, &stepPosition,
-                                  &angles.Quaternion::Quaternion(
+                                  &(angles =
                                       Quaternion::FromYawPitchRoll(Vector3::ToAngle(vectors.orientation), 0.0f, 0.0f)),
                                   -1.0f, &goalPos, &goalRot);
             direction.simd = _mm_load_ps(&Vector3::FromAngle(&angles, Quaternion::Yaw(&goalRot))->x);
@@ -2936,7 +2937,7 @@ void CCCreature::ApplyRootMotion(float dt)
         stepPosition.w = 1.0f;
         Quaternion angles;
         reachedGoal = alignment->StepToGoal(dt, &model.position, &model.rotation, &stepPosition,
-                                            &angles.Quaternion::Quaternion(Quaternion::FromYawPitchRoll(
+                                            &(angles = Quaternion::FromYawPitchRoll(
                                                 Vector3::ToAngle(vectors.orientation), 0.0f, 0.0f)),
                                             -1.0f, &vectors.adjusted, &adjustedRotation);
     }
@@ -3219,7 +3220,7 @@ bool CCCreature::InMeleeReach(CCCreature *other, Math::Vector4f *spot)
 {
     float reach = CCObject::PersonalSpaces(other, this) + 1.2f;
     __m128 d = _mm_sub_ps(other->position.v, position.v);
-    float d2 = (d.m128_f32[1] * d.m128_f32[1] + d.m128_f32[0] * d.m128_f32[0]) + d.m128_f32[2] * d.m128_f32[2];
+    float d2 = (::dao::port::lanes(d)[1] * ::dao::port::lanes(d)[1] + ::dao::port::lanes(d)[0] * ::dao::port::lanes(d)[0]) + ::dao::port::lanes(d)[2] * ::dao::port::lanes(d)[2];
     float dist = sqrtf(d2);
     return dist <= reach && SubActions::WithinBand(&other->position, spot, 1.2f, 0.0f);
 }
@@ -3770,8 +3771,8 @@ void CCCreature::UpdateVegetationSound(const float *position)
         }
         {
             __m128 diff = _mm_sub_ps(vel9F0.v, pos.v);
-            float dist = diff.m128_f32[0] * diff.m128_f32[0] + diff.m128_f32[1] * diff.m128_f32[1] +
-                         diff.m128_f32[2] * diff.m128_f32[2];
+            float dist = ::dao::port::lanes(diff)[0] * ::dao::port::lanes(diff)[0] + ::dao::port::lanes(diff)[1] * ::dao::port::lanes(diff)[1] +
+                         ::dao::port::lanes(diff)[2] * ::dao::port::lanes(diff)[2];
             if (dist > vegetationSoundDistance)
             {
                 int rowId = GetVegetationSoundRow();
@@ -10209,9 +10210,11 @@ void CCCreature::AddWeaponAnimationTrees(int kind)
             ApplyAnimationTree(kind, &overlay, false);
     }
     CCCombatData *data = combatData;
-    ApplyAnimationTree(kind, &data->GetCombatTreeSetRecord().name, false);
+    auto record = data->GetCombatTreeSetRecord();
+    ApplyAnimationTree(kind, &record.name, false);
     data = combatData;
-    ApplyAnimationTree(kind, &data->GetCombatTreeSetRecord().desc, false);
+    auto overlayRecord = data->GetCombatTreeSetRecord();
+    ApplyAnimationTree(kind, &overlayRecord.desc, false);
 }
 
 // FUNCTION: 0x006B9050

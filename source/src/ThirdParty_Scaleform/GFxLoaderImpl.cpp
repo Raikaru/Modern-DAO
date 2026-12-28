@@ -692,7 +692,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
             {
                 GFxString message = GFxString("Error loading SWF file \"") + url + "\" - GFX file format expected\n";
                 if (log)
-                    log->LogError(message.ToCStr());
+                    log->LogError("%s", message.ToCStr());
                 handle.CancelResolve(message.ToCStr());
                 return 0;
             }
@@ -711,7 +711,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
         default: {
             GFxString message = GFxString("Unknown file format at URL \"") + url + "\"\n";
             if (log)
-                log->LogError(message.ToCStr());
+                log->LogError("%s", message.ToCStr());
             handle.CancelResolve(message.ToCStr());
         }
             return 0;

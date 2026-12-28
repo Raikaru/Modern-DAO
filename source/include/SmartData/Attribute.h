@@ -215,7 +215,7 @@ class Attribute<ECBase::ECHashMap<unsigned int, IAttribute *, ECBase::ECHashPara
         }
         return 0;
     }
-    virtual bool IAttribute::HasMember(unsigned int id)
+    virtual bool HasMember(unsigned int id)
     {
         const int found = HasKey(GetValueAddress(), id);
         bool result;
@@ -223,20 +223,20 @@ class Attribute<ECBase::ECHashMap<unsigned int, IAttribute *, ECBase::ECHashPara
         memcpy(&result, &found, sizeof(result));
         return result;
     }
-    virtual unsigned int IAttribute::GetMemberId(const ECBase::ECString *name)
+    virtual unsigned int GetMemberId(const ECBase::ECString *name)
     {
         const ECBase::ECString &s = *name;
         return Crc32Wide(s.c_str(), s.size());
     }
-    virtual void IAttribute::NotifyObservers()
+    virtual void NotifyObservers()
     {
         ObserverNotification::TailCallNotifyObservers(this);
     }
-    virtual const int *IAttribute::GetTypeTag()
+    virtual const int *GetTypeTag()
     {
         return IAttribute::GetTypeTag();
     }
-    virtual bool IAttribute::SetFromAttribute(SmartData::IAttribute *other)
+    virtual bool SetFromAttribute(SmartData::IAttribute *other)
     {
         const int *a = other->GetTypeTag();
         const int *b = this->GetTypeTag();

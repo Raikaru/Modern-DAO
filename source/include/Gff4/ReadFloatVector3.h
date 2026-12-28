@@ -3,6 +3,9 @@
 #include "Gff4/FileHeader.h"
 #include "Math/Vector4f.h"
 
+#if defined(DAO_LINUX_ENGINE)
+[[gnu::used]]
+#endif
 inline Math::Vector4f *Gff4::StructReader::ReadFloatVector3(Math::Vector4f *out, const Gff4::Field *field,
                                                             const float *fallback)
 {

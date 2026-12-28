@@ -1,3 +1,6 @@
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/Utf16.h"
+#endif
 // The original translation unit of the object 0x004D92C0..0x004DF4E0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
@@ -881,6 +884,13 @@ bool Gff4::File::GetTypeLayoutFwd(TypeWord typeWord, unsigned int count, unsigne
 // FUNCTION: 0x004DB0E0
 Gff4::Block *Gff4::File::NewBlockFwd(TypeWord typeWord, unsigned int count, const void *data)
 {
+#if defined(DAO_LINUX_ENGINE)
+    if (typeWord.value == kFieldTypeString && data && count)
+    {
+        auto text = dao::port::text::toUtf16(static_cast<const wchar_t *>(data), count);
+        return NewBlock(this, typeWord, static_cast<unsigned>(text.size()), text.data());
+    }
+#endif
     return NewBlock(this, typeWord, count, data);
 }
 

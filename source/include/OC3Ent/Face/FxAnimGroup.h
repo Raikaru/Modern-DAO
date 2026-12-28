@@ -34,6 +34,9 @@ class FxAnimGroup : public FxNamedObject
     static FxName Default;
 };
 
+#if defined(DAO_LINUX_ENGINE)
+template <> void FxArray<FxAnimGroup>::Clear();
+#endif
 template <> inline FxArray<FxAnimGroup>::~FxArray()
 {
     Clear();

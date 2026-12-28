@@ -1,7 +1,7 @@
 // The original translation unit of the object 0x00830CF0..0x00837090 (tools/tu_map.py), functions in exe order.
 
 #include "PCH/PhysicsPCH.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <string.h>

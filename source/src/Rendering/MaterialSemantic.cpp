@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include <algorithm>
 #include "Graphics/MaterialSemantic.h"
 #include "Graphics.h"
 #include "D3DDriver/D3DGraphicsDriverManager.h"
@@ -159,7 +160,7 @@ unsigned long long __cdecl Graphics::ParseMaterialCategories(const wchar_t *list
     unsigned int n = wcslen(list);
     if (n >= 0x200)
         n = 0x1ff;
-    memcpy(s_buffer, list, n * 2);
+    std::copy_n(list, n, s_buffer);
     s_buffer[n] = 0;
     wchar_t *tok = wcstok(s_buffer, L", ");
     while (tok != 0)

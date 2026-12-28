@@ -133,7 +133,7 @@ const wchar_t *Animation::AnimationTree::GetNodeName(unsigned int index)
     {
         return 0;
     }
-    return Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(nameBase, offset);
+    return Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
 }
 
 // FUNCTION: 0x00811FA0
@@ -144,7 +144,7 @@ const wchar_t *Animation::AnimationTree::GetNodeClipName(unsigned int index)
     {
         return 0;
     }
-    return Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(nameBase, offset);
+    return Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
 }
 
 // FUNCTION: 0x00811FD0 std::_Allocate<Animation::ModelAnimationTree::Entry>
@@ -321,3 +321,6 @@ Animation::ModelAnimationTree *Animation::AnimationTree::CreateInstance()
     tree->treeDefinition = this;
     return tree;
 }
+
+#include "Multithreading/SynchSafePointerBodies.h"
+template Multithreading::SynchSafePointer<Animation::AnimationTree>::~SynchSafePointer();

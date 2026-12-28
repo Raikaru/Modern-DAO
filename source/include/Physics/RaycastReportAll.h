@@ -1,6 +1,6 @@
 #pragma once
 // sizeof 0x34; 0 virtual slots of its own, 0 overrides.
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxUserRaycastReport.h>

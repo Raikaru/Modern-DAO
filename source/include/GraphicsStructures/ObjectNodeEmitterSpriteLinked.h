@@ -12,6 +12,19 @@ extern unsigned int ParticleRandomSeedRibbon; // 0x00C32234, the ribbon's random
 template <class T> class ObjectNodeEmitterSpriteLinked : public ObjectNodeEmitterSprite<T>
 {
   public:
+    using ObjectNodeEmitterSprite<T>::GetDrawBatch;
+    using ObjectNodeEmitterSprite<T>::ReleaseDrawBatch;
+    using ObjectNodeEmitterSprite<T>::distanceFade;
+    using ObjectNodeEmitterSprite<T>::drawBatchFilled;
+    using ObjectNodeEmitterSprite<T>::emitterBlueprint;
+    using ObjectNodeEmitterSprite<T>::materialInstance;
+    using ObjectNodeEmitterSprite<T>::opacity;
+    using ObjectNodeEmitterSprite<T>::drawBatch;
+    using ObjectNodeEmitterSprite<T>::Birth;
+    using ObjectNodeEmitterSprite<T>::owner;
+    using ObjectNodeEmitterSprite<T>::params;
+    using ObjectNodeEmitterSprite<T>::particles;
+    using ObjectNodeEmitterSprite<T>::worldMatrix;
     ObjectNodeEmitterSpriteLinked(Object *owner, ObjectNodeBlueprint *blueprint); // 0x00586090 / 0x00585830
     virtual ~ObjectNodeEmitterSpriteLinked();                                     // 0x005848A0 / 0x005846E0
     virtual void GetMemoryFootprint(int *a, int *b);                              // 0x00584860

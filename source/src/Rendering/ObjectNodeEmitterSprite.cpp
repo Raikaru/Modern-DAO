@@ -1,4 +1,5 @@
 #include "PCH/GraphicsPCH.h"
+#include "Port/Simd.h"
 #include "Graphics/PrimitiveType.h"
 #include "Physics/PhysicsScene.h"
 #include "GraphicsStructures/ParticleRandom.h"
@@ -352,7 +353,7 @@ using namespace GraphicsStructures;
 
 static inline Vector3f ScaledAxis(const float &scale, const __m128 &axis)
 {
-    return Vector3f(axis.m128_f32[0] * scale, axis.m128_f32[1] * scale, axis.m128_f32[2] * scale);
+    return Vector3f(::dao::port::lanes(axis)[0] * scale, ::dao::port::lanes(axis)[1] * scale, ::dao::port::lanes(axis)[2] * scale);
 }
 
 static __forceinline unsigned PackParticleColor(const Math::PointUA4f &color)
@@ -1168,3 +1169,13 @@ namespace GraphicsStructures
 template ObjectNodeEmitterSprite<PhysicsSpriteParticle>::ObjectNodeEmitterSprite(Object *, ObjectNodeBlueprint *);
 template ObjectNodeEmitterSprite<SpriteParticle>::ObjectNodeEmitterSprite(Object *, ObjectNodeBlueprint *);
 } // namespace GraphicsStructures
+
+#if defined(DAO_LINUX_ENGINE)
+namespace GraphicsStructures
+{
+template int ObjectNodeEmitterSprite<PhysicsSpriteParticle>::GetVertexStride();
+template int ObjectNodeEmitterSprite<SpriteParticle>::GetVertexStride();
+}
+template GraphicsStructures::ObjectBlueprint *
+Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint>::Get() const;
+#endif

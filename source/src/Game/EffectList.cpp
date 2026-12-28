@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include "Gff4/FieldIds.h"
 
-inline const ECBase::ECDynArray<CGameEffect *> &EffectList::GetEffects()
+const ECBase::ECDynArray<CGameEffect *> &EffectList::GetEffects()
 {
     return effects;
 }

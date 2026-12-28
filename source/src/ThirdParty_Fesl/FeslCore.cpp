@@ -1,3 +1,6 @@
+#if defined(DAO_LINUX_ENGINE)
+#define EASTL_USER_DEFINED_ALLOCATOR
+#endif
 // The original translation unit of the object 0x0041CAD0..0x00431160 (Fesl core: parameters, services, transactor,
 // service hub), functions in exe order (dev/translation-units.md section 6: the library's first object).
 
@@ -1123,7 +1126,11 @@ bool __fastcall FUN_0041D4A0(int year)
 }
 
 // FUNCTION: 0x0041D4F0
+#if defined(DAO_LINUX_ENGINE)
+Fesl::FeslDate::FeslDate() : month(1), day(1), year(0x7b2)
+#else
 inline Fesl::FeslDate::FeslDate() : month(1), day(1), year(0x7b2)
+#endif
 {
 }
 
@@ -1352,7 +1359,11 @@ Fesl::FeslDate &Fesl::FeslDate::operator=(const FeslDate &other)
 }
 
 // FUNCTION: 0x0041D9C0
+#if defined(DAO_LINUX_ENGINE)
+Fesl::FeslDateTime::FeslDateTime() : hour(0), minute(0), second(0)
+#else
 inline Fesl::FeslDateTime::FeslDateTime() : hour(0), minute(0), second(0)
+#endif
 {
 }
 
@@ -1885,6 +1896,9 @@ void TelemetryManagerImpl::FUN_0041E6A0()
 // FUNCTION: 0x0041E700
 const char *GetOperatingSystemName()
 {
+#if defined(DAO_LINUX_ENGINE)
+    return "Linux";
+#else
     OSVERSIONINFOEXA info;
     const char *result = "unknown";
     memset(&info, 0, sizeof(info));
@@ -1907,6 +1921,7 @@ const char *GetOperatingSystemName()
             result = "vista";
     }
     return result;
+#endif
 }
 
 // FUNCTION: 0x0041E7B0
@@ -2919,6 +2934,9 @@ int __cdecl FUN_0041FEB0(char *buffer, int size, const char *text)
     char *p = buffer;
     char *end;
     char *output;
+#if defined(DAO_LINUX_ENGINE)
+    bool matched = false;
+#endif
     if (first == '~')
     {
         if (!*p)
@@ -2935,7 +2953,9 @@ int __cdecl FUN_0041FEB0(char *buffer, int size, const char *text)
         output = p;
         goto found;
     }
+#if !defined(DAO_LINUX_ENGINE)
     bool matched = false;
+#endif
     if (!*p)
         goto ready;
     do
@@ -3506,7 +3526,7 @@ void FUN_00420C20(const __int64 *values, unsigned count, char *output, unsigned 
         for (unsigned i = 0; i < count; ++i)
         {
             char buffer[36];
-            sprintf(buffer, "%I64d", values[i]);
+            sprintf(buffer, "%lld", values[i]);
             unsigned n = strlen(buffer);
             if (length + n + 1 >= capacity)
                 return;
@@ -4902,12 +4922,16 @@ void Fesl::TelemetryManagerImpl::HandleGetTelemetryTokenResponse(TxnPacket *resp
 // FUNCTION: 0x00423840
 void Fesl::TelemetryManagerImpl::ReportSystemInfo()
 {
+#if defined(DAO_LINUX_ENGINE)
+    // No hardware telemetry on the offline host.
+#else
     SubmitEvent(0x48445752, 0x4f505359, GetOperatingSystemName());
     float availableGiB = 0.0f;
     ULARGE_INTEGER available;
     if (GetDiskFreeSpaceExA(0, &available, 0, 0))
         availableGiB = static_cast<__int64>(available.QuadPart) / 1073741824.0;
     SubmitFloatEvent(0x48445752, 0x48445350, availableGiB);
+#endif
 }
 
 // FUNCTION: 0x004238B0
@@ -5451,7 +5475,11 @@ TxnPacket::TxnPacket(char *buffer, int size)
 }
 
 // FUNCTION: 0x004244C0
+#if defined(DAO_LINUX_ENGINE)
+TxnPacket::~TxnPacket()
+#else
 inline TxnPacket::~TxnPacket()
+#endif
 {
     Reset();
 }
@@ -5526,7 +5554,7 @@ __int64 TxnPacket::GetNumber64(const char *key, __int64 fallback)
     __int64 result = fallback;
     char storage[64];
     if (GetString(key, storage, sizeof(storage)))
-        sscanf(storage, "%I64d", &result);
+        sscanf(storage, "%lld", &result);
     return result;
 }
 
@@ -9637,7 +9665,7 @@ void Fesl::AccountService::NuLookupUserInfo(TxnPacket *fields, __int64 *ids, uns
         for (unsigned i = 0; i < nids; ++i)
         {
             sprintf(key, "userInfo.%i.userId", i);
-            sprintf(value, "%I64d", ids[i]);
+            sprintf(value, "%lld", ids[i]);
             fields->SetString(key, value);
         }
     }
@@ -9666,7 +9694,7 @@ void Fesl::AccountService::NuLookupUserInfo(TxnPacket *fields, __int64 *ids, uns
         for (unsigned i = 0; i < nxuids; ++i)
         {
             sprintf(key, "userInfo.%i.xuid", i);
-            sprintf(value, "%I64d", xuids[i]);
+            sprintf(value, "%lld", xuids[i]);
             fields->SetString(key, value);
         }
     }
@@ -9694,7 +9722,7 @@ void Fesl::AccountService::NuLookupUserInfoByNamespace(TxnPacket *fields, const 
         for (unsigned i = 0; i < count; ++i)
         {
             sprintf(key, "userInfo.%i.userId", i);
-            sprintf(value, "%I64d", ids[i].userId);
+            sprintf(value, "%lld", ids[i].userId);
             fields->SetString(key, value);
             sprintf(key, "userInfo.%i.namespace", i);
             fields->SetString(key, ids[i].nameSpace);
@@ -9733,12 +9761,12 @@ void Fesl::AccountService::FUN_0042B6D0(TxnPacket *fields, __int64 userId, bool 
     {
         if (master)
         {
-            sprintf(text, "%I64d", userId);
+            sprintf(text, "%lld", userId);
             fields->SetString("masterUserId", text);
         }
         else
         {
-            sprintf(text, "%I64d", userId);
+            sprintf(text, "%lld", userId);
             fields->SetString("userId", text);
         }
     }
@@ -9801,7 +9829,7 @@ void AchievementService::FUN_0042B980(TxnPacket *fields, const AchievementServic
     for (unsigned i = 0; i < count; ++i)
     {
         sprintf(itemName, "%s.%d", name, i);
-        sprintf(value, "%I64d", owners[i].id);
+        sprintf(value, "%lld", owners[i].id);
         fields->SetString(itemName, value);
     }
     if (count > 0)
@@ -9833,14 +9861,14 @@ void AchievementService::FUN_0042BAC0(TxnPacket *fields, const AchievementServic
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
     if (source)
     {
         fields->SetString("sourceType", source->type);
-        sprintf(buffer, "%I64d", source->id);
+        sprintf(buffer, "%lld", source->id);
         fields->SetString("sourceId", buffer);
     }
 }
@@ -9883,7 +9911,7 @@ void AchievementService::GetAchievementHistories(TxnPacket *fields, const Owner 
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
@@ -9904,7 +9932,7 @@ void AchievementService::GetAchievementHistoriesByGroup(TxnPacket *fields, const
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
@@ -9946,7 +9974,7 @@ void AchievementService::SynchAchievements(TxnPacket *fields, const Owner *owner
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
@@ -9963,7 +9991,7 @@ void AchievementService::EvalAchievements(TxnPacket *fields, const Owner *owner,
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
@@ -9981,7 +10009,7 @@ void AchievementService::EvalAchievementsByGroup(TxnPacket *fields, const Owner 
     if (owner)
     {
         fields->SetNumber("ownerType", owner->type);
-        sprintf(buffer, "%I64d", owner->id);
+        sprintf(buffer, "%lld", owner->id);
         fields->SetString("ownerId", buffer);
     }
     FUN_00425F90(fields, names, count, "names");
@@ -10055,7 +10083,7 @@ void Fesl::SystemService::HandleHelloResponse(TxnPacket *fields)
         char diff[65] = {0};
         g_feslConnectionManager->GetLocalServerTime()->ToString(local, 32);
         g_feslConnectionManager->GetServerTime()->ToString(utc, 32);
-        sprintf(diff, "%I64d", g_feslConnectionManager->vf30());
+        sprintf(diff, "%lld", g_feslConnectionManager->vf30());
         g_feslDebug->Printf(128, "Adjusted Local Time (Local Timezone): %s\n", local);
         g_feslDebug->Printf(128, "Adjusted Local Time (Server Timezone, UTC): %s\n", utc);
         g_feslDebug->Printf(128, "Time Difference (Seconds): %s\n", diff);
@@ -10187,10 +10215,10 @@ void Fesl::GameSummaryService::AddPlayerInfo(TxnPacket *fields, const char *sess
     fields->SetMessageType(0x6773756d);
     fields->SetString("TXN", txn);
     fields->SetString("sessionId", sessionId);
-    sprintf(buffer, "%I64d", player->userId);
+    sprintf(buffer, "%lld", player->userId);
     fields->SetString("userId", buffer);
     fields->SetString("teamId", player->teamId);
-    sprintf(buffer, "%I64d", player->clanId);
+    sprintf(buffer, "%lld", player->clanId);
     fields->SetString("clanId", buffer);
     fields->SetNumber("host", player->host != 0);
     fields->SetNumber("playNow", player->playNow != 0);
@@ -10225,7 +10253,7 @@ void Fesl::GameSummaryService::AddGameEvents(TxnPacket *fields, const char *sess
         do
         {
             sprintf(buf, "events.%d.userId", i);
-            sprintf(value, "%I64d", event->userId);
+            sprintf(value, "%lld", event->userId);
             fields->SetString(buf, value);
             sprintf(buf, "events.%d.eventType", i);
             fields->SetString(buf, event->type);
@@ -10250,7 +10278,7 @@ void Fesl::GameSummaryService::AddStats(TxnPacket *fields, const char *sessionId
     fields->SetString("TXN", txn);
     fields->SetString("sessionId", sessionId);
     fields->SetNumber("ownerType", owner->type);
-    sprintf(buffer, "%I64d", owner->persona);
+    sprintf(buffer, "%lld", owner->persona);
     fields->SetString("ownerId", buffer);
     FUN_0042C2E0(fields, "", stats, count);
 }
@@ -10266,7 +10294,7 @@ void Fesl::GameSummaryService::AddAchievements(TxnPacket *fields, const char *se
     fields->SetString("TXN", txn);
     fields->SetString("sessionId", sessionId);
     fields->SetNumber("ownerType", owner->type);
-    sprintf(buffer, "%I64d", owner->persona);
+    sprintf(buffer, "%lld", owner->persona);
     fields->SetString("ownerId", buffer);
     fields->SetNumber("achievements.[]", count);
     for (unsigned i = 0; i < count; ++i)
@@ -10298,10 +10326,10 @@ void Fesl::GameSummaryService::GetGameHistory(TxnPacket *fields, unsigned maxGam
     for (unsigned i = 0; i < playerCount; ++i, ++players)
     {
         sprintf(key, "players.%d.userId", i);
-        sprintf(value, "%I64d", players->userId);
+        sprintf(value, "%lld", players->userId);
         fields->SetString(key, value);
         sprintf(key, "players.%d.clubId", i);
-        sprintf(value, "%I64d", players->clubId);
+        sprintf(value, "%lld", players->clubId);
         fields->SetString(key, value);
     }
     fields->SetNumber("teams.[]", teamCount);
@@ -10310,7 +10338,7 @@ void Fesl::GameSummaryService::GetGameHistory(TxnPacket *fields, unsigned maxGam
         sprintf(key, "teams.%d.teamId", j);
         fields->SetString(key, teams->teamId);
         sprintf(key, "teams.%d.clubId", j);
-        sprintf(value, "%I64d", teams->clubId);
+        sprintf(value, "%lld", teams->clubId);
         fields->SetString(key, value);
     }
     fields->SetNumber("chunkSize", 20);
@@ -10326,7 +10354,7 @@ void Fesl::GameSummaryService::GetPlayerInfo(TxnPacket *fields, const char *game
     fields->SetMessageType(0x6773756d);
     fields->SetString("TXN", txn);
     fields->SetString("gameId", gameId);
-    sprintf(buffer, "%I64d", userId);
+    sprintf(buffer, "%lld", userId);
     fields->SetString("userId", buffer);
     fields->SetNumber("includeStats", includeStats ? 1 : 0);
 }
@@ -10349,7 +10377,7 @@ void Fesl::RankingService::UpdateStats(TxnPacket *fields, StatUpdate *updates, u
             if (owner.persona)
             {
                 sprintf(key, "u.%d.o", i);
-                sprintf(id, "%I64d", owner.persona);
+                sprintf(id, "%lld", owner.persona);
                 fields->SetString(key, id);
                 sprintf(key, "u.%d.ot", i);
                 fields->SetNumber(key, owner.type);
@@ -10374,7 +10402,7 @@ void Fesl::RankingService::WriteOwners(TxnPacket *fields, const StatOwner *owner
         for (unsigned i = 0; i < count; ++i, ++owners)
         {
             sprintf(key, "owners.%d.ownerId", i);
-            sprintf(value, "%I64d", owners->persona);
+            sprintf(value, "%lld", owners->persona);
             fields->SetString(key, value);
             sprintf(key, "owners.%d.ownerType", i);
             fields->SetNumber(key, owners->type);
@@ -10389,7 +10417,7 @@ void Fesl::RankingService::WriteOwnerQuery(TxnPacket *fields, const StatOwner *o
     char buffer[32];
     if (owner)
     {
-        sprintf(buffer, "%I64d", owner->persona);
+        sprintf(buffer, "%lld", owner->persona);
         fields->SetString("owner", buffer);
         fields->SetNumber("ownerType", owner->type);
     }
@@ -10425,7 +10453,7 @@ void Fesl::RankingService::GetStatsForOwners(TxnPacket *fields, const StatOwner 
             char key[32];
             char value[32];
             sprintf(key, "owners.%d.ownerId", i);
-            sprintf(value, "%I64d", owners[i].persona);
+            sprintf(value, "%lld", owners[i].persona);
             fields->SetString(key, value);
             sprintf(key, "owners.%d.ownerType", i);
             fields->SetNumber(key, owners[i].type);
@@ -10446,7 +10474,7 @@ void Fesl::RankingService::GetRankedStats(TxnPacket *fields, const StatOwner *ow
     fields->SetString("TXN", txn);
     if (owner)
     {
-        sprintf(storage, "%I64d", owner->persona);
+        sprintf(storage, "%lld", owner->persona);
         fields->SetString("owner", storage);
         fields->SetNumber("ownerType", owner->type);
     }
@@ -10582,7 +10610,7 @@ void Fesl::TheaterService::GDATByUid(TxnPacket *msg, __int64 uid, int type)
     msg->Clear();
     msg->SetMessageType(0x47444154);
     msg->SetRequiredState(TxnPacket::Connected);
-    sprintf(buf, "%I64d", uid);
+    sprintf(buf, "%lld", uid);
     msg->SetString("UID", buf);
     SetGameType(msg, type);
 }
@@ -10653,7 +10681,7 @@ void Fesl::TheaterService::CGAM(TxnPacket *out, const GameRequest *p, unsigned p
         result[0] = 0;
         for (unsigned i = 0; i < count; i++)
         {
-            sprintf(temp, "%I64d", ids[i]);
+            sprintf(temp, "%lld", ids[i]);
             strcat(result, temp);
             strcat(result, "-");
             sprintf(temp, "%d", i + 1);
@@ -10707,13 +10735,13 @@ void Fesl::TheaterService::WriteEGAM(TxnPacket *obj, unsigned port, unsigned int
         for (unsigned i = 0; i < count; ++i)
         {
             sprintf(key, "GROUP.%i", i);
-            sprintf(buf, "%I64d", groups[i]);
+            sprintf(buf, "%lld", groups[i]);
             obj->SetString(key, buf);
         }
     }
     if (groupId)
     {
-        sprintf(buf, "%I64d", groupId);
+        sprintf(buf, "%lld", groupId);
         obj->SetString("R-GROUPID", buf);
     }
     if (type == 0)
@@ -10741,9 +10769,9 @@ void Fesl::TheaterService::EGAMByUid(TxnPacket *fields, __int64 userId, unsigned
 {
     char buf[32];
     WriteEGAM(fields, port, intPort, attrs, groups, count, playerType, groupId);
-    sprintf(buf, "%I64d", userId);
+    sprintf(buf, "%lld", userId);
     fields->SetString("UID", buf);
-    sprintf(buf, "%I64d", userId);
+    sprintf(buf, "%lld", userId);
     fields->SetString("R-UID", buf);
     SetGameType(fields, type);
 }

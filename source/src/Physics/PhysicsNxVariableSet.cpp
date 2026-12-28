@@ -1,6 +1,6 @@
 // The original translation unit of the object 0x00838700..0x00838C50.
 
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxPhysics.h>

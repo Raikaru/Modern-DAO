@@ -722,3 +722,8 @@ Graphics::MaterialPassStateArray::PassBinding *Graphics::MaterialPassStateArray:
 {
     return data;
 }
+
+#if defined(DAO_LINUX_ENGINE)
+template Map<unsigned int, Multithreading::SynchSafePointer<Graphics::Texture>>::Iterator
+Map<unsigned int, Multithreading::SynchSafePointer<Graphics::Texture>>::Find(const unsigned int &);
+#endif

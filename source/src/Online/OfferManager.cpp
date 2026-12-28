@@ -1678,3 +1678,7 @@ OfferManager::OfferManager()
     sourcesReleased = 0;
     unk9A = 0;
 }
+#if defined(DAO_LINUX_ENGINE)
+
+template void SmartData::StringToValue<short>(const ECBase::ECString &, short *);
+#endif

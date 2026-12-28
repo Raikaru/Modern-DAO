@@ -1,7 +1,9 @@
+#include "Port/Simd.h"
 // The original translation unit of the object 0x0052BE40..0x00537710 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#ifndef WIN32
+
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #ifndef NOMINMAX
@@ -929,7 +931,7 @@ Physics::BoxShapePrototype::BoxShapePrototype(const Vector3f &src)
 // FUNCTION: 0x0052D380
 Physics::CapsuleShapePrototype::CapsuleShapePrototype(float radius, float height)
     : ShapePrototype(3, Math::Vector4f(0.0f, 0.0f, height * 0.5 + radius, 1.0f),
-                     *Quaternion().FromAxisAngle(Vector3f(1.0f, 0.0f, 0.0f).simd.m128_f32, s_capsuleAxisRotation))
+                     *Quaternion().FromAxisAngle(::dao::port::lanes(Vector3f(1.0f, 0.0f, 0.0f).simd), s_capsuleAxisRotation))
 {
     this->radius = radius;
     this->height = height;
@@ -1543,18 +1545,18 @@ void GraphicsStructures::SpeedTreeWorld::WindProxy::SetPosition(const Math::Vect
 // FUNCTION: 0x0052EA80
 void __cdecl SpeedTree::GetShaderMatrices(ECBase::ECDynArray<Math::VectorUA4f> *dest)
 {
-    (*dest)[0] = Math::VectorUA4f(s_lightProbeIrradiance[0].row[0].m128_f32);
-    (*dest)[1] = Math::VectorUA4f(s_lightProbeIrradiance[0].row[1].m128_f32);
-    (*dest)[2] = Math::VectorUA4f(s_lightProbeIrradiance[0].row[2].m128_f32);
-    (*dest)[3] = Math::VectorUA4f(s_lightProbeIrradiance[0].row[3].m128_f32);
-    (*dest)[4] = Math::VectorUA4f(s_lightProbeIrradiance[1].row[0].m128_f32);
-    (*dest)[5] = Math::VectorUA4f(s_lightProbeIrradiance[1].row[1].m128_f32);
-    (*dest)[6] = Math::VectorUA4f(s_lightProbeIrradiance[1].row[2].m128_f32);
-    (*dest)[7] = Math::VectorUA4f(s_lightProbeIrradiance[1].row[3].m128_f32);
-    (*dest)[8] = Math::VectorUA4f(s_lightProbeIrradiance[2].row[0].m128_f32);
-    (*dest)[9] = Math::VectorUA4f(s_lightProbeIrradiance[2].row[1].m128_f32);
-    (*dest)[10] = Math::VectorUA4f(s_lightProbeIrradiance[2].row[2].m128_f32);
-    (*dest)[11] = Math::VectorUA4f(s_lightProbeIrradiance[2].row[3].m128_f32);
+    (*dest)[0] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[0].row[0]));
+    (*dest)[1] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[0].row[1]));
+    (*dest)[2] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[0].row[2]));
+    (*dest)[3] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[0].row[3]));
+    (*dest)[4] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[1].row[0]));
+    (*dest)[5] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[1].row[1]));
+    (*dest)[6] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[1].row[2]));
+    (*dest)[7] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[1].row[3]));
+    (*dest)[8] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[2].row[0]));
+    (*dest)[9] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[2].row[1]));
+    (*dest)[10] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[2].row[2]));
+    (*dest)[11] = Math::VectorUA4f(::dao::port::lanes(s_lightProbeIrradiance[2].row[3]));
 }
 
 // FUNCTION: 0x0052ED30
@@ -1581,7 +1583,7 @@ void GraphicsStructures::SpeedTreeLibrary::UpdateWinds(float dt)
             Math::Matrix4x4f matrix;
             matrix = wind.matrices[j].data();
             for (unsigned row = 0; row < 4; ++row)
-                windMatrices[i][j * 4 + row] = Math::VectorUA4f(matrix.row[row].m128_f32);
+                windMatrices[i][j * 4 + row] = Math::VectorUA4f(::dao::port::lanes(matrix.row[row]));
         }
         for (unsigned j = 0; j < wind.rock.size(); ++j)
         {
@@ -3576,7 +3578,7 @@ void __cdecl GetInstanceWindMatrices(GraphicsStructures::SpeedTreeInstance *inst
             Math::Matrix4x4f matrix;
             matrix = wind.matrices[i].data();
             for (unsigned row = 0; row < 4; ++row)
-                s_windMatrices[4 * i + row] = VectorUA4f(matrix.row[row].m128_f32);
+                s_windMatrices[4 * i + row] = VectorUA4f(::dao::port::lanes(matrix.row[row]));
         }
         *outData = &s_windMatrices[0];
     }

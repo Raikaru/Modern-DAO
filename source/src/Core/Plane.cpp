@@ -1,7 +1,8 @@
+#include "PCH/CorePCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x004D4210..0x004D4580 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/CorePCH.h"
 #include "Math/MathEpsilon.h"
 
 #include "Math/Vector4f.h"
@@ -96,7 +97,7 @@ void Plane::SetFromPointNormal(const Vector3f *point, const Vector3f *src)
 // FUNCTION: 0x004D44A0
 void Math::Plane::SetFromNormalDistance(const __m128 *normal, float d, bool normalise)
 {
-    const float *src = normal->m128_f32;
+    const float *src = ::dao::port::lanes(*normal);
     Math::Vector4f planeNormal(src[0], src[1], src[2]);
     float distance = d;
     if (normalise)

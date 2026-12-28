@@ -1,7 +1,7 @@
 #include "PCH/PhysicsPCH.h"
 #include "Math/MathEpsilon.h"
 #include "Physics/PhysicsParticleActor.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxPhysics.h>

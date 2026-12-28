@@ -3,7 +3,7 @@
 #include "GraphicsStructures/PHYToXMLBuilder.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/MemoryStream.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxConvexMesh.h>

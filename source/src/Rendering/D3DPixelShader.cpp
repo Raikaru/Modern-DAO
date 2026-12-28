@@ -6,6 +6,7 @@
 #include "D3DDriver/ShaderParameter.h"
 #include <string.h>
 #include <d3dx9shader.h>
+#include "D3DDriver/ShaderMetadata.h"
 #include "D3DDriver/D3DGraphicsDriver.h"
 #include "D3DDriver/D3DPixelShader.h"
 #include "D3DDriver/D3DStateCache.h"
@@ -383,6 +384,7 @@ D3DDriver::D3DPixelShader::D3DPixelShader(const ECBase::ECString &file, const EC
         }
         errors->Release();
     }
+    if (!table || !compiledCode) return;
     parameters.ReadParameters(table);
     table->Release();
     dev->CreatePixelShader(static_cast<const DWORD *>(compiledCode->GetBufferPointer()), &d3dResource);
@@ -398,17 +400,19 @@ D3DDriver::D3DPixelShader::D3DPixelShader(const DWORD *bytecode, IDirect3DDevice
     unk1c = false;
     bytecodeCopy = 0;
 
-    dev->CreatePixelShader(bytecode, &d3dResource);
-
-    unsigned int size;
-    ID3DXConstantTable *table;
-    D3DXGetShaderConstantTable(bytecode, &table);
-    ShaderConstantTable::ReadConstants(table, &constants);
-    parameters.ReadParameters(table);
-    table->Release();
-
-    d3dResource->GetFunction(0, &size);
-
+    bytecodeCopy = nullptr;
+    if (FAILED(dev->CreatePixelShader(bytecode, &d3dResource)) || !d3dResource) return;
+    unsigned size = 0;
+    if (FAILED(d3dResource->GetFunction(nullptr, &size)) || !size) return;
+    ID3DXConstantTable *table = nullptr;
+    if (SUCCEEDED(readShaderMetadata(bytecode, size, &table)))
+    {
+        ShaderConstantTable::ReadConstants(table, &constants);
+        parameters.ReadParameters(table);
+        table->Release();
+    }
+    else
+        fprintf(stderr, "Invalid Pixel shader metadata (%u bytes)\n", size);
     DWORD *copy = static_cast<DWORD *>(::operator new(size));
     memcpy(copy, bytecode, size);
     bytecodeCopy = copy;

@@ -239,7 +239,7 @@ void GFxButtonCharacterDef::GFxSoundInfo::Read(GFxStream *stream)
     stream->LogParse("  InPoint = %d\n", InPoint);
     stream->LogParse("  OutPoint = %d\n", OutPoint);
     stream->LogParse("  LoopCount = %d\n", LoopCount);
-    stream->LogParse("  envelope size = %d\n", Envelopes.size());
+    stream->LogParse("  envelope size = %zu\n", static_cast<size_t>(Envelopes.size()));
 }
 
 // FUNCTION: 0x0096F7A0

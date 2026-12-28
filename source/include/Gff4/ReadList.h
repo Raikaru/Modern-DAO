@@ -54,6 +54,9 @@ __forceinline void ReadListField(ListReader &list, const StructReader &reader, c
     list.elementType = ~0u;
 }
 
+#if defined(DAO_LINUX_ENGINE)
+[[gnu::used]]
+#endif
 inline ListReader *StructReader::ReadList(ListReader *out, Field *field) const
 {
     ReadListField(*out, *this, field);

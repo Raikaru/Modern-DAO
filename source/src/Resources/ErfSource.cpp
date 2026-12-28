@@ -1,4 +1,5 @@
 #include "PCH/ResourcesPCH.h"
+#include "Port/Utf16.h"
 #include "ECBase/AssignCursor.h"
 #include "CBWCBlowFish.h"
 #include "ECResMan/ErfSource.h"
@@ -30,7 +31,7 @@ static inline void SetFileSize(Resource *r, unsigned int n)
 // The ERF V2.0 and V2.2 file headers: the 16-byte UTF-16 signature, then the fields ReadHeader reads after it.
 struct ErfHeaderV20
 {
-    wchar_t signature[8];
+    char16_t signature[8];
     unsigned int fileCount;
     unsigned int year;
     unsigned int day;
@@ -39,7 +40,7 @@ struct ErfHeaderV20
 
 struct ErfHeaderV22
 {
-    wchar_t signature[8];
+    char16_t signature[8];
     unsigned int fileCount;
     unsigned int year;
     unsigned int day;
@@ -52,7 +53,7 @@ struct ErfHeaderV22
 // FUNCTION: 0x004D03D0
 bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUnused, unsigned short *outFlags)
 {
-    wchar_t magic[8];
+    char16_t magic[8];
     ErfHeaderV20 h20;
     ErfHeaderV22 h22;
     bool result = false;
@@ -65,7 +66,7 @@ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUn
         {
             if (file->Read(magic, 0x10, 1) == 0x10)
             {
-                if (wcsncmp(magic, L"ERF V2.0", 8) == 0)
+                if (memcmp(magic, u"ERF V2.0", sizeof(magic)) == 0)
                 {
                     if (file->Read(&h20.fileCount, 0x10, 1) == 0x10)
                     {
@@ -83,7 +84,7 @@ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUn
                         result = true;
                     }
                 }
-                else if (wcsncmp(magic, L"ERF V2.2", 8) == 0)
+                else if (memcmp(magic, u"ERF V2.2", sizeof(magic)) == 0)
                 {
                     if (file->Read(&h22.fileCount, 0x28, 1) == 0x28)
                     {
@@ -318,14 +319,14 @@ void ECResMan::ErfSource::Close()
 
 struct ErfRow20
 {
-    wchar_t name[32];
+    char16_t name[32];
     unsigned int offset;
     unsigned int storedSize;
 };
 
 struct ErfRow22
 {
-    wchar_t name[32];
+    char16_t name[32];
     unsigned int offset;
     unsigned int storedSize;
     unsigned int unpackedSize;
@@ -360,7 +361,7 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
                 const ErfRow20 *cursor = rows;
                 for (unsigned int i = 0; i < count; ++i, ++cursor)
                 {
-                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
+                    ECBase::ECString name = ECBase::ECString(dao::port::text::fromUtf16(cursor->name, 32).c_str()).ToLowerAscii();
                     resources.GetOrDefault(i)->SetName(&name);
                     WriteOffset(resources.GetOrDefault(i), cursor->offset);
                     SetLength(resources.GetOrDefault(i), cursor->storedSize);
@@ -391,7 +392,7 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
                 const ErfRow22 *cursor = rows;
                 for (unsigned int i = 0; i < count; ++i, ++cursor)
                 {
-                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
+                    ECBase::ECString name = ECBase::ECString(dao::port::text::fromUtf16(cursor->name, 32).c_str()).ToLowerAscii();
                     resources.GetOrDefault(i)->SetName(&name);
                     WriteOffset(resources.GetOrDefault(i), cursor->offset);
                     SetLength(resources.GetOrDefault(i), cursor->unpackedSize);

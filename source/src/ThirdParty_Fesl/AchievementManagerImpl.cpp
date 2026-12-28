@@ -636,7 +636,7 @@ void Fesl::AchievementManagerImpl::WriteLocalAchievementData(unsigned char *buff
             }
         }
         __int64 checksum = FUN_00420BC0(out + 0x80, strlen(out + 0x80));
-        sprintf(out, "%d;%I64d", 3, checksum);
+        sprintf(out, "%d;%lld", 3, checksum);
     }
 }
 
@@ -2496,7 +2496,7 @@ int Fesl::AchievementManagerImpl::ReadLocalAchievementData(char *data, int size)
         return 0;
     int type;
     __int64 hash;
-    sscanf(data, "%d;%I64d", &type, &hash);
+    sscanf(data, "%d;%lld", &type, &hash);
     if (type == 3)
     {
         char *s = data + 0x80;

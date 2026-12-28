@@ -442,3 +442,9 @@ PartyFollow::FormationRow PartyFollow::s_formationTight3[11] = {
     {-1.88f, -1.75f, 0.0f, 0.0f}, {1.88f, -1.75f, 0.0f, 0.0f}, {-3.0f, -1.25f, 0.0f, 0.0f},
     {3.0f, -1.25f, 0.0f, 0.0f},   {-1.0f, -2.25f, 0.0f, 0.0f}, {1.0f, -2.25f, 0.0f, 0.0f},
     {-3.13f, -1.75f, 0.0f, 0.0f}, {3.13f, -1.75f, 0.0f, 0.0f}};
+
+#if defined(DAO_LINUX_ENGINE)
+template Command *&ECBase::ECList<Command *>::front();
+template SubAction *&ECBase::ECList<SubAction *>::front();
+template unsigned int &ECBase::ECList<unsigned int>::front();
+#endif

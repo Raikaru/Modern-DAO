@@ -1,6 +1,7 @@
+#include "PCH/GamePCH.h"
+#include "Port/Simd.h"
 // 0x0074BB10..0x00752B10. CCPlaceable::FinishLoad is the last method before CCItem::SetBaseItem.
 
-#include "PCH/GamePCH.h"
 #include "InventoryFlagsGuard.h"
 #include <set>
 #include "SmartData/Attribute.h"
@@ -214,8 +215,8 @@ struct PositionReference
 
 inline float Length3(__m128 delta)
 {
-    const float squared = (delta.m128_f32[1] * delta.m128_f32[1] + delta.m128_f32[0] * delta.m128_f32[0]) +
-                          delta.m128_f32[2] * delta.m128_f32[2];
+    const float squared = (::dao::port::lanes(delta)[1] * ::dao::port::lanes(delta)[1] + ::dao::port::lanes(delta)[0] * ::dao::port::lanes(delta)[0]) +
+                          ::dao::port::lanes(delta)[2] * ::dao::port::lanes(delta)[2];
     return sqrtf(squared);
 }
 

@@ -74,7 +74,7 @@ wchar_t *__cdecl OC3Ent::Face::FxWString::WidenChars(wchar_t *dst, const char *s
 OC3Ent::Face::FxWString::FxWString(const char *ansi)
 {
     unsigned int n = strlen(ansi);
-    allocatedBytes = (n + 1) * 2;
+    allocatedBytes = (n + 1) * sizeof(wchar_t);
     data = static_cast<wchar_t *>(FxAlloc(allocatedBytes));
     WidenChars(data, ansi, n);
     data[n] = 0;

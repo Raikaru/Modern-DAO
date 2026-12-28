@@ -4969,7 +4969,11 @@ inline EffectList *CCArea::GetEffectList()
 }
 
 // FUNCTION: 0x00689AA0
+#if defined(DAO_LINUX_ENGINE)
+int SEffectsHolder::CreateVisual(VisualEffectParams *, int, int, const Math::Vector4f *, const Math::Vector4f *)
+#else
 inline int SEffectsHolder::CreateVisual(VisualEffectParams *, int, int, const Math::Vector4f *, const Math::Vector4f *)
+#endif
 {
     return -1;
 }
@@ -5546,3 +5550,7 @@ void CCArea::RemoveVfx(int handle, bool immediate)
 // FUNCTION: 0x00AD0E70 `dynamic initializer for 'CCArea::s_noEntry''
 
 // FUNCTION: 0x00AD6E60 `dynamic atexit destructor for 'CCArea::s_noEntry''
+#if defined(DAO_LINUX_ENGINE)
+
+template bool WStringMap<unsigned int>::Contains(const ECBase::ECString &);
+#endif

@@ -16,7 +16,7 @@ extern FxClass *g_fxNamedObjectClass;
 FxClass *g_fxBoneClass;
 
 // FUNCTION: 0x00A148D0
-inline FxBone::FxBone() : position(0.0f, 0.0f, 0.0f), scale(0.0f, 0.0f, 0.0f)
+FxBone::FxBone() : position(0.0f, 0.0f, 0.0f), scale(0.0f, 0.0f, 0.0f)
 {
 }
 

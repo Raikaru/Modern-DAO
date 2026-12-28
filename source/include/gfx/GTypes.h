@@ -300,8 +300,13 @@ typedef UInt8 UByte;
 typedef short SInt16;
 typedef unsigned short UInt16;
 
+#if defined(DAO_LINUX_ENGINE)
+typedef int SInt32;
+typedef unsigned int UInt32;
+#else
 typedef long SInt32;
 typedef unsigned long UInt32;
+#endif
 
 typedef __int64 SInt64;
 typedef unsigned __int64 UInt64;
@@ -362,8 +367,13 @@ typedef unsigned int UByte __attribute__((__mode__(__QI__)));
 typedef int SInt16 __attribute__((__mode__(__HI__)));
 typedef unsigned int UInt16 __attribute__((__mode__(__HI__)));
 
+#if defined(DAO_LINUX_ENGINE)
+typedef int SInt32;
+typedef unsigned int UInt32;
+#else
 typedef long SInt32;
 typedef unsigned long UInt32;
+#endif
 
 typedef int SInt64 __attribute__((__mode__(__DI__)));
 typedef unsigned int UInt64 __attribute__((__mode__(__DI__)));
@@ -431,8 +441,13 @@ typedef UInt8 UByte;
 typedef short SInt16;
 typedef unsigned short UInt16;
 
+#if defined(DAO_LINUX_ENGINE)
+typedef int SInt32;
+typedef unsigned int UInt32;
+#else
 typedef long SInt32;
 typedef unsigned long UInt32;
+#endif
 
 typedef long long SInt64;
 typedef unsigned long long UInt64;

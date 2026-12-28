@@ -91,13 +91,13 @@ TlkFile *CTlkTable::Create(ECBase::ECString path)
     return result;
 }
 
-static inline unsigned int ReadDwordInline(Gff4::StructReader &entry, unsigned int fieldId, unsigned int *fallback)
+static inline unsigned int ReadDwordInline(Gff4::StructReader entry, unsigned int fieldId, unsigned int *fallback)
 {
     Gff4::Field *keyField = entry.GetTemplateView().FindFieldById(fieldId);
     return entry.ReadDword(keyField, fallback);
 }
 
-static inline const wchar_t *ReadStringPtrInline(Gff4::StructReader &entry, unsigned int fieldId,
+static inline const wchar_t *ReadStringPtrInline(Gff4::StructReader entry, unsigned int fieldId,
                                                  const wchar_t **fallback)
 {
     Gff4::Field *stringField = entry.GetTemplateView().FindFieldById(fieldId);

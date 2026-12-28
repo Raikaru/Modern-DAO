@@ -1,7 +1,8 @@
+#include "PCH/GraphicsPCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x00451780..0x004557D0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/GraphicsPCH.h"
 #include <algorithm>
 #include "Graphics/Format.h"
 #include "Math/AABBAssignment.h"
@@ -513,7 +514,7 @@ void SetCamera(ICameraInternal *camera)
 
     float dist = (delta.x * delta.x + delta.y * delta.y) + delta.z * delta.z;
     const __m128 &previous = s_previousCameraForward;
-    float dot = (previous.m128_f32[1] * fwd.y + previous.m128_f32[0] * fwd.x) + previous.m128_f32[2] * fwd.z;
+    float dot = (::dao::port::lanes(previous)[1] * fwd.y + ::dao::port::lanes(previous)[0] * fwd.x) + ::dao::port::lanes(previous)[2] * fwd.z;
     if (dist > s_cameraMoveThresholdSq || dot < s_cameraTurnThresholdCos)
     {
         s_partitions[0].Invalidate();

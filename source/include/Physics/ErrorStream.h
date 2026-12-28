@@ -4,7 +4,7 @@
 // Size 0x4: the vftable pointer only. Slot targets: 0x00818870 reportError,
 // 0x00818AE0 reportAssertViolation, 0x00455850 print (a no-op), 0x00818850 the
 // scalar deleting destructor.
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxUserOutputStream.h>

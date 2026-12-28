@@ -16,7 +16,7 @@ D3DDriver::D3DRenderFX::D3DRenderFX(const void *data, IDirect3DDevice9 *device, 
 // FUNCTION: 0x00874020
 D3DDriver::D3DRenderFX::~D3DRenderFX()
 {
-    effect->Release();
+    if (effect) effect->Release();
 }
 
 // FUNCTION: 0x00874080 D3DDriver::D3DRenderFX::`scalar deleting destructor'

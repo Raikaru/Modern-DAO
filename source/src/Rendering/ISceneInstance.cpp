@@ -1,7 +1,8 @@
+#include "PCH/GraphicsPCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x00537C60..0x0053A7A0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/GraphicsPCH.h"
 #define NOMINMAX
 #include "AtmosphereSky.h"
 #include "ECBase/ECString.h"
@@ -523,7 +524,7 @@ void Graphics::ISceneInstance::UpdateSky()
         atmosphere->fogCap = g_fogOverrideCap;
         atmosphere->fogIntensity = g_fogOverrideIntensity;
         atmosphere->fogZenith = g_fogOverrideZenith;
-        atmosphere->fogColor.Set(g_fogOverrideColor.m128_f32);
+        atmosphere->fogColor.Set(::dao::port::lanes(g_fogOverrideColor));
         atmosphere->dirty = 1;
         atmosphere->Recompute(owner, 0.0f, airRefractiveIndex, 2.545e+25f, 0.0035f);
     }

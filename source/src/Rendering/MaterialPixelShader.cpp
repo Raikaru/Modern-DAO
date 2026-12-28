@@ -124,3 +124,20 @@ Graphics::MaterialPixelShader::MaterialPixelShader(const ECBase::ECString *name)
 {
     deviceShader = 0;
 }
+#if defined(DAO_LINUX_ENGINE)
+
+#include "Multithreading/SynchSafePointerBodies.h"
+template Multithreading::SynchSafePointer<Graphics::MaterialPixelShader>::SynchSafePointer(Graphics::MaterialPixelShader *);
+template Multithreading::SynchSafePointer<Graphics::MaterialPixelShader>::~SynchSafePointer();
+#endif
+
+#if defined(DAO_LINUX_ENGINE)
+#include "Multithreading/SynchSafePointerAssign.h"
+namespace Multithreading
+{
+template SynchSafePointer<Graphics::MaterialPixelShader> &
+SynchSafePointer<Graphics::MaterialPixelShader>::operator=(Graphics::MaterialPixelShader *);
+template SynchSafePointer<Graphics::MaterialPixelShader> &
+SynchSafePointer<Graphics::MaterialPixelShader>::operator=(const SynchSafePointer &);
+}
+#endif

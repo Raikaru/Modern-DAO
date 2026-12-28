@@ -1,7 +1,8 @@
+#include "PCH/GraphicsPCH.h"
+#include "Port/Simd.h"
 // MorphBuilderXML.cpp: the original translation unit 0x00587D50..0x00589CAF (tools/tu_map.py),
 // functions in exe order (tools/tu_restore.py).
 
-#include "PCH/GraphicsPCH.h"
 #include "GraphicsStructures/DeclUsage.h"
 #include "GraphicsStructures/MorphBuilderXML.h"
 
@@ -153,7 +154,7 @@ void GraphicsStructures::TransformBuilder::ApplyToMatrix(Math::Matrix4x4f &matri
         Math::Vector4f values;
         unsigned n = size();
         for (unsigned i = 0; i < n; ++i)
-            values.v.m128_f32[i] = TransformBuilder_data[i];
+            ::dao::port::lanes(values.v)[i] = TransformBuilder_data[i];
         Math::VectorUA4f q(&values.x);
         rotation.x = q.x;
         rotation.y = q.y;

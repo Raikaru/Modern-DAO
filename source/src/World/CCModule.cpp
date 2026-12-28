@@ -118,7 +118,7 @@ extern CRules *g_rules;
 extern Eclipse::IGraphicsInternal *g_graphics;
 
 // FUNCTION: 0x005FE060
-inline ArrivalPoint::~ArrivalPoint()
+ArrivalPoint::~ArrivalPoint()
 {
 }
 

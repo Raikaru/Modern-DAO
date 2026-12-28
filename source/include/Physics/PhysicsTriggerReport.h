@@ -4,7 +4,7 @@
 // 0x00838EB0 (it forwards to the handler at +4 when set).
 // PhysicsScene::SetTriggerReport 0x008224F0 stores the handler (through the
 // folded dword setter at +4).
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxUserContactReport.h>

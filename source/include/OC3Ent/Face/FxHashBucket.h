@@ -16,13 +16,13 @@ template <class T> struct FxHashBucketStorage : FxArrayFields<T>
 {
     explicit FxHashBucketStorage(unsigned length)
     {
-        Initialize(length);
+        this->Initialize(length);
     }
 
     ~FxHashBucketStorage()
     {
-        FxArray<T>::DestroyRange(data, data + count);
-        ReleaseStorage();
+        FxArray<T>::DestroyRange(this->data, this->data + this->count);
+        this->ReleaseStorage();
     }
 };
 

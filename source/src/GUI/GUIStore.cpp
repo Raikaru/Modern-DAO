@@ -302,3 +302,8 @@ SmartData::SmartObject *GUI::GUIStore::Clone()
 // FUNCTION: 0x00AD77D0 `PartyBackpackChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
 // FUNCTION: 0x00AD77E0 `StoreChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
 // FUNCTION: 0x00AD77F0 `CloseStoreMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+
+#if defined(DAO_LINUX_ENGINE)
+template ECBase::ECString *SmartData::IndexedPointerMemberLookup<FilteredGroupedItemView *>::GetMemberName(
+    FilteredGroupedItemView *, unsigned int);
+#endif

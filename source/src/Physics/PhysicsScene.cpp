@@ -1,6 +1,8 @@
+#include "Port/Simd.h"
 // Physics::PhysicsScene's source file: the object at 0x00820EA0..0x0082FF70 in
 // the exe, its functions in ascending exe address order.
-#ifndef WIN32
+
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #ifndef NOMINMAX
@@ -39,11 +41,13 @@
 #include "Physics/PhysicsNxActorVariableSet.h"
 #include "Physics/PhysicsNxClothVariableSet.h"
 #include "Physics/UserDataEncoder.h"
+#if defined(_MSC_VER)
 #pragma include_alias(                                                                                                 \
     "NXU_schema.h",                                                                                                    \
     "C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/NXU_schema.h")
+#endif
 #include "NXU_schema.h"
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
 #include "Physics/StaticPhysicsStream.h"
 #endif
 #include "Physics/RaycastReportClosest.h"
@@ -155,7 +159,10 @@ static inline void AssignVec3(Math::Vector4f &dst, const NxVec3 &src)
     dst.z = src.z;
 }
 
-static inline const Math::Vector4f &DivideCapsuleVec(const Math::Vector4f &v, float s, Math::Vector4f &out)
+// Conversion helpers consume their scalar input within the same expression.
+static inline const float *FloatAddress(const float &value) { return &value; }
+
+static inline Math::Vector4f DivideCapsuleVec(const Math::Vector4f &v, float s, Math::Vector4f out)
 {
     return *::Vector3::DivideScalar(&out, &v, s);
 }
@@ -626,7 +633,7 @@ void Physics::PhysicsScene::LoadEnvStatPhys(Gff4::StructReader *in)
         unsigned int offset = list.offset;
         if (list.data != 0 && offset != 0xffffffffu)
             data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(list.data, offset);
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
         if (!data || list.Count() < 16 || StaticStream::Read(data) != list.Count())
             return;
 #endif
@@ -1170,7 +1177,7 @@ bool Physics::RaycastReportAll::onHit(const NxRaycastHit &hit)
                     {
                         NxVec3 edgePt = bestCorner + edge * u;
                         maxVal = Vector3::AngleBetweenUnitDegrees(
-                            Vector3::Normalized(ToNxVec3(edgePt - rayStart)).simd.m128_f32, &hitDirNorm.x);
+                            ::dao::port::lanes(Vector3::Normalized(ToNxVec3(edgePt - rayStart)).simd), &hitDirNorm.x);
                         if (maxVal < bestAngle)
                             bestAngle = maxVal;
                     }
@@ -1490,7 +1497,7 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
 {
     if (scene != 0)
     {
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
         scene->RecordLoadedActor(actor);
         bindings.Attach(actor, userProperties, scene->actorUserRecords, scene->shapeUserRecords,
                         actorRecordCount, shapeRecordCount);
@@ -1672,7 +1679,7 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
     }
     if (out)
     {
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
         if (!size)
             return false;
         *out = nullptr;
@@ -1726,7 +1733,7 @@ Physics::PhysicsObject::PhysicsObject(PhysicsScene *scene, ISimulatable *owner)
 }
 
 // FUNCTION: 0x0082B950
-inline Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNodeName(const ECBase::ECString *name)
+Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNodeName(const ECBase::ECString *name)
 {
     ISimulatableNode *found = owner->FindSimulatableNodeByName(name);
     return found->GetPhysicsActor();
@@ -1737,7 +1744,7 @@ inline Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNode
 // FUNCTION: 0x0082B990
 bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
 {
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
     StaticStream::Data source;
     if (!data || !StaticStream::Parse(data, StaticStream::Read(data), source))
         return false;
@@ -2098,7 +2105,7 @@ void Physics::PhysicsScene::Simulate()
             inv = 1.0f / s_upVector[3];
         else
             inv = 1.0f;
-        m->setDirOfAnisotropy(ToNxVec3(ScaleDirection(s_upVector, inv).simd.m128_f32));
+        m->setDirOfAnisotropy(ToNxVec3(::dao::port::lanes(ScaleDirection(s_upVector, inv).simd)));
         unsigned f;
         if (s_enableSse == 1)
             f = m->getFlags() | 1;
@@ -2350,15 +2357,15 @@ Physics::PhysicsScene::PhysicsScene(NxScene *scene, PhysicsWorld *owner, bool en
     PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
 }
 
-static inline const Math::Vector4f &SweepCapsuleTop(const Math::Vector4f &start, Math::Vector4f &top)
+static inline Math::Vector4f SweepCapsuleTop(const Math::Vector4f &start, Math::Vector4f top)
 {
     const Math::Vector4f offset(0.0f, 0.0f, 0.1f);
     top.v = _mm_add_ps(start.v, offset.v);
     return top;
 }
 
-static inline const Math::Vector4f &SweepCapsuleMotion(const Math::Vector4f &start, const Math::Vector4f &end,
-                                                       Math::Vector4f &motion)
+static inline Math::Vector4f SweepCapsuleMotion(const Math::Vector4f &start, const Math::Vector4f &end,
+                                                       Math::Vector4f motion)
 {
     __m128 v = start.v;
     v = _mm_sub_ps(end.v, v);
@@ -2627,7 +2634,7 @@ bool Physics::PhysicsScene::OverlapCapsule(const Math::Vector4f *p0Ptr, const Ma
     PopFilter();
     NxBounds3 box;
     box.setCenterExtents(
-        ToNxVec3(&DivideCapsuleVec(Math::Vector4f(_mm_add_ps(p0Ptr->v, p1Ptr->v)), 2.0f, Math::Vector4f()).x),
+        ToNxVec3(FloatAddress(DivideCapsuleVec(Math::Vector4f(_mm_add_ps(p0Ptr->v, p1Ptr->v)), 2.0f, Math::Vector4f()).x)),
         NxVec3(radius, radius, p1Ptr->z - p0Ptr->z));
     PhysicsEntityReport<unsigned int> ids(0);
     report.entities.GetRange(&begin, &end);
@@ -2733,7 +2740,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
     PhysicsEntityReport<NxSweepQueryHit> report(filterArg);
     const Math::Vector4f &start = *startPtr;
     const Math::Vector4f &end = *endPtr;
-    NxCapsule capsule(NxSegment(ToNxVec3(&start.x), ToNxVec3(&SweepCapsuleTop(start, Math::Vector4f()).x)), radius);
+    NxCapsule capsule(NxSegment(ToNxVec3(&start.x), ToNxVec3(FloatAddress(SweepCapsuleTop(start, Math::Vector4f()).x))), radius);
     NxGroupsMask filter;
     SetQueryMask(filter, mask);
     report.entities.Clear(false);
@@ -2742,7 +2749,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
     PushFilter(true, filter, filter);
     PushFilterOps(0, 0, 0);
     unsigned int n = report.entities.InlineSize();
-    nxScene->linearCapsuleSweep(capsule, ToNxVec3(&SweepCapsuleMotion(start, end, Math::Vector4f()).x),
+    nxScene->linearCapsuleSweep(capsule, ToNxVec3(FloatAddress(SweepCapsuleMotion(start, end, Math::Vector4f()).x)),
                                 NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, n, 0, &report, 0xffffffff, &filter);
     PopFilterOps();
     PopFilter();
@@ -2807,7 +2814,7 @@ bool Physics::PhysicsScene::SweepBox(ECBase::ECDynArray<Math::CollisionOutputPar
     PushFilter(true, filter, filter);
     PushFilterOps(0, 0, 0);
     unsigned int n = report.entities.InlineSize();
-    nxScene->linearOBBSweep(box, ToNxVec3(&SweepCapsuleMotion(start, end, Math::Vector4f()).x),
+    nxScene->linearOBBSweep(box, ToNxVec3(FloatAddress(SweepCapsuleMotion(start, end, Math::Vector4f()).x)),
                             NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, n, 0, &report, 0xffffffff, &filter);
     PopFilterOps();
     PopFilter();

@@ -483,7 +483,11 @@ static __forceinline void WriteHeroStats(ECBase::ECString &filePath)
         }
     }
 
-    doc.SaveFile(filePath.ToNarrow().c_str());
+    if (FILE *output = ::dao::port::files::openStream(filePath.c_str(), ::dao::port::files::Mode::Write))
+    {
+        doc.SaveFile(output);
+        fclose(output);
+    }
 }
 
 using namespace GUI;
@@ -2080,7 +2084,7 @@ void GUI::GUIPaperdoll::SetMode(int mode)
 }
 
 // FUNCTION: 0x007BC080
-inline GUI::HeadPreset::~HeadPreset()
+GUI::HeadPreset::~HeadPreset()
 {
 }
 

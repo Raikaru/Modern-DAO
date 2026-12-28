@@ -298,7 +298,7 @@ LocString TlkString::ReadFromStruct(Gff4::Block *reader, unsigned int offset)
     if (constReader->FindChild(pos + 4, &child))
     {
         const char *childData = child->data;
-        const wchar_t *text = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(childData, 0);
+        const wchar_t *text = Gff4::StructReader::ListPointer::StringAt(childData, 0);
         result.SetText(text);
     }
     return result;
@@ -3806,3 +3806,11 @@ const float CCParty::s_replanSeconds = 0.5f;
 // FUNCTION: 0x00AD6B80 `ObjectIDArrayMemberLookup<ECBase::ECDynArray<unsigned int> >::GetMemberName'::`2'::`dynamic atexit destructor for 's_name''
 // FUNCTION: 0x00AD6B90 `HideAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
 // FUNCTION: 0x00AD6BA0 `HideUberAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+
+#if defined(DAO_LINUX_ENGINE)
+template ECBase::ECString *ObjectIDArrayMemberLookup<ECBase::ECDynArray<unsigned int>>::GetMemberName(
+    ECBase::ECDynArray<unsigned int> *, unsigned int);
+template Backpack **SmartData::Attribute<Backpack *, SmartData::IndexedPointerMemberLookup>::GetValueAddress();
+template ItemRepository **SmartData::Attribute<ItemRepository *, SmartData::IndexedPointerMemberLookup>::GetValueAddress();
+template ECBase::ECString *SmartData::Attribute<ECBase::ECString>::GetValueAddress();
+#endif

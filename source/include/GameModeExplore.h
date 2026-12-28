@@ -195,6 +195,7 @@ class GameModeExplore : public GameMode
     // sources use the library-named HandleMessage_<Message> members.
   public:
     using GameMode::HandleMessage;
+    bool HandleMessage(const ::ShowPartyPickerMessage &m) { return GameMode::HandleMessage(m); }
     bool HandleMessage(const ::ActivateAnalogTargetModeMessage &message);
     bool HandleMessage(const ::ActivateLinearTargetModeMessage &message);
     bool HandleMessage(const ::CameraZoomInMessage &message);

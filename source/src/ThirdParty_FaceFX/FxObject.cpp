@@ -24,12 +24,12 @@ FxClass *FxObject::ConstructClassDesc()
 }
 
 // FUNCTION: 0x00A12A00
-inline FxObject::FxObject()
+FxObject::FxObject()
 {
 }
 
 // FUNCTION: 0x00A12A10
-inline FxObject::~FxObject()
+FxObject::~FxObject()
 {
 }
 

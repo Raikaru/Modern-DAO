@@ -66,7 +66,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <wininet.h>
+
 #include "Game/ScriptConstants.h"
 #include "Gff4/FieldIds.h"
 #include "Gff4/FieldTypeCode.h"
@@ -192,7 +192,7 @@ ECBase::ECString __cdecl StringTable::GetStringAtOffset(const Gff4::Block *block
 {
     const wchar_t *s;
     if (offset != -1)
-        s = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(block->data, offset);
+        s = Gff4::StructReader::ListPointer::StringAt(block->data, offset);
     else
         s = L"";
     return ECBase::ECString(s);
@@ -315,7 +315,11 @@ void __cdecl AtlThrowLastWin32(void)
 {
     int hr;
 
+#if defined(DAO_LINUX_ENGINE)
+    hr = errno;
+#else
     hr = GetLastError();
+#endif
     if (hr > 0)
     {
         hr = (hr & 0xffff) | 0x80070000;
@@ -1308,7 +1312,7 @@ void Gff4::BlockRef::SetListUInt8(unsigned int index, const unsigned char &value
 // FUNCTION: 0x00478340 Gff4::BlockRef::SetUInt8
 
 // FUNCTION: 0x004783B0
-inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
+void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
 {
     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
     Gff4::Field *field = view.FindFieldById(fieldId);
@@ -1322,7 +1326,7 @@ inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
 }
 
 // FUNCTION: 0x00478420
-inline void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
+void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
 {
     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
     Gff4::Field *field = view.FindFieldById(fieldId);
@@ -1663,7 +1667,7 @@ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
 // FUNCTION: 0x00479960 Gff4::BlockRef::GetStringById
 
 // FUNCTION: 0x004799E0
-inline void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
+void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
 {
     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
     Gff4::Field *field = view.FindFieldById(id);
@@ -2808,13 +2812,15 @@ void OnlineFeatures::LoadAchievementDefinitions(Fesl::AchievementManagerParamete
 unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length)
 {
     int version;
-    if (buffer == 0 || length == 0 || (sscanf(buffer, "%d", &version), version < 2))
+    if (!buffer || length <= 0x80)
+        return 0;
+    buffer[length - 1] = 0;
+    if (sscanf(buffer, "%d", &version) != 1 || version < 2)
     {
         return 0;
     }
 
     char *entry = buffer + 0x80;
-    buffer[length - 1] = 0;
     unsigned int imported = 0;
     char *end = strstr(entry, "@");
     if (achievementsEnabled != 0 && GetServiceHub() != 0)
@@ -2829,16 +2835,8 @@ unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length
     {
         *end = 0;
         int value = 0;
-        char name[32], status[32];
-        char *separator = strstr(entry, ";");
-        *separator = 0;
-        sscanf(entry, "%32s", name);
-        entry = strstr(separator + 1, ";");
-        *entry = 0;
-        sscanf(separator + 1, "%32s", status);
-        sscanf(entry + 1, "%d", &value);
-
-        if (value > 0)
+        char name[33], status[33];
+        if (sscanf(entry, "%32[^;];%32[^;];%d", name, status, &value) == 3 && value > 0)
         {
             unsigned int index = 0;
             bool found = false;
@@ -4093,7 +4091,7 @@ ListWithDefault::~ListWithDefault()
 }
 
 // FUNCTION: 0x0048A970
-inline IniFile::IniFile() : sections(ListDefault())
+IniFile::IniFile() : sections(ListDefault())
 {
 }
 
@@ -4121,6 +4119,7 @@ bool OnlineFeatures::Initialize(const char *locale)
     if (options && options->debugOptions.enablePlasmaLogging.Get())
         g_enablePlasmaLogging = true;
 
+#if !defined(DAO_LINUX_ENGINE)
     LoadSavedLogin();
     if (httpManager)
     {
@@ -4139,12 +4138,26 @@ bool OnlineFeatures::Initialize(const char *locale)
         request.parameters[ECString(L"platform")] = ECString(L"pc");
         httpManager->QueueRequest(&request);
     }
+#endif
     offerMgr = new OfferManager;
     contentManager = new ContentManager;
     if (contentManager)
         contentManager->Refresh(1, 1);
     prcGuiShared = new PRCGUIShared;
 
+#if defined(DAO_LINUX_ENGINE)
+    // Keep local accounts, achievements and installed content. The retired
+    // online services have no network transport on the Linux host.
+    connectPending = 0;
+    statsEnabled = gameRecordsEnabled = telemetryEnabled = 0;
+    if (achievementsEnabled)
+    {
+        InitializeOfflineAchievements();
+        LoadProfile();
+    }
+    LoadOrCreateProfile();
+    return true;
+#else
     ECString value;
     IniFile ini;
     for (unsigned i = 0; i < 9; ++i)
@@ -4255,6 +4268,7 @@ bool OnlineFeatures::Initialize(const char *locale)
     }
     dadm.Initialize(autoDownload, true, downloadOld, true, installPrompt);
     return result;
+#endif
 }
 
 static inline bool HasLoginCharacter(const ECBase::ECString &name, const wchar_t *character)
@@ -4852,7 +4866,7 @@ void OnlineFeatures::ProcessHttpResponses()
                 OnlineRec24 *response = responses->GetOrDefault(idx);
                 if (response->id == HttpRequestServerStatus)
                 {
-                    if (response->status == HTTP_STATUS_OK)
+                    if (response->status == 200)
                     {
                         ECBase::ECString *sb = &response->payload;
                         long result = sb->WideToLongSigned();
@@ -4881,7 +4895,7 @@ void OnlineFeatures::ProcessHttpResponses()
                     }
                     else
                     {
-                        serverClosed = isConnected ? false : response->status != HTTP_STATUS_OK;
+                        serverClosed = isConnected ? false : response->status != 200;
                     }
                     responses->RemoveAt(idx);
                 }
@@ -5312,7 +5326,7 @@ void OnlineFeatures::vf34(Fesl::AchievementAwardList *, int, Fesl::AwardResultMa
 // FUNCTION: 0x00ACE800 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec24>::s_default''
 // FUNCTION: 0x00ACE820 `dynamic initializer for 'ECBase::ECDynArray<AddInItem>::s_default''
 // FUNCTION: 0x00ACE840 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec84>::s_default''
-OnlineRec84 ECBase::ECDynArray<OnlineRec84>::s_default;
+template <> OnlineRec84 ECBase::ECDynArray<OnlineRec84>::s_default;
 
 // FUNCTION: 0x00ACE860 `dynamic initializer for 'ECBase::ECDynArray<OnlineFeatures::Achievement>::s_default''
 
@@ -5375,3 +5389,8 @@ OnlineFeatures::OnlineFeatures()
 
 // VC8 emits the covariant return thunk for the MessageReceiver vftable.
 // FUNCTION: 0x0048F710 OnlineFeatures::Clone
+
+#if defined(DAO_LINUX_ENGINE)
+template Messages::MessageFactoryEntry &
+stdext::hash_map<unsigned int, Messages::MessageFactoryEntry>::operator[](const unsigned int &);
+#endif

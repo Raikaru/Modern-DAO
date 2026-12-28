@@ -37,7 +37,7 @@ unsigned int ECFileAccess::PNGFileAccess::ComputeCrc(unsigned char *data, unsign
 // FUNCTION: 0x00A39650
 void ECFileAccess::PNGFileAccess::WriteDescriptionAndEndChunks()
 {
-    if (handle != INVALID_HANDLE_VALUE && descriptionWritten == 0)
+    if (isOpen() && descriptionWritten == 0)
     {
         unsigned char buf[12];
         buf[0] = 0;
@@ -70,7 +70,7 @@ void ECFileAccess::PNGFileAccess::ReadDescriptionChunk()
 
     unsigned char buf[8];
     descriptionWritten = 0;
-    if (handle == INVALID_HANDLE_VALUE)
+    if (!isOpen())
         return;
     unsigned int pos = Tell();
     Seek(kFileSeekBegin, 0, 0);
@@ -149,7 +149,7 @@ bool ECFileAccess::PNGFileAccess::ReadTextChunk(const ECBase::ECString &keyword,
 {
     bool result = false;
     unsigned int savedPos = Tell();
-    if (handle != INVALID_HANDLE_VALUE && descriptionWritten != 0)
+    if (isOpen() && descriptionWritten != 0)
     {
         unsigned int offset = 0;
         if (FindTextChunk(keyword, &offset) == true)
@@ -183,7 +183,7 @@ void ECFileAccess::PNGFileAccess::WriteTextChunk(const ECBase::ECString &key, co
     Seek(kFileSeekBegin, 0, 0);
     const unsigned int valueLen = value.GetLength();
     const unsigned int keyLen = key.GetLength();
-    if (handle != INVALID_HANDLE_VALUE && descriptionWritten == 1)
+    if (isOpen() && descriptionWritten == 1)
     {
         unsigned int readOffset;
         unsigned int writeSize;

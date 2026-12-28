@@ -1,7 +1,7 @@
 #pragma once
 #include "Math/Vector3f.h"
 #include "Physics/IPhysicsController.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 // PhysX's NxExtended.h declares min/max members, and units such as PhysicsControllerBox.cpp

@@ -116,7 +116,7 @@ GASLoadVarsLoaderCtorFunction::GASLoadVarsLoaderCtorFunction(GASStringContext *)
 static inline void LogUnsupportedMethod(const GASFnCall &fn, const char *message)
 {
     if (GFxLog *log = fn.GetLog())
-        log->LogScriptError(message);
+        log->LogScriptError("%s", message);
 }
 
 // FUNCTION: 0x009BC8E0

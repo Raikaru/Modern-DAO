@@ -1,12 +1,13 @@
+#include "PCH/GraphicsPCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the emitter code 0x0053DEF0..0x00542610, functions in exe order. Every user of
 // the file-static g_randomState is here (dev/translation-units.md, "File statics").
 
-#include "PCH/GraphicsPCH.h"
 #include "Graphics/PrimitiveType.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include "Graphics/MemoryFootprintTally.h"
@@ -124,7 +125,7 @@ unsigned int VertexElementSizeOf(int);
 // FUNCTION: 0x0053DEC0 Math::PointUA4f::Scaled
 
 // FUNCTION: 0x0053DEF0
-inline float RandomUnitFloat(void)
+float RandomUnitFloat(void)
 {
     return Random15() * unitScale;
 }
@@ -769,8 +770,8 @@ void GraphicsStructures::ObjectNodeEmitter::Birth(__m128 *outPositionAndVelocity
         Math::Vector4f transformed;
         const Math::Vector4f *dv = Vector3::DivideScalar(&transformed, &scratch, dt);
         __m128 result = _mm_add_ps(dv->v, vel.v);
-        _mm_store_ps(outPositionAndVelocity[0].m128_f32, pos.v);
-        _mm_store_ps(outPositionAndVelocity[1].m128_f32, result);
+        _mm_store_ps(::dao::port::lanes(outPositionAndVelocity[0]), pos.v);
+        _mm_store_ps(::dao::port::lanes(outPositionAndVelocity[1]), result);
     }
     else
     {

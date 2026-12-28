@@ -9,7 +9,9 @@
 // 0x004D258D/0x004D259D, come with their functions). tools/tu_extent.py
 // 0x004D2600.
 #include "PCH/CorePCH.h"
+#if !defined(DAO_LINUX_ENGINE)
 #include <excpt.h>
+#endif
 #include "CpuFeatures.h"
 
 // FUNCTION: 0x004D2480

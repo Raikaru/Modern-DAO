@@ -252,3 +252,7 @@ void MapLocation::AddConnection(int otherPin, int route, int cost)
 
 // FUNCTION: 0x00AD35B0 `dynamic initializer for 'ECBase::ECDynArray<MapLocationConnection>::s_default''
 // FUNCTION: 0x00AD8890 `dynamic atexit destructor for 'ECBase::ECDynArray<MapLocationConnection>::s_default''
+
+#if defined(DAO_LINUX_ENGINE)
+template unsigned char Gff4::StructReader::ReadByte<unsigned char>(Gff4::Field *, unsigned char *) const;
+#endif

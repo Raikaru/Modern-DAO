@@ -20,7 +20,7 @@ template <class T> FxArchive &FxArray<T>::Serialize(FxArchive &archive)
         FxArray pending(length);
         archive.SerializePODArray(pending.data, length);
         pending.count = length;
-        Swap(pending);
+        this->Swap(pending);
     }
     return archive;
 }

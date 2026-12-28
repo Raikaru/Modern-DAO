@@ -1,9 +1,10 @@
 // The original translation unit of the object 0x00818680..0x00819770 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "Port/PhysicsSettings.h"
 #include "PCH/PhysicsPCH.h"
-#ifndef WIN32
+#include "Port/PhysicsSettings.h"
+
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include "Physics/PhysicsManager.h"
@@ -11,7 +12,7 @@
 #include <NxPhysics.h>
 #include <PhysXLoader.h>
 #include <NxCooking.h>
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
 #include "Physics/LegacyCloth.h"
 #endif
 #include <NxRemoteDebugger.h>
@@ -261,7 +262,7 @@ NxConvexMesh *Physics::PhysicsManager::CreateConvexMesh(MemoryStream *stream)
 // FUNCTION: 0x00818E20
 NxClothMesh *Physics::PhysicsManager::CreateClothMesh(MemoryStream *streamHolder)
 {
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
     if (!streamHolder || !streamHolder->buffer)
         return nullptr;
     MemoryReadStream input = streamHolder->MakeReadStream();

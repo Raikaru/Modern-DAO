@@ -14,7 +14,9 @@
 #include "Gff4/ReadChild.h"
 #include "GraphicsStructures/PHYToBlueprintBuilder.h"
 #include "GraphicsStructures/PHYBuilder.h"
+#if !defined(DAO_LINUX_ENGINE)
 #include "GraphicsStructures/PHYToXMLBuilder.h"
+#endif
 #include "GraphicsStructures/ZeroVector4.h"
 #include "Physics/MemoryStream.h"
 #include "Math/Vector3f.h"
@@ -647,7 +649,12 @@ bool GraphicsStructures::PHYLoader::LoadPHY(void *data, unsigned size, int type)
     }
     else if (type == 0)
     {
+#if defined(DAO_LINUX_ENGINE)
+        part = nullptr;
+        return false; // XML authoring is unavailable on Linux.
+#else
         part = new PHYToXMLBuilder();
+#endif
     }
     Gff4::ImageView view(data, size);
     if (!view.IsValid())

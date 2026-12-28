@@ -116,7 +116,7 @@ LocString __cdecl ReadGFF4(const void *base, int offset)
             break;
         default:
             // The UTF-16 text follows a four-byte length.
-            chars = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(data, textOffset);
+            chars = Gff4::StructReader::ListPointer::StringAt(data, textOffset);
             break;
         }
         result.SetText(chars);

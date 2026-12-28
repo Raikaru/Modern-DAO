@@ -2,7 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/PhysicsPCH.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include "Quaternion.h"

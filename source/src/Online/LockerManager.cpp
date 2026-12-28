@@ -68,13 +68,13 @@ extern const int kFileCreateAlways;
 
 extern const unsigned int kFileOpenExisting;
 
-static inline void SetInfoEntry(ECFileAccess::ImageTextInfo &info, const ECBase::ECString &key, LocString &val)
+static inline void SetInfoEntry(ECFileAccess::ImageTextInfo &info, const ECBase::ECString &key, LocString val)
 {
     ECBase::ECString &slot = info.map[key];
     slot = *val.GetText();
 }
 
-static inline bool NotEqualString(ECBase::ECString &lhs, const ECBase::ECString &rhs)
+static inline bool NotEqualString(ECBase::ECString lhs, const ECBase::ECString &rhs)
 {
     return lhs != &rhs;
 }

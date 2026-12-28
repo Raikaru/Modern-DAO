@@ -34,10 +34,10 @@ class PlatformWin32;
 class EclipseGame
 {
   public:
-    EclipseGame(Eclipse::PlatformWin32 *platform);                           // 0x0040DCB0
+    EclipseGame(Eclipse::IPlatform *platform);                               // 0x0040DCB0
     ~EclipseGame();                                                          // 0x00406E10
     void InitDebugHooks();                                                   // 0x005BDCF0 (folded no-op)
-    static EclipseGame *Create(Eclipse::PlatformWin32 *platform);            // 0x0040DF70
+    static EclipseGame *Create(Eclipse::IPlatform *platform);            // 0x0040DF70
     static void __cdecl Destroy();                                           // 0x00407E00
     static EclipseGame *Get();                                               // 0x00401F30: mov eax,[0x00C1D0A0]
     bool AreCoreRimFilesLoaded();                                            // 0x004021C0 (never reads this)

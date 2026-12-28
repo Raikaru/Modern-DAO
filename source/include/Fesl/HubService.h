@@ -12,7 +12,11 @@ namespace Fesl
 
 // Secondary interface at 0x00AE282C. The factory 0x0042B8B0 stores
 // the service hub at +4 relative to this subobject.
+#if defined(DAO_LINUX_ENGINE)
+class HubService
+#else
 class HubService : public TxnService
+#endif
 {
   public:
     explicit HubService(::ServiceHubImpl *owner);

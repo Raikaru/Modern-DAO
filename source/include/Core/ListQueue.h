@@ -78,13 +78,13 @@ template <class T> ListQueue<T> &ListQueue<T>::operator=(const ListQueue &other)
 
 template <class T> void ListQueue<T>::DeleteAll()
 {
-    for (iterator it = begin(); it != end(); ++it)
+    for (auto it = this->begin(); it != this->end(); ++it)
     {
         T value = *it;
         if (value)
             delete value;
     }
-    clear();
+    this->clear();
 }
 
 template <class T> T ListQueue<T>::PopFront()

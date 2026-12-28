@@ -248,6 +248,7 @@ void ECLog::Log(ECLog *log, const wchar_t *file, int line, unsigned short level,
             va_list args;
             va_start(args, fmt);
             _vsnwprintf(buf, 0x400, fmt, args);
+            va_end(args);
         }
         log->WriteEntry(file, line, level, buf, true);
         log->lock->Unlock();
@@ -269,6 +270,7 @@ void ECLog::LogNoFlush(ECLog *log, const wchar_t *file, int line, int level, con
             va_list args;
             va_start(args, fmt);
             _vsnwprintf(buf, 0x400, fmt, args);
+            va_end(args);
         }
         self->WriteEntry(file, line, level, buf, false);
         self->lock->Unlock();

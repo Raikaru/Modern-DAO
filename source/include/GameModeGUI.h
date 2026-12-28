@@ -47,6 +47,7 @@ class GameModeGUI : public GameMode
     // sources use the library-named HandleMessage_<Message> members.
   public:
     using GameMode::HandleMessage;
+    bool HandleMessage(const ::ShowPartyPickerMessage &m) { return GameMode::HandleMessage(m); }
     bool HandleMessage(const ::AreaTransitionMessage &message);
     bool HandleMessage(const ::ExitToStartMenuMessage &message);
     bool HandleMessage(const ::FindAbilityChainsMessage &message);

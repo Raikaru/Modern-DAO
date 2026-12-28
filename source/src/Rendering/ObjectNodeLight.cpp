@@ -169,7 +169,7 @@ void GraphicsStructures::ObjectNodeAmbientLight::GetMemoryFootprint(int *nodeByt
 }
 
 // FUNCTION: 0x0053CA20
-inline float __cdecl Math::FastSqrtNoRefine(float x)
+float __cdecl Math::FastSqrtNoRefine(float x)
 {
     float zero = 0.0f;
     float result = (x <= zero) ? 0.0f : x * RsqrtEstimate(x);

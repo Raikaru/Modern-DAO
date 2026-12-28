@@ -2,7 +2,10 @@
 // src/Physics/PhysicsPCH.cpp and tools/pch_build.py).
 #pragma once
 
-#ifndef WIN32
+// /Yu resumes compilation after the include. Keep the conditional in the
+// header so MSVC never sees an unmatched #endif in MemoryReadStream.cpp.
+#if !defined(DAO_PHYSICS_STREAMS_ONLY)
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 
@@ -32,3 +35,4 @@
 #include "Math/VectorUA4f.h"
 #include "Graphics/IMemoryFootprint.h"
 #include "Physics/Contact.h"
+#endif

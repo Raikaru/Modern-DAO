@@ -1,7 +1,8 @@
+#include "PCH/ScriptingPCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x0064DBA0..0x00679670 (tools/tu_map.py cuts it at 0x0064DC00,
 // 0x0064DC30 and 0x00653650), functions in exe order.
 
-#include "PCH/ScriptingPCH.h"
 #include <stdint.h>
 #include "Diagnostics.h"
 #include "InventoryFlagsGuard.h"
@@ -12067,7 +12068,7 @@ static __forceinline void DescribeName(ECString *out, CGameObject *object)
 
 static inline const float &Component(const Vector3f &position, unsigned index)
 {
-    return position.simd.m128_f32[index];
+    return ::dao::port::lanes(position.simd)[index];
 }
 
 static inline int EventType(const CScriptEvent &source)

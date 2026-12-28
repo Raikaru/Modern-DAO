@@ -3,7 +3,7 @@
 #include "CMusicThemeContent.h"
 #include <vector>
 #include <windows.h>
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <fmod_event.hpp>

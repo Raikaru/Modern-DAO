@@ -13,7 +13,11 @@ unsigned char g_tokenStringObserverFlag = 1;
 
 // Removing a pointer element does not throw. VC8 keeps only the base's unwind
 // state in the destructor.
+#if defined(DAO_LINUX_ENGINE)
+template <> void ECBase::ECDynArray<void *>::RemoveValue(void *const &);
+#else
 template <> void __declspec(nothrow) ECBase::ECDynArray<void *>::RemoveValue(void *const &);
+#endif
 
 typedef std::vector<SmartData::IAttribute *> AttributePointers;
 

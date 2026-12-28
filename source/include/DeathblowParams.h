@@ -13,7 +13,11 @@
 class DeathblowParams
 {
   public:
+#if defined(DAO_LINUX_ENGINE)
+    DeathblowParams(); // 0x00742D60
+#else
     __declspec(nothrow) DeathblowParams(); // 0x00742D60
+#endif
 
     // The inline clip setup in PlayClipOnce and SyncEffectPlacement.
     DeathblowParams(int partner, unsigned char initiator)

@@ -19,7 +19,7 @@ void FxGenericTargetNode::Serialize(FxArchive &arc)
 }
 
 // FUNCTION: 0x00A15460
-inline FxGenericTargetNode::FxGenericTargetNode()
+FxGenericTargetNode::FxGenericTargetNode()
 {
     flag34 = 0;
 }

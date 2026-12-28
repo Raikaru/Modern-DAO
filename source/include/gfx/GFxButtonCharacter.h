@@ -56,7 +56,7 @@ class GFxButtonCharacter : public GFxASCharacter
         return Object_Button;
     }
     virtual bool OnButtonEvent(const GFxEventId &id);
-    virtual unsigned long GetStandardMemberBitMask() const; // 0x00970410
+    virtual UInt32 GetStandardMemberBitMask() const; // 0x00970410
     virtual bool GetMember(GASEnvironment *penv, const GASString &name, GASValue *val);
     virtual GRectF GetFocusRect() const; // slot 51 0x00970F40
     virtual UInt GetCursorType() const;  // slot 72 0x00970420

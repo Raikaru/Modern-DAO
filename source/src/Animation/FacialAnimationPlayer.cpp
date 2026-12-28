@@ -91,7 +91,7 @@ void __cdecl OC3Ent::Face::FxAnimGroupNode::Construct(void *node)
 }
 
 // FUNCTION: 0x0084E960 ECBase::ECDynArray<FacialAnimation::FacialAnimationPlayer::PoseEntry>::At
-template inline PoseEntry *ECBase::ECDynArray<PoseEntry>::At(unsigned int);
+template PoseEntry *ECBase::ECDynArray<PoseEntry>::At(unsigned int);
 
 // The range erase at 0x0084F140 uses the element assignment operator.
 // FUNCTION: 0x0084E9A0 FacialAnimation::FacialAnimationPlayer::PoseEntry::operator=

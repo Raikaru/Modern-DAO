@@ -1,9 +1,10 @@
 #include "PCH/PhysicsPCH.h"
-#ifndef WIN32
+
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxPhysics.h>
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
 #include "Physics/PhysicsManager.h"
 #endif
 #include <cloth/NxCloth.h>
@@ -120,7 +121,7 @@ bool Physics::PhysicsCloth::CreateClothMesh()
     {
         return false;
     }
-#if defined(_WIN64) && NX_SDK_VERSION_NUMBER == 284
+#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
     NxClothMesh *res = PhysicsManager::Get()->CreateClothMesh(ms);
 #else
     Physics::MemoryReadStream buf = ms->MakeReadStream();

@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 #include <new>
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <fmod_event.hpp>

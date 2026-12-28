@@ -46,7 +46,7 @@ void PartLookAtController::Update(float dt, Quaternion q, bool forceApply)
     {
         Quaternion &tmp = *new (&identityNormal) Quaternion;
         q = *tmp.FromAxisAngle(&limitAxis.x, limit);
-        q = tmp.Quaternion::Quaternion(Quaternion::FromYawPitchRoll(Quaternion::Yaw(&q), Quaternion::Pitch(&q), 0.0f));
+        q = (tmp = Quaternion::FromYawPitchRoll(Quaternion::Yaw(&q), Quaternion::Pitch(&q), 0.0f));
     }
     float dot = fabs(Math::VectorUA4f::Dot4(&rotation.x, &q.x));
     const LookAt::PartConfig *speedConfig = static_cast<const LookAt::PartConfig *>(settings);
@@ -85,7 +85,7 @@ void PartLookAtController::Update(float dt, Quaternion q, bool forceApply)
     yaw = (std::min)(limits->maxAnimYaw, (std::max)(limits->minAnimYaw, yaw));
     pitch = (std::min)(limits->maxAnimPitch, (std::max)(limits->minAnimPitch, pitch));
     Quaternion &result = *new (&stepAxis) Quaternion;
-    rotation = result.Quaternion::Quaternion(
+    rotation = (result =
         Quaternion::FromYawPitchRoll(yaw * kDegreesPerRadian, pitch * kDegreesPerRadian, 0.0f));
     const LookAt::PartConfig *config = static_cast<const LookAt::PartConfig *>(settings);
     float up = 0;

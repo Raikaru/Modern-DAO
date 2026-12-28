@@ -3,7 +3,7 @@
 // 0x008192B0/realloc 0x008192C0/free). Get() is inline: the scene constructor
 // 0x0082DA80 expands it (the static's guard, its construction, atexit for its
 // destructor) override; 0x008192E0 is its out-of-line copy.
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <NxUserAllocator.h>

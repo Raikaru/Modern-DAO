@@ -737,6 +737,7 @@ Graphics::TextureVolume *D3DDriver::D3DGraphicsDriver::CreateVolumeTextureFromMe
     D3DXCreateVolumeTextureFromFileInMemoryEx(device, data, dataSize, width, height, depth, mips, flags, d3dFmt,
                                               D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, colorKey, 0, 0, &tex);
     unsigned elemSize = s_formatElementSize[formatIndex];
+    if (!tex) return nullptr;
     D3DTextureVolume *obj = new D3DTextureVolume(tex, width, height, depth, mips, d3dFmt, elemSize, this);
     obj->SetFormat(formatIndex);
     return obj;
@@ -1667,6 +1668,7 @@ bool D3DDriver::D3DGraphicsDriver::LoadMeshFromXFile(const ECBase::ECString *fil
 
     D3DXLoadMeshFromXW(filename->c_str(), D3DXMESH_MANAGED, device, &adjacency, &materials, &effects, &materialCount,
                        &mesh);
+    if (!mesh) return false;
     DWORD vertexCount = mesh->GetNumVertices();
     DWORD stride = mesh->GetNumBytesPerVertex();
     mesh->GetDeclaration(decl);

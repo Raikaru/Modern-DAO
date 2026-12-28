@@ -1,4 +1,5 @@
 #include "PCH/GraphicsPCH.h"
+#include <algorithm>
 #include "Renderer/SQProgramBuilderXML2.h"
 #include "XMLParser2/ExpatApi.h"
 #include "XMLParser2/IXMLParser.h"
@@ -17,7 +18,7 @@ inline void SetName(Renderer::SubmissionGroup *group, const ECBase::ECString &na
 }
 
 // FUNCTION: 0x00472490
-void XMLCALL XMLParser2::XMLBuilderBase::CharacterDataCallback(void *userData, const XML_Char *text, int count)
+void XMLCALL XMLParser2::XMLBuilderBase::CharacterDataCallback(void *userData, const wchar_t *text, int count)
 {
     static_cast<IBuilder *>(userData)->CharacterData(text, count);
 }
@@ -1104,16 +1105,16 @@ void Renderer::SQProgramBuilderXML2::CharacterData(const wchar_t *text, int len)
         if (i >= len)
             return;
     }
-    int count = (len - i) * 2;
-    if (count >= 0x200)
+    int count = len - i;
+    if (count >= 256)
     {
         len = 3;
         items.push_back(len);
         errorCode = 3;
-        count = 0x1fe;
+        count = 255;
     }
-    memcpy(s_characterData, text + i, count);
-    s_characterData[count / 2] = 0;
+    std::copy_n(text + i, count, s_characterData);
+    s_characterData[count] = 0;
     if (StripHashComment(s_characterData) == true)
     {
         int n = SplitInstructions(s_characterData);

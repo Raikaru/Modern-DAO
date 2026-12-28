@@ -328,10 +328,12 @@ void GraphicsStructures::Morph::GetMemoryFootprint(int *main, int *other)
 }
 
 // FUNCTION: 0x00569F00
+#if !defined(DAO_LINUX_ENGINE)
 template <> bool WStringMap<unsigned int>::Contains(const ECBase::ECString &key)
 {
     return map.find(key) != map.end();
 }
+#endif
 
 // FUNCTION: 0x0056A2A0 ECBase::ECHashMap<ECBase::ECString, GraphicsStructures::Morph::NodeInfo>::~ECHashMap
 template GraphicsStructures::Morph::NodeMap::~ECHashMap();

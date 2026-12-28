@@ -170,7 +170,7 @@ bool GFILEFile::Close()
 bool GSysFile::GetFileStat(GFileStat *stat, const char *path)
 {
     struct __stat64 fileStat;
-    if (_stat64(path, &fileStat) != 0)
+    if (::_stat64(path, &fileStat) != 0)
         return false;
     stat->AccessTime = fileStat.st_atime;
     stat->ModifyTime = fileStat.st_mtime;
@@ -192,6 +192,7 @@ GFILEFile::GFILEFile(const char *path, int flags, int permissions)
         mode = (flags & Open_Read) ? "a+b" : "ab";
     else if (flags & Open_Write)
         mode = "r+b";
+#if defined(_WIN32)
     int drive;
     UINT oldMode[2];
     if (path && *path && path[1] == ':')
@@ -201,6 +202,7 @@ GFILEFile::GFILEFile(const char *path, int flags, int permissions)
     }
     else
         drive = 0;
+#endif
     fopen_s(&FileHandle, Name, mode);
     if (FileHandle)
         rewind(FileHandle);
@@ -210,8 +212,10 @@ GFILEFile::GFILEFile(const char *path, int flags, int permissions)
     else
         ErrorCode = 0;
     LastOp = 0;
+#if defined(_WIN32)
     if (drive)
         SetErrorMode(oldMode[1]);
+#endif
 }
 
 // FUNCTION: 0x0041CA50 GFILEFile::`scalar deleting destructor'

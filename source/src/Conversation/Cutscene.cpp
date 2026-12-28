@@ -1,7 +1,8 @@
+#include "PCH/GamePCH.h"
+#include "Port/Simd.h"
 // The original translation unit of the object 0x007CCD70..0x007E45E0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#include "PCH/GamePCH.h"
 #include "Quaternion.h"
 #include "EC/Cutscene/Actor/ClipRecord.h"
 #include "Bezier.h"
@@ -5683,7 +5684,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString 
             const Math::Vector4f offset(p->stagePosition.simd);
             _ReadBarrier();
             p = actor->player;
-            _mm_store_ps(targetWorld.v.m128_f32, _mm_add_ps(rotated.v, offset.v));
+            _mm_store_ps(::dao::port::lanes(targetWorld.v), _mm_add_ps(rotated.v, offset.v));
         }
         {
             Math::Vector4f sourceWorld;
@@ -5696,7 +5697,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString 
         float distance;
         {
             Math::Vector4f toTarget;
-            toTarget.v = _mm_sub_ps(targetWorld.v, _mm_load_ps(position.v.m128_f32));
+            toTarget.v = _mm_sub_ps(targetWorld.v, _mm_load_ps(::dao::port::lanes(position.v)));
             float ratio = sourceHeight / 1.75;
             float product = dz * ratio;
             float diff = product - dz;
@@ -5713,7 +5714,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString 
         Quaternion pitch;
         {
             Math::Vector4f xAxis;
-            pitch.FromAxisAngle(orientation.GetXAxis(&xAxis)->v.m128_f32, angle);
+            pitch.FromAxisAngle(::dao::port::lanes(orientation.GetXAxis(&xAxis)->v), angle);
         }
         position.z += dz;
         {

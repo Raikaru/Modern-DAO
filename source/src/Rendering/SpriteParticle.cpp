@@ -1,3 +1,4 @@
+#include "Port/Simd.h"
 // The original translation unit of the object 0x0057BD40..0x0057CB20 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
@@ -91,25 +92,25 @@ inline void __cdecl Vector3::NormalizedPair(const Vector3 &a, const Vector3 &b, 
     const float lengthSqA = a.Dot(a);
     const float lengthSqB = b.Dot(b);
     __m128 values;
-    values.m128_f32[0] = lengthSqA;
-    values.m128_f32[1] = lengthSqB;
-    values.m128_f32[2] = 1.0f;
-    values.m128_f32[3] = 1.0f;
-    const __m128 lengthsSquared = _mm_load_ps(values.m128_f32);
+    ::dao::port::lanes(values)[0] = lengthSqA;
+    ::dao::port::lanes(values)[1] = lengthSqB;
+    ::dao::port::lanes(values)[2] = 1.0f;
+    ::dao::port::lanes(values)[3] = 1.0f;
+    const __m128 lengthsSquared = _mm_load_ps(::dao::port::lanes(values));
     const __m128 inverseLengths = _mm_rsqrt_ps(lengthsSquared);
     __m128 factors;
-    _mm_store_ps(factors.m128_f32, inverseLengths);
+    _mm_store_ps(::dao::port::lanes(factors), inverseLengths);
 
-    const float invLengthA = factors.m128_f32[0];
-    values.m128_f32[0] = invLengthA * a.x;
-    values.m128_f32[1] = invLengthA * a.y;
-    values.m128_f32[2] = invLengthA * a.z;
+    const float invLengthA = ::dao::port::lanes(factors)[0];
+    ::dao::port::lanes(values)[0] = invLengthA * a.x;
+    ::dao::port::lanes(values)[1] = invLengthA * a.y;
+    ::dao::port::lanes(values)[2] = invLengthA * a.z;
     outA.simd = values;
 
-    const float invLengthB = factors.m128_f32[1];
-    values.m128_f32[0] = b.x * invLengthB;
-    values.m128_f32[1] = b.y * invLengthB;
-    values.m128_f32[2] = b.z * invLengthB;
+    const float invLengthB = ::dao::port::lanes(factors)[1];
+    ::dao::port::lanes(values)[0] = b.x * invLengthB;
+    ::dao::port::lanes(values)[1] = b.y * invLengthB;
+    ::dao::port::lanes(values)[2] = b.z * invLengthB;
     outB.simd = values;
 }
 

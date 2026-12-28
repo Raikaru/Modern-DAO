@@ -33,7 +33,10 @@ inline std::wstring absolute(const wchar_t *filename)
         return {};
     std::error_code ec;
     const auto path = std::filesystem::absolute(name, ec);
-    return ec ? std::wstring{} : wide(path.lexically_normal().native());
+    if (ec) return {};
+    auto result = path.lexically_normal();
+    if (result != result.root_path() && result.filename().empty()) result = result.parent_path();
+    return wide(result.native());
 }
 
 inline std::wstring documents()

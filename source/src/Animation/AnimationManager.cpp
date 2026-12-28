@@ -249,8 +249,8 @@ bool Animation::AnimationManager::ListTreeClips(const ECBase::ECString &treeName
             const AnimationTree::Node &node = treeNodes[i];
             if (node.clipOffset != -1)
             {
-                clipNames->push_back(ListPointer::EntriesAt<wchar_t>(strings, node.clipOffset));
-                nodeNames->push_back(ListPointer::EntriesAt<wchar_t>(strings, node.nameOffset));
+                clipNames->push_back(ListPointer::StringAt(strings, node.clipOffset));
+                nodeNames->push_back(ListPointer::StringAt(strings, node.nameOffset));
             }
         }
         result = true;

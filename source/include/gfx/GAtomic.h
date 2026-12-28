@@ -460,55 +460,55 @@ template <class O> struct GAtomicOpsRaw_DefImpl : public O
     {
         O_FullSync sync;
         GUNUSED(sync);
-        return Exchange_NoSync(p, val);
+        return O::Exchange_NoSync(p, val);
     }
     inline static O_T Exchange_Release(volatile O_T *p, O_T val)
     {
         O_ReleaseSync sync;
         GUNUSED(sync);
-        return Exchange_NoSync(p, val);
+        return O::Exchange_NoSync(p, val);
     }
     inline static O_T Exchange_Acquire(volatile O_T *p, O_T val)
     {
         O_AcquireSync sync;
         GUNUSED(sync);
-        return Exchange_NoSync(p, val);
+        return O::Exchange_NoSync(p, val);
     }
     inline static O_T ExchangeAdd_Sync(volatile O_T *p, O_T val)
     {
         O_FullSync sync;
         GUNUSED(sync);
-        return ExchangeAdd_NoSync(p, val);
+        return O::ExchangeAdd_NoSync(p, val);
     }
     inline static O_T ExchangeAdd_Release(volatile O_T *p, O_T val)
     {
         O_ReleaseSync sync;
         GUNUSED(sync);
-        return ExchangeAdd_NoSync(p, val);
+        return O::ExchangeAdd_NoSync(p, val);
     }
     inline static O_T ExchangeAdd_Acquire(volatile O_T *p, O_T val)
     {
         O_AcquireSync sync;
         GUNUSED(sync);
-        return ExchangeAdd_NoSync(p, val);
+        return O::ExchangeAdd_NoSync(p, val);
     }
     inline static bool CompareAndSet_Sync(volatile O_T *p, O_T c, O_T val)
     {
         O_FullSync sync;
         GUNUSED(sync);
-        return CompareAndSet_NoSync(p, c, val);
+        return O::CompareAndSet_NoSync(p, c, val);
     }
     inline static bool CompareAndSet_Release(volatile O_T *p, O_T c, O_T val)
     {
         O_ReleaseSync sync;
         GUNUSED(sync);
-        return CompareAndSet_NoSync(p, c, val);
+        return O::CompareAndSet_NoSync(p, c, val);
     }
     inline static bool CompareAndSet_Acquire(volatile O_T *p, O_T c, O_T val)
     {
         O_AcquireSync sync;
         GUNUSED(sync);
-        return CompareAndSet_NoSync(p, c, val);
+        return O::CompareAndSet_NoSync(p, c, val);
     }
 
 #ifdef GFC_CPU_X86
@@ -770,7 +770,7 @@ template <class T> class GAtomicPtr : public GAtomicValueBase<T *>
 
     inline T *operator=(T *val)
     {
-        Store_Release(val);
+        this->Store_Release(val);
         return val;
     }
 
@@ -849,7 +849,7 @@ template <class T> class GAtomicInt : public GAtomicValueBase<T>
 
     inline T operator=(T val)
     {
-        Store_Release(val);
+        this->Store_Release(val);
         return val;
     }
     inline T operator+=(T val)

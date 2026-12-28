@@ -60,6 +60,7 @@ add_library(dao_streams STATIC
     "${engine_root}/src/Physics/MemoryReadStream.cpp"
     "${engine_root}/src/Physics/MemoryWriteStream.cpp")
 target_include_directories(dao_streams PUBLIC "${engine_root}/include")
+target_compile_definitions(dao_streams PRIVATE DAO_PHYSICS_STREAMS_ONLY)
 target_link_libraries(dao_streams PUBLIC dao_physx)
 
 if(BUILD_TESTING)

@@ -5,7 +5,7 @@
 #include "Math/MathEpsilon.h"
 #include "Math/MathPi.h"
 #include "Math/Vector3f.h"
-#ifndef WIN32
+#if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
 #include <limits>
