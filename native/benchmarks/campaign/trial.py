@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageStat
 from controls import Controls
-from report import EXTRA_CYCLES, require
+from report import EXTRA_CYCLES, SUSTAINED_SECONDS, require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from play_linux import prepare
@@ -78,6 +78,11 @@ def environment(options, dst, home):
                DXVK_STATE_CACHE_PATH=str(cache), __GL_SHADER_DISK_CACHE_PATH=str(cache))
     if options.get("counts") and options["backend"] == "direct":
         env["DAO_VK_TRACE"] = "1"
+    if options.get("training"):
+        profiles = dst / "profiles"
+        profiles.mkdir(mode=0o700)
+        # Separate the game and renderer modules and keep both outside the checkout.
+        env["LLVM_PROFILE_FILE"] = str(profiles / "hot-%m.profraw")
     return env
 
 
@@ -113,6 +118,10 @@ class Trial:
         self.env = environment(options, self.dst, home)
         self.meta = {k: options[k] for k in ("area", "resolution", "tag", "backend", "quick")}
         self.meta.update(warm=7 if options.get("movement") else 5, seconds=16, snapshots={}, windows={})
+        if options.get("training"):
+            self.meta.update(training=True, seconds=8)
+        elif options.get("sustained"):
+            self.meta["seconds"] = SUSTAINED_SECONDS
         self.controls = None
 
     def alive(self):

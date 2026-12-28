@@ -48,15 +48,48 @@ Use `--movement` on both commands with a new output directory to measure running
 
 To check the character preview fix, use `--inventory-check` on both commands with a new output directory. This smaller comparison has two 1080p pairs per area, with the backend order reversed on the second visit. It uses the same timing windows as the main test. After the final camera capture, it opens and closes inventory five more times per launch. Each transition requires the expected view and a new readback outside the timed windows. Across eight launches this tests 48 openings and 48 closings, counting the ordinary timed visit. Keep this retest separate from the four-round results.
 
+For a longer movement check, pass `--sustained` to both commands in place of `--movement`. This uses eight launches with two pairs per area and reverses the build order on the second visit. Each run measures 60 seconds after the same seven-second warm-up. Check the route, party and HUD in both captures. Keep these timings separate from the 16-second test, particularly when investigating periodic slowdowns.
+
 For API counts, use the same runner arguments with `--counts --layer "$LAYER/calls"` in place of the normal layer and choose a new output path. Run `python3 -B "$TOOL/counts.py" "$OUT/runs" --write "$OUT/call-counts.csv"`. This collects four short 1080p trials. Counts describe calls recorded per present over a window. DXVK can record commands on other threads, so work can cross a frame boundary. A descriptor write is one `VkWriteDescriptorSet` entry. Descriptor buffer offsets, update calls, writes and set binds measure different operations. Never add them together as a cost estimate.
 
 The counter mode also enables the direct device's sampled draw trace. The `engine_samples` column counts the frames that the engine logged within the interval, normally one in 60. The `median_*` columns use only those samples. Blank cells mean there were no engine samples, including on DXVK. The skin count uses the blend-index declaration. The overlay count includes every draw with alpha blending on and depth testing off. Uploaded bytes count data copied through the renderer's upload path. These figures describe the application workload and do not measure hardware bandwidth.
 
 If a game process fails, preserve the failed trial and record the failure alongside the timings. Repeat the whole adjacent pair using fresh profiles. For example, add `--pair r4p3` and use a new output path to repeat `r4p3a` and `r4p3b` in their scheduled order. This mode produces raw trials only. Run any remaining pairs the same way. Build a separate review directory with one complete, adjacent pair per scheduled slot and run `report.py --trials` on it. Do not substitute part of a run or pair two different repetitions. The runner refuses to reuse an existing output directory.
 
+## Optional Clang profile training
+
+The game and Vulkan library can use Clang's profile-guided optimization (PGO). Keep a normal Release build for comparison. Install the matching compiler-rt profiling runtime and LLVM tools, such as Clang 19, `libclang-rt-19-dev` and `llvm-19`. Use a single source checkout and the same compiler, dependencies and options for all builds. Store the instrumentation build, raw counters, merged profile and final build in private directories outside the checkout. Recollect the profile when the code or build configuration changes.
+
+Run these commands in Bash from the repository root with the variables from [the engine instructions](../../ENGINE.md#build-and-launch) and the save, layer and cache paths above. Set `PRIVATE` to an absolute, writable directory without spaces. The two runs use copied saves and the ordinary timing layer. Each runs the fixed view, inventory and camera turn for eight seconds each after warm-up. Movement is reserved for evaluation. Neither run contributes benchmark results.
+
+```bash
+umask 077
+TOOL=native/benchmarks/campaign
+TRAIN="$PRIVATE/training"
+INSTRUMENTED="$PRIVATE/instrumented"
+PGO="$PRIVATE/optimized"
+common=(-S native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-19
+        -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld-19 -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld-19
+        -DDAO_ENGINE=ON -DDAO_ENGINE_VULKAN=ON -DDAO_ENGINE_SDK="$SDK"
+        -DDAO_D3D9_HEADERS="$D3D_HEADERS" -DDAO_PHYSX_ROOT="$PX" -DDAO_GAME_ROOT="$GAME")
+cmake "${common[@]}" -B "$INSTRUMENTED" \
+    -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fprofile-generate -fprofile-update=atomic"
+cmake --build "$INSTRUMENTED" --target dao_game --parallel 4
+python3 -B "$TOOL/run.py" --direct "$INSTRUMENTED" --collect-profile \
+    --layer "$LAYER" --game "$GAME" --trees "$TREES" \
+    --indoor "$INDOOR" --forest "$FOREST" --output "$TRAIN"
+llvm-profdata-19 merge -o "$TRAIN/game.profdata" "$TRAIN"/runs/t*/profiles/*.profraw
+llvm-profdata-19 show "$TRAIN/game.profdata"
+cmake "${common[@]}" -B "$PGO" \
+    -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fprofile-use=$TRAIN/game.profdata"
+cmake --build "$PGO" --target dao_game --parallel 4
+```
+
+Inspect the training captures and check the compiler output for mismatched profiles. The profile files contain local execution counts and symbol names. Keep them private. Use `--direct "$PGO" --baseline "$DIRECT"` to compare the two builds from the same source with fresh result directories. Check both the three-view schedule and `--movement`. Testing on other areas and saves helps identify regressions from workload-specific tuning.
+
 ## How to interpret the data
 
-* The game uses the offline launch settings with sound, introductory movies, tutorials and VSync disabled. The test requests graphics detail 3 and texture pack 1. Each timed window lasts 16 seconds after a fixed camera or inventory warm-up of at least 5 seconds and a turning warm-up of at least 7 seconds. Captures bracket every window and are excluded from scoring. Loading, first use of a shader and visible display latency need separate measurements.
+* The game uses the offline launch settings with sound, introductory movies, tutorials and VSync disabled. The test requests graphics detail 3 and texture pack 1. Timed windows last 16 seconds by default and 60 seconds in `--sustained` mode. Warm-up lasts at least 5 seconds for the fixed camera and inventory and at least 7 seconds for turning and running. Captures bracket every window and are excluded from scoring. Loading, first use of a shader and visible display latency need separate measurements.
 * The layer uses three real device-local color images. It signals acquire, waits on the game's presentation semaphores and records a bottom-of-pipe timestamp. Fences protect reuse. The layer samples a host monotonic clock when the game calls present. Both paths include the game's final image generation and the common layer overhead. Desktop compositing, display scanout and production FIFO pacing are outside the measurement.
 * Each window selects the same sequence of presents on both clocks. FPS is the number of completed intervals divided by elapsed GPU timestamp time. A completion interval includes gaps when the CPU has no work queued. It does **not** isolate GPU execution time. The host rate is a cross-check. The reporter rejects missing frame numbers, clock reversals, unverified or short runs, unexpected settings, in-window readbacks and incomplete pairs.
 * The 1% and 0.1% lows use 1000 divided by the mean of the slowest corresponding fraction of intervals in milliseconds, rounded up to a whole number of intervals. A 0.1% low may have only a few observations. The p99 uses the nearest-rank frame time. Read the medians alongside the underlying rows.

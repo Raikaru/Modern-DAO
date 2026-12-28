@@ -57,6 +57,10 @@ python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
 
 Choose **New Game** or **Load Game** and select a slot. On subsequent launches, leave off `--import-saves`.
 
+The Linux campaign honors the game's VSync setting at device creation and reset. With VSync enabled, presentation waits for refresh using Vulkan FIFO mode. With VSync disabled, the game requests immediate presentation, which can tear. On a surface without that mode the game prefers mailbox, then FIFO. A compositor may still limit the visible rate. The standalone scene viewer keeps FIFO. To test the campaign window and its VSync switches, configure with `-DDAO_TEST_PRESENT=ON -DDAO_CAMPAIGN_BENCHMARK=ON` and run CTest under Xvfb or a desktop session.
+
+An ordinary Release build requires no recorded game sessions. See [optional Clang profile training](benchmarks/campaign/README.md#optional-clang-profile-training) for a two-stage build using your own saves.
+
 ```sh
 python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
     --trees "$TREES" --profile "$PROFILE"

@@ -5,11 +5,48 @@ import json
 from pathlib import Path
 from statistics import fmean
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 from counts import draw_samples, draw_summary
 from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_movement, check_revision, check_transitions, compare,
-                    device_profile, frame_stats, grouped_changes, read_frames, save_csv, schedule)
+                    device_profile, frame_stats, grouped_changes, read_frames, save_csv, schedule, trial_rows)
+from run import check_profiles, plan
+
+
+class Training(unittest.TestCase):
+    def test_unscored_plan(self):
+        modes = ("uhd", "inventory_check", "movement", "sustained", "pair", "counts", "smoke")
+        args = SimpleNamespace(collect_profile=True, baseline=None, **dict.fromkeys(modes, False))
+        self.assertEqual([(t["tag"], t["backend"], t["area"]) for t in plan(args)],
+                         [("t1", "direct", "forest"), ("t2", "direct", "indoor")])
+        for name in modes:
+            with self.subTest(mode=name), self.assertRaisesRegex(ValueError, "unscored"):
+                plan(SimpleNamespace(**{**vars(args), name: True}))
+        args.collect_profile = False
+        self.assertEqual(plan(args), list(schedule()))
+        args.baseline = Path("old")
+        self.assertEqual(plan(args), list(schedule(baseline=True)))
+        args.pair = "v3p1"
+        self.assertEqual([t["tag"] for t in plan(args)], ["v3p1a", "v3p1b"])
+
+    def test_profile_files_and_import(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            with self.assertRaisesRegex(ValueError, "missing profile"):
+                check_profiles(folder)
+            (folder / "profiles").mkdir()
+            raw = folder / "profiles/hot-1.profraw"
+            raw.touch()
+            with self.assertRaisesRegex(ValueError, "missing profile"):
+                check_profiles(folder)
+            raw.write_bytes(b"nonempty")
+            check_profiles(folder)
+            trial = next(schedule(baseline=True))
+            (folder / "verified").touch()
+            (folder / "trial.json").write_text(json.dumps(dict(trial, training=True)), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "diagnostic"):
+                list(trial_rows(folder, trial))
 
 
 class Frames(unittest.TestCase):
@@ -235,6 +272,26 @@ class Pairs(unittest.TestCase):
             compare([dict(records[0], workload="turn"), *records[1:]], movement=True)
         with self.assertRaises(ValueError):
             list(schedule(movement=True, inventory_check=True))
+
+    def test_sustained_movement(self):
+        for baseline in (False, True):
+            trials = list(schedule(sustained=True, baseline=baseline))
+            self.assertEqual(len(trials), 8)
+            for area in ("forest", "indoor"):
+                first = [t["backend"] for t in trials if t["area"] == area and t["tag"].endswith("a")]
+                self.assertCountEqual(first, ["direct", "baseline" if baseline else "dxvk"])
+            rows = [dict(self.rows[0], pair=t["tag"][:-1], order=t["tag"][-1], backend=t["backend"],
+                         workload="running", resolution=t["resolution"], area=t["area"],
+                         gpu_seconds=60, intervals=6600) for t in trials]
+            summary = compare(rows, sustained=True, baseline=baseline)
+            self.assertTrue(all(stats["pairs"] == 2 for stats in summary.values()))
+            with self.assertRaises(ValueError):
+                compare(rows, movement=True, baseline=baseline)
+            rows[0].update(gpu_seconds=16, intervals=1760)
+            with self.assertRaisesRegex(ValueError, "duration"):
+                compare(rows, sustained=True, baseline=baseline)
+        with self.assertRaises(ValueError):
+            list(schedule(movement=True, sustained=True))
 
     def test_inventory_pairs(self):
         trials = list(schedule(inventory_check=True))

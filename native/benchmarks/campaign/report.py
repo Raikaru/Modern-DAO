@@ -29,10 +29,11 @@ MOVEMENT_CASES = (("forest", "1920x1080"), ("indoor", "1920x1080"))
 INVENTORY_CASES = (("indoor", "1920x1080"), ("forest", "1920x1080"))
 INVENTORY_ORDERS = ((0, 1), (1, 0))
 EXTRA_CYCLES = 5
+SUSTAINED_SECONDS = 60
 
 
-def schedule(uhd=False, inventory_check=False, movement=False, baseline=False):
-    require(sum((uhd, inventory_check, movement)) <= 1, "Choose a single experiment")
+def schedule(uhd=False, inventory_check=False, movement=False, baseline=False, *, sustained=False):
+    require(sum((uhd, inventory_check, movement, sustained)) <= 1, "Choose a single experiment")
     cases, orders = (UHD_CASES, TWO_AREA_ORDERS) if uhd else (CASES, ORDERS)
     prefix = "k" if uhd else "r"
     builds = REVISIONS if baseline else BUILDS
@@ -42,6 +43,8 @@ def schedule(uhd=False, inventory_check=False, movement=False, baseline=False):
         cases, orders, prefix = INVENTORY_CASES, INVENTORY_ORDERS, "i"
     if movement:
         cases, orders, prefix = MOVEMENT_CASES, TWO_AREA_ORDERS, "m"
+    if sustained:
+        cases, orders, prefix = MOVEMENT_CASES, TWO_AREA_ORDERS[:2], "s"
     for run, order in enumerate(orders, 1):
         for slot, case in enumerate(order, 1):
             area, resolution = cases[case]
@@ -153,15 +156,17 @@ def device_profile(folder, trial):
 
 def trial_rows(folder, trial):
     name = trial["tag"]
-    movement = name.startswith("m")
+    movement = name.startswith(("m", "s"))
+    seconds = SUSTAINED_SECONDS if name.startswith("s") else 16
     views = ("running",) if movement else WORKLOADS
     require((folder / "verified").is_file(), f"{name} did not finish")
     meta = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
     require(all(meta[k] == v for k, v in trial.items()), f"Unexpected conditions for {name}")
-    require(not meta.get("quick") and not meta.get("audit") and not (folder / "calls.csv").exists(),
+    require(not meta.get("quick") and not meta.get("audit") and not meta.get("training")
+            and not (folder / "calls.csv").exists(),
             f"{name} is a diagnostic run")
     require(meta["complete"] and meta["exit"] == 0, f"{name} failed")
-    require(meta["seconds"] == 16 and meta["warm"] == (7 if movement else 5), f"{name} timing changed")
+    require(meta["seconds"] == seconds and meta["warm"] == (7 if movement else 5), f"{name} timing changed")
     w, h = meta["resolution"].split("x")
     settings = dict(FullScreen="0", ResolutionWidth=w, ResolutionHeight=h, UseVSync="0",
                     TexturePack="1", GraphicsDetailLevel="3", ShowTutorials="0", SoundDisabled="1",
@@ -177,7 +182,8 @@ def trial_rows(folder, trial):
     for mode in views:
         window = meta["windows"][mode]
         start, end = window["start"], window["end"]
-        require(end - start >= 16_000_000_000 and start >= last_end, f"{name} {mode} truncated or overlapping")
+        require(end - start >= seconds * 1_000_000_000 and start >= last_end,
+                f"{name} {mode} truncated or overlapping")
         last_end = end
         for key, before in ((mode, True), (mode + "_end", False)):
             idx = meta["snapshots"][key]["frame"]
@@ -231,10 +237,10 @@ def check_revision(folder, backend, revisions):
     require(len(set(revisions.values())) == len(revisions), "The two builds are identical")
 
 
-def gather(root, uhd=False, inventory_check=False, movement=False, baseline=False):
+def gather(root, uhd=False, inventory_check=False, movement=False, baseline=False, *, sustained=False):
     profiles = set()
     revisions = {}
-    for trial in schedule(uhd, inventory_check, movement, baseline):
+    for trial in schedule(uhd, inventory_check, movement, baseline, sustained=sustained):
         folder = root / trial["tag"]
         if baseline:
             check_revision(folder, trial["backend"], revisions)
@@ -251,11 +257,11 @@ def save_csv(rows, path):
             writer.writerow({k: f"{v:.5f}" if isinstance(v, float) else v for k, v in row.items()})
 
 
-def compare(records, uhd=False, inventory_check=False, movement=False, baseline=False):
+def compare(records, uhd=False, inventory_check=False, movement=False, baseline=False, *, sustained=False):
     """Pair by adjacent launches. Never combine unrelated scenes by pooling frames."""
     builds = REVISIONS if baseline else BUILDS
-    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check, movement, baseline)}
-    views = ("running",) if movement else WORKLOADS
+    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check, movement, baseline, sustained=sustained)}
+    views = ("running",) if movement or sustained else WORKLOADS
     by_case = defaultdict(lambda: defaultdict(dict))
     for row in records:
         condition = (row["area"], row["resolution"], row["workload"])
@@ -270,6 +276,8 @@ def compare(records, uhd=False, inventory_check=False, movement=False, baseline=
             require(math.isfinite(float(row[k])) and float(row[k]) > 0, f"Invalid {k} for {name}")
         rate = int(row["intervals"]) / float(row["gpu_seconds"])
         require(math.isclose(float(row["fps"]), rate, rel_tol=1e-5), f"Inconsistent FPS for {name}")
+        seconds = SUSTAINED_SECONDS if sustained else 16
+        require(math.isclose(float(row["gpu_seconds"]), seconds, rel_tol=0.02), f"Unexpected duration for {name}")
         pair[build] = row
 
     results = {}
@@ -323,15 +331,18 @@ def main():
     experiment.add_argument("--uhd", action="store_true", help="Read the separate 4K experiment instead")
     experiment.add_argument("--inventory-check", action="store_true", help="Read the separate 1080p retest")
     experiment.add_argument("--movement", action="store_true", help="Read the separate 1080p running test")
+    experiment.add_argument("--sustained", action="store_true", help="Read the minute-long movement test")
     args = parser.parse_args()
+    options = dict(uhd=args.uhd, inventory_check=args.inventory_check, movement=args.movement,
+                   baseline=args.baseline, sustained=args.sustained)
     if args.trials:
-        rows = list(gather(args.trials, args.uhd, args.inventory_check, args.movement, args.baseline))
+        rows = list(gather(args.trials, **options))
     else:
         if args.write:
             parser.error("--write requires --trials")
         with args.csv.open(encoding="ascii", newline="") as stream:
             rows = list(csv.DictReader(stream))
-    summary = compare(rows, args.uhd, args.inventory_check, args.movement, args.baseline)
+    summary = compare(rows, **options)
     if args.write:
         save_csv(rows, args.write)
     builds = REVISIONS if args.baseline else BUILDS

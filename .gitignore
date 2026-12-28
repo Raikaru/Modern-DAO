@@ -61,6 +61,8 @@ cmake-build-*/
 *.pch
 *.res
 *.map
+*.profraw
+*.profdata
 *.dmp
 *.zip
 *.7z
