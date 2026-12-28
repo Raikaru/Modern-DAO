@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include "Port/FileProvider.h"
 #include "Port/LocationProvider.h"
+#include "Port/TexturePacks.h"
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -153,11 +154,14 @@ int run(const std::wstring &root, const std::wstring &save, bool compare)
         std::fputs("Base-campaign ERF, GFF or stream comparison failed.\n", stderr);
         return 1;
     }
+    const auto *base = root.c_str();
+    if (dao::port::recommendedTexturePack(0, base) != 0 || dao::port::recommendedTexturePack(1, base) != 1)
+        return 1;
     std::printf("{\"archives\":%u,\"archive_bytes\":%llu,\"directory_entries\":%llu,"
                 "\"index_bytes_read\":%llu,\"campaign_header\":true,\"save_checked\":%s,"
-                "\"archive_bytes_compared\":%llu,\"gff_bytes_compared\":%llu}\n",
+                "\"archive_bytes_compared\":%llu,\"gff_bytes_compared\":%llu,\"auto_high_texture_pack\":%d}\n",
                 report.files, report.bytes, report.entries, report.indexBytes, save.empty() ? "false" : "true",
-                report.comparedArchiveBytes, report.comparedGffBytes);
+                report.comparedArchiveBytes, report.comparedGffBytes, dao::port::recommendedTexturePack(2, base));
     return 0;
 }
 } // namespace

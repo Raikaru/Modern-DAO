@@ -97,6 +97,21 @@ def check_movies(game):
     return problems
 
 
+def texture_packs(game):
+    """Match the engine's archive discovery without opening large packs."""
+    available = set()
+    for level in ("medium", "high"):
+        folder = game / "packages/core/textures" / level
+        try:
+            for item in folder.iterdir():
+                if item.suffix.casefold() == ".erf" and item.is_file() and item.stat().st_size >= 32:
+                    available.add(level)
+                    break
+        except OSError:
+            continue
+    return available
+
+
 def check_pe(p, expected):
     with p.open("rb") as src:
         dos = src.read(64)
@@ -176,6 +191,16 @@ def stage(args):
     if problems:
         print("An intro may show a black screen. Restore the original movies or press Escape to skip.",
               file=sys.stderr)
+    packs = texture_packs(game)
+    if packs == {"medium"}:
+        print("Only the Medium texture pack was found. Automatic setup will avoid High. "
+              "For existing profiles with white armor, select Medium under Options > Video > Texture Detail "
+              "and restart the game.", file=sys.stderr)
+    elif not packs:
+        print("Warning - no base texture archives found in packages/core/textures/medium or high. "
+              "Restore the original packs if textures are missing.", file=sys.stderr)
+    elif "medium" not in packs:
+        print("Only the High texture pack was found. Low and Medium require the Medium pack.", file=sys.stderr)
     inputs = {}
     for base, filename, arch, expected in deployment_sources(args):
         require(filename == Path(filename).name and filename.lower().endswith((".dll", ".exe")),

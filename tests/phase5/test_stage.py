@@ -41,6 +41,22 @@ class StageChecks(unittest.TestCase):
         movie.write_bytes(struct.pack("<4sII", b"BIKi", 512, 99))
         self.assertEqual(stage64.check_movies(self.root), {"game_introduction.bik": "incomplete Bink file"})
 
+    def test_texture_packs(self):
+        textures = self.root / "packages/core/textures"
+        low = textures / "medium/texturepack.ERF"
+        high = textures / "high/texturepack.erf"
+        self.assertEqual(stage64.texture_packs(self.root), set())
+        low.parent.mkdir(parents=True)
+        high.parent.mkdir()
+        (high.parent / "assets.erf").mkdir()
+        high.write_bytes(bytes(31))
+        low.write_bytes(bytes(32))
+        self.assertEqual(stage64.texture_packs(self.root), {"medium"})
+        high.write_bytes(bytes(32))
+        self.assertEqual(stage64.texture_packs(self.root), {"medium", "high"})
+        low.unlink()
+        self.assertEqual(stage64.texture_packs(self.root), {"high"})
+
     def test_pe_bitness(self):
         image = self.root / "test.exe"
         image.write_bytes(b"")

@@ -7,6 +7,7 @@
 #include "Graphics/RenderTargetDepth.h"
 #include <limits>
 #include "Port/WindowProvider.h"
+#include "Port/TexturePacks.h"
 #include <vector>
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"
@@ -223,6 +224,8 @@ void __cdecl Renderer::AutoDetectVideoSettings()
             detail = 1;
             level = 1;
         }
+        if (const auto *game = EclipseGame::Get())
+            level = dao::port::recommendedTexturePack(level, game->installDirectory.c_str());
         if (apply)
         {
             SetTextureQuality(level);

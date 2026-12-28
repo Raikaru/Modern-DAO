@@ -32,6 +32,12 @@ A new `DAOPhase5` folder is created alongside `bin_ship`. Setup copies verified 
 
 Setup also checks the five opening movies under `packages\core\data\movies` for a readable Bink header and an incomplete file. A warning does not block setup. In a partial installation the prologue can play audio over black after the opening text. Check `game_introduction.bik` as well as `game_intro_head.bik` and `game_intro_head2.bik`. Restore missing movies from your installed game or press Escape during the prologue to reach character creation. These checks cover the opening sequence only.
 
+### If characters have white armor or blank portraits
+
+Check for ERF archives under `packages\core\textures\high` and `packages\core\textures\medium`. On a fresh profile, automatic setup selects Medium if the hardware qualifies for High but only Medium archives are present. Low also uses the Medium pack. Other graphics settings still follow the hardware recommendation.
+
+Saved preferences take priority. To fix an existing profile on a Medium-only installation, select **Options > Video > Texture Detail > Medium**, apply the change and restart the game. Restarting reloads models and portraits that still use cached textures. If both packs are absent, restore them from your original installation. Setup checks for archive names and minimum sizes. Verify any damaged files using your game installer.
+
 ## Test a save safely
 
 Close the game. Copy one **character folder** from your usual `Documents\BioWare\Dragon Age\Characters` into `DAOPhase5\UserData\BioWare\Dragon Age\Characters`. Preserve its `Saves` subdirectory and metadata. Relaunch and choose **Load Game**. Keep your original save and use a separate save slot in the test build. Do not assume every campaign or modded save can round-trip.

@@ -51,9 +51,31 @@ def main(executable):
         args = ("--compare-streams", ".", save.name)
         expected = dict(archives=2, archive_bytes=len(sample) + len(extra), directory_entries=2,
                         index_bytes_read=208, campaign_header=True, save_checked=True,
-                        archive_bytes_compared=len(sample) + len(extra), gff_bytes_compared=56)
+                        archive_bytes_compared=len(sample) + len(extra), gff_bytes_compared=56,
+                        auto_high_texture_pack=2)
         if run(*args) != expected:
             raise RuntimeError("Incorrect full archive or stream results")
+        textures = root / "packages/core/textures"
+        medium, high = textures / "medium", textures / "high"
+        medium.mkdir(parents=True)
+        high.mkdir()
+
+        def check_level(level):
+            # Include the trailing slash passed by EclipseGame.
+            if run("./")["auto_high_texture_pack"] != level:
+                raise RuntimeError("Incorrect automatic texture recommendation")
+
+        (medium / "directory.erf").mkdir()
+        pack = medium / "texturepack.ERF"
+        pack.write_bytes(sample[:16])
+        check_level(2)
+        pack.write_bytes(sample)
+        (high / "empty.erf").touch()
+        check_level(1)
+        (high / "texturepack.erf").write_bytes(extra)
+        check_level(2)
+        pack.unlink()
+        check_level(2)
         for invalid in (sample[:15], sample[:101], sample[:-1], sample[:96] + bytes([255]) * 8 + sample[104:]):
             core_file.write_bytes(invalid)
             run(*args, success=False)
