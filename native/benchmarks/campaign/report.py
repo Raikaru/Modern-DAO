@@ -30,6 +30,7 @@ INVENTORY_CASES = (("indoor", "1920x1080"), ("forest", "1920x1080"))
 INVENTORY_ORDERS = ((0, 1), (1, 0))
 EXTRA_CYCLES = 5
 SUSTAINED_SECONDS = 60
+FRAME_RATES = (300, 240, 144, 120, 60, 30)
 
 
 def schedule(uhd=False, inventory_check=False, movement=False, baseline=False, *, sustained=False):
@@ -124,7 +125,7 @@ def frame_stats(frames, window):
         low1_fps=1000 / fmean(ms[-math.ceil(n / 100):]),
         low01_fps=1000 / fmean(ms[-math.ceil(n / 1000):]),
         worst_ms=ms[-1],
-        **{f"over_{hz}hz_budget": sum(x > 1000 / hz for x in ms) for hz in (300, 240, 144, 120, 60, 30)},
+        **{f"over_{hz}hz_budget": sum(x > 1000 / hz for x in ms) for hz in FRAME_RATES},
         whole_seconds=whole, seconds_at_300=sum(v >= 300 for v in bins.values()),
         min_1s_fps=minimum if whole else "",
     )
@@ -257,6 +258,34 @@ def save_csv(rows, path):
             writer.writerow({k: f"{v:.5f}" if isinstance(v, float) else v for k, v in row.items()})
 
 
+def check_pacing(row):
+    """Check the counts that distinguish average throughput from steady delivery."""
+    name = row["pair"] + row["order"]
+    total = int(row["intervals"])
+    fields = [f"over_{hz}hz_budget" for hz in FRAME_RATES]
+    seconds = ("whole_seconds", "seconds_at_300", "min_1s_fps")
+    present = [k for k in fields if k in row]
+    # Historical rows have only the 60 and 30 Hz counts, or all budgets
+    # without per-second statistics. Never infer the missing measurements.
+    require(present in ([], fields[-2:], fields), f"Missing budget counts for {name}")
+    previous = total
+    for key in present:
+        require(str(row[key]).isdecimal(), f"Invalid {key} for {name}")
+        count = int(row[key])
+        require(count <= previous, f"Inconsistent {key} for {name}")
+        previous = count
+    if not any(k in row for k in seconds):
+        return
+    require(present == fields and all(str(row.get(k)).isdecimal() for k in seconds),
+            f"Missing frame pacing counts for {name}")
+    whole, reached, minimum = (int(row[k]) for k in seconds)
+    # CSV durations are rounded to five decimals and can land on a boundary.
+    require(0 < whole <= float(row["gpu_seconds"]) <= whole + 1 and reached <= whole and
+            (minimum >= 300) == (reached == whole) and
+            whole * minimum + reached * max(0, 300 - minimum) <= total,
+            f"Inconsistent one-second counts for {name}")
+
+
 def compare(records, uhd=False, inventory_check=False, movement=False, baseline=False, *, sustained=False):
     """Pair by adjacent launches. Never combine unrelated scenes by pooling frames."""
     builds = REVISIONS if baseline else BUILDS
@@ -278,6 +307,7 @@ def compare(records, uhd=False, inventory_check=False, movement=False, baseline=
         require(math.isclose(float(row["fps"]), rate, rel_tol=1e-5), f"Inconsistent FPS for {name}")
         seconds = SUSTAINED_SECONDS if sustained else 16
         require(math.isclose(float(row["gpu_seconds"]), seconds, rel_tol=0.02), f"Unexpected duration for {name}")
+        check_pacing(row)
         pair[build] = row
 
     results = {}
@@ -318,6 +348,22 @@ def grouped_changes(summary, resolution=None):
         yield (name, geometric_mean(r["ratio"] for r in rows) - 1,
                geometric_mean(r["low_ratio"] for r in rows) - 1, sum(r["wins"] for r in rows),
                sum(r["pairs"] for r in rows))
+
+
+def pacing(rows):
+    """Pool interval and second counts within the same build, resolution and activity."""
+    groups = defaultdict(list)
+    for row in rows:
+        if "whole_seconds" not in row:
+            return
+        groups[row["resolution"], row["workload"], row["backend"]].append(row)
+    for key, group in sorted(groups.items()):
+        def total(field):
+            return sum(int(row[field]) for row in group)
+        yield key, dict(runs=len(group), above=sum(float(row["fps"]) >= 300 for row in group),
+                        seconds=total("whole_seconds"), reached=total("seconds_at_300"),
+                        minimum=min(int(row["min_1s_fps"]) for row in group),
+                        within=1 - total("over_300hz_budget") / total("intervals"))
 
 
 def main():
@@ -362,6 +408,12 @@ def main():
     for res in sizes:
         for name, change, low, wins, n in grouped_changes(summary, res):
             print(f"{res or 'Combined':<14}{name:<11}{change:+7.1%}  {low:+8.1%}    {wins:2}/{n}")
+    for i, ((res, mode, build), data) in enumerate(pacing(rows)):
+        if i == 0:
+            print("\nResolution  View        Build        300+ runs    300+ seconds   Min FPS (1s)    Within 3.33 ms")
+        runs = f"{data['above']}/{data['runs']}"
+        seconds = f"{data['reached']}/{data['seconds']}"
+        print(f"{res:<12}{mode:<12}{build:<12}{runs:>9}{seconds:>16}{data['minimum']:>15}{data['within']:>17.2%}")
 
 
 if __name__ == "__main__":

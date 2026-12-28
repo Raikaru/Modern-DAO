@@ -10,7 +10,8 @@ import unittest
 
 from counts import draw_samples, draw_summary
 from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_movement, check_revision, check_transitions, compare,
-                    device_profile, frame_stats, grouped_changes, read_frames, save_csv, schedule, trial_rows)
+                    device_profile, frame_stats, grouped_changes, pacing, read_frames, save_csv, schedule,
+                    trial_rows)
 from run import check_profiles, plan
 
 
@@ -321,6 +322,30 @@ class Pairs(unittest.TestCase):
             for case in result.values():
                 self.assertAlmostEqual(case["ratio"], 1.1)
                 self.assertEqual(case["wins"], 4)
+
+    def test_pacing_counts(self):
+        self.assertFalse(list(pacing(self.rows)))
+        budgets = {f"over_{hz}hz_budget": n for hz, n in
+                   zip((300, 240, 144, 120, 60, 30), (1200, 1100, 900, 600, 200, 10))}
+        rows = [dict(row, **budgets, whole_seconds=16, seconds_at_300=0, min_1s_fps=70)
+                for row in self.rows]
+        rows[0].update(seconds_at_300=2, min_1s_fps=60)
+        compare(rows)
+        summary = dict(pacing(rows))
+        self.assertEqual(len(summary), 12)
+        data = summary["1280x800", "idle", "direct"]
+        self.assertEqual((data["above"], data["runs"], data["reached"], data["seconds"], data["minimum"]),
+                         (0, 8, 2, 128, 60))
+        self.assertAlmostEqual(data["within"], 1 - 1200 / 1760)
+        for change in [dict(whole_seconds=17), dict(seconds_at_300=17), dict(seconds_at_300=16),
+                       dict(min_1s_fps=300), dict(min_1s_fps=90), dict(over_300hz_budget=1761),
+                       dict(over_300hz_budget="2.5"), dict(over_60hz_budget=601),
+                       dict(over_30hz_budget=-1), dict(over_240hz_budget=None)]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare([dict(rows[0], **change), *rows[1:]])
+        for key in ("min_1s_fps", "seconds_at_300", "over_300hz_budget"):
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                compare([{k: v for k, v in rows[0].items() if k != key}, *rows[1:]])
 
     def test_equal_weight_and_workload_groups(self):
         for row in self.rows:
