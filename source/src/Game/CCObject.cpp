@@ -836,7 +836,13 @@ void CCObject::UpdateFade()
     float alpha = GetAppliedFade();
     EclipseGame *game = EclipseGame::Get();
     EC::ITimer *t = game->renderTimer;
+#ifdef DAO_LINUX_ENGINE
+    // At 400 FPS a frame lasts 2.5 ms. Rounding every step down to 2 ms
+    // stretches a half-second fade to 625 ms. Keep the fractional part.
+    const float dt = t->GetDeltaSeconds() * 1000.0f;
+#else
     unsigned int dt = t->GetDeltaMilliseconds();
+#endif
     if (visibilityTarget == 1)
     {
         if (alpha >= GetFadeTargetAlpha())
