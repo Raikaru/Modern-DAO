@@ -5,7 +5,6 @@ if(NOT TARGET dao_nxu OR NOT DAO_WINDOW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "C
 endif()
 
 set(DAO_ENGINE_SDK "" CACHE PATH "Local root with fmod, eastl and tinyxml from the port kit")
-set(DAO_DXVK_ROOT "" CACHE PATH "DXVK Native prefix with include/dxvk and lib")
 foreach(file fmod/fmod_event.hpp eastl/EASTL/vector.h tinyxml/tinyxml.h)
     if(NOT EXISTS "${DAO_ENGINE_SDK}/${file}")
         message(FATAL_ERROR "Missing ${file} in DAO_ENGINE_SDK")
@@ -13,19 +12,26 @@ foreach(file fmod/fmod_event.hpp eastl/EASTL/vector.h tinyxml/tinyxml.h)
 endforeach()
 find_package(Python3 3.10 COMPONENTS Interpreter REQUIRED)
 find_package(JPEG REQUIRED)
-# A reconfigured build must use the requested DXVK installation for both
-# headers and runtime. Never pair a new prefix with a cached system library.
-if(DAO_DXVK_ROOT)
-    unset(DXVK_HEADERS CACHE)
-    unset(DXVK_D3D9 CACHE)
-    set(DXVK_HEADERS "${DAO_DXVK_ROOT}/include/dxvk")
-    set(DXVK_D3D9 "${DAO_DXVK_ROOT}/lib/libdxvk_d3d9.so")
-    if(NOT EXISTS "${DXVK_HEADERS}/d3d9.h" OR NOT EXISTS "${DXVK_D3D9}")
-        message(FATAL_ERROR "DAO_DXVK_ROOT must contain include/dxvk/d3d9.h and lib/libdxvk_d3d9.so")
-    endif()
+if(DAO_ENGINE_VULKAN)
+    set(game_graphics dao_game_vulkan)
+    set(game_headers "${CMAKE_CURRENT_SOURCE_DIR}/vulkan/api" "${CMAKE_CURRENT_BINARY_DIR}/vulkan/declarations")
 else()
-    find_path(DXVK_HEADERS d3d9.h PATH_SUFFIXES dxvk REQUIRED)
-    find_library(DXVK_D3D9 dxvk_d3d9 REQUIRED)
+    # A reconfigured build must use the requested DXVK installation for both
+    # headers and runtime. Never pair a new prefix with a cached system library.
+    if(DAO_DXVK_ROOT)
+        unset(DXVK_HEADERS CACHE)
+        unset(DXVK_D3D9 CACHE)
+        set(DXVK_HEADERS "${DAO_DXVK_ROOT}/include/dxvk")
+        set(DXVK_D3D9 "${DAO_DXVK_ROOT}/lib/libdxvk_d3d9.so")
+        if(NOT EXISTS "${DXVK_HEADERS}/d3d9.h" OR NOT EXISTS "${DXVK_D3D9}")
+            message(FATAL_ERROR "DAO_DXVK_ROOT must contain include/dxvk/d3d9.h and lib/libdxvk_d3d9.so")
+        endif()
+    else()
+        find_path(DXVK_HEADERS d3d9.h PATH_SUFFIXES dxvk REQUIRED)
+        find_library(DXVK_D3D9 dxvk_d3d9 REQUIRED)
+    endif()
+    set(game_headers "${DXVK_HEADERS}")
+    set(game_graphics "${DXVK_D3D9}")
 endif()
 find_path(STB_HEADERS stb/stb_image_resize.h REQUIRED)
 find_library(STB_LIB stb REQUIRED)
@@ -64,9 +70,12 @@ message(STATUS "Building ${game_count} engine translation units for Linux")
 add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 target_compile_features(dao_game PRIVATE cxx_std_17)
+if(DAO_ENGINE_VULKAN)
+    target_compile_definitions(dao_game PRIVATE DAO_ENGINE_VULKAN)
+endif()
 target_compile_definitions(dao_game PRIVATE DAO_LINUX_ENGINE _M_X64=100 _WIN64=1)
 target_include_directories(dao_game PRIVATE compat . "${CMAKE_CURRENT_BINARY_DIR}" "${root}/source/include")
-target_include_directories(dao_game SYSTEM PRIVATE "${DXVK_HEADERS}" "${sdk}" "${xml}"
+target_include_directories(dao_game SYSTEM PRIVATE ${game_headers} "${sdk}" "${xml}"
     "${DAO_ENGINE_SDK}/eastl" "${STB_HEADERS}" "${AV_HEADERS}")
 target_precompile_headers(dao_game PRIVATE compat/prefix.h)
 target_compile_options(dao_game PRIVATE -fms-extensions -fdeclspec -ffp-contract=off
@@ -74,9 +83,9 @@ target_compile_options(dao_game PRIVATE -fms-extensions -fdeclspec -ffp-contract
     -Wno-address-of-temporary -Wno-ignored-attributes -Wno-microsoft -Wno-pragma-pack
     -Wno-deprecated-declarations -Wno-inconsistent-missing-override -Wno-unknown-pragmas)
 target_link_libraries(dao_game PRIVATE dao_trees dao_nxu dao_tinyxml
-    SDL2::SDL2 glm::glm "${DXVK_D3D9}" EXPAT::EXPAT JPEG::JPEG ZLIB::ZLIB "${STB_LIB}"
+    SDL2::SDL2 glm::glm "${game_graphics}" EXPAT::EXPAT JPEG::JPEG ZLIB::ZLIB "${STB_LIB}"
     "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
-# The game overrides operator new/delete. Do not interpose on DXVK, SDL or the SDK.
+# The game overrides operator new/delete. Keep these local to the executable.
 set(exports "${CMAKE_CURRENT_SOURCE_DIR}/local.exports")
 target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--version-script=${exports}")
 set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
@@ -93,7 +102,7 @@ if(BUILD_TESTING)
         target_compile_features(${name} PRIVATE cxx_std_17)
         target_compile_definitions(${name} PRIVATE DAO_LINUX_ENGINE _M_X64=100 _WIN64=1 LINUX=1 NX64=1)
         target_include_directories(${name} PRIVATE compat . "${root}/source/include")
-        target_include_directories(${name} SYSTEM PRIVATE "${DXVK_HEADERS}" "${AV_HEADERS}")
+        target_include_directories(${name} SYSTEM PRIVATE ${game_headers} "${AV_HEADERS}")
         target_compile_options(${name} PRIVATE -fms-extensions -fdeclspec -Wno-ignored-attributes
             -include "${CMAKE_CURRENT_SOURCE_DIR}/compat/prefix.h")
     endfunction()

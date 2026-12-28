@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "vulkan_frames.h"
 
 #include <vulkan/vulkan.h>
 #ifdef DAO_SDL
@@ -124,6 +125,8 @@ struct Renderer::Impl {
     VkPhysicalDevice physical{};
     VkPhysicalDeviceProperties properties{};
     VkPhysicalDeviceMemoryProperties memory{};
+    VkPhysicalDeviceFeatures enabled{};
+    bool programmable = false;
     std::uint32_t family{};
     VkDevice device{};
     VkQueue queue{};
@@ -182,7 +185,8 @@ struct Renderer::Impl {
             vkDestroyInstance(instance, nullptr);
     }
 
-    void init(SDL_Window *window) {
+    void init(SDL_Window *window, bool game = false) {
+        programmable = game;
         std::vector<const char *> extensions;
 #ifdef DAO_SDL
         if (window) {
@@ -198,7 +202,7 @@ struct Renderer::Impl {
 #endif
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.pApplicationName = "Modern DAO";
-        app.apiVersion = VK_API_VERSION_1_1;
+        app.apiVersion = game ? VK_API_VERSION_1_3 : VK_API_VERSION_1_1;
         VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
@@ -220,7 +224,7 @@ struct Renderer::Impl {
         di.pQueueCreateInfos = &queueInfo;
         di.enabledExtensionCount = window ? 1 : 0;
         di.ppEnabledExtensionNames = &swap;
-        VkPhysicalDeviceFeatures avail{}, enabled{};
+        VkPhysicalDeviceFeatures avail{};
         vkGetPhysicalDeviceFeatures(physical, &avail);
         bc = avail.textureCompressionBC;
         for (auto format : {Format::bc1, Format::bc2, Format::bc3}) {
@@ -231,6 +235,20 @@ struct Renderer::Impl {
             bc &= (props.optimalTilingFeatures & required) == required;
         }
         enabled.textureCompressionBC = bc;
+        VkPhysicalDeviceDynamicRenderingFeatures dynamic{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+        if (game) {
+            enabled.independentBlend = VK_TRUE;
+            enabled.robustBufferAccess = avail.robustBufferAccess;
+            enabled.samplerAnisotropy = avail.samplerAnisotropy;
+            enabled.fillModeNonSolid = avail.fillModeNonSolid;
+            enabled.depthClamp = avail.depthClamp;
+            enabled.shaderClipDistance = avail.shaderClipDistance;
+            enabled.shaderCullDistance = avail.shaderCullDistance;
+            enabled.imageCubeArray = avail.imageCubeArray;
+            dynamic.dynamicRendering = VK_TRUE;
+            di.pNext = &dynamic;
+            timeBits = 0;
+        }
         di.pEnabledFeatures = &enabled;
         check(vkCreateDevice(physical, &di, nullptr, &device), "vkCreateDevice");
         vkGetDeviceQueue(device, family, 0, &queue);
@@ -257,6 +275,7 @@ struct Renderer::Impl {
             }
         }
         for (auto &up : transfers) allocateWork(up.work);
+        if (game) return;
         const auto before = Clock::now();
         makePipeline();
         usage.pipelineMs = since(before);
@@ -273,6 +292,15 @@ struct Renderer::Impl {
             vkGetPhysicalDeviceProperties(gpu, &props);
             if (props.apiVersion < VK_API_VERSION_1_1)
                 continue;
+            if (programmable) {
+                if (props.apiVersion < VK_API_VERSION_1_3) continue;
+                VkPhysicalDeviceDynamicRenderingFeatures dynamic{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+                VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+                supported.pNext = &dynamic;
+                vkGetPhysicalDeviceFeatures2(gpu, &supported);
+                if (!dynamic.dynamicRendering || !supported.features.independentBlend ||
+                    !supported.features.textureCompressionBC) continue;
+            }
             VkFormatProperties colorProps{}, depthProps{};
             vkGetPhysicalDeviceFormatProperties(gpu, colorFormat, &colorProps);
             vkGetPhysicalDeviceFormatProperties(gpu, depthFormat, &depthProps);
@@ -307,7 +335,8 @@ struct Renderer::Impl {
                 }
             }
         }
-        require(physical, "No compatible Vulkan 1.1 graphics device");
+        require(physical, programmable ? "The campaign needs Vulkan 1.3, dynamic rendering, independent blend and BC textures"
+                                       : "No compatible Vulkan 1.1 graphics device");
         vkGetPhysicalDeviceMemoryProperties(physical, &memory);
     }
 
@@ -425,7 +454,7 @@ struct Renderer::Impl {
     }
 
     void collect(Slot &slot, bool block) {
-        if (!wait(slot.work, block)) return;
+        if (!wait(slot.work, block) || programmable) return;
         if (slot.times) {
             std::uint64_t ticks[2]{};
             check(vkGetQueryPoolResults(device, slot.times, 0, 2, sizeof(ticks), ticks, sizeof(ticks[0]),
@@ -478,6 +507,35 @@ struct Renderer::Impl {
         }
         begin(up.work.cmd);
         return up;
+    }
+
+    void blitToWindow(VkCommandBuffer cmd, unsigned next, VkImage source, VkExtent2D size) {
+        // Chain the acquire semaphore's TRANSFER wait to the layout change.
+        // TOP_OF_PIPE could run the transition before presentation finished.
+        transition(cmd, windows[next], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = colorLayers;
+        blit.srcOffsets[1] = {int(size.width), int(size.height), 1};
+        blit.dstOffsets[1] = {int(presentSize.width), int(presentSize.height), 1};
+        vkCmdBlitImage(cmd, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, windows[next],
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+        transition(cmd, windows[next], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, 0);
+    }
+
+    bool presentImage(unsigned next) {
+        VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        pi.waitSemaphoreCount = 1;
+        pi.pWaitSemaphores = &ready[next];
+        pi.swapchainCount = 1;
+        pi.pSwapchains = &chain;
+        pi.pImageIndices = &next;
+        auto result = vkQueuePresentKHR(queue, &pi);
+        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+            return false;
+        check(result, "Present frame");
+        return true;
     }
 
     void makePipeline();
@@ -689,6 +747,7 @@ void Renderer::Impl::resize(std::uint32_t width, std::uint32_t height) {
     freeTargets();
     extent = {width, height};
     if (surface) swapchain();
+    if (programmable) return;
     usage.targetBytes = 0;
     for (auto &slot : slots) {
         makeImage(slot.color, extent, colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
@@ -935,18 +994,7 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
                              1, &barrier, 0, nullptr, 0, nullptr);
     }
     if (surface) {
-        // Chain the acquire semaphore's TRANSFER wait to the layout change.
-        // TOP_OF_PIPE could run the transition before presentation finished.
-        transition(cmd, windows[next], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
-        VkImageBlit blit{};
-        blit.srcSubresource = blit.dstSubresource = colorLayers;
-        blit.srcOffsets[1] = {int(extent.width), int(extent.height), 1};
-        blit.dstOffsets[1] = {int(presentSize.width), int(presentSize.height), 1};
-        vkCmdBlitImage(cmd, slot.color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, windows[next],
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-        transition(cmd, windows[next], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, 0);
+        blitToWindow(cmd, next, slot.color.image, extent);
     }
     if (slot.times)
         vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot.times, 1);
@@ -954,17 +1002,7 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
     current = (current + 1) % slots.size();
     sample.serial = ++serial;
     if (surface) {
-        VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-        pi.waitSemaphoreCount = 1;
-        pi.pWaitSemaphores = &ready[next];
-        pi.swapchainCount = 1;
-        pi.pSwapchains = &chain;
-        pi.pImageIndices = &next;
-        auto result = vkQueuePresentKHR(queue, &pi);
-        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
-            valid = false;
-        else
-            check(result, "Present frame");
+        if (!presentImage(next)) valid = false;
     }
     sample.cpuMs = since(started);
     slot.sample = sample;
@@ -975,6 +1013,68 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
         std::memcpy(output->rgba.data(), slot.pixels.mapped, length);
     }
     return valid;
+}
+
+VulkanFrames::VulkanFrames(std::uint32_t width, std::uint32_t height, SDL_Window *window)
+    : p(std::make_unique<Renderer::Impl>()) {
+    p->init(window, true);
+    p->resize(width, height);
+}
+
+VulkanFrames::~VulkanFrames() = default;
+VkDevice VulkanFrames::device() const { return p->device; }
+VkPhysicalDevice VulkanFrames::physical() const { return p->physical; }
+VkPhysicalDeviceProperties VulkanFrames::properties() const { return p->properties; }
+VkPhysicalDeviceFeatures VulkanFrames::features() const { return p->enabled; }
+VkDeviceMemory VulkanFrames::allocate(VkMemoryRequirements req, VkMemoryPropertyFlags flags) const {
+    return p->allocate(req, flags);
+}
+
+VulkanFrames::Recording VulkanFrames::begin() {
+    require(!recording, "Already recording a frame");
+    auto &work = p->slots[p->current].work;
+    p->wait(work, true);
+    p->begin(work.cmd);
+    recording = true;
+    return {work.cmd, p->current};
+}
+
+void VulkanFrames::flush() {
+    if (!recording) return;
+    auto &work = p->slots[p->current].work;
+    p->submit(work);
+    recording = false;
+    p->wait(work, true);
+}
+
+void VulkanFrames::drain() {
+    flush();
+    p->drain();
+}
+
+void VulkanFrames::resize(std::uint32_t width, std::uint32_t height) {
+    flush();
+    p->resize(width, height);
+}
+
+void VulkanFrames::present(VkImage image, VkExtent2D size) {
+    require(recording && image && size.width && size.height, "Missing campaign frame");
+    auto &slot = p->slots[p->current];
+    bool rebuild = false;
+    bool acquired = false;
+    std::uint32_t next = 0;
+    if (p->surface) {
+        auto r = vkAcquireNextImageKHR(p->device, p->chain, UINT64_MAX, slot.acquired, VK_NULL_HANDLE, &next);
+        if (r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_SUBOPTIMAL_KHR) check(r, "Acquire campaign image");
+        rebuild = r != VK_SUCCESS;
+        acquired = r != VK_ERROR_OUT_OF_DATE_KHR;
+        if (acquired) p->blitToWindow(slot.work.cmd, next, image, size);
+    }
+    p->submit(slot.work, acquired ? slot.acquired : VK_NULL_HANDLE, acquired ? p->ready[next] : VK_NULL_HANDLE);
+    recording = false;
+    p->current = (p->current + 1) % p->slots.size();
+    if (acquired && !p->presentImage(next)) rebuild = true;
+    if (rebuild) resize(size.width, size.height);
 }
 
 Renderer::Renderer(std::uint32_t width, std::uint32_t height, SDL_Window *window)

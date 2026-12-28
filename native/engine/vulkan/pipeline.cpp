@@ -1,0 +1,347 @@
+#include "backend.h"
+#include <cmath>
+#include <cstring>
+#include <strings.h>
+
+namespace dao::gfx::game {
+namespace {
+VkPrimitiveTopology topology(D3DPRIMITIVETYPE type)
+{
+    switch (type) {
+    case D3DPT_POINTLIST: return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
+    case D3DPT_LINELIST: return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+    case D3DPT_LINESTRIP: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
+    case D3DPT_TRIANGLELIST: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    case D3DPT_TRIANGLESTRIP: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    case D3DPT_TRIANGLEFAN: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
+    default: throw std::invalid_argument("Unsupported primitive topology");
+    }
+}
+
+VkFormat vertexFormat(BYTE type)
+{
+    // D3D shaders consume floating point inputs, including unnormalised
+    // integer bone indices. Vulkan's USCALED and SSCALED do this at fetch.
+    constexpr VkFormat formats[]{
+        VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32G32_SFLOAT, VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT,
+        VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_USCALED,
+        VK_FORMAT_R16G16_SSCALED, VK_FORMAT_R16G16B16A16_SSCALED,
+        VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16B16A16_SNORM,
+        VK_FORMAT_R16G16_UNORM, VK_FORMAT_R16G16B16A16_UNORM,
+        VK_FORMAT_A2B10G10R10_USCALED_PACK32, VK_FORMAT_A2B10G10R10_SNORM_PACK32,
+        VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT
+    };
+    require(type < std::size(formats), "Vertex element format");
+    return formats[type];
+}
+
+const D3DVERTEXELEMENT9 *attribute(const State::Elements &elements, const vkd3d_shader_signature_element &input)
+{
+    constexpr const char *semantics[]{"POSITION", "BLENDWEIGHT", "BLENDINDICES", "NORMAL", "PSIZE", "TEXCOORD",
+        "TANGENT", "BINORMAL", "TESSFACTOR", "POSITIONT", "COLOR", "FOG", "DEPTH", "SAMPLE"};
+    for (const auto &e : elements) {
+        if (e.Usage >= std::size(semantics) || e.Type == D3DDECLTYPE_UNUSED) continue;
+        if (e.UsageIndex == input.semantic_index && !strcasecmp(semantics[e.Usage], input.semantic_name))
+            return &e;
+    }
+    return nullptr;
+}
+
+VkBlendFactor factor(DWORD v, bool alpha)
+{
+    switch (v) {
+    case D3DBLEND_ZERO: return VK_BLEND_FACTOR_ZERO;
+    case D3DBLEND_ONE: return VK_BLEND_FACTOR_ONE;
+    case D3DBLEND_SRCCOLOR: return alpha ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_SRC_COLOR;
+    case D3DBLEND_INVSRCCOLOR: return alpha ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case D3DBLEND_BOTHSRCALPHA:
+    case D3DBLEND_SRCALPHA: return VK_BLEND_FACTOR_SRC_ALPHA;
+    case D3DBLEND_BOTHINVSRCALPHA:
+    case D3DBLEND_INVSRCALPHA: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case D3DBLEND_DESTALPHA: return VK_BLEND_FACTOR_DST_ALPHA;
+    case D3DBLEND_INVDESTALPHA: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    case D3DBLEND_DESTCOLOR: return alpha ? VK_BLEND_FACTOR_DST_ALPHA : VK_BLEND_FACTOR_DST_COLOR;
+    case D3DBLEND_INVDESTCOLOR: return alpha ? VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+    case D3DBLEND_SRCALPHASAT: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+    case D3DBLEND_BLENDFACTOR: return alpha ? VK_BLEND_FACTOR_CONSTANT_ALPHA : VK_BLEND_FACTOR_CONSTANT_COLOR;
+    case D3DBLEND_INVBLENDFACTOR: return alpha ? VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA : VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
+    default: return VK_BLEND_FACTOR_ONE;
+    }
+}
+
+VkCompareOp compare(DWORD value) { return VkCompareOp(std::clamp(value, 1u, 8u) - 1); }
+VkStencilOp stencil(DWORD value) { return VkStencilOp(std::clamp(value, 1u, 8u) - 1); }
+VkBlendOp blend(DWORD value) { return VkBlendOp(std::clamp(value, 1u, 5u) - 1); }
+
+VkSamplerAddressMode address(DWORD mode)
+{
+    switch (mode) {
+    case D3DTADDRESS_MIRROR: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+    case D3DTADDRESS_CLAMP: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    case D3DTADDRESS_BORDER: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    case D3DTADDRESS_MIRRORONCE: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    default: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+}
+
+float value(DWORD bits)
+{
+    float v;
+    std::memcpy(&v, &bits, sizeof(v));
+    return std::isfinite(v) ? v : 0.0f;
+}
+} // namespace
+
+void Campaign::Impl::createLayouts()
+{
+    std::array<VkDescriptorSetLayoutBinding, textureBinding + textureSlots> entries{};
+    for (unsigned i = 0; i < entries.size(); ++i) {
+        const bool vertex = i < 3 || i >= textureBinding + pixelSlots;
+        entries[i] = {i, i < textureBinding ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER :
+                                            VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                      1, vertex ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+    }
+    VkDescriptorSetLayoutCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    info.bindingCount = entries.size();
+    info.pBindings = entries.data();
+    check(vkCreateDescriptorSetLayout(device, &info, nullptr, &descriptors), "Shader bindings");
+    VkPipelineLayoutCreateInfo pi{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pi.setLayoutCount = 1;
+    pi.pSetLayouts = &descriptors;
+    check(vkCreatePipelineLayout(device, &pi, nullptr, &layout), "Campaign pipeline layout");
+    VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    check(vkCreatePipelineCache(device, &ci, nullptr, &cache), "Campaign pipeline cache");
+}
+
+void Campaign::Impl::releasePipelines()
+{
+    for (auto &it : pipelines) vkDestroyPipeline(device, it.second.handle, nullptr);
+    for (auto &it : modules) vkDestroyShaderModule(device, it.second, nullptr);
+    for (auto &it : samplers) vkDestroySampler(device, it.second, nullptr);
+    vkDestroyPipelineCache(device, cache, nullptr);
+    vkDestroyPipelineLayout(device, layout, nullptr);
+    vkDestroyDescriptorSetLayout(device, descriptors, nullptr);
+}
+
+VkDescriptorSet Campaign::Impl::allocateSet()
+{
+    constexpr unsigned maxSets = 512;
+    if (slot->pool == slot->pools.size()) {
+        VkDescriptorPoolSize sizes[]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, textureBinding * maxSets},
+                                      {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textureSlots * maxSets}};
+        VkDescriptorPoolCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        ci.maxSets = maxSets;
+        ci.poolSizeCount = 2;
+        ci.pPoolSizes = sizes;
+        VkDescriptorPool pool{};
+        check(vkCreateDescriptorPool(device, &ci, nullptr, &pool), "Campaign descriptor pool");
+        slot->pools.push_back(pool);
+    }
+    VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    ai.descriptorPool = slot->pools[slot->pool];
+    ai.descriptorSetCount = 1;
+    ai.pSetLayouts = &descriptors;
+    VkDescriptorSet set{};
+    check(vkAllocateDescriptorSets(device, &ai, &set), "Campaign descriptors");
+    if (++slot->allocated == maxSets) { slot->allocated = 0; ++slot->pool; }
+    return set;
+}
+
+VkSampler Campaign::Impl::sampler(const Sampling &state, unsigned lod, bool shadow)
+{
+    Key key(state.data.begin(), state.data.end());
+    key.push_back(lod);
+    key.push_back(shadow);
+    auto &out = samplers[key];
+    if (out) return out;
+    VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    ci.addressModeU = address(state[D3DSAMP_ADDRESSU]);
+    ci.addressModeV = address(state[D3DSAMP_ADDRESSV]);
+    ci.addressModeW = address(state[D3DSAMP_ADDRESSW]);
+    ci.minFilter = state[D3DSAMP_MINFILTER] >= D3DTEXF_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    ci.magFilter = state[D3DSAMP_MAGFILTER] >= D3DTEXF_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    ci.mipmapMode = state[D3DSAMP_MIPFILTER] == D3DTEXF_LINEAR ?
+        VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    ci.minLod = float(std::max(lod, state[D3DSAMP_MAXMIPLEVEL]));
+    ci.maxLod = state[D3DSAMP_MIPFILTER] == D3DTEXF_NONE ? ci.minLod : std::max(ci.minLod, 16.0f);
+    ci.mipLodBias = std::clamp(value(state[D3DSAMP_MIPMAPLODBIAS]), -limits.maxSamplerLodBias, limits.maxSamplerLodBias);
+    ci.anisotropyEnable = features.samplerAnisotropy && state[D3DSAMP_MINFILTER] == D3DTEXF_ANISOTROPIC;
+    ci.maxAnisotropy = std::clamp(float(state[D3DSAMP_MAXANISOTROPY]), 1.0f, limits.maxSamplerAnisotropy);
+    ci.compareEnable = shadow;
+    ci.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    auto border = state[D3DSAMP_BORDERCOLOR];
+    ci.borderColor = border == 0xffffffff ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE :
+                     border >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    check(vkCreateSampler(device, &ci, nullptr, &out), "Campaign sampler");
+    return out;
+}
+
+VkShaderModule Campaign::Impl::shader(const Program &program, const Program *fragment, ShaderOptions options)
+{
+    Key key{program.id, fragment ? fragment->id : 0u, options.shadows, options.alphaFunction, options.alphaReference, options.colors};
+    auto &out = modules[key];
+    if (out) return out;
+    auto binary = program.compile(fragment, options);
+    VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    info.codeSize = binary.size() * sizeof(std::uint32_t);
+    info.pCode = binary.data();
+    check(vkCreateShaderModule(device, &info, nullptr, &out), "Campaign shader");
+    return out;
+}
+
+const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, const Batch &b,
+                                        const TargetSet &targets,
+                                        std::uint32_t shadows, const std::array<unsigned, 16> &strides)
+{
+    const auto &r = s.rs;
+    std::array<VkFormat, 4> colors{};
+    for (unsigned i = 0; i < targets.count; ++i) {
+        if (!targets.colors[i]) continue;
+        const auto &fmt = targets.colors[i].texture->pixel;
+        colors[i] = targets.srgb && fmt.srgb ? fmt.srgb : fmt.format;
+    }
+    const auto depth = targets.depth ? targets.depth.texture->pixel.format : VK_FORMAT_UNDEFINED;
+    Key key{vertex.id, s.fragment ? s.fragment->id : 0u, unsigned(b.topology), shadows,
+            targets.count, colors[0], colors[1], colors[2], colors[3], unsigned(depth)};
+    for (auto state : {D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
+        D3DRS_ALPHATESTENABLE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_BLENDOP,
+        D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_BLENDOPALPHA, D3DRS_SRCBLENDALPHA,
+        D3DRS_DESTBLENDALPHA, D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2,
+        D3DRS_COLORWRITEENABLE3, D3DRS_STENCILENABLE, D3DRS_STENCILFUNC, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL,
+        D3DRS_STENCILPASS, D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK, D3DRS_TWOSIDEDSTENCILMODE,
+        D3DRS_CCW_STENCILFUNC, D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS,
+        D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS})
+        key.push_back(r[state]);
+
+    std::array<VkVertexInputAttributeDescription, 16> attributes{};
+    // At most 16 shader inputs are in use. Map them to dense Vulkan
+    // bindings, even if the game skipped streams or omitted a semantic.
+    // The synthetic default value must also fit on 16-binding devices.
+    std::array<VkVertexInputBindingDescription, 16> bindings{};
+    std::array<std::uint8_t, 16> streams{};
+    std::array<unsigned, 17> bindingFor{};
+    bindingFor.fill(UINT32_MAX);
+    unsigned attributeCount = 0, bindingCount = 0;
+    const auto &inputs = vertex.signature.input;
+    require(inputs.element_count <= attributes.size(), "Too many shader inputs");
+    for (unsigned i = 0; i < inputs.element_count; ++i) {
+        const auto &v = inputs.elements[i];
+        auto *element = attribute(*s.elements, v);
+        unsigned stream = element ? element->Stream : 16;
+        require(!element || stream < s.streams.size(), "Invalid vertex stream");
+        auto format = element ? vertexFormat(element->Type) : VK_FORMAT_R32G32B32A32_SFLOAT;
+        unsigned offset = element ? element->Offset : 0;
+        const auto stride = stream == 16 ? 0u : strides[stream];
+        bool instance = stream != 16 && (s.streams[stream].frequency & D3DSTREAMSOURCE_INSTANCEDATA);
+        key.insert(key.end(), {stream, unsigned(format), offset, stride, unsigned(instance)});
+        auto &binding = bindingFor[stream];
+        if (binding == UINT32_MAX) {
+            binding = bindingCount++;
+            streams[binding] = std::uint8_t(stream);
+            bindings[binding] = {binding, stride, instance ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX};
+        }
+        attributes[attributeCount++] = {v.register_index, binding, format, offset};
+    }
+    auto &out = pipelines[key];
+    if (out.handle) return out;
+    out.streams = streams;
+    out.bindingCount = bindingCount;
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].pName = "main";
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = shader(vertex, s.fragment, {shadows >> pixelSlots});
+    if (s.fragment) {
+        ShaderOptions options{};
+        options.shadows = shadows & 65535;
+        for (unsigned i = 1; i < targets.colors.size(); ++i)
+            if (!targets.colors[i]) options.colors &= ~(1u << i);
+        if (r[D3DRS_ALPHATESTENABLE]) {
+            options.alphaFunction = std::clamp(r[D3DRS_ALPHAFUNC], 1u, 8u);
+            options.alphaReference = r[D3DRS_ALPHAREF] & 255;
+        }
+        stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[1].pName = "main";
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = shader(*s.fragment, nullptr, options);
+    }
+    VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    input.vertexBindingDescriptionCount = bindingCount;
+    input.pVertexBindingDescriptions = bindings.data();
+    input.vertexAttributeDescriptionCount = attributeCount;
+    input.pVertexAttributeDescriptions = attributes.data();
+    VkPipelineInputAssemblyStateCreateInfo assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    assembly.topology = topology(b.topology);
+    VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = viewport.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.lineWidth = 1;
+    raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    raster.cullMode = r[D3DRS_CULLMODE] == D3DCULL_CCW ? VK_CULL_MODE_BACK_BIT :
+                      r[D3DRS_CULLMODE] == D3DCULL_CW ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE;
+    if (features.fillModeNonSolid && r[D3DRS_FILLMODE] == D3DFILL_WIREFRAME) raster.polygonMode = VK_POLYGON_MODE_LINE;
+    raster.depthBiasEnable = r[D3DRS_DEPTHBIAS] || r[D3DRS_SLOPESCALEDEPTHBIAS];
+    raster.depthBiasConstantFactor = value(r[D3DRS_DEPTHBIAS]) * 16777216.f;
+    raster.depthBiasSlopeFactor = value(r[D3DRS_SLOPESCALEDEPTHBIAS]);
+    VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    ds.depthTestEnable = targets.depth && r[D3DRS_ZENABLE];
+    ds.depthWriteEnable = ds.depthTestEnable && r[D3DRS_ZWRITEENABLE];
+    ds.depthCompareOp = compare(r[D3DRS_ZFUNC]);
+    const bool hasStencil = targets.depth && targets.depth.texture->pixel.stencil();
+    ds.stencilTestEnable = hasStencil && r[D3DRS_STENCILENABLE];
+    ds.front = {stencil(r[D3DRS_STENCILFAIL]), stencil(r[D3DRS_STENCILPASS]), stencil(r[D3DRS_STENCILZFAIL]),
+                compare(r[D3DRS_STENCILFUNC]), r[D3DRS_STENCILMASK], r[D3DRS_STENCILWRITEMASK], 0};
+    ds.back = ds.front;
+    if (r[D3DRS_TWOSIDEDSTENCILMODE]) {
+        ds.back.failOp = stencil(r[D3DRS_CCW_STENCILFAIL]);
+        ds.back.passOp = stencil(r[D3DRS_CCW_STENCILPASS]);
+        ds.back.depthFailOp = stencil(r[D3DRS_CCW_STENCILZFAIL]);
+        ds.back.compareOp = compare(r[D3DRS_CCW_STENCILFUNC]);
+    }
+    const bool separate = r[D3DRS_SEPARATEALPHABLENDENABLE];
+    std::array<VkPipelineColorBlendAttachmentState, 4> blends{};
+    constexpr D3DRENDERSTATETYPE masks[]{D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1,
+                                         D3DRS_COLORWRITEENABLE2, D3DRS_COLORWRITEENABLE3};
+    for (unsigned i = 0; i < targets.count; ++i) {
+        auto &a = blends[i];
+        a.colorWriteMask = s.fragment && targets.colors[i] ? (r[masks[i]] & 15) : 0;
+        a.blendEnable = targets.colors[i] && r[D3DRS_ALPHABLENDENABLE] != 0;
+        a.srcColorBlendFactor = factor(r[D3DRS_SRCBLEND], false);
+        a.dstColorBlendFactor = factor(r[D3DRS_DESTBLEND], false);
+        a.colorBlendOp = blend(r[D3DRS_BLENDOP]);
+        a.srcAlphaBlendFactor = factor(r[separate ? D3DRS_SRCBLENDALPHA : D3DRS_SRCBLEND], true);
+        a.dstAlphaBlendFactor = factor(r[separate ? D3DRS_DESTBLENDALPHA : D3DRS_DESTBLEND], true);
+        a.alphaBlendOp = blend(r[separate ? D3DRS_BLENDOPALPHA : D3DRS_BLENDOP]);
+    }
+    VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    cb.attachmentCount = targets.count;
+    cb.pAttachments = blends.data();
+    VkDynamicState dynamic[]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+                             VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_BLEND_CONSTANTS};
+    VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dyn.dynamicStateCount = std::size(dynamic);
+    dyn.pDynamicStates = dynamic;
+    VkPipelineRenderingCreateInfo renderingInfo{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    renderingInfo.colorAttachmentCount = targets.count;
+    renderingInfo.pColorAttachmentFormats = colors.data();
+    renderingInfo.depthAttachmentFormat = depth;
+    renderingInfo.stencilAttachmentFormat = hasStencil ? depth : VK_FORMAT_UNDEFINED;
+    VkGraphicsPipelineCreateInfo pi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &renderingInfo};
+    pi.stageCount = s.fragment ? 2 : 1;
+    pi.pStages = stages;
+    pi.pVertexInputState = &input;
+    pi.pInputAssemblyState = &assembly;
+    pi.pViewportState = &viewport;
+    pi.pRasterizationState = &raster;
+    pi.pMultisampleState = &samples;
+    pi.pDepthStencilState = &ds;
+    pi.pColorBlendState = &cb;
+    pi.pDynamicState = &dyn;
+    pi.layout = layout;
+    check(vkCreateGraphicsPipelines(device, cache, 1, &pi, nullptr, &out.handle), "Campaign pipeline");
+    return out;
+}
+
+} // namespace dao::gfx::game

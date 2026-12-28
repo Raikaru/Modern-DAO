@@ -14,7 +14,8 @@ import zlib
 
 def collect(build, include):
     root = Path(__file__).resolve().parents[1]
-    selected = [root / 'renderer.cpp', root / 'renderer.h', root / 'tests/raster.cpp',
+    selected = [root / 'renderer.cpp', root / 'renderer.h', root / 'vulkan_frames.h',
+                root / 'tests/raster.cpp',
                 build / 'scene_vert.h', build / 'scene_frag.h']
     files = {path.name: path.read_text(encoding='utf8') for path in selected}
     # Only the platform-neutral Vulkan C declarations are needed on a VM.

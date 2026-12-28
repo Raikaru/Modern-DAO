@@ -1,0 +1,311 @@
+// Synthetic shader-model-3 fixtures. This test needs no retail resources,
+// display server or middleware and exercises the same game-facing device.
+#include "objects.h"
+#include "shader_words.h"
+#include <cstddef>
+#include <cstdlib>
+
+using namespace dao::gfx::game;
+
+namespace {
+void expect(bool value, const char *what)
+{
+    if (!value) throw std::runtime_error(what);
+}
+
+void ok(HRESULT status, const char *what)
+{
+    if (FAILED(status)) throw std::runtime_error(what);
+}
+
+using namespace dao::gfx::game::sm3;
+constexpr DWORD x = 0, y = 0x55u << D3DSP_SWIZZLE_SHIFT;
+constexpr DWORD bone = src(D3DSPR_CONST, 0) | D3DVS_ADDRMODE_RELATIVE;
+constexpr DWORD address = src(D3DSPR_ADDR, 0, x);
+constexpr DWORD mova = op(D3DSIO_MOVA, 2), mad = op(D3DSIO_MAD, 5);
+constexpr DWORD position = operand | D3DDECLUSAGE_POSITION;
+constexpr DWORD uv = operand | D3DDECLUSAGE_TEXCOORD;
+
+// Two per-vertex indices address a palette of translations. Deliberately
+// put the UV input and output at different registers from the pixel stage.
+constexpr DWORD vertexCode[]{
+    D3DVS_VERSION(3, 0),
+    dcl, position, dst(D3DSPR_INPUT, 0),
+    dcl, operand | D3DDECLUSAGE_BLENDWEIGHT, dst(D3DSPR_INPUT, 1),
+    dcl, operand | D3DDECLUSAGE_BLENDINDICES, dst(D3DSPR_INPUT, 2),
+    dcl, uv, dst(D3DSPR_INPUT, 3),
+    dcl, position, dst(D3DSPR_OUTPUT, 0),
+    dcl, uv, dst(D3DSPR_OUTPUT, 3),
+    mova, dst(D3DSPR_ADDR, 0, D3DSP_WRITEMASK_0), src(D3DSPR_INPUT, 2, x),
+    mad, dst(D3DSPR_TEMP, 0), bone, address, src(D3DSPR_INPUT, 1, x), src(D3DSPR_INPUT, 0),
+    mova, dst(D3DSPR_ADDR, 0, D3DSP_WRITEMASK_0), src(D3DSPR_INPUT, 2, y),
+    mad, dst(D3DSPR_OUTPUT, 0), bone, address, src(D3DSPR_INPUT, 1, y), src(D3DSPR_TEMP, 0),
+    mov, dst(D3DSPR_OUTPUT, 3), src(D3DSPR_INPUT, 3),
+    D3DSIO_END
+};
+constexpr DWORD pixelCode[]{
+    D3DPS_VERSION(3, 0),
+    dcl, uv, dst(D3DSPR_INPUT, 0),
+    dcl, operand | D3DSTT_2D, dst(D3DSPR_SAMPLER, 0),
+    op(D3DSIO_TEX, 3), dst(D3DSPR_TEMP, 0), src(D3DSPR_INPUT, 0), src(D3DSPR_SAMPLER, 0),
+    mov, dst(D3DSPR_COLOROUT, 0), src(D3DSPR_TEMP, 0),
+    mov, dst(D3DSPR_COLOROUT, 1), src(D3DSPR_CONST, 0),
+    D3DSIO_END
+};
+
+struct Corner {
+    float position[3];
+    float weights[2];
+    BYTE indices[4];
+    float texcoord[2];
+};
+
+constexpr D3DVERTEXELEMENT9 elements[]{
+    {0, offsetof(Corner, position), D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0},
+    {0, offsetof(Corner, weights), D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_BLENDWEIGHT, 0},
+    {0, offsetof(Corner, indices), D3DDECLTYPE_UBYTE4, 0, D3DDECLUSAGE_BLENDINDICES, 0},
+    {0, offsetof(Corner, texcoord), D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0},
+    D3DDECL_END()
+};
+
+constexpr Corner point(float x, float y)
+{
+    return {{x, y, .5f}, {.25f, .75f}, {2, 1, 0, 0}, {.5f, .5f}};
+}
+constexpr Corner quad[]{point(-.2f, .5f), point(.2f, .5f), point(-.2f, -.5f), point(.2f, -.5f)};
+constexpr WORD triangles[]{0, 1, 2, 2, 1, 3};
+
+
+constexpr unsigned width = 100, height = 64;
+constexpr DWORD background = 0xff000080, red = 0xffff0000;
+struct Fixture {
+    Ref<IDirect3D9> adapter;
+    Ref<IDirect3DDevice9> device;
+    IDirect3DDevice9 *d = nullptr;
+    Ref<IDirect3DSurface9> back;
+    Ref<IDirect3DSurface9> pixels;
+    Ref<IDirect3DTexture9> texture;
+    Ref<IDirect3DVertexBuffer9> vertices;
+    Ref<IDirect3DIndexBuffer9> indices;
+
+    Fixture() {
+        adapter.attach(Direct3DCreate9(D3D_SDK_VERSION));
+        expect(adapter.get() != nullptr, "No adapter");
+        D3DPRESENT_PARAMETERS params{};
+        params.Windowed = TRUE;
+        params.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        params.BackBufferWidth = width;
+        params.BackBufferHeight = height;
+        params.BackBufferFormat = D3DFMT_A8R8G8B8;
+        params.EnableAutoDepthStencil = TRUE;
+        params.AutoDepthStencilFormat = D3DFMT_D24S8;
+        ok(adapter.get()->CreateDevice(0, D3DDEVTYPE_HAL, nullptr, D3DCREATE_HARDWARE_VERTEXPROCESSING,
+                                       &params, &d), "Create headless device");
+        device.attach(d);
+        IDirect3DSurface9 *surface{};
+        ok(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &surface), "Back buffer");
+        back.attach(surface);
+        ok(d->CreateOffscreenPlainSurface(width, height, params.BackBufferFormat,
+                                          D3DPOOL_SYSTEMMEM, &surface, nullptr), "Readback surface");
+        pixels.attach(surface);
+
+        IDirect3DVertexDeclaration9 *declaration{};
+        ok(d->CreateVertexDeclaration(elements, &declaration), "Vertex inputs");
+        ok(d->SetVertexDeclaration(declaration), "Bind inputs");
+        declaration->Release();
+        IDirect3DVertexShader9 *vs{};
+        IDirect3DPixelShader9 *ps{};
+        ok(d->CreateVertexShader(vertexCode, &vs), "Palette shader");
+        ok(d->CreatePixelShader(pixelCode, &ps), "Texture shader");
+        ok(d->SetVertexShader(vs), "Bind vertex shader");
+        ok(d->SetPixelShader(ps), "Bind pixel shader");
+        // The campaign destroys its public handles before device teardown.
+        expect(vs->Release() == 0 && ps->Release() == 0, "Bound shaders leaked public references");
+        ok(d->GetVertexShader(&vs), "Retrieve bound vertex shader");
+        expect(vs && vs->Release() == 0, "Vertex shader was lost");
+        ok(d->GetPixelShader(&ps), "Retrieve bound fragment shader");
+        expect(ps && ps->Release() == 0, "Pixel shader was lost");
+
+        IDirect3DTexture9 *t{};
+        ok(d->CreateTexture(1, 1, 1, 0, D3DFMT_A4R4G4B4, D3DPOOL_MANAGED, &t, nullptr), "Tint mask");
+        texture.attach(t);
+        color(0xff00);
+        ok(d->SetTexture(0, t), "Bind tint mask");
+        ok(d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE), "Disable culling");
+        ok(d->SetRenderState(D3DRS_ZENABLE, FALSE), "Disable depth");
+
+        IDirect3DVertexBuffer9 *vb{};
+        ok(d->CreateVertexBuffer(sizeof(quad), D3DUSAGE_WRITEONLY, 0, D3DPOOL_DEFAULT, &vb, nullptr), "Vertices");
+        vertices.attach(vb);
+        void *data = nullptr;
+        ok(vb->Lock(0, 0, &data, 0), "Lock vertices");
+        std::memcpy(data, quad, sizeof(quad));
+        ok(vb->Unlock(), "Unlock vertices");
+        ok(d->SetStreamSource(0, vb, 0, sizeof(Corner)), "Bind vertices");
+        IDirect3DIndexBuffer9 *ib{};
+        ok(d->CreateIndexBuffer(sizeof(triangles), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16,
+                                D3DPOOL_DEFAULT, &ib, nullptr), "Indices");
+        indices.attach(ib);
+        ok(ib->Lock(0, 0, &data, 0), "Lock indices");
+        std::memcpy(data, triangles, sizeof(triangles));
+        ok(ib->Unlock(), "Unlock indices");
+        ok(d->SetIndices(ib), "Bind indices");
+    }
+
+    void color(WORD argb) {
+        D3DLOCKED_RECT r{};
+        ok(texture.get()->LockRect(0, &r, nullptr, 0), "Lock tint mask");
+        std::memcpy(r.pBits, &argb, sizeof(argb));
+        ok(texture.get()->UnlockRect(0), "Unlock tint mask");
+    }
+    void clear() {
+        ok(d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, background, 1, 0), "Clear");
+    }
+    void pose(float sign) {
+        const float offsets[3][4]{{0, 0, 0, 0}, {sign * .8f, 0, 0, 0}, {sign * -.4f, 0, 0, 0}};
+        ok(d->SetVertexShaderConstantF(0, &offsets[0][0], 3), "Pose upload");
+    }
+    void draw() { ok(d->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, 4, 0, 2), "Indexed draw"); }
+    void present() { ok(d->Present(nullptr, nullptr, nullptr, nullptr), "Submit"); }
+    void read() { ok(d->GetRenderTargetData(back.get(), pixels.get()), "Read rendered image"); }
+    DWORD pixel(unsigned x, unsigned y = 32) {
+        D3DLOCKED_RECT r{};
+        ok(pixels.get()->LockRect(&r, nullptr, D3DLOCK_READONLY), "Lock readback");
+        DWORD value{};
+        std::memcpy(&value, static_cast<BYTE *>(r.pBits) + y * r.Pitch + x * 4, sizeof(value));
+        ok(pixels.get()->UnlockRect(), "Unlock readback");
+        return value;
+    }
+};
+
+
+void palette(Fixture &f)
+{
+    // Two frames in flight, then reuse both slots. The last frame draws
+    // two poses with separate palette snapshots in one command buffer.
+    for (int i = 0; i < 4; ++i) {
+        f.clear();
+        f.pose(i % 2 ? 1.f : -1.f);
+        f.draw();
+        f.present();
+    }
+    f.read();
+    expect(f.pixel(25) == background && f.pixel(75) == red, "Weighted pose or ARGB4444 decoding");
+    f.clear();
+    f.pose(-1);
+    f.draw();
+    f.pose(1);
+    f.draw();
+    f.read();
+    expect(f.pixel(25) == red && f.pixel(75) == red && f.pixel(50) == background, "Palette was overwritten");
+}
+
+void materials(Fixture &f)
+{
+    auto *d = f.d;
+    Ref<IDirect3DSurface9> target;
+    IDirect3DSurface9 *second{};
+    ok(d->CreateRenderTarget(width, height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &second, nullptr),
+       "Auxiliary target");
+    target.attach(second);
+    ok(d->SetRenderTarget(1, second), "Bind second target");
+    const float green[]{0, 1, 0, 1};
+    ok(d->SetPixelShaderConstantF(0, green, 1), "Material color");
+    f.clear();
+    f.pose(0);
+    f.draw();
+    ok(d->SetRenderTarget(1, nullptr), "Unbind second target");
+    ok(d->GetRenderTargetData(second, f.pixels.get()), "Second target readback");
+    expect(f.pixel(50) == 0xff00ff00 && f.pixel(25) == background, "Second shader color was lost");
+
+    // Cross two descriptor pool boundaries while alternating pose data.
+    // The frame fence must keep the first pose alive until all draws finish.
+    f.clear();
+    for (int i = 0; i < 1025; ++i) {
+        f.pose(i % 2 ? -1.f : 1.f);
+        f.draw();
+    }
+    f.present();
+    f.read();
+    expect(f.pixel(25) == red && f.pixel(75) == red, "Descriptor pool rollover");
+}
+
+void overlay(Fixture &f)
+{
+    auto *d = f.d;
+    auto set = [&](D3DRENDERSTATETYPE state, DWORD v) { ok(d->SetRenderState(state, v), "Overlay state"); };
+    f.clear();
+    f.pose(0);
+    set(D3DRS_STENCILENABLE, TRUE);
+    set(D3DRS_STENCILREF, 1);
+    set(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+    set(D3DRS_COLORWRITEENABLE, 0);
+    set(D3DRS_SCISSORTESTENABLE, TRUE);
+    RECT region{48, 20, 53, 42};
+    ok(d->SetScissorRect(&region), "Clip UI mask");
+    f.draw();
+
+    set(D3DRS_SCISSORTESTENABLE, FALSE);
+    set(D3DRS_COLORWRITEENABLE, 15);
+    set(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+    set(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+    set(D3DRS_ALPHABLENDENABLE, TRUE);
+    set(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    set(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    f.color(0x80f0);
+    ok(d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, 4, 2, triangles, D3DFMT_INDEX16, quad, sizeof(Corner)),
+       "Overlay draw");
+    f.read();
+    const auto value = f.pixel(50);
+    expect(f.pixel(44) == background && f.pixel(50, 43) == background, "UI clip leaked");
+    expect(((value >> 16) & 255) == 0 && ((value >> 8) & 255) == 136 &&
+           (value & 255) >= 59 && (value & 255) <= 60, "Overlay alpha blend");
+}
+void screenSpace(Fixture &f)
+{
+    // Like the movie player, leave the last 3D shader bound. Test with a
+    // viewport offset and a letterboxed quad in absolute window coordinates.
+    constexpr D3DVERTEXELEMENT9 layout[]{
+        {0, 0, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITIONT, 0},
+        {0, 16, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_TEXCOORD, 0},
+        D3DDECL_END()
+    };
+    const float strip[][6]{
+        {24, 16, .5f, 1, 0, 0}, {76, 16, .5f, 1, 1, 0},
+        {24, 47, .5f, 1, 0, 1}, {76, 47, .5f, 1, 1, 1}
+    };
+    f.clear();
+    auto *d = f.d;
+    ok(d->SetRenderState(D3DRS_STENCILENABLE, FALSE), "End mask");
+    ok(d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE), "End blend");
+    f.color(0xff00);
+    IDirect3DVertexDeclaration9 *decl{};
+    ok(d->CreateVertexDeclaration(layout, &decl), "Screen layout");
+    ok(d->SetVertexDeclaration(decl), "Bind screen layout");
+    decl->Release();
+    const D3DVIEWPORT9 viewport{10, 8, 80, 48, 0, 1};
+    ok(d->SetViewport(&viewport), "Set screen viewport");
+    ok(d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, strip, sizeof(strip[0])), "Screen quad");
+    f.present();
+    f.read();
+    expect(f.pixel(24, 16) == red && f.pixel(75, 46) == red && f.pixel(50) == red &&
+           f.pixel(23) == background && f.pixel(76) == background && f.pixel(50, 47) == background,
+           "Screen quad viewport or pixel centers");
+}
+} // namespace
+
+int main()
+try {
+    expect(!Program::length(vertexCode, std::size(vertexCode) - 1), "Truncated shader");
+    expect(Program::length(pixelCode, std::size(pixelCode)) == std::size(pixelCode), "Pixel shader size");
+    Fixture f;
+    palette(f);
+    materials(f);
+    overlay(f);
+    screenSpace(f);
+    std::puts("Campaign Vulkan palette, material, stencil, blending, screen coordinates and readback passed");
+    return EXIT_SUCCESS;
+} catch (const std::exception &e) {
+    std::fprintf(stderr, "Campaign test: %s\n", e.what());
+    return EXIT_FAILURE;
+}

@@ -1,0 +1,159 @@
+#pragma once
+
+#include "render.h"
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace dao::gfx::game {
+
+inline void check(VkResult result, const char *name)
+{
+    if (result != VK_SUCCESS)
+        throw std::runtime_error(std::string(name) + " failed (" + std::to_string(result) + ")");
+}
+
+inline void require(bool ok, const char *what)
+{
+    if (!ok) throw std::runtime_error(what);
+}
+
+using Size = VkDeviceSize;
+inline Size alignTo(Size n, Size alignment) { return (n + alignment - 1) & ~(alignment - 1); }
+
+struct Page {
+    std::shared_ptr<VulkanFrames> frames;
+    VkDeviceMemory memory{};
+    VkBuffer buffer{};
+    std::uint8_t *mapped = nullptr;
+    Size capacity = 0;
+    std::uint32_t memoryTypes = 0;
+    std::map<Size, Size> free;
+    std::mutex guard;
+    ~Page();
+    bool reserve(Size size, Size alignment, Size &offset);
+    void release(Size offset, Size size);
+};
+
+struct Region {
+    std::shared_ptr<Page> page;
+    Size offset = 0, size = 0;
+    ~Region() { if (page) page->release(offset, size); }
+};
+
+struct ResidentImage {
+    VkImage image{};
+    std::shared_ptr<Region> storage;
+    std::map<std::uint32_t, VkImageView> views;
+    std::vector<VkImageLayout> layouts;
+    ~ResidentImage();
+};
+
+struct Slice {
+    VkBuffer buffer{};
+    Size offset = 0;
+    std::uint8_t *mapped = nullptr;
+};
+
+struct Scratch {
+    std::vector<std::shared_ptr<Page>> uploads;
+    std::vector<std::shared_ptr<void>> active;
+    std::vector<VkDescriptorPool> pools;
+    std::size_t upload = 0, pool = 0;
+    unsigned allocated = 0;
+    Size used = 0;
+    struct Uniform {
+        std::uint64_t revision = 0;
+        Slice slice;
+    };
+    std::array<Uniform, textureBinding> uniforms{};
+    void reset(VkDevice device);
+};
+
+struct TargetSet {
+    bool srgb = false;
+    std::array<View, 4> colors{};
+    View depth{};
+    unsigned count = 0;
+    VkExtent2D extent{};
+    bool operator==(const TargetSet &other) const {
+        return srgb == other.srgb && colors == other.colors && depth == other.depth && count == other.count;
+    }
+};
+
+struct Pipeline {
+    VkPipeline handle{};
+    std::array<std::uint8_t, 16> streams{};
+    unsigned bindingCount = 0;
+};
+
+struct FrameStats {
+    std::uint64_t draws = 0, triangles = 0, skinned = 0, instanced = 0, screen = 0;
+    std::uint64_t uploaded = 0, passes = 0, skipped = 0;
+};
+
+struct Campaign::Impl {
+    std::shared_ptr<VulkanFrames> frames;
+    VkDevice device;
+    VkPhysicalDevice physical;
+    VkPhysicalDeviceLimits limits;
+    VkPhysicalDeviceFeatures features;
+    VkFormat depthStencil = VK_FORMAT_D24_UNORM_S8_UINT;
+    std::array<Scratch, 2> scratch{};
+    Scratch *slot = nullptr;
+    VkCommandBuffer cmd{};
+    bool rendering = false;
+    TargetSet current{};
+    std::vector<std::weak_ptr<Page>> imagePages, meshPages;
+    std::array<std::unique_ptr<Texture>, 4> nullImages;
+    VkDescriptorSetLayout descriptors{};
+    VkPipelineLayout layout{};
+    VkPipelineCache cache{};
+    VkPipeline bound{};
+    using Key = std::vector<std::uint32_t>;
+    std::map<Key, Pipeline> pipelines;
+    std::map<Key, VkShaderModule> modules;
+    std::map<Key, VkSampler> samplers;
+    std::uint64_t frame = 0;
+    FrameStats stats{}, totals{};
+    bool trace = false;
+
+    Impl(unsigned width, unsigned height, SDL_Window *window);
+    ~Impl();
+    void start();
+    void endPass();
+    void beginPass(const TargetSet &targets);
+    void flush();
+    void finish(View view);
+    void createLayouts();
+    void releasePipelines();
+    std::shared_ptr<Page> bufferPage(Size size, bool stream);
+    std::shared_ptr<Region> reserve(std::vector<std::weak_ptr<Page>> &pages,
+                                    VkMemoryRequirements needs, bool mesh);
+    Slice transient(Size bytes, Size align = 16, const void *source = nullptr);
+    Slice mesh(MeshBuffer &buffer, Size start, Size bytes);
+    ResidentImage &image(Texture &texture);
+    VkImageView imageView(View which, bool attachment, bool srgb);
+    void barrier(View view, VkImageLayout to);
+    void upload(Texture &texture);
+    void mipmaps(Texture &texture);
+    void readback(View view);
+    void blit(View source, const RECT *src, View dest, const RECT *dst, bool linear);
+    void clear(const State &state, DWORD flags, DWORD color, float depth, DWORD stencil,
+               unsigned count, const D3DRECT *rectangles);
+    VkDescriptorSet allocateSet();
+    VkSampler sampler(const Sampling &state, unsigned lod, bool shadow);
+    VkShaderModule shader(const Program &program, const Program *fragment, ShaderOptions options);
+    const Pipeline &pipeline(const State &state, const Program &vertex, const Batch &batch,
+                             const TargetSet &targets,
+                             std::uint32_t shadows, const std::array<unsigned, 16> &strides);
+    void draw(const State &state, const Batch &batch);
+    TargetSet targets(const State &state, bool srgb = false);
+    Texture &fallback(Dimension kind);
+};
+
+} // namespace dao::gfx::game

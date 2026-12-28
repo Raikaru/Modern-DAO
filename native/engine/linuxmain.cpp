@@ -456,7 +456,9 @@ try
     std::setlocale(LC_CTYPE, "");
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     fprintf(stderr, "Modern DAO Linux engine starting\n");
+#ifndef DAO_ENGINE_VULKAN
     setenv("DXVK_WSI_DRIVER", "SDL2", 1);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) < 0)
     {
         fprintf(stderr, "%s\n", SDL_GetError());

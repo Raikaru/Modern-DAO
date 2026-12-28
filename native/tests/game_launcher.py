@@ -29,7 +29,7 @@ class GameLauncher(unittest.TestCase):
         (self.trees / "test.tree").touch()
         (self.physics / ".PhysX.conf").touch()
         engine = self.build / "engine/dao_game"
-        engine.write_text('#!/bin/sh\nprintf "%s\\n" "$PWD" "$HOME" "$DAO_TREE_CACHE" "$DXVK_WSI_DRIVER"\n')
+        engine.write_text('#!/bin/sh\nprintf "%s\\n" "$PWD" "$HOME" "$DAO_TREE_CACHE"\n')
         engine.chmod(0o700)
 
     def launch(self, *extra, profile=None, ok=True):
@@ -41,7 +41,7 @@ class GameLauncher(unittest.TestCase):
         return result.stdout.splitlines()
 
     def test_dedicated_profile_and_environment(self):
-        self.assertEqual(self.launch(), [str(self.profile), str(self.physics), str(self.trees), "SDL2"])
+        self.assertEqual(self.launch(), [str(self.profile), str(self.physics), str(self.trees)])
         self.assertTrue((self.profile / "modules").samefile(self.game / "modules"))
         self.assertFalse((self.game / "UserData").exists())
         ini = self.user / "Settings/DragonAge.ini"

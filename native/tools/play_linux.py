@@ -110,7 +110,7 @@ def main():
     authority = Path.home() / ".Xauthority"
     if authority.is_file():
         env.setdefault("XAUTHORITY", str(authority))
-    env.update(HOME=str(physics), DAO_TREE_CACHE=str(trees), DXVK_WSI_DRIVER="SDL2")
+    env.update(HOME=str(physics), DAO_TREE_CACHE=str(trees))
     os.chdir(profile)
     os.execve(engine, [str(engine)], env)
 

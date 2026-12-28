@@ -109,6 +109,7 @@ public:
     bool render(const Frame &frame, Image *readback = nullptr);
     void resize(std::uint32_t width, std::uint32_t height);
 private:
+    friend class VulkanFrames;
     struct Impl;
     std::unique_ptr<Impl> p;
 };
