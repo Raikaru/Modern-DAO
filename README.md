@@ -1,5 +1,9 @@
 # Dragon Age Origins for Windows x64
 
+This repository tracks the playable port. The [matching fork](https://github.com/Raikaru/DAODecomp) tracks the original executable. [The integration notes](BUILD-X86.md#integrated-snapshot) and [the PR snapshot](PR-snapshot.json) record the starting point for the port.
+
+For port changes, start a short-lived branch from `main` and describe the affected subsystem and the checks you ran in the pull request. Keep local game files, SDKs, compiled packages, saves and credentials outside this repository. The [portable tests](tests/phase5/README.md) work without a game installation.
+
 [Phase 5](PHASE5.md) moves host services and game-facing middleware calls behind interfaces. Start with the [Windows setup guide](PLAY64.md) to playtest, the [full build instructions](LINKED.md) to compile the engine, or the [component tests](tests/phase5/README.md) to work without SDKs. The original [Win32 integration](BUILD-X86.md) remains available. This private kit targets AMD64 with MSVC 19.44.35230, Windows SDK 10.0.22621.0 and C++17. The legacy target still uses C++14. The source license is in [source/LICENSE](source/LICENSE).
 
 **The AMD64 game links and reaches gameplay.** [Build and verify the port](LINKED.md) or [set up the prebuilt package](PLAY64.md). MSVC resolves all 197 previously missing middleware symbols. This is an experimental base-campaign build tested under Wine. Keep backups and use copies of saves.
