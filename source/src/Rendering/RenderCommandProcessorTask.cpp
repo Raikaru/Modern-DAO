@@ -11,9 +11,7 @@
 
 template <class T> __forceinline T Read(Renderer::GraphicsCommandRing *r)
 {
-    T value = *(T *)r->readCursor;
-    r->readCursor += sizeof(T) / 4;
-    return value;
+    return r->ReadValue<T>();
 }
 
 extern unsigned int g_renderThreadId;
@@ -21,13 +19,7 @@ extern unsigned int g_renderThreadId;
 // FUNCTION: 0x00A1ECB0
 void Renderer::GraphicsCommandRing::SkipBytes(unsigned int byteCount)
 {
-    unsigned int rem = byteCount & 3;
-    int pad = 0;
-    if (rem > 0)
-    {
-        pad = 4 - rem;
-    }
-    this->readCursor = (unsigned int *)((char *)this->readCursor + pad + byteCount);
+    readCursor += Padded(byteCount) / 4;
 }
 
 // FUNCTION: 0x00A1ECE0
@@ -347,7 +339,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
     }
     case CmdSaveToFile: {
         Graphics::SwapChain *swapChain = Read<Graphics::SwapChain *>(ring);
-        wchar_t path[512];
+        GraphicsCommandRing::CapturePath path;
         memcpy(path, ring->readCursor, sizeof(path));
         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
         int format = Read<int>(ring);
@@ -364,7 +356,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
     }
     case CmdSaveToFileOther: {
         Graphics::RenderTarget *target = Read<Graphics::RenderTarget *>(ring);
-        wchar_t path[512];
+        GraphicsCommandRing::CapturePath path;
         memcpy(path, ring->readCursor, sizeof(path));
         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
         int format = Read<int>(ring);

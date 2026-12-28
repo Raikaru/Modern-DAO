@@ -61,28 +61,39 @@ class GraphicsCommandRing
     void Retire() { pendingCommands.fetch_sub(1); }
     int Pending() const { return pendingCommands.load(); }
 
-    void Reserve(int bytes);
+    // The ring is word aligned, including when a 64-bit pointer follows an opcode.
+    // Both threads serialize native pointers and native text, never file-format data.
+    using CapturePath = wchar_t[512];
+    static constexpr unsigned int Padded(unsigned int size) { return (size + 3u) & ~3u; }
+    static constexpr unsigned int CommandBytes(unsigned int words, unsigned int pointers, unsigned int payload = 0)
+    {
+        return 4u * words + static_cast<unsigned int>(sizeof(void *)) * pointers + Padded(payload);
+    }
+    void Reserve(unsigned int words, unsigned int pointers = 0, unsigned int payload = 0);
     void SkipBytes(unsigned int byteCount);
-    // Producer side: write one dword at the cursor and advance it.
-    void PushInt(int value)
-    {
-        *static_cast<int *>(writeCursor) = value;
-        writeCursor = static_cast<int *>(writeCursor) + 1;
-    }
-    void PushFloat(float value)
-    {
-        *static_cast<float *>(writeCursor) = value;
-        writeCursor = static_cast<float *>(writeCursor) + 1;
-    }
     void PushBytes(const void *src, unsigned int size)
     {
-        memcpy(writeCursor, src, size);
-        writeCursor = static_cast<char *>(writeCursor) + size;
+        if (size)
+            memcpy(writeCursor, src, size);
+        writeCursor = static_cast<char *>(writeCursor) + Padded(size);
     }
-    void PushPtr(const void *value)
+    void PushInt(int value) { PushBytes(&value, sizeof(value)); }
+    void PushFloat(float value) { PushBytes(&value, sizeof(value)); }
+    void PushPtr(const void *value) { PushBytes(&value, sizeof(value)); }
+    void PushPath(const wchar_t *src)
     {
-        *static_cast<const void **>(writeCursor) = value;
-        writeCursor = static_cast<const void **>(writeCursor) + 1;
+        CapturePath path{};
+        for (unsigned int i = 0; i + 1 < sizeof(path) / sizeof(*path) && src[i]; ++i)
+            path[i] = src[i];
+        PushBytes(path, sizeof(path));
+    }
+    template <class T> T ReadValue()
+    {
+        static_assert(sizeof(T) % 4 == 0, "Command fields must occupy whole words");
+        T value;
+        memcpy(&value, readCursor, sizeof(value));
+        readCursor += sizeof(T) / 4;
+        return value;
     }
     unsigned int commandBuffer[0x180000]; // 0x600000 bytes of 32-bit words
     void *writeCursor;                    // +0x600000

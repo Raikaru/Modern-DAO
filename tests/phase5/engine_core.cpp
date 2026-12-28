@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdlib>
 #include <cstdio>
+#include <cwchar>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -100,6 +101,42 @@ static void commandQueue()
     }
     consumer.join();
     EXPECT(ring->Pending() == 0 && ring->readCursor == ring->writeCursor);
+
+    // A screenshot command contains two pointers, seven arguments and a
+    // fixed-size native path. A following command must still be readable.
+    using Ring = Renderer::GraphicsCommandRing;
+    static_assert(sizeof(Ring::CapturePath) == 512 * sizeof(wchar_t), "capture path width");
+    auto *start = ring->readCursor;
+    ring->PushInt(Renderer::CmdSaveToFile);
+    ring->PushPtr(ring.get());
+    ring->PushPath(L"screen.dds");
+    for (int i = 0; i < 6; ++i)
+        ring->PushInt(i);
+    ring->PushPtr(nullptr);
+    ring->PushInt(1);
+    EXPECT(static_cast<char *>(ring->writeCursor) - reinterpret_cast<char *>(start) ==
+           Ring::CommandBytes(8, 2, sizeof(Ring::CapturePath)));
+    ring->PushInt(Renderer::CmdPresent);
+    EXPECT(ring->ReadValue<unsigned>() == Renderer::CmdSaveToFile);
+    EXPECT(ring->ReadValue<const void *>() == ring.get());
+    Ring::CapturePath path;
+    memcpy(path, ring->readCursor, sizeof(path));
+    ring->readCursor += sizeof(path) / 4;
+    EXPECT(std::wcscmp(path, L"screen.dds") == 0 && path[511] == 0);
+    for (int i = 0; i < 6; ++i)
+        EXPECT(ring->ReadValue<int>() == i);
+    EXPECT(ring->ReadValue<const void *>() == nullptr);
+    EXPECT(ring->ReadValue<int>() == 1);
+    EXPECT(ring->ReadValue<unsigned>() == Renderer::CmdPresent);
+    EXPECT(ring->readCursor == ring->writeCursor);
+
+    // The consumer rounds shader payload lengths up to whole words.
+    ring->PushBytes("abc", 3);
+    ring->PushFloat(2.5f);
+    EXPECT(!memcmp(ring->readCursor, "abc", 3));
+    ring->readCursor += Ring::Padded(3) / 4;
+    EXPECT(ring->ReadValue<float>() == 2.5f);
+    EXPECT(ring->readCursor == ring->writeCursor);
 }
 
 int main()

@@ -18,8 +18,10 @@
 #include "Resources.h"
 Eclipse::IGraphicsInternal *g_graphics;
 
-inline void Renderer::GraphicsCommandRing::Reserve(int bytes)
+inline void Renderer::GraphicsCommandRing::Reserve(unsigned int words, unsigned int pointers,
+                                                     unsigned int payload)
 {
+    const int bytes = static_cast<int>(CommandBytes(words, pointers, payload));
     freeBytes -= bytes;
     if (freeBytes <= 0)
     {
@@ -363,7 +365,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroySwapChain(Graphics::SwapChain *s
         wrappedDriver->DestroySwapChain(swapChain);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroySwapChain);
     commandRing->PushPtr(swapChain);
     commandRing->Publish();
@@ -377,7 +379,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyViewport(Graphics::IViewport *vi
         wrappedDriver->DestroyViewport(viewport);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyViewport);
     commandRing->PushPtr(viewport);
     commandRing->Publish();
@@ -391,7 +393,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyStream(Graphics::RenderStream *s
         wrappedDriver->DestroyStream(stream);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyStream);
     commandRing->PushPtr(stream);
     commandRing->Publish();
@@ -405,7 +407,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyBatch(Graphics::Batch *batch)
         wrappedDriver->DestroyBatch(batch);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyBatch);
     commandRing->PushPtr(batch);
     commandRing->Publish();
@@ -419,7 +421,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyShader(Graphics::Shader *shader)
         wrappedDriver->DestroyShader(shader);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyShader);
     commandRing->PushPtr(shader);
     commandRing->Publish();
@@ -433,7 +435,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyTexture(Graphics::TextureInterna
         wrappedDriver->DestroyTexture(texture);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyTexture);
     commandRing->PushPtr(texture);
     commandRing->Publish();
@@ -447,7 +449,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyRenderTarget(Graphics::RenderTar
         wrappedDriver->DestroyRenderTarget(renderTarget);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyRenderTarget);
     commandRing->PushPtr(renderTarget);
     commandRing->Publish();
@@ -461,7 +463,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyFontGlyphBatch(GraphicsStructure
         wrappedDriver->DestroyFontGlyphBatch(batch);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdDestroyFontGlyphBatch);
     commandRing->PushPtr(batch);
     commandRing->Publish();
@@ -470,7 +472,7 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyFontGlyphBatch(GraphicsStructure
 // FUNCTION: 0x00A22790
 void ::Renderer::ThreadedGraphicsDriver::Clear(unsigned int flags)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(2);
     commandRing->PushInt(CmdClear);
     commandRing->PushInt(flags);
     commandRing->Publish();
@@ -479,7 +481,7 @@ void ::Renderer::ThreadedGraphicsDriver::Clear(unsigned int flags)
 // FUNCTION: 0x00A22800
 void ::Renderer::ThreadedGraphicsDriver::BeginScene()
 {
-    commandRing->Reserve(4);
+    commandRing->Reserve(1);
     commandRing->PushInt(CmdBeginScene);
     commandRing->Publish();
 }
@@ -487,7 +489,7 @@ void ::Renderer::ThreadedGraphicsDriver::BeginScene()
 // FUNCTION: 0x00A22860
 void ::Renderer::ThreadedGraphicsDriver::EndScene()
 {
-    commandRing->Reserve(4);
+    commandRing->Reserve(1);
     commandRing->PushInt(CmdEndScene);
     commandRing->Publish();
 }
@@ -495,7 +497,7 @@ void ::Renderer::ThreadedGraphicsDriver::EndScene()
 // FUNCTION: 0x00A228C0
 bool ::Renderer::ThreadedGraphicsDriver::Present()
 {
-    commandRing->Reserve(4);
+    commandRing->Reserve(1);
     commandRing->PushInt(CmdPresent);
     commandRing->Publish();
     return true;
@@ -509,7 +511,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearColor(float r, float g, float b
         wrappedDriver->SetClearColor(r, g, b, a);
         return;
     }
-    commandRing->Reserve(0x14);
+    commandRing->Reserve(5);
     commandRing->PushInt(CmdSetClearColor);
     commandRing->PushFloat(r);
     commandRing->PushFloat(g);
@@ -526,7 +528,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearDepth(float z)
         wrappedDriver->SetClearDepth(z);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(2);
     commandRing->PushInt(CmdSetClearDepth);
     commandRing->PushFloat(z);
     commandRing->Publish();
@@ -540,7 +542,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearStencil(unsigned int stencil)
         wrappedDriver->SetClearStencil(stencil);
         return;
     }
-    commandRing->Reserve(8);
+    commandRing->Reserve(2);
     commandRing->PushInt(CmdSetClearStencil);
     commandRing->PushInt(stencil);
     commandRing->Publish();
@@ -549,7 +551,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearStencil(unsigned int stencil)
 // FUNCTION: 0x00A22B40
 void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const ::dao::port::window::Bounds *rect)
 {
-    commandRing->Reserve(0x14);
+    commandRing->Reserve(5);
     commandRing->PushInt(CmdSetScissorRect);
     commandRing->PushInt(rect->left);
     commandRing->PushInt(rect->top);
@@ -567,7 +569,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
     {
         if (batch->indexed)
         {
-            commandRing->Reserve(0x2c);
+            commandRing->Reserve(8, 3);
             commandRing->PushInt(CmdDrawBatchIndexedRange);
             commandRing->PushPtr(batch);
             commandRing->PushPtr(streamBinding);
@@ -582,7 +584,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
             commandRing->Publish();
             return;
         }
-        commandRing->Reserve(0x20);
+        commandRing->Reserve(5, 3);
         commandRing->PushInt(CmdDrawBatchRange);
         commandRing->PushPtr(batch);
         commandRing->PushPtr(streamBinding);
@@ -594,7 +596,7 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
         commandRing->Publish();
         return;
     }
-    commandRing->Reserve(0x18);
+    commandRing->Reserve(3, 3);
     commandRing->PushInt(CmdDrawBatch);
     commandRing->PushPtr(batch);
     commandRing->PushPtr(streamBinding);
@@ -641,7 +643,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
     {
         size = stream->GetSizeInBytes();
     }
-    commandRing->Reserve(0x14);
+    commandRing->Reserve(4, 1);
     commandRing->PushInt(CmdUnlockBuffer);
     commandRing->PushPtr(stream);
     commandRing->PushInt(stream->lockState.offset);
@@ -653,7 +655,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
 // FUNCTION: 0x00A22F80
 void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdSetPixelShader);
     commandRing->PushPtr(shader);
     commandRing->Publish();
@@ -662,7 +664,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader
 // FUNCTION: 0x00A22FF0
 void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shader)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdSetVertexShader);
     commandRing->PushPtr(shader);
     commandRing->Publish();
@@ -671,7 +673,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shade
 // FUNCTION: 0x00A23060
 void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int value)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(2);
     commandRing->PushInt(CmdSetRenderState);
     unsigned int packed = static_cast<unsigned char>(state) | (static_cast<unsigned char>(value) << 8);
     commandRing->PushInt(packed);
@@ -681,7 +683,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int 
 // FUNCTION: 0x00A230E0
 void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state, int value)
 {
-    commandRing->Reserve(12);
+    commandRing->Reserve(3);
     commandRing->PushInt(CmdSetSamplerState);
     commandRing->PushInt(static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8));
     commandRing->PushInt(value);
@@ -691,7 +693,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state,
 // FUNCTION: 0x00A23170
 void ::Renderer::ThreadedGraphicsDriver::CopyBackBufferToSurface(Graphics::RenderTarget *target, int backBufferIndex)
 {
-    commandRing->Reserve(12);
+    commandRing->Reserve(2, 1);
     commandRing->PushInt(CmdCopyBackBufferToSurface);
     commandRing->PushPtr(target);
     commandRing->PushInt(backBufferIndex);
@@ -701,7 +703,7 @@ void ::Renderer::ThreadedGraphicsDriver::CopyBackBufferToSurface(Graphics::Rende
 // FUNCTION: 0x00A23200
 void ::Renderer::ThreadedGraphicsDriver::UnbindRenderTarget(unsigned int index)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(2);
     commandRing->PushInt(CmdUnbindRenderTarget);
     commandRing->PushInt(index);
     commandRing->Publish();
@@ -711,7 +713,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnbindRenderTarget(unsigned int index)
 void ::Renderer::ThreadedGraphicsDriver::StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst,
                                                      const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int filter)
 {
-    commandRing->Reserve(0x18);
+    commandRing->Reserve(2, 4);
     commandRing->PushInt(CmdStretchRect);
     commandRing->PushPtr(src);
     commandRing->PushPtr(dst);
@@ -724,7 +726,7 @@ void ::Renderer::ThreadedGraphicsDriver::StretchRect(Graphics::RenderTarget *src
 // FUNCTION: 0x00A23330
 void ::Renderer::ThreadedGraphicsDriver::BindSwapSurface(Graphics::SwapChain *surface)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdBindSwapSurface);
     commandRing->PushPtr(surface);
     commandRing->Publish();
@@ -733,7 +735,7 @@ void ::Renderer::ThreadedGraphicsDriver::BindSwapSurface(Graphics::SwapChain *su
 // FUNCTION: 0x00A233A0
 void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *surface)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdPresentSurface);
     commandRing->PushPtr(surface);
     commandRing->Publish();
@@ -743,7 +745,7 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *sur
 void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain *surface, int a, int b, int c, int d,
                                                             ::dao::port::window::Surface e)
 {
-    commandRing->Reserve(0x1c);
+    commandRing->Reserve(5, 2);
     commandRing->PushInt(CmdPresentSurfaceRect);
 
     commandRing->PushPtr(surface);
@@ -765,7 +767,7 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain 
 void ::Renderer::ThreadedGraphicsDriver::SetRenderTargetTexture(Graphics::RenderTarget *texture, int index, bool a,
                                                                 bool b)
 {
-    commandRing->Reserve(20);
+    commandRing->Reserve(4, 1);
     commandRing->PushInt(CmdSetRenderTargetTexture);
     commandRing->PushPtr(texture);
     commandRing->PushInt(index);
@@ -778,7 +780,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderTargetTexture(Graphics::Render
 // FUNCTION: 0x00A235C0
 void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *viewport)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdApplyViewport);
     commandRing->PushPtr(viewport);
     commandRing->Publish();
@@ -787,7 +789,7 @@ void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *view
 // FUNCTION: 0x00A23630
 void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *texture, int stage)
 {
-    commandRing->Reserve(12);
+    commandRing->Reserve(2, 1);
     commandRing->PushInt(CmdSetTexture);
     commandRing->PushPtr(texture);
     commandRing->PushInt(stage);
@@ -799,7 +801,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
                                                                 D3DDriver::ShaderParameter *parameter, const void *data,
                                                                 int size)
 {
-    commandRing->Reserve(size + 0x10);
+    commandRing->Reserve(2, 2, size);
     commandRing->PushInt(CmdSetShaderParameterData);
     commandRing->PushPtr(shader);
     commandRing->PushPtr(parameter);
@@ -812,7 +814,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
 void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, const void *data, int count, bool vertex,
                                                             bool isFloat)
 {
-    commandRing->Reserve(0x18);
+    commandRing->Reserve(5, 1);
     commandRing->PushInt(CmdSetShaderConstants);
     commandRing->PushInt(startRegister);
     commandRing->PushPtr(data);
@@ -834,7 +836,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterScalar(Graphics::Shad
 void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterFloat4(Graphics::Shader *shader,
                                                                   D3DDriver::ShaderParameter *parameter, float *data)
 {
-    commandRing->Reserve(0x1c);
+    commandRing->Reserve(5, 2);
     commandRing->PushInt(CmdSetShaderParameterFloat4);
     commandRing->PushPtr(shader);
     commandRing->PushPtr(parameter);
@@ -865,7 +867,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterMatrix(Graphics::Shad
 void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterBool(Graphics::Shader *shader,
                                                                 D3DDriver::ShaderParameter *parameter, bool value)
 {
-    commandRing->Reserve(16);
+    commandRing->Reserve(2, 2);
     commandRing->PushInt(CmdSetShaderParameterBool);
     commandRing->PushPtr(shader);
     commandRing->PushPtr(parameter);
@@ -920,7 +922,7 @@ void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D 
 {
     texture->UnlockMutex();
     const int lockedSpan = texture->lockedSpan;
-    commandRing->Reserve(0x24);
+    commandRing->Reserve(8, 1);
     commandRing->PushInt(CmdUploadTextureLevel);
     commandRing->PushPtr(texture);
     commandRing->PushInt(level);
@@ -937,7 +939,7 @@ void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D 
 void ::Renderer::ThreadedGraphicsDriver::SetGammaRamp(const unsigned short *red, const unsigned short *green,
                                                       const unsigned short *blue)
 {
-    commandRing->Reserve(8);
+    commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdSetGammaRamp);
     // The threaded path copies the red ramp into all three channels.
     unsigned short *buf = static_cast<unsigned short *>(::operator new(3 * 256 * sizeof(unsigned short)));
@@ -953,11 +955,11 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFile(Graphics::SwapChain *swapCha
                                                     int format, int mode, Graphics::Rect rect,
                                                     ECFileAccess::ImageTextInfo *info, bool asynchronous)
 {
-    commandRing->Reserve(0x428);
+    commandRing->Reserve(8, 2, sizeof(GraphicsCommandRing::CapturePath));
     commandRing->PushInt(CmdSaveToFile);
     commandRing->PushPtr(swapChain);
 
-    commandRing->PushBytes(path.c_str(), 0x400);
+    commandRing->PushPath(path.c_str());
 
     commandRing->PushInt(format);
     commandRing->PushInt(mode);
@@ -975,10 +977,10 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFileOther(Graphics::RenderTarget 
                                                          int format, Graphics::Rect rect,
                                                          ECFileAccess::ImageTextInfo *info)
 {
-    commandRing->Reserve(0x420);
+    commandRing->Reserve(6, 2, sizeof(GraphicsCommandRing::CapturePath));
     commandRing->PushInt(CmdSaveToFileOther);
     commandRing->PushPtr(target);
-    commandRing->PushBytes(path.c_str(), 0x400);
+    commandRing->PushPath(path.c_str());
     commandRing->PushInt(format);
     commandRing->PushInt(rect.x);
     commandRing->PushInt(rect.y);
