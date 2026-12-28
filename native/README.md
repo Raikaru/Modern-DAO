@@ -1,6 +1,6 @@
 # Native Linux build
 
-For the native game loop, see [Build and launch the offline game](ENGINE.md). To inspect a saved area with the direct Vulkan renderer, follow [the scene guide](SCENE.md). The backend tests below exercise the direct renderer independently of the game's DXVK Native path.
+For the native game loop, see [Build and launch the offline game](ENGINE.md). To inspect a saved area with the direct Vulkan renderer, follow [the scene guide](SCENE.md). The campaign and viewer share the Vulkan device and presentation code. The tests below exercise the viewer. See [campaign renderer tests](ENGINE.md#test-the-campaign-renderer) for the live game pipeline.
 
 See [GPU timings and the synthetic benchmark](benchmarks/RENDER.md) for the two-frame Vulkan path. For native physics, see [the Box3D adapter and fidelity tests](PHYSICS.md) and [the side-by-side CPU benchmark](benchmarks/README.md).
 
@@ -8,7 +8,7 @@ The C++17 Vulkan backend has two outputs. A headless target draws to an RGBA ima
 
 ## Build and verify the backend
 
-Install a C++17 compiler, CMake 3.18 or later, the Vulkan development package, a Vulkan 1.1 or newer driver, glslang and the SDL2 development package (2.0.18 or later). On Debian the graphics packages are libvulkan-dev, glslang-tools, libsdl2-dev and either your GPU driver or mesa-vulkan-drivers. The validation layers are optional and recommended for development.
+Install a C++17 compiler, CMake 3.18 or later, Vulkan 1.3 or newer development headers, a Vulkan 1.1 or newer driver for the viewer, glslang and the SDL2 development package (2.0.18 or later). On Debian the graphics packages are libvulkan-dev, glslang-tools, libsdl2-dev and either your GPU driver or mesa-vulkan-drivers. The validation layers are optional and recommended for development.
 
     cmake -S native -B ../dao-linux -DCMAKE_BUILD_TYPE=Release -DDAO_TEST_PRESENT=ON
     cmake --build ../dao-linux --parallel

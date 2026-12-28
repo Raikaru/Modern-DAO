@@ -1,25 +1,27 @@
 # Run the offline game on x86-64 Linux
 
-`dao_game` is a Linux executable built from the port's game sources. It runs the campaign code, menus, conversations, scripts, animation, combat, party AI and save system. The first playtest covers part of one origin. Keep independent backups of your saves.
+`dao_game` is a Linux executable built from the port's game sources. It runs the campaign code, menus, conversations, scripts, animation, combat, party AI and save system. Playtests cover the start of the Dalish origin and two playable areas. Keep independent backups of your saves.
 
 | Executable | Rendering | Physics | Purpose |
 | --- | --- | --- | --- |
-| `dao_game` | Game D3D9 driver → DXVK Native → Vulkan | Linux PhysX 2.8.3.3 | Play the offline game |
+| `dao_game` | Game driver → `dao_game_vulkan` → Vulkan | Linux PhysX 2.8.3.3 | Play the offline game |
+| `dao_game` (comparison) | DXVK Native → Vulkan | Linux PhysX 2.8.3.3 | Compare graphics backends |
 | [`dao_scene`](SCENE.md) | Direct Vulkan | Box3D | Inspect saved areas, test the renderer and walk static collision |
 | `DAOrigins64.exe` | Game D3D9 driver | Windows PhysX | Windows reference and save compatibility checks |
 
-The Linux game links `libdxvk_d3d9.so.0` and creates its own SDL2 window. DXVK Native translates the engine's existing D3D9 commands, shaders and render states to Vulkan. This keeps the UI, lighting, shadows and character paths usable while the direct renderer develops independently. The game process runs without Wine. The one-time vegetation conversion still needs a Windows environment or Wine.
+The Linux game creates its SDL2 window and uses the same Vulkan device, frame management and presentation code as the viewer. The [campaign backend](engine/vulkan) implements the subset of the engine’s D3D9 interface used for gameplay. It handles GPU resources, render passes, state, pipelines, draw commands and readback itself. The standalone `vkd3d-shader` compiler translates the installation’s precompiled Shader Model 2 and 3 programs to SPIR-V. The direct build has no DXVK or Wine runtime dependency. One-time vegetation conversion still needs a Windows environment or Wine.
 
 ## Local prerequisites
 
-Use an x86-64 Linux host with a Vulkan driver supported by DXVK, an SDL2 desktop session, CMake 3.18+, Ninja, Clang, Python 3.10+ and development files for Vulkan, SDL2 2.0.18+, GLM, zlib, Expat, JPEG, stb and FFmpeg. Install glslang for the direct renderer. The tested configuration used Clang 19, lld 19, libstdc++, libavformat 61, libavcodec 61 and libavutil 59. The stb package needs `stb_image_resize.h` and a compiled `libstb`.
+Use an x86-64 Linux host with Vulkan 1.3 headers and a Vulkan 1.3 driver with dynamic rendering, independent blending and BC compression, an SDL2 desktop session, CMake 3.18+, Ninja, Clang, Python 3.10+ and development files for Vulkan, SDL2 2.0.18+, GLM, zlib, Expat, JPEG, stb and FFmpeg. Install glslang for the direct renderer. The tested configuration used Clang 19, lld 19, libstdc++, libavformat 61, libavcodec 61 and libavutil 59. The stb package needs `stb_image_resize.h` and a compiled `libstb`.
 
 Provide these inputs outside the checkout. The repository contains no game distribution, extracted data, SDK bundles or save files.
 
 * `GAME` is your PC installation with `modules/single player` and `packages/core`. Keep the original files and use trusted data only.
 * `SDK` points to the [port SDK layout](../BUILD-X86.md#sdk-layout). This target uses `eastl/EABase`, `eastl/EASTL`, the TinyXML sources under `tinyxml` and headers under `fmod`. The build generates the silent audio functions from local signatures.
 * `PX` points to the [unpacked Linux x86-64 PhysX kit](README.md#optional-linux-physics) containing `usr/include/PhysX/v2.8.3` and `usr/lib/PhysX/v2.8.3`, including NxuStream2 sources and `usr/lib/libPhysXLoader.so.1`.
-* `DXVK` points to the prefix containing `include/dxvk/d3d9.h` and `lib/libdxvk_d3d9.so`. For a current Vulkan 1.4 driver, use the `usr` directory from [dxvk-native-3.1.1-steamrt-sniper.tar.gz](https://github.com/doitsujin/dxvk/releases/tag/v3.1.1). This package includes SDL2 support. The Windows DXVK DLLs cannot be linked into the Linux game. Earlier playtests used [2.6.2](https://github.com/doitsujin/dxvk/releases/tag/v2.6.2) and showed Vulkan depth comparison errors on the test machine.
+* `D3D_HEADERS` points to the `include` directory of a Wine source tree (tested with [Wine 11.0](https://gitlab.winehq.org/wine/wine/-/tree/wine-11.0/include)). CMake copies just the public D3D9 and D3DX9 declarations into the build directory. The rest of the platform headers stay out of the engine.
+* Install `libvkd3d-shader` and its development files with shader API 1.18 (tested with standalone [vkd3d 2.1](https://gitlab.winehq.org/wine/vkd3d)). For a private installation, add `-DVKD3D_SHADER_INCLUDE=/path/to/include/vkd3d -DVKD3D_SHADER_LIBRARY=/path/to/lib/libvkd3d-shader.so` to CMake. Use matching headers and library. SPIRV-Tools adds independent bytecode validation to the tests.
 * `TREES` is a [local cache of converted tree models](SCENE.md#optional-tree-cache). The helper uses your original 32-bit runtime once. The game reads the resulting files directly. Retain the cache for subsequent launches.
 
 Check the applicable licenses before using any SDK or distributing a build.
@@ -28,7 +30,7 @@ Use matching development and runtime packages for FFmpeg. If you unpack packages
 
 ## Build and launch
 
-Start at the repository root. Set the five paths above and choose a private profile outside the game, source and build directories. The commands use absolute paths for all inputs.
+Start at the repository root. Set `GAME`, `SDK`, `PX`, `D3D_HEADERS` and `TREES` and choose a private profile outside the game, source and build directories. The commands use absolute paths for all inputs.
 
 ```sh
 BUILD="$PWD/../dao-linux"
@@ -38,7 +40,8 @@ cmake -G Ninja -S native -B "$BUILD" \
     -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld-19 \
     -DDAO_ENGINE=ON -DDAO_ENGINE_SDK="$SDK" \
-    -DDAO_PHYSX_ROOT="$PX" -DDAO_DXVK_ROOT="$DXVK" \
+    -DDAO_PHYSX_ROOT="$PX" -DDAO_ENGINE_VULKAN=ON \
+    -DDAO_D3D9_HEADERS="$D3D_HEADERS" \
     -DDAO_GAME_ROOT="$GAME"
 cmake --build "$BUILD" --parallel 4
 ctest --test-dir "$BUILD" --output-on-failure
@@ -52,7 +55,7 @@ python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
     --import-saves "$HOME/dao-backup/Characters"
 ```
 
-Choose **Load Game** and select a slot. On subsequent launches, leave off `--import-saves`.
+Choose **New Game** or **Load Game** and select a slot. On subsequent launches, leave off `--import-saves`.
 
 ```sh
 python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
@@ -64,6 +67,26 @@ The launcher creates links to game content and puts its settings and saves under
 New profiles show dialogue and ambient subtitles. For an older profile, set `SubtitlesLevel=2` under `[GameOptions]` in `Settings/DragonAge.ini` while the game is closed.
 
 The default controls include W to move, A and D to turn, mouse wheel to switch views, F1 and F2 to select party members, Space to pause, I for inventory, M for the map, Tab to highlight objects, F5 to quicksave and F9 to quickload. F5 can replace the profile's previous quicksave. Use manual slots to preserve checkpoints.
+
+## Test the campaign renderer
+
+Run the same device and readback test without game data, proprietary SDKs, SDL or a display. This requires Vulkan, glslang, the public declarations and shader compiler above.
+
+```sh
+cmake -G Ninja -S native -B ../dao-campaign-test \
+    -DDAO_WINDOW=OFF -DDAO_ENGINE=OFF -DDAO_ENGINE_VULKAN=ON \
+    -DDAO_D3D9_HEADERS="$D3D_HEADERS" -DCMAKE_BUILD_TYPE=Release
+cmake --build ../dao-campaign-test --target dao_campaign_test
+ctest --test-dir ../dao-campaign-test -R campaign_vulkan --output-on-failure
+```
+
+With `DAO_GAME_ROOT` configured, the full build also runs `campaign_shaders` over the installation’s compiled effects in memory. For synchronization checks, set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` and `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` when the validation layers are installed.
+
+Set `DAO_VK_TRACE=1` before launching to record the adapter, sampled frame counts and a final summary. The skin counter counts draws with blend indices. The overlay counter counts alpha-blended draws with depth testing off, which may include effects. Neither is a count of characters or interface elements.
+
+### Optional DXVK comparison
+
+In a separate build directory use `-DDAO_ENGINE_VULKAN=OFF -DDAO_DXVK_ROOT="$DXVK"` in place of the direct renderer flags. The prefix should contain `include/dxvk/d3d9.h` and `lib/libdxvk_d3d9.so`. The [DXVK Native 3.1.1](https://github.com/doitsujin/dxvk/releases/tag/v3.1.1) Steam Runtime archive provides SDL2 support in its `usr` directory. The launcher is the same. A new engine build defaults to direct Vulkan unless a DXVK prefix is given. Specify the option explicitly when changing an existing CMake cache.
 
 ## Check a save round trip
 
@@ -80,7 +103,7 @@ The checker matches area, player, selection, active party IDs, base stat bits, q
 ## Coverage and limits
 
 * The engine target compiles 736 game translation units. Its platform layer supplies SDL2 input and presentation, filesystem and threading adapters, UTF-16 resource conversion, texture handling and bounded shader constant-table reads. Precompiled shader assets are required. Runtime effect compilation and .X mesh import remain unavailable.
-* The offline configuration disables FMOD and the original network services. FFmpeg decodes local Bink video. Movie and game audio are silent. The introductory logos were tested. The longer campaign introduction and end-to-end new game flow remain unverified.
-* Cached tree geometry and conservative CPU frustum tests replace proprietary vegetation and visibility calls at runtime. Hardware occlusion queries, full vegetation animation and visual parity across areas remain open. Foreground geometry sometimes obscured the tactical camera near a cliff. DXVK Native 2.6.2 logged an unhandled multisample-antialias state. With 3.1.1, Vulkan validation warned about an unused second shader output.
-* The game tests used Mesa software Vulkan on an isolated display. They establish functional behavior only. The [T4 measurements](benchmarks/RENDER.md) cover a synthetic workload in a different executable.
+* The offline configuration disables FMOD and the original network services. FFmpeg decodes local Bink video. Movie and game audio are silent. The startup logos, initial film, character editor and Dalish origin movie played. A longer campaign introduction was unavailable in the test installation. The Linux player advances past films it cannot open.
+* Cached tree geometry and conservative CPU frustum tests replace proprietary vegetation and visibility calls at runtime. Hardware occlusion queries, full vegetation animation and visual parity across areas remain open. Foreground geometry sometimes obscured the tactical camera near a cliff. The direct backend currently uses single-sample render targets. The game’s precompiled shaders, bone palettes and UI masks are supported. The device implements only the interfaces needed by this engine.
+* See the [campaign test record](../evidence/phase6/campaign-vulkan.md) for Linux playtests on Mesa software Vulkan and synthetic GPU tests. The [viewer benchmarks](benchmarks/RENDER.md) measure a separate workload. No full-game hardware frame rate has been measured.
 * The Windows x64 reference sometimes exited in Elven Ruins under Wine with DXVK and software Vulkan. WineD3D completed a control run. See the [aggregate test record](../evidence/phase6/linux-game.md) for details and the comparison with the original PC game.
