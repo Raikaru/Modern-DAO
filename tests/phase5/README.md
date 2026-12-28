@@ -22,6 +22,18 @@ After linking, check for accidental Windows macro expansion of C++ virtual funct
 
 `profile` compares single-key lookups against the entries in `DragonAge.ini` and `KeyBindings.ini`. Give it a game-created ASCII or UTF-8 profile with unique keys. It reports counts and line numbers only.
 
+## Optional SDL2 keyboard and mouse
+
+With SDL2 development files version 2.0.18 or newer, the same input state machine can read an SDL window. Select `DAO_INPUT_PROVIDER_HEADER="Port/Providers/SdlInput.h"` for a target with an SDL window and link `SDL2::SDL2`. Keep the default DirectInput provider in the Windows game while its window is an HWND.
+
+    cmake -S tests/phase5 -B build-sdl -DDAO_SDL_INPUT=ON -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-sdl --config Release --target sdl_input
+    ctest --test-dir build-sdl -C Release -R "^sdl_input$" --output-on-failure
+
+The CTest case uses the dummy video driver. For an interactive check, run `build-sdl/sdl_input --live` or `build-sdl\Release\sdl_input.exe --live`. Focus the window, move the mouse, press and release W, right-click and scroll up within 45 seconds. The program prints the driver and which actions arrived.
+
+Pass a borrowed `SDL_Window*` to `input::open`. Pump events on the window thread before polling the devices. An event watch observes physical scancodes, buttons, relative motion, precise vertical scrolling and focus changes without draining the application's queue. Destroy the capture before closing the window or shutting down SDL. The mapping covers PC gameplay keys. The window loop still owns text, IME and controller events.
+
 ## Selecting a provider
 
 The game calls these through `dao::port`. The third column names a service or type used at that boundary. Put the full selector in target-wide definitions, for example `DAO_TIME_PROVIDER_HEADER="Local/Clock.h"` with the quotes retained. Rebuild the whole target including its precompiled headers after a change. Some backend files also call native SDK methods directly and require changes when replacing the SDK. See [the migration notes](../../PHASE5.md).
