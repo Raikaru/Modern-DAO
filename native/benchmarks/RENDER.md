@@ -2,6 +2,8 @@
 
 The [headless benchmark](render.cpp) draws 1,212 synthetic objects grouped into 24 materials at 1280 × 800. Each object has 24 alpha-tested triangles, for 29,088 triangles per frame. The benchmark animates a transform on each object. No game files, character simulation, SDL presentation, audio or gameplay are involved.
 
+For actual gameplay, see the [Linux campaign comparison](../../evidence/phase6/campaign-t4.md). It measures the party, HUD, inventory and camera motion in two saved areas.
+
 ## T4 measurements
 
 Each of four alternating trials measured 1,200 frames per variant after one verified readback and 20 warm-up frames. The timed interval includes collecting the final outstanding frames. The table shows medians across the four trials. See [the 20 aggregate rows](../../evidence/phase6/render-timings.csv) for the individual results. All variants had the same initial pixel checksum on this GPU.

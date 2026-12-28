@@ -47,7 +47,7 @@ The [save comparator](../../native/tests/save_compare.cpp) uses distinct files a
 
 * The direct build passed 13 tests. The installation test compiled 209 vertex and 335 pixel programs. SPIRV-Tools validated all 879 variants, including fragment programs specialized for a single color target.
 * A headless test built with both Clang 19 and GCC 14 exercised two weighted bone indices, successive poses, multiple color attachments, ARGB4444, descriptor pool rollover, stencil and scissor clipping, alpha blending, pretransformed screen coordinates and pixel readback. The screen test uses an offset viewport and leaves the last 3D vertex program bound.
-* The same synthetic device test on a Tesla T4 passed at 100×64 with six submitted frames, 1,035 draws and zero skipped draws. No installation resources or saves were used. This is a correctness check. Hardware campaign performance remains unmeasured.
+* The same synthetic device test on a Tesla T4 passed at 100×64 with six submitted frames, 1,035 draws and zero skipped draws. No installation resources or saves were used. This is a correctness check. A [separate campaign benchmark](campaign-t4.md) compares direct Vulkan and DXVK Native on the T4 using saved games.
 * The combined renderer, SDL2, scene, physics and comparison engine configuration passed 63 tests. The separate DXVK Native 3.1.1 comparison configuration passed 11. These suites overlap.
 
 ## Limits
