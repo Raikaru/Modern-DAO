@@ -22,6 +22,7 @@ class TaskGroup : public Task
     void RunNextTask(); // 0x004D7C40
     void Wait();        // 0x004D7CD0
     void Begin();       // 0x004D7D60
+    void Submit();
 
     bool queueRemovalAcknowledged;    // +0x18
     bool removedFromQueue;            // +0x19

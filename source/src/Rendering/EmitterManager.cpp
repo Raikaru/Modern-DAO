@@ -128,15 +128,7 @@ void Renderer::EmitterManager::BeginUpdate(Graphics::ISceneInstance *scene, ICam
                 splatEmitters[i]->LockSplatBuffer();
             }
         }
-        Multithreading::TaskGroup &group = taskGroup;
-        group.Begin();
-        const unsigned int stageCount = group.GetStageCount();
-        if (stageCount > 0)
-        {
-            group.removedFromQueue = false;
-            group.queueRemovalAcknowledged = false;
-            Multithreading::ThreadManager::Get()->QueueTask(&group, 0);
-        }
+        taskGroup.Submit();
     }
 }
 

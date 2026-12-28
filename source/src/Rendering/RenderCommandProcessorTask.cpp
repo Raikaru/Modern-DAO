@@ -32,6 +32,10 @@ void Renderer::RenderCommandProcessorTask::DrainAndReset()
         if (threadManager->IsShuttingDown())
             return;
         Multithreading::YieldCurrentThread();
+#ifdef DAO_LINUX_ENGINE
+        if (ring->Pending() > 0)
+            ring->WaitForDrain();
+#endif
     }
     ring->readCursor = ring->commandBuffer;
     ring->writeCursor = ring->commandBuffer;
@@ -381,10 +385,18 @@ int Renderer::RenderCommandProcessorTask::Execute(float unused)
     GraphicsCommandRing *ring = this->threadedDriver->commandRing;
     if (ring->Pending() <= 0)
         Multithreading::YieldCurrentThread();
-    while (ring->Pending() > 0)
-    {
-        this->PlayCommand(ring);
-    }
+#ifdef DAO_LINUX_ENGINE
+    if (ring->Pending() <= 0)
+        ring->WaitForWork();
+#endif
+    // Read the producer's progress once per batch. Every packet counted
+    // by this acquire has already been published in full.
+    for (int pending = ring->Pending(); pending > 0; pending = ring->Pending())
+        for (int i = 0; i < pending; ++i)
+            this->PlayCommand(ring);
+#ifdef DAO_LINUX_ENGINE
+    ring->NotifyDrained();
+#endif
     int result = 2;
     Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
     if (threadManager->IsShuttingDown())

@@ -22,16 +22,7 @@ void Animation::AnimSceneManagerDefault::OnObjectEvent(Graphics::IBaseObject *ob
 // FUNCTION: 0x00810D60
 void Animation::AnimSceneManagerDefault::BeginUpdate(Graphics::ISceneInstance *, Renderer::ICameraInternal *)
 {
-    Multithreading::TaskGroup *g = &taskGroup;
-    g->Begin();
-    unsigned int count = g->GetStageCount();
-    if (count > 0)
-    {
-        g->removedFromQueue = false;
-        g->queueRemovalAcknowledged = false;
-        Multithreading::ThreadManager *tm = Multithreading::ThreadManager::Get();
-        tm->QueueTask(g, 0);
-    }
+    taskGroup.Submit();
 }
 
 // FUNCTION: 0x00810DA0

@@ -102,6 +102,46 @@ static void commandQueue()
     consumer.join();
     EXPECT(ring->Pending() == 0 && ring->readCursor == ring->writeCursor);
 
+#ifdef DAO_LINUX_ENGINE
+    // Cross a counter wrap, drain, and reuse the same storage while the
+    // consumer is still live. A retired command must no longer touch it.
+    ring->published = ring->retired = UINT64_MAX - 8;
+    constexpr unsigned batches = 1000, batchSize = 33;
+    std::thread reader([&] {
+        unsigned received = 0;
+        while (received < batches * batchSize)
+        {
+            int pending = ring->Pending();
+            if (!pending)
+                ring->WaitForWork();
+            EXPECT(pending >= 0 && pending <= int(batchSize));
+            for (int j = 0; j < pending; ++j)
+            {
+                EXPECT(ring->ReadValue<unsigned>() == received);
+                EXPECT(ring->ReadValue<unsigned>() == ~received);
+                ++received;
+                ring->Retire();
+            }
+            ring->NotifyDrained();
+        }
+    });
+    for (unsigned batch = 0; batch < batches; ++batch)
+    {
+        ring->writeCursor = ring->readCursor = ring->commandBuffer;
+        for (unsigned j = 0; j < batchSize; ++j)
+        {
+            auto value = batch * batchSize + j;
+            ring->PushInt(value);
+            ring->PushInt(~value);
+            ring->Publish();
+        }
+        while (ring->Pending())
+            ring->WaitForDrain();
+        EXPECT(ring->readCursor == ring->writeCursor);
+    }
+    reader.join();
+#endif
+
     // A screenshot command contains two pointers, seven arguments and a
     // fixed-size native path. A following command must still be readable.
     using Ring = Renderer::GraphicsCommandRing;

@@ -2,6 +2,11 @@
 #include <atomic>
 #include <cstdint>
 #include <string.h>
+#ifdef DAO_LINUX_ENGINE
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#endif
 
 namespace Renderer
 {
@@ -54,12 +59,60 @@ enum GraphicsCommandId
 class GraphicsCommandRing
 {
   public:
+#ifdef DAO_LINUX_ENGINE
+    // The producer owns writeCursor and the render thread owns readCursor.
+    // Publish payloads with release stores. The opposite acquire on retirement
+    // lets the producer rewind both cursors only after the final read.
+    void Publish()
+    {
+        published.store(published.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        if (waiting.load(std::memory_order_relaxed))
+        {
+            std::lock_guard<std::mutex> lock(wakeMutex);
+            waiting.store(false, std::memory_order_relaxed);
+            ready.notify_one();
+        }
+    }
+    void Retire() { retired.store(retired.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
+    int Pending() const
+    {
+        const auto done = retired.load(std::memory_order_acquire);
+        return static_cast<int>(published.load(std::memory_order_acquire) - done);
+    }
+    void WaitForWork()
+    {
+        // The render thread also services loading and shutdown tasks.
+        // Bound the idle wait, then let its scheduler check the other queues.
+        std::unique_lock<std::mutex> lock(wakeMutex);
+        waiting.store(true);
+        ready.wait_for(lock, std::chrono::microseconds(250), [this] { return Pending() > 0; });
+        waiting.store(false, std::memory_order_relaxed);
+    }
+    // A drain can wait for several draws or a driver submission. Signal
+    // once when the queue empties, outside the per-command path.
+    void WaitForDrain()
+    {
+        std::unique_lock<std::mutex> lock(wakeMutex);
+        draining.store(true);
+        empty.wait_for(lock, std::chrono::microseconds(250), [this] { return Pending() == 0; });
+        draining.store(false, std::memory_order_relaxed);
+    }
+    void NotifyDrained()
+    {
+        if (draining.load(std::memory_order_relaxed))
+        {
+            std::lock_guard<std::mutex> lock(wakeMutex);
+            empty.notify_one();
+        }
+    }
+#else
     // Publish a command only after writing its payload. The consumer must
     // finish reading that payload before retiring it. Keep the original
     // interlocked operations' sequentially consistent ordering.
     void Publish() { pendingCommands.fetch_add(1); }
     void Retire() { pendingCommands.fetch_sub(1); }
     int Pending() const { return pendingCommands.load(); }
+#endif
 
     // The ring is word aligned, including when a 64-bit pointer follows an opcode.
     // Both threads serialize native pointers and native text, never file-format data.
@@ -96,11 +149,27 @@ class GraphicsCommandRing
         return value;
     }
     unsigned int commandBuffer[0x180000]; // 0x600000 bytes of 32-bit words
+#ifdef DAO_LINUX_ENGINE
+    void *writeCursor;
+    unsigned int *bufferEnd;
+    int freeBytes;
+    std::atomic<std::uint64_t> published{0};
+    std::atomic<bool> waiting{false};
+    std::atomic<bool> draining{false};
+    // Separate the two writers without requiring over-aligned allocation.
+    char separation[64];
+    unsigned int *readCursor;
+    std::atomic<std::uint64_t> retired{0};
+    std::mutex wakeMutex;
+    std::condition_variable ready;
+    std::condition_variable empty;
+#else
     void *writeCursor;                    // +0x600000
     unsigned int *readCursor;             // +0x600004
     unsigned int *bufferEnd;              // +0x600008, one past commandBuffer
     int freeBytes;                        // +0x60000C
     std::atomic<std::int32_t> pendingCommands{0}; // +0x600010 in Win32
     char pad_600014[0x4];                 // +0x600014 to the end, unproven
+#endif
 };
 } // namespace Renderer

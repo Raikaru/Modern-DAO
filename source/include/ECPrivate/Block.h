@@ -51,7 +51,14 @@ struct Block
     }
     static unsigned int RoundSize(unsigned int bytes)
     {
+#ifdef DAO_LINUX_ENGINE
+        // SplitBlock constructs the next header just past this payload
+        // and its footer. The header contains native pointers.
+        const unsigned int mask = alignof(Block) - 1;
+        return (bytes + mask) & ~mask;
+#else
         return (bytes + 3) & ~3u;
+#endif
     }
     // The mask fits in 31 bits. Alignment arithmetic widens it together with the payload address.
     static int AlignmentMask(unsigned int shift)

@@ -106,6 +106,14 @@ if(BUILD_TESTING)
         target_compile_options(${name} PRIVATE -fms-extensions -fdeclspec -Wno-ignored-attributes
             -include "${CMAKE_CURRENT_SOURCE_DIR}/compat/prefix.h")
     endfunction()
+    set(core "${root}/source/src/Core")
+    host_check(engine_queue "${root}/tests/phase5/engine_core.cpp"
+        "${core}/AtomicInt.cpp" "${core}/Event.cpp" "${core}/Mutex.cpp" "${core}/Semaphore.cpp")
+    add_test(NAME engine_queue COMMAND engine_queue)
+    host_check(engine_pool ../tests/game_pool.cpp
+        "${core}/Pool.cpp" "${core}/ScopedLock.cpp" "${core}/Mutex.cpp")
+    add_test(NAME engine_pool COMMAND engine_pool)
+    set_tests_properties(engine_queue engine_pool PROPERTIES TIMEOUT 30)
     host_check(engine_formats ../tests/game_formats.cpp shader.cpp)
     add_test(NAME engine_formats COMMAND engine_formats)
     host_check(engine_visibility ../../backends/test_visibility.cpp visibility.cpp)

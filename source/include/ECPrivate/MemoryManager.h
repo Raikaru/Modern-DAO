@@ -34,11 +34,31 @@ class Pool
     virtual void DestroySubPool(unsigned int id);
     enum
     {
+#ifdef DAO_LINUX_ENGINE
+        // Small classes match Block::RoundSize. The ten larger
+        // classes retain the original powers of two from 512 bytes up.
+        kSmallLimit = 512,
+        kSmallStride = alignof(Block),
+        kSmallLists = kSmallLimit / kSmallStride,
+        kFreeListCount = kSmallLists + 10
+#else
         kFreeListCount = 20
+#endif
     };
 
     static int FreeListIndex(int bytes)
     {
+#ifdef DAO_LINUX_ENGINE
+        if (bytes < kSmallLimit)
+            return bytes > 0 ? bytes / kSmallStride : 0;
+        int index = kSmallLists;
+        while (bytes >= 2 * kSmallLimit && index < kFreeListCount - 1)
+        {
+            bytes >>= 1;
+            ++index;
+        }
+        return index;
+#else
         int index = 0;
         int size = bytes;
         if (size > 0)
@@ -52,6 +72,16 @@ class Pool
                 index = kFreeListCount - 1;
         }
         return index;
+#endif
+    }
+
+    static int FreeListLimit(int index)
+    {
+#ifdef DAO_LINUX_ENGINE
+        return index < kSmallLists ? kSmallStride * (index + 1) : (2 * kSmallLimit) << (index - kSmallLists);
+#else
+        return 1 << index;
+#endif
     }
 
     Block *freeLists[kFreeListCount];

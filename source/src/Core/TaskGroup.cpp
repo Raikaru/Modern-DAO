@@ -4,6 +4,7 @@
 #include "Multithreading/TaskQueue.h"
 #include "Multithreading/Thread.h"
 #include "Port/Time.h"
+#include "Port/Threads.h"
 
 extern Multithreading::ThreadManager *g_threadManager;
 
@@ -76,6 +77,27 @@ void Multithreading::TaskGroup::Begin()
         nextTaskIndex.Exchange(tasks.size() - 1);
         outstandingTaskCount.Exchange(tasks.size());
     }
+}
+
+void Multithreading::TaskGroup::Submit()
+{
+    Begin();
+    if (GetStageCount() <= 0)
+        return;
+#ifdef DAO_LINUX_ENGINE
+    // TickScene immediately waits for these animation and emitter groups.
+    // On a two-CPU host the render and update threads already occupy both
+    // CPUs. Run every task on the waiting thread instead of waking a third.
+    static const bool inlineGroups = ::dao::port::threads::availableProcessors() <= 2;
+    if (inlineGroups)
+    {
+        RunInline();
+        return;
+    }
+#endif
+    removedFromQueue = false;
+    queueRemovalAcknowledged = false;
+    ThreadManager::Get()->QueueTask(this, 0);
 }
 
 // FUNCTION: 0x004D7DC0
