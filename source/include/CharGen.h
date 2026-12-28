@@ -9,4 +9,7 @@ namespace CharGen
 void PreloadRims(); // 0x007B1740
 void WaitForRims(); // 0x007B17E0
 void ReleaseRims(); // 0x007B1880
+#ifdef DAO_LINUX_ENGINE
+void ReleasePreloadedCharacters();
+#endif
 } // namespace CharGen

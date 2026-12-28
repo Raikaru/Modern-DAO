@@ -2240,6 +2240,16 @@ void GUI::GUIPaperdoll::Shutdown()
     CharGen::ReleaseRims();
 }
 
+#ifdef DAO_LINUX_ENGINE
+void CharGen::ReleasePreloadedCharacters()
+{
+    // New Game preloads the preview models before entering character
+    // creation. Quitting in the intro bypasses GameModeCharGen::Leave.
+    if (g_paperdollCreatures.size())
+        GUI::GUIPaperdoll::Shutdown();
+}
+#endif
+
 // FUNCTION: 0x007BCAA0
 GUI::GUIPaperdoll::~GUIPaperdoll()
 {

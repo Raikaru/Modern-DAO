@@ -1,4 +1,7 @@
 #include "PCH/AppPCH.h"
+#ifdef DAO_LINUX_ENGINE
+#include "CharGen.h"
+#endif
 #include "Math/MathEpsilon.h"
 #include "CClientOptions.h"
 #include "CameraRig.h"
@@ -1309,6 +1312,10 @@ void CClientExoApp::ShutdownGame()
     {
         gameModeController->Shutdown();
     }
+#ifdef DAO_LINUX_ENGINE
+    // Preview morphs still need the live graphics driver to free their buffers.
+    CharGen::ReleasePreloadedCharacters();
+#endif
     UnloadModule();
     RemoveTokenRoot(L"Objects");
     ClearTokenObject(L"Player");

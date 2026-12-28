@@ -1,5 +1,8 @@
 #include "PCH/GamePCH.h"
 #include "Port/Simd.h"
+#ifdef DAO_LINUX_ENGINE
+#include <cstdio>
+#endif
 // The original translation unit of the object 0x007CCD70..0x007E45E0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
@@ -1236,7 +1239,24 @@ void EC::Cutscene::Actor::ActionPlayMovie::Update(float dt, float tLocal)
             if (tLocal < 0.001 && tLocal - dt <= 0.0)
             {
                 Graphics::IMoviePlayer *m = g_graphics->GetMoviePlayer();
+#ifdef DAO_LINUX_ENGINE
+                // With a partial installation the timeline still includes the
+                // unavailable film. Seek past it through the normal player so
+                // actions stop together and the next scene can start.
+                if (!m->Play(path, false))
+                {
+                    std::fprintf(stderr, "Skipping unavailable cutscene movie\n");
+                    // The open-ended stop sentinel (1e10 seconds) cannot
+                    // be converted to a signed frame number.
+                    CutscenePlayer *timeline = actor->player;
+                    const float end = stop < timeline->runTime ? stop : timeline->runTime;
+                    if (timeline->jumpTarget < end)
+                        timeline->jumpTarget = end;
+                    return;
+                }
+#else
                 m->Play(path, false);
+#endif
                 SoundManager::Get()->PlayOneShot(StringArgument(L"audio_categories/ducking/OnMovie"), 0, false, 0);
                 movieStarted = 1;
             }
