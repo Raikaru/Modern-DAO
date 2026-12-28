@@ -7,5 +7,5 @@
 #include "Port/Providers/WindowsTime.h"
 namespace dao { namespace port { using Time = WindowsTime; }}
 #else
-namespace dao { namespace port { using Time = SteadyTime; }}
+#include "Port/Providers/StandardTime.h"
 #endif

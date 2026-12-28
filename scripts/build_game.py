@@ -47,6 +47,7 @@ def compile_one(task):
     src, _group, flags, extra, obj = task
     obj.parent.mkdir(parents=True, exist_ok=True)
     strict_pointers = ["/we4302", "/we4311", "/we4312", "/we4313"] if ARCH == "x64" else []
+    standard_host = ARCH == "x64" and os.environ.get("DAO_BUILD_STANDARD_HOST") == "1"
     cmd = [
         *tool_command("cl"),
         *incs,
@@ -54,6 +55,7 @@ def compile_one(task):
         "/bigobj",
         *CODEGEN,
         *strict_pointers,
+        *(["/FIPort/Providers/StandardHost.h"] if standard_host else []),
         *(["/DDAO_SPEEDTREE_BATCH"] if ARCH == "x64" and os.environ.get("DAO_SPEEDTREE_BATCH") == "1" else []),
         "/fp:precise",
         "/D_SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS",

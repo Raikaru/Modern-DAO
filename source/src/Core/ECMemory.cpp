@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include <cstddef>
 #include <stdlib.h>
 #include "Port/PoolProvider.h"
 #include <new>
@@ -29,7 +30,7 @@ namespace
 {
 struct PoolInitEntry
 {
-    SIZE_T size;
+    std::size_t size;
     int id;
     const wchar_t *name;
     unsigned int alignShift;

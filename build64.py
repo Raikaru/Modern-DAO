@@ -129,6 +129,7 @@ def prepare(args):
         SDK=str(sdk),
         MSVC_BIN=str(vc),
         DAO_BUILD_ARCH="x64",
+        DAO_BUILD_STANDARD_HOST="1" if args.standard_host else "0",
         DAO_PHYSX_VERSION=selected,
         DAO_SPEEDTREE_BATCH="1" if args.speedtree_bridge else "0",
         DAO_COMPACT_PCH="1" if args.compact_pch else "0",
@@ -181,6 +182,8 @@ def run():
     p.add_argument("--build", required=True, type=Path)
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--standard-host", action="store_true",
+                   help="Use the experimental standard C++ host profile and offline updater")
     p.add_argument("--part", choices=["all", "game", "libs", "link"], default="all")
     p.add_argument(
         "--link", action="store_true", help="Also run LINK after a successful build"
@@ -204,6 +207,8 @@ def run():
     build = Path(env["P"])
     def inputs():
         marker = fingerprint() + ("+" + args.sdk_digest if args.sdk_digest else "")
+        if args.standard_host:
+            marker += "+standard-host"
         return marker + ("+tree-batch" if args.speedtree_bridge else "")
 
     identity = inputs()
