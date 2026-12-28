@@ -145,6 +145,15 @@ static void commandQueue()
     // A screenshot command contains two pointers, seven arguments and a
     // fixed-size native path. A following command must still be readable.
     using Ring = Renderer::GraphicsCommandRing;
+    // A mixed packet starts with a 32-bit opcode, immediately followed
+    // by a native pointer. Compare the byte count and every field.
+    auto *packet = ring->readCursor;
+    ring->PushFields(Renderer::CmdSetTexture, ring.get(), 13, -0.5f);
+    EXPECT(static_cast<char *>(ring->writeCursor) - reinterpret_cast<char *>(packet) == Ring::CommandBytes(3, 1));
+    EXPECT(ring->ReadValue<int>() == Renderer::CmdSetTexture);
+    EXPECT(ring->ReadValue<Ring *>() == ring.get());
+    EXPECT(ring->ReadValue<int>() == 13 && ring->ReadValue<float>() == -0.5f);
+    EXPECT(ring->readCursor == ring->writeCursor);
     static_assert(sizeof(Ring::CapturePath) == 512 * sizeof(wchar_t), "capture path width");
     auto *start = ring->readCursor;
     ring->PushInt(Renderer::CmdSaveToFile);

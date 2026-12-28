@@ -3,6 +3,10 @@
 
 #include "PCH/GraphicsPCH.h"
 #include "Graphics/MaterialParameterBlock.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Eclipse/IGraphicsInternal.h"
+#include "Renderer/ThreadedGraphicsDriver.h"
+#endif
 #include "Graphics/MaterialPass.h"
 #include "Graphics/MaterialPixelShader.h"
 #include "Graphics/MaterialShaderManager.h"
@@ -373,6 +377,13 @@ void Graphics::MaterialPass::AssignParameterRegisters(ECBase::ECDynArray<Materia
 void Graphics::MaterialParameterBlock::UploadConstantRanges(GraphicsDriver *device)
 {
     const unsigned int count = ranges.InlineSize();
+#ifdef DAO_LINUX_ENGINE
+    if (count > 1 && device == g_graphics->threadedDriver)
+    {
+        g_graphics->threadedDriver->SetShaderConstantRanges(*this, MaterialPass::s_parameterPoolBlock + parameterOffset);
+        return;
+    }
+#endif
     unsigned int i = 0;
     if (count > i)
     {

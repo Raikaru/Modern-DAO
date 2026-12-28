@@ -8,6 +8,7 @@
 #include "Graphics/RenderStream.h"
 #include "ECBase/ECString.h"
 #include "Graphics/RenderTarget.h"
+#include "Graphics/MaterialParameterBlock.h"
 #include "Graphics/Texture2D.h"
 #include "Renderer/GraphicsCommandRing.h"
 #include "Eclipse/IGraphicsInternal.h"
@@ -570,39 +571,20 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
         if (batch->indexed)
         {
             commandRing->Reserve(8, 3);
-            commandRing->PushInt(CmdDrawBatchIndexedRange);
-            commandRing->PushPtr(batch);
-            commandRing->PushPtr(streamBinding);
-            commandRing->PushPtr(indexStream);
-            commandRing->PushInt(batch->GetParam());
-            commandRing->PushInt(batch->GetResourceContext());
-            commandRing->PushInt(batch->GetVertexCount());
-            commandRing->PushInt(batch->GetStartIndex());
-            commandRing->PushInt(batch->GetPrimitiveCount());
-            commandRing->PushInt(instances);
-            commandRing->PushInt(offset);
+            commandRing->PushFields(CmdDrawBatchIndexedRange, batch, streamBinding, indexStream, batch->GetParam(),
+                                    batch->GetResourceContext(), batch->GetVertexCount(), batch->GetStartIndex(),
+                                    batch->GetPrimitiveCount(), instances, offset);
             commandRing->Publish();
             return;
         }
         commandRing->Reserve(5, 3);
-        commandRing->PushInt(CmdDrawBatchRange);
-        commandRing->PushPtr(batch);
-        commandRing->PushPtr(streamBinding);
-        commandRing->PushPtr(indexStream);
-        commandRing->PushInt(batch->GetParam());
-        commandRing->PushInt(batch->GetPrimitiveCount());
-        commandRing->PushInt(instances);
-        commandRing->PushInt(offset);
+        commandRing->PushFields(CmdDrawBatchRange, batch, streamBinding, indexStream, batch->GetParam(),
+                                batch->GetPrimitiveCount(), instances, offset);
         commandRing->Publish();
         return;
     }
     commandRing->Reserve(3, 3);
-    commandRing->PushInt(CmdDrawBatch);
-    commandRing->PushPtr(batch);
-    commandRing->PushPtr(streamBinding);
-    commandRing->PushPtr(indexStream);
-    commandRing->PushInt(instances);
-    commandRing->PushInt(offset);
+    commandRing->PushFields(CmdDrawBatch, batch, streamBinding, indexStream, instances, offset);
     commandRing->Publish();
 }
 
@@ -644,11 +626,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
         size = stream->GetSizeInBytes();
     }
     commandRing->Reserve(4, 1);
-    commandRing->PushInt(CmdUnlockBuffer);
-    commandRing->PushPtr(stream);
-    commandRing->PushInt(stream->lockState.offset);
-    commandRing->PushInt(size);
-    commandRing->PushInt(stream->lockState.flags);
+    commandRing->PushFields(CmdUnlockBuffer, stream, stream->lockState.offset, size, stream->lockState.flags);
     commandRing->Publish();
 }
 
@@ -656,8 +634,7 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
 void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader)
 {
     commandRing->Reserve(1, 1);
-    commandRing->PushInt(CmdSetPixelShader);
-    commandRing->PushPtr(shader);
+    commandRing->PushFields(CmdSetPixelShader, shader);
     commandRing->Publish();
 }
 
@@ -665,8 +642,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader
 void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shader)
 {
     commandRing->Reserve(1, 1);
-    commandRing->PushInt(CmdSetVertexShader);
-    commandRing->PushPtr(shader);
+    commandRing->PushFields(CmdSetVertexShader, shader);
     commandRing->Publish();
 }
 
@@ -674,9 +650,8 @@ void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shade
 void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int value)
 {
     commandRing->Reserve(2);
-    commandRing->PushInt(CmdSetRenderState);
     unsigned int packed = static_cast<unsigned char>(state) | (static_cast<unsigned char>(value) << 8);
-    commandRing->PushInt(packed);
+    commandRing->PushFields(CmdSetRenderState, packed);
     commandRing->Publish();
 }
 
@@ -684,9 +659,8 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int 
 void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state, int value)
 {
     commandRing->Reserve(3);
-    commandRing->PushInt(CmdSetSamplerState);
-    commandRing->PushInt(static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8));
-    commandRing->PushInt(value);
+    commandRing->PushFields(CmdSetSamplerState,
+                            static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8), value);
     commandRing->Publish();
 }
 
@@ -790,9 +764,7 @@ void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *view
 void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *texture, int stage)
 {
     commandRing->Reserve(2, 1);
-    commandRing->PushInt(CmdSetTexture);
-    commandRing->PushPtr(texture);
-    commandRing->PushInt(stage);
+    commandRing->PushFields(CmdSetTexture, texture, stage);
     commandRing->Publish();
 }
 
@@ -802,25 +774,32 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
                                                                 int size)
 {
     commandRing->Reserve(2, 2, size);
-    commandRing->PushInt(CmdSetShaderParameterData);
-    commandRing->PushPtr(shader);
-    commandRing->PushPtr(parameter);
-    commandRing->PushInt(size);
+    commandRing->PushFields(CmdSetShaderParameterData, shader, parameter, size);
     commandRing->PushBytes(data, size);
     commandRing->Publish();
 }
+
+#ifdef DAO_LINUX_ENGINE
+// Copy the range descriptions before the pass block can be rebound. As
+// with CmdSetShaderConstants the frame pool keeps the values alive until
+// the producer drains the queue and resets the pool.
+void Renderer::ThreadedGraphicsDriver::SetShaderConstantRanges(Graphics::MaterialParameterBlock &block, char *data)
+{
+    const unsigned count = block.ranges.InlineSize();
+    const unsigned bytes = count * sizeof(Graphics::MaterialParameterBlock::Range);
+    commandRing->Reserve(2, 1, bytes);
+    commandRing->PushFields(CmdSetShaderConstantRanges, count, data);
+    commandRing->PushBytes(block.ranges.Begin(), bytes);
+    commandRing->Publish();
+}
+#endif
 
 // FUNCTION: 0x00A23780
 void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, const void *data, int count, bool vertex,
                                                             bool isFloat)
 {
     commandRing->Reserve(5, 1);
-    commandRing->PushInt(CmdSetShaderConstants);
-    commandRing->PushInt(startRegister);
-    commandRing->PushPtr(data);
-    commandRing->PushInt(count);
-    commandRing->PushInt(vertex ? 1 : 0);
-    commandRing->PushInt(isFloat ? 1 : 0);
+    commandRing->PushFields(CmdSetShaderConstants, startRegister, data, count, vertex ? 1 : 0, isFloat ? 1 : 0);
     commandRing->Publish();
 }
 
@@ -837,13 +816,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterFloat4(Graphics::Shad
                                                                   D3DDriver::ShaderParameter *parameter, float *data)
 {
     commandRing->Reserve(5, 2);
-    commandRing->PushInt(CmdSetShaderParameterFloat4);
-    commandRing->PushPtr(shader);
-    commandRing->PushPtr(parameter);
-    commandRing->PushFloat(data[0]);
-    commandRing->PushFloat(data[1]);
-    commandRing->PushFloat(data[2]);
-    commandRing->PushFloat(data[3]);
+    commandRing->PushFields(CmdSetShaderParameterFloat4, shader, parameter, data[0], data[1], data[2], data[3]);
     commandRing->Publish();
 }
 
@@ -868,10 +841,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterBool(Graphics::Shader
                                                                 D3DDriver::ShaderParameter *parameter, bool value)
 {
     commandRing->Reserve(2, 2);
-    commandRing->PushInt(CmdSetShaderParameterBool);
-    commandRing->PushPtr(shader);
-    commandRing->PushPtr(parameter);
-    commandRing->PushInt(value ? 1 : 0);
+    commandRing->PushFields(CmdSetShaderParameterBool, shader, parameter, value ? 1 : 0);
     commandRing->Publish();
 }
 

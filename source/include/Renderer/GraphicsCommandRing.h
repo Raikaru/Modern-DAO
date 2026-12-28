@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string.h>
+#include <type_traits>
 #ifdef DAO_LINUX_ENGINE
 #include <chrono>
 #include <condition_variable>
@@ -54,6 +55,9 @@ enum GraphicsCommandId
     CmdUnlockBuffer = 38,
     CmdSaveToFile = 39,
     CmdSaveToFileOther = 40,
+#ifdef DAO_LINUX_ENGINE
+    CmdSetShaderConstantRanges = 41,
+#endif
 };
 
 class GraphicsCommandRing
@@ -131,6 +135,22 @@ class GraphicsCommandRing
         writeCursor = static_cast<char *>(writeCursor) + Padded(size);
     }
     void PushInt(int value) { PushBytes(&value, sizeof(value)); }
+    // The fields have no padding between them, even for an unaligned
+    // native pointer. Advance the shared cursor once for the whole packet.
+    static char *AppendFields(char *cursor) { return cursor; }
+    template <class First, class... Rest>
+    static char *AppendFields(char *cursor, const First &value, const Rest &...rest)
+    {
+        static_assert(std::is_trivially_copyable<First>::value &&
+                      (sizeof(First) == 4 || std::is_pointer<First>::value),
+                      "A command field must be one word or a native pointer");
+        memcpy(cursor, &value, sizeof(value));
+        return AppendFields(cursor + sizeof(value), rest...);
+    }
+    template <class... Fields> void PushFields(Fields... fields)
+    {
+        writeCursor = AppendFields(static_cast<char *>(writeCursor), fields...);
+    }
     void PushFloat(float value) { PushBytes(&value, sizeof(value)); }
     void PushPtr(const void *value) { PushBytes(&value, sizeof(value)); }
     void PushPath(const wchar_t *src)

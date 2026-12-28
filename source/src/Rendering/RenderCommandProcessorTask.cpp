@@ -7,6 +7,7 @@
 #include "Port/Threads.h"
 #include "Renderer/RenderCommandProcessorTask.h"
 #include "Graphics/Shader.h"
+#include "Graphics/MaterialParameterBlock.h"
 #include "Graphics/RenderStream.h"
 
 template <class T> __forceinline T Read(Renderer::GraphicsCommandRing *r)
@@ -242,6 +243,19 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
         ring->SkipBytes(size);
         break;
     }
+#ifdef DAO_LINUX_ENGINE
+    case CmdSetShaderConstantRanges: {
+        const unsigned count = Read<unsigned>(ring);
+        auto *data = Read<char *>(ring);
+        for (unsigned i = 0; i < count; ++i)
+        {
+            const auto range = Read<Graphics::MaterialParameterBlock::Range>(ring);
+            wrappedDriver->SetShaderConstants(range.startRegister, data + 16 * range.slotOffset, range.count,
+                                              range.vertexStage, range.floatFlag);
+        }
+        break;
+    }
+#endif
     case CmdSetShaderConstants: {
         int startRegister = Read<int>(ring);
         void *data = Read<void *>(ring);

@@ -11,6 +11,9 @@
 #include "Graphics/GraphicsDriver.h"
 #include "Renderer/GraphicsCommandRing.h"
 struct IDirect3DTexture9;
+#ifdef DAO_LINUX_ENGINE
+namespace Graphics { class MaterialParameterBlock; }
+#endif
 
 // The render thread's id (0x00C2B58C): a call from it runs directly on the
 // wrapped driver instead of queueing.
@@ -193,5 +196,8 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
 
     Graphics::GraphicsDriver *wrappedDriver; // +0x04
     GraphicsCommandRing *commandRing;        // +0x08
+#ifdef DAO_LINUX_ENGINE
+    void SetShaderConstantRanges(Graphics::MaterialParameterBlock &block, char *data);
+#endif
 };
 } // namespace Renderer

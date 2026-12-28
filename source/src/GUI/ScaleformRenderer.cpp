@@ -633,7 +633,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
     if (bitmaps != 0 && tex != 0 &&
         ((tex->d3dTexture != 0 && tex->d3dTexture->HasDeviceTexture()) || tex->CallRecreate()))
     {
+#ifndef DAO_LINUX_ENGINE
         ApplyBlendMode(blendMode);
+#endif
         ApplySampleMode(0, Sample_Linear);
         driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, 1);
 
@@ -673,7 +675,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
 // FUNCTION: 0x00A20B30
 void Renderer::ScaleformRenderer::FillStyle::Apply(ScaleformRenderer *r)
 {
+#ifndef DAO_LINUX_ENGINE
     r->ApplyBlendMode(r->blendMode);
+#endif
     int alphaBlend = color.Channels.Alpha == 0xff && r->blendMode <= Blend_Normal && mode != 3 ? 0 : 1;
     r->driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, alphaBlend);
 
@@ -936,6 +940,8 @@ void Renderer::ScaleformRenderer::BeginDisplay(GColor backgroundColor, const GVi
 
     blendMode = Blend_None;
     driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, 1);
+    // Initialise the blend factors once per display. PushBlendMode and
+    // PopBlendMode maintain them across the bitmap and fill draws.
     ApplyBlendMode(blendMode);
     driver->SetRenderState(Graphics::DS_ALPHATESTENABLE, 0);
     float bias = -0.5f;
@@ -982,6 +988,11 @@ void Renderer::ScaleformRenderer::PopBlendMode()
 {
     if (blendStack.size() != 0)
     {
+#ifdef DAO_LINUX_ENGINE
+        // Push saved the effective mode, including any inherited blend
+        // from a parent sprite. It is already the one to restore.
+        const int mode = blendStack[blendStack.size() - 1];
+#else
         int mode = Blend_None;
         int i = blendStack.size() - 1;
         if (i >= 0)
@@ -996,6 +1007,7 @@ void Renderer::ScaleformRenderer::PopBlendMode()
                 --i;
             } while (i >= 0);
         }
+#endif
         blendStack.pop_back();
         if (mode != blendMode)
         {

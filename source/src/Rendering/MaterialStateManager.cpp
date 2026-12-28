@@ -189,6 +189,12 @@ void Graphics::MaterialStateManager::ApplyState(Multithreading::SynchSafePointer
 
     for (int stage = 0; stage < 16; ++stage)
     {
+#ifdef DAO_LINUX_ENGINE
+        // Most passes only use a few samplers. No default needs restoring
+        // on a stage whose previous and current override flags agree.
+        if (memcmp(previousSamplerStateOverrides + stage * 12, samplerStateOverrides + stage * 12, 12) == 0)
+            continue;
+#endif
         for (int type = 0; type < 12; ++type)
         {
             int idx = stage * 12 + type;
