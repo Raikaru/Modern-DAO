@@ -15,8 +15,8 @@ namespace dao::gfx::game {
 // This is an in-process binding for the game's existing draw API. None
 // of the objects wrap a Windows device, swap chain or graphics runtime.
 struct Context {
-    Context(IDirect3DDevice9 *owner, unsigned w, unsigned h, SDL_Window *window)
-        : device(owner), gpu(w, h, window) {}
+    Context(IDirect3DDevice9 *owner, unsigned w, unsigned h, SDL_Window *window, bool vsync)
+        : device(owner), gpu(w, h, window, vsync) {}
     IDirect3DDevice9 *device;
     Campaign gpu;
     std::recursive_mutex lock;

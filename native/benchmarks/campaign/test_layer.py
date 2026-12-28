@@ -3,13 +3,14 @@ import collections
 import csv
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
 import tempfile
 
 
-def check(app, layer, expect_calls=False):
+def check(app, layer, mode=""):
     with tempfile.TemporaryDirectory(prefix="dao-offscreen-") as path:
         folder = Path(path)
         env = os.environ.copy()
@@ -17,6 +18,19 @@ def check(app, layer, expect_calls=False):
         env["VK_LAYER_PATH"] = os.pathsep.join(filter(None, [layer, env.get("VK_LAYER_PATH")]))
         layers = ["VK_LAYER_DAO_benchmark", env.get("VK_INSTANCE_LAYERS")]
         env["VK_INSTANCE_LAYERS"] = os.pathsep.join(filter(None, layers))
+        if mode == "intervals":
+            run = subprocess.run([app], env=env, stderr=subprocess.PIPE, text=True, timeout=80)
+            sys.stderr.write(run.stderr)
+            run.check_returncode()
+            modes = re.findall(r"bench: chain .* mode=(\d+)", run.stderr)
+            # The synthetic surface advertises immediate (0) and FIFO (2).
+            if modes != ["0", "2", "0", "2"]:
+                raise ValueError(f"Lost the VSync setting across creation or reset {modes}")
+            with (folder / "frames.csv").open(encoding="ascii", newline="") as stream:
+                if sorted(int(r["frame"]) for r in csv.DictReader(stream)) != list(range(1, 21)):
+                    raise ValueError("Lost presents across VSync changes")
+            return
+        expect_calls = mode == "counts"
         (folder / "capture").touch()
         subprocess.run([app], env=env, check=True, timeout=80)
 

@@ -149,7 +149,7 @@ struct Campaign::Impl {
     FrameStats stats{}, totals{};
     bool trace = false;
 
-    Impl(unsigned width, unsigned height, SDL_Window *window);
+    Impl(unsigned width, unsigned height, SDL_Window *window, bool vsync);
     ~Impl();
     void start();
     void endPass();

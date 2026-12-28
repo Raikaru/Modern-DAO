@@ -79,8 +79,8 @@ void Scratch::reset()
     used = upload = nextSet = 0;
 }
 
-Campaign::Impl::Impl(unsigned w, unsigned h, SDL_Window *window)
-    : frames(std::make_shared<VulkanFrames>(w, h, window)), device(frames->device()),
+Campaign::Impl::Impl(unsigned w, unsigned h, SDL_Window *window, bool vsync)
+    : frames(std::make_shared<VulkanFrames>(w, h, window, vsync)), device(frames->device()),
       physical(frames->physical()), limits(frames->properties().limits), features(frames->features())
 {
     trace = std::getenv("DAO_VK_TRACE") != nullptr;
@@ -429,7 +429,8 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     }
 }
 
-Campaign::Campaign(unsigned w, unsigned h, SDL_Window *window) : p(std::make_unique<Impl>(w, h, window)) {}
+Campaign::Campaign(unsigned w, unsigned h, SDL_Window *window, bool vsync)
+    : p(std::make_unique<Impl>(w, h, window, vsync)) {}
 Campaign::~Campaign() = default;
 void Campaign::draw(const State &s, const Batch &b) { p->draw(s, b); }
 void Campaign::clear(const State &s, DWORD flags, DWORD color, float depth, DWORD stencil,
@@ -437,7 +438,7 @@ void Campaign::clear(const State &s, DWORD flags, DWORD color, float depth, DWOR
 void Campaign::copy(View src, const RECT *r, View dst, const RECT *d, bool linear) { p->blit(src, r, dst, d, linear); }
 void Campaign::read(View v) { p->readback(v); }
 void Campaign::present(View v) { p->finish(v); }
-void Campaign::resize(unsigned w, unsigned h) { p->flush(); p->frames->resize(w, h); }
+void Campaign::resize(unsigned w, unsigned h, bool vsync) { p->flush(); p->frames->resize(w, h, vsync); }
 void Campaign::generate(Texture &t) { p->upload(t); p->mipmaps(t); }
 bool Campaign::supports(D3DFORMAT f, DWORD usage) const
 {

@@ -123,7 +123,7 @@ struct Batch {
 
 class Campaign {
 public:
-    Campaign(unsigned width, unsigned height, SDL_Window *window);
+    Campaign(unsigned width, unsigned height, SDL_Window *window, bool vsync);
     ~Campaign();
     Campaign(const Campaign &) = delete;
     Campaign &operator=(const Campaign &) = delete;
@@ -133,7 +133,7 @@ public:
     void copy(View source, const RECT *src, View dest, const RECT *dst, bool linear);
     void read(View surface);
     void present(View backbuffer);
-    void resize(unsigned width, unsigned height);
+    void resize(unsigned width, unsigned height, bool vsync);
     void generate(Texture &texture);
     bool supports(D3DFORMAT format, DWORD usage) const;
 private:

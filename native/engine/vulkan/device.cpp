@@ -111,7 +111,8 @@ class Device final : public Object<IDirect3DDevice9, IID_IDirect3DDevice9> {
 public:
     Device(IDirect3D9 *parent, D3DDEVICE_CREATION_PARAMETERS info, const D3DPRESENT_PARAMETERS &p)
         : context(std::make_shared<Context>(this, p.BackBufferWidth, p.BackBufferHeight,
-                  static_cast<SDL_Window *>(p.hDeviceWindow ? p.hDeviceWindow : info.hFocusWindow))),
+                  static_cast<SDL_Window *>(p.hDeviceWindow ? p.hDeviceWindow : info.hFocusWindow),
+                  p.PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE)),
           creation(info), params(p) {
         api.bind(parent);
         setup();
@@ -144,7 +145,8 @@ public:
             if (!p->BackBufferWidth) p->BackBufferWidth = params.BackBufferWidth;
             if (!p->BackBufferHeight) p->BackBufferHeight = params.BackBufferHeight;
             if (p->BackBufferFormat == D3DFMT_UNKNOWN) p->BackBufferFormat = params.BackBufferFormat;
-            context->gpu.resize(p->BackBufferWidth, p->BackBufferHeight);
+            context->gpu.resize(p->BackBufferWidth, p->BackBufferHeight,
+                                p->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE);
             for (auto &item : targets) item.bind(nullptr);
             for (auto &item : textures) item.bind(nullptr);
             for (auto &item : streams) item.bind(nullptr);

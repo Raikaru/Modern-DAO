@@ -8,7 +8,7 @@ namespace dao::gfx {
 // the scene renderer's adapter, command slots, fences and presentation code.
 class VulkanFrames {
 public:
-    VulkanFrames(std::uint32_t width, std::uint32_t height, SDL_Window *window);
+    VulkanFrames(std::uint32_t width, std::uint32_t height, SDL_Window *window, bool vsync);
     ~VulkanFrames();
     VulkanFrames(const VulkanFrames &) = delete;
     VulkanFrames &operator=(const VulkanFrames &) = delete;
@@ -27,7 +27,8 @@ public:
     // For CPU readback only. Normal frames return before GPU completion.
     void flush();
     void drain();
-    void resize(std::uint32_t width, std::uint32_t height);
+    void resize(std::uint32_t width, std::uint32_t height, bool vsync);
+    static VkPresentModeKHR selectPresentMode(bool vsync, const std::vector<VkPresentModeKHR> &modes);
 private:
     std::unique_ptr<Renderer::Impl> p;
     bool recording = false;

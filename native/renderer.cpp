@@ -150,6 +150,7 @@ struct Renderer::Impl {
     std::vector<Surface> images;
     std::vector<VkDescriptorSet> textures;
     VkSwapchainKHR chain{};
+    bool vsync = true;
     VkExtent2D presentSize{};
     std::vector<VkImage> windows;
     // A submit fence cannot prove that presentation has consumed a signal.
@@ -690,6 +691,17 @@ void Renderer::Impl::makePipeline() {
     releaseModules();
 }
 
+VkPresentModeKHR VulkanFrames::selectPresentMode(bool vsync, const std::vector<VkPresentModeKHR> &modes) {
+    // FIFO is guaranteed. Mailbox lets the producer run ahead without
+    // tearing if the window system does not expose immediate presentation.
+    if (!vsync) {
+        for (auto candidate : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
+            if (std::find(modes.begin(), modes.end(), candidate) != modes.end())
+                return candidate;
+    }
+    return VK_PRESENT_MODE_FIFO_KHR;
+}
+
 void Renderer::Impl::swapchain() {
     VkSurfaceCapabilitiesKHR cap{};
     check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &cap), "Surface capabilities");
@@ -724,7 +736,14 @@ void Renderer::Impl::swapchain() {
     sw.preTransform = cap.currentTransform;
     sw.compositeAlpha = static_cast<VkCompositeAlphaFlagBitsKHR>(
         cap.supportedCompositeAlpha & (0u - cap.supportedCompositeAlpha));
-    sw.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    std::vector<VkPresentModeKHR> modes;
+    if (!vsync) {
+        check(vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &count, nullptr), "Present mode count");
+        modes.resize(count);
+        check(vkGetPhysicalDeviceSurfacePresentModesKHR(physical, surface, &count, modes.data()), "Present modes");
+        modes.resize(count);
+    }
+    sw.presentMode = VulkanFrames::selectPresentMode(vsync, modes);
     sw.clipped = VK_TRUE;
     check(vkCreateSwapchainKHR(device, &sw, nullptr, &chain), "vkCreateSwapchainKHR");
     check(vkGetSwapchainImagesKHR(device, chain, &count, nullptr), "Swapchain image count");
@@ -1015,9 +1034,10 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
     return valid;
 }
 
-VulkanFrames::VulkanFrames(std::uint32_t width, std::uint32_t height, SDL_Window *window)
+VulkanFrames::VulkanFrames(std::uint32_t width, std::uint32_t height, SDL_Window *window, bool vsync)
     : p(std::make_unique<Renderer::Impl>()) {
     p->init(window, true);
+    p->vsync = vsync;
     p->resize(width, height);
 }
 
@@ -1052,8 +1072,9 @@ void VulkanFrames::drain() {
     p->drain();
 }
 
-void VulkanFrames::resize(std::uint32_t width, std::uint32_t height) {
+void VulkanFrames::resize(std::uint32_t width, std::uint32_t height, bool vsync) {
     flush();
+    p->vsync = vsync;
     p->resize(width, height);
 }
 
@@ -1074,7 +1095,7 @@ void VulkanFrames::present(VkImage image, VkExtent2D size) {
     recording = false;
     p->current = (p->current + 1) % p->slots.size();
     if (acquired && !p->presentImage(next)) rebuild = true;
-    if (rebuild) resize(size.width, size.height);
+    if (rebuild) resize(size.width, size.height, p->vsync);
 }
 
 Renderer::Renderer(std::uint32_t width, std::uint32_t height, SDL_Window *window)

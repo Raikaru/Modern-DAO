@@ -35,6 +35,24 @@ if(BUILD_TESTING)
     target_link_libraries(dao_campaign_test PRIVATE dao_game_vulkan dao_renderer Vulkan::Vulkan)
     add_test(NAME campaign_vulkan COMMAND dao_campaign_test)
     set_tests_properties(campaign_vulkan PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "Validation Error|VUID-|SYNC-HAZARD")
+    if(DAO_WINDOW AND DAO_TEST_PRESENT)
+        add_executable(dao_campaign_window window_test.cpp)
+        target_compile_features(dao_campaign_window PRIVATE cxx_std_17)
+        target_include_directories(dao_campaign_window SYSTEM PRIVATE api "${CMAKE_CURRENT_BINARY_DIR}/declarations"
+            "${VKD3D_SHADER_INCLUDE}")
+        target_link_libraries(dao_campaign_window PRIVATE dao_game_vulkan dao_renderer Vulkan::Vulkan SDL2::SDL2)
+        add_test(NAME campaign_window COMMAND dao_campaign_window)
+        set_tests_properties(campaign_window PROPERTIES TIMEOUT 60
+            FAIL_REGULAR_EXPRESSION "Validation Error|VUID-|SYNC-HAZARD")
+        if(TARGET dao_campaign_layer)
+            find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+            add_test(NAME campaign_intervals COMMAND "${Python3_EXECUTABLE}" -B
+                "${PROJECT_SOURCE_DIR}/benchmarks/campaign/test_layer.py" "$<TARGET_FILE:dao_campaign_window>"
+                "$<TARGET_FILE_DIR:dao_campaign_layer>" intervals)
+            set_tests_properties(campaign_intervals PROPERTIES TIMEOUT 90
+                FAIL_REGULAR_EXPRESSION "Validation Error|VUID-|SYNC-HAZARD")
+        endif()
+    endif()
 endif()
 if(BUILD_TESTING AND DAO_GAME_ROOT)
     add_executable(dao_shader_check shader_check.cpp)

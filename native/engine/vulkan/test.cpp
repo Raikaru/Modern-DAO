@@ -398,6 +398,14 @@ void screenSpace(Fixture &f)
 
 int main()
 try {
+    using dao::gfx::VulkanFrames;
+    constexpr auto fifo = VK_PRESENT_MODE_FIFO_KHR;
+    constexpr auto immediate = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    constexpr auto mailbox = VK_PRESENT_MODE_MAILBOX_KHR;
+    expect(VulkanFrames::selectPresentMode(true, {immediate, mailbox, fifo}) == fifo, "VSync");
+    expect(VulkanFrames::selectPresentMode(false, {mailbox, fifo, immediate}) == immediate, "Immediate");
+    expect(VulkanFrames::selectPresentMode(false, {fifo, mailbox}) == mailbox, "Mailbox fallback");
+    expect(VulkanFrames::selectPresentMode(false, {fifo}) == fifo, "FIFO-only surface");
     expect(!Program::length(vertexCode, std::size(vertexCode) - 1), "Truncated shader");
     expect(Program::length(pixelCode, std::size(pixelCode)) == std::size(pixelCode), "Pixel shader size");
     Fixture f;
