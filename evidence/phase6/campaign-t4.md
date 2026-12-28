@@ -1,5 +1,7 @@
 # Linux campaign performance on a Colab Tesla T4
 
+**Historical measurements.** The [updated 1080p results](vulkan-throughput.md) cover the optimized engine, one-minute movement tests and a new comparison with DXVK Native. The figures below refer to the earlier builds. Use the matched pairs within each study for comparisons.
+
 [Run the comparison](../../native/benchmarks/campaign/README.md) · [Primary timings](campaign-timings.csv) · [4K timings](campaign-4k.csv) · [1080p retest](campaign-inventory-check.csv) · [Running at 1080p](campaign-movement.csv) · [API counts](campaign-calls.csv) · [Playtest record](campaign-vulkan.md)
 
 **Movement was effectively tied at 1080p. Inventory was the biggest gap.** On the updated Linux builds, direct Vulkan averaged 213.6 FPS while running and turning, versus 213.9 FPS on DXVK Native. With inventory open the rates were 138.6 and 180.2 FPS, respectively. These uncapped, offscreen tests used the campaign executable and two out-of-combat saves on a single Colab T4.

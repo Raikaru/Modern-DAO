@@ -3,7 +3,7 @@
 ## Linux x86-64
 
 * **[Play the offline game](native/ENGINE.md)** with a private installation, SDKs and a separate save profile. New Linux builds use the project’s Vulkan renderer, SDL2 and Linux PhysX. [Direct Vulkan playtests](evidence/phase6/campaign-vulkan.md) cover character creation, animation, dialogue, combat, the HUD, an area transition and saving. [Earlier comparisons](evidence/phase6/linux-game.md) cover the Windows port and original PC game. Audio and online services are disabled.
-* **[Compare the game renderers](evidence/phase6/campaign-t4.md)** on a Colab T4. The [campaign benchmark](native/benchmarks/campaign) runs the same saves with direct Vulkan and DXVK Native, including the animated party, inventory and camera movement.
+* **[Check the 300 FPS target](evidence/phase6/vulkan-throughput.md)** on a Colab T4. The [campaign benchmark](native/benchmarks/campaign) measures frame times in actual gameplay, including movement and inventory. The tests compare earlier and optimized builds, direct Vulkan and DXVK Native, and the effect of Clang profile feedback. See also the [earlier resolution tests](evidence/phase6/campaign-t4.md).
 * **[Explore a saved area](native/SCENE.md)** with the direct Vulkan renderer and Box3D. This independent viewer draws static environments and moves a party member's collision capsule. See [renderer tests](native/README.md), [GPU measurements](native/benchmarks/RENDER.md) and [physics comparisons](native/PHYSICS.md).
 
 ## Windows x64 game
