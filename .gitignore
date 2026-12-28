@@ -7,6 +7,7 @@
 /sdk/
 /v2.8.4_win/
 /DAOPhase5*/
+/DAOPhase6*/
 /DAOPort*/
 /private/
 UserData/
@@ -17,6 +18,14 @@ UserData/
 *.fev
 *.fsb
 *.spt
+*.tree
+*.walk
+*.ppm
+*.rim
+*.arl
+*.spv
+*.o
+*.so
 *.dds
 
 # VS, CMake and the build folders used in the port documentation

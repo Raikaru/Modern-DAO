@@ -539,6 +539,10 @@ void Renderer::Impl::makePipeline() {
     static_assert(sizeof(Transform) == 128 && offsetof(Transform, tint) == 112);
     VkPipelineLayoutCreateInfo pi{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     const VkDescriptorSetLayout layers[]{sets, sets, sets, sets};
+    static_assert(sizeof(Lighting) == 64);
+    const VkPushConstantRange light{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Lighting)};
+    pi.pushConstantRangeCount = 1;
+    pi.pPushConstantRanges = &light;
     pi.setLayoutCount = 4;
     pi.pSetLayouts = layers;
     check(vkCreatePipelineLayout(device, &pi, nullptr, &layout), "vkCreatePipelineLayout");
@@ -882,6 +886,8 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
     rp.clearValueCount = 2;
     rp.pClearValues = clear;
     vkCmdBeginRenderPass(cmd, &rp, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                       0, sizeof(Lighting), &frame.lighting);
     VkPipeline active = VK_NULL_HANDLE;
     VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
     vkCmdSetViewport(cmd, 0, 1, &viewport);

@@ -2,9 +2,11 @@
 
 // Private, local, little-endian protocol for the two MSVC builds. Only
 // fixed-width scalars, bounded arrays and object IDs cross the process boundary.
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -154,6 +156,7 @@ struct TreeStats {
 static_assert(sizeof(CameraState) == 32 && sizeof(Frame) == 144 && sizeof(Collision) == 40);
 static_assert(sizeof(TreeStats) == 236);
 
+#if defined(_WIN32)
 class Handle
 {
     HANDLE h = nullptr;
@@ -226,4 +229,5 @@ struct Message
         return ReadAll(pipe, body.data.data(), header[3]);
     }
 };
+#endif
 } // namespace dao_tree

@@ -81,7 +81,11 @@ class CSpeedTreeRT
         // +0x20, +0x24 (the four-vector normal, binormal and tangent tables, see
         // SpeedTreeModel.h); it is a 16-byte-aligned local there. Its size is not
         // proven (at least 0x28): the bytes before the pointers are padding.
+#if defined(_MSC_VER)
         struct __declspec(align(16)) S360Billboard
+#else
+        struct alignas(16) S360Billboard
+#endif
         {
             S360Billboard(); // 0x0090A48E (imported)
             unsigned int pad00[7];
@@ -155,7 +159,11 @@ class CSpeedTreeRT
     const float *GetFrondMaterial() const;
     void GetLightShaderParams(SLightShaderParams &p) const;
     void SetLeafRockingState(bool on);
+#if defined(_MSC_VER)
     static void __cdecl SetDropToBillboard(bool on);
+#else
+    static void SetDropToBillboard(bool on);
+#endif
     static void SetTextureFlip(bool on);
     static void SetAllocator(CSpeedTreeAllocator *allocator);                 // 0x0090A3F8
     float GetLeafLightingAdjustment() const;                                  // 0x0090A482

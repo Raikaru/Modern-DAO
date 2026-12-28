@@ -1,4 +1,8 @@
-# Dragon Age Origins for Windows x64
+# Modern DAO
+
+The [native Linux scene viewer](native/SCENE.md) reads a local PC installation and save, draws static environments through Vulkan and moves a party member's collision capsule with Box3D. See [the renderer tests](native/README.md), [GPU measurements](native/benchmarks/RENDER.md) and [physics comparisons](native/PHYSICS.md). The viewer does not yet run the full game loop.
+
+## Windows x64 game
 
 This repository tracks the playable port. The [matching fork](https://github.com/Raikaru/DAODecomp) tracks the original executable. [The integration notes](BUILD-X86.md#integrated-snapshot) and [the PR snapshot](PR-snapshot.json) record the starting point for the port.
 

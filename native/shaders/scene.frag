@@ -7,6 +7,12 @@ layout(set = 0, binding = 0) uniform sampler2D diffuse;
 layout(set = 1, binding = 0) uniform sampler2D maskA;
 layout(set = 2, binding = 0) uniform sampler2D maskB;
 layout(set = 3, binding = 0) uniform sampler2D baked;
+layout(push_constant) uniform Lighting {
+    vec4 sun;
+    vec4 direct;
+    vec4 ambient;
+    vec4 fog;
+} env;
 layout(location = 0) out vec4 target;
 
 // Two columns of four tiles. The inner 3/4 of each tile is the repeatable
@@ -16,13 +22,17 @@ vec3 terrain(vec2 uv, float repeats) {
     vec4 right = texture(maskB, uv);
     vec2 tile = vec2(0.5, 0.25);
     vec2 sampleAt = tile * (0.125 + 0.75 * fract(uv * repeats));
+    // Use the continuous UV gradient. Taking derivatives after fract()
+    // would pick the coarsest mip at the boundary of every repetition.
+    vec2 dx = dFdx(uv) * tile * (0.75 * repeats);
+    vec2 dy = dFdy(uv) * tile * (0.75 * repeats);
     vec3 mixed = vec3(0.0);
     for (int i = 0; i < 4; ++i) {
         vec2 row = sampleAt + vec2(0.0, tile.y * i);
         if (left[i] > 0.0)
-            mixed += left[i] * textureLod(diffuse, row, 0.0).rgb;
+            mixed += left[i] * textureGrad(diffuse, row, dx, dy).rgb;
         if (right[i] > 0.0)
-            mixed += right[i] * textureLod(diffuse, row + vec2(tile.x, 0.0), 0.0).rgb;
+            mixed += right[i] * textureGrad(diffuse, row + vec2(tile.x, 0.0), dx, dy).rgb;
     }
     return mixed / max(dot(left + right, vec4(1.0)), 0.001);
 }
@@ -38,8 +48,8 @@ void main() {
         lit.rgb *= mix(vec3(1.0), bounced, surface.z);
     }
     if (surface.y > 0.0) {
-        float haze = max(1.0 / gl_FragCoord.w - 10.0, 0.0) * surface.y;
-        lit.rgb = mix(lit.rgb, vec3(0.60, 0.67, 0.64), 1.0 - exp(-haze*haze));
+        float haze = surface.y / gl_FragCoord.w;
+        lit.rgb = mix(lit.rgb, env.fog.rgb, min(env.fog.a, 1.0 - exp(-haze*haze)));
     }
     target = vec4(lit.rgb, 1.0);
 }

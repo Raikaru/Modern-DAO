@@ -61,10 +61,18 @@ struct Draw {
     Cull cull = Cull::none;
 };
 
+struct Lighting {
+    std::array<float,4> sun{-0.48f, -0.36f, 0.8f, 0};
+    std::array<float,4> direct{0.71f, 0.63f, 0.50f, 0};
+    std::array<float,4> ambient{0.46f, 0.49f, 0.53f, 0};
+    std::array<float,4> fog{0.60f, 0.67f, 0.64f, 1};
+};
+
 struct Frame {
     std::array<float, 4> clear{0.26f, 0.35f, 0.49f, 1.0f};
     std::vector<Draw> draws;
     bool batch = true; // Coalesce adjacent equal meshes and material bindings.
+    Lighting lighting{};
 };
 
 struct Timing {

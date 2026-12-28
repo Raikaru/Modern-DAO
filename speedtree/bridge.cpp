@@ -1,7 +1,10 @@
-// AMD64 implementation of the SpeedTree interface consumed by DAO. All tree
-// generation, wind simulation, LOD decisions and lighting run in the original
-// x86 DLL. This translation unit owns only transport and native result views.
+// AMD64 implementation of the SpeedTree interface consumed by DAO. The
+// Windows channel delegates to the DLL. Linux can use a local, static cache.
+#if defined(DAO_TREE_CACHE)
+#include "data/tree_channel.h"
+#else
 #include "channel.h"
+#endif
 #include "decode.h"
 #include "SpeedTreeBatch.h"
 #include "Port/Providers/SpeedTreeLods.h"
@@ -14,6 +17,15 @@ namespace dao_tree
 {
 namespace
 {
+void releaseError(const char *message) noexcept
+{
+#if defined(DAO_TREE_CACHE)
+    std::fputs(message, stderr);
+#else
+    OutputDebugStringA(message);
+#endif
+}
+
 template<class... Values>
 Packet Args(const Values &...values)
 {
@@ -179,7 +191,7 @@ CSpeedTreeRT::~CSpeedTreeRT()
         Word id = found->second.id;
         s->trees.erase(found);
         try { s->Call(Request::DropTree, id).End(); }
-        catch (...) { OutputDebugStringA("SpeedTree worker lost while releasing tree\n"); }
+        catch (...) { releaseError("SpeedTree error while releasing tree\n"); }
     }
 }
 
@@ -466,7 +478,7 @@ CSpeedWind::~CSpeedWind()
         Word id = found->second.id;
         s->winds.erase(found);
         try { s->Call(Request::DropWind, id).End(); }
-        catch (...) { OutputDebugStringA("SpeedTree worker lost while releasing wind\n"); }
+        catch (...) { releaseError("SpeedTree error while releasing wind\n"); }
     }
 }
 

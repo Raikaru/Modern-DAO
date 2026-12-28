@@ -4,7 +4,7 @@
 #include "protocol.h"
 #include "CSpeedTreeAllocator.h"
 #include "Port/VegetationProvider.h"
-#ifndef _WIN64
+#if !defined(_WIN64) && !defined(DAO_TREE_CACHE)
 #include "runtime32.h"
 #else
 namespace dao_tree
@@ -97,7 +97,7 @@ struct Allocator : public CSpeedTreeAllocator
 
 std::vector<Byte> Read(const std::string &name)
 {
-    std::unique_ptr<FILE, decltype(&fclose)> f(fopen(name.c_str(), "rb"), fclose);
+    std::unique_ptr<FILE, int (*)(FILE *)> f(fopen(name.c_str(), "rb"), fclose);
     Require(f && fseek(f.get(), 0, SEEK_END) == 0, "Cannot open tree input");
     long n = ftell(f.get());
     Require(n > 0 && n < int(MaxBytes), "Invalid test file size");
@@ -251,7 +251,7 @@ void Parameters(Tree &tree, Fingerprint &h, Counts &totals)
 void CheckTree(const std::string &root, int i, FILE *report)
 {
     char file[64];
-    sprintf_s(file, "/trees%04d.spt", i);
+    std::snprintf(file, sizeof(file), "/trees%04d.spt", i);
     auto bytes = Read(root + file);
     RuntimeTree owner;
     auto &tree = owner.Get();
@@ -301,10 +301,12 @@ void CheckTree(const std::string &root, int i, FILE *report)
     tree.DeleteLeafGeometry();
     fprintf(report, "%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%016llx,%016llx,%016llx,%016llx,%016llx,%016llx\n",
             i, totals.vertices, totals.indices, totals.levels, totals.leafCount, totals.cards,
-            totals.meshLeaves, totals.billboards, totals.collisions, totals.unusedNonFinite, info.value, branch.value,
-            frond.value, leaf.value, billboard.value, maps.value);
+            totals.meshLeaves, totals.billboards, totals.collisions, totals.unusedNonFinite,
+            (unsigned long long)info.value, (unsigned long long)branch.value, (unsigned long long)frond.value,
+            (unsigned long long)leaf.value, (unsigned long long)billboard.value, (unsigned long long)maps.value);
 }
 
+#ifndef DAO_TREE_CACHE
 void CheckWind(const std::string &root, FILE *report, FILE *samples, bool useProvider)
 {
     auto config = Read(root + "/wind.txt");
@@ -403,6 +405,7 @@ void CheckWind(const std::string &root, FILE *report, FILE *samples, bool usePro
                 angles, wind.value, camera.value);
     }
 }
+#endif
 } // namespace
 
 int main(int argc, char **argv)
@@ -414,7 +417,13 @@ int main(int argc, char **argv)
     try {
         const int count = std::atoi(argv[2]);
         Require(count > 0 && count <= 100000, "Number of trees");
-        using File = std::unique_ptr<FILE, decltype(&fclose)>;
+        using File = std::unique_ptr<FILE, int (*)(FILE *)>;
+#ifdef DAO_TREE_CACHE
+        if (adapter) return 2;
+        Tree::SetAllocator(&allocator);
+        Tree::SetTextureFlip(true);
+        Tree::SetNumWindMatrices(6);
+#else
         File wind(fopen(adapter ? "provider-wind.csv" : "wind.csv", "wb"), fclose);
         File samples(fopen(adapter ? "provider-wind.bin" : "direct-wind.bin", "wb"), fclose);
         Require(wind && samples, "Open wind reports");
@@ -430,14 +439,15 @@ int main(int argc, char **argv)
 #endif
             return 0;
         }
+#endif
         File trees(fopen("trees.csv", "wb"), fclose);
-        Require(wind && trees, "Open tree reports");
+        Require(trees != nullptr, "Open tree reports");
         setvbuf(trees.get(), nullptr, _IONBF, 0);
         fprintf(trees.get(), "id,vertices,indices,levels,leaves,cards,mesh_leaves,billboards,colliders,unused_nonfinite_positions,"
                              "parameters,branches,fronds,leaf_geometry,billboard_geometry,maps\n");
         for (index = 0; index < count; ++index)
             CheckTree(argv[1], index, trees.get());
-#ifdef _WIN64
+#if defined(_WIN64) || defined(DAO_TREE_CACHE)
         Require(allocator.allocations && allocator.allocations == allocator.releases, "Leaked view memory");
         Tree::SetAllocator(nullptr);
 #endif

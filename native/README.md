@@ -1,5 +1,7 @@
 # Native Linux build
 
+To load an area from a local save and explore it, follow [the Linux scene guide](SCENE.md).
+
 See [GPU timings and the synthetic benchmark](benchmarks/RENDER.md) for the two-frame Vulkan path. For native physics, see [the Box3D adapter and fidelity tests](PHYSICS.md) and [the side-by-side CPU benchmark](benchmarks/README.md).
 
 The C++17 Vulkan backend has two outputs. A headless target draws to an RGBA image with a depth buffer and optional readback. An SDL2 window uses the same commands, then copies the result to a Vulkan swapchain. Neither needs a Windows runtime.
