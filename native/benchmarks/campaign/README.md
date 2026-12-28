@@ -1,0 +1,63 @@
+# Benchmark the Linux campaign
+
+[Results on a Colab T4](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
+
+Use this harness to compare two release builds of `dao_game` under the same Linux game loop. One uses the port’s Vulkan device and one uses DXVK Native. Every launch loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
+
+## Prerequisites
+
+* Follow [the engine instructions](../../ENGINE.md) to create separate direct and DXVK Native builds. Use the same revision, compiler, release flags, SDKs and game data. Keep the generated PhysX profiles in place.
+* Use a 64-bit Linux machine with Vulkan, Xvfb, `xvfb-run`, `xauth`, XTest, Python 3.10+ and Pillow. The layer uses a single graphics queue with timestamp queries. Point the Vulkan loader at the intended driver before running. The layer reports its device in each private game log.
+* Prepare two offline **copies** of a `Characters` folder, each containing one character with exactly one valid save slot. Keep the character metadata. The English menu must offer Resume. Use a quiet room in Elven Ruins and a forest trail in Forest Clearing, with the normal red portrait ring, default controls and a stationary party. The game must accept I for the inventory and A for turning. The visual checks are specific to these conditions.
+* Use the same installation and converted tree cache for both builds. Choose a new output path outside your builds, saves, game installation and checkout. The runner creates a private working profile per launch. Its result folders can contain saves, links to local assets, screenshots, command logs and device details. Keep them private.
+
+## Build the optional layer
+
+The benchmark uses an ordinary Vulkan layer manifest in the build tree. No system installation is needed. The following configuration also builds the optional API counters, which need Vulkan 1.4 headers. Omit `-DDAO_CAMPAIGN_COUNTERS=ON` if you only want timings.
+
+```sh
+cmake -S native -B "$BENCH" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DDAO_CAMPAIGN_BENCHMARK=ON -DDAO_CAMPAIGN_COUNTERS=ON \
+    -DDAO_TEST_PRESENT=ON
+cmake --build "$BENCH"
+xvfb-run -a ctest --test-dir "$BENCH" --output-on-failure
+LAYER="$BENCH/benchmarks/campaign"
+```
+
+The window test checks a known center pixel and 75 timestamped frames across three sizes. It also checks one indexed draw per frame for the counter build. The statistics tests need no game installation.
+
+## Run a comparison
+
+Set `DIRECT` and `DXVK_BUILD` to your two game build directories, `GAME` to the install, `TREES` to the cache, and `INDOOR` and `FOREST` to the two private `Characters` copies. The runner starts a new Xvfb display for each game process. Leave other applications off the benchmark GPU and avoid concurrent game instances.
+
+```sh
+TOOL=native/benchmarks/campaign
+python3 -B "$TOOL/run.py" --direct "$DIRECT" --dxvk "$DXVK_BUILD" \
+    --layer "$LAYER" --game "$GAME" --trees "$TREES" \
+    --indoor "$INDOOR" --forest "$FOREST" --output "$OUT"
+python3 -B "$TOOL/report.py" --csv "$OUT/timings.csv"
+```
+
+Pass `--smoke` to the runner first with a different output path for two short, unscored forest checks. On a machine with a single NVIDIA GPU, `--nvml` samples device 0 twice a second. It reads utilization, memory activity, graphics clock and board power. These are device-wide estimates. The runner separately measures game-process CPU seconds using Linux process statistics.
+
+The default experiment uses 32 launches. It covers two saves and two resolutions, 1280 × 800 and 1920 × 1080. Four rounds put each condition in each time slot once. Each renderer goes first twice per condition. Use `--uhd` on both commands with a new output directory for the separate 3840 × 2160 experiment. It uses 16 launches.
+
+To check the character preview fix, use `--inventory-check` on both commands with a new output directory. This smaller comparison has two 1080p pairs per area, with the backend order reversed on the second visit. It uses the same timing windows as the main test. After the final camera capture, it opens and closes inventory five more times per launch. Each transition requires the expected view and a new readback outside the timed windows. Across eight launches this tests 48 openings and 48 closings, counting the ordinary timed visit. Keep this retest separate from the four-round results.
+
+For API counts, use the same runner arguments with `--counts --layer "$LAYER/calls"` in place of the normal layer and choose a new output path. Run `python3 -B "$TOOL/counts.py" "$OUT/runs" --write "$OUT/call-counts.csv"`. This collects four short 1080p trials. Counts describe calls recorded per present over a window. DXVK can record commands on other threads, so work can cross a frame boundary. A descriptor write is one `VkWriteDescriptorSet` entry. Descriptor buffer offsets, update calls, writes and set binds measure different operations. Never add them together as a cost estimate.
+
+The counter mode also enables the direct device's sampled draw trace. The `engine_samples` column counts the frames that the engine logged within the interval, normally one in 60. The `median_*` columns use only those samples. Blank cells mean there were no engine samples, including on DXVK. The skin count uses the blend-index declaration. The overlay count includes every draw with alpha blending on and depth testing off. Uploaded bytes count data copied through the renderer's upload path. These figures describe the application workload and do not measure hardware bandwidth.
+
+If a game process fails, preserve the failed trial and record the failure alongside the timings. Repeat the whole adjacent pair using fresh profiles. For example, add `--pair r4p3` and use a new output path to repeat `r4p3a` and `r4p3b` in their scheduled order. This mode produces raw trials only. Run any remaining pairs the same way. Build a separate review directory with one complete, adjacent pair per scheduled slot and run `report.py --trials` on it. Do not substitute part of a run or pair two different repetitions. The runner refuses to reuse an existing output directory.
+
+## How to interpret the data
+
+* The game uses the offline launch settings with sound, introductory movies, tutorials and VSync disabled. The test requests graphics detail 3 and texture pack 1. Each timed window lasts 16 seconds after a fixed camera or inventory warm-up of at least 5 seconds and a turning warm-up of at least 7 seconds. Captures bracket every window and are excluded from scoring. Loading, first use of a shader and visible display latency need separate measurements.
+* The layer uses three real device-local color images. It signals acquire, waits on the game's presentation semaphores and records a bottom-of-pipe timestamp. Fences protect reuse. The layer samples a host monotonic clock when the game calls present. Both paths include the game's final image generation and the common layer overhead. Desktop compositing, display scanout and production FIFO pacing are outside the measurement.
+* Each window selects the same sequence of presents on both clocks. FPS is the number of completed intervals divided by elapsed GPU timestamp time. A completion interval includes gaps when the CPU has no work queued. It does **not** isolate GPU execution time. The host rate is a cross-check. The reporter rejects missing frame numbers, clock reversals, unverified or short runs, unexpected settings, in-window readbacks and incomplete pairs.
+* The 1% and 0.1% lows use 1000 divided by the mean of the slowest corresponding fraction of intervals in milliseconds, rounded up to a whole number of intervals. A 0.1% low may have only a few observations. The p99 uses the nearest-rank frame time. Read the medians alongside the underlying rows.
+* The tables show median FPS for each renderer across the repeated runs. Relative changes use the geometric mean of paired direct-to-DXVK ratios. The overall comparison weights workloads equally. A ratio of the two displayed medians can differ from the paired result.
+
+Review the private menu, gameplay and inventory captures for each pair before trusting the totals. A spinning camera follows wall-clock input, so individual frames can show different angles. The script checks basic HUD and inventory features. It cannot establish pixel or gameplay equivalence. The runner and raw log importer check that the driver path matches the requested build and that the reported device, timestamp properties and image format stay consistent. Use a machine with one visible GPU because two identical models can report the same name.
+
+To rebuild an aggregate CSV after review, run `python3 -B "$TOOL/report.py" --trials "$OUT/runs" --write "$OUT/reviewed.csv"`. Only publish the aggregate rows after checking them. The scripts never upload files.

@@ -1,0 +1,200 @@
+"""Reject unfair pairings or captures that contaminate the timed interval."""
+import csv
+from dataclasses import replace
+from pathlib import Path
+from statistics import fmean
+import tempfile
+import unittest
+
+from counts import draw_samples, draw_summary
+from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_transitions, compare, device_profile, frame_stats,
+                    grouped_changes, read_frames, save_csv, schedule)
+
+
+class Frames(unittest.TestCase):
+    def setUp(self):
+        # 198 one-millisecond frames plus one 3 ms and one 7 ms interval.
+        self.rows = [Frame(i + 1, i * 1_000_000, 234_000_000_000 + t * 1_000_000,
+                           1280, 800, 0) for i, t in enumerate([*range(199), 201, 208])]
+        self.window = dict(start=0, end=200_000_000)
+
+    def test_units_and_clocks(self):
+        r = frame_stats(self.rows, self.window)
+        self.assertEqual(r["intervals"], 200)
+        self.assertAlmostEqual(r["fps"], 200 / .208)
+        self.assertAlmostEqual(r["host_fps"], 1000)
+        self.assertEqual(r["p99_ms"], 1)
+        self.assertEqual(r["worst_ms"], 7)
+        self.assertEqual(r["low1_fps"], 1000 / fmean([7, 3]))
+        self.assertAlmostEqual(r["low01_fps"], 1000 / 7)
+
+    def test_reject_incomplete_capture(self):
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            frame_stats(self.rows[:-20], self.window)
+        with self.assertRaisesRegex(ValueError, "Lost"):
+            frame_stats(self.rows[:10] + self.rows[11:], self.window)
+
+    def test_reject_readback(self):
+        self.rows[42] = replace(self.rows[42], capture=1)
+        with self.assertRaisesRegex(ValueError, "Readback"):
+            frame_stats(self.rows, self.window)
+
+    def test_inventory_recheck(self):
+        events = []
+        for n in range(2 * EXTRA_CYCLES):
+            i = 10 + n * 4
+            self.rows[i - 1] = replace(self.rows[i - 1], capture=1)
+            events.append(dict(frame=i, view="game" if n % 2 else "inventory"))
+        meta = {"snapshots": {"turn_end": {"frame": 7}}, "inventory_checks": events}
+        check_transitions(meta, self.rows)
+        for bad in (events[1:], [events[0], *events[:-1]],
+                    [dict(events[0], frame=9), *events[1:]], [dict(events[0], view="game"), *events[1:]]):
+            with self.assertRaises(ValueError):
+                check_transitions(dict(meta, inventory_checks=bad), self.rows)
+
+    def load(self, sequence):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "frames.csv"
+            with path.open("w", encoding="ascii", newline="") as out:
+                writer = csv.writer(out)
+                writer.writerow(Frame.__annotations__)
+                for frame in sequence:
+                    writer.writerow([getattr(frame, k) for k in Frame.__annotations__])
+            return read_frames(path, "1280x800")
+
+    def test_sorted_retirement_and_invalid_log(self):
+        self.assertEqual(self.load(reversed(self.rows)), self.rows)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.load(self.rows + [self.rows[-1]])
+        with self.assertRaisesRegex(ValueError, "resolution"):
+            self.load([replace(self.rows[0], width=1920), *self.rows[1:]])
+        with self.assertRaisesRegex(ValueError, "timestamps"):
+            self.load([self.rows[0], replace(self.rows[1], gpu_ns=0)])
+
+
+class Counters(unittest.TestCase):
+    def test_sparse_engine_counters(self):
+        def line(n):
+            return (f"dao-vk frame={n} draws={n + 1} triangles=721 skin=27 instanced=0 "
+                    "overlays=83 uploaded=512 passes=9 skipped=0")
+
+        samples = draw_samples("\n".join([line(1), line(60), line(120), "dao-vk total=121 draws=999"]))
+        span = [{"frame": str(n)} for n in range(6, 130)]
+        data = draw_summary(samples, span)
+        self.assertEqual(data["engine_samples"], 2)
+        self.assertEqual(data["median_draws"], 91)
+        self.assertEqual(data["median_skin"], 27)
+        self.assertEqual(draw_summary({}, span)["median_draws"], "")
+        with self.assertRaisesRegex(ValueError, "skipped"):
+            draw_samples(line(60).replace("skipped=0", "skipped=1"))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            draw_samples(line(60) + "\n" + line(60))
+
+
+class Pairs(unittest.TestCase):
+    def setUp(self):
+        self.rows = []
+        for trial in schedule():
+            tag = trial["tag"]
+            for mode in WORKLOADS:
+                self.rows.append(dict(
+                    pair=tag[:-1], order=tag[-1], workload=mode, backend=trial["backend"],
+                    resolution=trial["resolution"], area=trial["area"],
+                    intervals=1760 if trial["backend"] == "direct" else 1600,
+                    gpu_seconds=16, host_fps=100, p99_ms=18,
+                    fps=110 if trial["backend"] == "direct" else 100, low1_fps=65, low01_fps=50,
+                ))
+
+    def test_balance(self):
+        self.assertEqual(len(self.rows), 96)
+        for area in ("forest", "indoor"):
+            for res in ("1280x800", "1920x1080"):
+                first = [r for r in self.rows if r["area"] == area and r["resolution"] == res
+                         and r["order"] == "a" and r["workload"] == "turn"]
+                self.assertEqual(sum(r["backend"] == "direct" for r in first), 2)
+                self.assertEqual({r["pair"][-1] for r in first}, set("1234"))
+
+    def test_wrong_device_or_driver(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            log = root / "game.log"
+            trial = next(schedule())
+            sample = ("bench: device=Test GPU family=0 timestamp=1.0000 bits=64\n"
+                      "bench: chain 1280x800 format=44 images=3 requested=3 mode=2\n")
+            log.write_text(sample)
+            profile = device_profile(root, trial)
+            log.write_text(sample.replace("Test GPU", "Other GPU"))
+            self.assertNotEqual(profile, device_profile(root, trial))
+            for broken in (sample + "DXVK: v3.1.1", sample + sample,
+                           sample.replace("1280x800", "800x600"), sample.replace("images=3", "images=2")):
+                log.write_text(broken)
+                with self.assertRaises(ValueError):
+                    device_profile(root, trial)
+
+    def test_separate_uhd_order(self):
+        trials = list(schedule(uhd=True))
+        self.assertEqual(len(trials), 16)
+        self.assertEqual({t["resolution"] for t in trials}, {"3840x2160"})
+        self.assertFalse({t["tag"] for t in trials} & {t["tag"] for t in schedule()})
+        for area in ("indoor", "forest"):
+            order = [t["backend"] for t in trials if t["area"] == area and t["tag"].endswith("a")]
+            self.assertEqual(order.count("direct"), 2)
+            self.assertEqual(order.count("dxvk"), 2)
+        with self.assertRaises(ValueError):
+            compare(self.rows, uhd=True)
+
+    def test_inventory_pairs(self):
+        trials = list(schedule(inventory_check=True))
+        self.assertEqual(len(trials), 8)
+        self.assertEqual({t["resolution"] for t in trials}, {"1920x1080"})
+        for area in ("forest", "indoor"):
+            first = [t["backend"] for t in trials if t["area"] == area and t["tag"].endswith("a")]
+            self.assertCountEqual(first, ["direct", "dxvk"])
+        records = [dict(self.rows[0], pair=t["tag"][:-1], order=t["tag"][-1], backend=t["backend"],
+                        workload=m, resolution=t["resolution"], area=t["area"])
+                   for t in trials for m in WORKLOADS]
+        summary = compare(records, inventory_check=True)
+        self.assertEqual(len(summary), 6)
+        self.assertEqual(list(grouped_changes(summary))[-1][-1], 12)
+        with self.assertRaises(ValueError):
+            compare(records)
+        with self.assertRaises(ValueError):
+            list(schedule(uhd=True, inventory_check=True))
+
+    def test_round_trip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "aggregate.csv"
+            save_csv(self.rows, path)
+            with path.open(encoding="ascii", newline="") as stream:
+                result = compare(csv.DictReader(stream))
+            self.assertEqual(len(result), 12)
+            for case in result.values():
+                self.assertAlmostEqual(case["ratio"], 1.1)
+                self.assertEqual(case["wins"], 4)
+
+    def test_equal_weight_and_workload_groups(self):
+        for row in self.rows:
+            if row["backend"] == "direct" and row["workload"] == "inventory":
+                row.update(intervals=800, fps=50, low1_fps=32.5)
+        results = compare(self.rows)
+        changes = {view: (fps, low, wins, total)
+                   for view, fps, low, wins, total in grouped_changes(results)}
+        self.assertAlmostEqual(changes["Gameplay"][0], .1)
+        self.assertEqual(changes["Gameplay"][2:], (32, 32))
+        self.assertAlmostEqual(changes["Inventory"][1], -.5)
+        self.assertEqual(changes["Inventory"][2:], (0, 16))
+        self.assertAlmostEqual(changes["All"][0], (1.1 * 1.1 * .5) ** (1 / 3) - 1)
+        self.assertEqual(list(grouped_changes(results, "1920x1080"))[-1][-1], 24)
+
+    def test_bad_input(self):
+        for broken in (self.rows[1:], self.rows * 2,
+                       [dict(self.rows[0], order="b"), *self.rows[1:]],
+                       [dict(self.rows[0], area="indoor"), *self.rows[1:]],
+                       [dict(self.rows[0], fps=225), *self.rows[1:]],
+                       [dict(self.rows[0], fps="nan"), *self.rows[1:]]):
+            with self.assertRaises(ValueError):
+                compare(broken)
+
+
+if __name__ == "__main__":
+    unittest.main()

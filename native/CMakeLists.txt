@@ -49,6 +49,11 @@ if(DAO_WINDOW AND BUILD_TESTING)
     endif()
 endif()
 
+option(DAO_CAMPAIGN_BENCHMARK "Build the private offscreen game timing layer on Linux" OFF)
+if(DAO_CAMPAIGN_BENCHMARK)
+    add_subdirectory(benchmarks/campaign)
+endif()
+
 set(DAO_PHYSX_ROOT "" CACHE PATH "Root containing usr/lib and usr/include from Linux PhysX 2.8.3.3")
 set(DAO_PHYSICS_INPUTS "" CACHE PATH "Optional private fixture folder prepared by probes/game_data.py")
 if(DAO_PHYSX_ROOT)
