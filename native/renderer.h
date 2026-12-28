@@ -23,9 +23,14 @@ struct Vertex {
     float lightU = 0, lightV = 0;
 };
 
+enum class Format { rgba8, bc1, bc2, bc3 };
 struct Image {
     std::uint32_t width, height;
+    // Tightly packed levels, largest first. Readbacks are always RGBA8.
     std::vector<std::uint8_t> rgba;
+    Format format = Format::rgba8;
+    std::uint32_t levels = 1;
+    bool opaque = false;
 };
 
 struct Geometry {
@@ -36,8 +41,8 @@ struct Geometry {
 
 struct Transform {
     Matrix clip = identity;
-    // Each normal-matrix column ends with one surface parameter. This
-    // keeps the object data within Vulkan's minimum 128 push-constant bytes.
+    // Each normal-matrix column ends with one surface parameter, making
+    // a complete instance eight vec4 vertex attributes.
     std::array<float, 12> normal{1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0};
     std::array<float, 4> tint{1, 1, 1, 0};
     void surface(float terrainRepeats, float fogDensity, float lightmapWeight) {
@@ -47,16 +52,32 @@ struct Transform {
     }
 };
 
+enum class Cull { none, frontCCW, frontCW }; // front winding to retain
 struct Draw {
     std::uint32_t first, count, texture;
     Transform transform{};
     // MaskA and MaskA2 select palette layers. The final map is baked light.
     std::array<std::uint32_t, 3> maps{};
+    Cull cull = Cull::none;
 };
 
 struct Frame {
     std::array<float, 4> clear{0.26f, 0.35f, 0.49f, 1.0f};
     std::vector<Draw> draws;
+    bool batch = true; // Coalesce adjacent equal meshes and material bindings.
+};
+
+struct Timing {
+    std::uint64_t serial = 0, triangles = 0;
+    std::uint32_t draws = 0, instances = 0, bindings = 0;
+    double cpuMs = 0, waitMs = 0;
+    double gpuMs = -1; // Negative on queues without timestamp support.
+};
+
+struct Usage {
+    std::uint64_t geometryBytes = 0, textureBytes = 0, targetBytes = 0;
+    std::uint64_t stagingBytes = 0, instanceBytes = 0, compressedTextures = 0, mipLevels = 0;
+    double pipelineMs = 0;
 };
 
 // One renderer owns its Vulkan resources. Pass a null window for a
@@ -70,7 +91,12 @@ public:
     std::string deviceName() const;
     std::uint32_t vendor() const;
     bool hardware() const;
+    bool supportsBC() const;
+    Usage usage() const;
+    // Consume up to 512 completed samples. Drain before ending a benchmark.
+    std::vector<Timing> takeTimings(bool drain = false);
     void upload(const Geometry &geometry);
+    // Queues up to two frames. Readbacks wait for the requested frame.
     // Returns false when the window surface must be resized.
     bool render(const Frame &frame, Image *readback = nullptr);
     void resize(std::uint32_t width, std::uint32_t height);

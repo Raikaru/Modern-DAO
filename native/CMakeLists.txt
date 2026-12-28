@@ -130,3 +130,8 @@ if(DAO_BOX3D_ROOT AND BUILD_TESTING)
         endforeach()
     endif()
 endif()
+
+if(BUILD_TESTING)
+    add_executable(dao_render_bench benchmarks/render.cpp)
+    target_link_libraries(dao_render_bench PRIVATE dao_renderer)
+endif()

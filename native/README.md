@@ -1,6 +1,6 @@
 # Native Linux build
 
-For native physics, see [the Box3D adapter and fidelity tests](PHYSICS.md) and [the side-by-side CPU benchmark](benchmarks/README.md).
+See [GPU timings and the synthetic benchmark](benchmarks/RENDER.md) for the two-frame Vulkan path. For native physics, see [the Box3D adapter and fidelity tests](PHYSICS.md) and [the side-by-side CPU benchmark](benchmarks/README.md).
 
 The C++17 Vulkan backend has two outputs. A headless target draws to an RGBA image with a depth buffer and optional readback. An SDL2 window uses the same commands, then copies the result to a Vulkan swapchain. Neither needs a Windows runtime.
 
@@ -16,7 +16,7 @@ Install a C++17 compiler, CMake 3.18 or later, the Vulkan development package, a
 
 Without a display server, omit -DDAO_TEST_PRESENT=ON. Use -DDAO_WINDOW=OFF to also remove the SDL2 dependency from the renderer. To exercise presentation in a virtual X server, run the tests under xvfb-run. The window test renders at three sizes and verifies the center pixel before presenting. It needs an ICD with presentation support.
 
-The raster test checks every pixel of three frames, including a 1280 by 800 target and a 1920 by 1080 target. It draws a transparent foreground, a depth occluder and a textured indexed grid. Expected color is computed from the pixel center with one level of tolerance for UNORM filtering. It also rejects an invalid index, truncated texture, invalid draw range and missing texture. No installation data is used. Frame submission is synchronous. These tests measure correctness and do not estimate gameplay frame rates.
+The raster test checks every pixel of three frames, including a 1280 by 800 target and a 1920 by 1080 target. It draws a transparent foreground, a depth occluder and a textured indexed grid. Expected color is computed from the pixel center with one level of tolerance for UNORM filtering. The suite also checks terrain blending, instance transforms, winding, material bindings, compressed mip levels on supported adapters, resize and resource reuse, and malformed input. No installation data is used. Readback waits for its submission fence. These tests measure correctness and do not estimate gameplay frame rates.
 
 ## Optional headless T4 run
 

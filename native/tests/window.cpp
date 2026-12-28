@@ -36,8 +36,12 @@ int main() try {
                     continue;
                 }
                 renderer.resize(w, h);
-                if (!renderer.render(frame))
-                    continue;
+                bool valid = true;
+                for (int n = 0; n < 24 && valid; ++n) {
+                    SDL_PumpEvents();
+                    valid = renderer.render(frame);
+                }
+                if (!valid) continue;
                 Image readback{};
                 if (!renderer.render(frame, &readback))
                     continue;
