@@ -31,6 +31,17 @@ class Frames(unittest.TestCase):
         self.assertEqual(r["low1_fps"], 1000 / fmean([7, 3]))
         self.assertAlmostEqual(r["low01_fps"], 1000 / 7)
 
+    def test_complete_seconds(self):
+        rates = [300, 299, 310]
+        times = [0]
+        for i, rate in enumerate(rates):
+            times.extend(i * 10**9 + n * 10**9 // rate for n in range(1, rate + 1))
+        times.append(3_100_000_000)  # final partial second must not lower the minimum
+        rows = [Frame(i, t, t + 12345, 1280, 800, 0) for i, t in enumerate(times, 1)]
+        r = frame_stats(rows, dict(start=0, end=times[-1]))
+        self.assertEqual((r["whole_seconds"], r["seconds_at_300"], r["min_1s_fps"]), (3, 2, 299))
+        self.assertEqual(frame_stats(self.rows, self.window)["min_1s_fps"], "")
+
     def test_reject_incomplete_capture(self):
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             frame_stats(self.rows[:-20], self.window)

@@ -1,6 +1,6 @@
 """Validate paired game timing logs, write aggregate CSV and compare the two renderers."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import csv
 from dataclasses import dataclass
 import json
@@ -103,6 +103,14 @@ def frame_stats(frames, window):
     host_seconds = (selected[-1].host_ns - selected[0].host_ns) / 1e9
     gpu_seconds = (selected[-1].gpu_ns - selected[0].gpu_ns) / 1e9
     require(host_seconds > 0, "Bad host time")
+    # Count completed intervals in consecutive whole seconds of GPU time.
+    # A completion exactly on a boundary belongs to the second it closes.
+    second = 1_000_000_000
+    origin = selected[0].gpu_ns
+    whole = (selected[-1].gpu_ns - origin) // second
+    bins = Counter((f.gpu_ns - origin - 1) // second for f in selected[1:]
+                   if f.gpu_ns - origin <= whole * second)
+    minimum = min(bins.values()) if whole and len(bins) == whole else 0
     # A missing first or last half of a test must not look like a successful run.
     require(host_seconds >= (end - start) * 0.98e-9, "Incomplete timing window")
     # The low is the inverse mean of the longest frame intervals. The p99
@@ -114,6 +122,8 @@ def frame_stats(frames, window):
         low01_fps=1000 / fmean(ms[-math.ceil(n / 1000):]),
         worst_ms=ms[-1],
         **{f"over_{hz}hz_budget": sum(x > 1000 / hz for x in ms) for hz in (300, 240, 144, 120, 60, 30)},
+        whole_seconds=whole, seconds_at_300=sum(v >= 300 for v in bins.values()),
+        min_1s_fps=minimum if whole else "",
     )
 
 
