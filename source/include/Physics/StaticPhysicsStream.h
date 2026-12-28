@@ -178,6 +178,15 @@ bool Serialize(const void *nxu, size_t nxuSize, Actors &actors, Word na, Shapes 
     return true;
 }
 
+// Byte offsets into the converted buffer. Consumers can use the validated
+// records without linking the original scene loader or looking for sentinels
+// in strings or vertex buffers.
+struct RecordIndex
+{
+    std::vector<size_t> meshes;
+    std::vector<size_t> actors;
+};
+
 // Only the subset of binary NXU v103 used for PC static scenes is accepted.
 // A loader can return success with zero actors if it sees the 2.7.2 tags
 // inside a newer collection. Walk the record boundaries, convert the old
@@ -195,6 +204,7 @@ class SceneConverter
     std::vector<Byte> &dest;
     const Word producer;
     const Word target;
+    RecordIndex *index;
     unsigned actorCount = 0;
     unsigned shapeCount = 0;
 
@@ -262,6 +272,10 @@ class SceneConverter
         if (!Body(type) || pos != end || dest.size() > INT32_MAX)
             return false;
         Write(dest.data() + header + 8, Word(dest.size() - header));
+        if (index && type == TriangleMesh)
+            index->meshes.push_back(header);
+        if (index && type == Actor)
+            index->actors.push_back(header);
         end = parentEnd;
         return true;
     }
@@ -382,9 +396,9 @@ class SceneConverter
     }
 
 public:
-    SceneConverter(const Data &data, Word sdk, std::vector<Byte> &output)
+    SceneConverter(const Data &data, Word sdk, std::vector<Byte> &output, RecordIndex *records = nullptr)
         : pos(data.collection), end(pos + data.collectionSize), dest(output),
-          producer(Read(pos + 11)), target(sdk) {}
+          producer(Read(pos + 11)), target(sdk), index(records) {}
 
     bool Convert(const Data &data)
     {
@@ -398,7 +412,7 @@ public:
     }
 };
 
-inline bool Collection(const Data &source, Word target, std::vector<Byte> &out)
+inline bool Collection(const Data &source, Word target, std::vector<Byte> &out, RecordIndex *index = nullptr)
 {
     const Byte *p = source.collection;
     if (!p || source.collectionSize < 51 || std::memcmp(p, "NXUSTREAM\0", 10) ||
@@ -408,9 +422,14 @@ inline bool Collection(const Data &source, Word target, std::vector<Byte> &out)
     if (producer != 272 && producer != 281 && producer != 283 && producer != 284)
         return false;
     std::vector<Byte> temp;
-    if (!SceneConverter(source, target, temp).Convert(source))
+    RecordIndex records;
+    if (!SceneConverter(source, target, temp, index ? &records : nullptr).Convert(source))
         return false;
     out.swap(temp);
+    if (index) {
+        index->meshes.swap(records.meshes);
+        index->actors.swap(records.actors);
+    }
     return true;
 }
 } // namespace StaticStream

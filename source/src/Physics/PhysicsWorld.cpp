@@ -1,5 +1,6 @@
 // The original translation unit of the object 0x00837090..0x00837640 (tools/tu_map.py), functions in exe order.
 
+#include "Port/PhysicsSettings.h"
 #include "PCH/PhysicsPCH.h"
 #include "Physics/IPhysicsWorld.h"
 #define NOMINMAX
@@ -129,15 +130,15 @@ Physics::PhysicsWorld::~PhysicsWorld()
 // FUNCTION: 0x00837410
 Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
 {
-    static const float s_maxTimestepSeconds = 1.0f / 30.0f;
+    static const float s_maxTimestepSeconds = ::dao::port::physics::maxStep;
     NxScene *sdkScene;
     {
         NxSceneDesc desc;
         desc.gravity.x = 0.0f;
         desc.gravity.y = 0.0f;
-        desc.gravity.z = -9.8f;
+        desc.gravity.z = ::dao::port::physics::gravity;
         desc.maxTimestep = s_maxTimestepSeconds;
-        desc.maxIter = 1;
+        desc.maxIter = ::dao::port::physics::maxIterations;
         desc.flags = 0x40;
 
         PhysicsManager *mgr = PhysicsManager::Get();
@@ -147,9 +148,9 @@ Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
         mgr->Unlock();
     }
     NxMaterial *h = sdkScene->getMaterialFromIndex(0);
-    h->setRestitution(0.5f);
-    h->setStaticFriction(0.5f);
-    h->setDynamicFriction(0.5f);
+    h->setRestitution(::dao::port::physics::restitution);
+    h->setStaticFriction(::dao::port::physics::friction);
+    h->setDynamicFriction(::dao::port::physics::friction);
 
     PhysicsScene *scene = new PhysicsScene(sdkScene, this, flag);
     sdkScene->userData = scene;

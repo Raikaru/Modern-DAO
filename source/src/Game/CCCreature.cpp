@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #define NOMINMAX
+#include "Port/PhysicsSettings.h"
 #include "CCCreature.h"
 #include "AcquireAllItemsMessage.h"
 #include "AcquireItemMessage.h"
@@ -190,11 +191,11 @@ extern const float g_lineOfSightEyeHeight = 1.8f;               // 0x00B0F264
 extern const float kCreatureReachDistance = 1.0f;               // 0x00B0F268
 const float CCCreature::s_wieldBodyOverlayWeight = 0.05f;       // 0x00B0F26C
 extern const float kCreatureExtentStep = 0.1f;                  // 0x00B0F270
-extern const float kCreatureGravity = -9.81f;                   // 0x00B0F274 (UpdateController's controller move)
-extern const float kCreatureControllerMinMoveDistance = 0.001f; // 0x00B0F278 (NxController::move minDist)
+extern const float kCreatureGravity = ::dao::port::physics::downMove;                   // 0x00B0F274 (UpdateController's controller move)
+extern const float kCreatureControllerMinMoveDistance = ::dao::port::physics::minMove; // 0x00B0F278 (NxController::move minDist)
 extern const float kPortraitDefaultDistance = 0.6f;             // 0x00B0F27C
-extern const float kPartyControllerMinHeight = 1.426f;          // 0x00B0F280 (CreatePhysicsController)
-extern const float kPartyControllerMinRadius = 0.35f;           // 0x00B0F284 (CreatePhysicsController)
+extern const float kPartyControllerMinHeight = ::dao::port::physics::partyMinHeight;          // 0x00B0F280 (CreatePhysicsController)
+extern const float kPartyControllerMinRadius = ::dao::port::physics::partyMinRadius;           // 0x00B0F284 (CreatePhysicsController)
 extern const float kCreatureThrottleMaxStep = 1.0f;             // 0x00B0F288
 extern const float kCreatureThrottleDefault = 0.5f;             // 0x00B0F28C (ThrottleUpdate default interval)
 extern const float kCreatureThrottleLod0 = 0.1f;                // 0x00B0F290 (ThrottleUpdate LOD 0 interval)
@@ -7844,7 +7845,7 @@ bool CCCreature::ControllerOverlaps(const Math::Vector4f *position)
                     a.z = a.z + half;
                     b.z = b.z - half;
 
-                    return scene->OverlapCapsule(&b, &a, radius, 0x2011134, 0, &filter);
+                    return scene->OverlapCapsule(&b, &a, radius, ::dao::port::physics::movementMask, 0, &filter);
                 }
             }
         }
@@ -8020,30 +8021,16 @@ void CCCreature::CreatePhysicsController(float a, float b)
         return;
     float height = GetControllerHeight();
     float radius = appearance->radius;
-    if (IsActivePartyMember())
-    {
-        if (1.4259999990463257 > height)
-            height = kPartyControllerMinHeight;
-        if (0.3499999940395355 > radius)
-            radius = kPartyControllerMinRadius;
-    }
-    float body = radius * 0.6f;
-    float slope = (float)cos(1.0471967458724976) + Math::EPSILON;
-    radius = body < 0.1f ? 0.1f : body;
-    controllerRadius = radius;
-    double minHeight = radius + 0.1f;
-    double availableHeight = height - body * 2.0 - 0.20000000298023224;
-    if (availableHeight < minHeight)
-        availableHeight = minHeight;
-    const float capsuleHeight = availableHeight;
-    controllerHeight = capsuleHeight;
-    controllerCenterY = capsuleHeight * 0.5 + body + 0.1f;
+    const auto capsule = ::dao::port::physics::creatureCapsule(height, radius, IsActivePartyMember());
+    controllerRadius = capsule.radius;
+    controllerHeight = capsule.height;
+    controllerCenterY = capsule.centerAboveFeet;
     Physics::SCtrlCapsuleDesc desc;
     desc.position.v = position.v;
     desc.upAxis = 2;
-    desc.slope = slope;
-    desc.skin = 0.1f;
-    desc.step = 0.5f;
+    desc.slope = (float)cos(::dao::port::physics::slopeAngle) + Math::EPSILON;
+    desc.skin = ::dao::port::physics::controllerSkin;
+    desc.step = ::dao::port::physics::stepOffset;
     desc.radius = Math::EPSILON;
     desc.height = Math::EPSILON;
     desc.position.z += controllerCenterY;
@@ -9189,7 +9176,7 @@ void CCCreature::UpdateController(float dt, const Math::Vector4f *pos)
         ground.y = groundVector.y;
         ground.z = groundVector.z;
         double groundZ = ground.z;
-        float threshold = (float)cos(1.0471967458724976);
+        float threshold = (float)cos(::dao::port::physics::slopeAngle);
         threshold = threshold + Math::EPSILON;
         if (groundZ < threshold)
         {
@@ -9218,16 +9205,18 @@ void CCCreature::UpdateController(float dt, const Math::Vector4f *pos)
             speed = damping * speed;
         }
         diff.z = kCreatureGravity;
-        unsigned int flags = 0x2011134;
+        unsigned int flags = ::dao::port::physics::movementMask;
         unsigned int collisionFlags;
         Math::Vector4f controllerPosition = physicsController->GetDebugPosition();
-        physicsController->Move(diff, 0x2011134, kCreatureControllerMinMoveDistance, collisionFlags, 1.0f, &flags);
+        physicsController->Move(diff, ::dao::port::physics::movementMask, kCreatureControllerMinMoveDistance,
+                                collisionFlags, 1.0f, &flags);
         if (physicsController->IsCollidingUp())
         {
             physicsController->SetPosition(&controllerPosition.x);
             physicsController->SetStepOffset(0.0f);
-            physicsController->Move(diff, 0x2011134, kCreatureControllerMinMoveDistance, collisionFlags, 1.0f, &flags);
-            physicsController->SetStepOffset(0.5f);
+            physicsController->Move(diff, ::dao::port::physics::movementMask, kCreatureControllerMinMoveDistance,
+                                    collisionFlags, 1.0f, &flags);
+            physicsController->SetStepOffset(::dao::port::physics::stepOffset);
         }
         SyncPositionFromController();
         return;

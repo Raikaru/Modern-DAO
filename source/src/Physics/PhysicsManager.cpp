@@ -1,6 +1,7 @@
 // The original translation unit of the object 0x00818680..0x00819770 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#include "Port/PhysicsSettings.h"
 #include "PCH/PhysicsPCH.h"
 #ifndef WIN32
 #define WIN32
@@ -419,7 +420,7 @@ bool Physics::PhysicsManager::Initialize(bool connectRemoteDebugger, bool buildG
     sdk = NxCreatePhysicsSDK(NX_PHYSICS_SDK_VERSION, PhysicsAllocator::Get(), &errorStream, desc, &result);
     if (sdk != 0)
     {
-        sdk->setParameter(NX_SKIN_WIDTH, 0.05f);
+        sdk->setParameter(NX_SKIN_WIDTH, ::dao::port::physics::collisionSkin);
         sdk->setParameter(NX_VISUALIZE_COLLISION_SHAPES, 1.0f);
         sdk->setParameter(NX_VISUALIZE_CLOTH_SLEEP, 1.0f);
         foundationSdk = NxGetFoundationSDK();

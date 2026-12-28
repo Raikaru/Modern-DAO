@@ -6,6 +6,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "Port/PhysicsSettings.h"
 #include <NxPhysics.h>
 #include <NxController.h>
 #include <NxControllerManager.h>
@@ -2052,8 +2053,8 @@ static float g_bounceThreshold = -0.2f;      // 0x00C127E0
 static float g_dynFrictScaling = 1.0f;       // 0x00C127E4
 static float g_staFrictScaling = 1.0f;       // 0x00C127E8
 static float g_sdkParam73 = 0.001f;          // 0x00C127EC
-float Physics::PhysicsScene::s_maxTimestep = 0.033333335f;
-int Physics::PhysicsScene::s_maxIterations = 1;
+float Physics::PhysicsScene::s_maxTimestep = ::dao::port::physics::maxStep;
+int Physics::PhysicsScene::s_maxIterations = ::dao::port::physics::maxIterations;
 static float g_defaultMaterialValue24 = 0.5f; // 0x00C127F8
 static float g_defaultMaterialValue14 = 0.5f; // 0x00C127FC
 static float g_defaultMaterialValue1C = 0.5f; // 0x00C12800
