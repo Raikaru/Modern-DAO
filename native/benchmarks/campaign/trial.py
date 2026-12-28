@@ -1,6 +1,7 @@
 """Worker launched by run.py inside a new Xvfb session."""
 from contextlib import ExitStack
 import ctypes as c
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -66,6 +67,9 @@ def environment(options, dst, home):
                "XDG_RUNTIME_DIR", "LD_LIBRARY_PATH", "VK_ICD_FILENAMES", "VK_DRIVER_FILES",
                "LP_NUM_THREADS")
     env = {key: os.environ[key] for key in inherit if key in os.environ}
+    if options.get("compare_revisions"):
+        local = str(Path(options["build"]) / "engine/vulkan")
+        env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [local, env.get("LD_LIBRARY_PATH")]))
     env.update(HOME=str(home), DAO_TREE_CACHE=options["trees"], SDL_VIDEODRIVER="x11",
                DAO_BENCH_DIR=str(dst), VK_INSTANCE_LAYERS="VK_LAYER_DAO_benchmark",
                VK_LAYER_PATH=options["layer"], SDL_AUDIODRIVER="dummy", DXVK_HUD="",
@@ -151,6 +155,17 @@ class Trial:
         log = self.dst / "frames.csv"
         self.wait(log.exists, 60, "Vulkan device creation")
         self.wait(lambda: log.stat().st_size > 250, 45, "First presents")
+        if self.options.get("compare_revisions"):
+            # Two Linux builds have the same library name. Verify which
+            # executable and shared object actually ran before timing.
+            pid = Path("/proc", str(self.game.pid))
+            library = self.engine.parent / "vulkan/libdao_game_vulkan.so"
+            maps = (pid / "maps").read_text().splitlines()
+            loaded = {line.split(maxsplit=5)[5] for line in maps if line.endswith("/libdao_game_vulkan.so")}
+            require(self.engine.samefile(pid / "exe") and len(loaded) == 1 and library.samefile(loaded.pop()),
+                    "The game loaded a different build than requested")
+            self.meta["binary_sha256"] = [hashlib.sha256(p.read_bytes()).hexdigest()
+                                           for p in (self.engine, library)]
         # A software renderer may need over a second to poll a single key
         # event. Keep its smoke-test inputs down through several polls.
         software = "bench: device=llvmpipe" in (self.dst / "game.log").read_text(errors="replace")

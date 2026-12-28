@@ -1,13 +1,14 @@
 """Reject unfair pairings or captures that contaminate the timed interval."""
 import csv
 from dataclasses import replace
+import json
 from pathlib import Path
 from statistics import fmean
 import tempfile
 import unittest
 
 from counts import draw_samples, draw_summary
-from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_movement, check_transitions, compare,
+from report import (EXTRA_CYCLES, Frame, WORKLOADS, check_movement, check_revision, check_transitions, compare,
                     device_profile, frame_stats, grouped_changes, read_frames, save_csv, schedule)
 
 
@@ -25,6 +26,8 @@ class Frames(unittest.TestCase):
         self.assertAlmostEqual(r["host_fps"], 1000)
         self.assertEqual(r["p99_ms"], 1)
         self.assertEqual(r["worst_ms"], 7)
+        self.assertEqual([r[f"over_{hz}hz_budget"] for hz in (300, 240, 144, 120, 60, 30)],
+                         [1, 1, 1, 0, 0, 0])
         self.assertEqual(r["low1_fps"], 1000 / fmean([7, 3]))
         self.assertAlmostEqual(r["low01_fps"], 1000 / 7)
 
@@ -146,6 +149,49 @@ class Pairs(unittest.TestCase):
                 log.write_text(broken)
                 with self.assertRaises(ValueError):
                     device_profile(root, trial)
+
+    def test_direct_revision_pairing(self):
+        for movement in (True, False):
+            trials = list(schedule(movement=movement, baseline=True))
+            self.assertEqual(len(trials), 16)
+            self.assertEqual({t["resolution"] for t in trials}, {"1920x1080"})
+            for area in ("forest", "indoor"):
+                first = [t["backend"] for t in trials if t["area"] == area and t["tag"].endswith("a")]
+                self.assertCountEqual(first, ["direct", "baseline"] * 2)
+            views = ("running",) if movement else WORKLOADS
+            rows = [dict(self.rows[0], pair=t["tag"][:-1], order=t["tag"][-1], backend=t["backend"],
+                         workload=view, resolution=t["resolution"], area=t["area"])
+                    for t in trials for view in views]
+            summary = compare(rows, movement=movement, baseline=True)
+            self.assertEqual(len(summary), 2 * len(views))
+            self.assertTrue(all(row["pairs"] == 4 for row in summary.values()))
+            with self.assertRaises(ValueError):
+                compare(rows, movement=movement)
+
+    def test_direct_revision_identity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            meta = root / "trial.json"
+
+            def write(exe, renderer):
+                meta.write_text(json.dumps(dict(binary_sha256=[exe * 64, renderer * 64])))
+
+            revisions = {}
+            for invalid in (None, [], ["a" * 64, 42]):
+                meta.write_text(json.dumps(dict(binary_sha256=invalid)))
+                with self.assertRaisesRegex(ValueError, "identity"):
+                    check_revision(root, "direct", revisions)
+            write("a", "b")
+            check_revision(root, "direct", revisions)
+            with self.assertRaisesRegex(ValueError, "identical"):
+                check_revision(root, "baseline", dict(revisions))
+            write("a", "c")
+            check_revision(root, "baseline", revisions)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                check_revision(root, "direct", revisions)
+            write("a", "")
+            with self.assertRaisesRegex(ValueError, "identity"):
+                check_revision(root, "baseline", revisions)
 
     def test_separate_uhd_order(self):
         trials = list(schedule(uhd=True))

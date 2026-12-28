@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from report import compare, device_profile, require, save_csv, schedule, trial_rows
+from report import check_revision, compare, device_profile, require, save_csv, schedule, trial_rows
 
 
 def run(args):
@@ -18,12 +18,14 @@ def run(args):
     layer = args.layer.resolve()
     require((layer / "VkLayer_DAO_benchmark.json").is_file() and (layer / "libbench.so").is_file(),
             "Specify the folder containing the compiled layer and manifest")
-    sources = (args.indoor, args.forest, args.direct, args.dxvk, args.game, args.trees,
+    reference = args.baseline or args.dxvk
+    baseline = args.baseline is not None
+    sources = (args.indoor, args.forest, args.direct, reference, args.game, args.trees,
                Path(__file__).resolve().parents[3])
     require(not any(output.is_relative_to(p.resolve()) for p in sources),
             "Use a new private results directory outside your game, saves, builds and checkout")
-    require(args.direct.resolve() != args.dxvk.resolve(), "Specify two separate release builds")
-    trials = list(schedule(args.uhd, args.inventory_check, args.movement))
+    require(args.direct.resolve() != reference.resolve(), "Specify two separate release builds")
+    trials = list(schedule(args.uhd, args.inventory_check, args.movement, baseline))
     if args.pair:
         trials = [trial for trial in trials if trial["tag"][:-1] == args.pair]
         require(len(trials) == 2, "Unknown pair for the selected experiment")
@@ -37,6 +39,7 @@ def run(args):
     env = dict(os.environ, DAO_PRIVATE_XVFB="1")
     records = []
     profiles = set()
+    revisions = {}
     for i, trial in enumerate(trials, 1):
         folder = output / "runs" / trial["tag"]
         folder.mkdir(mode=0o700, parents=True)
@@ -46,12 +49,15 @@ def run(args):
         config = dict(trial, game=str(args.game.resolve()), trees=str(args.trees.resolve()),
                       layer=str(layer), build=str(build.resolve()), saves=str(source.resolve()),
                       quick=args.smoke or args.counts, counts=args.counts,
+                      compare_revisions=baseline,
                       inventory_check=args.inventory_check, movement=args.movement, nvml=args.nvml)
         flags = f"-screen 0 {size}x24 -nolisten tcp +extension XTEST -noreset"
         print(f"{i}/{len(trials)} {trial['tag']} {trial['backend']} {trial['area']} {size}", flush=True)
         subprocess.run([xvfb, "-a", "-s", flags, sys.executable, "-B", str(worker), str(folder)],
                        env=env, input=json.dumps(config), text=True, check=True)
         profiles.add(device_profile(folder, trial))
+        if baseline:
+            check_revision(folder, trial["backend"], revisions)
         require(len(profiles) == 1, "Device, timestamp properties or output format changed")
         if args.counts:
             require((folder / "calls.csv").is_file(), "Pass the calls subdirectory as --layer for --counts")
@@ -60,7 +66,7 @@ def run(args):
                 print(f"  {row['workload']} {row['fps']:.1f} FPS, 1% low {row['low1_fps']:.1f}", flush=True)
                 records.append(row)
     if records and not args.pair:
-        compare(records, args.uhd, args.inventory_check, args.movement)
+        compare(records, args.uhd, args.inventory_check, args.movement, baseline)
         save_csv(records, output / "timings.csv")
     print(f"Review the private captures in {output / 'runs'} before using any results")
 
@@ -68,7 +74,9 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--direct", type=Path, required=True, help="Direct game CMake build directory")
-    parser.add_argument("--dxvk", type=Path, required=True, help="DXVK Native game CMake build directory")
+    reference = parser.add_mutually_exclusive_group(required=True)
+    reference.add_argument("--dxvk", type=Path, help="DXVK Native game CMake build directory")
+    reference.add_argument("--baseline", type=Path, help="Earlier direct Vulkan game build directory")
     parser.add_argument("--layer", type=Path, required=True, help="Built benchmark layer directory")
     parser.add_argument("--game", type=Path, required=True, help="PC game installation")
     parser.add_argument("--trees", type=Path, required=True, help="Converted tree cache")
@@ -88,6 +96,8 @@ if __name__ == "__main__":
     mode.add_argument("--pair", help="Repeat an entire pair in the original order, e.g. r4p3, in a new directory")
     try:
         options = parser.parse_args()
+        if options.baseline and options.counts:
+            parser.error("The call-count experiment requires --dxvk")
         if (options.inventory_check or options.movement) and (options.smoke or options.counts):
             parser.error("Inventory and movement experiments cannot be combined with --smoke or --counts")
         run(options)

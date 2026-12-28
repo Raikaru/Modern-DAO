@@ -10,6 +10,7 @@ import re
 from statistics import fmean, geometric_mean, median
 
 BUILDS = ("direct", "dxvk")
+REVISIONS = ("direct", "baseline")
 WORKLOADS = ("idle", "inventory", "turn")
 CASES = (
     ("forest", "1280x800"),
@@ -30,10 +31,13 @@ INVENTORY_ORDERS = ((0, 1), (1, 0))
 EXTRA_CYCLES = 5
 
 
-def schedule(uhd=False, inventory_check=False, movement=False):
+def schedule(uhd=False, inventory_check=False, movement=False, baseline=False):
     require(sum((uhd, inventory_check, movement)) <= 1, "Choose a single experiment")
     cases, orders = (UHD_CASES, TWO_AREA_ORDERS) if uhd else (CASES, ORDERS)
     prefix = "k" if uhd else "r"
+    builds = REVISIONS if baseline else BUILDS
+    if baseline and not uhd:
+        cases, orders, prefix = MOVEMENT_CASES, TWO_AREA_ORDERS, "v"
     if inventory_check:
         cases, orders, prefix = INVENTORY_CASES, INVENTORY_ORDERS, "i"
     if movement:
@@ -45,7 +49,7 @@ def schedule(uhd=False, inventory_check=False, movement=False):
             if inventory_check:
                 reverse = (run == 2) != (case == 0)
             pair = f"{prefix}{run}p{slot}"
-            for suffix, backend in zip("ab", reversed(BUILDS) if reverse else BUILDS):
+            for suffix, backend in zip("ab", reversed(builds) if reverse else builds):
                 yield dict(tag=pair + suffix, backend=backend, area=area, resolution=resolution)
 
 
@@ -108,8 +112,8 @@ def frame_stats(frames, window):
         p50_ms=median(ms), p99_ms=ms[math.ceil(0.99 * n) - 1],
         low1_fps=1000 / fmean(ms[-math.ceil(n / 100):]),
         low01_fps=1000 / fmean(ms[-math.ceil(n / 1000):]),
-        worst_ms=ms[-1], over_60hz_budget=sum(x > 1000 / 60 for x in ms),
-        over_30hz_budget=sum(x > 1000 / 30 for x in ms),
+        worst_ms=ms[-1],
+        **{f"over_{hz}hz_budget": sum(x > 1000 / hz for x in ms) for hz in (300, 240, 144, 120, 60, 30)},
     )
 
 
@@ -206,10 +210,24 @@ def check_transitions(meta, frames):
         previous = index
 
 
-def gather(root, uhd=False, inventory_check=False, movement=False):
+def check_revision(folder, backend, revisions):
+    meta = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
+    digests = meta.get("binary_sha256")
+    require(isinstance(digests, list) and len(digests) == 2 and
+            all(isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value) for value in digests),
+            f"{folder.name} missing build identity")
+    identity = tuple(digests)
+    require(revisions.setdefault(backend, identity) == identity, f"{backend} build changed between trials")
+    require(len(set(revisions.values())) == len(revisions), "The two builds are identical")
+
+
+def gather(root, uhd=False, inventory_check=False, movement=False, baseline=False):
     profiles = set()
-    for trial in schedule(uhd, inventory_check, movement):
+    revisions = {}
+    for trial in schedule(uhd, inventory_check, movement, baseline):
         folder = root / trial["tag"]
+        if baseline:
+            check_revision(folder, trial["backend"], revisions)
         profiles.add(device_profile(folder, trial))
         require(len(profiles) == 1, "Device, timestamp properties or output format changed")
         yield from trial_rows(folder, trial)
@@ -223,9 +241,10 @@ def save_csv(rows, path):
             writer.writerow({k: f"{v:.5f}" if isinstance(v, float) else v for k, v in row.items()})
 
 
-def compare(records, uhd=False, inventory_check=False, movement=False):
+def compare(records, uhd=False, inventory_check=False, movement=False, baseline=False):
     """Pair by adjacent launches. Never combine unrelated scenes by pooling frames."""
-    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check, movement)}
+    builds = REVISIONS if baseline else BUILDS
+    plan = {trial["tag"]: trial for trial in schedule(uhd, inventory_check, movement, baseline)}
     views = ("running",) if movement else WORKLOADS
     by_case = defaultdict(lambda: defaultdict(dict))
     for row in records:
@@ -250,12 +269,12 @@ def compare(records, uhd=False, inventory_check=False, movement=False):
         for mode in views:
             case = area, res, mode
             pairs = by_case[case]
-            require(len(pairs) == repeats and all(set(p) == set(BUILDS) for p in pairs.values()),
+            require(len(pairs) == repeats and all(set(p) == set(builds) for p in pairs.values()),
                     f"Incomplete pairs for {case}")
-            a, b = BUILDS
+            a, b = builds
             ratios = [float(p[a]["fps"]) / float(p[b]["fps"]) for p in pairs.values()]
             stats = {}
-            for build in BUILDS:
+            for build in builds:
                 stats[build] = {
                     key: median(float(p[build][key]) for p in pairs.values())
                     for key in ("fps", "low1_fps", "low01_fps", "p99_ms")
@@ -289,28 +308,32 @@ def main():
     source.add_argument("--trials", type=Path, help="Private directory of verified trial folders")
     source.add_argument("--csv", type=Path, help="Read existing aggregate rows")
     parser.add_argument("--write", type=Path, help="Write a new aggregate CSV from private trials")
+    parser.add_argument("--baseline", action="store_true", help="Compare two revisions of direct Vulkan")
     experiment = parser.add_mutually_exclusive_group()
     experiment.add_argument("--uhd", action="store_true", help="Read the separate 4K experiment instead")
     experiment.add_argument("--inventory-check", action="store_true", help="Read the separate 1080p retest")
     experiment.add_argument("--movement", action="store_true", help="Read the separate 1080p running test")
     args = parser.parse_args()
     if args.trials:
-        rows = list(gather(args.trials, args.uhd, args.inventory_check, args.movement))
+        rows = list(gather(args.trials, args.uhd, args.inventory_check, args.movement, args.baseline))
     else:
         if args.write:
             parser.error("--write requires --trials")
         with args.csv.open(encoding="ascii", newline="") as stream:
             rows = list(csv.DictReader(stream))
-    summary = compare(rows, args.uhd, args.inventory_check, args.movement)
+    summary = compare(rows, args.uhd, args.inventory_check, args.movement, args.baseline)
     if args.write:
         save_csv(rows, args.write)
-    print("Area    Resolution Workload    Direct   DXVK  1% low (direct, DXVK)  Paired FPS  Wins")
+    builds = REVISIONS if args.baseline else BUILDS
+    reference = "Base" if args.baseline else "DXVK"
+    print(f"Area    Resolution Workload    Direct   {reference}  1% low (direct, {reference})  Paired FPS  Wins")
     for (area, res, mode), stats in summary.items():
-        a, b = (stats[k] for k in BUILDS)
+        a, b = (stats[k] for k in builds)
         print(f"{area:<7} {res:<10} {mode:<10} {a['fps']:6.1f} {b['fps']:6.1f}"
               f"        {a['low1_fps']:5.1f} {b['low1_fps']:5.1f}      "
               f"{stats['ratio'] - 1:+7.1%}     {stats['wins']}/{stats['pairs']}")
-    print("\nDirect Vulkan relative to DXVK Native, geometric means of matched pairs")
+    label = "baseline Vulkan" if args.baseline else "DXVK Native"
+    print(f"\nDirect Vulkan relative to {label}, geometric means of matched pairs")
     print("Resolution    View          FPS    1% low   Direct wins")
     sizes = sorted({res for _, res, _ in summary})
     if len(sizes) > 1:
