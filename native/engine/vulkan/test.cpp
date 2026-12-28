@@ -226,6 +226,48 @@ void palette(Fixture &f)
     expect(f.pixel(25) == red && f.pixel(75) == red && f.pixel(50) == background, "Palette was overwritten");
 }
 
+void separateStreams(Fixture &f)
+{
+    // One extra stream at a non-dense index supplies only positions.
+    // Keep stream 0's stride and the shader pair identical to palette().
+    auto *d = f.d;
+    constexpr D3DVERTEXELEMENT9 split[]{
+        elements[1], elements[2], elements[3], {3, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0},
+        D3DDECL_END()
+    };
+    IDirect3DVertexDeclaration9 *previous{}, *declaration{};
+    ok(d->GetVertexDeclaration(&previous), "Save interleaved inputs");
+    ok(d->CreateVertexDeclaration(split, &declaration), "Separate inputs");
+    ok(d->SetVertexDeclaration(declaration), "Bind separate inputs");
+    declaration->Release();
+    float shifted[5][3]{};
+    for (unsigned i = 0; i < 4; ++i) {
+        std::memcpy(shifted[i + 1], quad[i].position, sizeof(shifted[0]));
+        shifted[i + 1][0] += .5f;
+    }
+    IDirect3DVertexBuffer9 *stream{};
+    ok(d->CreateVertexBuffer(sizeof(shifted), D3DUSAGE_WRITEONLY, 0, D3DPOOL_DEFAULT, &stream, nullptr), "Positions");
+    void *data{};
+    ok(stream->Lock(0, 0, &data, 0), "Lock positions");
+    std::memcpy(data, shifted, sizeof(shifted));
+    ok(stream->Unlock(), "Unlock positions");
+    ok(d->SetStreamSource(3, stream, sizeof(shifted[0]), sizeof(shifted[0])), "Bind offset positions");
+    stream->Release();
+    f.clear();
+    f.pose(0);
+    f.draw();
+    ok(d->SetVertexDeclaration(previous), "Restore interleaved inputs");
+    previous->Release();
+    ok(d->SetStreamSource(3, nullptr, 0, 0), "Release positions before submission");
+    f.color(0xf0f0);
+    f.pose(-1);
+    f.draw();
+    f.read();
+    expect(f.pixel(75) == red && f.pixel(25) == 0xff00ff00 && f.pixel(50) == background,
+           "Stale stream, pipeline, or texture after rebinding");
+    f.color(0xff00);
+}
+
 void materials(Fixture &f)
 {
     auto *d = f.d;
@@ -361,6 +403,7 @@ try {
     Fixture f;
     previewDepth(f);
     palette(f);
+    separateStreams(f);
     materials(f);
     constantRanges(f);
     overlay(f);
