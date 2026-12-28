@@ -387,8 +387,9 @@ void Renderer::Impl::makePipeline() {
     static_assert(sizeof(Transform) == 128 && offsetof(Transform, tint) == 112);
     VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Transform)};
     VkPipelineLayoutCreateInfo pi{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    pi.setLayoutCount = 1;
-    pi.pSetLayouts = &sets;
+    const VkDescriptorSetLayout layers[]{sets, sets, sets, sets};
+    pi.setLayoutCount = 4;
+    pi.pSetLayouts = layers;
     pi.pushConstantRangeCount = 1;
     pi.pPushConstantRanges = &range;
     check(vkCreatePipelineLayout(device, &pi, nullptr, &layout), "vkCreatePipelineLayout");
@@ -398,12 +399,13 @@ void Renderer::Impl::makePipeline() {
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, x)},
         {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, u)},
         {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, nx)},
-        {3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Vertex, rgba)}
+        {3, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(Vertex, rgba)},
+        {4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, lightU)}
     };
     VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vi.vertexBindingDescriptionCount = 1;
     vi.pVertexBindingDescriptions = &stream;
-    vi.vertexAttributeDescriptionCount = 4;
+    vi.vertexAttributeDescriptionCount = 5;
     vi.pVertexAttributeDescriptions = attrs;
     VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -617,6 +619,8 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
         require(d.first <= indexCount && d.count <= indexCount - d.first &&
                 d.count && d.count % 3 == 0, "Draw outside triangle stream");
         require(d.texture < textures.size(), "Draw references a missing texture");
+        for (auto id : d.maps)
+            require(id < textures.size(), "Draw references a missing material map");
     }
     const auto length = bytes(extent.width, extent.height);
     if (output && !pixels.handle)
@@ -653,12 +657,14 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
         vkCmdBindVertexBuffers(cmd, 0, 1, &vertex.handle, &offset);
         vkCmdBindIndexBuffer(cmd, index.handle, 0, VK_INDEX_TYPE_UINT32);
     }
-    std::uint32_t last = UINT32_MAX;
+    std::array<VkDescriptorSet, 4> last{};
     for (const auto &d : frame.draws) {
-        if (d.texture != last) {
+        const std::array<VkDescriptorSet, 4> layers{textures[d.texture], textures[d.maps[0]],
+                                                    textures[d.maps[1]], textures[d.maps[2]]};
+        if (layers != last) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
-                                    0, 1, &textures[d.texture], 0, nullptr);
-            last = d.texture;
+                                    0, 4, layers.data(), 0, nullptr);
+            last = layers;
         }
         vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(Transform), &d.transform);
         vkCmdDrawIndexed(cmd, d.count, 1, d.first, 0, 0);

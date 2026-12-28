@@ -20,6 +20,7 @@ struct Vertex {
     float u, v;
     float nx, ny, nz;
     std::uint32_t rgba = 0xffffffff;
+    float lightU = 0, lightV = 0;
 };
 
 struct Image {
@@ -35,15 +36,22 @@ struct Geometry {
 
 struct Transform {
     Matrix clip = identity;
-    // Three padded columns for a normal matrix, followed by RGB and
-    // the contribution of directional lighting (zero for unlit surfaces).
+    // Each normal-matrix column ends with one surface parameter. This
+    // keeps the object data within Vulkan's minimum 128 push-constant bytes.
     std::array<float, 12> normal{1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0};
     std::array<float, 4> tint{1, 1, 1, 0};
+    void surface(float terrainRepeats, float fogDensity, float lightmapWeight) {
+        normal[3] = terrainRepeats;
+        normal[7] = fogDensity;
+        normal[11] = lightmapWeight;
+    }
 };
 
 struct Draw {
     std::uint32_t first, count, texture;
     Transform transform{};
+    // MaskA and MaskA2 select palette layers. The final map is baked light.
+    std::array<std::uint32_t, 3> maps{};
 };
 
 struct Frame {

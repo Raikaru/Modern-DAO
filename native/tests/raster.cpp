@@ -69,6 +69,42 @@ static void verify(Renderer &renderer, unsigned w, unsigned h, unsigned side) {
         throw std::runtime_error("Unexpected pixel values");
 }
 
+static void verifyTerrain(Renderer &renderer) {
+    constexpr unsigned size = 32;
+    renderer.resize(size, size);
+    auto scene = plane(1);
+    scene.textures.clear();
+    Image atlas{16, 32, {}};
+    for (unsigned y = 0; y < 32; ++y) for (unsigned x = 0; x < 16; ++x) {
+        const auto layer = x / 8 * 4 + y / 8;
+        atlas.rgba.insert(atlas.rgba.end(), {std::uint8_t(14+30*layer), 24, 48, 0});
+    }
+    scene.textures.push_back(std::move(atlas));
+    for (int i = 0; i < 4; ++i) {
+        Image select{1, 1, {0, 0, 0, 0}};
+        select.rgba[i] = 255;
+        scene.textures.push_back(std::move(select));
+    }
+    scene.textures.push_back({1, 1, {0, 0, 0, 0}});
+    renderer.upload(scene);
+    Frame frame;
+    frame.draws.push_back({0, 6, 0});
+    auto &draw = frame.draws.front();
+    draw.transform.surface(12, 0, 0);
+    for (unsigned layer = 0; layer < 9; ++layer) {
+        draw.maps = {layer < 4 ? 1+layer : 5, layer >= 4 ? 1+layer%4 : 5, 0};
+        if (layer == 8) draw.maps = {1, 4, 0};
+        const int expected = layer == 8 ? 119 : int(14 + 30*layer);
+        Image result{};
+        renderer.render(frame, &result);
+        for (size_t i = 0; i < result.rgba.size(); i += 4)
+            if (std::abs(int(result.rgba[i])-expected) > 1 || result.rgba[i+1] != 24 ||
+                result.rgba[i+2] != 48 || result.rgba[i+3] != 255)
+                throw std::runtime_error("Terrain layer mismatch");
+    }
+    std::puts("terrain layers=8 mixed=1 errors=0");
+}
+
 template<typename Fn> static void mustFail(Fn fn) {
     try {
         fn();
@@ -89,6 +125,7 @@ int main(int argc, char **argv) try {
     verify(renderer, 257, 193, 1);
     verify(renderer, 1280, 800, 32);
     verify(renderer, 1920, 1080, 128);
+    verifyTerrain(renderer);
     auto bad = plane(1);
     bad.indices[0] = UINT32_MAX;
     mustFail([&] { renderer.upload(bad); });
@@ -100,7 +137,10 @@ int main(int argc, char **argv) try {
     mustFail([&] { renderer.render(f); });
     f.draws[0] = {0, 3, 42};
     mustFail([&] { renderer.render(f); });
-    std::puts("negative_checks=4 pass");
+    f.draws[0] = {0, 3, 0};
+    f.draws[0].maps[2] = 42;
+    mustFail([&] { renderer.render(f); });
+    std::puts("negative_checks=5 pass");
     return 0;
 } catch (const std::exception &e) {
     std::fprintf(stderr, "raster: %s\n", e.what());
