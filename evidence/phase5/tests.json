@@ -1,0 +1,124 @@
+{
+  "source_revision": "02487f8fef4ba1fc36168e79f60c4ce0f8455d3c",
+  "linux": {
+    "compiler": "GNU 14.2.0",
+    "release_passed": [
+      "portable",
+      "unicode",
+      "movie_vectors",
+      "input",
+      "sdl_input",
+      "updater_channel",
+      "network",
+      "linux_host",
+      "game_data",
+      "profile",
+      "engine_core",
+      "unicode_reference",
+      "archive_fixture",
+      "check_boundaries",
+      "test_boundaries",
+      "test_stage"
+    ],
+    "asan_ubsan_passed": [
+      "portable",
+      "unicode",
+      "movie_vectors",
+      "input",
+      "sdl_input",
+      "updater_channel",
+      "network",
+      "linux_host",
+      "game_data",
+      "profile",
+      "engine_core",
+      "unicode_reference",
+      "archive_fixture",
+      "check_boundaries",
+      "test_boundaries",
+      "test_stage"
+    ],
+    "repeat_successes": {
+      "portable": 30,
+      "input": 30,
+      "sdl_input": 30,
+      "updater_channel": 30,
+      "network": 30,
+      "linux_host": 30,
+      "engine_core": 30
+    },
+    "sdl_x11_input": [
+      "W down",
+      "W up",
+      "motion",
+      "right click",
+      "wheel up"
+    ]
+  },
+  "windows_on_wine": {
+    "architectures": [
+      "x86",
+      "x64"
+    ],
+    "passed_on_both": [
+      "portable",
+      "windows_host",
+      "engine_core",
+      "alternative synchronization",
+      "input",
+      "updater_channel",
+      "offline updater",
+      "TCP and UDP loopback",
+      "archive_fixture",
+      "unicode_reference",
+      "game_data",
+      "profile",
+      "movie_vectors"
+    ],
+    "loopback_runs_per_arch": 8,
+    "transport_lifetimes_per_run": 3
+  },
+  "archive_and_gff_comparison": {
+    "archives": 41,
+    "archive_bytes": 2539596394,
+    "directory_entries": 64802,
+    "index_bytes_read": 4667056,
+    "campaign_header": true,
+    "save_checked": true,
+    "archive_bytes_compared": 2539596394,
+    "gff_bytes_compared": 385692,
+    "auto_high_texture_pack": 1
+  },
+  "ini_roundtrip": {
+    "settings": 81,
+    "bindings": 102
+  },
+  "unicode": {
+    "scalars": 1112064,
+    "bytes": 4382592,
+    "sha256": "e0a7693f7362e88827c15e772e55b3490bd983f90711df7f3ef36c2b1ef6847e",
+    "identical_across": [
+      "Python reference",
+      "Linux",
+      "Windows x86",
+      "Windows x64"
+    ]
+  },
+  "movie_layout": {
+    "identical_vectors": [
+      "Linux",
+      "Windows x86",
+      "Windows x64"
+    ],
+    "synthetic_gpu_test": {
+      "gpu": "Tesla T4",
+      "torch_version": "2.14.1+cu130",
+      "cases": 30,
+      "pixel_centers": 144106338,
+      "inside_quad": 137281796,
+      "max_abs_error": 2.980232238769531e-07,
+      "coverage_errors": 0,
+      "boundary_tie_differences": 0
+    }
+  }
+}

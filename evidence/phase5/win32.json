@@ -1,0 +1,69 @@
+{
+  "compiler": "MSVC 19.44.35230",
+  "source_revision": "02487f8fef4ba1fc36168e79f60c4ce0f8455d3c",
+  "compilation": {
+    "units": 764,
+    "pch_objects": 25,
+    "compiler_errors": 0,
+    "compiler_warnings": {
+      "C4244": 3,
+      "C4291": 6,
+      "C4584": 15,
+      "C4805": 5,
+      "C4834": 2
+    },
+    "unexpected_expanded_methods": {}
+  },
+  "audit": {
+    "files": {
+      "DAOrigins.exe": {
+        "bytes": 9948160,
+        "sha256": "a09d1518878fbe81c1994c214e4d969ba1700f6c64f33b1c510d5f0546268c61"
+      },
+      "DAOrigins.pdb": {
+        "bytes": 54145024,
+        "sha256": "487886fac2bcfb77758c9196e4a04f554d08983530a843c3241f8f5056851f6a"
+      },
+      "DAOrigins.map": {
+        "bytes": 17761884,
+        "sha256": "ebdac6c6f41a31ee478f297cd3e5bd0ff64672eedba65c11a3685abd795dd114"
+      }
+    },
+    "machine": "i386",
+    "linker": "14.44",
+    "entry": "0x00A2E610",
+    "pdb_guid": "f8328d64-2c97-4213-9d8f-f9186fe8ff5d",
+    "pdb_age": 1,
+    "dll_count": 22,
+    "imports": 486,
+    "resources": 23,
+    "tls_bytes": 144,
+    "exports": 153,
+    "affinity_mask": 3,
+    "added_dlls": [],
+    "removed_dlls": [
+      "psapi.dll"
+    ],
+    "extra_middleware_imports": [],
+    "retail_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+    "imports_identical": false,
+    "resources_identical": true,
+    "runtime_exports_used": {
+      "binkw32.dll": 15,
+      "fmod_event.dll": 32,
+      "fmodex.dll": 35,
+      "nxcharacter.dll": 2,
+      "nxcooking.dll": 5,
+      "speedtreert.dll": 61,
+      "umbra.dll": 44
+    }
+  },
+  "engine_tests": {
+    "gameplay_checks": 34,
+    "saves_property_records": [
+      106,
+      107
+    ],
+    "payloads_identical_and_guards_intact": true
+  }
+}

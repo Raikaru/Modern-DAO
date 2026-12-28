@@ -1,0 +1,58 @@
+{
+  "revision": "02487f8fef4ba1fc36168e79f60c4ce0f8455d3c",
+  "adapters": {
+    "Bink": {
+      "rows": 84,
+      "x86_sha256": "5c55ecd19cd4fdf525fae968e4e12f6a6592c7d388489596e576fddf851fac3f",
+      "x64_sha256": "5c55ecd19cd4fdf525fae968e4e12f6a6592c7d388489596e576fddf851fac3f",
+      "identical": true,
+      "movies": 7
+    },
+    "FMOD": {
+      "rows": 126,
+      "x86_sha256": "6831d128c63d6307b0cd276f4625289b78fd73146258f3c77ae13292a1b3c5f0",
+      "x64_sha256": "6831d128c63d6307b0cd276f4625289b78fd73146258f3c77ae13292a1b3c5f0",
+      "identical": true,
+      "event": 87,
+      "category": 20,
+      "bank": 3,
+      "played": 1,
+      "movie": 1,
+      "speech": 7,
+      "selection": 1,
+      "parameter": 1,
+      "property": 1,
+      "distance": 1
+    },
+    "Umbra": {
+      "rows": 12,
+      "x86_sha256": "5560e8e950c759c59fae83eb634a878499e07be1c3f89ec7e9d91e0e6e138db7",
+      "x64_sha256": "5560e8e950c759c59fae83eb634a878499e07be1c3f89ec7e9d91e0e6e138db7",
+      "identical": true,
+      "instances": 237,
+      "queries": 55,
+      "results": 55,
+      "draws": 55,
+      "vertices": 440,
+      "triangles": 660
+    },
+    "BinkStress": {
+      "rows": 2520,
+      "x86_sha256": "e0020efaebbf46135cff0e30a81c32bb15c83326d5b039cc620349083589f1e3",
+      "x64_sha256": "e0020efaebbf46135cff0e30a81c32bb15c83326d5b039cc620349083589f1e3",
+      "identical": true,
+      "cycles": 30,
+      "opens": 210
+    }
+  },
+  "wind_sha256": {
+    "32_direct": "9a800514b4d9b30bb7fc3979e5dee104df2ee50ba7f0f52a5125a0f3cc634a09",
+    "32_provider": "9a800514b4d9b30bb7fc3979e5dee104df2ee50ba7f0f52a5125a0f3cc634a09",
+    "64_direct": "9a800514b4d9b30bb7fc3979e5dee104df2ee50ba7f0f52a5125a0f3cc634a09",
+    "64_provider": "9a800514b4d9b30bb7fc3979e5dee104df2ee50ba7f0f52a5125a0f3cc634a09"
+  },
+  "existing_data_checks": {
+    "measurements.json": "bbf495347f6062b1675046194b967d9012e142dbf3a7f14a0dfe512bd6fa7863",
+    "areas.csv": "fbf17773afb3c5de6752161ca2337c6015af295079fea3db9f8cee6a20512be9"
+  }
+}

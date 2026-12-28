@@ -1,0 +1,54 @@
+{
+  "default": {
+    "revision": "02487f8fef4ba1fc36168e79f60c4ce0f8455d3c",
+    "imports": 440,
+    "unique": [
+      "advapi32.dll!CloseServiceHandle",
+      "advapi32.dll!OpenSCManagerW",
+      "advapi32.dll!OpenServiceW",
+      "advapi32.dll!QueryServiceStatusEx",
+      "advapi32.dll!RegOpenKeyExW",
+      "advapi32.dll!RegQueryValueExW",
+      "advapi32.dll!StartServiceW",
+      "kernel32.dll!CreateSemaphoreW",
+      "kernel32.dll!GetLocalTime",
+      "kernel32.dll!GetNumberFormatW",
+      "kernel32.dll!GetProcessAffinityMask",
+      "kernel32.dll!GetSystemTime",
+      "kernel32.dll!HeapLock",
+      "kernel32.dll!HeapUnlock",
+      "kernel32.dll!K32GetProcessMemoryInfo",
+      "kernel32.dll!OpenThread",
+      "kernel32.dll!OutputDebugStringW",
+      "kernel32.dll!SetProcessAffinityMask",
+      "kernel32.dll!TryEnterCriticalSection"
+    ]
+  },
+  "standard": {
+    "revision": "9a9707003caf3463c2163f277683ee9c33595647",
+    "imports": 426,
+    "unique": [
+      "kernel32.dll!GetExitCodeThread",
+      "kernel32.dll!GetNativeSystemInfo",
+      "kernel32.dll!GetTickCount64",
+      "kernel32.dll!WaitForSingleObjectEx",
+      "kernel32.dll!WakeConditionVariable"
+    ]
+  },
+  "common_imports": 421,
+  "map_markers": {
+    "default": {
+      "standard_clock": false,
+      "standard_thread_state": false,
+      "windows_display": true,
+      "windows_input": true
+    },
+    "standard": {
+      "standard_clock": true,
+      "standard_thread_state": true,
+      "windows_display": true,
+      "windows_input": true
+    }
+  },
+  "opposite_profile_relink_rejected": true
+}

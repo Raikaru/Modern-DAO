@@ -1,0 +1,230 @@
+{
+  "source_revision": "02487f8fef4ba1fc36168e79f60c4ce0f8455d3c",
+  "windows_kit_sha256": "35d816bb7b34496117da8fcc6a93b8fcc1c982503319f99a74b136848f9f2a9b",
+  "starting_save_sha256": "4f0ec1f070bda7a2b8986ab58ff938bb644deb14cb11a9556f1c2015a71af323",
+  "observed_video_settings": {
+    "fresh": {
+      "ResolutionWidth": 1280,
+      "ResolutionHeight": 800,
+      "TexturePack": 1,
+      "GraphicsDetailLevel": 3
+    },
+    "copied_preferences": {
+      "ResolutionWidth": 1280,
+      "ResolutionHeight": 800,
+      "TexturePack": 2,
+      "GraphicsDetailLevel": 3
+    },
+    "after_cancel": {
+      "ResolutionWidth": 1280,
+      "ResolutionHeight": 800,
+      "TexturePack": 2,
+      "GraphicsDetailLevel": 3
+    },
+    "alternative_fresh": {
+      "ResolutionWidth": 1280,
+      "ResolutionHeight": 800,
+      "TexturePack": 1,
+      "GraphicsDetailLevel": 3
+    }
+  },
+  "runs": {
+    "amd64_fresh_profile_ruins": {
+      "image_sha256": "bcf5d8af1360144abdae76b2a7861b24929af1000a829278c2496144cdc4c273",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 2,
+      "saves_completed": 2,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 385,
+      "rows_with_nonzero_samples": 377,
+      "peak_amplitude": 25885,
+      "workers_observed_during_play": 3
+    },
+    "amd64_explicit_settings": {
+      "image_sha256": "bcf5d8af1360144abdae76b2a7861b24929af1000a829278c2496144cdc4c273",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 0,
+      "saves_completed": 0,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 84,
+      "rows_with_nonzero_samples": 78,
+      "peak_amplitude": 16276
+    },
+    "win32_port_loads_amd64_save": {
+      "image_sha256": "a09d1518878fbe81c1994c214e4d969ba1700f6c64f33b1c510d5f0546268c61",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 1,
+      "saves_completed": 0,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 95,
+      "rows_with_nonzero_samples": 92,
+      "peak_amplitude": 16282
+    },
+    "retail_loads_amd64_save_and_saves": {
+      "image_sha256": "b042358afa02d3a1a7384b0628103eadf4da4d46ea05e86d7ba59b785a6694f9",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 1,
+      "saves_completed": 1,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 21,
+      "updater_offline_messages": 0,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 133,
+      "rows_with_nonzero_samples": 132,
+      "peak_amplitude": 16282
+    },
+    "amd64_loads_retail_return": {
+      "image_sha256": "bcf5d8af1360144abdae76b2a7861b24929af1000a829278c2496144cdc4c273",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 1,
+      "saves_completed": 0,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 85,
+      "rows_with_nonzero_samples": 81,
+      "peak_amplitude": 16293,
+      "workers_observed_during_play": 3
+    },
+    "amd64_outdoor": {
+      "image_sha256": "bcf5d8af1360144abdae76b2a7861b24929af1000a829278c2496144cdc4c273",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 1,
+      "saves_completed": 1,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 157,
+      "rows_with_nonzero_samples": 149,
+      "peak_amplitude": 16293,
+      "workers_observed_during_play": 3
+    },
+    "standard_host_ruins": {
+      "image_sha256": "558454e172d4f9f8f96ad68e88f6a6e0018721bc871ec0ca9d73962ff9a172cf",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 2,
+      "saves_completed": 1,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 183,
+      "rows_with_nonzero_samples": 170,
+      "peak_amplitude": 16293,
+      "workers_observed_during_play": 3
+    },
+    "standard_host_outdoor": {
+      "image_sha256": "558454e172d4f9f8f96ad68e88f6a6e0018721bc871ec0ca9d73962ff9a172cf",
+      "normal_shutdown": true,
+      "exit_code": 0,
+      "loads_completed": 1,
+      "saves_completed": 1,
+      "surviving_game_or_worker_processes": 0,
+      "updater_connection_attempts": 0,
+      "updater_offline_messages": 1,
+      "wine_d3d_unknown_state_diagnostics": 1,
+      "audio_meter_rows": 119,
+      "rows_with_nonzero_samples": 108,
+      "peak_amplitude": 16282,
+      "workers_observed_during_play": 3
+    }
+  },
+  "save_checks": {
+    "exploration": {
+      "bytes": 337572,
+      "sha256": "656d882ee459c9eff84cab892738a2fae907d4557f34631a663d6019dd066f90",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 106,
+      "simple": 61,
+      "attribute": 41,
+      "depletable": 4,
+      "property_bytes_roundtripped": 652
+    },
+    "post_combat": {
+      "bytes": 341460,
+      "sha256": "be81d9d463606af9089fa6ac82d113a1cd7c78ab628b38edcbf409f80bb99682",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 108,
+      "simple": 61,
+      "attribute": 43,
+      "depletable": 4,
+      "property_bytes_roundtripped": 668
+    },
+    "retail_return": {
+      "bytes": 341332,
+      "sha256": "1b426aecc51b385eeba4b70ff5c68ab9c2857b801a76e1f90768ca74a941d747",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 108,
+      "simple": 61,
+      "attribute": 43,
+      "depletable": 4,
+      "property_bytes_roundtripped": 668
+    },
+    "forest": {
+      "bytes": 198620,
+      "sha256": "1f3d6bb96ee73662e384265326d5709b76e691799e5bd9879506a6b09efa0757",
+      "both_targets_same_result": true,
+      "actors": 1,
+      "property_records": 67,
+      "simple": 45,
+      "attribute": 20,
+      "depletable": 2,
+      "property_bytes_roundtripped": 380
+    },
+    "forest_autosave": {
+      "bytes": 200724,
+      "sha256": "85bd32a7b9eceedb5b5d79eaf13d13e05c8f63d88c23e2e31ffce7a0e4d4a6ae",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 103,
+      "simple": 60,
+      "attribute": 39,
+      "depletable": 4,
+      "property_bytes_roundtripped": 632
+    },
+    "standard_quick": {
+      "bytes": 337636,
+      "sha256": "d1e1c0e85ea55155fbd9b579ed2743aff6add2abbe3a457cdfe1051f4df18542",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 106,
+      "simple": 61,
+      "attribute": 41,
+      "depletable": 4,
+      "property_bytes_roundtripped": 652
+    },
+    "standard_auto": {
+      "bytes": 200932,
+      "sha256": "ea35f9fd03e6db12678bf1b216a55264f91fa87418367f94ea456bfa2121733e",
+      "both_targets_same_result": true,
+      "actors": 2,
+      "property_records": 103,
+      "simple": 60,
+      "attribute": 39,
+      "depletable": 4,
+      "property_bytes_roundtripped": 632
+    }
+  },
+  "alternative_build_revision": "9a9707003caf3463c2163f277683ee9c33595647"
+}
