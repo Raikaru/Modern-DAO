@@ -169,7 +169,7 @@ class Pairs(unittest.TestCase):
                     pair=tag[:-1], order=tag[-1], workload=mode, backend=trial["backend"],
                     resolution=trial["resolution"], area=trial["area"],
                     intervals=1760 if trial["backend"] == "direct" else 1600,
-                    gpu_seconds=16, host_fps=100, p99_ms=18,
+                    gpu_seconds=16, host_fps=100, p50_ms=8, p99_ms=18, worst_ms=40,
                     fps=110 if trial["backend"] == "direct" else 100, low1_fps=65, low01_fps=50,
                 ))
 
@@ -343,14 +343,39 @@ class Pairs(unittest.TestCase):
                        dict(over_30hz_budget=-1), dict(over_240hz_budget=None)]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 compare([dict(rows[0], **change), *rows[1:]])
-        for key in ("min_1s_fps", "seconds_at_300", "over_300hz_budget"):
+        for key in ("min_1s_fps", "seconds_at_300", "over_300hz_budget", "p50_ms", "worst_ms"):
             with self.subTest(missing=key), self.assertRaises(ValueError):
                 compare([{k: v for k, v in rows[0].items() if k != key}, *rows[1:]])
+
+    def test_hitches_survive_fast_seconds(self):
+        # Two fast windows. One still has a long pause. Include that pause in
+        # both nested thresholds, even when every whole second reaches 300.
+        row = dict(resolution="1920x1080", workload="running", backend="direct",
+                   intervals="24000", fps="400", whole_seconds="60", seconds_at_300="60",
+                   min_1s_fps="325", over_300hz_budget="1100", low1_fps="144",
+                   over_60hz_budget="2", over_30hz_budget="0")
+        slower = dict(row, low1_fps="143.99", over_30hz_budget="1", over_60hz_budget="3")
+        reference = dict(row, backend="baseline", over_60hz_budget="0")
+        groups = dict(pacing([row, slower, reference]))
+        data = groups["1920x1080", "running", "direct"]
+        self.assertEqual((data["above"], data["reached"], data["low_ok"]), (2, 120, 1))
+        self.assertEqual((data["over_60"], data["over_30"]), (5, 1))
+        self.assertEqual(groups["1920x1080", "running", "baseline"]["over_60"], 0)
+
+    def test_rounded_peak_and_missed_budgets(self):
+        # Older reports only counted the two longest budgets.
+        for over in (0, 1):
+            row = dict(self.rows[0], worst_ms="33.33333", over_60hz_budget=2, over_30hz_budget=over)
+            compare([row, *self.rows[1:]])
+        for change in (dict(worst_ms=25), dict(worst_ms="inf"), dict(p50_ms=19), dict(p99_ms=45),
+                       dict(low1_fps=111), dict(low01_fps=66), dict(worst_ms=34, over_30hz_budget=0)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare([{**row, **change}, *self.rows[1:]])
 
     def test_equal_weight_and_workload_groups(self):
         for row in self.rows:
             if row["backend"] == "direct" and row["workload"] == "inventory":
-                row.update(intervals=800, fps=50, low1_fps=32.5)
+                row.update(intervals=800, fps=50, low1_fps=32.5, low01_fps=25)
         results = compare(self.rows)
         changes = {view: (fps, low, wins, total)
                    for view, fps, low, wins, total in grouped_changes(results)}

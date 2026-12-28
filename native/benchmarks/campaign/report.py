@@ -262,6 +262,12 @@ def check_pacing(row):
     """Check the counts that distinguish average throughput from steady delivery."""
     name = row["pair"] + row["order"]
     total = int(row["intervals"])
+    require("worst_ms" in row and "p50_ms" in row, f"Missing frame times for {name}")
+    require(float(row["low01_fps"]) <= float(row["low1_fps"]) <= float(row["fps"]),
+            f"Inconsistent FPS lows for {name}")
+    worst = float(row["worst_ms"])
+    require(0 < float(row["p50_ms"]) <= float(row["p99_ms"]) <= worst < math.inf,
+            f"Inconsistent frame times for {name}")
     fields = [f"over_{hz}hz_budget" for hz in FRAME_RATES]
     seconds = ("whole_seconds", "seconds_at_300", "min_1s_fps")
     present = [k for k in fields if k in row]
@@ -269,10 +275,15 @@ def check_pacing(row):
     # without per-second statistics. Never infer the missing measurements.
     require(present in ([], fields[-2:], fields), f"Missing budget counts for {name}")
     previous = total
-    for key in present:
+    for key, hz in zip(fields, FRAME_RATES):
+        if key not in row:
+            continue
         require(str(row[key]).isdecimal(), f"Invalid {key} for {name}")
         count = int(row[key])
         require(count <= previous, f"Inconsistent {key} for {name}")
+        # A rounded CSV value right at the boundary can be on either side.
+        if abs(worst - 1000 / hz) > 0.0000051:
+            require(bool(count) == (worst > 1000 / hz), f"Peak frame time disagrees with {key} for {name}")
         previous = count
     if not any(k in row for k in seconds):
         return
@@ -363,7 +374,9 @@ def pacing(rows):
         yield key, dict(runs=len(group), above=sum(float(row["fps"]) >= 300 for row in group),
                         seconds=total("whole_seconds"), reached=total("seconds_at_300"),
                         minimum=min(int(row["min_1s_fps"]) for row in group),
-                        within=1 - total("over_300hz_budget") / total("intervals"))
+                        within=1 - total("over_300hz_budget") / total("intervals"),
+                        low_ok=sum(float(row["low1_fps"]) >= 144 for row in group),
+                        over_60=total("over_60hz_budget"), over_30=total("over_30hz_budget"))
 
 
 def main():
@@ -410,10 +423,13 @@ def main():
             print(f"{res or 'Combined':<14}{name:<11}{change:+7.1%}  {low:+8.1%}    {wins:2}/{n}")
     for i, ((res, mode, build), data) in enumerate(pacing(rows)):
         if i == 0:
-            print("\nResolution  View        Build        300+ runs    300+ seconds   Min FPS (1s)    Within 3.33 ms")
+            print("\nResolution  View        Build        300+ runs    300+ seconds   Min FPS (1s)"
+                  "    Within 3.33 ms   1% low >=144   >16.67 ms   >33.33 ms")
         runs = f"{data['above']}/{data['runs']}"
         seconds = f"{data['reached']}/{data['seconds']}"
-        print(f"{res:<12}{mode:<12}{build:<12}{runs:>9}{seconds:>16}{data['minimum']:>15}{data['within']:>17.2%}")
+        low_ok = f"{data['low_ok']}/{data['runs']}"
+        print(f"{res:<12}{mode:<12}{build:<12}{runs:>9}{seconds:>16}{data['minimum']:>15}{data['within']:>17.2%}"
+              f"{low_ok:>14}{data['over_60']:>12}{data['over_30']:>12}")
 
 
 if __name__ == "__main__":
