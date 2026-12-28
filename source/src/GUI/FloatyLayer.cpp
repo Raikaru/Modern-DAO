@@ -1,4 +1,5 @@
 #include "PCH/GUIPCH.h"
+#include <algorithm>
 #include "FloatyLayer.h"
 #include "GUI/GUIManager.h"
 #include "GUI/ScaleformManager.h"
@@ -221,7 +222,7 @@ float FloatyLayer::CalcDistanceScale(float distance)
     static float s_scaleFar = 0.6666667f; // 0x00C00B20
     static float s_depthFar = 30.0f;      // 0x00C00B24
     float d = Math::InverseLerp(distance, s_depthNear, s_depthFar);
-    d = min(max(d, 0.0f), 1.0f);
+    d = (std::min)(1.0f, (std::max)(0.0f, d));
     return Math::Lerp(d, s_scaleNear, s_scaleFar);
 }
 
@@ -235,7 +236,7 @@ float FloatyLayer::CalcNearScale(float distance)
     static float s_valueFar = 1.0f;  // 0x00C00B30
     static float s_depthFar = 7.0f;  // 0x00C00B34
     float d = Math::InverseLerp(distance, s_depthNear, s_depthFar);
-    d = min(max(d, 0.0f), 1.0f);
+    d = (std::min)(1.0f, (std::max)(0.0f, d));
     return Math::Lerp(d, s_valueNear, s_valueFar);
 }
 

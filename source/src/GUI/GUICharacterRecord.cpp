@@ -1,4 +1,5 @@
 #include "PCH/GUIPCH.h"
+#include <algorithm>
 #include "GUI/GUICharacterRecord.h"
 #include "GUI/GUIPaperdoll.h"
 #include "GUI/DragonAgeGUISystem.h"
@@ -40,7 +41,7 @@ void GUI::GUICharacterRecord::UpdatePaperdoll(float dt)
 // FUNCTION: 0x0073BF80
 void GUI::GUICharacterRecord::ForScript_SetGameCompletionPercentage(float percentage)
 {
-    attr.Set(min(max(percentage, 0.0f), 100.0f));
+    attr.Set((std::min)(100.0f, (std::max)(0.0f, percentage)));
 }
 
 // FUNCTION: 0x0073BFF0

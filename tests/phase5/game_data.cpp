@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace io = dao::port::files;
+static_assert(io::fourCC("V3.2") == 0x322e3356u, "GFF version tag");
+static_assert(io::fourCC("\xff\x00\x80\xfe") == 0xfe8000ffu, "Unsigned little-endian bytes");
 
 namespace {
 struct File : io::Storage

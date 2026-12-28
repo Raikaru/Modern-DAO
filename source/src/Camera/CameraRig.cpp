@@ -1,6 +1,7 @@
 // The original translation unit of the object 0x006C21C0..0x006C50B0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#include <algorithm>
 #include "CCParty.h"
 #include "CameraRig.h"
 #include "Math/MathEpsilon.h"
@@ -470,7 +471,7 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
     Vector3f spherical = Vector3::ToSpherical(&delta);
     spherical.y += yawVelocity * dt;
     targetSpherical.z += pitchVelocity * dt;
-    targetSpherical.z = min(max(targetSpherical.z, pitchMin), pitchMax);
+    targetSpherical.z = (std::min)(pitchMax, (std::max)(pitchMin, targetSpherical.z));
     record->yawVelocity = yawVelocity;
     record->pitchVelocity = pitchVelocity;
     float newMeasuredYaw = spherical.y;
@@ -485,9 +486,9 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
     if (!(difference < Math::EPSILON) && !snapZoom)
     {
         float accel = s_zoomEaseAcceleration * difference * dt;
-        float speed = min(record->zoomSpeed + accel, s_zoomEaseMaxSpeed);
+        float speed = (std::min)(s_zoomEaseMaxSpeed, record->zoomSpeed + accel);
         record->zoomSpeed = speed;
-        float step = min(speed * dt, difference);
+        float step = (std::min)(difference, speed * dt);
         if (target < zoom)
             step = step * -1.0;
         zoom += step;
@@ -715,7 +716,7 @@ void CameraRig::ApplyPullInHit(const Math::Vector4f *hitPosition, float dt)
     if (fabs(wantedDistance - pullIn) > Math::EPSILON && pullIn < wantedDistance)
     {
         const float step = s_pullInRate * dt;
-        pullIn = min(pullIn + step, wantedDistance);
+        pullIn = (std::min)(wantedDistance, pullIn + step);
 
         const float factor = pullIn;
         offset.x = factor * direction.x;
@@ -1207,7 +1208,7 @@ void CameraRig::SetOrientation(Quaternion *q, float seconds, bool amountIsDurati
     float duration = 0.0f;
     if (!amountIsDuration)
     {
-        float c = min(Math::VectorUA4f::Dot4(&orientation.x, &q->x), 1.0f);
+        float c = (std::min)(1.0f, Math::VectorUA4f::Dot4(&orientation.x, &q->x));
         duration = acosf(c) * 57.29582595825195f;
     }
     behaviours[i]->rotationAngle = duration;

@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include <algorithm>
 #include "Quaternion.h"
 #include "Math/MathEpsilon.h"
 #include "CCParty.h"
@@ -201,7 +202,7 @@ void LookAt::RecomputeTargetRotation()
             float yaw2 = Quaternion::Yaw(&targetRotation);
             float pitch2 = Quaternion::Pitch(&targetRotation);
             targetRotation =
-                Quaternion::FromYawPitchRoll(min(max(yaw2, -90.0f), 90.0f), min(max(pitch2, -90.0f), 90.0f), 0.0f);
+                Quaternion::FromYawPitchRoll((std::min)(90.0f, (std::max)(-90.0f, yaw2)), (std::min)(90.0f, (std::max)(-90.0f, pitch2)), 0.0f);
             dirty = 0;
             return;
         }

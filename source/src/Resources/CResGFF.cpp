@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/ResourcesPCH.h"
+#include "Port/Files.h"
 #include "ResRef.h"
 #include "CResGFF.h"
 #include "ECBase/ECHashMap.h"
@@ -1186,13 +1187,13 @@ CResGFF::CResGFF(unsigned short resType, const ECBase::ECString &fileType, const
     if (resourceAC.resource != 0)
     {
         header = static_cast<Header *>(resourceAC.Data());
-        if (header->fileType != MAKEFOURCC(tag[0], fileTypeTag[1], fileTypeTag[2], fileTypeTag[3]))
+        if (header->fileType != dao::port::files::fourCC(fileTypeTag))
         {
             header = 0;
             return;
         }
         unsigned int version = header->version;
-        if (version != MAKEFOURCC(s_versionString[0], s_versionString[1], s_versionString[2], s_versionString[3]))
+        if (version != dao::port::files::fourCC(s_versionString))
         {
             header = 0;
             return;

@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GamePCH.h"
+#include <algorithm>
 #include "CProjectile.h"
 #include "CCArea.h"
 #include "CClientExoApp.h"
@@ -545,10 +546,10 @@ void CProjectile::ScatterMissAim()
     Quaternion::RotateVector(&radialDirection.xyzw, &axisRotation, &perpendicular);
 
     delta = targetPosition - Vector3f(position.v);
-    const float &limit = min(1.0f, Length(delta.simd) / kProjectileScatterDistance);
+    const float limit = (std::min)(Length(delta.simd) / kProjectileScatterDistance, 1.0f);
     const double sample = rand();
     const float scale = static_cast<float>(sample / RAND_MAX) * limit;
-    const float scatterScale = max(kProjectileMinScatterScale, scale);
+    const float scatterScale = (std::max)(scale, kProjectileMinScatterScale);
 
     delta = scatterScale * radialDirection + targetPosition - Vector3f(position.v);
     Vector3f missDirection(Vector3f::Uninitialized);

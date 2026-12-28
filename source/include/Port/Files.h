@@ -15,6 +15,16 @@ constexpr std::uint32_t invalidPosition = 0xffffffffu;
 // returned FILE and close it with fclose.
 enum class Mode { Read, Write };
 
+// Legacy resource tags are four bytes in little-endian order, even on
+// hosts where char is signed. The caller supplies four readable bytes.
+constexpr std::uint32_t fourCC(const char *tag) noexcept
+{
+    return std::uint32_t(static_cast<unsigned char>(tag[0])) |
+           std::uint32_t(static_cast<unsigned char>(tag[1])) << 8 |
+           std::uint32_t(static_cast<unsigned char>(tag[2])) << 16 |
+           std::uint32_t(static_cast<unsigned char>(tag[3])) << 24;
+}
+
 struct Open
 {
     unsigned access;

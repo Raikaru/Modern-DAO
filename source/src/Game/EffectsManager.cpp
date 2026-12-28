@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GamePCH.h"
+#include <algorithm>
 
 #include "EffectsManager.h"
 #include "CClientExoApp.h"
@@ -208,7 +209,7 @@ int EffectsHolder::GetTopEffectAnimationPriority()
 // FUNCTION: 0x0079F2A0
 void CGameEffect::AddElapsed(int delta)
 {
-    elapsed = min(duration, elapsed + delta);
+    elapsed = (std::min)(elapsed + delta, duration);
 }
 
 // FUNCTION: 0x0079F2C0
@@ -505,19 +506,19 @@ void EffectsManager::FitDurationToVisual(SEffectsHolder *holder, CGameEffect *ef
         if (!held)
         {
             int duration = effect->duration;
-            int total = max(0, obj->AnimationLength(0x1f6));
-            total += max(0, obj->AnimationLength(0x1f5));
+            int total = (std::max)(obj->AnimationLength(0x1f6), 0);
+            total += (std::max)(obj->AnimationLength(0x1f5), 0);
             int newDuration;
             if (durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY)
             {
-                int trimLength = max(0, obj->AnimationLength(0x1f7));
+                int trimLength = (std::max)(obj->AnimationLength(0x1f7), 0);
                 if (stopModeOne)
                 {
-                    newDuration = max(0, min(duration, total) - trimLength);
+                    newDuration = (std::max)((std::min)(total, duration) - trimLength, 0);
                 }
                 else
                 {
-                    newDuration = max(0, duration - trimLength);
+                    newDuration = (std::max)(duration - trimLength, 0);
                 }
             }
             else

@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GamePCH.h"
+#include <algorithm>
 #include "Math/Vector3f.h"
 #include "CSSubActionHandler.h"
 
@@ -1073,7 +1074,7 @@ int __cdecl CSSubActionHandler::HandleCreaturesInTheWay(CDataArrays *data, CCCre
         Vector3::Normalized(&unit, direction);
 
         float step;
-        goal.x = unit.x * (step = min(s_blockerProbeStepMax, length));
+        goal.x = unit.x * (step = (std::min)(length, s_blockerProbeStepMax));
         goal.y = unit.y * step;
         goal.z = step * unit.z;
         goal.v = _mm_add_ps(creature->position.v, goal.v);
@@ -1877,7 +1878,7 @@ bool CSSubActionHandler::ChooseAwayGoal(CCArea *area, CCCreature *creature, Math
     const double circumference = distance * 1.26f;
     bool result = false;
     bool found = false;
-    int step = max(10, min(90, static_cast<int>(creature->PersonalSpace() * 360.0 / circumference)));
+    int step = (std::max)((std::min)(static_cast<int>(creature->PersonalSpace() * 360.0 / circumference), 90), 10);
 
     s_randomSeed = s_randomSeed * 0x343fd + 0x269ec3;
     bool relaxed = false;

@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/CorePCH.h"
+#include <algorithm>
 #include <new>
 #include "InventoryFlagsGuard.h"
 #include "Math/MathEpsilon.h"
@@ -1052,7 +1053,7 @@ void CCParty::ModifyFollowerApproval(unsigned int id, int delta)
         PartyMemberApproval *m = (*arr)[i];
         if (m != 0 && m->objectId.Get() == id)
         {
-            m->approval.Set(min(max(m->approval.Get() + delta, -100), 100));
+            m->approval.Set((std::min)(100, (std::max)(-100, m->approval.Get() + delta)));
             break;
         }
     }

@@ -2,6 +2,7 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#include <algorithm>
 #include "Graphics/Format.h"
 #include "Math/AABBAssignment.h"
 #include "Math/Vector3Normalized.h"
@@ -452,23 +453,23 @@ void __cdecl Math::Matrix4x4f::OrthographicOffCenter(Matrix4x4f *out, float left
 void Renderer::ShadowMaps::Partition::AddSphere(const Math::Vector4f &center, float radius)
 {
     float v = center.x - radius;
-    casterBounds.min.x = max(min(casterBounds.min.x, v), sliceBounds.min.x);
+    casterBounds.min.x = (std::max)(sliceBounds.min.x, (std::min)(v, casterBounds.min.x));
     v = center.x + radius;
-    casterBounds.max.x = min(max(casterBounds.max.x, v), sliceBounds.max.x);
+    casterBounds.max.x = (std::min)(sliceBounds.max.x, (std::max)(v, casterBounds.max.x));
     v = center.y - radius;
-    casterBounds.min.y = max(min(casterBounds.min.y, v), sliceBounds.min.y);
-    casterBounds.max.y = min(max(casterBounds.max.y, (float)(center.y + radius)), sliceBounds.max.y);
+    casterBounds.min.y = (std::max)(sliceBounds.min.y, (std::min)(v, casterBounds.min.y));
+    casterBounds.max.y = (std::min)(sliceBounds.max.y, (std::max)((float)(center.y + radius), casterBounds.max.y));
     v = radius + center.z;
-    casterBounds.min.z = min(max(casterBounds.min.z, v), static_cast<float>(depthReach + sliceBounds.min.z));
+    casterBounds.min.z = (std::min)(static_cast<float>(depthReach + sliceBounds.min.z), (std::max)(v, casterBounds.min.z));
     v = center.z - radius;
-    casterBounds.max.z = max(min(casterBounds.max.z, v), sliceBounds.max.z);
+    casterBounds.max.z = (std::max)(sliceBounds.max.z, (std::min)(v, casterBounds.max.z));
     Math::AABB &bounds = casterBounds;
-    bounds.min.x = min(bounds.min.x, bounds.max.x - 1.0f);
-    bounds.max.x = max(bounds.max.x, bounds.min.x + 1.0f);
-    bounds.min.y = min(bounds.min.y, bounds.max.y - 1.0f);
-    bounds.max.y = max(bounds.max.y, bounds.min.y + 1.0f);
-    bounds.min.z = min(bounds.min.z, bounds.min.z + 1.0f);
-    bounds.max.z = max(bounds.max.z, bounds.max.z - 1.0f);
+    bounds.min.x = (std::min)(bounds.max.x - 1.0f, bounds.min.x);
+    bounds.max.x = (std::max)(bounds.min.x + 1.0f, bounds.max.x);
+    bounds.min.y = (std::min)(bounds.max.y - 1.0f, bounds.min.y);
+    bounds.max.y = (std::max)(bounds.min.y + 1.0f, bounds.max.y);
+    bounds.min.z = (std::min)(bounds.min.z + 1.0f, bounds.min.z);
+    bounds.max.z = (std::max)(bounds.max.z - 1.0f, bounds.max.z);
     ++casterCount;
 }
 

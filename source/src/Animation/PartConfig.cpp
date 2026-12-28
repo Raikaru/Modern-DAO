@@ -4,6 +4,7 @@
 // initializer (0x00AD3590) has its own .CRT$XCU block, apart from LookAt's object (0x006C9E40).
 
 #include "PCH/GamePCH.h"
+#include <algorithm>
 #include "CClientExoApp.h"
 #include "LookAt.h"
 
@@ -40,10 +41,10 @@ void LookAt::PartConfig::Load(C2DASource *gdaTable, unsigned int rowId)
     slowCos = cosf(slowCos * 0.5);
     fastCos = cosf(fastCos * 0.5);
 
-    maxAllowedYaw = min(max(maxAllowedYaw, 0.0f), maxAnimYaw);
-    maxAllowedYaw = min(max(maxAllowedYaw, 0.0f), -minAnimYaw);
-    maxAllowedPitch = min(max(maxAllowedPitch, 0.0f), maxAnimPitch);
-    maxAllowedPitch = min(max(maxAllowedPitch, 0.0f), -minAnimPitch);
+    maxAllowedYaw = (std::min)(maxAnimYaw, (std::max)(0.0f, maxAllowedYaw));
+    maxAllowedYaw = (std::min)(-minAnimYaw, (std::max)(0.0f, maxAllowedYaw));
+    maxAllowedPitch = (std::min)(maxAnimPitch, (std::max)(0.0f, maxAllowedPitch));
+    maxAllowedPitch = (std::min)(-minAnimPitch, (std::max)(0.0f, maxAllowedPitch));
 }
 
 // FUNCTION: 0x007F5FB0

@@ -130,7 +130,7 @@ class ThreatUpdate
     void Apply(ThreatEntry &entry) const
     {
         const float value = entry.threat + amount;
-        entry.threat = max(0.0f, value);
+        entry.threat = (std::max)(value, 0.0f);
     }
 
     float PlanarDistanceTo(const CCCreature &creature) const
@@ -160,13 +160,13 @@ void ThreatTable::UpdateAndSort(float amount, const Math::Vector4f *position)
         CCCreature *creature = g_clientExoApp->GetCreatureById(id);
         if (creature)
         {
-            const float distance = max(0.0f, update.PlanarDistanceTo(*creature));
+            const float distance = (std::max)(update.PlanarDistanceTo(*creature), 0.0f);
             if (distance < g_proximityRange)
                 proximity = ((g_proximityRange - distance) / g_proximityRange) * g_proximityMax;
         }
 
         ThreatEntry *entry = GetEntry(i);
-        entry->proximity = max(0.0f, proximity);
+        entry->proximity = (std::max)(proximity, 0.0f);
     }
     std::sort<EntryArray::iterator, const EntryLess &>(entries.begin(), entries.end(), EntryLess());
 }
@@ -192,7 +192,7 @@ void ThreatTable::ForScript_UpdateThreatTable(unsigned int objectId, float value
     {
         ThreatEntry *entry = GetEntry(index);
         const float total = entry->threat + value;
-        entry->threat = max(0.0f, total);
+        entry->threat = (std::max)(total, 0.0f);
     }
     else
     {
@@ -201,7 +201,7 @@ void ThreatTable::ForScript_UpdateThreatTable(unsigned int objectId, float value
         Resize(entries.size() + 1);
         ThreatEntry *entry = GetLastEntry();
         entry->id = objectId;
-        entry->threat = max(0.0f, value);
+        entry->threat = (std::max)(value, 0.0f);
     }
     Sort(EntryLess());
     if (count > 5)
