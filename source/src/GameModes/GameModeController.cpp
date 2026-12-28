@@ -1,9 +1,6 @@
 // The original translation unit of the object 0x0063FE70..0x00642BA0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#define FADE_MAX(x) ((x) > 0.0f ? (x) : 0.0f)
-#define FADE_MIN(x) ((x) < 1.0f ? (x) : 1.0f)
-
 #include "PCH/GamePCH.h"
 #include "Port/CalendarProvider.h"
 #include "KeyTexts.h"

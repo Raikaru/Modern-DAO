@@ -2,7 +2,6 @@
 #include "DirtySDK/NetCrit.h"
 #include "DirtySDK/Net.h"
 #include <windows.h>
-#include "TickCount.h"
 
 namespace DirtySDK
 {

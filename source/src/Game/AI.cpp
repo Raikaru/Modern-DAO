@@ -1,10 +1,6 @@
 // The original translation unit of the object 0x007C4970..0x007C4C30 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-
 #include "PCH/GamePCH.h"
 #include "AI.h"
 #include "GameModes.h"

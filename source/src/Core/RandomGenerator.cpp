@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <new>
 #include <cstring>
+#include <random>
 
 static const int kEntropyBufferSize = 128;
 
@@ -149,9 +150,13 @@ void RandomGenerator::AddTimingEntropy()
 void RandomGenerator::AddSystemEntropy()
 {
     std::uint64_t counter = 0;
-    // The original copies the existing stack contents into the entropy pool.
-    char stackBytes[kEntropyBufferSize];
-    memcpy(entropyBuffer, stackBytes, sizeof(stackBytes));
+    // The original read uninitialized stack memory here. Seed the same
+    // buffer from the host without changing the game's deterministic steps.
+    std::random_device device;
+    std::uniform_int_distribution<unsigned> octet(0, 255);
+    auto *bytes = reinterpret_cast<unsigned char *>(entropyBuffer);
+    for (int i = 0; i < kEntropyBufferSize; ++i)
+        bytes[i] = static_cast<unsigned char>(octet(device));
     if (::dao::port::Time::counter(counter))
     {
         AddEntropy(&counter, sizeof(counter));
