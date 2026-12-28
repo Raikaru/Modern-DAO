@@ -64,3 +64,14 @@ For the optional updater, `DAO_DISABLE_UPDATER` selects the offline provider on 
 * `linux_host` tests UTF-8 file paths, metadata, directory enumeration, inotify, profile updates and cleanup. The INI implementation accepts game-style ASCII section and key names, UTF-8 values and a UTF-8 BOM. It refuses to overwrite a link, a binary file or invalid text. Writes replace one file via a temporary sibling. Only concurrent writers in the same process are serialized.
 
 A pass here covers specific components. The full Windows game also needs the [engine and provider tests](../../LINKED.md), installed game files and a playtest. Keep the private runtime, original saves, SDKs and profile contents outside the source tree.
+
+## Optional movie sampling check
+
+`movie_vectors` evaluates the production placement function for a synthetic 1280 × 720 source, matching the size of the seven sampled clips. It tests fit and crop on 15 displays from 640 × 480 to 7680 × 4320, including 1280 × 800, ultrawide, portrait and odd-sized displays. CTest runs the geometry test on the CPU.
+
+For a separate GPU check, generate the inputs locally from the port root. Use the executable path for the generator you selected. Visual Studio places it in the configuration subdirectory, such as `build-host/Release/movie_vectors.exe`. Use a terminal that sends standard output to a file as plain UTF-8 or ASCII.
+
+    build-host/movie_vectors > vectors.json
+    python tests/phase5/check_movie_gpu.py vectors.json movie_gpu.py
+
+The generated Python file contains the test and numeric rectangles only. Run `python movie_gpu.py` on a CUDA host with PyTorch. It uses a synthetic four-channel texture, bilinear interpolation and clamped edges. Each sampled pixel center is checked against an independent aspect-ratio calculation and an analytical color function. The test reports edge ties separately. It does not run the D3D9 rasterizer, sample decoded film or measure frame rate. No test in this directory starts a paid cloud session.
