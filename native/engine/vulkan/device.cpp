@@ -284,6 +284,7 @@ public:
         return *out ? D3D_OK : D3DERR_NOTFOUND;
     }
     HRESULT SetDepthStencilSurface(IDirect3DSurface9 *value) override {
+        std::lock_guard guard(context->lock);
         auto v = surface(value);
         if (v && !(v.texture->usage & D3DUSAGE_DEPTHSTENCIL)) return D3DERR_INVALIDCALL;
         depth.bind(value);
@@ -292,6 +293,9 @@ public:
     }
     HRESULT GetDepthStencilSurface(IDirect3DSurface9 **out) override {
         if (!out) return D3DERR_INVALIDCALL;
+        // A GUI preview can borrow the surface on the update thread. Keep
+        // the binding alive until copy() has acquired its own reference.
+        std::lock_guard guard(context->lock);
         depth.copy(out);
         return *out ? D3D_OK : D3DERR_NOTFOUND;
     }

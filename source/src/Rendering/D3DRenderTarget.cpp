@@ -10,6 +10,7 @@
 #include "D3DDriver/D3DTexture2D.h"
 #include "D3DDriver/D3DTextureCubeMap.h"
 #include "D3DDriver/D3DViewport.h"
+#include "D3DDriver/TextureDepth.h"
 #include "ECFileAccess/JPGFileAccess.h"
 #include "ECFileAccess/PNGFileAccess.h"
 #include "Renderer/FrameBufferEffects.h"
@@ -203,23 +204,22 @@ void D3DDriver::D3DRenderTarget::CreateTexture2DTarget(IDirect3DDevice9 *dev)
     }
     if (depthMode == Graphics::RenderTargetDepthDevice)
     {
-        IDirect3DSurface9 *ds = 0;
-        dev->GetDepthStencilSurface(&ds);
-        D3DSURFACE_DESC desc;
-        ds->GetDesc(&desc);
-        if (desc.MultiSampleType != D3DMULTISAMPLE_NONE)
+        const TextureDepth selected = AcquireTextureDepth(dev, w, h, D3DFMT_D24S8);
+        depthSurface = selected.surface;
+        if (selected.owned)
         {
-            ds->Release();
-            ds = 0;
+            depthMode = Graphics::RenderTargetDepthOwn;
+            depthSurfaceNotOwned = false;
+            depthFormat = D3DFMT_D24S8;
+            flags |= 1;
         }
-        depthSurface = ds;
-        if (ds)
+        if (depthSurface)
         {
             flags |= 2;
         }
         else
         {
-            flags &= ~2u;
+            flags &= ~3u;
         }
     }
     else

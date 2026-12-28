@@ -35,6 +35,7 @@
 #include "D3DDriver/D3DVertexStreamDriver.h"
 #include "D3DDriver/D3DViewport.h"
 #include "D3DDriver/ShaderMember.h"
+#include "D3DDriver/TextureDepth.h"
 #include "ECBase/ECDynArray.h"
 #include "ECBase/ECString.h"
 #include "Eclipse/IGraphicsInternal.h"
@@ -870,14 +871,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
     switch (depthMode)
     {
     case Graphics::RenderTargetDepthDevice: {
-        device->GetDepthStencilSurface(&depth);
-        D3DSURFACE_DESC desc;
-        depth->GetDesc(&desc);
-        if (desc.MultiSampleType != D3DMULTISAMPLE_NONE)
-        {
-            depth->Release();
-            depth = 0;
-        }
+        const TextureDepth selected = AcquireTextureDepth(device, tex->GetWidth(), tex->GetHeight(),
+                                                          s_formatToD3D[formatIndex]);
+        depth = selected.surface;
+        if (selected.owned)
+            depthMode = Graphics::RenderTargetDepthOwn;
         break;
     }
     case Graphics::RenderTargetDepthOwn: {

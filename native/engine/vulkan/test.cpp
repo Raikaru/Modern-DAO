@@ -2,6 +2,7 @@
 // display server or middleware and exercises the same game-facing device.
 #include "objects.h"
 #include "shader_words.h"
+#include "../../../source/include/D3DDriver/TextureDepth.h"
 #include <cstddef>
 #include <cstdlib>
 
@@ -179,6 +180,31 @@ struct Fixture {
 };
 
 
+void previewDepth(Fixture &f)
+{
+    IDirect3DSurface9 *current = nullptr;
+    ok(f.d->GetDepthStencilSurface(&current), "Default depth binding");
+    Ref<IDirect3DSurface9> original;
+    original.attach(current);
+    auto shared = D3DDriver::AcquireTextureDepth(f.d, width, height, D3DFMT_D24S8);
+    expect(!shared.owned && shared.surface == current, "Should share the existing depth surface");
+    shared.surface->Release();
+
+    ok(f.d->SetDepthStencilSurface(nullptr), "Start a colour-only pass");
+    auto preview = D3DDriver::AcquireTextureDepth(f.d, 256, 512, D3DFMT_D24S8);
+    expect(preview.owned && preview.surface, "No depth surface for the character preview");
+    Ref<IDirect3DSurface9> local;
+    local.attach(preview.surface);
+    D3DSURFACE_DESC desc{};
+    ok(local.get()->GetDesc(&desc), "Read preview depth description");
+    expect(desc.Width == 256 && desc.Height == 512 && desc.Format == D3DFMT_D24S8 &&
+           desc.MultiSampleType == D3DMULTISAMPLE_NONE, "Wrong preview depth surface");
+    expect(f.d->GetDepthStencilSurface(&current) == D3DERR_NOTFOUND && !current,
+           "Creating the preview changed the active depth binding");
+    ok(f.d->SetDepthStencilSurface(local.get()), "Bind preview depth");
+    ok(f.d->SetDepthStencilSurface(original.get()), "Restore scene depth");
+}
+
 void palette(Fixture &f)
 {
     // Two frames in flight, then reuse both slots. The last frame draws
@@ -299,6 +325,7 @@ try {
     expect(!Program::length(vertexCode, std::size(vertexCode) - 1), "Truncated shader");
     expect(Program::length(pixelCode, std::size(pixelCode)) == std::size(pixelCode), "Pixel shader size");
     Fixture f;
+    previewDepth(f);
     palette(f);
     materials(f);
     overlay(f);
