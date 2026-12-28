@@ -35,6 +35,16 @@ Keep `--speedtree-bridge` on both compilation and link invocations. It selects t
 
 The output is `..\engine64\out\DAOrigins64.exe`. There are 764 game compilation units, 25 PCH objects and 84 members in five static libraries. The linker records a response file, map, log, JSON summary and an unresolved-symbol CSV. On success that CSV contains only the header. An import library alone would not prove the presence of working providers. The next two checks exercise the DLLs and audit the staged images.
 
+### Alternative host profile
+
+To exercise the C++ providers together, repeat the x64 game build in a separate output directory with `--standard-host`. The x86 control and middleware builds stay the same. For example, use this command in the x64 prompt.
+
+    python build64.py --sdk ..\sdk --build ..\engine64-standard --jobs 4 --compact-pch --standard-host --physx284 ..\v2.8.4_win --speedtree-bridge ..\providers\x64\SpeedTreeBridge.lib --d3dx9 ..\amd64\d3dx9.lib --lib ..\media\x64\visibility.lib --lib ..\media\x64\media.lib --link
+
+Keep `--standard-host` when linking this configuration again. Its build marker includes the selected profile. Mixing synchronization objects, thread handles or heap ownership between profiles can corrupt process state. The compiler includes [the profile header](source/include/Port/Providers/StandardHost.h) for all game translation units and PCH creators.
+
+Use the staging command below with `--engine ..\engine64-standard --folder DAOPhase5Standard` and use the new folder's `Play64.cmd`. Give this build its own save copies. Its machine provider uses fallback settings for unavailable Windows registry information. The updater is disabled. Direct3D, DirectInput and the middleware DLLs are still required.
+
 ### Test the two adapters
 
     python media_build.py test --game ..\game --tools ..\media --out ..\checks --speech --video-cycles 30

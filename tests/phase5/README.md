@@ -48,6 +48,7 @@ The game calls these through `dao::port`. The third column names a service or ty
 | Message pump, cursor, placement and styles | WINDOW | `window::display()` |
 | Adapter memory estimate | ADAPTER | `adapter::videoMemoryBytes` |
 | Keyboard and mouse events | INPUT | `input::open` and `input::Devices` |
+| TCP and UDP sockets | NETWORK | `network::transport` |
 | Local updater and transport | UPDATE | `updater::Backend` and `updater::Channel` |
 | Single-key profile settings | SETTINGS | `settings()` |
 | Paths and user data | LOCATION | `paths::absolute`, `paths::documents` |
@@ -61,7 +62,9 @@ The game calls these through `dao::port`. The third column names a service or ty
 | Visibility | VISIBILITY | `visibility::bind` and `visibility::selectedObjects()` |
 | Vegetation | VEGETATION | `vegetation::view()`, `vegetation::createWind()` and `vegetation::evaluate` |
 
-The game network backend is selected by the source list. The [contract](../../source/include/Port/Network.h) defines a pointer-sized socket, an IPv4 endpoint and the resolution and wait operations. The [Windows implementation](../../source/src/Network/CNetLayerInternalWin32.cpp) owns native socket operations. A second implementation would replace that unit in the build.
+The [socket contract](../../source/include/Port/Network.h) defines endpoint records, task entry points and pointer-sized handles. The [IPv4 transport](../../source/include/Port/Providers/Ipv4Sockets.h) implements the default Windows and Linux providers. The [game integration](../../source/src/Network/CNetLayerInternalWin32.cpp) keeps its historical build-plan filename. Define `DAO_NETWORK_PROVIDER_HEADER` to provide the same transport operations for a different host.
+
+For a full game build with multiple providers switched together, see [the alternative AMD64 host profile](../../LINKED.md#alternative-host-profile).
 
 For the optional updater, `DAO_DISABLE_UPDATER` selects the offline provider on Windows. A custom `DAO_UPDATE_PROVIDER_HEADER` takes precedence. The offline provider leaves installed content alone. It does not change the game's other network code.
 
@@ -70,6 +73,7 @@ For the optional updater, `DAO_DISABLE_UPDATER` selects the offline provider on 
 * `portable` tests clock rollover, calendar boundaries, UTF-8 and tag conversion, allocation, recursive locks, manual and automatic events, semaphores, worker completion, updater timeouts, endpoint parsing and byte order, file arithmetic, visibility lifetime, wind defaults, movie sequencing, audio retry policy and simulation steps. It selects the standard implementations explicitly where possible.
 * `unicode` checks every Unicode scalar value on the current host, including embedded zero and supplementary characters. `unicode_reference` compares all encoded bytes with an independent stream from Python.
 * `engine_core` compiles the production atomic, mutex, event and semaphore sources and exercises the graphics command ring. On Windows, `engine_standard` recompiles those same files against the standard synchronization provider. Only these targets put a minimal stand-in for the engine precompiled header on the include path.
+* `network` checks UDP port allocation, readiness, peeking, oversized frames, source endpoints, TCP in both directions, remote close and repeated startup and teardown. All sockets bind to the local loopback interface. No remote service is required.
 * `input` replays keyboard and mouse changes, tests held modifiers, focus and reacquisition, checks wheel accumulation and verifies that movement uses the last contributing event timestamp.
 * `updater_channel` checks that a missing service opens no transport. The Windows test uses its own loopback peers for the command channel and heartbeat. It never invokes an installed updater. The offline variant exercises the no-service path.
 * `windows_host` exercises a hidden window, resize and quit messages, an adapter memory query, named locks, file and directory notifications, INI operations, UTF-16 conversion, the heap and threads. It leaves services and web pages alone.
