@@ -64,6 +64,7 @@ public:
     Ref &operator=(const Ref &) = delete;
     ~Ref() { if (value) value->Release(); }
     void bind(T *obj) {
+        if (obj == value) return;
         if (obj) obj->AddRef();
         attach(obj);
     }
@@ -205,6 +206,7 @@ public:
     ~BoundProgram() { if (value) value->drop(); }
     void bind(Interface *shader) {
         auto *next = static_cast<ProgramType *>(shader);
+        if (next == value) return;
         if (next) next->retain();
         auto *old = std::exchange(value, next);
         if (old) old->drop();

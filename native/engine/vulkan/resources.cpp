@@ -254,7 +254,10 @@ Slice Campaign::Impl::mesh(MeshBuffer &buffer, Size offset, Size bytes)
                              0, 0, nullptr, 1, &barrier, 0, nullptr);
         buffer.resident = std::move(region);
     }
-    slot->active.emplace_back(buffer.resident);
+    if (buffer.resident->recording != recording) {
+        slot->active.emplace_back(buffer.resident);
+        buffer.resident->recording = recording;
+    }
     return {buffer.resident->page->buffer, buffer.resident->offset + offset};
 }
 
@@ -301,7 +304,12 @@ ResidentImage &Campaign::Impl::image(Texture &texture)
         }
         texture.resident = std::move(object);
     }
-    slot->active.emplace_back(texture.resident);
+    // Retain each allocation once per command buffer. A synchronous
+    // readback can start a new recording even before the next present.
+    if (texture.resident->recording != recording) {
+        slot->active.emplace_back(texture.resident);
+        texture.resident->recording = recording;
+    }
     return *texture.resident;
 }
 
@@ -335,6 +343,7 @@ void Campaign::Impl::barrier(View view, VkImageLayout to)
     auto &object = image(*view.texture);
     auto &prior = object.layouts.at(view.level + t.levels * view.layer);
     if (prior == to && to == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) return;
+    object.sampled = false;
     endPass();
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.image = object.image;
@@ -373,6 +382,7 @@ void Campaign::Impl::barrier(View view, VkImageLayout to)
 void Campaign::Impl::upload(Texture &t)
 {
     auto &object = image(t);
+    if (!t.needsUpload) return;
     bool generate = false;
     for (unsigned layer = 0; layer < t.layers; ++layer) {
         for (unsigned level = 0; level < t.levels; ++level) {
@@ -389,6 +399,7 @@ void Campaign::Impl::upload(Texture &t)
         }
     }
     if (generate && (t.usage & D3DUSAGE_AUTOGENMIPMAP)) mipmaps(t);
+    t.needsUpload = false;
 }
 
 void Campaign::Impl::mipmaps(Texture &texture)
@@ -483,7 +494,7 @@ Texture &Campaign::Impl::fallback(Dimension kind)
         dummy = std::make_unique<Texture>(D3DFMT_A8R8G8B8, kind, 1, 1, 1, 1, 0, D3DPOOL_MANAGED);
         for (auto &p : dummy->planes) {
             p.bytes = {0, 0, 0, 255};
-            p.dirty = true;
+            dummy->markDirty(p);
         }
     }
     return *dummy;

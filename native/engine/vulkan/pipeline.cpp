@@ -125,8 +125,11 @@ void Campaign::Impl::releasePipelines()
 
 VkDescriptorSet Campaign::Impl::allocateSet()
 {
+    // A slot's fence has retired before nextSet is reset. Keep the sets
+    // and overwrite every binding used by the new draw before binding it.
+    // Never update a set twice in the same recording.
     constexpr unsigned maxSets = 512;
-    if (slot->pool == slot->pools.size()) {
+    if (slot->nextSet == slot->sets.size()) {
         VkDescriptorPoolSize sizes[]{{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, textureBinding * maxSets},
                                       {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, textureSlots * maxSets}};
         VkDescriptorPoolCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -136,24 +139,32 @@ VkDescriptorSet Campaign::Impl::allocateSet()
         VkDescriptorPool pool{};
         check(vkCreateDescriptorPool(device, &ci, nullptr, &pool), "Campaign descriptor pool");
         slot->pools.push_back(pool);
+        std::array<VkDescriptorSetLayout, maxSets> layouts;
+        layouts.fill(descriptors);
+        std::array<VkDescriptorSet, maxSets> batch;
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = pool;
+        ai.descriptorSetCount = maxSets;
+        ai.pSetLayouts = layouts.data();
+        check(vkAllocateDescriptorSets(device, &ai, batch.data()), "Campaign descriptors");
+        slot->sets.insert(slot->sets.end(), batch.begin(), batch.end());
     }
-    VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    ai.descriptorPool = slot->pools[slot->pool];
-    ai.descriptorSetCount = 1;
-    ai.pSetLayouts = &descriptors;
-    VkDescriptorSet set{};
-    check(vkAllocateDescriptorSets(device, &ai, &set), "Campaign descriptors");
-    if (++slot->allocated == maxSets) { slot->allocated = 0; ++slot->pool; }
-    return set;
+    return slot->sets[slot->nextSet++];
 }
 
-VkSampler Campaign::Impl::sampler(const Sampling &state, unsigned lod, bool shadow)
+VkSampler Campaign::Impl::sampler(unsigned index, const Sampling &state, unsigned lod, bool shadow)
 {
+    auto &last = lastSamplers[index];
+    if (last.handle && last.lod == lod && last.shadow == shadow && last.state.data == state.data)
+        return last.handle;
     Key key(state.data.begin(), state.data.end());
     key.push_back(lod);
     key.push_back(shadow);
     auto &out = samplers[key];
-    if (out) return out;
+    if (out) {
+        last = {state, lod, shadow, out};
+        return out;
+    }
     VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     ci.addressModeU = address(state[D3DSAMP_ADDRESSU]);
     ci.addressModeV = address(state[D3DSAMP_ADDRESSV]);
@@ -173,6 +184,7 @@ VkSampler Campaign::Impl::sampler(const Sampling &state, unsigned lod, bool shad
     ci.borderColor = border == 0xffffffff ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE :
                      border >> 24 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
     check(vkCreateSampler(device, &ci, nullptr, &out), "Campaign sampler");
+    last = {state, lod, shadow, out};
     return out;
 }
 
@@ -201,8 +213,9 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         colors[i] = targets.srgb && fmt.srgb ? fmt.srgb : fmt.format;
     }
     const auto depth = targets.depth ? targets.depth.texture->pixel.format : VK_FORMAT_UNDEFINED;
-    Key key{vertex.id, s.fragment ? s.fragment->id : 0u, unsigned(b.topology), shadows,
-            targets.count, colors[0], colors[1], colors[2], colors[3], unsigned(depth)};
+    auto &key = pipelineKey;
+    key.assign({vertex.id, s.fragment ? s.fragment->id : 0u, unsigned(b.topology), shadows,
+                targets.count, colors[0], colors[1], colors[2], colors[3], unsigned(depth)});
     for (auto state : {D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
         D3DRS_ALPHATESTENABLE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_BLENDOP,
         D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_BLENDOPALPHA, D3DRS_SRCBLENDALPHA,
@@ -212,6 +225,27 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         D3DRS_CCW_STENCILFUNC, D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS,
         D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS})
         key.push_back(r[state]);
+
+    // Hash only for placement. Verify all state, including the declaration
+    // contents (the game can release a layout and reuse its address).
+    unsigned instanced = 0;
+    for (unsigned i = 0; i < strides.size(); ++i)
+        if (s.streams[i].frequency & D3DSTREAMSOURCE_INSTANCEDATA) instanced |= 1u << i;
+    unsigned hash = (vertex.id * 31 + key[1]) * 31 + strides[0];
+    hash = (hash * 31 + r[D3DRS_CULLMODE]) * 31 + r[D3DRS_ALPHAREF];
+    hash = (hash * 31 + r[D3DRS_ALPHABLENDENABLE]) * 31 + r[D3DRS_ZWRITEENABLE];
+    auto &entry = recent[hash % recent.size()];
+    const auto &elements = *s.elements;
+    if (entry.pipeline && entry.state == key && entry.strides == strides && entry.instanced == instanced &&
+        entry.elements.size() == elements.size() &&
+        (elements.empty() || !std::memcmp(entry.elements.data(), elements.data(),
+                                          elements.size() * sizeof(D3DVERTEXELEMENT9))))
+        return *entry.pipeline;
+    entry.pipeline = nullptr;
+    entry.state = key;
+    entry.strides = strides;
+    entry.instanced = instanced;
+    entry.elements = elements;
 
     std::array<VkVertexInputAttributeDescription, 16> attributes{};
     // At most 16 shader inputs are in use. Map them to dense Vulkan
@@ -243,7 +277,10 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         attributes[attributeCount++] = {v.register_index, binding, format, offset};
     }
     auto &out = pipelines[key];
-    if (out.handle) return out;
+    if (out.handle) {
+        entry.pipeline = &out;
+        return out;
+    }
     out.streams = streams;
     out.bindingCount = bindingCount;
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -341,6 +378,7 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
     pi.pDynamicState = &dyn;
     pi.layout = layout;
     check(vkCreateGraphicsPipelines(device, cache, 1, &pi, nullptr, &out.handle), "Campaign pipeline");
+    entry.pipeline = &out;
     return out;
 }
 

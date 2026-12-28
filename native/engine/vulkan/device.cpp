@@ -232,8 +232,7 @@ public:
                     if (from.written) context->gpu.read({a, first + i, face});
                     if (from.bytes.empty()) continue;
                     to.bytes = from.bytes;
-                    to.dirty = true;
-                    to.written = false;
+                    b->markDirty(to);
                 }
             }
         });
@@ -333,6 +332,7 @@ public:
     HRESULT SetTexture(DWORD stage, IDirect3DBaseTexture9 *value) override {
         const auto i = samplerSlot(stage);
         if (i >= textureSlots) return D3DERR_INVALIDCALL;
+        if (textures[i].get() == value) return D3D_OK;
         textures[i].bind(value);
         state.textures[i] = texture(value);
         return D3D_OK;

@@ -72,12 +72,11 @@ State::State()
     }
 }
 
-void Scratch::reset(VkDevice device)
+void Scratch::reset()
 {
     active.clear();
     uniforms = {};
-    used = upload = pool = allocated = 0;
-    for (auto handle : pools) check(vkResetDescriptorPool(device, handle, 0), "Reset descriptor pool");
+    used = upload = nextSet = 0;
 }
 
 Campaign::Impl::Impl(unsigned w, unsigned h, SDL_Window *window)
@@ -109,7 +108,8 @@ void Campaign::Impl::start()
     if (cmd) return;
     auto next = frames->begin();
     slot = &scratch.at(next.index);
-    slot->reset(device);
+    slot->reset();
+    ++recording;
     cmd = next.commands;
     bound = VK_NULL_HANDLE;
 }
@@ -260,13 +260,13 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     // Stage only registers the two shaders read. A palette can be shared by
     // multiple material draws, but each new pose must get its own storage.
     const auto set = allocateSet();
-    VkDescriptorBufferInfo banks[textureBinding]{};
-    VkDescriptorImageInfo images[textureSlots]{};
-    VkWriteDescriptorSet writes[textureBinding + textureSlots]{};
+    VkDescriptorBufferInfo banks[textureBinding];
+    VkDescriptorImageInfo images[textureSlots];
+    VkWriteDescriptorSet writes[textureBinding + textureSlots];
     unsigned writeCount = 0;
     auto write = [&](unsigned i, VkDescriptorType type) -> VkWriteDescriptorSet & {
         auto &w = writes[writeCount++];
-        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         w.dstSet = set;
         w.dstBinding = i;
         w.descriptorCount = 1;
@@ -278,11 +278,13 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
             if (!(prog.constants & (1u << i))) return;
             const unsigned index = first + i;
             auto &u = slot->uniforms[index];
-            if (!u.slice.buffer || u.revision != registers.revisions[i]) {
-                u.slice = transient(sizeof(data), limits.minUniformBufferOffsetAlignment, data.data());
+            const Size bytes = i == 0 ? sizeof(data[0]) * prog.floatRegisters : sizeof(data);
+            if (u.bytes < bytes || u.revision != registers.revisions[i]) {
+                u.slice = transient(bytes, limits.minUniformBufferOffsetAlignment, data.data());
                 u.revision = registers.revisions[i];
+                u.bytes = bytes;
             }
-            banks[index] = {u.slice.buffer, u.slice.offset, sizeof(data)};
+            banks[index] = {u.slice.buffer, u.slice.offset, bytes};
             write(index, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &banks[index];
         };
         bank(0, registers.floats);
@@ -317,14 +319,21 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
             std::any_of(ts.colors.begin(), ts.colors.end(), [t](View v) { return v.texture == t; }))
             t = &fallback(kind);
         upload(*t);
-        for (unsigned layer = 0; layer < t->layers; ++layer)
-            for (unsigned level = 0; level < t->levels; ++level)
-                if (t->resident->layouts[level + t->levels * layer] != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-                    barrier({t, level, layer}, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        auto &image = *t->resident;
+        if (!image.sampled) {
+            for (unsigned layer = 0; layer < t->layers; ++layer)
+                for (unsigned level = 0; level < t->levels; ++level)
+                    if (image.layouts[level + t->levels * layer] != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+                        barrier({t, level, layer}, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            image.sampled = true;
+        }
         const auto &settings = s.samplers[i];
         bool compare = t->pixel.depth() && unsigned(t->format) != MAKEFOURCC('I','N','T','Z');
         if (compare) shadows |= 1u << i;
-        images[i] = {sampler(settings, t->lod, compare), imageView({t}, false, settings[D3DSAMP_SRGBTEXTURE]),
+        const bool srgb = settings[D3DSAMP_SRGBTEXTURE] && t->pixel.srgb;
+        auto &view = image.sampledViews[srgb];
+        if (!view) view = imageView({t}, false, srgb);
+        images[i] = {sampler(i, settings, t->lod, compare), view,
                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         write(textureBinding + i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo = &images[i];
     }
@@ -340,6 +349,10 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     const auto &pipe = pipeline(s, vertex, b, ts, shadows, strides);
     const auto first = std::int64_t(b.base) + b.minimum;
     require(first >= 0, "Negative vertex range");
+    // Bind the dense set of input streams together, retaining each
+    // slice's bounds even when several streams share the same GPU page.
+    std::array<VkBuffer, 16> buffers;
+    std::array<Size, 16> offsets, lengths;
     for (unsigned binding = 0; binding < pipe.bindingCount; ++binding) {
         const unsigned i = pipe.streams[binding];
         Slice data;
@@ -363,9 +376,12 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
             length = v.stride ? std::min(available, Size(vertices) * v.stride) : available;
             data = mesh(*v.buffer, startByte, length);
         }
-        // A draw can only reference its own slice of a shared GPU page.
-        vkCmdBindVertexBuffers2(cmd, binding, 1, &data.buffer, &data.offset, &length, nullptr);
+        buffers[binding] = data.buffer;
+        offsets[binding] = data.offset;
+        lengths[binding] = length;
     }
+    if (pipe.bindingCount)
+        vkCmdBindVertexBuffers2(cmd, 0, pipe.bindingCount, buffers.data(), offsets.data(), lengths.data(), nullptr);
     if (b.indexed) {
         const bool wide = (b.indicesUP ? b.formatUP : s.indexFormat) == D3DFMT_INDEX32;
         const unsigned size = wide ? 4 : 2;
@@ -375,17 +391,30 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
         vkCmdBindIndexBuffer(cmd, data.buffer, data.offset, wide ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
     }
     beginPass(ts);
+    const bool firstDraw = !bound;
     if (pipe.handle != bound) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe.handle);
         bound = pipe.handle;
     }
     // D3D9 raster coordinates use integer pixel centres and a top-left origin.
     const auto &v = s.viewport;
-    const VkViewport viewport{v.X + .5f, v.Y + v.Height + .5f, float(v.Width), -float(v.Height), v.MinZ, v.MaxZ};
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &scissor);
-    vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, s.rs[D3DRS_STENCILREF]);
-    vkCmdSetBlendConstants(cmd, unpack(s.rs[D3DRS_BLENDFACTOR]).data());
+    const VkViewport next{v.X + .5f, v.Y + v.Height + .5f, float(v.Width), -float(v.Height), v.MinZ, v.MaxZ};
+    if (firstDraw || std::memcmp(&viewport, &next, sizeof(next))) {
+        viewport = next;
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+    }
+    if (firstDraw || std::memcmp(&this->scissor, &scissor, sizeof(scissor))) {
+        this->scissor = scissor;
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+    }
+    if (firstDraw || stencilReference != s.rs[D3DRS_STENCILREF]) {
+        stencilReference = s.rs[D3DRS_STENCILREF];
+        vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
+    }
+    if (firstDraw || blendFactor != s.rs[D3DRS_BLENDFACTOR]) {
+        blendFactor = s.rs[D3DRS_BLENDFACTOR];
+        vkCmdSetBlendConstants(cmd, unpack(blendFactor).data());
+    }
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
     if (b.indexed) vkCmdDrawIndexed(cmd, count, instances, 0, -int(b.minimum), 0);
     else vkCmdDraw(cmd, count, instances, 0, 0);

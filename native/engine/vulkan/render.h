@@ -46,6 +46,11 @@ struct Texture {
     unsigned levels, layers, lod = 0;
     std::vector<Pixels> planes;
     std::shared_ptr<ResidentImage> resident;
+    bool needsUpload = true;
+    void markDirty(Pixels &p) {
+        p.dirty = needsUpload = true;
+        p.written = false;
+    }
     bool attachment() const { return (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL)) != 0; }
     Pixels &plane(unsigned level, unsigned layer = 0) { return planes.at(level + layer * levels); }
 };
@@ -74,7 +79,7 @@ struct Stream {
 };
 
 struct Constants {
-    std::array<std::array<float, 4>, 256> floats{};
+    std::array<std::array<float, 4>, floatRegisterCapacity> floats{};
     std::array<std::array<int, 4>, 16> integers{};
     std::array<std::array<int, 4>, 16> booleans{};
     std::array<std::uint64_t, 3> revisions{};

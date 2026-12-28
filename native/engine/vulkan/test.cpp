@@ -256,6 +256,40 @@ void materials(Fixture &f)
     expect(f.pixel(25) == red && f.pixel(75) == red, "Descriptor pool rollover");
 }
 
+void constantRanges(Fixture &f)
+{
+    constexpr DWORD matrix[]{
+        D3DVS_VERSION(3, 0), dcl, position, dst(D3DSPR_INPUT, 0), dcl, position, dst(D3DSPR_OUTPUT, 0),
+        op(D3DSIO_M4x4, 3), dst(D3DSPR_OUTPUT, 0), src(D3DSPR_INPUT, 0), src(D3DSPR_CONST, 12), D3DSIO_END
+    };
+    expect(Program(matrix, std::size(matrix)).floatRegisters == 16, "Matrix omitted its last constant row");
+    expect(Program(vertexCode, std::size(vertexCode)).floatRegisters == 256, "Relative palette truncated");
+    expect(Program(pixelCode, std::size(pixelCode)).floatRegisters == 1, "Unused constants in short material");
+
+    // Switch to a larger bank with no intervening pixel constant update.
+    // The cached upload for the first shader cannot serve the second.
+    auto *d = f.d;
+    IDirect3DPixelShader9 *original{};
+    ok(d->GetPixelShader(&original), "Save material");
+    const float left[]{1, 0, 0, 1}, right[]{0, 1, 0, 1};
+    ok(d->SetPixelShaderConstantF(0, left, 1), "Low constant");
+    ok(d->SetPixelShaderConstantF(187, right, 1), "High constant");
+    f.clear();
+    for (unsigned reg : {0u, 187u}) {
+        const DWORD code[]{D3DPS_VERSION(3, 0), mov, dst(D3DSPR_COLOROUT, 0), src(D3DSPR_CONST, reg), D3DSIO_END};
+        IDirect3DPixelShader9 *shader{};
+        ok(d->CreatePixelShader(code, &shader), "Create constant material");
+        ok(d->SetPixelShader(shader), "Bind constant material");
+        shader->Release();
+        f.pose(reg ? 1 : -1);
+        f.draw();
+    }
+    f.read();
+    expect(f.pixel(25) == red && f.pixel(75) == 0xff00ff00, "Stale uniform range");
+    ok(d->SetPixelShader(original), "Restore material");
+    original->Release();
+}
+
 void overlay(Fixture &f)
 {
     auto *d = f.d;
@@ -328,6 +362,7 @@ try {
     previewDepth(f);
     palette(f);
     materials(f);
+    constantRanges(f);
     overlay(f);
     screenSpace(f);
     std::puts("Campaign Vulkan palette, material, stencil, blending, screen coordinates and readback passed");

@@ -42,6 +42,7 @@ struct Page {
 struct Region {
     std::shared_ptr<Page> page;
     Size offset = 0, size = 0;
+    std::uint64_t recording = 0;
     ~Region() { if (page) page->release(offset, size); }
 };
 
@@ -50,6 +51,9 @@ struct ResidentImage {
     std::shared_ptr<Region> storage;
     std::map<std::uint32_t, VkImageView> views;
     std::vector<VkImageLayout> layouts;
+    std::uint64_t recording = 0;
+    bool sampled = false;
+    VkImageView sampledViews[2]{};
     ~ResidentImage();
 };
 
@@ -63,15 +67,16 @@ struct Scratch {
     std::vector<std::shared_ptr<Page>> uploads;
     std::vector<std::shared_ptr<void>> active;
     std::vector<VkDescriptorPool> pools;
-    std::size_t upload = 0, pool = 0;
-    unsigned allocated = 0;
+    std::vector<VkDescriptorSet> sets;
+    std::size_t upload = 0, nextSet = 0;
     Size used = 0;
     struct Uniform {
         std::uint64_t revision = 0;
+        Size bytes = 0;
         Slice slice;
     };
     std::array<Uniform, textureBinding> uniforms{};
-    void reset(VkDevice device);
+    void reset();
 };
 
 struct TargetSet {
@@ -105,6 +110,7 @@ struct Campaign::Impl {
     VkFormat depthStencil = VK_FORMAT_D24_UNORM_S8_UINT;
     std::array<Scratch, 2> scratch{};
     Scratch *slot = nullptr;
+    std::uint64_t recording = 0;
     VkCommandBuffer cmd{};
     bool rendering = false;
     TargetSet current{};
@@ -114,8 +120,29 @@ struct Campaign::Impl {
     VkPipelineLayout layout{};
     VkPipelineCache cache{};
     VkPipeline bound{};
+    VkViewport viewport{};
+    VkRect2D scissor{};
+    DWORD stencilReference = 0, blendFactor = 0;
+    struct SamplerBinding {
+        Sampling state{};
+        unsigned lod = 0;
+        bool shadow = false;
+        VkSampler handle{};
+    };
+    std::array<SamplerBinding, textureSlots> lastSamplers{};
     using Key = std::vector<std::uint32_t>;
     std::map<Key, Pipeline> pipelines;
+    // The map owns all pipelines. This bounded index avoids resolving
+    // vertex semantics again for common shader and declaration pairs.
+    struct PipelineEntry {
+        Key state;
+        State::Elements elements;
+        std::array<unsigned, 16> strides;
+        unsigned instanced;
+        const Pipeline *pipeline = nullptr;
+    };
+    std::array<PipelineEntry, 512> recent{};
+    Key pipelineKey;
     std::map<Key, VkShaderModule> modules;
     std::map<Key, VkSampler> samplers;
     std::uint64_t frame = 0;
@@ -146,7 +173,7 @@ struct Campaign::Impl {
     void clear(const State &state, DWORD flags, DWORD color, float depth, DWORD stencil,
                unsigned count, const D3DRECT *rectangles);
     VkDescriptorSet allocateSet();
-    VkSampler sampler(const Sampling &state, unsigned lod, bool shadow);
+    VkSampler sampler(unsigned slot, const Sampling &state, unsigned lod, bool shadow);
     VkShaderModule shader(const Program &program, const Program *fragment, ShaderOptions options);
     const Pipeline &pipeline(const State &state, const Program &vertex, const Batch &batch,
                              const TargetSet &targets,

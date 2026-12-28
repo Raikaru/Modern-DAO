@@ -38,10 +38,7 @@ HRESULT lockBox(Context &c, View view, D3DLOCKED_BOX *out, const D3DBOX *box, DW
         }
         p.prepare();
         p.locked = true;
-        if (!(flags & D3DLOCK_READONLY)) {
-            p.written = false;
-            p.dirty = true;
-        }
+        if (!(flags & D3DLOCK_READONLY)) view.texture->markDirty(p);
         auto at = region.Front * p.sliceBytes + region.Top / block * p.rowBytes + region.Left / block * fmt.bytes;
         *out = {int(p.rowBytes), int(p.sliceBytes), p.bytes.data() + at};
     });

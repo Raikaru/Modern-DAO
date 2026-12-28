@@ -1,6 +1,7 @@
 #include "program.h"
 
 #include "shader_words.h"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <memory>
@@ -31,6 +32,34 @@ unsigned registerType(std::uint32_t token)
 {
     return ((token & D3DSP_REGTYPE_MASK) >> D3DSP_REGTYPE_SHIFT) |
            ((token & D3DSP_REGTYPE_MASK2) >> D3DSP_REGTYPE_SHIFT2);
+}
+
+// Bound the leading portion of the float bank an SM2/3 program can read.
+// Relative indexing includes the whole palette, even if only c0 appears
+// in the bytecode. Matrix instructions read consecutive registers.
+unsigned floatRegisterCount(const std::vector<std::uint32_t> &code)
+{
+    unsigned limit = 0;
+    for (std::size_t i = 1; i < code.size();) {
+        const auto token = code[i++];
+        const auto op = token & D3DSI_OPCODE_MASK;
+        const auto count = op == D3DSIO_COMMENT ? (token >> 16) & 0x7fff : (token >> 24) & 15;
+        i += count; // Program::length already validated the instruction bounds.
+        if (op == D3DSIO_COMMENT || op == D3DSIO_DEF || op == D3DSIO_DEFI || op == D3DSIO_DEFB ||
+            op == D3DSIO_DCL) continue;
+        const unsigned rows = (op == D3DSIO_M4x4 || op == D3DSIO_M3x4) ? 4 :
+                              (op == D3DSIO_M4x3 || op == D3DSIO_M3x3) ? 3 : op == D3DSIO_M3x2 ? 2 : 1;
+        for (auto j = i - count; j < i; ++j) {
+            const auto operand = code[j];
+            const auto type = registerType(operand);
+            if (type == D3DSPR_CONST2 || type == D3DSPR_CONST3 || type == D3DSPR_CONST4)
+                return floatRegisterCapacity;
+            if (type != D3DSPR_CONST) continue;
+            if (operand & D3DSHADER_ADDRMODE_RELATIVE) return floatRegisterCapacity;
+            limit = std::max(limit, (operand & D3DSP_REGNUM_MASK) + rows);
+        }
+    }
+    return limit ? std::min(limit, floatRegisterCapacity) : floatRegisterCapacity;
 }
 
 // Several material shaders write a second color even during single-target
@@ -112,6 +141,7 @@ Program::Program(const std::uint32_t *tokens, std::size_t words) : id(nextId++)
     if (!n) throw std::invalid_argument("Missing shader end token");
     vertex = (tokens[0] >> 16) == 0xfffe;
     code.assign(tokens, tokens + n);
+    floatRegisters = floatRegisterCount(code);
     Descriptors resources;
     signature.type = VKD3D_SHADER_STRUCTURE_TYPE_SCAN_SIGNATURE_INFO;
     resources.info.next = &signature;

@@ -10,6 +10,7 @@ namespace dao::gfx::game {
 
 constexpr unsigned pixelSlots = 16, vertexSlots = 4, textureSlots = pixelSlots + vertexSlots;
 constexpr unsigned textureBinding = 6; // two stages, each with float, integer and boolean registers
+constexpr unsigned floatRegisterCapacity = 256;
 enum class Dimension : std::uint8_t { none, image, cube, volume };
 
 struct ShaderOptions {
@@ -34,6 +35,7 @@ struct Program {
     vkd3d_shader_scan_signature_info signature{};
     std::array<Dimension, pixelSlots> textures{};
     std::uint32_t constants = 0;
+    unsigned floatRegisters = 0;
 };
 
 const Program &screenVertex();
