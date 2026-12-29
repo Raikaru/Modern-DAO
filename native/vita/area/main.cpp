@@ -3,6 +3,9 @@
 #include "pace/pace.h"
 #include "simd/simd.h"
 #include "../vita.h"
+#ifdef DAO_AREA_CAMPAIGN
+#include "../adventure/session.h"
+#endif
 
 #include <psp2/ctrl.h>
 #include <psp2/display.h>
@@ -117,7 +120,14 @@ void fatal(const char *message)
 
 class App {
 public:
-    explicit App(Renderer &r, Checkpoint p) : renderer(r), previous(p) {}
+    explicit App(Renderer &r, Checkpoint p) : renderer(r), previous(p)
+    {
+#ifdef DAO_AREA_CAMPAIGN
+        SceIoStat info{};
+        campaignAvailable=sceIoGetstat("ux0:data/dao-area/campaign/start.txt",&info)>=0;
+        campaignSelected=campaignAvailable;
+#endif
+    }
 
     void run()
     {
@@ -133,14 +143,14 @@ public:
                 }
                 load();
                 const auto action = play();
-                scene.reset();
+                leave();
                 if (!action) break;
                 if (action & linkButton) link();
                 else if (action & SCE_CTRL_SELECT) nextArea();
                 else localTest(bool(action & SCE_CTRL_DOWN),
                                (action & SCE_CTRL_DOWN) && (pad.down & SCE_CTRL_LTRIGGER));
             } catch (const std::exception &e) {
-                scene.reset();
+                leave();
                 checkpoint(storage,Phase::failure,area);
                 draw(renderer,"AREA UNAVAILABLE",e.what(),"CROSS  RETRY     SELECT  NEXT AREA",
                      "TRIANGLE  LINK     CIRCLE  CLOSE");
@@ -158,7 +168,39 @@ public:
     }
 
 private:
-    void nextArea() { area = AreaId((unsigned(area)+1)%3); }
+    void leave()
+    {
+#ifdef DAO_AREA_CAMPAIGN
+        campaign.reset();
+#endif
+        scene.reset();
+    }
+
+    const Scene &displayScene() const
+    {
+#ifdef DAO_AREA_CAMPAIGN
+        if (campaign) return campaign->scene();
+#endif
+        return *scene;
+    }
+
+    void nextArea()
+    {
+#ifdef DAO_AREA_CAMPAIGN
+        if (campaignSelected) { campaignSelected=false; area=AreaId::forest; return; }
+        if (area==AreaId::denerim && campaignAvailable) { campaignSelected=true; return; }
+#endif
+        area=AreaId((unsigned(area)+1)%3);
+    }
+
+#ifdef DAO_AREA_CAMPAIGN
+    void transfer()
+    {
+        draw(renderer,"CAMPAIGN","READING AREA DATA","WAITING FOR COLLISION AND GEOMETRY","");
+        while (!campaign->ready()) sceDisplayWaitVblankStart();
+        campaign->finish(renderer);
+    }
+#endif
 
     void link()
     {
@@ -172,11 +214,19 @@ private:
 
     void load()
     {
-        scene.reset();
+        leave();
         selectNeon(neonAvailable());
         checkpoint(storage,Phase::loading,area);
         const auto size = sizes[resolution];
         renderer.resize(size.width,size.height);
+#ifdef DAO_AREA_CAMPAIGN
+        if (campaignSelected) {
+            auto content=adventure::Files::read(std::string(storage)+"/campaign",textureBudget);
+            campaign=std::make_unique<adventure::Session>(std::move(content));
+            transfer();
+            return;
+        }
+#endif
         draw(renderer,areaTitle(area),"READING AREA DATA","LEFT STICK  WALK     RIGHT STICK  LOOK",
              "SQUARE  CONTROLS     TRIANGLE  LINK");
         AreaLoader files(storage,area,textureBudget);
@@ -223,7 +273,7 @@ private:
             overlay.width = sizes[resolution].width;
             overlay.height = sizes[resolution].height;
             overlay.targetHz = fullRate ? 60 : 30;
-            auto input = pad.sample(scene->hasCompanion());
+            auto input = pad.sample(displayScene().hasCompanion());
             if ((pad.down & SCE_CTRL_LTRIGGER) && (pad.down & SCE_CTRL_SQUARE)) input.zoom = 0;
             inspected |= input.inspect;
             reset |= input.reset;
@@ -238,16 +288,44 @@ private:
                 input.inspect = inspected;
                 input.reset = reset;
                 input.order = order;
-                scene->tick(input);
+#ifdef DAO_AREA_CAMPAIGN
+                if (campaign) campaign->tick(input);
+                else
+#endif
+                    scene->tick(input);
                 inspected = reset = order = false;
                 accum -= 1;
             }
             simTime += micros() - start;
-            scene->prepare(frame,overlay.width,overlay.height,fullRate ? float(accum) : 1.f);
+            const float fraction=fullRate ? float(accum) : 1.f;
+#ifdef DAO_AREA_CAMPAIGN
+            if (campaign) {
+                if (campaign->busy()) {
+                    // Don't include a file transfer in either the next tick
+                    // or the FPS window. Clear views into the retired scene.
+                    frame={};
+                    transfer();
+                    before=sampleStart=micros();
+                    accum=1;
+                    frames=0;
+                    simTime=waitTime=0;
+                    overlay.fps=0;
+                    lastVblank=unsigned(sceDisplayGetVcount());
+                    hold=0;
+                    pad.read();
+                    continue;
+                }
+                campaign->prepare(frame,overlay.width,overlay.height,fraction);
+            } else
+#endif
+                scene->prepare(frame,overlay.width,overlay.height,fraction);
             frame.paced = !fullRate;
             overlay.run = hold ? "HOLD CIRCLE TO CLOSE" : nullptr;
+#ifdef DAO_AREA_CAMPAIGN
+            if (!hold && campaign) overlay.run=campaign->message();
+#endif
             if (overlay.mode == Overlay::Mode::timings) overlay.cache = renderer.textureStats();
-            drawHud(frame,*scene,overlay);
+            drawHud(frame,displayScene(),overlay);
             const auto timing = renderer.render(frame);
             waitTime += timing.waitMs;
             if (first) {
@@ -303,6 +381,10 @@ private:
     unsigned resolution = 0;
     Pad pad;
     std::unique_ptr<Scene> scene;
+#ifdef DAO_AREA_CAMPAIGN
+    std::unique_ptr<adventure::Session> campaign;
+    bool campaignAvailable=false, campaignSelected=false;
+#endif
 };
 } // namespace
 } // namespace dao::vita

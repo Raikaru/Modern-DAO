@@ -113,7 +113,9 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
         ui.text(36,405,"D-PAD     RESOLUTION");
         ui.text(36,428,"START     RETURN");
         ui.text(36,451,"SELECT    CHANGE AREA");
-        ui.line(500,"CROSS  INSPECT     SQUARE  STATS     TRIANGLE  LINK");
+        ui.line(500,scene.pack().campaignArea.empty() ?
+                    "CROSS  INSPECT     SQUARE  STATS     TRIANGLE  LINK" :
+                    "CROSS  USE     SQUARE  STATS     TRIANGLE  LINK");
     } else if (data.mode == Overlay::Mode::timings) {
         const auto &s = scene.stats();
         ui.box(20,67,359,data.cache.poolBytes ? 168 : 121,ink);

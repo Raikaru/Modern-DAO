@@ -27,6 +27,10 @@ struct SceneStats {
 class Scene {
 public:
     Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity);
+    // Build collision, check the spawn and derive render data without
+    // disturbing a live GPU scene. Call upload once after staging succeeds.
+    explicit Scene(AssetPack pack, unsigned maxActors = Population::capacity);
+    void upload(Renderer &renderer);
     void reset();
     void tick(Input input, Physics::Clock clock = nullptr);
     // Interpolate only what is drawn. A second view of a tick must never

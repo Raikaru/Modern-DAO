@@ -17,6 +17,10 @@ The [1.03 measurements](../../../evidence/vita/trail-103.md) cover 60 Hz
 presentation with fixed-step movement and include intermediate builds.
 The larger resident packs still need a hardware test.
 
+The optional [campaign exploration mode](../adventure/README.md)
+connects movement to original interaction scripts and authored door
+destinations. It requires additional private data files.
+
 ## Try the area
 
 Use [the handoff guide](../bridge/Trail-Start.txt) for the Windows helper.

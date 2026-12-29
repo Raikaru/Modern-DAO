@@ -91,6 +91,12 @@ struct Frustum {
 } // namespace
 
 Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
+    : Scene(std::move(pack),maxActors)
+{
+    upload(renderer);
+}
+
+Scene::Scene(AssetPack pack, unsigned maxActors)
     : assets(std::move(pack)), world(assets.makePhysics()), actorLimit(maxActors)
 {
     avatar.resize(assets.meshes.size());
@@ -125,9 +131,14 @@ Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
 #endif
     opaque.reserve(assets.instances.size());
     alpha.reserve(assets.instances.size());
+    reset();
+}
+
+void Scene::upload(Renderer &renderer)
+{
+    if (assets.vertices.empty()) throw std::logic_error("SCENE ALREADY UPLOADED");
     renderer.upload(assets.upload());
     assets.discardStaging();
-    reset();
 }
 
 void Scene::partition()
