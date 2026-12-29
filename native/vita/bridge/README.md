@@ -1,5 +1,10 @@
 # Standalone Windows companion for DAO Physics
 
+For unattended native build changes and automatic relaunch, use
+[DAO Trail Lab](../companion/README.md). Its Windows x64 panel uses
+the owner's rclone mount and a dedicated VitaCompanion user module.
+The instructions below cover the older interactive console helpers.
+
 This small console application uses only the Go standard library. It runs
 in the foreground on the PC, connects to the owner-specified VitaShell
 address and saves validated test reports to a private synchronized folder.

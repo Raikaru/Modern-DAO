@@ -5,6 +5,10 @@ For actual area loading, animated walking and native GXM rendering, see
 The [1.01 results](../../evidence/vita/trail-101.md) cover 32 physical
 requests, including nine minute-long walks. A running link can execute
 [batches](bridge/README.md#preparing-a-batch-without-changing-the-app).
+For unattended QA builds, [DAO Trail Lab](companion/README.md) adds
+a separate test title, signed updates and a Windows x64 panel.
+The first owner installation reached staging. The initial device link
+and on-console update still await verification.
 The original smoke benchmark below uses a separate package and title.
 
 This small benchmark runs the same six physics workloads on Vita and a

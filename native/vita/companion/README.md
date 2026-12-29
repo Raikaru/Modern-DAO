@@ -1,0 +1,233 @@
+# DAO Trail Lab
+
+The Lab updates one installed homebrew title for unattended tests on a
+dedicated Vita. The device owner installs [the kit once](Start-Here.txt).
+A developer can then submit a signed build and up to 32 test inputs in
+one file. Windows verifies it, the handheld runs one test per launch and
+the results return through the owner's private rclone mount.
+
+The ordinary [DAO Trail](../area/README.md) and [DAO Physics](../README.md)
+titles keep their existing behavior. `DAOQA0001` is the separate test title.
+It reads the six installed `ux0:data/dao-area` files and can exercise real
+Box3D and GXM code. A QA build is a benchmark program. It has no interactive
+campaign, background file server or game assets.
+
+[Validation notes](../../../evidence/vita/trail-lab.md) distinguish physical
+runs, Linux tests, Wine and ARM emulation. The owner confirmed the
+initial transfer. The link and build switch still require a physical result.
+
+## How an update runs
+
+1. At setup the panel transfers the QA VPK, `trailcompanion.suprx` and a
+   locally generated random pairing to `ux0:data/dao-trail-qa/` through
+   VitaShell FTP. It reads back all three files. The owner installs the
+   bubble and activates the user plugin under `*main` once. The installer
+   never edits the shell configuration. Stop FTP after this one transfer.
+2. On external power at the unlocked home screen, the module answers a
+   paired status check. The panel runs the first local [batch](presets/baseline.txt)
+   and sends the second [build and batch](presets/update-test.txt) through
+   the normal deployment path. Six successful receipts across two different
+   build IDs demonstrate an actual launch and replacement on that device.
+3. The Windows panel polls the private folder for `qa-<job>.daq`. The
+   acceptance window defaults to 48 hours and is capped at seven days.
+   Two specific starter jobs are pinned into the panel for offline setup.
+   A generic expired inbox file cannot start a new test. Once an admitted
+   run has begun its result can still be collected after expiration.
+4. Before a change the module checks external power, the installed title,
+   its metadata, the area files and whether another application is running.
+   It verifies the publisher signature and SHA-512 digest, skips identical
+   content and otherwise checks a temporary copy before changing the
+   executable. It keeps the previous file for interruption recovery.
+   Before each launch it verifies the installed bytes again.
+5. The app consumes one [local request](../area/README.md#offline-qa-title),
+   executes the requested preset, publishes its result and completion record,
+   and exits. The panel checks run ID, compiled build ID, platform, exact size
+   and payload. A complete CSV with any `FAIL` row is a failed check. Only
+   complete passing batches become the new recovery build.
+6. The panel saves the active run before launch. After a connection loss
+   or PC restart it tries to collect that same ID first. A missing launch
+   record allows one retry with the same ID within 45 seconds. A completed
+   request cannot be launched twice by retrying its acknowledgment.
+7. An app exit without a receipt gets a 45-second grace period. A still
+   running test has a six-minute budget. An unreachable shell can delay
+   recovery until it answers. A failed candidate triggers restoration of
+   the last verified build and a new `status` launch. A failed initial batch
+   or recovery stops the queue for local review. A checkpoint records the
+   last observed phase, area and percent. It cannot distinguish a crash,
+   power loss or manual exit by itself.
+
+**Owner control.** The foreground Windows panel can be minimized. Pause
+stops dispatch and polling. Circle inside a QA run requests a persistent
+local stop. Only an explicit local Resume clears that stop. The AC checkbox
+refreshes the PC idle timer while the panel is enabled. No service or
+scheduled task is installed. Wi-Fi, power, an unlocked device, a stable
+private address, Windows sign-in and the mount must remain available.
+A frozen shell, reboot, system confirmation, changed address or unavailable
+mount can still require local intervention.
+
+## Trust and scope
+
+The user module adapts the lifecycle, network ownership, launch and power
+handling of [VitaCompanion at 89f2f0f](https://github.com/devnoname120/vitacompanion/tree/89f2f0fbd31b7b60efd298a09b0c636a9716f5f6)
+under its [MIT license](VitaCompanion-LICENSE). It replaces the upstream
+command service with six typed operations. There is no general FTP server,
+shell, configurable target, kernel plugin, button injection or remote
+management of plugins, the operating system or other apps. This edition
+does not use the stock wire protocol. Install only this edition for the Lab.
+
+* The initial FTP transfer is plaintext. Use a trusted private LAN. Anyone
+  who sees that transfer may obtain the device pairing. The Vita stores
+  `pair.bin` locally. Windows protects its pairing with per-user DPAPI.
+  Neither is distributed with the kit. Do not forward ports.
+* Subsequent exchanges use TCP 32192 on a private IPv4 interface. The Windows
+  client only contacts the selected address. Each endpoint contributes a
+  random challenge. The record layer uses XChaCha20-Poly1305 with random
+  nonces and binds the challenges, direction, record number and length.
+  The device implementation uses [Monocypher 4.0.3](https://monocypher.org/download/).
+  The Go side uses `golang.org/x/crypto`.
+* The [publisher](../bridge/qapack/README.md) signs both the complete job
+  and a separate certificate binding the build ID to the executable digest.
+  The Windows verifier also checks the safe VitaSDK SELF profile, title,
+  fixed VPK files, sizes and every command. The module verifies the native
+  executable's certificate independently. Only the local panel converts
+  the authenticated list to individual test requests.
+* The publisher is trusted to approve native code. No archive inspection
+  proves that a program is harmless. Protect the signing seed outside
+  source control, kits, CI logs and synced folders. Review all source and
+  build inputs. Use a separate disposable publisher for simulation.
+* Each signed file carries a complete VPK for review and local recovery.
+  Only the verified executable changes on the device. New title metadata,
+  protocol versions, a replacement publisher, a new module, app resources
+  or a different asset format may require a new installation. Keep the
+  stable interface when iterating on engine code.
+
+## Build and rehearse
+
+Use Linux, Go 1.26 or newer, Python 3.9+, CMake 3.22+, Ninja, VitaSDK on
+`PATH` with `VITASDK` set and a clean Box3D checkout at
+`804557eb957ae77454c33f09b34a23bd4ffb0708`. Set `BOX3D` to that checkout
+and `PACKS` to the private [converted areas](../convert/README.md). Use
+absolute paths. The ordinary console helpers still use the Go 1.22 module.
+The Lab uses a separate `lab.mod` and `lab.sum`.
+
+From the project root, use a private directory outside all repositories
+and cloud mounts. The CMake build pins the four Monocypher source hashes.
+
+```sh
+umask 077
+ROOT="$PWD"
+LAB="$ROOT/native/vita/companion"
+BRIDGE="$ROOT/native/vita/bridge"
+WORK="$HOME/.local/share/dao-trail"
+mkdir -p "$WORK"
+MONO="$WORK/monocypher"
+git clone https://github.com/LoupVaillant/Monocypher.git "$MONO"
+git -C "$MONO" checkout --detach ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f
+python3 -B "$LAB/tests/rehearse.py" --box3d "$BOX3D" --monocypher "$MONO" \
+  --packs "$PACKS" --out "$WORK/rehearsal" --long --rclone
+```
+
+The output path must be new. The last two flags add two 1,800-frame
+walks, a continuous eight-test run and a local rclone round trip. The test adapter uses
+an ephemeral loopback port, temporary files and launch markers. Tests
+execute only the locally compiled Linux QA binaries. They never execute
+received files. The two Linux simulations use a dry renderer. Nothing in
+the rehearsal contacts a real Vita, publishes a job or logs into a drive.
+
+## Build the owner kit
+
+Use reviewed builds and a separate owner publisher. Reuse the existing
+private publisher for all subsequent jobs. The first command group below
+builds local tools and generates a publisher **once**. Keep a private
+backup of the seed. Never send it to a handheld or package it.
+
+```sh
+cd "$BRIDGE"
+mkdir -p "$WORK/jobs"
+go build -trimpath -buildvcs=false -o "$WORK/trail-release" ./cmd/trail-release
+go build -trimpath -buildvcs=false -tags lab -modfile=lab.mod -o "$WORK/trail-results" .
+cd "$WORK"
+./trail-release keygen -key publisher.seed > publisher.pub.new && mv publisher.pub.new publisher.pub
+```
+
+For a new build, change `BUILD` and the texture budget as needed. Use the
+same format for all future candidates. Each build gets a fresh identity.
+
+```sh
+BUILD="$WORK/base"
+BUDGET=8
+BUILD_ID=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+cmake -G Ninja -S "$ROOT/native/vita/area" -B "$BUILD" \
+  -DCMAKE_BUILD_TYPE=Release -DDAO_BOX3D_ROOT="$BOX3D" \
+  -DDAO_AREA_QA_BUILD="$BUILD_ID" -DDAO_AREA_TEXTURE_MIB="$BUDGET" \
+  -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+cmake --build "$BUILD" --parallel 4
+```
+
+Repeat the build block starting with `BUILD="$WORK/probe"` and `BUDGET=4`.
+The module and panel must have the same public key. The packaging tool
+checks that pin in the module and the exact two startup command lists.
+It creates a new archive, includes notices and verifies its contents.
+
+```sh
+cd "$WORK"
+PUB=$(cat publisher.pub)
+cmake -G Ninja -S "$LAB" -B module -DCMAKE_BUILD_TYPE=Release \
+  -DMONOCYPHER_ROOT="$MONO" -DTRAIL_PUBLISHER="$PUB" \
+  -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+cmake --build module --parallel 4
+mkdir first second
+./trail-release sign -key publisher.seed -vpk base/dao-qa.vpk \
+  -commands "$LAB/presets/baseline.txt" -out first
+./trail-release sign -key publisher.seed -vpk probe/dao-qa.vpk \
+  -commands "$LAB/presets/update-test.txt" -out second
+python3 -B "$LAB/package.py" --public publisher.pub --baseline first/qa-*.daq \
+  --update second/qa-*.daq --module module/trailcompanion.suprx \
+  --monocypher "$MONO" --output DAO-Trail-Lab.zip
+```
+
+## Submit changes and check results
+
+After commissioning, build another candidate using the same title and
+safe profile. A new Windows package is unnecessary for compatible changes.
+For a repeatable first remote test use [the acceptance batch](presets/acceptance.txt).
+It requests status, Elven Ruins physics, a Denerim photo and a one-minute
+Denerim walk at 720×408. The app uses the existing installed scenes.
+
+```sh
+cd "$WORK"
+./trail-release sign -key publisher.seed -vpk "$BUILD/dao-qa.vpk" \
+  -commands "$LAB/presets/acceptance.txt" -out jobs -ttl 48h
+```
+
+Keep the original signed job locally. Record its printed `ID` and use
+`JOB="$WORK/jobs/qa-$ID.daq"`. Verify with
+`./trail-release verify -pub "$PUB" -job "$JOB"`. Put only that file in
+the existing private bench folder. The panel ignores old text requests,
+unknown names, incomplete syncs, invalid signatures and replayed job IDs.
+rclone directory caching and write-back can delay visibility. Local
+readback through a mount is distinct from remote receipt. Wait for all
+listed result files, since a summary may synchronize first.
+
+The first setup writes `qa-<id>-staged.json` and `qa-<id>-linked.json`.
+Each job writes `qa-<id>-accepted.json`, `qa-result-<run>-<preset>.*` and
+`qa-<id>-summary.json`. Private captures contain only the test scene.
+Collect these into a local directory `REPORTS`. Verify them using the
+previously issued local job, even if its dispatch window has now closed.
+
+```sh
+./trail-results -pub "$PUB" -job "$JOB" -id "$ID" -reports "$REPORTS" \
+  -plans "$WORK/inputs-$ID"
+python3 -B "$ROOT/native/vita/area/pace/report.py" --source vita \
+  --packs "$PACKS" --requests "$WORK/inputs-$ID" "$REPORTS"/qa-result-*-tour.csv
+```
+
+Use one job per report directory for the scoring example. The optional
+`-plans` output must be new. The checker defaults to `vita`. Use
+`-platform host` for the Linux simulator and `--source desktop` for its
+pace report. A local owner retry of a failed baseline gets a new receipt
+ID. In that case set `-receipt` to the retry ID. A failed test exits
+nonzero even after a successful restore. The checker binds the results to
+the signed job and validates their internal consistency. Reports depend
+on the integrity of the paired PC and private folder. They do not provide
+independent hardware attestation.

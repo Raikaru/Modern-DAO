@@ -611,3 +611,86 @@ func TestLoopbackAcceptance(t *testing.T) {
 	}
 	t.Log("status, Ruins physics, Denerim photo and Denerim tour verified with the existing pace scorer")
 }
+
+// Run the real polling loop at its shipping intervals. Only the OS launch
+// callback is simulated. The worker must progress without test-side calls
+// to begin, step, flush, resume or any other scheduler operation.
+func TestLoopbackUnattended(t *testing.T) {
+	if os.Getenv("TRAIL_LAB_LONG") != "1" {
+		t.Skip("opt in to the uninterrupted panel worker test")
+	}
+	l := newFixture(t)
+	remote, raw := l.sign(l.a.VPK, l.clock, "status", "denerim-walk")
+	l.m.probe = l.b
+	l.m.now = time.Now
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); l.m.run(ctx) }()
+	defer func() { cancel(); <-stopped }()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	jobs := []*qapack.Job{l.a, l.b, remote}
+	current, index, launches := 0, 0, 0
+	for current < len(jobs) {
+		select {
+		case <-ctx.Done():
+			t.Fatalf("worker stopped at batch %d, run %d", current, index)
+		case <-tick.C:
+		}
+		expected := jobs[current]
+		if l.exists("launch") {
+			if index >= len(expected.Commands) {
+				t.Fatal("unexpected extra launch")
+			}
+			want := "DAOQA1 " + expected.RunID(index) + " " + expected.Build + " " + expected.Commands[index] + "\n"
+			if string(l.get(box+"/request.txt")) != want {
+				t.Fatal("unexpected test sequence")
+			}
+			l.runHost(expected)
+			launches++
+			index++
+		}
+		path := filepath.Join(l.m.mount, "qa-"+expected.ID+"-summary.json")
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		if index != len(expected.Commands) {
+			t.Fatal("premature summary")
+		}
+		current++
+		index = 0
+		if current == 2 {
+			// Arrival of the first independent job after both local checks.
+			putLab(t, filepath.Join(l.m.mount, remote.Name()), raw)
+		}
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("worker did not finish publishing")
+		case <-tick.C:
+		}
+		files, err := os.ReadDir(filepath.Join(l.m.root, "out"))
+		mustLab(t, err)
+		if len(files) == 0 {
+			break
+		}
+	}
+	cancel()
+	<-stopped
+	for _, j := range jobs {
+		if r := l.summary(j); r.Result != "pass" {
+			t.Fatal("failed report")
+		}
+	}
+	for _, kind := range []string{"staged", "linked"} {
+		file := filepath.Join(l.m.mount, "qa-"+l.a.ID+"-"+kind+".json")
+		if len(getLab(t, file)) == 0 {
+			t.Fatal("missing startup receipt")
+		}
+	}
+	if launches != 8 || l.state().Good != remote.ID || l.exists("launch") {
+		t.Fatal("lost or duplicated request")
+	}
+	t.Log("uninterrupted run completed 8 tests, 2 executable switches and all 3 verified summaries")
+}

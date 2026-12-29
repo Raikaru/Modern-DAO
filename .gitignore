@@ -41,6 +41,23 @@ area-online-*.txt
 area-closed-*.txt
 area-failed-*.txt
 
+# Private DAO Trail Lab releases, local pairing and unredacted test evidence
+*.seed
+*.dpapi
+*.suprx
+*.daq
+**/dao-trail-qa/
+**/DAO Trail Lab/
+pair.bin
+qa-*-staged.json
+qa-*-linked.json
+qa-*-accepted.json
+qa-*-summary.json
+qa-result-*.csv
+qa-result-*.txt
+qa-result-*.png
+.dao-*.partial
+
 # VS, CMake and the build folders used in the port documentation
 .vs/
 *.suo
