@@ -41,6 +41,10 @@ CTest can run the private files on a host or via the ARM cross-compiling
 emulator. Pass `DAO_ITEM_REPLAY`, `DAO_INTERACTION_REPLAY` and
 `DAO_INTERACTION_AREAS` to CMake as absolute paths.
 
+Use the optional [campaign module pack](MODULE.md) to deliver queued
+world-map events and test campaign startup. That path also supplies
+module locals, default settings and a live tag directory.
+
 ## Runtime contract
 
 1. Decode `Interactions` once and use `world::Area::read` for the current
@@ -110,8 +114,9 @@ placements, including seven resolved direct requests. These are CPU-side
 replay results. The standalone VitaSDK SELF cross-compiled with both
 smoke tests. No physical Vita measurement of this private replay is implied.
 
-Deferred events retain typed payloads for later processing. The module
-must still execute its own handler to display and resolve a world map.
+The area-only replay stops at queued module events. The module replay
+executes the campaign handlers and applies map state changes. Actual
+UI presentation and choosing a destination remain tasks for the host.
 Attack orders need the actual combat queue. Plot scripts, object searches,
 locked interactions, immediate delivery, dialogue, inventory, campaign
 UI and persistent save writes remain incomplete. The VM rejects unknown

@@ -68,6 +68,12 @@ class Gff {
     std::vector<Type> types;
     std::string fileType;
 public:
+    // Generic references in GFF4 hold a concrete type and body offset.
+    // Numeric values retain their original bits, including IEEE floats.
+    struct Scalar {
+        Word type = nullRef, bits = 0;
+        std::string text;
+    };
     class Record {
         const Gff &doc;
         size_t index, offset;
@@ -83,6 +89,7 @@ public:
         template<class T> T get(Word key) const { return raw().get<T>(field(key).offset); }
         Word number(Word key) const;
         std::string text(Word key) const;
+        Scalar scalar(Word key) const;
         View blob(Word key) const;
         View words(Word key) const;
         View integers(Word key) const;

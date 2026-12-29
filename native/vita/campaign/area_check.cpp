@@ -1,5 +1,7 @@
 #include "binding.h"
+#include "area.h"
 #include "CVirtualMachine.h"
+#include "ScriptArray.h"
 #include "Scripting/VMOpcodes.h"
 
 #include <cstring>
@@ -69,6 +71,20 @@ void checkAreaCode(const std::vector<Byte> &code)
     }
 }
 
+std::vector<std::string> referencesOf(const std::vector<Byte> &code)
+{
+    // Scripts::add already checked all instruction sizes and branches.
+    std::vector<std::string> result;
+    for (std::size_t pc = 13; pc < code.size();) {
+        const auto *p = code.data() + pc;
+        const auto bytes = width(p, code.size() - pc);
+        if (p[0] == op::Const && p[1] == tag::Resource)
+            result.emplace_back(reinterpret_cast<const char *>(p + 4), bytes - 4);
+        pc += bytes;
+    }
+    return result;
+}
+
 // Game scripts share hundreds of subroutines. A static expansion of every
 // branch is impractical, so check addresses and types on the executed path.
 // A nested HANDLEEVENT dispatch cannot read or mutate its caller's cells.
@@ -86,13 +102,18 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
     case op::ReserveSpace:
         return type == tag::Int || type == tag::Float || type == tag::Object ||
                type == tag::String || type == tag::Resource || type == tag::Event ||
-               type == tag::ObjectArray;
-    case op::ReadArray: case op::ReadArrayBP: {
+               (type >= tag::IntArray && type <= tag::ResourceArray);
+    case op::ReadArray: case op::ReadArrayBP: case op::WriteArray: case op::WriteArrayBP: {
+        const bool write = opcode == op::WriteArray || opcode == op::WriteArrayBP;
+        const bool bp = opcode == op::ReadArrayBP || opcode == op::WriteArrayBP;
         const int bytes = be32(p + 2);
-        if (available < 2 || bytes >= 0 || bytes < -4 * maxCells || bytes % 4 ||
+        if (available < (write ? 3 : 2) || bytes >= 0 || bytes < -4 * maxCells || bytes % 4 ||
             be16(p + 6) != 4 || stack.tags[top-1] != tag::Int) return false;
-        const int index = (opcode == op::ReadArray ? top : stack.bp) + bytes / 4;
-        return index >= floor && index < top-1 && stack.tags[index] == tag::ObjectArray;
+        const int index = (bp ? stack.bp : top) + bytes / 4;
+        if (index < floor || index >= top - (write ? 2 : 1)) return false;
+        const auto array = stack.tags[index];
+        if (array < tag::IntArray || array > tag::ResourceArray) return false;
+        return !write || stack.tags[top-2] == ScriptArray::ElementType(array);
     }
     case op::RestoreBP:
         return available >= 1 && stack.tags[top - 1] == tag::Int &&
@@ -135,3 +156,10 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
     }
 }
 } // namespace dao::vita::campaign::detail
+
+namespace dao::vita::campaign {
+std::vector<std::string> Scripts::references(std::string name) const
+{
+    return detail::referencesOf(find(std::move(name)));
+}
+} // namespace dao::vita::campaign

@@ -1,5 +1,6 @@
 #include "campaign/catalog.h"
 #include "campaign/interaction.h"
+#include "campaign/module.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
@@ -75,6 +76,37 @@ void lists()
     reject([&] { Gff(bytes).root().integers(123); });
     setWord(bytes, 52, 3);
     reject(invalid);
+
+    // Generic descriptor in a campaign variable. Its offset is relative
+    // to the GFF body, not to the containing record.
+    auto scalar = [&] { return Gff(bytes).root().scalar(123); };
+    reject(scalar);
+    setWord(bytes, 40, 8);
+    setWord(bytes, 48, 0x2000ffff);
+    setWord(bytes, 52, 0);
+    setWord(bytes, 56, 5);
+    setWord(bytes, 60, 8);
+    check(scalar().type == 5 && scalar().bits == 42);
+    setWord(bytes, 56, 8);
+    check(scalar().type == 8 && scalar().bits == 42);
+    setWord(bytes, 60, 13);
+    reject(scalar);
+    setWord(bytes, 56, 14);
+    setWord(bytes, 60, 8);
+    reject(scalar);
+    setWord(bytes, 64, 2);
+    setWord(bytes, 68, 'a' + ('b' << 16));
+    check(scalar().type == 14 && scalar().text == "ab");
+    setWord(bytes, 56, nullRef);
+    reject(scalar);
+    setWord(bytes, 60, nullRef);
+    check(scalar().type == nullRef);
+    setWord(bytes, 56, 14);
+    check(scalar().text.empty());
+    setWord(bytes, 56, 0x40000000);
+    reject(scalar);
+    setWord(bytes, 40, 7);
+    reject(scalar);
 }
 
 Bytes script(std::initializer_list<std::uint8_t> code)
@@ -154,6 +186,111 @@ void areaScripts()
         reject([&] { Interactions::decode(Bytes(data.begin(), data.begin()+size)); });
     data.push_back(0);
     reject([&] { Interactions::decode(data); });
+}
+
+void moduleScripts()
+{
+    NamedObjects slots;
+    slots.add("gate", 4);
+    slots.add("gate", 5);
+    slots.add("Gate", 7);
+    check(slots.find("gate") == 5 && slots.find("gate", 1) == 4 && slots.find("Gate") == 7);
+    check(slots.find("gate", -1) == ~0u && slots.find("gate", 2) == ~0u);
+    check(slots.remove("gate", 5) && !slots.remove("gate", 5) && slots.find("gate") == 4);
+    const std::string longName(64, 'z');
+    slots.add(longName + "1", 8);
+    check(slots.find(longName + "2") == 8);
+    Module module;
+    module.arrival = {"first", "area", {1, 2, 3}, {1, 0, 0}};
+    module.handler = "module";
+    module.defaults.integers["number"] = -3;
+    module.defaults.reals["real"] = 1.5f;
+    module.defaults.strings["value"] = "message";
+    module.defaults.objects["object"] = ~0u;
+    module.defaults.resources["name"] = "child.ncs";
+    module.scripts.add("module", script({
+        op::Const,tag::Resource,0,9,'c','h','i','l','d','.','n','c','s',
+        op::Action,0,0,108,0,op::Action,0,0,121,2,op::Return,0}));
+    // Ask the module for a tag and signal it using the original event.
+    module.scripts.add("child", script({
+        op::Action,0,0,108,0,
+        op::Const,tag::Int,0,0,0,0,
+        op::Const,tag::String,0,4,'g','a','t','e',
+        op::Action,0,0,211,2,op::Action,0,0,105,2,op::Return,0}));
+    auto bytes = module.encode();
+    auto loaded = Module::decode(bytes);
+    check(loaded.encode() == bytes);
+    for (size_t size = 0; size < bytes.size(); ++size)
+        reject([&] { Module::decode(Bytes(bytes.begin(), bytes.begin()+size)); });
+    auto refs = loaded.scripts.references(loaded.handler);
+    check(refs.size() == 1 && refs.front() == "child.ncs");
+    AreaContext context;
+    context.module = loaded.instantiate(4);
+    context.byTag = [&](std::string_view tag, int index) { return slots.find(tag, index); };
+    check(context.module.locals.integers.at("number") == -3 && context.module.locals.reals.at("real") == 1.5f);
+    check(module.initialEvents(4, true).size() == 1 && module.initialEvents(4, false).size() == 2);
+    auto signal = module.charStage(4);
+    auto effects = loaded.receive(context, signal);
+    check(effects.scripts == 2 && effects.queued.size() == 1);
+    check(effects.queued.front().event.type == ScriptConst::EVENT_TYPE_MODULE_GETCHARSTAGE &&
+          effects.queued.front().source == 4 && effects.queued.front().recipient == 4);
+    signal.event.script = "child.ncs";
+    check(loaded.receive(context, signal).scripts == 1);
+    signal.recipient = 41;
+    reject([&] { loaded.receive(context, signal); });
+    reject([&] { module.instantiate(~0u); });
+}
+
+void worldMap()
+{
+    Map first{"town", "Town", 1};
+    first.pins.push_back({"one", "camp", "entrance", {3, 6}, 0});
+    first.pins.push_back({"two", "road", "", {4, 8}, 1});
+    first.trails.push_back({"one", "two", {{3, 6}, {4, 8}}});
+    TravelState state;
+    reject([&] { state.add(first, 1, {2}); });
+    reject([&] { state.add(first, 1, {2, 2}); });
+    state.add(first, 1, {2, 3});
+    state.add(first, 4, {5, 6});
+    using Kind = MapChange::Kind;
+    state.apply({{Kind::primary, 1}, {Kind::secondary, 4}, {Kind::open}}, "road");
+    check(state.primary == 1 && state.secondary == 4 && state.visible);
+    check(state.maps.at(1).player == 3 && state.maps.at(4).player == 6);
+    state.apply({{Kind::player, 1, 5}, {Kind::status, 3, ~0u, 2, true},
+                 {Kind::status, 2, ~0u, 2}, {Kind::close}}, "camp");
+    check(state.maps.at(1).player == 3 && state.locations.at(2).recent && !state.visible);
+    auto &pin = state.locations.at(3);
+    check(pin.activatedOnce && !pin.recent && pin.state == 2 && pin.lastState == 1);
+    state.apply({{Kind::status, 3, ~0u, 0}, {Kind::status, 3, ~0u, 2}, {Kind::player, 1, 2}}, {});
+    check(pin.lastState == 0 && !pin.recent && state.maps.at(1).player == 2);
+
+    Module module;
+    module.arrival = {"town", "road"};
+    module.maps.push_back(first);
+    module.cutscenes.insert("test.cut");
+    module.handler = "enter";
+    module.scripts.add("enter",script({
+        op::Const,tag::Int,0,0,0,0,
+        op::ReserveSpace,tag::ObjectArray,
+        op::Const,tag::Object,0,0,0,0,op::Const,tag::Int,0,0,0,0,
+        op::WriteArray,1,255,255,255,244,0,4,op::MoveSP,0,255,255,255,252,
+        op::ReserveSpace,tag::StringArray,
+        op::Const,tag::String,0,3,'a','c','t',op::Const,tag::Int,0,0,0,0,
+        op::WriteArray,1,255,255,255,244,0,4,op::MoveSP,0,255,255,255,252,
+        op::Const,tag::Int,0,0,0,1,op::Const,tag::Object,0,0,0,0,
+        op::Const,tag::Resource,0,8,'t','e','s','t','.','c','u','t',
+        op::Action,0,2,135,6,op::Return,0}));
+    auto data = module.encode();
+    auto loaded = Module::decode(data);
+    check(loaded.encode() == data);
+    AreaContext input;
+    input.module = loaded.instantiate(13);
+    auto effects = loaded.receive(input, loaded.charStage(13));
+    check(effects.cutscene && effects.cutscene->resource == "test.cut");
+    check(effects.cutscene->bindings.size() == 1 && effects.cutscene->bindings[0].tag == "act" &&
+          effects.cutscene->bindings[0].id == 13);
+    input.hasCutscene = [](auto) { return false; };
+    check(!loaded.receive(input, loaded.charStage(13)).cutscene);
 }
 
 void scripts()
@@ -264,6 +401,8 @@ int main() try
     scripts();
     areaScripts();
     queuedUse();
+    moduleScripts();
+    worldMap();
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

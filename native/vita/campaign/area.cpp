@@ -16,18 +16,23 @@ namespace {
 // ScriptCommand.cpp, server-side campaign command table.
 enum AreaCommand {
     TableRows = 11, Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
-    GetLocalFloat = 66, GetLocalString = 69, GetLocalObject = 72, GetParty = 83,
-    SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
+    GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
+    StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
     EventTarget = 126, DelayEvent = 128, GetActive = 141, LogTrace = 143,
     SetActionResult = 151, GetPlaceableAction = 152, GetBaseType = 153,
     GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
-    GetControlled = 168, SendRunEvent = 175, GetObjectType = 207, IsPlot = 217,
+    GetControlled = 168, SendRunEvent = 175, IsObjectValid = 206, GetObjectType = 207,
+    GetObjectByTag = 211, IsPlot = 217,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
-    GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, SetInteractive = 676, GetInteractive = 677,
+    SetPartyPicker = 311, CloseWorldMap = 387, PreloadCharacterCreation = 390,
+    GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
+    SetInteractive = 676, GetInteractive = 677, CompleteEncounter = 697,
     GetArraySize = 708, IsControlled = 714,
-    IsModalActive = 726, GetLocalResource = 736, AreaTransition = 745, TableRowId = 856
+    IsModalActive = 726, GetLocalResource = 736, AreaTransition = 745,
+    MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
+    ShowPartyPicker = 794, ReadIniEntry = 809, TableRowId = 856
 };
 std::string key(std::string name)
 {
@@ -139,6 +144,10 @@ class Commands final : public detail::ScriptCommands {
         if (id == context.owner.id) return context.owner;
         if (id == context.area.id && id != ~0u) return context.area;
         if (id == context.module.id && id != ~0u) return context.module;
+        if (id != ~0u && context.lookupObject) {
+            const auto *obj = context.lookupObject(id);
+            if (obj && obj->id == id) return *obj;
+        }
         invalid();
     }
     int localInt(unsigned id, const std::string &name) const
@@ -146,6 +155,36 @@ class Commands final : public detail::ScriptCommands {
         for (auto it = out.locals.rbegin(); it != out.locals.rend(); ++it)
             if (it->object == id && it->name == name) return it->value;
         return lookup(owner(id).locals.integers, name);
+    }
+    std::string localString(unsigned id, const std::string &name) const
+    {
+        for (auto it = out.strings.rbegin(); it != out.strings.rend(); ++it)
+            if (it->object == id && it->name == name) return it->value;
+        return lookup(owner(id).locals.strings, name);
+    }
+    std::unique_ptr<ScriptArray> array(int kind)
+    {
+        ScriptArray *value = nullptr;
+        if (!vm.StackPopArray(&value)) invalid();
+        std::unique_ptr<ScriptArray> owned(value);
+        if (!owned || owned->type != kind) invalid();
+        return owned;
+    }
+    void loadCutscene()
+    {
+        CutsceneRequest request{text(true), object(), integer(), 0, {}};
+        auto tags = array(ScriptArray::kString);
+        auto ids = array(ScriptArray::kObject);
+        request.lastOption = integer();
+        if (!context.hasCutscene) throw UnsupportedScript("Missing cutscene lookup");
+        if (!context.hasCutscene(request.resource)) return;
+        if (out.cutscene || tags->Size() > ids->Size()) invalid();
+        for (int i = 0; i < tags->Size(); ++i) {
+            auto *tag = *tags->GetStringVector()->At(i);
+            if (!tag) invalid();
+            request.bindings.push_back({*ids->GetObjectVector()->At(i), narrow(*tag)});
+        }
+        out.cutscene = std::move(request);
     }
     void transition()
     {
@@ -242,7 +281,8 @@ public:
 
     AreaEffects run()
     {
-        if (context.owner.id == ~0u || context.owner.id == context.module.id ||
+        const bool module = context.owner.type == ScriptConst::OBJECT_TYPE_MODULE;
+        if (context.owner.id == ~0u || (context.owner.id == context.module.id) != module ||
             actor(context.owner.id) || actor(context.module.id)) invalid();
         invoke(context.handler);
         out.commands = count;
@@ -308,6 +348,22 @@ public:
         }
         case CurrentScriptName: arity(0); pushText(vm.scripts[vm.nestingLevel].name); break;
         case IntToString: arity(1); pushText(std::to_string(integer()).c_str()); break;
+        case StringLeft: {
+            arity(2);
+            const auto value = text();
+            pushText(value.substr(0, unsigned(integer())).c_str());
+            break;
+        }
+        case ReadIniEntry: {
+            arity(2);
+            const auto section = text(), name = text();
+            if (section == "OnlineOptions") pushText("Access Denied");
+            else if (context.startupCutsceneRequested && key(section) == "debugoptions" &&
+                     key(name) == "skipchargen") pushText("1");
+            else if (context.readSetting) pushText(context.readSetting(section, name).c_str());
+            else throw UnsupportedScript("Missing campaign settings");
+            break;
+        }
         case ToString: arity(1); toString(); break;
         case FloatToInt: {
             arity(1);
@@ -340,7 +396,9 @@ public:
             arity(1);
             ScriptStackValue value;
             if (!vm.StackPopValue(&value)) invalid();
-            vm.StackPushInteger(value.tag == Scripting::ScriptType::ObjectArray ? value.value.array->Size() : 0);
+            const bool array = value.tag >= Scripting::ScriptType::IntArray &&
+                               value.tag <= Scripting::ScriptType::ResourceArray;
+            vm.StackPushInteger(array ? value.value.array->Size() : 0);
             break;
         }
         case GetControlled: arity(0); vm.StackPushObject(int(context.controlled)); break;
@@ -365,8 +423,31 @@ public:
         case GetTag: {
             arity(1);
             auto obj = object();
-            if (auto member = actor(obj)) pushText(member->tag.c_str());
-            else pushText(owner(obj).tag.c_str());
+            if (obj == ~0u) pushText("");
+            else if (auto member = actor(obj)) pushText(member->tag.c_str());
+            else {
+                const auto &ref = owner(obj);
+                // The PC command exposes map location tags, not map tags.
+                pushText(ref.type == ScriptConst::OBJECT_TYPE_MAP ? "" : ref.tag.c_str());
+            }
+            break;
+        }
+        case IsObjectValid: {
+            arity(1);
+            const auto obj = object();
+            const bool known = obj == context.owner.id || obj == context.module.id ||
+                               obj == context.area.id || actor(obj);
+            if (obj != ~0u && !known && !context.lookupObject)
+                throw UnsupportedScript("Missing live object directory");
+            vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
+            break;
+        }
+        case GetObjectByTag: {
+            arity(2);
+            if (!context.byTag) throw UnsupportedScript("Missing module tag index");
+            const auto tag = text();
+            const auto index = integer();
+            vm.StackPushObject(int(context.byTag(std::string_view(tag).substr(0, 64), index)));
             break;
         }
         case GetObjectType: {
@@ -380,18 +461,19 @@ public:
         case GetArea: {
             arity(1);
             const auto obj = object();
-            vm.StackPushObject(obj == context.owner.id || actor(obj) ? int(context.area.id) : -1);
+            vm.StackPushObject((obj == context.owner.id && obj != context.module.id) || actor(obj)
+                               ? int(context.area.id) : -1);
             break;
         }
         case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;
         case GetGameMode: arity(0); vm.StackPushInteger(context.gameMode); break;
         case GetLocalInt: case GetLocalString: case GetLocalResource:
-        case GetLocalObject: case GetLocalFloat: case SetLocalInt: {
-            arity(id == SetLocalInt ? 3 : 2);
+        case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: {
+            arity(id == SetLocalInt || id == SetLocalString ? 3 : 2);
             const auto &obj = owner(object());
             auto name = key(text());
             if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
-            if (id == GetLocalString) pushText(lookup(obj.locals.strings, name).c_str());
+            if (id == GetLocalString) pushText(localString(obj.id, name).c_str());
             if (id == GetLocalFloat) vm.StackPushFloat(lookup(obj.locals.reals, name));
             if (id == GetLocalObject) {
                 const auto it = obj.locals.objects.find(name);
@@ -402,6 +484,7 @@ public:
                 vm.StackPushResource(&resource);
             }
             if (id == SetLocalInt) out.locals.push_back({obj.id, std::move(name), integer()});
+            if (id == SetLocalString) out.strings.push_back({obj.id, std::move(name), text()});
             break;
         }
         case GetBaseType: arity(1); placeable(); vm.StackPushInteger(p.baseType); break;
@@ -421,6 +504,21 @@ public:
             actionResult();
             break;
         case AreaTransition: arity(2); transition(); break;
+        case LoadCutscene: arity(6); loadCutscene(); break;
+        case PreloadCharacterCreation: arity(0); out.preloadCharacterCreation = true; break;
+        case SetPartyPicker: arity(1); out.partyPickerStatus = integer(); break;
+        case ShowPartyPicker: arity(0); out.showPartyPicker = true; break;
+        case CompleteEncounter: arity(0); out.map.push_back({MapChange::Kind::completeEncounter}); break;
+        case MapGui: arity(1); out.map.push_back({MapChange::Kind::gui, ~0u, ~0u, integer()}); break;
+        case MapStatus:
+            if (argc != 2 && argc != 3) invalid();
+            out.map.push_back({MapChange::Kind::status, object(), ~0u, integer(), argc == 3 && integer()});
+            break;
+        case MapPlayer: arity(2); out.map.push_back({MapChange::Kind::player, object(), object()}); break;
+        case MapPrimary: arity(1); out.map.push_back({MapChange::Kind::primary, object()}); break;
+        case MapSecondary: arity(1); out.map.push_back({MapChange::Kind::secondary, object()}); break;
+        case OpenWorldMap: arity(0); out.map.push_back({MapChange::Kind::open}); break;
+        case CloseWorldMap: arity(0); out.map.push_back({MapChange::Kind::close}); break;
         case SetLoadHint:
             if (argc != 1 && argc != 2) invalid();
             out.hint = LoadHint{integer(), argc == 2 ? integer() : 0xce};
@@ -445,6 +543,12 @@ public:
     }
 };
 } // namespace
+
+void AreaEffects::applyLocals(unsigned object, Locals &target) const
+{
+    for (auto &op : locals) if (op.object == object) target.integers[op.name] = op.value;
+    for (auto &op : strings) if (op.object == object) target.strings[op.name] = op.value;
+}
 
 void Scripts::add(std::string name, std::vector<std::uint8_t> ncs)
 {

@@ -1,5 +1,6 @@
 #include "campaign/interaction.h"
 #include "campaign/catalog.h"
+#include "campaign/module.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -112,11 +113,86 @@ AreaContext prepare(const Snapshot &save, const Index &index)
     return context;
 }
 
+// Registration order is deterministic. These live IDs are deliberately
+// independent of ARE record indices and the actor IDs from the save.
+struct ReplayScene {
+    NamedObjects names;
+    TravelState travel;
+    std::set<unsigned> reserved;
+    std::map<unsigned, ScriptObject> objects;
+    unsigned next{};
+
+    unsigned add(std::string_view tag, int type, bool active)
+    {
+        while (reserved.count(next)) ++next;
+        const auto id = next++;
+        auto &ref = objects[id];
+        ref.id = id;
+        ref.type = type;
+        ref.active = active;
+        ref.tag = tag;
+        names.add(tag, id);
+        return id;
+    }
+    void bind(const Module &module, AreaContext &context)
+    {
+        reserved = {context.area.id, context.module.id};
+        for (auto &member : context.party) reserved.insert(member.id);
+        for (auto &map : module.maps) {
+            const auto id = add(map.tag, ScriptConst::OBJECT_TYPE_MAP, true);
+            std::vector<unsigned> pins;
+            for (auto &pin : map.pins) pins.push_back(add(pin.tag, ScriptConst::OBJECT_TYPE_MAPPATCH, true));
+            travel.add(map, id, pins);
+        }
+        if (context.area.id != ~0u) names.add(context.area.tag, context.area.id);
+        for (auto &member : context.party) names.add(member.tag, member.id);
+        context.byTag = [this](std::string_view tag, int i) { return names.find(tag, i); };
+        context.lookupObject = [this](unsigned id) -> const ScriptObject * {
+            const auto it = objects.find(id);
+            return it != objects.end() ? &it->second : nullptr;
+        };
+    }
+};
+
 struct Totals {
     unsigned links{}, unavailable{}, executed{}, scripted{}, passed{}, resolved{}, custom{}, attacks{}, queued{};
     unsigned inactive{}, rejected{}, side{}, hints{}, instructions{}, commands{}, multiple{};
     unsigned digest{2166136261u};
     std::map<std::string, unsigned> errors;
+    const Module *module{};
+    unsigned delivered{}, moduleInstructions{}, moduleCommands{}, moduleSignals{};
+    unsigned moduleTargets{}, mapRequests{}, visible{}, partyPickers{}, encounterReturns{}, activatedPins{};
+    unsigned cutscenes{}, preloads{};
+    std::map<std::string, unsigned> moduleErrors;
+    void receive(const AreaContext &context, const Signal &signal, const TravelState *initial = nullptr)
+    {
+        if (!module || signal.recipient != context.module.id) return;
+        if (initial) ++moduleTargets;
+        try {
+            auto effects = module->receive(context, signal);
+            ++delivered;
+            moduleInstructions += effects.instructions;
+            moduleCommands += effects.commands;
+            moduleSignals += unsigned(effects.queued.size());
+            if (effects.cutscene) {
+                ++cutscenes;
+                check(module->cutscenes.count(key(effects.cutscene->resource)), "Unknown cutscene request");
+            }
+            preloads += effects.preloadCharacterCreation;
+            if (initial) {
+                ++mapRequests;
+                auto after = *initial;
+                after.apply(effects.map, context.area.tag);
+                visible += after.visible;
+                partyPickers += effects.showPartyPicker;
+                encounterReturns += after.travelStatus == 2;
+                for (auto &[id,pin] : after.locations)
+                    activatedPins += pin.recent && !initial->locations.at(id).recent;
+            }
+        } catch (const UnsupportedScript &e) {
+            ++moduleErrors[std::to_string(signal.event.type) + " " + e.what()];
+        }
+    }
     void mix(unsigned value) { digest = (digest ^ value) * 16777619u; }
     void report() const
     {
@@ -127,11 +203,20 @@ struct Totals {
         std::printf("inactive_checks=%u rejection_checks=%u opposite_side_checks=%u\n", inactive, rejected, side);
         std::printf("attack_orders=%u deferred_signals=%u\n", attacks, queued);
         for (const auto &[reason,count] : errors) std::printf("blocked=%u %s\n", count, reason.c_str());
+        if (module) {
+            std::printf("delivered=%u module_instructions=%u module_commands=%u module_signals=%u\n",
+                        delivered, moduleInstructions, moduleCommands, moduleSignals);
+            std::printf("map_requests=%u visible=%u party_pickers=%u encounter_returns=%u new_pins=%u "
+                        "cutscenes=%u preloads=%u\n", mapRequests, visible, partyPickers,
+                        encounterReturns, activatedPins, cutscenes, preloads);
+            for (const auto &[reason,count] : moduleErrors)
+                std::printf("pending=%u event=%s\n", count, reason.c_str());
+        }
     }
 };
 
 void test(const Interactions &rules, const world::Area &area, const world::Object &object,
-          const AreaContext &context, const Index &index, Totals &total)
+          const AreaContext &context, const Index &index, Totals &total, const TravelState *travel = nullptr)
 {
     const auto link = area.configuredLink(object);
     if (!link || object.type != world::Type::placeable) return;
@@ -186,6 +271,7 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
     for (auto &signal : result.queued) {
         ++total.queued;
         total.mix(signal.event.type);
+        total.receive(context, signal, travel);
         if (core) {
             check(signal.source == context.owner.id && signal.recipient == context.module.id &&
                   signal.event.creator == signal.source && signal.event.strings.size() == 7 &&
@@ -228,8 +314,9 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
 
 int replayAreas(int argc, char **argv)
 {
-    if (argc < 4 || argc > 5) {
-        std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi [AREA_RESOURCE]\n");
+    if (argc < 4 || argc > 7 || (argc >= 6 && std::string_view(argv[4]) != "--module")) {
+        std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
+                     "[--module PRIVATE.dvm] [AREA_RESOURCE]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -238,14 +325,73 @@ int replayAreas(int argc, char **argv)
     const auto actors = Replay::decode(read(argv[3]));
     Index index;
     for (const auto &name : rules.areas) index.add(world::Area::read(argv[2], name));
-    const auto context = prepare(actors.saves.front(), index);
+    auto context = prepare(actors.saves.front(), index);
     Totals total;
+    std::optional<Module> module;
+    if (argc >= 6) {
+        module = Module::decode(read(argv[5]));
+        total.module = &*module;
+        check(index.find(module->arrival.area) == module->arrival.areaList, "Campaign entry mismatch");
+        context.module = module->instantiate(context.module.id);
+        // Default settings on a fresh portable profile. Never read the
+        // owner's real DragonAge.ini, a path, or any online option.
+        context.readSetting = [](std::string_view, std::string_view) { return std::string{}; };
+        context.rowIds = [&](int table, std::string_view) -> const std::vector<int> & {
+            const auto it = rules.rowIds.find(table);
+            if (it == rules.rowIds.end()) throw UnsupportedScript("Missing campaign table " + std::to_string(table));
+            return it->second;
+        };
+        // Isolated startup probes. The campaign does not yet have an
+        // active area or party while selecting a shared character stage.
+        AreaContext initial;
+        initial.module = context.module;
+        initial.rowIds = context.rowIds;
+        initial.canEnter = context.canEnter;
+        initial.random = context.random;
+        initial.readSetting = context.readSetting;
+        ReplayScene scene;
+        scene.bind(*module, initial);
+        total.receive(initial, module->charStage(initial.module.id));
+        for (auto &signal : module->initialEvents(initial.module.id, false)) total.receive(initial, signal);
+    }
+    const auto areaFilter = argc == 5 ? argv[4] : argc == 7 ? argv[6] : nullptr;
     for (const auto &name : rules.areas) {
-        if (argc == 5 && name != argv[4]) continue;
+        if (areaFilter && name != areaFilter) continue;
         const auto area = world::Area::read(argv[2], name);
-        for (auto &obj : area.objects) test(rules, area, obj, context, index, total);
+        if (!module) {
+            for (auto &obj : area.objects) test(rules, area, obj, context, index, total);
+            continue;
+        }
+        auto current = context;
+        current.area.tag = area.text(area.objects.front().tag);
+        current.area.type = ScriptConst::OBJECT_TYPE_AREA;
+        current.area.active = true;
+        ReplayScene scene;
+        scene.bind(*module, current);
+        std::vector<unsigned> ids(area.objects.size(), ~0u);
+        for (size_t i = 1; i < area.objects.size(); ++i) {
+            auto &obj = area.objects[i];
+            using world::Type;
+            if (obj.type != Type::waypoint && obj.type != Type::trigger && obj.type != Type::placeable &&
+                obj.type != Type::creature && obj.type != Type::store) continue;
+            int type = obj.type == Type::waypoint ? ScriptConst::OBJECT_TYPE_WAYPOINT :
+                       obj.type == Type::trigger ? ScriptConst::OBJECT_TYPE_TRIGGER :
+                       obj.type == Type::placeable ? ScriptConst::OBJECT_TYPE_PLACEABLE :
+                       obj.type == Type::creature ? ScriptConst::OBJECT_TYPE_CREATURE :
+                       ScriptConst::OBJECT_TYPE_STORE;
+            ids[i] = scene.add(area.text(obj.tag), type, obj.active != 0);
+        }
+        for (size_t i = 1; i < area.objects.size(); ++i) {
+            current.owner.id = ids[i];
+            test(rules, area, area.objects[i], current, index, total, &scene.travel);
+        }
     }
     total.report();
+    if (module) {
+        check(total.mapRequests == total.moduleTargets, "Incomplete module delivery");
+        check(total.visible + total.partyPickers == total.mapRequests, "Missing or conflicting travel UI");
+        check(total.delivered > total.mapRequests, "No startup handler completed");
+    }
     check(total.resolved && total.inactive && total.rejected && total.side, "No validated area transitions");
     return 0;
 }

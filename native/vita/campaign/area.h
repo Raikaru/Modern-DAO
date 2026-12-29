@@ -1,6 +1,7 @@
 #pragma once
 
 #include "item.h"
+#include "maps.h"
 
 #include <array>
 #include <functional>
@@ -86,11 +87,29 @@ struct AreaContext {
     // Pre-recorded random words. Advance the caller's RNG only on commit.
     std::vector<unsigned> random;
     void (*observe)(int command, int argc){};
+    // CCModule's live, case-sensitive tag index, including inactive
+    // objects. Returning ~0u means the named slot really is absent.
+    std::function<unsigned(std::string_view, int)> byTag;
+    std::function<const ScriptObject *(unsigned)> lookupObject;
+    // Externally supplied settings only. No script receives a file path.
+    std::function<std::string(std::string_view, std::string_view)> readSetting;
+    bool startupCutsceneRequested{};
+    std::function<bool(std::string_view)> hasCutscene;
 };
 struct LocalWrite {
     unsigned object;
     std::string name;
     int value;
+};
+struct StringWrite {
+    unsigned object;
+    std::string name, value;
+};
+struct CutsceneRequest {
+    std::string resource;
+    unsigned object;
+    int firstOption, lastOption;
+    std::vector<Object> bindings;
 };
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
@@ -101,6 +120,13 @@ struct AreaEffects {
     std::optional<ActionResult> action;
     std::optional<int> state;
     std::optional<bool> interactive;
+    std::vector<StringWrite> strings;
+    std::vector<MapChange> map;
+    std::optional<CutsceneRequest> cutscene;
+    std::optional<int> partyPickerStatus;
+    bool showPartyPicker{};
+    bool preloadCharacterCreation{};
+    void applyLocals(unsigned object, Locals &target) const;
 };
 
 // Only trusted unmodified compiled scripts from the local game installation.
@@ -112,6 +138,8 @@ public:
     void add(std::string name, std::vector<std::uint8_t> ncs);
     const auto &resources() const { return programs_; }
     const std::vector<std::uint8_t> &find(std::string name) const;
+    // Resource constants only. Runtime-computed references are not inferred.
+    std::vector<std::string> references(std::string name) const;
     AreaEffects dispatch(const AreaContext &context, const AreaEvent &event) const;
 };
 } // namespace dao::vita::campaign

@@ -210,6 +210,27 @@ std::string Gff::Record::text(Word key) const
     return doc.body.utf16(at + 4, doc.body.word(at));
 }
 
+Gff::Scalar Gff::Record::scalar(Word key) const
+{
+    const auto &f = field(key);
+    require(f.type == 0x2000ffff, "Expected generic scalar reference");
+    const auto descriptor = raw().sub(f.offset, 8);
+    const Word type = descriptor.word(0);
+    const size_t at = descriptor.word(4);
+    switch (type) {
+    case nullRef:
+        require(at == nullRef, "Invalid unassigned scalar");
+        return {};
+    case 4: case 5: case 8:
+        return {type, doc.body.word(at), {}};
+    case 14:
+        if (at == nullRef) return {type, 0, {}};
+        return {type, 0, doc.body.utf16(at + 4, doc.body.word(at))};
+    default:
+        throw std::runtime_error("Unsupported generic scalar type");
+    }
+}
+
 View Gff::Record::listData(Word key, size_t width) const
 {
     const size_t at = get<Word>(key);
