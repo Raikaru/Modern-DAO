@@ -18,6 +18,7 @@
 #include "Physics/StaticPhysicsStream.h"
 #ifdef DAO_CAMPAIGN_TRACE
 #include "campaign_trace.h"
+#include "physics/step_trace.h"
 #endif
 #include <algorithm>
 #include <cmath>
@@ -185,12 +186,40 @@ void PhysicsScene::FetchResults()
     dao::bench::UpdateTrace::steps(count);
 #endif
     if (!count) return;
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::collision::diagnostic::StepTrace trace;
+#endif
     for (unsigned i = 0; i < count; ++i)
         dao::campaign::advanceCloth(*this, settings::maxStep, {0, 0, settings::gravity});
+#ifdef DAO_CAMPAIGN_TRACE
+    const auto cloth = trace.elapsed();
+#endif
     reportEvents();
+#ifdef DAO_CAMPAIGN_TRACE
+    const auto callbacks = trace.elapsed();
+#endif
     for (auto *actor : actors)
         if (actor->IsDynamic() && actor->node) actor->node->MarkPhysicsMoved();
     dao::campaign::updateClothNodes(*this);
+#ifdef DAO_CAMPAIGN_TRACE
+    if (trace) {
+        const auto publish = trace.elapsed();
+        std::fprintf(stderr, "scene physics_fetch %lld %u %lld %lld %lld %zu %zu %zu\n",
+                     trace.start, count, cloth, callbacks, publish, activeCloths.size(), actors.size(), controllers.size());
+        size_t triggers = 0, sameOwner = 0, unowned = 0, contacts = 0;
+        using dao::collision::EventType;
+        for (const auto &event : simulation.events()) {
+            if (event.type == EventType::triggerEnter || event.type == EventType::triggerStay ||
+                event.type == EventType::triggerLeave) {
+                ++triggers;
+                if (event.a.objectId == -1 || event.b.objectId == -1) ++unowned;
+                else if (event.a.objectId == event.b.objectId) ++sameOwner;
+            } else ++contacts;
+        }
+        std::fprintf(stderr, "scene physics_events %lld %zu %zu %zu %zu\n",
+                     trace.start, triggers, sameOwner, unowned, contacts);
+    }
+#endif
 }
 
 void PhysicsScene::Step()

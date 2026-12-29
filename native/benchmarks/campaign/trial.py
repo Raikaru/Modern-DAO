@@ -42,6 +42,29 @@ def cpu_seconds(pid):
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
+def memory_kib(pid):
+    """Linux reports resident pages and the process high-water mark in KiB."""
+    lines = Path("/proc", str(pid), "status").read_text().splitlines()
+    values = {key: int(rest.split()[0]) for line in lines for key, _, rest in (line.partition(":"),)
+              if key in ("VmRSS", "VmHWM") and rest.strip().endswith(" kB")}
+    require(values.get("VmRSS", 0) > 0 and values.get("VmHWM", 0) > 0, "Missing resident memory")
+    return values["VmRSS"], values["VmHWM"]
+
+
+def check_physics(pid, expected):
+    """Inspect the running process as well as the linker dependencies."""
+    names = {Path(line.split(maxsplit=5)[-1]).name for line in Path("/proc", str(pid), "maps").read_text().splitlines()
+             if "/" in line}
+    legacy = {n for n in names if n.startswith(("libPhysX", "libNxCharacter", "libNxCooking"))}
+    if expected == "BOX3D":
+        require(not legacy, "Box3D loaded a PhysX module")
+    elif expected == "PHYSX":
+        require(any(n.startswith("libPhysXCore") for n in legacy), "Reference did not load the PhysX core")
+    else:
+        raise ValueError("Unknown physics provider")
+    return sorted(legacy)
+
+
 def profile(options, destination, w, h):
     game, trees, build, saves = (Path(options[k]) for k in ("game", "trees", "build", "saves"))
     require(len(list(saves.glob("*/Saves/*/savegame.das"))) == 1, "Use exactly one save per case")
@@ -213,6 +236,11 @@ class Trial:
     def measure(self, label, seconds):
         self.alive()
         samples = []
+        provider = self.options.get("check_physics")
+        rss = []
+        if provider:
+            self.meta["provider"] = provider
+            self.meta["physics_modules"] = check_physics(self.game.pid, provider)
         start = time.monotonic_ns()
         cpu_start = cpu_seconds(self.game.pid)
         deadline = start + seconds * 1e9
@@ -220,6 +248,8 @@ class Trial:
             self.alive()
             if self.gpu:
                 samples.append(self.gpu.sample())
+            if provider:
+                rss.append(memory_kib(self.game.pid))
             remaining = (deadline - time.monotonic_ns()) / 1e9
             if remaining <= 0:
                 break
@@ -227,6 +257,11 @@ class Trial:
         end = time.monotonic_ns()
         busy = cpu_seconds(self.game.pid) - cpu_start
         self.meta["windows"][label] = dict(start=start, end=end, process_seconds=busy, samples=samples)
+        if provider:
+            require(self.meta["physics_modules"] == check_physics(self.game.pid, provider),
+                    "Physics modules changed during measurement")
+            self.meta["windows"][label]["resident_kib"] = [v for v, _ in rss]
+            self.meta["windows"][label]["peak_kib"] = max(peak for _, peak in rss)
 
     def run_in_circle(self):
         # A continuous turn limits travel in these saves. Review the character

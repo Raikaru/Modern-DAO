@@ -153,6 +153,8 @@ if(DAO_CAMPAIGN_TRACE)
     endforeach()
     if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
         set_property(SOURCE box/scene.cpp APPEND PROPERTY COMPILE_DEFINITIONS DAO_CAMPAIGN_TRACE)
+        set_property(SOURCE ../physics/world.cpp TARGET_DIRECTORY dao_collision
+            APPEND PROPERTY COMPILE_DEFINITIONS DAO_BOX3D_STEP_TRACE)
     endif()
 endif()
 if(DAO_CAMPAIGN_SCENARIOS)

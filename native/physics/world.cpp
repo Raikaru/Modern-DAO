@@ -1,4 +1,7 @@
 #include "bodies_internal.h"
+#ifdef DAO_BOX3D_STEP_TRACE
+#include "step_trace.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -212,6 +215,9 @@ void World::Impl::collectEvents()
 
 void World::Impl::stepBodies(float seconds)
 {
+#ifdef DAO_BOX3D_STEP_TRACE
+    diagnostic::StepTrace trace;
+#endif
     for (auto *record : moving) {
         const auto body = record->body;
         if (record->target) b3Body_SetTargetTransform(body, *record->target, seconds, true);
@@ -222,8 +228,17 @@ void World::Impl::stepBodies(float seconds)
         record->impacts = 0;
     }
     driveJoints(seconds);
+#ifdef DAO_BOX3D_STEP_TRACE
+    const auto prepare = trace.elapsed();
+#endif
     b3World_Step(world, seconds, 1);
+#ifdef DAO_BOX3D_STEP_TRACE
+    const auto integrate = trace.elapsed();
+#endif
     collectEvents();
+#ifdef DAO_BOX3D_STEP_TRACE
+    const auto gather = trace.elapsed();
+#endif
     const auto contacts = b3World_GetContactEvents(world);
     for (int i = 0; i < contacts.hitCount; ++i) {
         const auto &hit = contacts.hitEvents[i];
@@ -251,6 +266,19 @@ void World::Impl::stepBodies(float seconds)
         record->actor.pose = toGame(b3Body_GetTransform(body));
     }
     checkJoints();
+#ifdef DAO_BOX3D_STEP_TRACE
+    if (trace) {
+        const auto finish = trace.elapsed();
+        const auto p = b3World_GetProfile(world);
+        const auto c = b3World_GetCounters(world);
+        // External stages in ns. Box3D returns nested timings in ms.
+        std::fprintf(stderr, "scene solver %lld %lld %lld %lld %lld %zu %zu %zu %d %d %d %lld "
+                             "%.6f %.6f %.6f %.6f %.6f %.6f\n",
+                     trace.start, prepare, integrate, gather, finish, moving.size(), sensors.size(),
+                     touching.size(), c.bodyCount, c.shapeCount, c.contactCount,
+                     static_cast<long long>(c.byteCount), p.step, p.pairs, p.collide, p.solve, p.sensors, p.refit);
+    }
+#endif
 }
 
 void World::configure(float step, int maxIterations, bool variable)

@@ -191,6 +191,10 @@ class ScenarioTrial(Trial):
         if options.get("trace_updates"):
             self.env["DAO_TRACE_UPDATES"] = "1"
             self.meta["audit"] = True
+            if options.get("check_physics") == "BOX3D":
+                self.env["DAO_TRACE_BOX3D"] = "1"
+            if options.get("record_moves"):
+                self.env["DAO_CONTROLLER_RECORD"] = str(dst / "moves.csv")
         if options.get("box3d"):
             self.env["DAO_BOX3D_AUDIT"] = "1"
             self.meta["audit"] = True
@@ -339,7 +343,8 @@ def row(folder, trial):
         require(move["held"] == ["w", "a"] and move["start"] <= stamps[1] and move["end"] >= stamps[2],
                 "Movement did not span both captures")
     log = (folder / "game.log").read_text(errors="replace")
-    require("scene timing " not in log, "Traced updates cannot be scored")
+    require(not any(tag in log for tag in ("scene timing ", "scene solver ", "scene physics_fetch ")) and
+            not (folder / "moves.csv").exists(), "Traced updates cannot be scored")
     return dict(pair=name[:-1], order=name[-1], area=area, resolution=RESOLUTION, backend=trial["backend"],
                 **motion_stats(frames, window), **telemetry(window), **activity(log, area, window),
                 **{k: meta.get("cpu_layout", {}).get(k, "") for k in ALLOCATION},
@@ -389,7 +394,15 @@ def main():
     parser.add_argument("--trace-resolution", choices=(RESOLUTION, "1280x720", "1024x768"),
                         help="Override the display size for an unscored update trace")
     parser.add_argument("--pair", help="Repeat one complete pair in a fresh output directory")
+    parser.add_argument("--check-physics", action="store_true",
+                        help="Check loaded modules, sample RSS and verify PhysX baseline versus Box3D direct")
+    parser.add_argument("--record-moves", action="store_true",
+                        help="Record private controller inputs in a DAO_CONTROLLER_RECORD trace build")
     args = parser.parse_args()
+    if args.record_moves and not args.trace_updates:
+        parser.error("--record-moves requires an unscored --trace-updates run")
+    if args.check_physics and (args.box3d_audit or args.collect_profile):
+        parser.error("Use --check-physics with --baseline or --trace-updates")
     if args.trace_resolution and not args.trace_updates:
         parser.error("--trace-resolution requires --trace-updates")
     os.umask(0o077)
@@ -424,6 +437,13 @@ def main():
                       compare_revisions=True, nvml=args.nvml,
                       build=str(getattr(args, test["backend"]).resolve()),
                       **{key: str(getattr(args, key).resolve()) for key in ("layer", "game", "trees", "saves")})
+        if args.check_physics or args.record_moves:
+            provider = (Path(config["build"]) / "engine/campaign-physics.txt").read_text().strip()
+            require(provider in ("PHYSX", "BOX3D"), "Invalid physics marker")
+            if args.baseline:
+                expected = "PHYSX" if test["backend"] == "baseline" else "BOX3D"
+                require(provider == expected, f"Expected {expected} for {test['backend']}")
+            config.update(check_physics=provider, record_moves=args.record_moves)
         print(test["tag"], test["backend"], test["area"], flush=True)
         flags = f"-screen 0 {test['resolution']}x24 -nolisten tcp +extension XTEST -noreset"
         subprocess.run(["xvfb-run", "-a", "-s", flags, sys.executable, "-B", __file__, "--worker", str(dst)],
@@ -439,6 +459,9 @@ def main():
             log = (dst / "game.log").read_text(errors="replace")
             window = meta["windows"][args.trace_updates]
             activity(log, args.trace_updates, window)
+            if args.record_moves:
+                require((dst / "moves.csv").is_file() and (dst / "moves.csv").stat().st_size > 256,
+                        "Missing move capture. Rebuild the engine with DAO_CONTROLLER_RECORD=ON.")
             updates = write_trace(log, window, output, read_frames(dst / "frames.csv", test["resolution"]))
             write_vm_trace(meta.get("vm_samples", []), window, updates, output)
         elif args.box3d_audit:
