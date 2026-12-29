@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <utility>
 
 namespace dao::scene {
 using namespace Gff4::FieldId;
@@ -85,5 +86,15 @@ class Builder {
 public:
     Builder(const data::Installation &game, bool bc) : game(game), allowBC(bc) {}
     Scene build(const std::string &layout);
+    // Placeable models are referenced by campaign tables outside an ARL.
+    // Isolate their texture indices and keep the room builder untouched.
+    static std::pair<Model,gfx::Geometry> readModel(const data::Installation &game,
+                                                    const std::string &name)
+    {
+        Builder reader(game,false);
+        reader.result.geometry.textures.push_back({1,1,{255,255,255,255}});
+        auto parts = reader.model(name);
+        return {std::move(parts),std::move(reader.result.geometry)};
+    }
 };
 } // namespace dao::scene
