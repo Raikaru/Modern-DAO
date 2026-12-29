@@ -1,6 +1,7 @@
 // CPU checks for the handheld upload path. No Vita runtime or assets required.
 #include "layout.h"
 #include "pose_copies.h"
+#include "vertex_reuse.h"
 #include "shaders/colored_none_f_gxp.h"
 #include "shaders/colored_v_gxp.h"
 #include "shaders/textured_alpha_none_f_gxp.h"
@@ -20,6 +21,52 @@ using namespace dao::vita::gxm;
 void require(bool condition, const char *message)
 {
     if (!condition) throw std::runtime_error(message);
+}
+
+void testVertexReuse()
+{
+    Header h;
+    h.meshes = 4;
+    h.vertices = 27+8+8+65536;
+    Mesh meshes[]{{0,27,0,0,0,0},{27,8,0,0,0,player},{35,8,0,0,0,billboard},
+                  {43,65536,0,0,0,cutout}};
+    std::vector<Vertex> input(h.vertices);
+    for (unsigned i = 0; i < 24; ++i) {
+        auto &v = input[i];
+        v.x = float(i%4);
+        v.rgba = 0xff6245beu;
+        v.nz = 127;
+    }
+    input[4].u = 3;
+    input[8].nx = -39;
+    input[12].rgba ^= 1;
+    input[16].y = -0.f; // even signed zeros remain distinct
+    for (unsigned i = 24; i < 27; ++i) input[i] = input[i-24];
+    for (unsigned i = 0; i < 65536; ++i) input[i+43].x = float(i%4096);
+    Upload upload{h,meshes,input.data(),nullptr,nullptr,nullptr,nullptr};
+    VertexReuse layout(upload);
+    const auto total = layout.build();
+    require(total == 11+8+8+4096, "Unexpected compact vertex count");
+    require(!layout.map(1) && !layout.map(2), "Moving mesh was remapped");
+    require(layout.meshes()[1].firstVertex == 11, "Actor stream has the wrong offset");
+    require(layout.map(0)[24] == 8 && layout.map(0)[26] == 10, "Scalar tail was merged");
+    for (unsigned i : {0u,3u,0u}) {
+        const auto &original = meshes[i], &packed = layout.meshes()[i];
+        auto *src = upload.vertices+original.firstVertex;
+        auto *dst = layout.vertices(i);
+        auto *local = layout.map(i);
+        std::vector<std::uint32_t> a(original.vertexCount), b(packed.vertexCount);
+        illuminate(h,dao::gfx::identity.data(),src,original,0xff9353f0u,a.data());
+        illuminate(h,dao::gfx::identity.data(),dst,packed,0xff9353f0u,b.data());
+        for (unsigned j = 0; j < original.vertexCount; ++j) {
+            require(local[j] < packed.vertexCount, "Index outside compact mesh");
+            require(!std::memcmp(dst+local[j],src+j,sizeof(Vertex)), "Changed vertex attribute");
+            require(a[j] == b[local[j]], "Changed baked lighting");
+        }
+    }
+    meshes[1].firstVertex = 0;
+    VertexReuse shared(upload);
+    require(shared.build() == h.vertices && !shared.active(), "Shared range was remapped");
 }
 
 void testPoseCopies()
@@ -202,6 +249,7 @@ int main()
         testLighting();
         testProjection();
         testPoseCopies();
+        testVertexReuse();
         shader(colored_v_gxp, 0x5586f852u);
         shader(colored_none_f_gxp, 0x7a253792u);
         shader(textured_v_gxp, 0xc7b6c20du);

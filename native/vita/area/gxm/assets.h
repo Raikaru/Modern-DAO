@@ -10,6 +10,8 @@
 #include <array>
 
 namespace dao::vita::gxm {
+class VertexReuse;
+
 struct Draw {
     const TexturedVertex *vertices;
     const std::uint8_t *indices;
@@ -70,8 +72,8 @@ private:
     };
 
     void loadTextures(const Upload &);
-    void loadGeometry(const Upload &);
-    void loadLighting(const Upload &);
+    void loadGeometry(const Upload &, VertexReuse &);
+    void loadLighting(const Upload &, VertexReuse &);
     void stageActor(Actor &, const Batch &, const Mesh &, unsigned slot, Draw &);
     void reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_t colorCount);
 

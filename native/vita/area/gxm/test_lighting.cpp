@@ -4,6 +4,7 @@
 #ifdef DAO_LIGHTING_PACKS
 #include "../assets.h"
 #include "../skinning/skinning.h"
+#include "vertex_reuse.h"
 #endif
 #include <algorithm>
 #include <array>
@@ -203,7 +204,10 @@ void area(const char *directory, AreaId id)
 {
     const auto assets = AssetPack::load(directory, id);
     const Header &h = assets.header;
-    const gxm::LightStreams streams(assets.upload());
+    const Upload upload = assets.upload();
+    const gxm::LightStreams streams(upload);
+    gxm::VertexReuse layout(upload);
+    layout.build();
     std::uint64_t saved = 0;
     std::vector<Color> shared;
     Comparison staticColors, movingColors;
@@ -213,6 +217,17 @@ void area(const char *directory, AreaId id)
         const auto *bind = assets.vertices.data() + m.firstVertex;
         if (m.firstSkin == noSkin) {
             staticColors.run(h, instance.model, bind, m, instance.tint);
+            if (const auto *ids = layout.map(instance.mesh)) {
+                const auto &packed = layout.meshes()[instance.mesh];
+                const auto *vertices = layout.vertices(instance.mesh);
+                shared.resize(packed.vertexCount);
+                gxm::illuminate(h,instance.model,vertices,packed,instance.tint,shared.data());
+                for (unsigned k = 0; k < m.vertexCount; ++k) {
+                    check(ids[k] < packed.vertexCount, "Packed vertex outside mesh");
+                    check(!std::memcmp(bind+k,vertices+ids[k],sizeof(Vertex)), "Changed packed vertex");
+                    check(shared[ids[k]] == staticColors.output[k+1], "Changed packed lighting");
+                }
+            }
             const auto index = unsigned(&instance-assets.instances.data());
             const auto owner = streams.source[index];
             if (owner != index) {

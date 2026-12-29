@@ -1,5 +1,6 @@
 #include "assets.h"
 #include "light_streams.h"
+#include "vertex_reuse.h"
 #ifdef DAO_GXM_STABLE_DEPTH
 #include "depth_order.h"
 #endif
@@ -44,8 +45,9 @@ Assets::Assets(const Upload &data) : header(data.header)
         (header.textures && (!data.textures || (!data.texels && !data.streamed))))
         throw std::runtime_error("Incomplete area upload");
     loadTextures(data);
-    loadGeometry(data);
-    loadLighting(data);
+    VertexReuse layout(data);
+    loadGeometry(data,layout);
+    loadLighting(data,layout);
 #ifdef DAO_GXM_PARALLEL_ACTORS
     if (!actors.empty()) {
         auto worker = std::make_unique<AreaWorker>();
@@ -92,7 +94,7 @@ void Assets::loadTextures(const Upload &data)
     }
 }
 
-void Assets::loadGeometry(const Upload &data)
+void Assets::loadGeometry(const Upload &data, VertexReuse &layout)
 {
     std::uint64_t indexBytes = 0, animatedCount = 0;
 #ifdef DAO_GXM_STABLE_DEPTH
@@ -154,23 +156,46 @@ void Assets::loadGeometry(const Upload &data)
         }
 #endif
     }
+#ifdef DAO_GXM_MERGE_STATIC
+    // Visibility and optional triangle reordering above always see the
+    // authored input, so neither changes when stream packing is enabled.
+    header.vertices = layout.build();
+#endif
     const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(TexturedVertex));
     vertices.allocate("DAO vertices", bytes, Block::Kind::asset);
-    packVertices(vertices.data<TexturedVertex>(), data.vertices, header.vertices);
     // Recoloring, billboards and unanimated actors can need the original
     // material after upload. Keep this CPU-only copy in cached main RAM
     // instead of reading vertex data back from uncached GPU memory.
     material.resize(header.vertices);
-    for (unsigned i = 0; i < header.vertices; ++i) {
-        const auto &v = data.vertices[i];
-        material[i] = {v.rgba, v.nx, v.ny, v.nz, v.nw};
+    auto pack = [&](unsigned offset, const Vertex *src, unsigned count) {
+        packVertices(vertices.data<TexturedVertex>() + offset, src, count);
+        for (unsigned i = 0; i < count; ++i) {
+            const auto &v = src[i];
+            material[offset+i] = {v.rgba, v.nx, v.ny, v.nz, v.nw};
+        }
+    };
+    if (layout.active()) {
+        for (unsigned i = 0; i < geometry.size(); ++i) {
+            auto &m = geometry[i].mesh;
+            m = layout.meshes()[i];
+            pack(m.firstVertex,layout.vertices(i),m.vertexCount);
+        }
+    } else {
+        pack(0,data.vertices,header.vertices);
     }
 #ifdef DAO_GXM_REORDER_OPAQUE
     const auto tail = checkedSize(indexBytes);
     indexBytes += opaque.size() * sizeof(std::uint16_t);
     if (!opaque.empty()) {
-        for (auto &g : geometry)
-            if (g.opaqueOffset != none) g.opaqueOffset += tail;
+        for (unsigned i = 0; i < geometry.size(); ++i) {
+            auto &g = geometry[i];
+            if (g.opaqueOffset == none) continue;
+            if (const auto *local = layout.map(i)) {
+                auto *dst = opaque.data() + g.opaqueOffset / sizeof(std::uint16_t);
+                for (unsigned k = 0; k < g.mesh.indexCount; ++k) dst[k] = local[dst[k]];
+            }
+            g.opaqueOffset += tail;
+        }
     }
 #endif
     indices.allocate("DAO indices", indexBytes, Block::Kind::asset);
@@ -178,18 +203,30 @@ void Assets::loadGeometry(const Upload &data)
     if (!opaque.empty())
         std::memcpy(indices.data() + tail, opaque.data(), opaque.size() * sizeof(std::uint16_t));
 #endif
-    for (const auto &g : geometry) {
+    for (unsigned i = 0; i < geometry.size(); ++i) {
+        const auto &g = geometry[i];
+        const auto *local = layout.map(i);
         const auto *src = data.indices + g.mesh.firstIndex;
         auto *dst = indices.data() + g.indexOffset;
-        if (g.wide) std::copy_n(src, g.mesh.indexCount, reinterpret_cast<std::uint32_t *>(dst));
-        else std::memcpy(dst, src, g.mesh.indexCount * sizeof(*src));
+        auto copy = [&](auto *out) {
+            if (local) {
+                for (unsigned k = 0; k < g.mesh.indexCount; ++k) out[k] = local[src[k]];
+            } else {
+                std::copy_n(src,g.mesh.indexCount,out);
+            }
+        };
+        if (g.wide) copy(reinterpret_cast<std::uint32_t *>(dst));
+        else copy(reinterpret_cast<std::uint16_t *>(dst));
 #ifdef DAO_GXM_STABLE_DEPTH
         if (g.reverseOffset != none) {
 #ifdef DAO_GXM_REORDER_OPAQUE
-            if (g.opaqueOffset != none) src = opaque.data() + (g.opaqueOffset-tail)/sizeof(*src);
+            if (g.opaqueOffset != none) {
+                src = opaque.data() + (g.opaqueOffset-tail)/sizeof(*src);
+                local = nullptr; // already remapped above
+            }
 #endif
             auto *reverse = reinterpret_cast<std::uint16_t *>(indices.data() + g.reverseOffset);
-            reverseTriangles(reverse, src, g.mesh.indexCount);
+            reverseTriangles(reverse, src, g.mesh.indexCount, local);
         }
 #endif
     }
@@ -200,9 +237,11 @@ void Assets::loadGeometry(const Upload &data)
         block.allocate("DAO poses", animatedCount * (sizeof(TexturedVertex) + sizeof(std::uint32_t)));
 }
 
-void Assets::loadLighting(const Upload &data)
+void Assets::loadLighting(const Upload &data, VertexReuse &layout)
 {
-    const LightStreams streams(data);
+    Upload packed = data;
+    packed.meshes = layout.meshes();
+    const LightStreams streams(packed);
     for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, streams.moving);
     colors.allocate("DAO baked colors", streams.baked * sizeof(std::uint32_t), Block::Kind::asset);
     auto *dst = colors.data<std::uint32_t>();
@@ -214,7 +253,7 @@ void Assets::loadLighting(const Upload &data)
         if (streams.source[i] != i) {
             light.stream = lighting[streams.source[i]].stream;
         } else if (!(m.flags & (player | billboard))) {
-            illuminate(header, instance.model, data.vertices + m.firstVertex, m, instance.tint, dst);
+            illuminate(header, instance.model, layout.vertices(instance.mesh), m, instance.tint, dst);
             light.stream = dst;
             dst += m.vertexCount;
         }

@@ -52,11 +52,16 @@ inline bool beforeFarPlane(const Bounds &box, const gfx::Matrix &m)
     return minimum > .00001f * scale;
 }
 
-inline void reverseTriangles(std::uint16_t *out, const std::uint16_t *src, unsigned count)
+inline void reverseTriangles(std::uint16_t *out, const std::uint16_t *src, unsigned count,
+                             const std::uint16_t *local = nullptr)
 {
     while (count) {
         count -= 3;
-        std::copy_n(src+count, 3, out);
+        if (local) {
+            for (unsigned k = 0; k < 3; ++k) out[k] = local[src[count+k]];
+        } else {
+            std::copy_n(src+count, 3, out);
+        }
         out += 3;
     }
 }

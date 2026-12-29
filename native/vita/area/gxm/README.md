@@ -116,6 +116,22 @@ display intervals before enabling by default. The host visibility tests
 check the oriented triangle multiset, duplicate and zero-area faces,
 alignment, the reuse threshold and every culled range in both orders.
 
+## Static vertex reuse
+
+`-DDAO_GXM_MERGE_STATIC=ON` packs byte-identical static vertices once
+per mesh, including all normal, color and texture-coordinate bits. It
+keeps triangle order, winding, draw ranges and the scalar lighting tail
+unchanged. Visibility and optional opaque reordering use the original
+indices. Actors, billboards and shared vertex ranges retain the original
+layout. The original pack, collision data and skin indices stay intact.
+
+The temporary table uses two bytes per source vertex and a copy of
+the mesh descriptors. Building it needs a hash table for one mesh at a
+time. Packing and baking then reuse a separate single-mesh scratch
+buffer. All of this storage is released before the first frame. Compare
+geometry, staging and instance allocations with identical texture and
+display settings. The feature defaults off pending hardware comparison.
+
 ## Actor streams
 
 Each actor mesh has two fixed ranges of 16-byte vertices and 4-byte colors.
