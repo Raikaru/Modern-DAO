@@ -14,7 +14,6 @@ constexpr uint32_t disableContact = 1 << 4;
 constexpr uint32_t disableResponse = 1 << 12;
 constexpr uint32_t disableRaycast = 1 << 6;
 constexpr uint32_t disableSceneQuery = 1 << 14;
-constexpr uint32_t actorDisableContact = 1, actorDisableResponse = 2;
 constexpr uint64_t insetBit = uint64_t{1} << 32;
 constexpr uint64_t meshBit = uint64_t{1} << 33;
 constexpr uint64_t meshInsetBit = uint64_t{1} << 34;

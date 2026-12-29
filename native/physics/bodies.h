@@ -16,6 +16,9 @@ constexpr JointId noJoint = SIZE_MAX;
 
 enum class BodyType { fixed, dynamic, kinematic };
 
+// Actor flags shared by serialized PC data and live actor filters.
+constexpr std::uint32_t actorDisableContact = 1, actorDisableResponse = 2;
+
 struct BodyOptions {
     BodyType type = BodyType::fixed;
     Vec3 velocity{}, angularVelocity{};

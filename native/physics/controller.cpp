@@ -1,4 +1,4 @@
-#include "world_internal.h"
+#include "bodies_internal.h"
 #include "queries.h"
 #include <Math/MathEpsilon.h>
 #include <algorithm>
@@ -68,6 +68,22 @@ struct CampaignMover {
 
     enum class Pass { level, raised, constrained };
 
+    b3Vec3 supportPoint(const QueryHit &floor, b3Vec3 raised) const
+    {
+        if (floor.kind != Kind::box) return toBox(floor.point);
+        // The campaign tests step height against the nearest box point at
+        // the start of descent. On an incline the eventual sweep contact is
+        // farther downhill and can incorrectly allow a climb. Clamp in the
+        // child's own frame to retain the true height at a finite ledge.
+        const auto &actor = world.actor(floor.info.body);
+        const auto &box = actor.shapes[floor.info.shape];
+        const auto pose = b3MulTransforms(transform(actor.pose), transform(box.local));
+        const auto bottom = b3MulSub(raised, .5f * config.height, up);
+        const auto local = b3InvTransformPoint(pose, bottom);
+        const auto half = toBox(box.extents);
+        return b3TransformPoint(pose, b3Clamp(local, b3Neg(half), half));
+    }
+
     void slide(b3Vec3 horizontalMove, Pass mode)
     {
         auto goal = b3Add(position, horizontalMove);
@@ -129,12 +145,14 @@ struct CampaignMover {
                 if (distance > 0 && distance >= config.minDistance) return advance(b3MulSV(-distance, up));
                 return advance(b3MulSV(-.0001f, up), true);
             };
+            const auto raised = position;
             auto floor = descend(step - vertical);
             // A rounded tip can catch the upper edge of a wall, even
             // when the step would not clear it. Limit the support point
             // to the bottom of the raised capsule, before adding skin.
-            const bool tooHigh = floor && config.kind == Kind::capsule &&
-                b3Dot(b3Sub(toBox(floor->point), start), up) > step - .5f * config.height - config.radius + 1.e-5f;
+            const bool tooHigh = step > 0 && floor && config.kind == Kind::capsule &&
+                b3Dot(b3Sub(supportPoint(*floor, raised), start), up) >
+                    step - .5f * config.height - config.radius + 1.e-5f;
             const bool steep = floor && floor->kind == Kind::mesh &&
                 b3Dot(toBox(floor->faceNormal), up) < config.slopeLimit;
             if (step > 0 && (tooHigh || steep)) {

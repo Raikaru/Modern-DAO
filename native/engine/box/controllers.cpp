@@ -133,15 +133,24 @@ void PhysicsControllerCapsule::SetCollision(bool enabled)
 {
     Multithreading::ScopedLock lock(&scene->mutex, true);
     collisionEnabled = enabled && !queued;
-    scene->simulation.setEnabled(body, collisionEnabled);
+    setActorCollision(collisionEnabled);
 }
 
 void PhysicsControllerCapsule::SetCollisionEnabled(bool enabled)
 {
-    // This entry affects the backing actor only. SetCollision additionally
-    // controls whether the game submits movement for this controller.
     Multithreading::ScopedLock lock(&scene->mutex, true);
-    scene->simulation.setEnabled(body, enabled && !queued);
+    setActorCollision(enabled);
+}
+
+void PhysicsControllerCapsule::setActorCollision(bool enabled)
+{
+    // The backing actor can stop generating physical contacts while the
+    // controller continues to block other movers. Only release removes
+    // the body from the spatial index.
+    if (queued) return;
+    const auto &info = scene->simulation.shapeInfo(body, 0);
+    const auto next = enabled ? info.actorFlags & ~actorDisableContact : info.actorFlags | actorDisableContact;
+    if (next != info.actorFlags) scene->simulation.setActorFilter(body, info.actorGroup, next);
 }
 
 void PhysicsControllerCapsule::SetInteraction(int value)
@@ -283,14 +292,19 @@ void PhysicsControllerCapsule::Move(const Math::Vector4f &delta, unsigned groups
     config.minDistance = minimum;
     QueryFilter filter;
     filter.ignore = body;
-    if (mask) filter.include = *mask;
-    filter.accept = [this, groups](const ShapeInfo &info) {
-        // Controllers are also triggers for game volumes. Their interaction
-        // mode governs whether another mover blocks on them.
+    // Keep both masks together. This predicate runs synchronously inside
+    // moveController below and does not escape the call.
+    const struct {
+        unsigned groups;
+        const unsigned *layers;
+    } selection{groups, mask};
+    filter.accept = [this, &selection](const ShapeInfo &info) {
+        // Controller pairs obey the target controller's interaction mode.
+        // The scenery layer mask applies only to ordinary shapes.
         auto *other = scene->Owner(info.body).controller;
-        const bool active = (groups & (1u << info.group)) != 0;
+        const bool active = (selection.groups & (1u << info.group)) != 0;
         if (other) return other->interaction == 0 || (other->interaction == 2 && active);
-        return active && !(info.flags & triggerFlags);
+        return active && !(info.flags & triggerFlags) && (!selection.layers || (*selection.layers & info.mask));
     };
 
 #ifdef DAO_CONTROLLER_RECORD

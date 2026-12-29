@@ -4,6 +4,7 @@
 #include "EC/ITimer.h"
 #include "GraphicsStructures/ClothDescription.h"
 #include "Math/CollisionOutputParameter.h"
+#include "Math/MathEpsilon.h"
 #include "Math/Sphere.h"
 #include "Multithreading/ThreadManager.h"
 #include "Physics/BoxShapePrototype.h"
@@ -637,6 +638,229 @@ void controller()
     check(model.DetachFromPhysicsScene(test.scene), "controller scenery teardown");
     test.step();
 }
+
+// Exercise identical movement requests against real campaign objects. Keep
+// endpoint checks here so either provider can run without a comparison build.
+struct Walker final : IControllerHitHandler {
+    IPhysicsController *actor = nullptr, *peer = nullptr;
+    bool wall = false, ground = false, valid = true;
+
+    Walker(Scene &test, float x, float y)
+    {
+        const auto capsule = port::physics::creatureCapsule(1.6f, .35f, true);
+        SCtrlCapsuleDesc desc;
+        desc.position = Vector4f(x, y, capsule.centerAboveFeet, 1);
+        desc.radius = capsule.radius;
+        desc.height = capsule.height;
+        desc.upAxis = 2;
+        desc.slope = float(std::cos(port::physics::slopeAngle)) + Math::EPSILON;
+        desc.skin = port::physics::controllerSkin;
+        desc.step = port::physics::stepOffset;
+        actor = test.scene->CreateController(&desc);
+        check(actor, "create moving character");
+        actor->SetTrigger(true);
+        actor->SetActorGroup(4);
+        actor->SetShapesGroup(4);
+        actor->SetGroupsMask(0x10);
+        actor->SetInteraction(0);
+        actor->SetUserObject(this);
+    }
+
+    void release()
+    {
+        if (!actor) return;
+        actor->SetUserObject(nullptr);
+        actor->QueueRelease();
+        actor = nullptr;
+    }
+    ~Walker() override { release(); }
+
+    int onControllerHit(ControllersHit *hit) override
+    {
+        valid &= hit->controller == actor && hit->other && hit->other != actor && (!peer || peer == hit->other);
+        peer = hit->other;
+        return 0;
+    }
+    int onShapeHit(ControllerShapeHit *hit) override
+    {
+        valid &= hit->controller == actor;
+        // An inclined face can supply both lateral and downward contacts.
+        wall |= std::abs(hit->dir.x) > .99f && hit->dir.x * hit->worldNormal.x < 0;
+        ground |= hit->dir.z < -.99f && hit->worldNormal.z > 0;
+        return 0;
+    }
+
+    // Reposition only the mover. Other controllers retain the pose reached
+    // by their own movement, including in the same simulation tick.
+    void walk(const char *name, Vector3f from, float dx, Vector3f target, unsigned expected,
+              IPhysicsController *blocker = nullptr, bool retry = false)
+    {
+        check(actor->SetPosition(&from.x), "place moving character");
+        const auto mask = port::physics::movementMask;
+        const Vector4f displacement(dx, 0, port::physics::downMove, 0);
+        unsigned flags = 0;
+        auto move = [&] {
+            peer = nullptr;
+            wall = ground = false;
+            actor->Move(displacement, mask, port::physics::minMove, flags, 1, &mask);
+        };
+        move();
+        const bool ceiling = actor->IsCollidingUp();
+        if (ceiling) {
+            // Match CCCreature's separate retry under a low ceiling.
+            check(actor->SetPosition(&from.x), "reset character under ceiling");
+            actor->SetStepOffset(0);
+            move();
+            actor->SetStepOffset(port::physics::stepOffset);
+        }
+        const auto end = actor->GetDebugPosition();
+        std::fprintf(stderr, "binding walk %s %.9g %.9g %.9g %.9g %.9g %.9g %.9g %u %d %d %d %d\n",
+                     name, from.x, from.y, from.z, dx, end.x, end.y, end.z, flags,
+                     int(ceiling), int(peer != nullptr), int(wall), int(ground));
+        check(valid, "character callback owner");
+        check(flags == expected && ceiling == retry, "character movement flags");
+        check(actor->IsCollidingDown() && ground && actor->IsCollidingSides() == bool(flags & 1),
+              "character ground and side contacts");
+        check(peer == blocker && wall == (!blocker && (flags & 1)), "character obstacle identity");
+        close(end.x, target.x, .001f, "character horizontal endpoint");
+        close(end.y, target.y, .001f, "character lateral endpoint");
+        close(end.z, target.z, .001f, "character standing height");
+    }
+};
+
+void movingCharacters()
+{
+    Scene test;
+    Model model(47);
+    model.box(L"floor", staticBody, 5, 0x20, {0, 0, -.5f}, {8, 4, .5f});
+    check(model.AttachToPhysicsScene(test.scene), "character floor");
+    Walker mover(test, 0, 0), other(test, 2, 0);
+    test.step();
+    const Vector3f start(0, 0, .8f);
+    // Two .21 radii plus the moving character's .10 clearance.
+    constexpr float separation = .52f;
+    mover.walk("stationary", start, 3, {2 - separation, 0, .8f}, 5, other.actor);
+    // Off-center contact at a 3:4:5 normal projects the remaining motion
+    // along the other capsule's tangent instead of stopping outright.
+    const float y = .42f * .6f;
+    const float stop = 2 - .42f * .8f - .1f;
+    const float remaining = 2.25f - stop;
+    mover.walk("glancing", {0, y, .8f}, 2.25f,
+               {stop + .36f * remaining, y + .48f * remaining, .8f}, 5, other.actor);
+    // INCLUDE is independent of the backing actor's shape mask and its
+    // physical collision switch. The character itself remains interactive.
+    other.actor->SetGroupsMask(0x40);
+    mover.walk("excluded_mask", start, 3, {2 - separation, 0, .8f}, 5, other.actor);
+    other.actor->SetGroupsMask(0x10);
+    other.actor->SetCollisionEnabled(false);
+    mover.walk("disabled_actor", start, 3, {2 - separation, 0, .8f}, 5, other.actor);
+    other.actor->SetCollisionEnabled(true);
+    check(mover.actor->SetPosition(&start.x), "restore moving pair");
+    other.walk("approach", {2, 0, .8f}, -.5f, {1.5f, 0, .8f}, 4);
+    mover.walk("approaching", start, 3, {1.5f - separation, 0, .8f}, 5, other.actor);
+    test.step();
+    mover.walk("advance", start, .75f, {.75f, 0, .8f}, 4);
+    other.walk("opposing", {1.5f, 0, .8f}, -1, {.75f + separation, 0, .8f}, 5, mover.actor);
+    test.step();
+    // The target's interaction controls the result, independently of the
+    // moving actor's own interaction. Mode 2 uses its shape group.
+    mover.actor->SetInteraction(1);
+    other.actor->SetInteraction(2);
+    mover.walk("filtered_in", start, 2, {.75f, 0, .8f}, 5, other.actor);
+    other.actor->SetShapesGroup(6);
+    mover.walk("filtered_out", start, 2, {2, 0, .8f}, 4);
+    other.actor->SetShapesGroup(4);
+    other.actor->SetInteraction(1);
+    Walker further(test, 3, 0);
+    test.step();
+    mover.walk("second_blocker", start, 4, {3 - separation, 0, .8f}, 5, further.actor);
+    further.release();
+    test.step(2);
+    mover.walk("released", start, 4, {4, 0, .8f}, 4);
+    mover.release();
+    other.release();
+    check(model.DetachFromPhysicsScene(test.scene), "character floor teardown");
+    test.step();
+}
+
+void movingObstacles()
+{
+    Scene test;
+    Model model(48);
+    model.box(L"ground", staticBody, 5, 0x20, {0, 0, -.5f}, {8, 8, .5f});
+    auto &crate = model.box(L"crate", dynamicBody, 5, 0x20, {2, 0, 1.25f}, {.25f, .5f, 1});
+    auto &lift = model.box(L"lift", kinematicBody, 5, 0x20, {0, 4, .25f}, {1, 1, .25f});
+    check(model.AttachToPhysicsScene(test.scene), "moving obstacles");
+    Walker actor(test, 0, 0);
+    test.step();
+    check(crate.actor->IsDynamic() && lift.actor->IsKinematic(), "live obstacle modes");
+    const Vector3f start(0, 0, .8f);
+    constexpr float clearance = .25f + .21f + .1f;
+    actor.walk("crate", start, 3, {2 - clearance, 0, .8f}, 5);
+    // Unit volume at density 8. A 12-unit impulse advances it by .05/tick.
+    const Vector4f impulse(12, 0, 0, 0);
+    crate.actor->AddForce(&impulse.x, impulseMode);
+    test.step(3);
+    close(crate.actor->GetGlobalPose().m03, 2.15f, .001f, "moving crate");
+    actor.walk("moving_crate", start, 3, {2.15f - clearance, 0, .8f}, 5);
+    crate.actor->SetGroupsMask(0x40);
+    actor.walk("ignored_crate", start, 3, {3, 0, .8f}, 4);
+
+    actor.walk("lift", {0, 4, 1.6f}, 0, {0, 4, 1.3f}, 4);
+    lift.pose.m23 += .06f;
+    lift.actor->SetGlobalPose(lift.pose.m);
+    test.step(2);
+    actor.walk("lift_raised", {0, 4, 1.3f}, .1f, {.1f, 4, 1.36f}, 4);
+    lift.pose.m03 = 3;
+    lift.actor->SetGlobalPose(lift.pose.m);
+    test.step(2);
+    actor.walk("lift_removed", {.1f, 4, 1.36f}, 0, {.1f, 4, .8f}, 4);
+    actor.release();
+    check(model.DetachFromPhysicsScene(test.scene), "moving obstacle teardown");
+    test.step();
+}
+
+void characterTerrain()
+{
+    Scene test;
+    Model model(49);
+    model.box(L"ground", staticBody, 5, 0x20, {0, 0, -.5f}, {8, 8, .5f});
+    model.box(L"first", staticBody, 5, 0x20, {1, 0, .125f}, {.5f, 1, .125f});
+    model.box(L"second", staticBody, 5, 0x20, {2, 0, .25f}, {.5f, 1, .25f});
+    model.box(L"high", staticBody, 5, 0x20, {3.25f, 0, .75f}, {.75f, 1, .75f});
+    model.box(L"lintel", staticBody, 5, 0x20, {0, -3, 1.95f}, {1, 1, .25f});
+    const float c = 1 / std::sqrt(1.25f), s = c / 2;
+    auto &ramp = model.box(L"ramp", staticBody, 5, 0x20, {0, 4, .25f - .25f/c}, {2, 1, .25f});
+    ramp.pose.m00 = ramp.pose.m22 = c;
+    ramp.pose.m20 = s;
+    ramp.pose.m02 = -s;
+    const float steepCos = 1 / std::sqrt(5.f);
+    auto &steep = model.box(L"steep", staticBody, 5, 0x20,
+                            {0, 6.5f, .25f - .25f/steepCos}, {2, .75f, .25f});
+    steep.pose.m00 = steep.pose.m22 = steepCos;
+    steep.pose.m20 = 2 * steepCos;
+    steep.pose.m02 = -2 * steepCos;
+    check(model.AttachToPhysicsScene(test.scene), "character terrain");
+    Walker actor(test, 0, 0);
+    test.step();
+    actor.walk("first_step", {0, 0, .8f}, 1, {1, 0, 1.05f}, 4);
+    actor.walk("second_step", {1, 0, 1.05f}, 1, {2, 0, 1.3f}, 4);
+    actor.walk("too_high", {2, 0, 1.3f}, 1, {2.19f, 0, 1.3f}, 5);
+    actor.walk("down_steps", {2, 0, 1.3f}, -2, {0, 0, .8f}, 4);
+    actor.walk("low_lintel", {0, -3, .8f}, .25f, {.25f, -3, .8f}, 4, nullptr, true);
+    // Radius is measured along the support normal, skin along travel.
+    const float support = .49f + .21f/c + .1f;
+    actor.walk("uphill", {0, 4, .25f + support}, .5f, {.5f, 4, .5f + support}, 4);
+    actor.walk("downhill", {.5f, 4, .5f + support}, -.5f, {0, 4, .25f + support}, 4);
+    const Vector3f start(0, 6.5f, .25f + .49f + .21f/steepCos + .1f);
+    actor.walk("steep_short", start, .04f, start, 5);
+    actor.walk("steep", start, .1f, start, 5);
+    actor.walk("steep_long", start, .3f, start, 5);
+    actor.walk("steep_down", start, -.1f, {-.1f, 6.5f, start.z - .2f}, 4);
+    actor.release();
+    check(model.DetachFromPhysicsScene(test.scene), "character terrain teardown");
+    test.step();
+}
 } // namespace
 
 int physicsBindingCheck()
@@ -653,6 +877,14 @@ int physicsBindingCheck()
         contacts();
         materials();
         controller();
+#ifdef DAO_ENGINE_BOX3D
+        std::fprintf(stderr, "binding provider BOX3D\n");
+#else
+        std::fprintf(stderr, "binding provider PHYSX\n");
+#endif
+        movingCharacters();
+        movingObstacles();
+        characterTerrain();
         placeableTriggers(false);
         placeableTriggers(true);
         invalidCloth();

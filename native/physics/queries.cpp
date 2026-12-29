@@ -479,6 +479,7 @@ struct ShapeQuery {
         ShapeQuery &q;
         const ShapeInfo &info;
         b3Transform pose;
+        b3ShapeId id;
         std::optional<QueryHit> first;
 
         // A pre-existing overlap at one end of the controller does not
@@ -499,6 +500,41 @@ struct ShapeQuery {
             return found;
         }
 
+        // Campaign box faces consist of two triangles. A capsule starting
+        // inside one can still move into the other at their shared edge.
+        // This matters when a step retries at ground level on a steep box.
+        bool otherTriangle(Contact &contact) const
+        {
+            // Only a shell overlap can have a second, front-facing contact.
+            // Keep the upward clearance pass on the exterior of the box.
+            if (q.moving.count != 2 || contact.depth >= q.moving.radius ||
+                b3Dot(q.moving.edges[0], q.delta) > 0) return false;
+            const auto &box = QueryAccess::shape(id);
+            const auto center = b3TransformPoint(pose, toBox(box.local.position));
+            const b3Vec3 axes[] = {
+                b3RotateVector(pose.q, toBox(box.local.right)),
+                b3RotateVector(pose.q, toBox(box.local.forward)),
+                b3RotateVector(pose.q, toBox(box.local.up))
+            };
+            const float half[] = {box.extents.x, box.extents.y, box.extents.z};
+            const auto normal = contact.normal;
+            for (int i = 0; i < 3; ++i) {
+                const float side = b3Dot(axes[i], normal);
+                if (std::abs(side) < .9999f || side * b3Dot(axes[i], q.delta) >= -tolerance * q.length) continue;
+                const auto mid = b3MulAdd(center, std::copysign(half[i], side), axes[i]);
+                const int u = (i + 1) % 3, v = (i + 2) % 3;
+                // In box coordinates the -X and +Z faces have the
+                // opposite diagonal to the other four faces.
+                const bool flip = (i == 0 && side < 0) || (i == 2 && side > 0);
+                const auto d = b3MulAdd(b3MulSV(half[u], axes[u]), flip ? -half[v] : half[v], axes[v]);
+                Convex diagonal;
+                diagonal.rounded(b3Sub(mid, d), b3Add(mid, d), 0);
+                return cast(diagonal, q.moving, q.delta, contact) && contact.fraction > 0 &&
+                       b3Dot(contact.normal, normal) > 0;
+            }
+            return false;
+        }
+
         void consider(const Convex &fixed, int face = -1)
         {
             // Mesh casting is one-sided. An overlap query still sees
@@ -507,8 +543,9 @@ struct ShapeQuery {
             if (q.blocking && back) return;
             Contact contact{};
             if (!cast(fixed, q.moving, back ? b3Vec3_zero : q.delta, contact)) return;
-            if (q.ignorePenetration && contact.fraction == 0 && contact.depth > tolerance &&
-                !otherEnd(fixed, contact)) return;
+            if (q.ignorePenetration && contact.fraction == 0 && contact.depth > tolerance) {
+                if (info.kind == Kind::box ? !otherTriangle(contact) : !otherEnd(fixed, contact)) return;
+            }
             if (q.blocking && b3Dot(contact.normal, q.delta) >= -tolerance * q.length) return;
             auto h = hit(info, b3Add(q.origin, contact.point), contact.normal, contact.fraction, q.length, face);
             h.penetration = contact.depth;
@@ -544,7 +581,7 @@ struct ShapeQuery {
             return true;
         }
 
-        void test(b3ShapeId id)
+        void test()
         {
             Convex fixed;
             switch (b3Shape_GetType(id)) {
@@ -581,8 +618,8 @@ struct ShapeQuery {
         const auto &info = QueryAccess::metadata(id);
         if (!accepts(q.filter, info)) return true;
         const auto pose = b3ToRelativeTransform(b3Body_GetTransform(b3Shape_GetBody(id)), q.origin);
-        Target target{q, info, pose, {}};
-        target.test(id);
+        Target target{q, info, pose, id, {}};
+        target.test();
         if (target.first) {
             if (!q.blocking) q.hits.push_back(*target.first);
             else if (!q.closest || nearer(*target.first, *q.closest)) q.closest = target.first;

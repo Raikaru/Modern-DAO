@@ -47,6 +47,7 @@ class PhysicsControllerCapsule final : public IPhysicsController {
     dao::collision::BodyId body;
 
   private:
+    void setActorCollision(bool);
     void refreshObjectId();
     void resize(const dao::collision::ControllerSettings &);
     void report(const dao::collision::ControllerMotion &);

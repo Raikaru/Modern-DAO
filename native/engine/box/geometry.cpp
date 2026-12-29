@@ -104,7 +104,7 @@ bool PhysicsActor::build(RigidBodyPrototype &desc, const Pose &pose, BodyOptions
     auto *parent = node ? node->GetOwnerSimulatable() : nullptr;
     record.objectId = parent ? parent->GetActorObjectId() : 0;
     options.density = desc.density == 0 ? Math::EPSILON : desc.density;
-    if (!desc.collisionResponseEnabled) options.actorFlags |= 2;
+    if (!desc.collisionResponseEnabled) options.actorFlags |= actorDisableResponse;
 
     shapeData.reserve(desc.shapes.size());
     record.shapes.reserve(desc.shapes.size());

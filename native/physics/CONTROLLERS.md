@@ -42,6 +42,21 @@ the original regression totals. All input rows count toward the existing
 thresholds. To run the continuous walks, supply `DAO_WALK_INPUTS` to the
 optional reference build as described in the comparison instructions.
 
+To check interactions with live actors, enable
+`-DDAO_PHYSICS_BINDING_TEST=ON` in separate [game builds](../ENGINE.md)
+for PHYSX and BOX3D. Set `REF` and `BOX` to those absolute build paths,
+respectively. The headless check creates synthetic scenes through the
+campaign interfaces. Run both checks from the repository root and
+capture stderr along with stdout.
+
+```sh
+cmake --build "$REF" --target dao_game
+cmake --build "$BOX" --target dao_game
+HOME="$REF/physics/profile" "$REF/engine/dao_game" --physics-binding-check > "$REF/binding.log" 2>&1
+"$BOX/engine/dao_game" --physics-binding-check > "$BOX/binding.log" 2>&1
+python3 -B native/tests/controller_binding.py "$REF/binding.log" "$BOX/binding.log"
+```
+
 ## Query behavior
 
 - Rays and sweeps take world-space displacement vectors. A finite ray
@@ -85,12 +100,21 @@ with two capsule radii identified a 0.01-unit directional offset in the
 original capsule slide normal. This correction applies to game capsule
 slides on boxes and meshes.
 
+For a box, the height test uses the point closest to the lower capsule
+center at the start of descent. On an incline the eventual sweep contact
+lies farther downhill. Using it for the height test let characters climb
+steep boxes in short steps. The nearest point is clamped to the box in
+its local frame, including for a moving or rotated child shape.
+
 The caller supplies gravity. `CCCreature::UpdateController` and
 `World::move` both retry from the original position with no step if the
 first attempt hits a ceiling. The portable default permits bounded
 overlap recovery. `ControllerSettings::campaign()` lets the creature leave
 existing penetrations because its placement and incremental growth checks
-handle fit separately.
+handle fit separately. On lateral and downward moves, a capsule shell
+already intersecting one triangle of a box face can still meet the other
+at the shared diagonal. The controller checks this remaining contact
+before discarding the whole box.
 
 ## Measurements
 
@@ -107,21 +131,28 @@ should be read independently.
 | Distances outside 0.001 plus one part per million | 0 | 2 |
 | Largest ray distance error | 0.000996 | 0.001938 |
 | Independent moves | 38,220 | 81,980 |
-| Endpoints within 0.001 | 37,561 | 80,258 |
-| Endpoints within 0.01 | 37,794 | 80,804 |
-| Endpoints farther than 0.1 | 226 | 561 |
-| Endpoints farther than 1 | 25 | 41 |
-| Ground flags agreeing | 38,204 | 81,961 |
-| Side flags agreeing | 37,959 | 81,189 |
+| Endpoints within 0.001 | 37,567 | 80,328 |
+| Endpoints within 0.01 | 37,806 | 80,902 |
+| Endpoints farther than 0.1 | 217 | 496 |
+| Endpoints farther than 1 | 25 | 26 |
+| Ground flags agreeing | 38,204 | 81,964 |
+| Side flags agreeing | 37,976 | 81,281 |
 | Ceiling retries agreeing | 38,196 | 81,879 |
 | Initially clear moves | 34,690 | 72,890 |
 | Ground lost where reference had support, initially clear | 0 | 0 |
-| Largest error from an initially clear position | 0.258541 | 0.442066 |
-| Largest error over all positions | 10.463821 | 10.7367 |
+| Largest error from an initially clear position | 0.258541 | 0.258539 |
+| Largest error over all positions | 10.463821 | 10.463199 |
 
 All movement files passed the original per-area limits. The saved Windows
 x86 and x64 ray controls also matched every hit decision and shape type.
 Maximum distance errors were 0.000862 and 0.000996 respectively.
+
+Before the inclined-box and overlapping-face corrections, 37,794 saved
+and 80,804 fresh endpoints were within 0.01. The corrections improved
+aggregate agreement. Error increased by more than 0.001 on one saved
+move and six fresh moves, and three fresh moves lost side-flag agreement.
+Neither grid gained any new ground-flag disagreements or errors over one
+unit. The ceiling retry counts and ray results were unchanged.
 
 **Two fresh ray comparisons fail.** Both are capsule end-sphere hits.
 In `oth000d`, ray 169 returned 63.798180 against 63.796593. In
@@ -129,6 +160,37 @@ In `oth000d`, ray 169 returned 63.798180 against 63.796593. In
 double-precision calculation using the original actor and shape matrices
 agreed with both Box3D distances within 0.00001. The recorded answers
 and comparison thresholds remain unchanged.
+
+For these two rays, intersecting the serialized capsule end spheres at
+higher precision gives 63.798181 and 37.197375. The reference hit points
+are outside the surfaces by 0.001056 and 0.000361 respectively. In the
+first case, increasing the origin height by 0.00000763 between saved and
+fresh grids decreased the reference distance by 0.000584. The portable
+distance increased by the height change. Keep the two recorded failures
+visible when assessing compatibility.
+
+**Game binding checks.** All 29 paired moves agreed on inputs, final
+flags, ceiling retries and callback categories. The largest endpoint
+distance was 0.00000204 on a glancing contact with another character.
+The cases include stationary and approaching controllers, interaction
+filters, a moving crate, a raised and displaced platform, stairs, a low
+ceiling and both directions on inclined boxes. At a rise of two units
+per horizontal unit, moves of 0.04, 0.1 and 0.3 uphill stopped with
+ground and side contact. A 0.1 move downhill descended 0.2.
+
+**Recorded moves.** Ten Denerim capture windows supplied 76,973
+[independent replay inputs](../tests/controller_replay.md), including
+31,843 from PHYSX and 45,130 from BOX3D. On each matching static area
+the two replays agreed on all 76,973 flag sets. Endpoint distance was
+at most 0.001 for 75,989 calls and at most 0.01 for 76,970. The median
+was 0.000000313, the 99th percentile 0.001729 and the maximum 0.027845.
+The box corrections left all recorded replay rows unchanged.
+
+The static replays omit other characters and moving objects. Live
+callbacks reported 1,333 calls with another controller and none with a
+dynamic or kinematic obstacle. Among the other 75,640 calls, the Box3D
+static replay matched the live flags on 75,630. Unreported interactions,
+other scene geometry and cached contacts can still affect a live call.
 
 **Continuous walks.** Starting from two saved Forest Clearing positions,
 both controllers integrated their own positions through 16 routes of 240
@@ -150,13 +212,17 @@ the game's growth mask `0x11024`. For the initially clear starts, five
 saved and nine fresh endpoints overlapped a surface. The corresponding
 reference endpoints also overlapped geometry in every one of those cases.
 
-The fresh maximum in `den400d` began about 0.072 units inside a tilted
-box. The reference descended 10.31 units without finding support while
-Box3D rose about 0.43. The saved maximum went in the other direction.
-The start penetrated a nearly vertical capsule by 0.175 units. Box3D
-descended 10.31 units and the reference rose about 0.15.
+The largest differences on the saved and fresh grids now occur at
+nearby positions in `area0010` and `oth000d` respectively. The start
+penetrated a nearly vertical capsule by about 0.175 units. Box3D descended
+10.31 units and the reference rose about 0.15. The previous fresh maximum
+in `den400d` began about 0.072 units inside a tilted box. Both solvers
+now descend 10.31 units there and agree on the unsupported endpoint.
 
-A separate diagnostic repeated the affected rows using the sizes allowed
+A separate **earlier growth diagnostic** used the 25 saved and 41 fresh
+rows over one unit before the box corrections. Fifteen of those fresh
+rows now fall within one unit at full size, leaving the 26 in the table.
+The earlier diagnostic repeated the original rows using the sizes allowed
 by `CCCreature::UpdateControllerExtents`. Starting at the game's epsilon
 dimensions, it grew radius and height in 0.1-unit increments until the
 next size overlapped geometry. It then sent the same displacement from

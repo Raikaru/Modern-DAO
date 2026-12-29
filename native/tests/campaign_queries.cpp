@@ -346,6 +346,80 @@ void controllers()
     close(moveController(w, c, {}, {3,0,0}, f).center.x, 3, "disabled controller");
 }
 
+void inclinedBoxes()
+{
+    // On a box the height of the support relative to the raised capsule
+    // depends on radius and requested travel, even for the same gradient.
+    // These adjacent grades straddle the original controller's step limit.
+    struct Case {
+        float grade, radius, distance;
+        bool blocked;
+    };
+    constexpr Case cases[] = {
+        {1.74f, .21f, .1f, false}, {1.75f, .21f, .1f, true},
+        {1.85f, .15f, .1f, false}, {1.85f, .21f, .04f, false},
+        {1.85f, .21f, .1f, true}, {2.f, .21f, .1f, true}
+    };
+    for (const auto [grade, radius, distance, blocked] : cases) {
+        const float cosine = 1 / std::sqrt(1 + grade * grade);
+        Shape ramp = box({0,0,-.25f/cosine}, {2,1,.25f});
+        ramp.local.right = {cosine, 0, grade*cosine};
+        ramp.local.up = {-grade*cosine, 0, cosine};
+        World world({});
+        const auto id = add(world, ramp, {}, BodyType::kinematic);
+        // Turning the actor puts the child's uphill direction along Y.
+        Pose pose;
+        pose.right = {0,1,0};
+        pose.forward = {-1,0,0};
+        pose.position = {3,4,2};
+        world.setKinematicTarget(id, pose);
+        world.submit(dao::port::physics::maxStep);
+        world.finish();
+        auto c = ControllerSettings::campaign();
+        c.height = .98f;
+        c.radius = radius;
+        const Vec3 start{3,4,2 + c.height/2 + radius/cosine + c.skin};
+        const auto move = [&](float dx, float dy) {
+            return moveController(world, c, start, {dx,dy,dao::port::physics::downMove});
+        };
+        const auto uphill = move(0, distance);
+        check(uphill.ground && uphill.side == blocked && uphill.retried == blocked, "inclined box flags");
+        close(uphill.center.y, start.y + (blocked ? 0 : distance), "inclined box travel");
+        close(uphill.center.z, start.z + (blocked ? 0 : grade * distance), "inclined box elevation");
+        if (grade != 2) continue;
+        const auto glancing = move(-.1f,.1f);
+        check(glancing.side && glancing.ground, "diagonal contact on steep box");
+        close(glancing.center.x, start.x - .097621f, "slide across steep box");
+        close(glancing.center.y, start.y - .002270f, "slide away from steep box");
+        close(glancing.center.z, start.z - .004540f, "retain support on steep box");
+    }
+}
+
+void overlappingBox()
+{
+    // The lower sphere starts .02 inside a square box top. At x = .27
+    // it overlaps just one triangle and can still land on the other
+    // along the diagonal x + y = 0. These starts were also checked with
+    // the original campaign controller.
+    World floor({});
+    add(floor, box({0,0,-.5f}, {8,8,.5f}), {}, BodyType::fixed);
+    auto c = ControllerSettings::campaign();
+    c.radius = .21f;
+    c.height = .98f;
+    const auto drop = [&](float x) {
+        return moveController(floor, c, {x,0,.68f}, {0,0,-1});
+    };
+    const auto hit = drop(.27f);
+    check(hit.ground && !hit.side && !hit.ceiling, "second triangle supports capsule");
+    const float radial = std::sqrt(c.radius*c.radius - .27f*.27f/2);
+    close(hit.center.z, c.height/2 + c.skin + radial, "diagonal support height", .0001f);
+    check(!drop(.1f).ground, "both triangles already overlapped");
+    check(!drop(.3f).ground, "other triangle outside radius");
+    const auto rising = moveController(floor, c, {.27f,0,.68f}, {0,0,1});
+    check(!rising.ceiling && !rising.ground, "leave the overlap freely");
+    close(rising.center.z, 1.68f, "separating motion");
+}
+
 void creatureSlides()
 {
     // Two isolated oblique slides measured using the original controller.
@@ -460,6 +534,8 @@ int main(int argc, char **argv)
         movement(Kind::capsule);
         movement(Kind::box);
         controllers();
+        inclinedBoxes();
+        overlappingBox();
         creatureSlides();
         invalid();
         std::puts("campaign ray, volume, controller and live filtering checks passed");

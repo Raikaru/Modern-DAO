@@ -58,6 +58,13 @@ ragdoll motion also requires the campaign and its authored assets.
   enter, leave and stay respectively. Reports contain snapshots, so a leave
   or end report can describe a removed body. Box3D sensors support convex
   visitors, including boxes, capsules, spheres and solid hulls.
+- Shape flag bit 5 requests feature indices, while bit 12 disables
+  response. Both surfaces remain queryable. General trigger listeners
+  receive same-object overlaps. The campaign trap and door listener
+  requires a creature and a distinct placeable, so its scene omits
+  same-owner trigger pairs before narrow-phase checks. Unassigned IDs,
+  actors without shape user data, physical contacts and queries retain
+  their usual behavior.
 - Body and joint IDs remain unique for the world's lifetime. Removing either
   endpoint releases its constraints. Recycled body and area mesh slots
   carry a new generation so stale handles fail lookup. The creating game actor owns the
