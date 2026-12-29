@@ -64,16 +64,20 @@ func readSmall(path string, limit int64) ([]byte, error) {
 }
 
 func loadPackage() ([]byte, error) {
+	return findPackage(packageName, packageDigest)
+}
+
+func findPackage(name, digest string) ([]byte, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	b, err := readSmall(filepath.Join(filepath.Dir(exe), packageName), maxPackage)
+	b, err := readSmall(filepath.Join(filepath.Dir(exe), name), maxPackage)
 	if err != nil {
 		return nil, fmt.Errorf("extract the ZIP first and keep the app beside this helper: %w", err)
 	}
 	hash := sha256.Sum256(b)
-	if len(b) < 4096 || hex.EncodeToString(hash[:]) != packageDigest {
+	if len(b) < 4096 || hex.EncodeToString(hash[:]) != digest {
 		return nil, errors.New("the VPK does not match this version of the helper")
 	}
 	return b, nil
@@ -120,7 +124,12 @@ func (f ftpSession) command(line string, allowed ...int) (int, string, error) {
 }
 
 func (f ftpSession) transfer(name string, src []byte, limit int64) ([]byte, error) {
-	if name != packageName && name != "link.txt" {
+	return f.transferTo(deviceFolder, name, src, limit)
+}
+
+func (f ftpSession) transferTo(folder, name string, src []byte, limit int64) ([]byte, error) {
+	if !(folder == deviceFolder && (name == packageName || name == "link.txt")) &&
+		!(folder == areaFolder && areaFile(name)) {
 		return nil, errors.New("unknown file")
 	}
 	_, msg, err := f.command("PASV", 227)
@@ -136,12 +145,12 @@ func (f ftpSession) transfer(name string, src []byte, limit int64) ([]byte, erro
 		return nil, err
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(50 * time.Second))
+	conn.SetDeadline(time.Now().Add(4 * time.Minute))
 	op := "STOR"
 	if src == nil {
 		op = "RETR"
 	}
-	if _, _, err = f.command(op+" "+deviceFolder+"/"+name, 125, 150); err != nil {
+	if _, _, err = f.command(op+" "+folder+"/"+name, 125, 150); err != nil {
 		return nil, err
 	}
 	var received []byte
@@ -163,12 +172,28 @@ func (f ftpSession) transfer(name string, src []byte, limit int64) ([]byte, erro
 }
 
 func stage(address netip.AddrPort, app []byte, pair string) error {
+	return stageFiles(address, deviceFolder, []stageFile{{packageName, app}, {"link.txt", []byte(pair)}})
+}
+
+type stageFile struct {
+	name string
+	data []byte
+}
+
+func stageFiles(address netip.AddrPort, folder string, files []stageFile) error {
+	if folder != deviceFolder && folder != areaFolder {
+		return errors.New("invalid staging destination")
+	}
 	conn, err := net.DialTimeout("tcp4", address.String(), 5*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(2 * time.Minute))
+	deadline := 2 * time.Minute
+	if folder == areaFolder {
+		deadline = 20 * time.Minute
+	}
+	conn.SetDeadline(time.Now().Add(deadline))
 	f := ftpSession{textproto.NewConn(conn), address.Addr()}
 	defer f.ctrl.Close()
 	if _, _, err = f.command("", 220); err != nil {
@@ -187,17 +212,17 @@ func stage(address netip.AddrPort, app []byte, pair string) error {
 		return err
 	}
 	// Some servers report an existing directory as 550. Verify the upload.
-	if _, _, err = f.command("MKD "+deviceFolder, 250, 257, 521, 550); err != nil {
+	if _, _, err = f.command("MKD "+folder, 250, 257, 521, 550); err != nil {
 		return err
 	}
-	for _, item := range []struct {
-		name string
-		data []byte
-	}{{packageName, app}, {"link.txt", []byte(pair)}} {
-		if _, err = f.transfer(item.name, item.data, 0); err != nil {
+	for i, item := range files {
+		if folder == areaFolder {
+			fmt.Printf("%d/%d  Sending and checking %s  (%.2f MiB)\n", i+1, len(files), item.name, float64(len(item.data))/(1<<20))
+		}
+		if _, err = f.transferTo(folder, item.name, item.data, 0); err != nil {
 			return fmt.Errorf("sending %s: %w", item.name, err)
 		}
-		got, err := f.transfer(item.name, nil, int64(len(item.data)))
+		got, err := f.transferTo(folder, item.name, nil, int64(len(item.data)))
 		if err != nil {
 			return fmt.Errorf("checking %s: %w", item.name, err)
 		}

@@ -29,6 +29,13 @@ func checkFolder(dir string) error {
 }
 
 func publish(path string, data []byte) error {
+	return publishLimited(path, data, maxResponse)
+}
+
+func publishLimited(path string, data []byte, limit int64) error {
+	if int64(len(data)) > limit {
+		return errors.New("report is too large to publish")
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -43,7 +50,7 @@ func publish(path string, data []byte) error {
 	}
 	// Some synchronized drives have delayed readback after Close.
 	for i := 0; i < 5; i++ {
-		got, err := readSmall(path, maxResponse)
+		got, err := readSmall(path, limit)
 		if err == nil && bytes.Equal(data, got) {
 			return nil
 		}
@@ -217,7 +224,11 @@ func run(in *bufio.Reader) error {
 
 func main() {
 	in := bufio.NewReader(os.Stdin)
-	err := run(in)
+	start := run
+	if areaDigest != "" {
+		start = runArea
+	}
+	err := start(in)
 	if err != nil {
 		fmt.Println("Stopped.", err)
 	}
