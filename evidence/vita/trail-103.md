@@ -1,5 +1,8 @@
 # Vita display and game simulation at one view per refresh
 
+The [extended motion tests](trail-103-motion.md) cover 85 additional
+physical tours and the cost of queuing an extra display swap.
+
 ## Measurement scope
 
 The physical device presented all 9,000 measured frames on time in the
