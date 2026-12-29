@@ -31,6 +31,9 @@ private:
         bool wide;
         unsigned actor = none;
         unsigned firstBounds = none;
+#ifdef DAO_GXM_REORDER_OPAQUE
+        unsigned opaqueOffset = none;
+#endif
     };
     struct Light {
         unsigned mesh;

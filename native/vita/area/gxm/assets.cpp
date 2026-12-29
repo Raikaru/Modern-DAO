@@ -1,4 +1,7 @@
 #include "assets.h"
+#ifdef DAO_GXM_REORDER_OPAQUE
+#include "index_order.h"
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -77,6 +80,11 @@ void Assets::loadTextures(const Upload &data)
 void Assets::loadGeometry(const Upload &data)
 {
     std::uint64_t indexBytes = 0, animatedCount = 0;
+#ifdef DAO_GXM_REORDER_OPAQUE
+    IndexOrder order;
+    std::vector<std::uint16_t> opaque;
+    opaque.reserve(std::min<unsigned>(header.indices, IndexOrder::capacity));
+#endif
     geometry.reserve(header.meshes);
     for (unsigned i = 0; i < header.meshes; ++i) {
         const Mesh &m = data.meshes[i];
@@ -99,6 +107,13 @@ void Assets::loadGeometry(const Upload &data)
             actors.push_back({checkedSize(animatedCount)});
             animatedCount += m.vertexCount;
         } else if (useBounds(m)) {
+#ifdef DAO_GXM_REORDER_OPAQUE
+            const auto first = opaque.size();
+            if (order.append(m, src, opaque)) {
+                geometry.back().opaqueOffset = unsigned(first * sizeof(std::uint16_t));
+                src = opaque.data() + first;
+            }
+#endif
             geometry.back().firstBounds = unsigned(bounds.size());
             appendBounds(bounds, data.vertices + m.firstVertex, src, m.indexCount);
         }
@@ -114,7 +129,19 @@ void Assets::loadGeometry(const Upload &data)
         const auto &v = data.vertices[i];
         material[i] = {v.rgba, v.nx, v.ny, v.nz, v.nw};
     }
+#ifdef DAO_GXM_REORDER_OPAQUE
+    const auto tail = checkedSize(indexBytes);
+    indexBytes += opaque.size() * sizeof(std::uint16_t);
+    if (!opaque.empty()) {
+        for (auto &g : geometry)
+            if (g.opaqueOffset != none) g.opaqueOffset += tail;
+    }
+#endif
     indices.allocate("DAO indices", indexBytes, Block::Kind::asset);
+#ifdef DAO_GXM_REORDER_OPAQUE
+    if (!opaque.empty())
+        std::memcpy(indices.data() + tail, opaque.data(), opaque.size() * sizeof(std::uint16_t));
+#endif
     for (const auto &g : geometry) {
         const auto *src = data.indices + g.mesh.firstIndex;
         auto *dst = indices.data() + g.indexOffset;
@@ -267,6 +294,14 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.cut = m.flags & cutout;
         draw.blend = !draw.cut && ((m.flags & billboard) || (batch.tint >> 24) != 255);
         draw.clip = projection(batch.clip);
+#ifdef DAO_GXM_REORDER_OPAQUE
+        if (g.opaqueOffset != none) {
+            // Bounds describe the reordered list. A fading instance must
+            // draw its complete authored sequence for correct blending.
+            if (draw.blend) continue;
+            draw.indices = indices.data() + g.opaqueOffset;
+        }
+#endif
         if (g.firstBounds != none) {
             const auto span = visibleSpan(bounds.data() + g.firstBounds, draw.count, draw.clip);
             draw.indices += span.first * (draw.wide ? 4 : 2);

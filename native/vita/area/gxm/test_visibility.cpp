@@ -1,4 +1,5 @@
 #include "visibility.h"
+#include "index_order.h"
 #ifdef DAO_VISIBILITY_PACKS
 #include "../pace/pace.h"
 #include "../simd/simd.h"
@@ -26,6 +27,78 @@ void order()
     opaqueFirst(input, [&](const Item &item) { visited.push_back(unsigned(&item-input.data())); });
     require(visited == std::vector<unsigned>({1,3,0,2,4,5,7,6}), "Incorrect opaque pass ordering");
     opaqueFirst(std::vector<Item>{}, [](const Item &) { throw std::runtime_error("Empty draw list"); });
+}
+
+using Index = std::uint16_t;
+
+// Independent FIFO and oriented triangle multiset checks for the
+// optional static ordering pass. Preserve repeated and degenerate faces.
+unsigned misses(const Index *indices, unsigned count)
+{
+    std::array<Index,16> fifo;
+    fifo.fill(0xffffu);
+    unsigned loads = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto v = indices[i];
+        if (std::find(fifo.begin(), fifo.end(), v) == fifo.end())
+            fifo[loads++ % fifo.size()] = v;
+    }
+    return loads;
+}
+
+void permutation(const Index *original, const Index *ordered, unsigned count)
+{
+    auto sorted = [count](const Index *indices) {
+        std::vector<std::array<Index,3>> triangles(count/3);
+        for (auto &triangle : triangles) {
+            std::copy_n(indices, 3, triangle.begin());
+            indices += 3;
+        }
+        std::sort(triangles.begin(), triangles.end());
+        return triangles;
+    };
+    require(sorted(original) == sorted(ordered), "An opaque triangle changed");
+    unsigned before = 0, after = 0;
+    for (unsigned i = 0; i < count; i += maxIndexBatch) {
+        const auto n = std::min<unsigned>(maxIndexBatch, count-i);
+        before += misses(original+i, n);
+        after += misses(ordered+i, n);
+    }
+    require(2*after <= before, "Insufficient vertex reuse");
+}
+
+void reuse()
+{
+    // Interleave independent triangle fans, including a final partial
+    // hardware draw and one zero-area face. Starts must stay word-aligned.
+    std::vector<Index> indices;
+    for (unsigned pass = 0; pass < 11; ++pass) {
+        for (Index j = 0; j < 2048; ++j) {
+            indices.push_back(j);
+            indices.push_back(j+1);
+            indices.push_back(j+2);
+        }
+    }
+    indices.insert(indices.end(), {0,0,0});
+    Mesh mesh{0,2050,0,unsigned(indices.size()),0,0};
+    IndexOrder order;
+    std::vector<Index> out;
+    for (unsigned i = 0; i < 2; ++i) {
+        const auto first = out.size();
+        require(order.append(mesh,indices.data(),out), "Repeated vertices not grouped");
+        require(!(out.size()%2) && out.size()-first == indices.size()+1, "Opaque alignment");
+        permutation(indices.data(),out.data()+first,mesh.indexCount);
+    }
+    const auto previous = out;
+    for (auto flag : {cutout,billboard,player}) {
+        mesh.flags = flag;
+        require(!order.append(mesh,indices.data(),out), "Order-sensitive geometry reordered");
+    }
+    mesh.flags = 0;
+    std::fill(indices.begin(), indices.end(), 0);
+    require(!order.append(mesh,indices.data(),out) && previous == out, "Ineffective order retained");
+    out.resize(IndexOrder::capacity);
+    require(!order.append(mesh,indices.data(),out), "Index budget exceeded");
 }
 
 // Independently transform each indexed point and intersect its outcode
@@ -110,6 +183,10 @@ struct Probe final : Renderer {
     std::vector<std::uint16_t> indices;
     std::vector<Mesh> meshes;
     std::vector<std::vector<Bounds>> ranges;
+    std::vector<std::vector<Bounds>> reordered;
+    std::vector<unsigned> offsets;
+    std::vector<Index> opaque;
+    unsigned changed = 0;
     unsigned triangles = 0, removed = 0, draws = 0, skipped = 0;
 
     void upload(const Upload &u) override
@@ -118,10 +195,20 @@ struct Probe final : Renderer {
         indices.assign(u.indices, u.indices+u.header.indices);
         meshes.assign(u.meshes, u.meshes+u.header.meshes);
         ranges.resize(meshes.size());
+        reordered.resize(meshes.size());
+        offsets.resize(meshes.size());
+        IndexOrder order;
         for (unsigned i = 0; i < meshes.size(); ++i) {
             const auto &m = meshes[i];
             if (!useBounds(m)) continue;
             appendBounds(ranges[i], vertices.data()+m.firstVertex, indices.data()+m.firstIndex, m.indexCount);
+            offsets[i] = unsigned(opaque.size());
+            if (order.append(m, indices.data()+m.firstIndex, opaque)) {
+                ++changed;
+                const auto *src = opaque.data() + offsets[i];
+                permutation(indices.data()+m.firstIndex, src, m.indexCount);
+                appendBounds(reordered[i], vertices.data()+m.firstVertex, src, m.indexCount);
+            }
         }
     }
     void resize(unsigned, unsigned) override {}
@@ -136,6 +223,10 @@ struct Probe final : Renderer {
             const auto clip = projection(batch.clip);
             const auto span = visibleSpan(ranges[batch.mesh].data(), m.indexCount, clip);
             verify(clip, vertices.data()+m.firstVertex, indices.data()+m.firstIndex, m.indexCount, span);
+            if (!reordered[batch.mesh].empty()) {
+                const auto cut = visibleSpan(reordered[batch.mesh].data(),m.indexCount,clip);
+                verify(clip,vertices.data()+m.firstVertex,opaque.data()+offsets[batch.mesh],m.indexCount,cut);
+            }
             removed += (m.indexCount-span.count)/3;
             skipped += !span.count;
         }
@@ -155,6 +246,8 @@ void replay(const char *directory, AreaId id)
     }
     std::printf("%s triangles=%u removed=%u batches=%u skipped=%u\n", areaName(id), probe.triangles,
                 probe.removed, probe.draws, probe.skipped);
+    std::printf("%s reorder_candidates=%u extra_bytes=%zu\n", areaName(id), probe.changed,
+                probe.opaque.size()*sizeof(Index));
 }
 #endif
 } // namespace
@@ -163,6 +256,7 @@ int main(int argc, char **argv)
 {
     try {
         order();
+        reuse();
         boundaries();
 #ifdef DAO_VISIBILITY_PACKS
         if (argc == 2) {

@@ -67,6 +67,28 @@ With `DAO_AREA_PACKS` set, `vita_gxm_visibility_packs` replays the
 three routes on the host and independently projects every omitted index
 to check that the complete run shares at least one outside plane.
 
+### Optional vertex reuse
+
+`-DDAO_GXM_REORDER_OPAQUE=ON` groups adjacent static triangles at upload.
+The pass walks each vertex fan and keeps all three indices of each
+triangle in their original winding. A 16-entry FIFO estimates transform
+reuse. Only meshes with at least a 50% estimated reduction receive an
+alternate draw order. This heuristic makes no assumption about the
+precise size or replacement policy of the hardware cache.
+
+The pass skips characters, billboards, alpha-tested surfaces and wide
+indices. If a solid mesh becomes translucent, the renderer uses the
+complete original sequence. The alternate stream has its own bounds
+and can add up to one MiB to the index allocation before page rounding.
+Load-time adjacency scratch uses three 16-bit tables and one byte per
+triangle for at most 63,996 indices at once. No sorting happens per frame.
+
+The feature defaults off. Coplanar surfaces can differ at equal depth
+when submission order changes. Compare matched device captures and
+display intervals before enabling by default. The host visibility tests
+check the oriented triangle multiset, duplicate and zero-area faces,
+alignment, the reuse threshold and every culled range in both orders.
+
 ## Actor streams
 
 Each actor mesh has two fixed ranges of 16-byte vertices and 4-byte colors.
