@@ -595,6 +595,11 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
     {
         return;
     }
+    // Never leave an unqueued request for Update or the destructor to wait on.
+    if (!block && !records[d].objectParams.name.empty() && Multithreading::ThreadManager::Get()->IsShuttingDown())
+    {
+        return;
+    }
     if (!records[d].objectParams.name.empty() && d != 1)
     {
         if (!ownerChunk->LoadDetailRim(d, block))
@@ -605,7 +610,7 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
     previousDetail = currentDetail;
     currentDetail = d;
     int old = previousDetail;
-    Graphics::IBaseObject *oldModel = detail[old];
+    Graphics::IBaseObject *oldModel = old == -1 ? 0 : detail[old];
     if (records[d].objectParams.name.empty())
     {
         detail[d] = 0;
@@ -634,9 +639,6 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
         }
         task = new GraphicsStructures::ConstructLightmapForExistingModelTask(&waitEvent, &records[d].objectParams,
                                                                              oldModel, GetMaxInt(), PoolIdTop());
-        if (!(Multithreading::ThreadManager::Get())->IsShuttingDown())
-            (Multithreading::ThreadManager::Get())->QueueTask(task, 0);
-        return;
     }
     else
     {
@@ -650,11 +652,7 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
         task =
             new GraphicsStructures::ConstructObjectTask(&waitEvent, &records[d].objectParams, GetMaxInt(), PoolIdTop());
     }
-    if ((Multithreading::ThreadManager::Get())->IsShuttingDown())
-    {
-        return;
-    }
-    (Multithreading::ThreadManager::Get())->QueueTask(task, 0);
+    Multithreading::ThreadManager::Get()->QueueTask(task, 0);
 }
 
 // FUNCTION: 0x005CCE80
@@ -815,19 +813,14 @@ namespace EC
 // FUNCTION: 0x005CD690
 ChunkTile::~ChunkTile()
 {
-    if (pendingModelJob != 0)
+    if (task != 0)
     {
         waitEvent.Wait(0xffffffff);
-        Job *child = pendingModelJob->child;
-        if (child != 0)
-        {
-            child->Release(1);
-        }
-        if (pendingModelJob != 0)
-        {
-            pendingModelJob->Release(1);
-        }
-        pendingModelJob = 0;
+        // Unloading before Update consumes the result transfers ownership here.
+        // Its offset in ConstructTask differs between 32-bit and 64-bit builds.
+        ReleaseModel(task->constructedObject);
+        delete task;
+        task = 0;
     }
 }
 
@@ -1133,7 +1126,7 @@ EC::ModelPlacement::ModelPlacement() : orientation(0.0f, 0.0f, 0.0f, 1.0f), scal
 EC::ChunkTile::ChunkTile(EC::CExteriorChunk *owner)
     : ownerChunk(owner), boundsRadius(1.0f), radiusSq(1.0f), detailSwitchDistance(0.0f), blockingDetailDistanceSq(0.0f),
       detailSwitchHysteresis(0.0f), unk2B4(0.0f), previousDetail(-1), currentDetail(-1), unk2E8(false),
-      pendingModelJob(0), waitEvent(0, 0)
+      task(0), waitEvent(0, 0)
 {
     fineDetailModel = 0;
     coarseDetailModel = 0;
