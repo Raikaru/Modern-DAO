@@ -4,6 +4,7 @@
 #endif
 #include "box/access.h"
 #include "box/cloth.h"
+#include "box/opf.h"
 #include "physics/queries.h"
 #include "EC/ITimer.h"
 #include "Multithreading/ScopedLock.h"
@@ -241,21 +242,22 @@ void PhysicsScene::clearStatic()
 
 bool PhysicsScene::LoadStaticPhysics(void *data, bool xml)
 {
-    if (!data || xml) return false;
+    if (!data) return false;
     const auto length = StaticStream::Read(data);
-    if (length < 16 || length > INT32_MAX) return false;
+    if (length < 16 || length > INT32_MAX || (xml && length > dao::campaign::maxOpfSize)) return false;
     ScopedLock lock(&mutex, true);
     try {
         const auto *begin = static_cast<unsigned char *>(data);
         std::vector<unsigned char> bytes(begin, begin + length);
-        auto incoming = simulation.addArea(Area::decode(bytes.data(), bytes.size()));
+        auto incoming = simulation.addArea(xml ? dao::campaign::decodeOpf(bytes.data(), bytes.size())
+                                               : Area::decode(bytes.data(), bytes.size()));
         // Keep an existing scene intact on a bad archive or failed conversion.
         clearStatic();
         staticData = std::move(bytes);
         staticBodies = std::move(incoming);
         staticLoaded = true;
 #ifdef DAO_CONTROLLER_RECORD
-        dao::bench::moves::loaded(this, staticData.data(), staticData.size());
+        if (!xml) dao::bench::moves::loaded(this, staticData.data(), staticData.size());
 #endif
         return true;
     } catch (const std::exception &e) {

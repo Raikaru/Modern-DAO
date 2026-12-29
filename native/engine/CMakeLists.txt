@@ -1,7 +1,14 @@
 # Native x86-64 game. Keep its ABI compatibility definitions isolated from
 # the Vulkan scene, the SDK serializer and all other independent libraries.
-set(DAO_CAMPAIGN_PHYSICS "PHYSX" CACHE STRING "Campaign physics provider (PHYSX or BOX3D)")
-set_property(CACHE DAO_CAMPAIGN_PHYSICS PROPERTY STRINGS PHYSX BOX3D)
+option(DAO_CAMPAIGN_BOX3D_AUDIT "Compare static campaign rays with Box3D without driving gameplay" OFF)
+# Keep existing cache selections and reference-only configurations usable.
+# The live observer specifically needs PhysX driving the original scene.
+set(default_physics BOX3D)
+if(DAO_CAMPAIGN_BOX3D_AUDIT OR (TARGET dao_nxu AND NOT TARGET dao_collision))
+    set(default_physics PHYSX)
+endif()
+set(DAO_CAMPAIGN_PHYSICS "${default_physics}" CACHE STRING "Campaign physics provider (BOX3D or PHYSX)")
+set_property(CACHE DAO_CAMPAIGN_PHYSICS PROPERTY STRINGS BOX3D PHYSX)
 if(NOT DAO_WINDOW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "DAO_ENGINE needs Clang and SDL2 (DAO_WINDOW) on x86-64 Linux")
 endif()
@@ -97,7 +104,17 @@ if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
     target_include_directories(dao_game BEFORE PRIVATE box/api)
     target_sources(dao_game PRIVATE
         box/actors.cpp box/cloth.cpp box/constraints.cpp box/controllers.cpp box/emitters.cpp
-        box/events.cpp box/geometry.cpp box/manager.cpp box/scene.cpp box/scene_queries.cpp)
+        box/events.cpp box/geometry.cpp box/manager.cpp box/opf.cpp box/scene.cpp box/scene_queries.cpp)
+    if(BUILD_TESTING)
+        add_executable(dao_portable_opf ../tests/portable_opf.cpp box/opf.cpp)
+        target_include_directories(dao_portable_opf PRIVATE . "${xml}")
+        target_link_libraries(dao_portable_opf PRIVATE dao_collision dao_tinyxml)
+        add_test(NAME portable_opf COMMAND dao_portable_opf)
+        if(DAO_GAME_ROOT)
+            add_test(NAME portable_opf_assets COMMAND "${Python3_EXECUTABLE}" -B
+                "${root}/native/tests/opf_assets.py" "${DAO_GAME_ROOT}" "$<TARGET_FILE:dao_portable_opf>")
+        endif()
+    endif()
 endif()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/campaign-physics.txt" CONTENT "${DAO_CAMPAIGN_PHYSICS}\n")
 option(DAO_CONTROLLER_RECORD "Enable opt-in capture of controller moves for offline replay" OFF)
@@ -125,7 +142,6 @@ if(BUILD_TESTING AND CMAKE_GENERATOR STREQUAL "Ninja")
     add_test(NAME campaign_physics_dependencies COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/../tools/physics_audit.py" --build "${CMAKE_BINARY_DIR}")
 endif()
-option(DAO_CAMPAIGN_BOX3D_AUDIT "Compare static campaign rays with Box3D without driving gameplay" OFF)
 if(DAO_CAMPAIGN_BOX3D_AUDIT)
     if(NOT DAO_CAMPAIGN_PHYSICS STREQUAL "PHYSX")
         message(FATAL_ERROR "The Box3D observer requires the PhysX reference")
@@ -188,6 +204,8 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_denerim.py")
         add_test(NAME campaign_box3d_report COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_box3d.py")
+        add_test(NAME campaign_physics_report COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_physics_report.py")
     endif()
     add_test(NAME engine_launcher COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/game_launcher.py")

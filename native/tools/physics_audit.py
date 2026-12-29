@@ -48,6 +48,9 @@ def inventory():
                     group = "reference or shared physics"
                 elif "/PCH/" in rel or rel.endswith("Port/SimulationProvider.h"):
                     group = "selection headers"
+                elif rel in ("native/engine/box/opf.cpp", "native/tests/portable_opf.cpp"):
+                    # XML uses the historical descriptor names as tag values.
+                    group = "serialized PC data"
                 elif rel.startswith(("probes/", "native/tests/", "native/benchmarks/")):
                     group = "controls and benchmarks"
                 elif rel.startswith("native/engine/box3d_audit."):

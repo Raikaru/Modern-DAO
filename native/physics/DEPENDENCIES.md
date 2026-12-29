@@ -3,6 +3,7 @@
 The Linux campaign selects one provider at configure time. A build can
 contain both sets of tests. Check the dependencies of the executable you
 plan to ship and the dependencies of the entire build separately.
+See the [replacement tracker](REPLACEMENT.md) for gameplay coverage.
 
 ## Linux target selection
 
@@ -15,6 +16,9 @@ plan to ship and the dependencies of the entire build separately.
 | CPU-only development and replay | `DAO_PHYSICS_ONLY=ON`, `DAO_BOX3D_ROOT`, optional `DAO_PHYSICS_INPUTS` and `DAO_PHYSICS_CONTROL` | No Vulkan, SDL, GPU or PhysX needed for Box3D. Set both provider roots in a separate build to generate new controls |
 | Renderer or resources alone | Leave the engine, scene and both physics roots off | Neither physics provider |
 
+Box3D is the default for new builds with a Box3D checkout. A reference-only
+configuration or the live ray observer selects PhysX by default. Explicit
+provider settings and existing cache selections take precedence.
 Use a fresh build directory to separate providers. Merely setting
 `DAO_PHYSX_ROOT` makes [collision.cmake](../collision.cmake) evaluate
 [physics.cmake](../physics.cmake), validate the Linux x86-64 kit, create
@@ -45,7 +49,7 @@ prototypes and object code guard their provider-specific parts.
 | SDK loader, allocator, scene, materials, filtering, debug geometry and stepping | The campaign manager and scene own a portable world. Actor and shape identifiers connect state and callbacks to game objects. |
 | NxCharacter, casts, overlap and controller callbacks | The campaign controller and scene query bindings use the portable query and controller code. Test movement, steps, slopes and filtering with the same capsule and scene data. |
 | Rigid actors, particle actors, motors, joints, trigger and contact reports | Body and joint solvers feed game callbacks. Keep actor groups, shape masks, trigger phases and normal orientation distinct when comparing providers. |
-| NxuStream2 static scenes | [StaticPhysicsStream.h](../../source/include/Physics/StaticPhysicsStream.h) validates the PC envelope, records and metadata. [area.cpp](area.cpp) reads the supported binary NXU v103 subset. A static save returns the loaded bytes. XML collections and exporting newly built SDK scenes would need separate serializers. |
+| NxuStream2 static scenes | [StaticPhysicsStream.h](../../source/include/Physics/StaticPhysicsStream.h) validates the PC envelope, records and metadata. [area.cpp](area.cpp) reads binary NXU v103. [opf.cpp](../engine/box/opf.cpp) handles the observed PC static XML fallback (SDK 272, NXU 103, up to 16 MiB). A static save preserves the source bytes. Reload XML with the XML flag. Generating a new SDK collection still needs a separate exporter. |
 | NxCooking and SDK mesh objects | [mesh.cpp](mesh.cpp) reads PC MESH v1 and CVXM v3 geometry and rebuilds collision data. Runtime geometry uses DMC1. Existing applications expecting SDK-cooked output need an explicit exporter. |
 | Cloth cooking and simulation | [ClothGeometry.h](../../source/include/Physics/ClothGeometry.h) reads the unweighted CLTH v3 geometry prefix. [cloth.cpp](cloth.cpp) builds constraints and writes the interleaved render mesh. The campaign binds shape pins and wind. Pressurized, tearable and per-vertex weighted fabrics need additional support. See [cloth tests](../tests/portable_cloth.md). |
 
@@ -119,8 +123,9 @@ Box3D revision `804557eb957ae77454c33f09b34a23bd4ffb0708` builds C17.
 Its `src/core.h` selects `B3_SIMD_NEON` on AArch64 and scalar code on
 ARMv7. `BOX3D_DISABLE_SIMD=ON` selects the scalar baseline on either.
 Clang 19 preprocessing confirmed all three selections. This checks the
-compiler dispatch only. A full ARM build and runtime comparison require
-an ARM toolchain, system libraries and target hardware or emulation.
+compiler dispatch only. [Linux ARMv7 tests](ARM.md) exercised the library
+under QEMU, and the [Vita benchmark](../vita/README.md) runs a separate
+subset. Neither builds the full campaign on ARM.
 
 For a little-endian AArch64 port, first run the standalone collision,
 query, body, mesh and cloth suites with SIMD both enabled and disabled.
