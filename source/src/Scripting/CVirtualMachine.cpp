@@ -1,7 +1,9 @@
 // The original translation unit of the object 0x00A2CE80..0x00A32240 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#ifndef DAO_PORTABLE_SCRIPT_VM
 #include "PCH/ScriptingPCH.h"
+#endif
 #include "CVirtualMachineScript.h"
 #include "CVirtualMachineStack.h"
 #include "CVirtualMachine.h"
@@ -15,7 +17,9 @@
 #include "Resources.h"
 #include "ScriptStackValue.h"
 #include "ScriptCache.h"
+#ifndef DAO_PORTABLE_SCRIPT_VM
 #include "ScriptDebugger.h"
+#endif
 #include "ResumeRecord.h"
 #include "Math/Vector3.h"
 #include "Math/Vector4f.h"
@@ -90,7 +94,11 @@ bool CVirtualMachineScript::ParseHeader(Resources *resource)
         scriptFlags = 0;
         resourceHandle = *resource;
         code = static_cast<unsigned char *>(buffer) + 0xd;
+#ifdef DAO_PORTABLE_SCRIPT_VM
+        codeSize = size - 0xd;
+#else
         codeSize = size + 0xd;
+#endif
         return true;
     }
     return false;
@@ -500,6 +508,7 @@ int CVirtualMachine::StackPushObject(int value)
 }
 
 // FUNCTION: 0x00A2D9C0
+#ifndef DAO_PORTABLE_SCRIPT_VM
 void CVirtualMachine::RunDebugSession(int *programCounter)
 {
     ScriptDebugger *dbg = new ScriptDebugger();
@@ -516,6 +525,7 @@ void CVirtualMachine::RunDebugSession(int *programCounter)
     dbg->owner = 0;
     delete dbg;
 }
+#endif
 
 // FUNCTION: 0x00A2DA80 ECBase::ECDynArray<char>::At
 // FUNCTION: 0x00A2DAB0 ECBase::ECDynArray<ECBase::ECString *>::At
@@ -1451,6 +1461,7 @@ static inline short ReadBE16(const unsigned char *code, const int &pc, int offse
     return static_cast<short>(((code + pc)[offset] << 8) ^ (code + pc)[offset + 1]);
 }
 
+#ifndef DAO_PORTABLE_SCRIPT_VM
 static inline bool SingleStepping(const ResumeRecord *state)
 {
     const ResumeRecord &step = *state;
@@ -1470,10 +1481,16 @@ static inline bool StopBeforeInstruction(int curPc, ResumeRecord *extra, int sta
     }
     return false;
 }
+#endif
 
 // FUNCTION: 0x00A301B0
 int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize, ResumeRecord *extra)
 {
+#ifdef DAO_PORTABLE_SCRIPT_VM
+    // The standalone runtime does not connect to the desktop script debugger.
+    if (extra)
+        return Scripting::VMError::InvalidExtraDataOnOpCode;
+#else
     int startLine = 0;
     int startDepth = 0;
     if (extra && extra->dbg && SingleStepping(extra))
@@ -1481,13 +1498,20 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize, 
         startLine = extra->dbg->FindLine(*pc, 0);
         startDepth = returnDepth;
     }
+#endif
 
     const unsigned char *codeBytes = code;
     for (;;)
     {
+#ifdef DAO_PORTABLE_SCRIPT_VM
+        if (*pc == -1)
+            break;
+        if (*pc < 0 || *pc >= codeSize - 1)
+#else
         if (StopBeforeInstruction(*pc, extra, startLine, startDepth, *this))
             break;
         if (*pc + 1 >= codeSize)
+#endif
         {
             return Scripting::VMError::IPOutOfCodeSegment;
         }
@@ -1789,7 +1813,9 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize, 
                 {
                     return 0;
                 }
+#ifndef DAO_PORTABLE_SCRIPT_VM
                 RunDebugSession(pc);
+#endif
             }
             break;
         }

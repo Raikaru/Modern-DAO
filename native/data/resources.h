@@ -84,6 +84,7 @@ public:
         Word number(Word key) const;
         std::string text(Word key) const;
         View blob(Word key) const;
+        View words(Word key) const;
         Record child(Word key) const;
         std::vector<Record> children(Word key) const;
     };

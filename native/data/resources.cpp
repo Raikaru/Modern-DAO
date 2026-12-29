@@ -225,6 +225,12 @@ View Gff::Record::blob(Word key) const
     return listData(key, 1);
 }
 
+View Gff::Record::words(Word key) const
+{
+    require(kind(key) == 0x80000004, "Expected unsigned 32-bit list");
+    return listData(key, sizeof(Word));
+}
+
 Gff::Record Gff::Record::child(Word key) const
 {
     const auto &f = field(key);
