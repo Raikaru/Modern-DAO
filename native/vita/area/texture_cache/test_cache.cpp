@@ -105,12 +105,15 @@ void eviction()
     require(p.poolBytes == 256 * KiB && p.tails.front().width == 128, "Budget rounding");
     std::vector<std::uint8_t> pool(p.poolBytes);
     Cache cache(p, pool.data(), unsigned(pool.size()));
+    const auto metadata = cache.metadataBytes();
+    require(metadata >= 4*sizeof(Texture) && metadata < pool.size(), "Invalid texture metadata size");
     p = {}; // The loader's staging data is discarded immediately.
     auto view = [&](unsigned slot, unsigned character) {
         cache.begin(slot);
         for (unsigned i = 0; i < 4; ++i) cache.request(i, 100.f * i, i == character);
         cache.request(3, 10, false);
         cache.submit();
+        require(cache.metadataBytes() == metadata, "Texture tables grew during streaming");
         require(cache.stats().visible == 4, "Duplicate material counted twice");
         for (unsigned i = 0; i < 4; ++i) file.verify(i, cache.binding(i), pool);
         return cache.binding(character).width == 512;

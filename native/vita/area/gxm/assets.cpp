@@ -493,6 +493,26 @@ void Assets::measure(gfx::Usage &out) const
     out.mipLevels = mipLevels;
 }
 
+RendererMetadata Assets::metadata() const
+{
+    RendererMetadata result;
+    result.geometry = geometry.capacity()*sizeof(Geometry) + bounds.capacity()*sizeof(Bounds);
+    result.lighting = lighting.capacity()*sizeof(Light);
+    result.actors = actors.capacity()*sizeof(Actor);
+#ifdef DAO_GXM_PARALLEL_ACTORS
+    result.actors += destinations.capacity()*sizeof(Draw *);
+#ifdef DAO_VITA
+    if (actorWorker) result.workerStack = AreaWorker::stackBytes;
+#endif
+#endif
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        result.textures += textures[slot].capacity()*sizeof(SceGxmTexture) +
+                           offsets[slot].capacity()*sizeof(unsigned);
+    }
+    if (cache) result.textures += cache->metadataBytes();
+    return result;
+}
+
 texture_cache::Stats Assets::textureStats() const
 {
     return cache ? cache->stats() : texture_cache::Stats{};

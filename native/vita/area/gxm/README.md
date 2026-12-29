@@ -4,6 +4,19 @@
 `vita_gxm_layout` CTest for the portable upload, lighting, projection and
 shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
 
+## Memory accounting
+
+`Renderer::metadata()` reports retained CPU array capacity in bytes for
+geometry descriptors and visibility bounds, per-instance lighting bindings,
+actor records, texture descriptions and cache tables, and the prepared
+draw list. A live Vita pose upload worker also reports its stack budget.
+Call after rendering a representative view to include draw-list growth.
+The `bytes()` sum is additional to `Renderer::usage()` and leaves benchmark
+columns unchanged. Both account for storage already reflected in process
+memory measurements. Inline object fields, allocator overhead, transient
+load-time scratch, driver allocations and simulation workers are outside
+this metadata count.
+
 ## Drawing
 
 * GXM fetches float3 positions and a pair of IEEE binary16 texture

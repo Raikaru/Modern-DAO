@@ -53,6 +53,7 @@ public:
     void upload(const Upload &) override;
     void resize(unsigned w, unsigned h) override;
     gfx::Usage usage() const override;
+    RendererMetadata metadata() const override;
     unsigned contactsDrawn() const override { return contactCount; }
     texture_cache::Stats textureStats() const override
     {
@@ -207,6 +208,13 @@ gfx::Usage RendererImpl::usage() const
     result.stagingBytes = SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE + context.memory() + programs.memory() +
                           quads.size() + ui[0].size() + ui[1].size();
     if (assets) assets->measure(result);
+    return result;
+}
+
+RendererMetadata RendererImpl::metadata() const
+{
+    auto result = assets ? assets->metadata() : RendererMetadata{};
+    result.draws = draws.capacity()*sizeof(Draw);
     return result;
 }
 

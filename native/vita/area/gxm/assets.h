@@ -32,6 +32,7 @@ public:
     explicit Assets(const Upload &);
     void prepare(const Frame &, unsigned slot, std::vector<Draw> &out);
     void measure(gfx::Usage &) const;
+    RendererMetadata metadata() const;
     texture_cache::Stats textureStats() const;
 
 private:

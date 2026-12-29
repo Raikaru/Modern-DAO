@@ -56,6 +56,8 @@ class AreaWorker {
     };
 
 public:
+    static constexpr unsigned stackBytes = 64*1024;
+
     class Run {
     public:
         explicit Run(AreaWorker *w) : worker(w)
@@ -89,7 +91,7 @@ public:
             (*static_cast<AreaWorker **>(args))->run();
             return 0;
         };
-        thread = sceKernelCreateThread(name,entry,0x10000100,64*1024,0,0,nullptr);
+        thread = sceKernelCreateThread(name,entry,0x10000100,stackBytes,0,0,nullptr);
         if (thread < 0) return false;
         AreaWorker *self = this;
         if (sceKernelStartThread(thread,sizeof(self),&self) < 0) {

@@ -327,4 +327,12 @@ const Texture &Cache::binding(unsigned texture) const
 }
 
 Stats Cache::stats() const { return impl->counters; }
+
+std::uint64_t Cache::metadataBytes() const
+{
+    const auto &c = *impl;
+    return c.entries.capacity()*sizeof(Entry) +
+           (c.visible.capacity()+c.settled.capacity())*sizeof(unsigned) +
+           (c.owner.capacity()+c.planned.capacity())*sizeof(int);
+}
 } // namespace dao::vita::texture_cache

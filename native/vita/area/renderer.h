@@ -61,12 +61,20 @@ struct Presentation {
     std::uint32_t vblanks = 0, dropped = 0;
 };
 
+// Retained CPU-side array capacities and optional pose upload stack.
+// Separate from gfx::Usage, whose counters feed the fixed benchmark CSV.
+struct RendererMetadata {
+    std::uint64_t geometry = 0, lighting = 0, actors = 0, textures = 0, draws = 0, workerStack = 0;
+    std::uint64_t bytes() const { return geometry + lighting + actors + textures + draws + workerStack; }
+};
+
 class Renderer {
 public:
     virtual ~Renderer() = default;
     virtual void upload(const Upload &) = 0;
     virtual void resize(unsigned width, unsigned height) = 0;
     virtual gfx::Usage usage() const = 0;
+    virtual RendererMetadata metadata() const { return {}; }
     virtual texture_cache::Stats textureStats() const { return {}; }
     virtual unsigned contactsDrawn() const { return 0; }
     virtual void trackPresentation(bool) {}

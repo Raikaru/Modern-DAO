@@ -44,6 +44,7 @@ public:
     void submit();
     const Texture &binding(unsigned texture) const;
     Stats stats() const;
+    std::uint64_t metadataBytes() const;
 
 private:
     struct Impl;
