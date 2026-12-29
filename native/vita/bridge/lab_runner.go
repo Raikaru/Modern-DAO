@@ -307,6 +307,15 @@ func (m *labMachine) step(ctx context.Context) (time.Duration, error) {
 				return idlePoll, err
 			}
 		}
+		if m.usb && m.areaChecked && !s.USBAreaChecked {
+			if err = m.jsonReport(s.Baseline, "usb-area-checked", map[string]string{"platform": m.platform, "step": "area-checked", "transport": "usb"}); err != nil {
+				return idlePoll, err
+			}
+			s.USBAreaChecked = true
+			if err = m.save(s); err != nil {
+				return idlePoll, err
+			}
+		}
 		flags, err := m.check(ctx)
 		if err != nil {
 			if ctx.Err() == nil {

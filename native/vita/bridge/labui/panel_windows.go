@@ -109,7 +109,17 @@ type panel struct {
 	polling, closing, done  bool
 	instructions            bool
 	usb                     bool
+	checkDrive              bool
 	link                    LinkState
+}
+
+func (p *panel) editDrive() {
+	p.checkDrive, p.started, p.paired, p.paused = false, false, false, false
+	p.link = Checking
+	p.address.text("")
+	p.showPage()
+	p.feedback("Select the drive with your original DAO files and pairing.\nUse SD2Vita if it holds ux0. Keep the original Windows account.\nThe panel checks the existing files before copying.", false)
+	p.address.focus()
 }
 
 func (p *panel) poll() {
@@ -226,6 +236,10 @@ func (p *panel) finish(r response) {
 		p.begin(start)
 		return
 	} else if r.op == pause {
+		if p.checkDrive {
+			p.editDrive()
+			return
+		}
 		p.feedback("Paused. Choose Resume when the Vita is ready.", false)
 	} else {
 		p.feedback("Waiting for test status…", false)

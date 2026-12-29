@@ -23,6 +23,11 @@ until you have checked power, temperature and the first run.
 
 Already installed DAO Trail Lab?
 -------------------------------
+If the first USB kit prepared a different card, close that panel and
+use Check drive in this version. Choose the storage holding your old
+DAO Trail files in VitaShell. Memory Card and SD2Vita can each show
+their own data and app directories. Leave YAMT settings alone.
+
 Keep your QA bubble, your area files and your existing *main entry.
 Close the old panel. Use VitaShell USB to show the ux0 drive, then run
 DAO Trail USB.exe and choose Prepare USB drive. Eject after verification.
@@ -46,8 +51,10 @@ For an SD2Vita installation this is usually SD2Vita. Use Memory Card if
 that is your ux0. Leave the menu, plug the data cable directly into
 the PC and press SELECT in the VitaShell file list.
 
-Open This PC on Windows. The new drive must contain the Vita data
-folder. Never format, initialize or repair it when prompted. Cancel
+Open This PC on Windows. Look for data\dao-area with both .bin and
+.dav files for forest, ruins and denerim. On an existing installation,
+also look for the original data\dao-trail-qa folder with pair.bin and
+trailcompanion.suprx. Never format, initialize or repair it. Cancel
 the prompt and check the cable and selected storage. A cable that
 charges may lack data wires. An existing USB video or serial plugin
 can also occupy this connection.
@@ -61,6 +68,11 @@ Confirm the private DAO Vita Bench folder on the rclone mount, then enter
 the new Vita drive letter in the second field. The two drives are different.
 Choose Prepare USB drive. Leave the cable in place until verification ends.
 
+The panel checks the area file names and sizes. An upgrade also checks
+your existing pairing and module. It cannot read the Vita's active mount
+table. If two cards have identical copies, verify you selected ux0 on
+the Vita before proceeding. Use Check drive again if needed.
+
 Files go only into data\dao-trail-qa on the selected drive. The panel
 recognizes the two earlier Wi-Fi modules and saves a matching old copy
 as trail-wifi.bak. It preserves an existing matching pair and VPK.
@@ -73,7 +85,10 @@ It will wait for a serial device until the next step is finished.
 
 3   Enable the cable on the Vita once
 ------------------------------------
-In VitaShell open ux0:data/dao-trail-qa. If the DAO Trail QA bubble
+In VitaShell open ux0:data/dao-trail-qa. Verify you can see both
+usb-enabled.txt and vitacompanion_kernel.skprx. If either is missing,
+stop here and check the storage selected in step 1.
+If the DAO Trail QA bubble
 already exists, keep it. Otherwise install dao-qa.vpk once.
 
 Copy vitacompanion_kernel.skprx from that folder to ur0:tai using
@@ -119,7 +134,8 @@ the PC. Closing the window alone leaves the Vita in USB serial mode.
 
 Status and recovery
 -------------------
-The private folder receives a USB staging receipt, one short observation
+The private folder receives a USB staging receipt, an area file check,
+one short observation
 per kind of initial link failure, a paired reply and test reports. An old
 waiting receipt describes a past attempt. It never overrides a later link.
 The reports omit the network address, serial number, COM name and keys.

@@ -277,6 +277,7 @@ func TestLabReleaseKit(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		usbTestAreas(t, card)
 		dir, err := os.OpenRoot(card)
 		if err != nil {
 			t.Fatal(err)
@@ -286,10 +287,10 @@ func TestLabReleaseKit(t *testing.T) {
 		if _, err = rand.Read(testKey[:]); err != nil {
 			t.Fatal(err)
 		}
-		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err != nil || !stage.TitleStaged || !stage.ModuleChanged {
+		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious(), false); err != nil || !stage.TitleStaged || !stage.ModuleChanged {
 			t.Fatal("initial USB staging", err)
 		}
-		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err != nil || stage.TitleStaged || stage.ModuleChanged {
+		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious(), true); err != nil || stage.TitleStaged || stage.ModuleChanged {
 			t.Fatal("repeat USB staging", err)
 		}
 		driver := filepath.Join(card, "data", usbStageFolder, usbStageDriverName)
@@ -299,7 +300,7 @@ func TestLabReleaseKit(t *testing.T) {
 		if err := os.WriteFile(driver, []byte("unexpected"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err == nil {
+		if _, err := stageUSBVolume(dir, kit, testKey, usbPrevious(), true); err == nil {
 			t.Fatal("replaced unknown provider")
 		}
 	}

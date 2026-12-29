@@ -57,6 +57,7 @@ func TestLabWindowsUSB(t *testing.T) {
 		t.Fatal("local fixture pairing")
 	}
 	pair.USBReady = true
+	pair.USBAreaChecked = true
 	if err = storePair(name, pair); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestLabWindowsUSB(t *testing.T) {
 	// bus has no network fallback and no listening socket.
 	d := companion{key: saved.Key, usb: bus, endpoint: netip.MustParseAddrPort("127.0.0.1:0")}
 	m := &labMachine{root: profile, mount: mount, pub: kit.pub, factory: kit.base, probe: kit.probe,
-		dev: d, platform: "host", now: time.Now, progress: observed, usb: true,
+		dev: d, platform: "host", now: time.Now, progress: observed, usb: true, areaChecked: saved.USBAreaChecked,
 		contact: func(ok bool) {
 			if ok {
 				verified.Store(true)
@@ -120,7 +121,7 @@ func TestLabWindowsUSB(t *testing.T) {
 	cancel()
 	<-done
 	s, err := m.load()
-	if err != nil || !s.USBLinked || !s.USBStaged || !s.Linked || !s.Ready || s.Current != nil || s.Hold ||
+	if err != nil || !s.USBLinked || !s.USBStaged || !s.USBAreaChecked || !s.Linked || !s.Ready || s.Current != nil || s.Hold ||
 		!waiting.Load() || !verified.Load() || !lost.Load() || opens < 2 ||
 		len(s.Completed) != 3 || s.Completed[kit.base.ID] != "pass" || s.Completed[kit.probe.ID] != "pass" ||
 		s.Good == kit.base.ID || s.Good == kit.probe.ID || s.Completed[s.Good] != "pass" {

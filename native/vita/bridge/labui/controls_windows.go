@@ -9,6 +9,7 @@ const (
 	idResume
 	idClose
 	idAwake
+	idDrive
 )
 
 const setupSteps = "1. Stop FTP. In VitaShell, install this package\n" +
@@ -48,6 +49,7 @@ type controls struct {
 	body, warning                                               paint
 	badge, folder, address, notice, stage                       control
 	report, heading, help, steps, suspend, restart, exit, awake control
+	drive                                                       control
 	setupPage, mainPage                                         []control
 	lastText                                                    string
 }
@@ -111,6 +113,10 @@ func (p *panel) build(s Settings) {
 	p.restart = p.add("BUTTON", "Resume", idResume, button, 0, 404, 418, 120, 38, normal, paint{})
 	p.mainPage = []control{static("Test status", 24, 83, 612, 30, heading, p.body, 0),
 		p.report, p.heading, p.help, p.awake, p.steps, p.suspend, p.restart}
+	if s.USB {
+		p.drive = p.add("BUTTON", "Check drive", idDrive, button, 0, 179, 418, 96, 38, normal, paint{})
+		p.mainPage = append(p.mainPage, p.drive)
+	}
 	p.exit = p.add("BUTTON", "Close", idClose, button, 0, 536, 418, 100, 38, normal, paint{})
 	p.exit.show(true)
 }
@@ -126,7 +132,7 @@ func (p *panel) showPage() {
 	if p.paired {
 		p.showHelp()
 	} else if p.usb {
-		p.feedback("Copies the QA app, pairing and USB files to the selected drive.\nThe VitaCompanion driver needs manual activation on the Vita.\nReview USB-Start.txt before continuing.", false)
+		p.feedback("Checks all six DAO area files before preparing the drive.\nThe VitaCompanion driver needs manual activation on the Vita.\nReview USB-Start.txt before continuing.", false)
 	} else {
 		p.feedback("Pairing copies the QA app and its user module to the Vita.\nYou’ll finish installation on the Vita using Start-Here.txt.", false)
 	}
@@ -190,6 +196,9 @@ func (p *panel) updateButtons() {
 		p.restart.text("Resume")
 	}
 	p.exit.enable(!p.closing)
+	if p.usb {
+		p.drive.enable(p.paired && ready && (p.link != Verified || p.paused))
+	}
 	label := "SETUP"
 	switch {
 	case p.closing:
@@ -220,6 +229,15 @@ func (p *panel) command(id uintptr) {
 	switch id {
 	case idSetup:
 		p.begin(setup)
+	case idDrive:
+		if p.usb && p.paired && !p.closing && p.busy == idle && (p.link != Verified || p.paused) {
+			p.checkDrive = true
+			if p.started && !p.paused {
+				p.begin(pause)
+			} else {
+				p.editDrive()
+			}
+		}
 	case idSteps:
 		p.instructions = !p.instructions
 		p.showHelp()

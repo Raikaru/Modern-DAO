@@ -21,6 +21,22 @@ type usbFixture struct {
 	key       [32]byte
 	wifi      [2][]byte
 	previous  []string
+	paired    bool
+}
+
+func usbTestAreas(t *testing.T, root string) {
+	t.Helper()
+	area := filepath.Join(root, "data", "dao-area")
+	if err := os.Mkdir(area, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"forest", "ruins", "denerim"} {
+		for _, suffix := range []string{".bin", ".dav"} {
+			if err := os.WriteFile(filepath.Join(area, name+suffix), make([]byte, 32), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }
 
 func newUSBFixture(t *testing.T) *usbFixture {
@@ -45,13 +61,14 @@ func newUSBFixture(t *testing.T) *usbFixture {
 			t.Fatal(err)
 		}
 	}
+	usbTestAreas(t, s.root)
 	return s
 }
 
 func (s *usbFixture) stage(t *testing.T) (usbStageResult, error) {
 	t.Helper()
 	if runtime.GOOS != "windows" {
-		return stageUSBDrive(s.root, s.kit, s.key, s.previous)
+		return stageUSBDrive(s.root, s.kit, s.key, s.previous, s.paired)
 	}
 	// Windows tests must never select a real drive. The exact same layout
 	// and transfer logic runs beneath a handle to a temporary directory.
@@ -60,7 +77,7 @@ func (s *usbFixture) stage(t *testing.T) (usbStageResult, error) {
 		t.Fatal(err)
 	}
 	defer drive.Close()
-	return stageUSBVolume(drive, s.kit, s.key, s.previous)
+	return stageUSBVolume(drive, s.kit, s.key, s.previous, s.paired)
 }
 
 func (s *usbFixture) put(t *testing.T, name string, data []byte) {
@@ -245,10 +262,45 @@ func TestUSBStageBoundedReads(t *testing.T) {
 	}
 }
 
+func TestUSBCardSelection(t *testing.T) {
+	s := newUSBFixture(t)
+	s.paired = true
+	area := filepath.Join(s.root, "data", "dao-area")
+	missing := filepath.Join(area, "forest.dav")
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.stage(t); err != usbWrongStorage {
+		t.Fatal("accepted incomplete area set", err)
+	}
+	if err := os.WriteFile(missing, make([]byte, 32), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.stage(t); err != usbMissingStation {
+		t.Fatal("paired station initialized unrelated storage", err)
+	}
+	if _, err := os.Stat(s.dir); !os.IsNotExist(err) {
+		t.Fatal("created setup directory on the wrong card")
+	}
+	s.put(t, usbModuleName, s.wifi[1])
+	if _, err := s.stage(t); err != usbMissingStation {
+		t.Fatal("missing identity", err)
+	}
+	s.check(t, "pair.bin", nil)
+	s.put(t, "pair.bin", bytes.Repeat([]byte{5}, 32))
+	if _, err := s.stage(t); err != usbWrongPair {
+		t.Fatal("wrong identity", err)
+	}
+	s.check(t, usbModuleName, s.wifi[1])
+	s.put(t, "pair.bin", s.key[:])
+	s.complete(t, usbStageResult{TitleStaged: true, ModuleChanged: true}, s.wifi[1])
+	s.complete(t, usbStageResult{}, s.wifi[1])
+}
+
 func TestUSBStageLayout(t *testing.T) {
 	for _, name := range []string{"data", "app"} {
 		s := newUSBFixture(t)
-		if err := os.Remove(filepath.Join(s.root, name)); err != nil {
+		if err := os.Rename(filepath.Join(s.root, name), filepath.Join(s.root, "tmp")); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.stage(t); err == nil {
@@ -271,7 +323,7 @@ func TestUSBStageLinks(t *testing.T) {
 			switch name {
 			case "data", "app":
 				path = filepath.Join(s.root, name)
-				if err := os.Remove(path); err != nil {
+				if err := os.Rename(path, filepath.Join(s.root, "tmp")); err != nil {
 					t.Fatal(err)
 				}
 			case "qa":

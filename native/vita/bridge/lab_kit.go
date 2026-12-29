@@ -60,11 +60,12 @@ func openKit(dir string) (*labKit, error) {
 }
 
 type labPair struct {
-	Folder   string
-	Address  netip.Addr
-	Key      [32]byte
-	USB      bool
-	USBReady bool
+	Folder         string
+	Address        netip.Addr
+	Key            [32]byte
+	USB            bool
+	USBReady       bool
+	USBAreaChecked bool
 }
 
 func (cfg *labPair) valid() bool {
@@ -74,7 +75,7 @@ func (cfg *labPair) valid() bool {
 	if cfg.USB {
 		return !cfg.Address.IsValid()
 	}
-	return !cfg.USBReady && cfg.Address.Is4() && cfg.Address.IsPrivate()
+	return !cfg.USBReady && !cfg.USBAreaChecked && cfg.Address.Is4() && cfg.Address.IsPrivate()
 }
 
 func (kit *labKit) pair(folder, ftp string) (labPair, error) {

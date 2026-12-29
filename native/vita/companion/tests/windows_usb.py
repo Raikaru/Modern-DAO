@@ -85,6 +85,9 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths):
     pending = json.loads((mount/(first+"-usb-waiting-device.json")).read_text())
     require(pending == dict(platform="host", step="waiting", reason="device", transport="usb"),
             "unexpected pending receipt")
+    area = json.loads((mount / (first + "-usb-area-checked.json")).read_text())
+    require(area == dict(platform="host", step="area-checked", transport="usb"),
+            "missing area check from the prepared test profile")
     require(not (mount/(first+"-linked.json")).exists(), "absence counted as a paired link")
     (mailbox/"pair.bin").write_bytes((out/"test-key.bin").read_bytes())
     (mailbox/"usb-enabled.txt").write_bytes(b"DAO Trail USB 1\n")

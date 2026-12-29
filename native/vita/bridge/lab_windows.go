@@ -133,6 +133,14 @@ func runPanel() error {
 		}
 	}
 	defer func() { clear(cfg.Key[:]) }()
+	// Keep the original identity requirement across retries of incomplete
+	// USB setup. Older Wi-Fi installations have a separate protected profile.
+	requirePair := cfg.USBReady
+	if usbEdition {
+		if _, statErr := os.Stat(wifiName); !os.IsNotExist(statErr) {
+			requirePair = true
+		}
+	}
 	paired := cfg.valid() && (usbEdition && cfg.USBReady || !usbEdition && !cfg.USB)
 	var text atomic.Value
 	var link atomic.Uint32
@@ -170,7 +178,7 @@ func runPanel() error {
 			d.endpoint = netip.AddrPortFrom(cfg.Address, labPort)
 		}
 		m := &labMachine{root: root, mount: cfg.Folder, pub: kit.pub, factory: kit.base, probe: kit.probe,
-			dev: d, platform: "vita", now: time.Now, progress: progress, usb: usbEdition, contact: observe}
+			dev: d, platform: "vita", now: time.Now, progress: progress, usb: usbEdition, areaChecked: cfg.USBAreaChecked, contact: observe}
 		if resume {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -215,18 +223,22 @@ func runPanel() error {
 				}
 				// Never write a new pairing to a removable drive before
 				// Windows has verified its own encrypted recovery copy.
-				if err = storePair(name, pending); err != nil {
-					return err
+				if !cfg.USBReady {
+					if err = storePair(name, pending); err != nil {
+						return err
+					}
+					cfg = pending
 				}
-				cfg = pending
-				if _, err = stageUSBDrive(drive, kit, pending.Key, usbPrevious()); err != nil {
+				if _, err = stageUSBDrive(drive, kit, pending.Key, usbPrevious(), requirePair); err != nil {
 					return err
 				}
 				pending.USBReady = true
+				pending.USBAreaChecked = true
 				if err = storePair(name, pending); err != nil {
 					return err
 				}
 				cfg = pending
+				requirePair = true
 				return nil
 			}
 			next, err := kit.pair(v.Folder, v.FTP)

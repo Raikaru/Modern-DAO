@@ -31,11 +31,13 @@ type usbStageResult struct {
 }
 
 var (
-	usbWrongDrive = errors.New("Select the root of the VitaShell USB drive showing the Vita data folder and app or user folder.")
-	usbWrongPair  = errors.New("The Vita pairing differs from this Windows pairing. Use the original paired account. Keep both copies.")
-	usbWrongTitle = errors.New("The existing dao-qa.vpk differs from this kit. Keep that file and check the selected drive.")
-	usbWrongBuild = errors.New("The existing DAO module or its Wi-Fi backup could not be verified. Keep those files for recovery.")
-	usbWriteError = errors.New("USB setup could not verify a file. Keep the existing files, check free space and retry with the same kit and pairing.")
+	usbWrongDrive     = errors.New("Select the root of the VitaShell USB drive showing the Vita data folder and app or user folder.")
+	usbWrongStorage   = errors.New("No complete DAO Trail area set on this drive. Eject it. In VitaShell, set USB device to the storage backing ux0, for example SD2Vita. Keep YAMT settings unchanged.")
+	usbMissingStation = errors.New("The original DAO pairing and module are missing on this drive. Eject it and select the storage holding the original ux0 in VitaShell.")
+	usbWrongPair      = errors.New("The Vita pairing differs from this Windows pairing. Use the original paired account. Keep both copies.")
+	usbWrongTitle     = errors.New("The existing dao-qa.vpk differs from this kit. Keep that file and check the selected drive.")
+	usbWrongBuild     = errors.New("The existing DAO module or its Wi-Fi backup could not be verified. Keep those files for recovery.")
+	usbWriteError     = errors.New("USB setup could not verify a file. Keep the existing files, check free space and retry with the same kit and pairing.")
 )
 
 // openKit authenticated the signed baseline and pinned the user module.
@@ -70,7 +72,7 @@ func usbValidKit(kit *labKit, previous []string) bool {
 	return true
 }
 
-func stageUSBDrive(root string, kit *labKit, key [32]byte, previous []string) (usbStageResult, error) {
+func stageUSBDrive(root string, kit *labKit, key [32]byte, previous []string, paired bool) (usbStageResult, error) {
 	defer clear(key[:])
 	if !usbLocalDrive(root) {
 		return usbStageResult{}, usbWrongDrive
@@ -80,10 +82,10 @@ func stageUSBDrive(root string, kit *labKit, key [32]byte, previous []string) (u
 		return usbStageResult{}, usbWrongDrive
 	}
 	defer drive.Close()
-	return stageUSBVolume(drive, kit, key, previous)
+	return stageUSBVolume(drive, kit, key, previous, paired)
 }
 
-func stageUSBVolume(drive *os.Root, kit *labKit, key [32]byte, previous []string) (usbStageResult, error) {
+func stageUSBVolume(drive *os.Root, kit *labKit, key [32]byte, previous []string, paired bool) (usbStageResult, error) {
 	defer clear(key[:])
 	if !usbValidKit(kit, previous) {
 		return usbStageResult{}, badKit
@@ -91,17 +93,32 @@ func stageUSBVolume(drive *os.Root, kit *labKit, key [32]byte, previous []string
 	if key == [32]byte{} {
 		return usbStageResult{}, usbWrongPair
 	}
-	dir, err := usbStageDirectory(drive)
+	dir, err := usbStageDirectory(drive, paired)
 	if err != nil {
 		return usbStageResult{}, err
 	}
 	defer dir.Close()
+	if paired {
+		// A matched PC can never seed another card during a migration.
+		// Repeat the check in the transfer itself before committing files.
+		saved, err := usbRead(dir, "pair.bin", 32)
+		defer clear(saved)
+		if err != nil || saved == nil {
+			return usbStageResult{}, usbMissingStation
+		}
+		if !usbEqual(saved, key[:]) {
+			return usbStageResult{}, usbWrongPair
+		}
+		if _, err := dir.Lstat(usbModuleName); err != nil {
+			return usbStageResult{}, usbMissingStation
+		}
+	}
 	return usbStageFiles(dir, kit, key[:], previous)
 }
 
-// Check only directory metadata outside data/dao-trail-qa. Never enumerate
+// Only inspect fixed names and sizes outside data/dao-trail-qa. Never enumerate
 // the drive, walk other applications or inspect any configuration files.
-func usbStageDirectory(drive *os.Root) (*os.Root, error) {
+func usbStageDirectory(drive *os.Root, paired bool) (*os.Root, error) {
 	marker := false
 	for _, name := range []string{"app", "user"} {
 		info, err := drive.Lstat(name)
@@ -121,7 +138,25 @@ func usbStageDirectory(drive *os.Root) (*os.Root, error) {
 		return nil, usbWrongDrive
 	}
 	defer data.Close()
+	// With YAMT, Memory Card and SD2Vita can both look like Vita volumes.
+	// Match the six files required by the QA title before creating anything.
+	area, err := usbOpenDirectory(data, "dao-area")
+	if err != nil {
+		return nil, usbWrongStorage
+	}
+	defer area.Close()
+	for _, name := range []string{"forest", "ruins", "denerim"} {
+		for _, suffix := range []string{".dav", ".bin"} {
+			file, err := area.Lstat(name + suffix)
+			if err != nil || !file.Mode().IsRegular() || usbReparse(file) || file.Size() < 16 {
+				return nil, usbWrongStorage
+			}
+		}
+	}
 	if _, err = data.Lstat(usbStageFolder); os.IsNotExist(err) {
+		if paired {
+			return nil, usbMissingStation
+		}
 		if err = data.Mkdir(usbStageFolder, 0700); err != nil {
 			return nil, usbWriteError
 		}
