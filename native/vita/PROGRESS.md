@@ -2,8 +2,9 @@
 
 ## What can run now
 
-[DAO Trail 1.00](area/README.md) builds a native 32-bit ARM VPK. It is a
-controlled area explorer. The separate PC converter reads a private game
+[DAO Trail](area/README.md) builds a native 32-bit ARM VPK. Version 1.01
+is the most recent build tested on a physical Vita. It is a controlled
+area explorer. The separate PC converter reads a private game
 installation. The initial kit uses Forest Clearing and Elven Ruins starts
 from two saved positions and the market arrival waypoint in Denerim. No
 save file is needed on the handheld. [Windows transfer instructions](bridge/Trail-Start.txt)
@@ -11,12 +12,12 @@ and [offline build instructions](area/README.md#build-the-vpk) are available.
 
 | Milestone | Status | Remaining proof or dependency |
 | --- | --- | --- |
-| Linked hardware path | DAO Physics 1.01 completed 12 physical requests. DAO Trail 1.00 completed another 22, including three real GXM captures | Verify future builds against the same workloads |
-| Real area physics | 180 hardware rows passed with actual terrain, controller groups, probes, props, triggers and pinned cloth. Four-controller mixed means were 2.45–2.92 ms | Reduce repeated queries and allocation costs at 16+ controllers |
-| Renderer | Three areas rendered on hardware with a character, native HUD, BC mip chains, alpha discard, lighting and depth. All 27 resolution tests passed | Independent display pacing, repeated longer routes and combined gameplay load |
-| Asset conversion | C++17 converter for local installations. Authored player LODs, compact skin palettes, terrain baking, foliage billboards, spatial batching and lower-detail distant geometry | Confirm visual quality on device. Unsupported models, dynamic objects and advanced material effects remain |
-| Memory | One live world, background area load, reusable frame streams. Peak sampled heap was 26.45 MiB of 128 MiB in Denerim | Validate the streaming pool on the device, including rapid area changes |
-| Exploration | Orbit / first-person camera, analog movement, slope and step sweeps, distance-driven walk animation, reset, area change and surface inspection | Verify long walks on hardware. NPCs, dialogue, party navigation, combat, scripting, save restoration and native sound remain outside 1.00 |
+| Linked hardware path | DAO Physics 1.01 completed 12 requests. DAO Trail 1.00 completed 22. DAO Trail 1.01 completed 32 including four GXM captures | Native releases and reconnects still need owner intervention. 1.02 adds input recordings to one running session |
+| Real area physics | 180 physical cases per release, real terrain, controller groups, probes, props, triggers and pinned cloth. Four-controller mixed means were 2.39–2.83 ms on 1.01 | All 16-controller p99 results exceed 5 ms. Compare with the cost of simulation in a live encounter |
+| Renderer | Three areas, native HUD, BC mip chains, alpha discard, lighting, skinning, depth and nine one-minute walks on hardware | 29.97 FPS average with roughly 20 FPS 1% lows. Test presentation timing changes on the same panel |
+| Asset conversion | C++17 converter with authored player LODs, compact skin palettes, terrain baking, foliage billboards, spatial batching, saved companion and optional residents | Unsupported equipment, models, dynamic objects and advanced materials remain |
+| Memory | One live world, background area loading and an 8 MiB mip pool. 1.01 sampled heap peaked at 14.90 MiB in Denerim | Investigate 435 texture promotions per minute in the market. Test rapid changes and more actors on the device |
+| Exploration | Camera, analog movement, slope and step sweeps, walk animation, area changes, inspection, companion following and wait orders | The follower can overlap the player. No combat, dialogue, script execution, save restoration or native sound |
 | Campaign portability | Shared portable Box3D adapter, PC resource readers, game physics settings and renderer data types | Replace platform and x86-only assumptions in the full game, see [dependency map](../physics/DEPENDENCIES.md) |
 
 ## Physical PlayStation Vita
@@ -26,6 +27,32 @@ used generated scenes. Median walking cost was 51.820 µs per iteration.
 32 active bodies took 1.199 ms per step and 32 sleeping bodies took 0.110 ms.
 These figures exclude loading, the campaign, GXM and actual game collision.
 No clocks were recorded in that build.
+
+### Current physical baseline
+
+The [1.01 hardware report](../../evidence/vita/trail-101.md) covers
+17,280 isolated physics ticks, 4,860 short graphics intervals and
+16,200 displayed intervals after warm-up. The longer walks were at
+960×544, with the original 333/111/222/111 MHz CPU/GPU/bus/crossbar
+readings. The battery sensor ranged from 30.50 to 30.55 °C. No
+overclock was applied. Medians below use three passes per area.
+
+| Area | Characters | Display FPS / 1% low | Display p99 ms | 4 mixed mean / p99 ms | 16 mixed mean / p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Forest Clearing | 2 | 29.97 / 19.97 | 50.05 | 2.638 / 3.306 | 6.350 / 7.715 |
+| Elven Ruins | 2 | 29.97 / 19.98 | 50.05 | 2.387 / 2.932 | 4.804 / 6.056 |
+| Denerim Market | 1 | 29.97 / 19.99 | 49.99 | 2.835 / 3.608 | 6.853 / 8.335 |
+
+The runs fit two display refreshes *on average*. The repeated three-refresh
+intervals matter in play. Elven Ruins showed the most uneven spacing
+despite no texture reads in the measured minute. The CPU loop p99 stayed
+under 33.5 ms in the median run. Prioritize the display scheduling
+comparison. The [per-block data](../../evidence/vita/trail-101-pace.csv)
+marks one rollover and withholds its excess count. Callback timestamps
+are independent of that counter. The [short test data](../../evidence/vita/trail-101-hardware.csv)
+separately covers CPU physics and graphics submission intervals.
+
+### Historical solo baseline
 
 **[DAO Trail 1.00 hardware results](../../evidence/vita/trail-100.md)**
 cover 207 passing rows on one handheld, 17,280 physics ticks and 4,860
@@ -53,6 +80,56 @@ alone cannot establish sustained 30 FPS. Stock GXM exposes no GPU timer
 in this implementation. Wait, render submission and wall intervals are
 separate. The battery sensor is not a processor temperature sensor.
 
+## Development build 1.02
+
+These are software checks. There is no hardware FPS result for 1.02.
+The VitaSDK VPK uses the same title and contains no game assets.
+
+* A [recording](bridge/README.md#optional-tours-and-photos-in-102)
+  can change the route, camera, world size, solver, texture budget,
+  actor limit and display pacing within a running session. The local
+  [batch tool](bridge/README.md#preparing-a-batch-without-changing-the-app)
+  defaults to the existing 1.01 presets. It refuses unsupported commands.
+  It creates text inputs on the developer machine without connecting
+  to the device. Reconnecting and changing native code still need an
+  owner present. Unattended operation across launches remains open.
+* The Denerim converter resolved 55 of 90 active records in a private
+  market save to supported humanoids. The four-resident DAV occupies
+  30,362,544 bytes and the twelve-resident DAV 33,778,084 bytes. The
+  latter stores 750 bones across 82,463 skinned vertices. Idle clips
+  use distance-based sampling. Stationary characters block movement
+  and can be inspected. They have no dialogue or behavior scripts.
+* The Linux converter and Windows x64 build under Wine produced identical
+  resident sections. The original player showed small floating-point
+  differences. Both tools retained the earlier solo and party formats.
+  Windows hardware testing of the converter remains open.
+* The batch tool exercised all 16 fixed presets with the original 1.01
+  helper and host player on Linux. A separate 1.02 loopback accepted
+  20 requests, including two new recordings,
+  and returned eight mock PNGs. It verified the matching VPK and data,
+  controller limits, CRCs, settings, response format and closure. The
+  separate desktop Vulkan preview replayed recordings in all three
+  areas at three world sizes with native-sized HUDs.
+* The new [GXM actor streams](area/gxm/README.md#actor-streams) cache
+  unchanged posed vertices and lighting. A host replay of 1,800 measured
+  frames per area skipped relighting 41.3% of visible character vertices
+  in the forest, 41.6% in the ruins and 79.6% in the twelve-resident
+  market. The market's two pose buffers occupied 4,620,288 bytes. These
+  are observed work counts from a host test double. Time saved on the
+  handheld is unknown.
+* The new display policy waits for the submitted flip and prevents
+  a second flip on the next consecutive refresh if the callback arrived
+  on the same pulse. The refresh wrap, pacing model, joint pose limits,
+  contact shadows, lighting tolerance and schema checks passed locally.
+  The first hardware comparison should vary only display pacing, then
+  separately compare resolution and the number of residents.
+* A VitaSDK ARM build completed from the app in `8b299f0`. The
+  [60 physics cases](../../evidence/vita/area-arm-qemu.csv) were
+  replayed with the newer packs under ARM Linux QEMU. GCC and Clang
+  matched on every quantized motion and ray digest and reproduced
+  the earlier aggregate. These tests isolate the collision workload
+  from the viewer's resident roster.
+
 ## ARMv7 Linux emulation
 
 QEMU Cortex-A9 executed the actual collision packs using Clang 19.1.7
@@ -77,7 +154,7 @@ campaign traversal on irregular terrain. There are no Vita emulator results.
 
 ## Desktop content and transfer checks
 
-The release conversion used BC1 / BC3, a 512-pixel maximum dimension,
+The original 1.00 conversion used BC1 / BC3, a 512-pixel maximum dimension,
 authored player LOD 2 and spatial simplification. Independent release
 builds produced identical bytes. Each area includes 4,397 skinned
 vertices, 33 used bones, a resting pose and 35 walk samples. The entire
@@ -101,6 +178,14 @@ been cross-built. Neither loopback nor the desktop preview exercises
 Vita drivers.
 
 ## Memory budgets and graphics allocation estimates
+
+The 1.01 checks left at least 212 MiB of kernel user memory and 66 MiB
+of free CDRAM at recorded endpoints. The highest sampled fragmentation
+was 12.948%. At least one free heap span of 106.10 MiB or more remained
+at each sample. The
+1.01 market's 8 MiB cache covered about 98% of visible texture requests
+at full detail. These samples exclude short-lived allocations between
+measurements.
 
 The measured 1.00 graphics runs left at least 212 MiB of kernel user
 memory and 60 MiB of CDRAM free at row endpoints. The largest free

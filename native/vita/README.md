@@ -2,6 +2,9 @@
 
 For actual area loading, animated walking and native GXM rendering, see
 [DAO Trail](area/README.md) and the [hardware progress tracker](PROGRESS.md).
+The [1.01 results](../../evidence/vita/trail-101.md) cover 32 physical
+requests, including nine minute-long walks. A running link can execute
+[batches](bridge/README.md#preparing-a-batch-without-changing-the-app).
 The original smoke benchmark below uses a separate package and title.
 
 This small benchmark runs the same six physics workloads on Vita and a
