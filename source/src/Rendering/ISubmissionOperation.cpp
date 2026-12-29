@@ -3,6 +3,9 @@
 
 #include "PCH/GraphicsPCH.h"
 #include <functional>
+#ifdef DAO_LINUX_ENGINE
+#include "Renderer/ThreadedGraphicsDriver.h"
+#endif
 #include "Renderer/SOSemanticOverride.h"
 #include "Renderer/SOMaterialSort.h"
 #include "Renderer/SOSMStartPartition.h"
@@ -843,6 +846,9 @@ void Renderer::SubmissionStage::Submit(RenderContext *ctx)
 {
     if (submissionSwitch == 0 || submissionSwitch->IsEnabled())
     {
+#ifdef DAO_LINUX_ENGINE
+        GraphicsCommandRing::BindingScope bindings(ThreadedGraphicsDriver::CurrentCommandRing());
+#endif
         switch (renderMode)
         {
         case 0:

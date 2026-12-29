@@ -197,6 +197,7 @@ class ThreadedGraphicsDriver : public Graphics::GraphicsDriver
     Graphics::GraphicsDriver *wrappedDriver; // +0x04
     GraphicsCommandRing *commandRing;        // +0x08
 #ifdef DAO_LINUX_ENGINE
+    static GraphicsCommandRing *CurrentCommandRing();
     void SetShaderConstantRanges(Graphics::MaterialParameterBlock &block, char *data);
 #endif
 };

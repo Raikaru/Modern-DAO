@@ -13,10 +13,16 @@
 #include <xmmintrin.h>
 #include "Renderer/SubmissionQueue.h"
 #include "Renderer/SubmissionQueueProgram.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Renderer/ThreadedGraphicsDriver.h"
+#endif
 
 // FUNCTION: 0x00469530
 void Renderer::SubmissionQueueNULL::Render(RenderContext *drawContext)
 {
+#ifdef DAO_LINUX_ENGINE
+    GraphicsCommandRing::BindingScope bindings(ThreadedGraphicsDriver::CurrentCommandRing());
+#endif
     for (unsigned int i = 0; i < items.size(); ++i)
     {
         Graphics::IRenderableNode *item = items[i];

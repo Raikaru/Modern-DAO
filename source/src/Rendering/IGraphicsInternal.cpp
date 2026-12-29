@@ -58,6 +58,9 @@
 #include "Renderer/EclipseUmbraCommander.h"
 #include "TexManager.h"
 #include "Graphics/GraphicsDriver.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Renderer/ThreadedGraphicsDriver.h"
+#endif
 #include "IGUISystem.h"
 #include "GRenderer.h"
 #include "Graphics/MaterialStateEntry.h"
@@ -438,6 +441,10 @@ void Graphics::SetMultiProcessorMode(bool multiProcessor)
 void __cdecl Graphics::SelectRenderThreadDriver(bool threaded)
 {
     Eclipse::IGraphicsInternal *g = g_graphics;
+#ifdef DAO_LINUX_ENGINE
+    if (g->threadedDriver && g->renderThreadDriver == g->threadedDriver)
+        g->threadedDriver->commandRing->bindings.end();
+#endif
     if (threaded && g_multiProcessorMode)
     {
         g->renderThreadDriver = g->threadedDriver;

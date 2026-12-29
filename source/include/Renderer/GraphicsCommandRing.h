@@ -64,6 +64,57 @@ class GraphicsCommandRing
 {
   public:
 #ifdef DAO_LINUX_ENGINE
+    // Producer only. Bindings survive consecutive draws during a submission
+    // stage. They never cross a drain, a target or driver switch, resource
+    // destruction, a nested stage, or any other non-draw publication.
+    class BindingScope
+    {
+        GraphicsCommandRing *ring;
+
+      public:
+        explicit BindingScope(GraphicsCommandRing *commands) : ring(commands)
+        {
+            if (ring && ring->reuseBindings)
+                ring->bindings.begin();
+        }
+        ~BindingScope()
+        {
+            if (ring)
+                ring->bindings.end();
+        }
+        BindingScope(const BindingScope &) = delete;
+        BindingScope &operator=(const BindingScope &) = delete;
+    };
+    class Bindings
+    {
+        // Keep null as a valid unbind, separate from an unknown slot.
+        static constexpr unsigned stages = 16;
+        static constexpr unsigned active = 1u << 31;
+        const void *slots[stages + 2]{};
+        unsigned known = 0;
+        bool unchanged(unsigned index, const void *value)
+        {
+            if (!known)
+                return false;
+            const unsigned bit = 1u << index;
+            if ((known & bit) && slots[index] == value)
+                return true;
+            known |= bit;
+            slots[index] = value;
+            return false;
+        }
+
+      public:
+        void begin() { known = active; }
+        void end() { known = 0; }
+        bool vertex(const void *value) { return unchanged(stages, value); }
+        bool pixel(const void *value) { return unchanged(stages + 1, value); }
+        bool texture(unsigned stage, const void *value)
+        {
+            return stage < stages && unchanged(stage, value);
+        }
+    };
+
     // The producer owns writeCursor and the render thread owns readCursor.
     // Publish payloads with release stores. The opposite acquire on retirement
     // lets the producer rewind both cursors only after the final read.
@@ -76,7 +127,19 @@ class GraphicsCommandRing
         ++staged;
         FlushState();
     }
+    void PublishDraw()
+    {
+        ++staged;
+        PublishStaged();
+    }
     void FlushState()
+    {
+        bindings.end();
+        PublishStaged();
+    }
+
+  private:
+    void PublishStaged()
     {
         if (!staged)
             return;
@@ -89,6 +152,8 @@ class GraphicsCommandRing
             ready.notify_one();
         }
     }
+
+  public:
     void Retire(unsigned count = 1)
     {
         retired.store(retired.load(std::memory_order_relaxed) + count, std::memory_order_release);
@@ -130,6 +195,7 @@ class GraphicsCommandRing
     // interlocked operations' sequentially consistent ordering.
     void Publish() { pendingCommands.fetch_add(1); }
     void StageState() { Publish(); }
+    void PublishDraw() { Publish(); }
     void Retire() { pendingCommands.fetch_sub(1); }
     int Pending() const { return pendingCommands.load(); }
 #endif
@@ -186,6 +252,8 @@ class GraphicsCommandRing
     }
     unsigned int commandBuffer[0x180000]; // 0x600000 bytes of 32-bit words
 #ifdef DAO_LINUX_ENGINE
+    bool reuseBindings = true;
+    Bindings bindings;
     void *writeCursor;
     unsigned int *bufferEnd;
     int freeBytes;

@@ -76,12 +76,70 @@ static void hostWrappers()
     EXPECT(manual.Reset() && !manual.Wait(0));
 }
 
+#ifdef DAO_LINUX_ENGINE
+static void drawBindings(Renderer::GraphicsCommandRing &ring)
+{
+    using Scope = Renderer::GraphicsCommandRing::BindingScope;
+    auto &state = ring.bindings;
+    int a{}, b{};
+    EXPECT(!state.pixel(&a) && !state.pixel(&a));
+    {
+        Scope stage(&ring);
+        EXPECT(!state.texture(15, nullptr) && state.texture(15, nullptr));
+        EXPECT(!state.texture(15, &a) && !state.texture(14, &a));
+        EXPECT(!state.texture(16, &a) && !state.texture(16, &a));
+        EXPECT(!state.texture(-1, &a));
+        EXPECT(!state.vertex(&a) && !state.pixel(&a));
+        EXPECT(state.vertex(&a) && state.pixel(&a));
+        ring.StageState();
+        ring.PublishDraw();
+        EXPECT(ring.Pending() == 2);
+        ring.Retire(2);
+        EXPECT(state.texture(15, &a) && !state.texture(15, &b));
+        EXPECT(!state.texture(15, &a) && state.texture(14, &a));
+        EXPECT(!state.vertex(nullptr) && state.pixel(&a));
+        // An arbitrary command can modify the device state, or destroy
+        // and recreate a resource at exactly the same address.
+        ring.Publish();
+        ring.Retire();
+        EXPECT(!state.texture(14, &a) && !state.pixel(&a));
+    }
+    {
+        Scope outer(&ring);
+        EXPECT(!state.pixel(&a) && state.pixel(&a));
+        {
+            Scope inner(&ring);
+            EXPECT(!state.pixel(&a) && state.pixel(&a));
+        }
+        EXPECT(!state.pixel(&a) && !state.pixel(&a));
+    }
+    {
+        Scope stage(&ring);
+        EXPECT(!state.texture(0, &b) && state.texture(0, &b));
+        ring.FlushState(); // A drain with no pending packets still invalidates.
+        EXPECT(!state.texture(0, &b));
+    }
+    EXPECT(!state.texture(0, &b) && ring.Pending() == 0);
+    ring.reuseBindings = false;
+    {
+        Scope disabled(&ring);
+        EXPECT(!state.texture(0, &a) && !state.texture(0, &a));
+        EXPECT(!state.vertex(&b) && !state.vertex(&b));
+        EXPECT(!state.pixel(&b) && !state.pixel(&b));
+    }
+    ring.reuseBindings = true;
+}
+#endif
+
 static void commandQueue()
 {
     // One writer and one reader exchange distinct command payloads. Publishing
     // and retiring the count are the only synchronization between them.
     std::unique_ptr<Renderer::GraphicsCommandRing> ring(new Renderer::GraphicsCommandRing);
     EXPECT(ring->Pending() == 0);
+#ifdef DAO_LINUX_ENGINE
+    drawBindings(*ring);
+#endif
     ring->writeCursor = ring->commandBuffer;
     ring->readCursor = ring->commandBuffer;
     constexpr int commands = 16384;

@@ -19,8 +19,19 @@
 #include "Graphics/GraphicsDriver.h"
 #include "CSCommandHandler.h"
 #include <string.h>
+#ifdef DAO_LINUX_ENGINE
+#include <cstdlib>
+#endif
 #include "Resources.h"
 Eclipse::IGraphicsInternal *g_graphics;
+
+#ifdef DAO_LINUX_ENGINE
+Renderer::GraphicsCommandRing *Renderer::ThreadedGraphicsDriver::CurrentCommandRing()
+{
+    auto *driver = g_graphics->threadedDriver;
+    return driver && Graphics::GetCurrentDriver() == driver ? driver->commandRing : nullptr;
+}
+#endif
 
 inline void Renderer::GraphicsCommandRing::Reserve(unsigned int words, unsigned int pointers,
                                                      unsigned int payload)
@@ -312,6 +323,11 @@ int ::Renderer::ThreadedGraphicsDriver::GetMaxAnisotropy()
     GraphicsCommandRing *ring = new GraphicsCommandRing;
     if (ring != 0)
     {
+#ifdef DAO_LINUX_ENGINE
+        // Read once at startup so comparisons use the same executable.
+        const char *option = std::getenv("DAO_QUEUE_BINDINGS");
+        ring->reuseBindings = !option || strcmp(option, "0") != 0;
+#endif
         ring->writeCursor = ring->commandBuffer;
         ring->readCursor = ring->commandBuffer;
         ring->bufferEnd = ring->commandBuffer + sizeof(ring->commandBuffer) / sizeof(unsigned int);
@@ -580,18 +596,18 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
             commandRing->PushFields(CmdDrawBatchIndexedRange, batch, streamBinding, indexStream, batch->GetParam(),
                                     batch->GetResourceContext(), batch->GetVertexCount(), batch->GetStartIndex(),
                                     batch->GetPrimitiveCount(), instances, offset);
-            commandRing->Publish();
+            commandRing->PublishDraw();
             return;
         }
         commandRing->Reserve(5, 3);
         commandRing->PushFields(CmdDrawBatchRange, batch, streamBinding, indexStream, batch->GetParam(),
                                 batch->GetPrimitiveCount(), instances, offset);
-        commandRing->Publish();
+        commandRing->PublishDraw();
         return;
     }
     commandRing->Reserve(3, 3);
     commandRing->PushFields(CmdDrawBatch, batch, streamBinding, indexStream, instances, offset);
-    commandRing->Publish();
+    commandRing->PublishDraw();
 }
 
 // FUNCTION: 0x00A22E60
@@ -639,6 +655,10 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
 // FUNCTION: 0x00A22F80
 void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader)
 {
+#ifdef DAO_LINUX_ENGINE
+    if (commandRing->bindings.pixel(shader))
+        return;
+#endif
     commandRing->Reserve(1, 1);
     commandRing->PushFields(CmdSetPixelShader, shader);
     commandRing->StageState();
@@ -647,6 +667,10 @@ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader
 // FUNCTION: 0x00A22FF0
 void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shader)
 {
+#ifdef DAO_LINUX_ENGINE
+    if (commandRing->bindings.vertex(shader))
+        return;
+#endif
     commandRing->Reserve(1, 1);
     commandRing->PushFields(CmdSetVertexShader, shader);
     commandRing->StageState();
@@ -772,6 +796,10 @@ void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *view
 // FUNCTION: 0x00A23630
 void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *texture, int stage)
 {
+#ifdef DAO_LINUX_ENGINE
+    if (commandRing->bindings.texture(stage, texture))
+        return;
+#endif
     commandRing->Reserve(2, 1);
     commandRing->PushFields(CmdSetTexture, texture, stage);
     commandRing->StageState();
