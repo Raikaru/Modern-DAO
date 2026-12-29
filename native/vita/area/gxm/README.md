@@ -81,8 +81,12 @@ geometry in reverse order with `LESS`. This reverses both draw and triangle
 order while retaining the winding of every triangle. An earlier fragment
 must therefore be strictly closer to replace a later one.
 
-The reverse prefix stops before any animated or wide-index mesh and
-before any box that could touch the far plane at clear depth. Blending
+An early mesh whose box could touch the far plane first draws with
+`EQUAL` against the cleared buffer. This preserves fragments at exactly
+clear depth, which the reversed `LESS` test would otherwise discard.
+At most eight extra draws and 2,048 triangles can use this pass. The
+reverse prefix stops before a larger clear-depth workload or an animated
+or wide-index mesh. Blending
 and contact shadows retain their normal order and depth tests. Reversed
 index copies cost up to two MiB per area before page rounding. Missing
 copies restrict the reverse pass, preserving the forward draw order.

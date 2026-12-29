@@ -15,6 +15,7 @@ struct Draw {
     unsigned count;
     bool wide, cut, blend;
 #ifdef DAO_GXM_STABLE_DEPTH
+    bool atClear;
     const std::uint8_t *reverse;
     unsigned reverseCount;
 #endif

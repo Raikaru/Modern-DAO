@@ -326,6 +326,7 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.blend = !draw.cut && ((m.flags & billboard) || (batch.tint >> 24) != 255);
         draw.clip = projection(batch.clip);
 #ifdef DAO_GXM_STABLE_DEPTH
+        draw.atClear = false;
         draw.reverse = nullptr;
         draw.reverseCount = 0;
 #endif
@@ -342,7 +343,8 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.indices += span.first * (draw.wide ? 4 : 2);
         draw.count = span.count;
 #ifdef DAO_GXM_STABLE_DEPTH
-        if (draw.count && g.reverseOffset != none && beforeFarPlane(g.box, draw.clip)) {
+        if (draw.count && g.reverseOffset != none) {
+            draw.atClear = !beforeFarPlane(g.box, draw.clip);
             const auto reverse = reverseSpan(span, m.indexCount);
             draw.reverse = indices.data() + g.reverseOffset + reverse.first*sizeof(std::uint16_t);
             draw.reverseCount = reverse.count;

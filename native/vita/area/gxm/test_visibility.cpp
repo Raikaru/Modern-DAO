@@ -36,39 +36,47 @@ void ties()
 {
     // Simulate one pixel hit by several triangles in each draw. Use a
     // deliberately coarse depth buffer and independent alpha discards.
-    struct Item { unsigned count; bool cut, blend, reverse; };
+    struct Item { unsigned count; bool cut, blend, reverse, atClear = false; };
     std::vector<Item> draws{{6,false,false,true}, {6,true,false,true}, {0,true,false,false},
                             {6,false,false,true}, {6,true,false,true}, {6,false,false,false},
                             {6,false,true,true}, {6,true,false,true}, {6,false,false,true}};
     std::vector<int> sequence;
-    stableDepth(draws,[&](const Item &d, bool reverse) {
-        if (d.count) sequence.push_back(int(&d-draws.data()+1) * (reverse ? -1 : 1));
+    stableDepth(draws,[&](const Item &d, DepthPass pass) {
+        if (d.count) sequence.push_back(int(&d-draws.data()+1) * (pass == DepthPass::reverse ? -1 : 1));
     });
     require(sequence == std::vector<int>({6,-5,-4,-2,-1,7,8,9}), "Depth pass moved a blended draw");
+    std::vector<Item> large{{6147,false,false,true,true}, {3,true,false,true}, {3,false,false,false}};
+    stableDepth(large,[](const Item &, DepthPass pass) {
+        require(pass == DepthPass::forward,"Over-budget depth prepass");
+    });
     unsigned random = 1;
     for (unsigned pass = 0; pass < 8192; ++pass) {
         draws[3].reverse = (pass & 1) != 0;
         std::array<unsigned,18> fragments;
         for (auto &f : fragments) {
             random = random*1664525u+1013904223u;
-            f = random >> 29;
+            f = random >> 28;
         }
-        unsigned depth = 4, color = 0;
-        auto emit = [&](const Item &d, bool reverse) {
+        for (unsigned i = 0; i < draws.size(); ++i)
+            draws[i].atClear = (fragments[2*i]&7) == 7 || (fragments[2*i+1]&7) == 7;
+        unsigned depth = 7, color = 0;
+        auto emit = [&](const Item &d, DepthPass pass) {
             if (!d.count) return;
+            const bool reverse = pass == DepthPass::reverse;
             require(!reverse || (d.reverse && !d.blend), "Unsupported reverse draw");
             for (unsigned t = 0; t < 2; ++t) {
                 const unsigned i = 2*unsigned(&d-draws.data()) + (reverse ? 1-t : t);
-                if (d.cut && (fragments[i] & 4)) continue;
-                const unsigned z = fragments[i] & 3;
+                if (d.cut && (fragments[i] & 8)) continue;
+                const unsigned z = fragments[i] & 7;
+                if (pass == DepthPass::clear && z != depth) continue;
                 if (z > depth || (reverse && z == depth)) continue;
                 if (d.blend) color = 32*color + i+1;
                 else { color = i+1; depth = z; }
             }
         };
-        for (const auto &d : draws) emit(d,false);
+        for (const auto &d : draws) emit(d,DepthPass::forward);
         const auto expected = color, z = depth;
-        depth = 4; color = 0;
+        depth = 7; color = 0;
         stableDepth(draws,emit);
         require(color == expected && depth == z, "Changed a masked or coplanar surface");
     }

@@ -6,23 +6,36 @@ namespace dao::vita::gxm {
 // For A, B, C, D with LESS_EQUAL, any depth tie goes to the last
 // surviving fragment. C, D with LESS_EQUAL followed by B, A with LESS
 // makes exactly the same choice. Reverse *triangles* as well as draws.
-// The clear depth has no later writer, so anything that could touch the
-// far plane must stay in the forward part. Never cross a blended draw.
+// LESS would reject a fragment exactly at clear depth. Draw only those
+// fragments first, in original order, with EQUAL against the clear.
+enum class DepthPass { clear, forward, reverse };
+
 template<class Draw, class Submit>
 void stableDepth(const std::vector<Draw> &draws, Submit submit)
 {
     std::size_t pivot = 0, end = 0;
+    unsigned extraDraws = 0, extraIndices = 0;
     bool eligible = true;
     for (; end < draws.size() && !draws[end].blend; ++end) {
         const auto &d = draws[end];
         if (!d.count) continue;
         if (!d.reverse) eligible = false;
+        if (eligible && d.atClear) {
+            // Bound the cost of drawing a few skyline meshes twice.
+            // Leave a larger surface and the rest of the pass forward.
+            if (++extraDraws > 8 || d.count > 6144-extraIndices) eligible = false;
+            else extraIndices += d.count;
+        }
         if (eligible && d.cut) pivot = end + 1;
     }
     if (pivot == end) pivot = 0;
-    for (auto i = pivot; i < end; ++i) submit(draws[i], false);
-    while (pivot) submit(draws[--pivot], true);
-    for (auto i = end; i < draws.size(); ++i) submit(draws[i], false);
+    if (extraDraws) {
+        for (std::size_t i = 0; i < pivot; ++i)
+            if (draws[i].count && draws[i].atClear) submit(draws[i], DepthPass::clear);
+    }
+    for (auto i = pivot; i < end; ++i) submit(draws[i], DepthPass::forward);
+    while (pivot) submit(draws[--pivot], DepthPass::reverse);
+    for (auto i = end; i < draws.size(); ++i) submit(draws[i], DepthPass::forward);
 }
 
 inline bool beforeFarPlane(const Bounds &box, const gfx::Matrix &m)

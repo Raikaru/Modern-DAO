@@ -275,7 +275,7 @@ void RendererImpl::world(gfx::Timing &timing)
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
 #ifdef DAO_GXM_STABLE_DEPTH
-    bool strict = false;
+    auto mode = DepthPass::forward;
 #endif
     auto submit = [&](const Draw &d) {
         if (!d.count) return;
@@ -301,7 +301,7 @@ void RendererImpl::world(gfx::Timing &timing)
             ++timing.bindings;
         }
 #ifdef DAO_GXM_STABLE_DEPTH
-        if (strict) drawIndices(ctx, d.reverse, d.reverseCount, false, timing);
+        if (mode == DepthPass::reverse) drawIndices(ctx, d.reverse, d.reverseCount, false, timing);
         else
 #endif
             drawIndices(ctx, d.indices, d.count, d.wide, timing);
@@ -309,14 +309,16 @@ void RendererImpl::world(gfx::Timing &timing)
         ++timing.instances;
     };
 #ifdef DAO_GXM_STABLE_DEPTH
-    stableDepth(draws, [&](const Draw &d, bool reverse) {
-        if (strict != reverse) {
-            strict = reverse;
-            sceGxmSetFrontDepthFunc(ctx, strict ? SCE_GXM_DEPTH_FUNC_LESS : SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+    stableDepth(draws, [&](const Draw &d, DepthPass pass) {
+        if (mode != pass) {
+            mode = pass;
+            sceGxmSetFrontDepthFunc(ctx, pass == DepthPass::reverse ? SCE_GXM_DEPTH_FUNC_LESS :
+                                         pass == DepthPass::clear ? SCE_GXM_DEPTH_FUNC_EQUAL :
+                                                                    SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
         }
         submit(d);
     });
-    if (strict) sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+    if (mode != DepthPass::forward) sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
 #elif defined(DAO_GXM_OPAQUE_FIRST)
     opaqueFirst(draws, submit);
 #else
