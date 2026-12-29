@@ -8,7 +8,7 @@ import zlib
 
 AREAS = ("forest", "ruins", "denerim")
 FIXED = ("physics", "render", "shot", "walk", "pace")
-BUILDS = ("1.01", "1.02")
+BUILDS = ("1.01", "1.02", "1.03")
 
 
 class Settings(NamedTuple):
@@ -65,7 +65,9 @@ def compile_batch(lines, build):
             if kind in ("tour", "photo"):
                 if build == "1.01":
                     raise ValueError("1.01 accepts fixed requests only")
-                parse_plan(numeric.encode("ascii"))
+                plan = parse_plan(numeric.encode("ascii"))
+                if build == "1.03" and kind == "tour" and not plan.cadence and plan.ticks > 900:
+                    raise ValueError("one-refresh tour exceeds 900 simulation ticks")
             elif (preset != "status" and kind not in FIXED) or space:
                 raise ValueError("unknown or malformed preset")
         except ValueError as error:

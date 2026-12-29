@@ -28,19 +28,19 @@ constexpr bool requireDisplay = false;
 struct Pacer {
 #ifdef DAO_VITA
     unsigned previous = unsigned(sceDisplayGetVcount());
-    void wait()
+    void wait(unsigned pulses)
     {
         // Match App::play, including natural unsigned vcount wraparound.
-        while (refreshDelta(unsigned(sceDisplayGetVcount()),previous) < 2)
+        while (refreshDelta(unsigned(sceDisplayGetVcount()),previous) < pulses)
             if (sceDisplayWaitVblankStart() < 0) throw std::runtime_error("VBLANK FAILED");
         previous = unsigned(sceDisplayGetVcount());
     }
 #else
     using Clock = std::chrono::steady_clock;
     Clock::time_point previous = Clock::now();
-    void wait()
+    void wait(unsigned pulses)
     {
-        std::this_thread::sleep_until(previous + std::chrono::nanoseconds(1000000000 / 30));
+        std::this_thread::sleep_until(previous + std::chrono::nanoseconds(1000000000LL * pulses / 60));
         previous = Clock::now();
     }
 #endif
@@ -135,7 +135,8 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
               const gfx::Usage &usage, const Window &w, const detail::Timeline &timeline,
               bool paced, const std::string &block)
 {
-    const auto c = timeline.cadence(w.first, w.count, paced);
+    const bool twoPulses = paced && (!job.trial || job.trial->displayPacer());
+    const auto c = timeline.cadence(w.first, w.count, twoPulses);
     const auto &d = c.complete ? c.displayed : c.process;
     const auto &a = w.begin, &b = w.end;
     const auto &m = b.memory;
@@ -218,7 +219,11 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
     detail::Timeline timeline;
     std::vector<unsigned> seen(pack.header.textures);
     Frame frame;
-    frame.paced = paced && (!trial || trial->displayPacer());
+    // The wire format stays at 1.02. Since 1.03 the one-refresh tour
+    // uses two different views of each 30 Hz tick, never double-speed input.
+    const bool fullRate = trial && !trial->displayPacer();
+    frame.paced = paced && !fullRate;
+    const unsigned viewsPerTick = fullRate ? 2 : 1;
     const Overlay overlay{Overlay::Mode::minimal,width,height};
     unsigned index = 0;
     {
@@ -235,16 +240,20 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
             for (unsigned i = 0; i < w.count; ++i) {
                 checkCancel(job);
                 const auto start = micros();
-                const auto controls = !block ? Input{} : trial ? trial->frame(index-warmupFrames) : input(i);
-                scene.tick(controls,micros);
+                const auto subframe = index % viewsPerTick;
+                if (!subframe) {
+                    const auto tick = block ? (index-warmupFrames)/viewsPerTick : 0;
+                    const auto controls = !block ? Input{} : trial ? trial->frame(tick) : input(i);
+                    scene.tick(controls,micros);
+                }
                 const auto moved = micros();
-                scene.prepare(frame,width,height);
+                scene.prepare(frame,width,height,float(subframe+1)/viewsPerTick);
                 drawHud(frame,scene,overlay);
                 const auto prepared = micros();
                 const auto render = renderer.render(frame);
                 const auto submitted = micros();
                 w.work += submitted - start;
-                w.move += scene.physicsUs();
+                if (!subframe) w.move += scene.physicsUs();
                 w.simulate += moved - start;
                 w.prepare += prepared - moved;
                 w.submit += 1000.*render.cpuMs;
@@ -283,7 +292,7 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
                     w.peak = std::max(w.peak,sampleMemory().heapUsed);
                 if (paced) {
                     const auto before = micros();
-                    pacer.wait();
+                    pacer.wait(fullRate ? 1 : 2);
                     w.pace += micros() - before;
                 }
                 const auto now = micros();

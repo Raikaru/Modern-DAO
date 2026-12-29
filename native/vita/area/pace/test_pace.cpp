@@ -1,4 +1,5 @@
 #include "records.h"
+#include "../trial.h"
 
 #include <cmath>
 #include <cstdio>
@@ -18,6 +19,9 @@ void expect(bool ok, const char *what)
 struct Mock final : Renderer {
     std::deque<Presentation> ready, pending;
     bool present = true, enabled = false, party = false;
+    bool inspectViews = false;
+    gfx::Matrix priorClip{};
+    unsigned viewChanges = 0;
     unsigned submitted = 0, extra = 0;
     std::uint64_t serial = 0x100000000ull;
     texture_cache::Stats cache{};
@@ -48,6 +52,11 @@ struct Mock final : Renderer {
     gfx::Timing render(const Frame &frame, gfx::Image *image) override
     {
         expect(!image && !frame.batches.empty() && !frame.ui.empty(),"unexpected frame");
+        if (inspectViews && enabled && submitted >= pace::warmupFrames) {
+            const auto &clip = frame.contacts.clip;
+            if (clip != priorClip) ++viewChanges;
+            priorClip = clip;
+        }
         gfx::Timing t;
         t.serial = ++serial;
         t.cpuMs = .75;
@@ -113,6 +122,59 @@ std::vector<std::string> split(const std::string &line)
     return parts;
 }
 
+void fullRefresh(const std::string &dir)
+{
+    using namespace pace;
+    Mock r;
+    r.inspectViews = true;
+    // One complete camera rotation sequence per 180 *simulation* ticks.
+    const auto trial = Trial::parse("960 8 1 0 1 90,0,0,600,0,0 90,0,0,-600,0,0");
+    expect(bool(trial),"full-rate plan");
+    const Benchmark job{dir,std::string(32,'a'),AreaId::forest,{},{},&*trial};
+    benchmark(job,r,false);
+    expect(r.submitted == measuredFrames + warmupFrames && r.viewChanges == measuredFrames,
+           "repeated view at 60 Hz");
+    // Two views per movement tick. Include a button-free stationary
+    // section so the second half can catch a plan-indexing error.
+    const auto walk = Trial::parse("960 8 1 0 1 72,0,625,0,0,0 72,0,-625,0,0,0 36,0,0,0,0,0");
+    expect(bool(walk),"walking plan");
+    Mock moving;
+    auto output = benchmark({dir,job.run,job.area,{},{},&*walk},moving,false);
+    auto lines = std::istringstream(output);
+    std::string line;
+    std::getline(lines,line);
+    auto header = split(line);
+    for (unsigned i = 0; i <= blocks+1; ++i) {
+        expect(bool(std::getline(lines,line)),"missing full refresh block");
+        const auto values = split(line);
+        expect(values.size()==header.size(),"wire format changed");
+        if (i != blocks+1) continue;
+        std::map<std::string,std::string> fields;
+        for (unsigned j=0; j<header.size(); ++j) fields.emplace(header[j],values[j]);
+        expect(fields.at("moves")=="720" && fields.at("lost_vblanks")=="0" &&
+               fields.at("display_pacer")=="0" && fields.at("status")=="PASS" &&
+               fields.at("revision")=="102","display rate changed simulation or format");
+    }
+    Scene scene(AssetPack::load(dir,AreaId::forest,true,8<<20),moving);
+    const auto feet = scene.physics().feet();
+    Frame frame;
+    scene.prepare(frame,960,544);
+    const auto start = frame.contacts.clip;
+    scene.tick({0,0,.5f,0,0});
+    scene.prepare(frame,960,544,0);
+    expect(frame.contacts.clip == start,"incorrect prior camera");
+    scene.prepare(frame,960,544,.5f);
+    const auto half = frame.contacts.clip;
+    scene.prepare(frame,960,544);
+    expect(frame.contacts.clip != start && half != start && half != frame.contacts.clip,
+           "camera failed to interpolate");
+    expect(scene.physics().feet().x==feet.x && scene.physics().feet().y==feet.y &&
+           scene.physics().feet().z==feet.z && scene.stats().moves==0,"render changed movement");
+    scene.reset();
+    scene.prepare(frame,960,544,.5f);
+    expect(frame.contacts.clip == start,"blended across reset");
+}
+
 void profile(const std::string &dir, AreaId area, bool present)
 {
     Mock r;
@@ -175,6 +237,7 @@ int main(int argc, char **argv) try
         const std::string dir = argv[1];
         for (auto id : {AreaId::forest, AreaId::ruins, AreaId::denerim}) profile(dir,id,true);
         profile(dir,AreaId::forest,false);
+        fullRefresh(dir);
         Mock r;
         try {
             pace::benchmark({dir,"cancel",AreaId::forest,[&] { return r.submitted == 3; },{}},r,false);

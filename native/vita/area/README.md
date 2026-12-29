@@ -11,8 +11,9 @@ specific to that revision. Version 1.01 adds a second animated character,
 optional streaming textures, movement captures and a one-minute test of
 the actual display cadence. The [1.01 report](../../../evidence/vita/trail-101.md)
 records all nine timed walks, including uneven presentation at a
-29.97 FPS average. Version 1.02 is a development build. Its recorded
-tours, saved residents and display pacing changes await hardware testing.
+29.97 FPS average. The [USB QA station](../../../evidence/vita/trail-lab.md#physical-usb-results)
+has since tested the recorded walk and display pacing on a physical Vita.
+The larger resident packs still need a hardware test.
 
 ## Try the area
 
@@ -42,6 +43,7 @@ title, directory, pairing and protocol. Either app can run offline.
 | Left / right | Change world resolution. UI stays at 960×544 |
 | Up / down | Run the local physics / rendering suite |
 | L + down | Run the one-minute paced walk at native resolution |
+| L + Square | Toggle 60 and 30 Hz presentation and show the timing HUD |
 | Start / Select | Reset this scene / load the next one |
 | Triangle | Enter linked mode. Also works while opening the app |
 | Circle | Cancel a test or return from link. Hold during play to quit |
@@ -231,6 +233,31 @@ For both full-length paced runs, use the same inputs with
 * The GXM [presentation queue](gxm/README.md#timing-and-storage) exposes
   completion latency and successive vblank counts without blocking the
   graphics thread. This differs from an on-GPU timestamp.
+
+## Presentation in 1.03
+
+Interactive play initially targets one display refresh. The fixed simulation
+clock advances from elapsed time even if rendering misses a refresh. Each
+intermediate view interpolates camera angles, character positions, facing
+and floor contact positions. The camera tests its line of sight at the
+interpolated position. Adjacent rooms remain eligible while crossing
+between them. Collision, input actions and skeletal poses still advance
+at 30 Hz. Reset discards the previous view.
+
+For hardware profiling use a [recorded tour](../bridge/README.md#optional-tours-and-photos-in-102)
+with cadence 0. In this build each simulation tick produces two views.
+The run has 60 warm-up presentations and 1,800 measured presentations,
+so the scored segment covers exactly 900 simulation ticks. A slow run
+takes longer to replay the same movements. This is a fixed-input
+renderer benchmark. The interactive loop catches up on elapsed time.
+Cadence 1 and the fixed `-pace` preset still target two refreshes and
+advance 1,800 simulation ticks. A 60 Hz comparison must use the same
+format, route, presentation policy and packs in both builds.
+
+The Windows panel accepts the existing 102 recording schema. Use the
+signed executable identity to distinguish builds. `lost_vblanks` counts
+excess refreshes over the selected policy. `over_33333` retains its
+literal 33.333 ms threshold for both policies.
 
 ## Development build 1.02
 

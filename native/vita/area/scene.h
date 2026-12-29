@@ -25,7 +25,9 @@ public:
     Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity);
     void reset();
     void tick(Input input, Physics::Clock clock = nullptr);
-    void prepare(Frame &frame, unsigned width, unsigned height);
+    // Interpolate only what is drawn. A second view of a tick must never
+    // advance gameplay, resolve another collision or consume a command.
+    void prepare(Frame &frame, unsigned width, unsigned height, float fraction = 1.f);
     const Physics &physics() const { return *world; }
     const AssetPack &pack() const { return assets; }
     const SceneStats &stats() const { return counts; }
@@ -71,6 +73,16 @@ private:
     void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);
     void inspect();
+    struct View {
+        Vec3 feet, companionFeet, eye, ahead;
+        float yaw, pitch, facing, companionFacing;
+        GroundContact leaderGround, companionGround;
+        std::uint32_t rooms;
+        bool firstPerson;
+    };
+    View currentView() const;
+    View renderView(float fraction) const;
+    View previous{};
     AssetPack assets;
     std::unique_ptr<Physics> world;
     std::vector<Cell> cells;

@@ -210,7 +210,10 @@ private:
                 if (!hold) hold = now;
                 if (now - hold >= 900000) return 0;
             } else hold = 0;
-            if (pad.pressed & SCE_CTRL_SQUARE)
+            if ((pad.pressed & SCE_CTRL_SQUARE) && (pad.down & SCE_CTRL_LTRIGGER)) {
+                fullRate = !fullRate;
+                overlay.mode = Overlay::Mode::timings;
+            } else if (pad.pressed & SCE_CTRL_SQUARE)
                 overlay.mode = Overlay::Mode((unsigned(overlay.mode)+1)%4);
             if (pad.pressed & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT)) {
                 resolution = (resolution + ((pad.pressed & SCE_CTRL_RIGHT) ? 1 : 2))%3;
@@ -219,7 +222,9 @@ private:
             }
             overlay.width = sizes[resolution].width;
             overlay.height = sizes[resolution].height;
+            overlay.targetHz = fullRate ? 60 : 30;
             auto input = pad.sample(scene->hasCompanion());
+            if ((pad.down & SCE_CTRL_LTRIGGER) && (pad.down & SCE_CTRL_SQUARE)) input.zoom = 0;
             inspected |= input.inspect;
             reset |= input.reset;
             order |= input.order;
@@ -238,8 +243,8 @@ private:
                 accum -= 1;
             }
             simTime += micros() - start;
-            scene->prepare(frame,overlay.width,overlay.height);
-            frame.paced = true;
+            scene->prepare(frame,overlay.width,overlay.height,fullRate ? float(accum) : 1.f);
+            frame.paced = !fullRate;
             overlay.run = hold ? "HOLD CIRCLE TO CLOSE" : nullptr;
             if (overlay.mode == Overlay::Mode::timings) overlay.cache = renderer.textureStats();
             drawHud(frame,*scene,overlay);
@@ -249,9 +254,8 @@ private:
                 checkpoint(storage,Phase::playing,area);
                 first = false;
             }
-            // Two vblanks on a 60 Hz panel. Do not wait another two when
-            // submission or a frame fence already used one or both.
-            while (refreshDelta(unsigned(sceDisplayGetVcount()),lastVblank) < 2)
+            // Submission or a frame fence may already have used the budget.
+            while (refreshDelta(unsigned(sceDisplayGetVcount()),lastVblank) < (fullRate ? 1u : 2u))
                 if (sceDisplayWaitVblankStart() < 0) throw std::runtime_error("VBLANK FAILED");
             lastVblank = unsigned(sceDisplayGetVcount());
             ++frames;
@@ -267,6 +271,8 @@ private:
             }
         }
     }
+
+    bool fullRate = true;
 
     void localTest(bool video, bool paced)
     {

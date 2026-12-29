@@ -58,6 +58,15 @@ class Recordings(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed tour input"):
                 validate_plan(target.parent, row, "vita")
 
+    def test_refresh_lengths(self):
+        trial = "forest-tour 960 8 1 0 1 901,0,500,0,0,0"
+        self.assertEqual(len(compile_batch([trial], "1.02")), 1)
+        with self.assertRaisesRegex(ValueError, "900 simulation ticks"):
+            compile_batch([trial], "1.03")
+        for allowed in (trial.replace("901,", "900,"), trial.replace(" 0 1 ", " 1 1 "),
+                        trial.replace("tour", "photo")):
+            self.assertEqual(len(compile_batch([allowed], "1.03")), 1)
+
     def test_wrap(self):
         correction = (1 << 32) - (1 << 16)
         def series():

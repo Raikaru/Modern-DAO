@@ -128,10 +128,10 @@ connected. It cannot relaunch the app or recover a disconnected device.
 
 ### Optional tours and photos in 1.02
 
-Use the matching 1.02 helper and VPK. All 16 fixed requests remain
+The 1.02 helper also accepts the 1.03 VPK. All 16 fixed requests remain
 available. For a custom walk, append `-tour` or `-photo` to one of
 `forest`, `ruins` or `denerim`. A tour plays 60 warm-up frames, then
-repeats the sequence for 1,800 measured frames at a target of 30 Hz.
+repeats the sequence for 1,800 measured frames at the chosen rate.
 A photo plays it once and returns a 960×544 in-app image, including
 when the world renders at a reduced resolution.
 
@@ -152,12 +152,14 @@ preset, enter five unsigned decimal settings in this order.
 | World width | 960, 720 or 480 pixels, with heights 544, 408 or 272 |
 | Texture pool | 0 loads all textures, or use 4, 8, 12 or 16 MiB |
 | Kernel | 0 selects scalar, 1 selects automatic |
-| Cadence | 0 uses the CPU pacer, 1 adds display pacing |
+| Cadence | In 1.03 use 0 for one refresh per frame or 1 for two. On 1.02 both target 30 Hz and 1 adds display pacing |
 | Actor limit | 0 plays solo, 1–12 caps companions or residents available in the pack |
 
 Follow the settings with 1–32 space-separated segments in the form
 `ticks,right,forward,lookX,lookY,zoom`. Each segment lasts 1–1,800 ticks.
-The sum must be at most 1,800. The five signed axes range from −1,000 to
+The sum must be at most 1,800. A 1.03 one-refresh tour plays only the
+first 900 simulation ticks. Use `recordings.py --build 1.03` to flag
+longer plans before dispatch. The five signed axes range from −1,000 to
 1,000 in thousandths of full input. Use canonical decimal integers without
 leading zeros, plus signs or negative zero. No other inputs are accepted.
 

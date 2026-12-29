@@ -92,7 +92,7 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
     if (data.fps > 0) {
         std::snprintf(buf,sizeof(buf),"%.1f FPS",double(data.fps));
         ui.box(812,18,128,36,ink);
-        ui.text(826,29,buf,data.fps >= 29.5f ? mint : gold);
+        ui.text(826,29,buf,data.fps >= data.targetHz - .5f ? mint : gold);
     }
     if (data.run) {
         ui.line(500,data.run);
@@ -133,7 +133,8 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
                           double(c.poolBytes)/1048576.,unsigned(c.errors));
             ui.text(34,195,buf,c.errors ? gold : mint);
         }
-        ui.line(500,"SQUARE  HIDE DISPLAY");
+        ui.line(500,data.targetHz == 60 ? "L + SQUARE  SWITCH TO 30 HZ     SQUARE  HIDE DISPLAY" :
+                                         "L + SQUARE  SWITCH TO 60 HZ     SQUARE  HIDE DISPLAY");
     }
 }
 

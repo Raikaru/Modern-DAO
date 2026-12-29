@@ -156,12 +156,14 @@ void Scene::reset()
     }
     for (unsigned i = 0; i < visitors.size(); ++i)
         if (visitors[i].body != collision::noBody) sampleResident(i);
+    previous = currentView();
 }
 
 void Scene::tick(Input input, Physics::Clock clock)
 {
     lastPhysics = 0;
     if (input.reset) { reset(); return; }
+    previous = currentView();
     ++ticks;
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
@@ -346,12 +348,56 @@ void Scene::sampleResident(unsigned i)
     v.sampled = ticks;
 }
 
-void Scene::prepare(Frame &frame, unsigned width, unsigned height)
+Scene::View Scene::currentView() const
 {
-    const auto right = Vec3{std::cos(yaw),-std::sin(yaw),0};
+    return {world->feet(), ally.feet(), eye, ahead, yaw, pitch, facing, ally.yaw(),
+            leaderGround, companionGround, visibleRooms, firstPerson};
+}
+
+Scene::View Scene::renderView(float fraction) const
+{
+    auto view = currentView();
+    if (fraction >= 1) return view;
+    if (fraction <= 0) return previous;
+    auto blend = [fraction](Vec3 a, Vec3 b) { return add(a,mul(sub(b,a),fraction)); };
+    auto angle = [fraction](float a, float b) { return a + fraction*std::remainder(b-a,2*pi); };
+    auto shadow = [fraction](const GroundContact &a, GroundContact &b) {
+        if (a.radius && b.radius)
+            for (unsigned i=0; i<3; ++i) b.center[i] += (1-fraction)*(a.center[i]-b.center[i]);
+    };
+    view.feet = blend(previous.feet,view.feet);
+    view.companionFeet = blend(previous.companionFeet,view.companionFeet);
+    view.facing = angle(previous.facing,view.facing);
+    view.companionFacing = angle(previous.companionFacing,view.companionFacing);
+    shadow(previous.leaderGround,view.leaderGround);
+    shadow(previous.companionGround,view.companionGround);
+    view.yaw = angle(previous.yaw,view.yaw);
+    view.pitch = previous.pitch + fraction*(view.pitch-previous.pitch);
+    const float c = std::cos(view.pitch);
+    view.ahead = {std::sin(view.yaw)*c, std::cos(view.yaw)*c, std::sin(view.pitch)};
+    // Endpoints on either side of a corner do not imply a clear midpoint.
+    // Probe the rendered view independently without moving the controller.
+    const auto target = add(view.feet, {0,0,assets.header.height*.67f});
+    float back = distance;
+    if (!view.firstPerson && back > 0) {
+        const auto hit = world->ray(target, mul(view.ahead, -back));
+        if (hit) back = std::clamp(hit->distance - .16f, .04f, back);
+        view.firstPerson = back < .8f;
+    }
+    view.eye = view.firstPerson ? add(view.feet, {0,0,assets.header.height*.93f})
+                                : sub(target,mul(view.ahead,back));
+    view.rooms |= previous.rooms;
+    return view;
+}
+
+void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fraction)
+{
+    const auto view = renderView(fraction);
+    const auto &eye = view.eye, &ahead = view.ahead;
+    const auto right = Vec3{std::cos(view.yaw),-std::sin(view.yaw),0};
     const auto vp = cameraMatrix(eye, right, ahead, float(width)/height);
     const Frustum frustum(vp);
-    const auto body = place(world->feet(), facing);
+    const auto body = place(view.feet, view.facing);
     counts.visible = counts.visited = counts.playerDraws = counts.companionDraws = counts.triangles = 0;
     counts.residents = counts.residentDraws = counts.residentUpdates = 0;
     counts.cells = unsigned(cells.size());
@@ -376,7 +422,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
         ++counts.visited;
         for (auto j : cell.objects) {
             const auto &obj = assets.instances[j];
-            if (obj.roomMask && !(visibleRooms & obj.roomMask)) continue;
+            if (obj.roomMask && !(view.rooms & obj.roomMask)) continue;
             const auto p = vec(obj.center), delta = sub(p,eye);
             const float d2 = dot(delta,delta);
             if (d2 < obj.nearDistance*obj.nearDistance || d2 >= obj.farDistance*obj.farDistance ||
@@ -384,26 +430,26 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
             show(j,d2);
         }
     }
-    if (!firstPerson && !playerParts.empty()) {
-        if (leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = leaderGround;
+    if (!view.firstPerson && !playerParts.empty()) {
+        if (view.leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = view.leaderGround;
         for (auto j : playerParts) show(j, distance*distance);
     }
     Matrix memberBody{};
     if (hasCompanion()) {
-        memberBody = place(ally.feet(),ally.yaw());
+        memberBody = place(view.companionFeet,view.companionFacing);
         const auto height = assets.member.height;
-        const auto center = add(ally.feet(),{0,0,height*.5f});
+        const auto center = add(view.companionFeet,{0,0,height*.5f});
         const auto relative = sub(center,eye);
         const auto d2 = dot(relative,relative);
         // Prevent the camera entering an ally's head. Use a sphere that
         // covers the weapon and the full animation envelope for culling.
         const float depth = dot(relative,ahead);
-        const float leaderDepth = dot(sub(world->feet(),eye),ahead);
-        const bool obstructs = !firstPerson && depth > 0 && depth < leaderDepth-.3f &&
+        const float leaderDepth = dot(sub(view.feet,eye),ahead);
+        const bool obstructs = !view.firstPerson && depth > 0 && depth < leaderDepth-.3f &&
                                std::abs(dot(relative,right)) < assets.member.radius &&
-                               std::abs(ally.feet().z-world->feet().z) < height;
+                               std::abs(view.companionFeet.z-view.feet.z) < height;
         if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f)) {
-            if (companionGround.radius) frame.contacts.discs[frame.contacts.count++] = companionGround;
+            if (view.companionGround.radius) frame.contacts.discs[frame.contacts.count++] = view.companionGround;
             for (auto j : memberParts) show(j,d2);
         }
     }
@@ -414,7 +460,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     unsigned refresh = 0;
     for (unsigned i = 0; i < visitors.size(); ++i) {
         const auto &v = visitors[i];
-        if (v.body == collision::noBody || (v.roomMask && !(visibleRooms & v.roomMask))) continue;
+        if (v.body == collision::noBody || (v.roomMask && !(view.rooms & v.roomMask))) continue;
         const auto height = assets.population.residents[i].actor.height;
         const auto center = add(vec(v.model.data()+12),{0,0,height*.5f});
         const auto delta = sub(center,eye);
