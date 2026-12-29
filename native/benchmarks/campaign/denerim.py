@@ -204,7 +204,13 @@ class ScenarioTrial(Trial):
 
     def measure(self, label, seconds):
         before = scheduler_state(self.game.pid)
-        super().measure(label, seconds)
+        if self.options.get("trace_updates"):
+            from vm_trace import sample_vm
+            with sample_vm() as vm:
+                super().measure(label, seconds)
+            self.meta["vm_samples"] = vm
+        else:
+            super().measure(label, seconds)
         after = scheduler_state(self.game.pid)
         self.meta["scheduler"] = scheduler_stats(before, after)
 
@@ -427,12 +433,14 @@ def main():
         require(len(devices) == 1, "Changed device or presentation settings")
         if args.trace_updates:
             from update_trace import write_trace
+            from vm_trace import write_vm_trace
             meta = json.loads((dst / "trial.json").read_text())
             require(meta["audit"] and meta["exit"] == 0 and meta["complete"], "Incomplete timing run")
             log = (dst / "game.log").read_text(errors="replace")
             window = meta["windows"][args.trace_updates]
             activity(log, args.trace_updates, window)
-            write_trace(log, window, output, read_frames(dst / "frames.csv", test["resolution"]))
+            updates = write_trace(log, window, output, read_frames(dst / "frames.csv", test["resolution"]))
+            write_vm_trace(meta.get("vm_samples", []), window, updates, output)
         elif args.box3d_audit:
             from box3d_report import summarize
             meta = json.loads((dst / "trial.json").read_text())

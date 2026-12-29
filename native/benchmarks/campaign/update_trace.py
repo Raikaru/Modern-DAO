@@ -133,3 +133,4 @@ def write_trace(log, window, output, frames):
     threshold = 2 * median(i["gpu_gap_ms"] for i in intervals)
     long = [i for i in intervals if i["gpu_gap_ms"] > threshold]
     print(f"Matched {len(intervals)} presentation intervals. {len(long)} exceeded twice the median GPU gap.")
+    return rows

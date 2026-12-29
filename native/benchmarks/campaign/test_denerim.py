@@ -9,6 +9,7 @@ from denerim import (SCENES, activity, cpu_layout, motion_stats, party_visible, 
 from report import Frame
 from city_report import paired_changes, verify
 from update_trace import STAGES, present_intervals, read_updates, summarize
+from vm_trace import steal_ticks, vm_windows
 
 
 def timing(start, wall, cpu, steps=0, swaps=0, stage="physics", ready=-1, command=0, queued=0):
@@ -16,6 +17,29 @@ def timing(start, wall, cpu, steps=0, swaps=0, stage="physics", ready=-1, comman
     for name in STAGES:
         parts.extend((wall, cpu) if name == stage else (0, 0))
     return "scene timing " + " ".join(map(str, parts))
+
+
+class VmTimeChecks(unittest.TestCase):
+    def test_select_allowed_cpu_counters(self):
+        lines = ["cpu 1 2 3 4 5 6 7 100 1 2", "cpu0 1 2 3 4 5 6 7 9 8 9",
+                 "cpu1 1 2 3 4 5 6 7 400", "cpu2 1 2 3 4 5 6 7 14", "intr 999"]
+        allowed = {"cpu0", "cpu2"}
+        self.assertEqual(steal_ticks(lines, allowed), 23)
+        self.assertIsNone(steal_ticks(lines[:3], allowed))
+        self.assertIsNone(steal_ticks(["cpu0 1 2 3"], {"cpu0"}))
+
+    def test_midpoints_and_counter_resets(self):
+        samples = [(ms * 1000000, lost) for ms, lost in
+                   ((0, 6.0), (100, 6.0), (200, 6.005), (300, 6.005), (400, .2), (500, .3))]
+        window = dict(start=50000000, end=425000000)
+        updates = [dict(start_ms=135, wall_ms=30, cpu_ms=11), dict(start_ms=182, wall_ms=12, cpu_ms=12)]
+        rows = vm_windows(samples, window, updates)
+        self.assertEqual(len(rows), 2)
+        self.assertAlmostEqual(rows[0]["steal_pct"], 5)
+        self.assertEqual(rows[0]["max_update_ms"], "")
+        self.assertEqual(rows[1]["updates"], 2)
+        self.assertEqual((rows[1]["max_update_ms"], rows[1]["max_cpu_ms"]), (30, 12))
+        self.assertFalse(vm_windows([], window, updates))
 
 
 class UpdateTimingChecks(unittest.TestCase):

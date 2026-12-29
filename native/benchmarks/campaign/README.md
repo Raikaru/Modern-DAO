@@ -183,6 +183,8 @@ Traces default to 1920×1080. On a machine using software Vulkan, `--trace-resol
 
 These intervals overlap. Adding them would double count work. The trace excludes partial updates at the window boundaries and omits intervals that would bridge a missing frame. The reader checks that each matched call contains exactly one host timestamp. An unusually long gap can originate in previous work still in flight.
 
+On Linux, `host.csv` records how much time the hypervisor withheld from the available virtual CPUs. The runner samples the kernel's steal counters about every 100 ms and groups updates by their midpoint. `steal_pct` is the percentage of available CPU time lost across the whole allowed CPU set. This is a coarse measure of VM contention. It cannot identify which thread lost time. Some machines always report zero. If the counters are unavailable the file is omitted.
+
 ### Compare Box3D with live campaign queries
 
 Use the same private inputs, compiler and Linux PhysX installation as the Denerim run. Set `BOX_SOURCE` to the [pinned Box3D checkout](../../PHYSICS.md). Build a separate diagnostic executable.
