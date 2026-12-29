@@ -3,8 +3,8 @@
 [CmdletBinding()]
 param(
     [string]$Address,
-    [string]$Package = (Join-Path $PSScriptRoot 'dao-physics.vpk'),
-    [string]$OutputFolder = (Join-Path $PSScriptRoot 'results'),
+    [string]$Package,
+    [string]$OutputFolder,
     [switch]$AlreadyInstalled,
     [switch]$Linked,
     [string]$QueueFolder,
@@ -13,6 +13,12 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 can bind parameter defaults before it establishes
+# the script directory. Resolve the extracted kit once the script is running.
+$kitFolder = [IO.Path]::GetDirectoryName($MyInvocation.MyCommand.Path)
+if (!$Package) { $Package = Join-Path $kitFolder 'dao-physics.vpk' }
+if (!$OutputFolder) { $OutputFolder = Join-Path $kitFolder 'results' }
 
 function Get-VitaEndpoint([string]$Text) {
     $m = [regex]::Match($Text.Trim(), '^(?:ftp://)?([0-9]{1,3}(?:\.[0-9]{1,3}){3})(?::([0-9]{1,5}))?/?$')
@@ -79,7 +85,7 @@ function Read-VitaResults([string]$Path, [string]$Expected, [string]$Platform = 
 
 if ($Linked) {
     if ($Collect) { throw 'Use -Collect only for the offline test.' }
-    . (Join-Path $PSScriptRoot 'Vita-Link.ps1')
+    . (Join-Path $kitFolder 'Vita-Link.ps1')
     $QueueFolder = Select-PhysicsFolder $QueueFolder
 }
 if (!$Address) { $Address = Read-Host 'VitaShell FTP address on your Wi-Fi, including the port' }

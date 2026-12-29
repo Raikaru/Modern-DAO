@@ -11,8 +11,9 @@ Linked mode
    Keep Google Drive mounted and make sure DAO Vita Bench is visible and
    writable. Its DAO-VITA-1.txt marker confirms the correct folder. The
    drive letter does not matter. Your cloud software must sync both ways.
-2. Extract the ZIP to a local folder on your Windows 10/11 PC. Leave the
-   scripts and the VPK together, outside the synchronized queue folder.
+2. Download the ZIP to Downloads on your Windows 10/11 PC. Use Extract All
+   to a fresh local folder. Leave the scripts and the VPK together there.
+   Only use the network share or cloud mount for selecting DAO Vita Bench.
 3. In VitaShell start FTP with SELECT. Run Link-Test.cmd on the PC.
    Choose DAO Vita Bench in the picker, then enter the VitaShell FTP
    address in the console. Do not send the address to anyone.
@@ -31,8 +32,9 @@ the extracted folder and run
 
     .\Vita-Benchmark.ps1 -Linked -AlreadyInstalled
 
-If the mount is hidden from the picker, cancel it and supply its full path
-when prompted or pass -QueueFolder "full path to DAO Vita Bench".
+If the mount is hidden from the picker, cancel it and paste its full path
+when prompted. A path like \\server\Google Drive\DAO Vita Bench is fine.
+You can also pass -QueueFolder "full path to DAO Vita Bench".
 The PC needs outbound access to the local address shown by VitaShell on
 the FTP port and port 32187. No router changes or public ports. If the
 network address changes before linking, exit, restart FTP and pair again.

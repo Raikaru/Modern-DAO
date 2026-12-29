@@ -39,13 +39,24 @@ to distinguish a new report from a previous one.
 
 ## Linked mode
 
-Use the **1.01** package and `Link-Test.cmd` from the same Windows kit.
+Use the **1.01** package and the [standalone Windows helper](bridge/README.md)
+from the same kit. Extract both to a local folder in Downloads and run
+`Vita-Link.exe`. Paste the full address of the synchronized folder. Both a
+mapped drive and a network path work. The older PowerShell package uses
+`Link-Test.cmd` and a folder picker instead.
+
+If the initial connection times out, confirm that VitaShell has SELECT set
+to FTP. Leave the FTP server popup open. Both devices must be reachable on
+the same private LAN. Check the exact address in File Explorer, including
+the `ftp://` prefix and port. Guest Wi-Fi may isolate connected devices.
+There is no need to open the router or weaken Windows security settings.
+
 Keep both devices on the same trusted private network. Pairing and requests
 use plaintext on the LAN. Do not forward ports or put the pairing file in a
 synced folder. A party that sees the pairing value could submit benchmark
 requests during that session.
 
-1. Follow the [Windows instructions](Windows-Quickstart.txt) to select the
+1. Follow the [Windows instructions](bridge/Start-Here.txt) to select the
    private benchmark folder and let the helper transfer a fresh pairing
    file over VitaShell FTP. Stop FTP before launching the app.
 2. After the three automatic passes, press **Triangle** to opt in or **Cross**

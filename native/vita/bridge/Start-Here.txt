@@ -1,0 +1,32 @@
+DAO Physics | Standalone Windows companion | x64 Windows 10 and 11
+
+This kit uses the same version 1.01 Vita application and a standalone
+Windows helper. No PowerShell, admin access, installation on the PC,
+port forwarding, or account information is required. Use the app on a
+Vita already set up for homebrew. Use trusted private Wi-Fi because the
+local pairing and test traffic are unencrypted. Keep security settings
+in place. This is an unsigned development build.
+
+1. On the PC extract this whole ZIP to a fresh local folder in Downloads.
+   Keep Vita-Link.exe and dao-physics.vpk together. Open Vita-Link.exe.
+2. Paste the full path of DAO Vita Bench on the cloud mount. Get it by
+   opening that folder in Explorer and pressing Ctrl+L then Ctrl+C.
+   The folder must be writable, synchronized and contain DAO-VITA-1.txt.
+3. Start VitaShell FTP with SELECT. Type the displayed address including
+   its port in the PC window. The helper transfers the test VPK and
+   pairing file into ux0:data/dao-physics and verifies both on readback.
+4. When prompted, stop FTP. Install ux0:data/dao-physics/dao-physics.vpk
+   with VitaShell unless DAO Physics 1.01 is already installed.
+5. Launch DAO Physics. After the initial tests press Triangle. Keep the
+   app in the foreground and the PC window open. Once linked, the private
+   folder receives the test reports automatically. Press Cross to stop.
+
+The PC program only accepts the four named presets. The tests cover
+synthetic physics, not the full game. The local link expires after two
+hours or 24 tests. Keep the device powered and check its temperature.
+
+The included Go sources can be built locally. For build instructions see
+source/README.md. If your computer blocks this unsigned helper, do not
+change security policy. You can still use VitaShell or USB to copy just
+dao-physics.vpk to the Vita, install it and run offline. Press Cross after
+the checks, then use VitaShell to copy ux0:data/dao-physics/results.csv.
