@@ -1,0 +1,54 @@
+cmake_minimum_required(VERSION 3.22)
+project(DAOVitaCompanion LANGUAGES C)
+set(TRAIL_PUBLISHER "" CACHE STRING "Public Ed25519 publisher key, 64 hex characters")
+set(MONOCYPHER_ROOT "" CACHE PATH "Source directory of Monocypher 4.0.3, without /src")
+
+function(check_source file digest)
+    file(SHA256 "${MONOCYPHER_ROOT}/src/${file}" found)
+    if(NOT found STREQUAL digest)
+        message(FATAL_ERROR "Use unmodified Monocypher 4.0.3 (${file})")
+    endif()
+endfunction()
+check_source(monocypher.h fcaf6ed771358bb4f40fba016f6518ae86ec02b1b877d2cc35ad92d3a26fd7b3)
+check_source(monocypher.c f1f838cdd483bdebe0df0ff5c5ed60535e496f769c6a2f933ac4c0b114207123)
+check_source(optional/monocypher-ed25519.c ce0d2f8e32ca8f66398ba5b3456cc74327c3eff14e7b950ce7d57be9025cc453)
+check_source(optional/monocypher-ed25519.h 3a3035181f991a158d0e1c7567258f0bae8ba0f1f23c5512b4a1db1b3c9730ce)
+
+string(LENGTH "${TRAIL_PUBLISHER}" size)
+if(NOT size EQUAL 64 OR NOT TRAIL_PUBLISHER MATCHES "^[0-9a-f]+$" OR TRAIL_PUBLISHER MATCHES "^0+$")
+    message(FATAL_ERROR "Pass only the pinned public verification key to TRAIL_PUBLISHER")
+endif()
+# Match the exact installed DAOQA0001 SFO, independently of the Windows checks.
+set(sfo "0e07d237fe6d33d1c601d9daddad4843570116619b60ca440471139bdb69e52460001887126a08d2d7921fc96a2a7fdcd3c089349c80ce33648cc46c80895829")
+string(REGEX REPLACE "([a-f0-9][a-f0-9])" "0x\\1," pub "${TRAIL_PUBLISHER}")
+string(REGEX REPLACE "([a-f0-9][a-f0-9])" "0x\\1," sfo "${sfo}")
+configure_file(pins.c.in pins.c @ONLY)
+add_executable(trailcompanion
+    channel.c service.c files.c "${CMAKE_CURRENT_BINARY_DIR}/pins.c"
+    "${MONOCYPHER_ROOT}/src/monocypher.c"
+    "${MONOCYPHER_ROOT}/src/optional/monocypher-ed25519.c")
+target_include_directories(trailcompanion PRIVATE
+    "${MONOCYPHER_ROOT}/src" "${MONOCYPHER_ROOT}/src/optional")
+target_compile_features(trailcompanion PRIVATE c_std_11)
+target_compile_options(trailcompanion PRIVATE
+    -Wall -Wextra -Werror -ffunction-sections -fdata-sections -fno-strict-aliasing)
+target_link_options(trailcompanion PRIVATE -Wl,--gc-sections)
+if(VITA OR CMAKE_C_COMPILER MATCHES "arm-vita-eabi")
+    include("${VITASDK}/share/vita.cmake" REQUIRED)
+    target_sources(trailcompanion PRIVATE module.c commands.c)
+    target_compile_options(trailcompanion PRIVATE -Os -fno-builtin -fno-pic -fstack-usage)
+    target_link_options(trailcompanion PRIVATE -nostdlib -Wl,-q -Wl,--defsym=__sce_headroom=0x1000
+        -Wl,-u,module_start -Wl,-u,module_stop)
+    target_link_libraries(trailcompanion PRIVATE gcc
+        SceLibKernel_stub_weak SceNet_stub_weak SceNetCtl_stub_weak
+        SceKernelThreadMgr_stub_weak SceIofilemgr_stub_weak
+        SceAppMgr_stub SceProcessmgr_stub_weak ScePower_stub)
+    # Keep the public publisher pin directly inspectable by the kit verifier.
+    vita_create_self(trailcompanion.suprx trailcompanion UNCOMPRESSED
+        CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/trailcompanion.yml")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(trailcompanion PRIVATE TRAIL_LINUX_TEST)
+    target_sources(trailcompanion PRIVATE tests/loopback.c)
+else()
+    message(FATAL_ERROR "Use VitaSDK or a Linux loopback test build")
+endif()
