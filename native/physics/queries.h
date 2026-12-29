@@ -47,6 +47,10 @@ Vec3 rayDisplacement(const World &, Vec3 origin, Vec3 direction);
 // first hit. Results are ordered by distance, then body and shape index.
 std::vector<QueryHit> raycastAll(const World &, Vec3 origin, Vec3 displacement, const QueryFilter & = {});
 std::optional<QueryHit> raycastClosest(const World &, Vec3 origin, Vec3 displacement, const QueryFilter & = {});
+// Upward-facing, non-initial surface nearest the supplied world height.
+// Equal height differences use the same ordering as raycastAll.
+std::optional<QueryHit> raycastGround(const World &, Vec3 origin, Vec3 displacement, float referenceZ,
+                                      const QueryFilter & = {});
 std::vector<QueryHit> overlap(const World &, const QueryShape &, const QueryFilter & = {});
 std::vector<QueryHit> sweep(const World &, const QueryShape &, Vec3 displacement, const QueryFilter & = {});
 
@@ -84,6 +88,9 @@ struct ControllerMotion : Motion {
 // controller interactions when the game also marks those bodies as triggers.
 ControllerMotion moveController(const World &, const ControllerSettings &, Vec3 center, Vec3 displacement,
                                 const QueryFilter & = {});
+// Identical movement and flags without building a per-contact report.
+Motion moveControllerSummary(const World &, const ControllerSettings &, Vec3 center, Vec3 displacement,
+                             const QueryFilter & = {});
 
 namespace detail {
 // Movement must ignore a separating contact on one triangle while still

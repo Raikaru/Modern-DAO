@@ -82,6 +82,10 @@ struct World::Impl {
     bool selfTriggerEvents = true;
     detail::Contacts touching;
     std::vector<CollisionEvent> events;
+    // Reuse query storage across bodies and steps. Only the count returned
+    // by Box3D is live. No pointers into these buffers escape collectEvents.
+    std::vector<b3ContactData> contactBuffer;
+    std::vector<b3ShapeId> visitorBuffer;
     // Stable user-data pointers and deterministic drive order. Removed
     // ragdoll joints relinquish their descriptors without reusing IDs.
     std::map<JointId, detail::JointRecord> joints;

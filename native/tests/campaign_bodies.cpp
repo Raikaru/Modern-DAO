@@ -336,8 +336,13 @@ void triggers()
     const auto &enter = oneEvent(world, EventType::triggerEnter);
     check(enter.a.body == a && enter.a.objectId == 42 && enter.b.body == b && enter.b.actorGroup == 4,
           "sensor identity and actor group");
+    world.setActorMetadata(b, 67, 21, 4);
+    world.setShapeMetadata(b, 0, 33, .75f, true);
     tick(world);
-    oneEvent(world, EventType::triggerStay);
+    const auto &stay = oneEvent(world, EventType::triggerStay);
+    check(stay.b.objectId == 67 && stay.b.roomId == 21 && stay.b.soundMaterial == 4 &&
+          stay.b.material == 33 && stay.b.volume == .75f && stay.b.emitter && stay.impulse == 0,
+          "staying trigger refreshes metadata");
     world.setPairCollision(b, a, false);
     tick(world);
     oneEvent(world, EventType::triggerLeave);

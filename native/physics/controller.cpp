@@ -13,7 +13,8 @@ struct CampaignMover {
     const ControllerSettings &config;
     const QueryFilter &filter;
     b3Vec3 up, position;
-    ControllerMotion result{};
+    std::vector<ControllerHit> *hits;
+    Motion result{};
 
     b3Vec3 horizontal(b3Vec3 v) const { return b3MulSub(v, b3Dot(v, up), up); }
 
@@ -40,7 +41,7 @@ struct CampaignMover {
             if (deepest == contacts.end() || deepest->penetration <= 1.e-5f) break;
             const auto normal = toBox(deepest->normal);
             const auto distance = deepest->penetration + std::max(.0001f, config.skin);
-            result.hits.push_back({*deepest, deepest->normal, distance});
+            if (hits) hits->push_back({*deepest, deepest->normal, distance});
             position = b3MulAdd(position, distance, normal);
             const float slope = b3Dot(normal, up);
             if (slope <= -config.slopeLimit && slope < 0) result.ceiling = true;
@@ -58,7 +59,7 @@ struct CampaignMover {
         const auto path = b3MulSV(length + config.skin, direction);
         const auto hit = blockingSweep(world, shape(), toGame(path), filter, !config.recoverOverlaps);
         if (hit) {
-            result.hits.push_back({*hit, toGame(direction), probe ? 0.f : length});
+            if (hits) hits->push_back({*hit, toGame(direction), probe ? 0.f : length});
             if (!probe) position = b3MulAdd(position, std::max(0.f, hit->distance - config.skin), direction);
         } else if (!probe) {
             position = b3Add(position, delta);
@@ -137,7 +138,7 @@ struct CampaignMover {
             position = start;
             step = 0;
         }
-        const auto beforeSlide = result.hits.size();
+        const auto beforeSlide = hits ? hits->size() : 0;
         const bool initialSide = result.side;
         if (moving) slide(lateral, step > 0 ? Pass::raised : Pass::level);
         if (vertical <= 0) {
@@ -159,7 +160,7 @@ struct CampaignMover {
                 // Repeat the lateral pass at ground level, without
                 // converting horizontal input into upward travel.
                 position = start;
-                result.hits.resize(beforeSlide);
+                if (hits) hits->resize(beforeSlide);
                 result.side = initialSide;
                 result.retried = true;
                 slide(lateral, Pass::constrained);
@@ -184,8 +185,8 @@ ControllerSettings ControllerSettings::campaign()
     return config;
 }
 
-ControllerMotion moveController(const World &world, const ControllerSettings &config, Vec3 center, Vec3 displacement,
-                                const QueryFilter &filter)
+static Motion move(const World &world, const ControllerSettings &config, Vec3 center, Vec3 displacement,
+                   const QueryFilter &filter, std::vector<ControllerHit> *hits)
 {
     const auto nonnegative = [](float value) { return std::isfinite(value) && value >= 0; };
     if ((config.kind != Kind::box && config.kind != Kind::capsule) ||
@@ -197,9 +198,23 @@ ControllerMotion moveController(const World &world, const ControllerSettings &co
         !b3IsValidVec3(toBox(center)) || !std::isfinite(b3LengthSquared(toBox(displacement))))
         throw std::invalid_argument("invalid controller move");
     const auto up = config.upAxis == 0 ? b3Vec3_axisX : config.upAxis == 1 ? b3Vec3_axisY : b3Vec3_axisZ;
-    CampaignMover mover{world, config, filter, up, toBox(center)};
+    CampaignMover mover{world, config, filter, up, toBox(center), hits};
     mover.run(toBox(displacement));
-    return std::move(mover.result);
+    return mover.result;
+}
+
+ControllerMotion moveController(const World &world, const ControllerSettings &config, Vec3 center, Vec3 displacement,
+                                const QueryFilter &filter)
+{
+    ControllerMotion result;
+    static_cast<Motion &>(result) = move(world, config, center, displacement, filter, &result.hits);
+    return result;
+}
+
+Motion moveControllerSummary(const World &world, const ControllerSettings &config, Vec3 center, Vec3 displacement,
+                             const QueryFilter &filter)
+{
+    return move(world, config, center, displacement, filter, nullptr);
 }
 
 // The standalone viewer uses the same controller as CCCreature. It owns
@@ -216,11 +231,11 @@ Motion World::move(port::physics::Capsule capsule, Vec3 center, float dx, float 
     filter.include = settings::movementMask;
     filter.triggers = false;
     const Vec3 displacement{dx, dy, settings::downMove};
-    Motion result = moveController(*this, config, center, displacement, filter);
+    Motion result = moveControllerSummary(*this, config, center, displacement, filter);
     const bool ceiling = result.ceiling;
     if (ceiling) {
         config.step = 0;
-        result = moveController(*this, config, center, displacement, filter);
+        result = moveControllerSummary(*this, config, center, displacement, filter);
     }
     result.retried = ceiling;
     return result;

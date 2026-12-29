@@ -114,6 +114,9 @@ struct RayQuery {
     const QueryFilter &filter;
     b3Vec3 origin, delta;
     float length;
+    // A single terrain intersection is common. Selection queries keep it
+    // in the caller's result, with the vector for any additional surfaces.
+    std::optional<QueryHit> *first;
     std::vector<QueryHit> hits;
 
     void add(const ShapeInfo &info, float fraction, b3Vec3 normal, int face)
@@ -124,7 +127,9 @@ struct RayQuery {
         if (fraction == 0 && info.kind == Kind::box && !filter.boundsOnly) return;
         if (fraction == 0 && b3LengthSquared(normal) == 0)
             normal = b3MulSV(-1.f / length, delta);
-        hits.push_back(hit(info, b3MulAdd(origin, fraction, delta), normal, fraction, length, face));
+        const auto h = hit(info, b3MulAdd(origin, fraction, delta), normal, fraction, length, face);
+        if (first && !*first) *first = h;
+        else hits.push_back(h);
     }
 
     static float collect(b3ShapeId id, b3Pos, b3Vec3 normal, float fraction, uint64_t, int face, int, void *data)
@@ -215,8 +220,11 @@ struct RayQuery {
         auto &ray = *static_cast<RayQuery *>(data);
         const auto &info = QueryAccess::metadata(id);
         if (info.kind != Kind::mesh || !accepts(ray.filter, info)) return true;
-        for (const auto &h : ray.hits)
-            if (h.info.body == info.body && h.info.shape == info.shape) return true;
+        const auto seen = [&](const QueryHit &h) {
+            return h.info.body == info.body && h.info.shape == info.shape;
+        };
+        if (ray.first && *ray.first && seen(**ray.first)) return true;
+        if (std::any_of(ray.hits.begin(), ray.hits.end(), seen)) return true;
         const auto result = QueryAccess::raycast(id, ray.origin, b3MulSV(2, ray.delta));
         if (result.hit) ray.add(info, 2 * result.fraction, result.normal, result.triangleIndex);
         return true;
@@ -235,14 +243,16 @@ Vec3 rayDisplacement(const World &world, Vec3 origin, Vec3 direction)
     return toGame(b3MulSV((1.f + b3Length(far)) / b3Length(d), d));
 }
 
-std::vector<QueryHit> raycastAll(const World &world, Vec3 origin, Vec3 displacement, const QueryFilter &filter)
+namespace {
+std::vector<QueryHit> collectRay(const World &world, Vec3 origin, Vec3 displacement, const QueryFilter &filter,
+                                 std::optional<QueryHit> *first)
 {
     const auto start = toBox(origin), path = toBox(displacement), end = b3Add(start, path);
     if (!valid(start) || !valid(path) || !valid(end)) throw std::invalid_argument("invalid ray");
     if (!filter.groups || !(b3LengthSquared(path) > 0)) return {};
     const auto scene = QueryAccess::world(world);
     const auto query = broadPhase(filter, rayBit);
-    RayQuery ray{filter, start, path, b3Length(path), {}};
+    RayQuery ray{filter, start, path, b3Length(path), first, {}};
     if (filter.boundsOnly || (path.x == 0 && path.y == 0)) {
         const b3AABB line{b3Min(start, end), b3Max(start, end)};
         b3World_OverlapAABB(scene, line, query, RayQuery::candidate, &ray);
@@ -250,15 +260,50 @@ std::vector<QueryHit> raycastAll(const World &world, Vec3 origin, Vec3 displacem
         b3World_CastRay(scene, start, path, query, RayQuery::collect, &ray);
     }
     if (!filter.boundsOnly) b3World_OverlapAABB(scene, {end, end}, query, RayQuery::endpoint, &ray);
-    std::sort(ray.hits.begin(), ray.hits.end(), nearer);
     return std::move(ray.hits);
+}
+
+std::optional<QueryHit> selectRay(const World &world, Vec3 origin, Vec3 displacement, const QueryFilter &filter,
+                                  std::optional<float> ground)
+{
+    std::optional<QueryHit> best;
+    const auto extra = collectRay(world, origin, displacement, filter, &best);
+    const auto eligible = [&](const QueryHit &h) { return !ground || (h.normal.z > 0 && !h.initialOverlap); };
+    if (best && !eligible(*best)) best.reset();
+    for (const auto &h : extra) {
+        if (!eligible(h)) continue;
+        if (best && ground) {
+            const float d = std::abs(h.point.z - *ground);
+            const float previous = std::abs(best->point.z - *ground);
+            if (d > previous) continue;
+            if (d < previous) {
+                best = h;
+                continue;
+            }
+        }
+        if (!best || nearer(h, *best)) best = h;
+    }
+    return best;
+}
+} // namespace
+
+std::vector<QueryHit> raycastAll(const World &world, Vec3 origin, Vec3 displacement, const QueryFilter &filter)
+{
+    auto hits = collectRay(world, origin, displacement, filter, nullptr);
+    std::sort(hits.begin(), hits.end(), nearer);
+    return hits;
 }
 
 std::optional<QueryHit> raycastClosest(const World &world, Vec3 origin, Vec3 displacement, const QueryFilter &filter)
 {
-    const auto hits = raycastAll(world, origin, displacement, filter);
-    if (hits.empty()) return {};
-    return hits.front();
+    return selectRay(world, origin, displacement, filter, {});
+}
+
+std::optional<QueryHit> raycastGround(const World &world, Vec3 origin, Vec3 displacement, float referenceZ,
+                                      const QueryFilter &filter)
+{
+    if (!std::isfinite(referenceZ)) throw std::invalid_argument("invalid ground height");
+    return selectRay(world, origin, displacement, filter, referenceZ);
 }
 
 namespace {
@@ -294,10 +339,16 @@ struct Convex {
         points[count++] = a;
         points[count++] = b;
         points[count++] = c;
-        edges[edgeCount++] = b3Normalize(b3Sub(b, a));
-        edges[edgeCount++] = b3Normalize(b3Sub(c, b));
-        edges[edgeCount++] = b3Normalize(b3Sub(a, c));
+        edgeCount = 3;
         face = b3Normalize(b3Cross(b3Sub(b, a), b3Sub(c, a)));
+    }
+
+    // GJK and back-face rejection need no triangle edge directions. Only
+    // normalize them when the separating-axis fallback actually runs.
+    b3Vec3 edge(int i) const
+    {
+        if (count == 3 && !polytope) return b3Normalize(b3Sub(points[(i+1)%3], points[i]));
+        return edges[i];
     }
 
     void hull(const b3HullData *hull, b3Transform pose)
@@ -413,12 +464,14 @@ struct AxisTest {
                     if (!test(b3Cross(edge, b.edges[j]))) return false;
             }
         }
-        for (int i = 0; i < a.edgeCount; ++i)
+        for (int i = 0; i < a.edgeCount; ++i) {
+            const auto edge = a.edge(i);
             for (int j = 0; j < b.edgeCount; ++j)
-                if (!test(b3Cross(a.edges[i], b.edges[j]))) return false;
+                if (!test(b3Cross(edge, b.edges[j]))) return false;
+        }
         if (depth == std::numeric_limits<float>::max()) {
             // Coincident sphere centers or collinear capsule segments.
-            const auto axis = a.edgeCount ? b3Perp(a.edges[0]) :
+            const auto axis = a.edgeCount ? b3Perp(a.edge(0)) :
                               b.edgeCount ? b3Perp(b.edges[0]) : b3Vec3_axisZ;
             if (!test(axis)) return false;
         }

@@ -246,6 +246,62 @@ ControllerSettings character(Kind kind)
     return c;
 }
 
+void stackedGround()
+{
+    auto area = meshArea(0, false);
+    area.actors[0].pose.position.z = -64;
+    auto &levels = area.actors.emplace_back().shapes;
+    for (int z = -48; z < 48; ++z) levels.push_back(box({0,0,z-.125f}, {1,1,.125f}));
+    area.actors.emplace_back().shapes.push_back(box({0,0,4.875f}, {1,1,.125f}));
+    World world(area);
+    const Vec3 start{.25f,0,64}, path{0,0,-128};
+    const auto inside = add(world, rounded({}, .25f), start, BodyType::kinematic);
+    const auto all = raycastAll(world, start, path);
+    check(all.size() == 99 && all.front().initialOverlap && all.back().fraction == 1,
+          "dense terrain includes initial and mesh endpoint");
+    for (float z : {-65.f, -64.f, -42.5f, 0.f, 4.5f, 5.f, 64.f}) {
+        const QueryHit *best = nullptr;
+        for (const auto &h : all) {
+            if (h.initialOverlap || h.normal.z <= 0) continue;
+            if (!best || std::abs(h.point.z-z) < std::abs(best->point.z-z)) best = &h;
+        }
+        const auto hit = raycastGround(world, start, path, z);
+        check(hit && best && hit->info.body == best->info.body && hit->info.shape == best->info.shape &&
+              hit->face == best->face && hit->fraction == best->fraction, "nearest ground and stable ties");
+    }
+    const auto tie = raycastGround(world, start, path, 4.5f);
+    check(tie && tie->point.z == 5 && tie->info.body == 1, "prefer earlier fraction then earlier body");
+    QueryFilter filter;
+    filter.ignore = inside;
+    filter.accept = [](const ShapeInfo &info) { return info.body == 2; };
+    const auto only = raycastGround(world, start, path, 0, filter);
+    check(only && only->info.body == 2, "ground predicate and self exclusion");
+    check(!raycastGround(world, {.25f,0,-60}, {0,0,120}, 0, filter), "undersides are not ground");
+}
+
+void movementSummaries()
+{
+    const World world(meshArea(0, true));
+    for (const auto kind : {Kind::capsule, Kind::box}) {
+        auto config = character(kind);
+        for (bool recover : {false, true}) {
+            config.recoverOverlaps = recover;
+            for (float z : {.65f, .85f, 3.f}) {
+                for (Vec3 delta : {Vec3{3,.5f,-2}, Vec3{0,0,-5}, Vec3{1,0,1}}) {
+                    const auto reported = moveController(world, config, {0,0,z}, delta);
+                    const auto summary = moveControllerSummary(world, config, {0,0,z}, delta);
+                    check(summary.center.x == reported.center.x && summary.center.y == reported.center.y &&
+                          summary.center.z == reported.center.z && summary.normal.x == reported.normal.x &&
+                          summary.normal.y == reported.normal.y && summary.normal.z == reported.normal.z &&
+                          summary.side == reported.side && summary.ceiling == reported.ceiling &&
+                          summary.ground == reported.ground && summary.retried == reported.retried,
+                          "summary matches full controller report");
+                }
+            }
+        }
+    }
+}
+
 void surfaces()
 {
     const World w(meshArea(0, true));
@@ -513,6 +569,7 @@ void invalid()
         return false;
     };
     check(rejects([&]{ raycastAll(w, {}, {infinity,0,0}); }), "nonfinite ray");
+    check(rejects([&]{ raycastGround(w, {}, {0,0,-1}, infinity); }), "nonfinite reference height");
     check(rejects([&]{ overlap(w, QueryShape::sphere({}, -1)); }), "negative radius");
     check(rejects([&]{ moveController(w, {}, {}, {}); }), "invalid controller");
 }
@@ -530,6 +587,8 @@ int main(int argc, char **argv)
         capsuleRays();
         volumes();
         convex();
+        stackedGround();
+        movementSummaries();
         surfaces();
         movement(Kind::capsule);
         movement(Kind::box);

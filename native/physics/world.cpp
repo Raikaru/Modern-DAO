@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace dao::collision {
 using namespace detail;
@@ -127,19 +128,25 @@ void World::Impl::collectEvents()
     Contacts current;
     auto add = [&](const ShapeInfo &a, const ShapeInfo &b, bool trigger) -> CollisionEvent & {
         const PairKey key{trigger, a.body, a.shape, b.body, b.shape};
-        const bool staying = touching.count(key) != 0;
-        const auto type = trigger ? (staying ? EventType::triggerStay : EventType::triggerEnter)
-                                  : (staying ? EventType::contactStay : EventType::contactBegin);
+        // Multiple solver contacts can contribute to one logical event.
+        if (auto found = current.find(key); found != current.end()) return found->second;
+        // Reuse the map node, but replace the entire previous snapshot.
+        // At the end of the step only departing pairs remain in touching.
+        if (auto node = touching.extract(key)) {
+            node.mapped() = CollisionEvent{trigger ? EventType::triggerStay : EventType::contactStay, a, b};
+            return current.insert(std::move(node)).position->second;
+        }
+        const auto type = trigger ? EventType::triggerEnter : EventType::contactBegin;
         return current.try_emplace(key, CollisionEvent{type, a, b}).first->second;
     };
 
-    std::vector<b3ContactData> contacts;
     for (const auto *record : moving) {
         const auto body = record->body;
-        contacts.resize(b3Body_GetContactCapacity(body));
-        const int count = b3Body_GetContactData(body, contacts.data(), int(contacts.size()));
+        const int capacity = b3Body_GetContactCapacity(body);
+        if (std::size_t(capacity) > contactBuffer.size()) contactBuffer.resize(capacity);
+        const int count = b3Body_GetContactData(body, contactBuffer.data(), capacity);
         for (int i = 0; i < count; ++i) {
-            const auto &c = contacts[i];
+            const auto &c = contactBuffer[i];
             const auto &a = QueryAccess::metadata(c.shapeIdA);
             const auto &b = QueryAccess::metadata(c.shapeIdB);
             // Each dynamic pair appears on both bodies' contact lists.
@@ -170,14 +177,14 @@ void World::Impl::collectEvents()
             out.velocity = toGame(b3Body_GetLinearVelocity(record->body));
         }
     };
-    std::vector<b3ShapeId> visitors;
     for (const auto *sensor : sensors) {
         const auto shape = sensor->exterior;
-        visitors.resize(b3Shape_GetSensorCapacity(shape));
-        const int count = b3Shape_GetSensorData(shape, visitors.data(), int(visitors.size()));
+        const int capacity = b3Shape_GetSensorCapacity(shape);
+        if (std::size_t(capacity) > visitorBuffer.size()) visitorBuffer.resize(capacity);
+        const int count = b3Shape_GetSensorData(shape, visitorBuffer.data(), capacity);
         for (int i = 0; i < count; ++i) {
             const auto &a = sensor->info;
-            const auto &visitor = *static_cast<const ShapeRecord *>(b3Shape_GetUserData(visitors[i]));
+            const auto &visitor = *static_cast<const ShapeRecord *>(b3Shape_GetUserData(visitorBuffer[i]));
             const auto &b = visitor.info;
             if (a.flags & triggerFlags) {
                 if (!ownsTrigger(*sensor, visitor)) continue;
@@ -193,7 +200,6 @@ void World::Impl::collectEvents()
         }
     }
     for (auto &[key, event] : touching) {
-        if (current.count(key)) continue;
         const bool trigger = std::get<0>(key);
         if (trigger && !(event.a.flags & triggerLeave)) continue;
         if (trigger) {

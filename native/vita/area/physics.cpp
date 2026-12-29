@@ -63,10 +63,10 @@ sim::Motion advance(const World &world, const Capsule &cap, Vec3 feet, float dx,
     config.radius = cap.radius;
     config.height = cap.height;
     const Vec3 delta{dx, dy, settings::downMove};
-    sim::Motion result = sim::moveController(world, config, center, delta, filter);
+    sim::Motion result = sim::moveControllerSummary(world, config, center, delta, filter);
     if (result.ceiling) {
         config.step = 0;
-        result = sim::moveController(world, config, center, delta, filter);
+        result = sim::moveControllerSummary(world, config, center, delta, filter);
         result.retried = true;
     }
     return result;
@@ -303,12 +303,7 @@ std::optional<sim::Hit> Physics::terrain(Vec3 feet, float above, float below) co
     filter.dynamics = filter.triggers = false;
     // Like CCArea::GroundHeight's stacked-floor fallback, choose the
     // eligible level nearest the requested height.
-    std::optional<sim::Hit> best;
-    for (const auto &hit : sim::raycastAll(*scene, raise(feet, above), {0, 0, -above-below}, filter)) {
-        if (hit.normal.z <= 0 || hit.initialOverlap) continue;
-        if (!best || std::abs(hit.point.z - feet.z) < std::abs(best->point.z - feet.z)) best = hit;
-    }
-    return best;
+    return sim::raycastGround(*scene, raise(feet, above), {0, 0, -above-below}, feet.z, filter);
 }
 
 bool Physics::spawn(Vec3 feet, float height, float appearanceRadius)
@@ -331,6 +326,17 @@ bool Physics::snap(Vec3 feet)
     if (!location) return false;
     position = *location;
     return true;
+}
+
+std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap) const
+{
+    return standing(*this,feet,cap);
+}
+
+PlayerStep Physics::stepFrom(Vec3 feet, const Capsule &cap, float dx, float dy) const
+{
+    if (!finite(feet) || !std::isfinite(square(dx)+square(dy))) return {feet};
+    return walk(*scene,cap,feet,dx,dy);
 }
 
 PlayerStep Physics::move(float dx, float dy)
