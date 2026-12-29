@@ -51,6 +51,24 @@ class GameLauncher(unittest.TestCase):
         self.launch("--prepare-only")
         self.assertEqual(ini.read_text(), "custom setting")
 
+    def test_box3d_uses_its_own_home_without_legacy_configuration(self):
+        (self.physics / ".PhysX.conf").unlink()
+        self.physics.rmdir()
+        self.physics.parent.rmdir()
+        marker = self.build / "engine/campaign-physics.txt"
+        marker.write_text("BOX3D\n")
+        self.assertEqual(self.launch(), [str(self.profile), str(self.profile), str(self.trees)])
+        self.assertFalse(self.physics.parent.exists())
+        self.assertFalse((self.profile / ".PhysX.conf").exists())
+
+    def test_unknown_provider_and_incomplete_reference_fail_before_import(self):
+        (self.physics / ".PhysX.conf").unlink()
+        marker = self.build / "engine/campaign-physics.txt"
+        for value in ("", "UNKNOWN", "PHYSX"):
+            marker.write_text(value)
+            self.launch("--import-saves", self.saves, ok=False)
+            self.assertFalse(self.profile.exists())
+
     def test_import_once(self):
         slot = Path("Player/Saves/QuickSave_1/savegame.das")
         original = self.saves / slot

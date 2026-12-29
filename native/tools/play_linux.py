@@ -64,7 +64,14 @@ def prepare(build, game, trees, profile, source=None):
     engine = build / "engine" / "dao_game"
     physics = build / "physics" / "profile"
     require(engine.is_file() and os.access(engine, os.X_OK), "Build the dao_game target first")
-    require((physics / ".PhysX.conf").is_file(), "Missing local PhysX configuration")
+    marker = engine.with_name("campaign-physics.txt")
+    # Builds predating the backend selector use the PhysX reference.
+    backend = marker.read_text(encoding="ascii").strip() if marker.is_file() else "PHYSX"
+    require(backend in ("PHYSX", "BOX3D"), "Unknown campaign physics backend")
+    if backend == "BOX3D":
+        physics = profile
+    else:
+        require((physics / ".PhysX.conf").is_file(), "Missing local PhysX configuration")
     require((game / "modules").is_dir() and (game / "packages/core").is_dir(), "Choose the PC install root")
     require(any(tree.is_file() for tree in trees.glob("*.tree")), "Prepare a tree cache with cache_trees.py first")
     require(not profile.is_relative_to(game) and not profile.is_relative_to(build),
