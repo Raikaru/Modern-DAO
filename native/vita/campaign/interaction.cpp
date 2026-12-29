@@ -37,13 +37,30 @@ void populate(ScriptObject &target, const world::Area &area, const world::Object
 }
 } // namespace
 
+void bindInstance(ScriptObject &target, const world::Area &area, const world::Object &row)
+{
+    int type=ScriptConst::OBJECT_TYPE_INVALID;
+    switch (row.type) {
+    case world::Type::area: type=ScriptConst::OBJECT_TYPE_AREA; break;
+    case world::Type::waypoint: type=ScriptConst::OBJECT_TYPE_WAYPOINT; break;
+    case world::Type::trigger: type=ScriptConst::OBJECT_TYPE_TRIGGER; break;
+    case world::Type::placeable: type=ScriptConst::OBJECT_TYPE_PLACEABLE; break;
+    case world::Type::creature: type=ScriptConst::OBJECT_TYPE_CREATURE; break;
+    case world::Type::store: type=ScriptConst::OBJECT_TYPE_STORE; break;
+    case world::Type::sound: type=ScriptConst::OBJECT_TYPE_SOUND; break;
+    case world::Type::stage: case world::Type::reverb: break;
+    }
+    populate(target,area,row,type);
+}
+
 void Interactions::bind(const world::Area &area, const world::Object &object, AreaContext &context) const
 {
-    if (area.objects.empty() || context.area.id == ~0u || context.area.id == context.owner.id ||
+    if (area.objects.empty() || context.area.id == ~0u || context.owner.id == ~0u ||
+        (context.area.id == context.owner.id) != (object.type == world::Type::area) ||
         context.area.id == context.module.id) throw std::runtime_error("Invalid area IDs");
-    populate(context.area, area, area.objects.front(), ScriptConst::OBJECT_TYPE_AREA);
-    populate(context.owner, area, object, object.type == world::Type::placeable
-        ? ScriptConst::OBJECT_TYPE_PLACEABLE : ScriptConst::OBJECT_TYPE_TRIGGER);
+    bindInstance(context.area, area, area.objects.front());
+    if (object.type == world::Type::area) context.owner = context.area;
+    else bindInstance(context.owner, area, object);
     context.handler = area.text(object.script);
     if (!context.rowIds)
         context.rowIds = [this](int table, std::string_view) -> const std::vector<int> & {
@@ -111,13 +128,23 @@ AreaEffects Interactions::use(const world::Area &area, const world::Object &obje
         object.interactive == 0 || creator == ~0u)
         throw std::runtime_error("Placeable action unavailable");
     bind(area, object, context);
+    bindPlaceable(area, object, context);
+    context.placeable.action = id;
+    // CSSubActionHandler sends USE to the placeable. The actor's earlier
+    // PLACEABLE_ONCLICK event and navigation are separate gameplay steps.
+    return scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
+}
+
+void Interactions::bindPlaceable(const world::Area &area, const world::Object &object,
+                                 AreaContext &context) const
+{
     const int initial = object.state == world::unknown ? 0 : int(object.state);
     const auto &appearance = appearances.at(object.appearance);
     auto &instance = context.placeable;
     instance = Placeable{};
     instance.baseType = appearance.baseType;
     instance.state = initial;
-    instance.action = id;
+    instance.action = ScriptConst::PLACEABLE_ACTION_INVALID;
     instance.interactive = object.interactive != 0;
     instance.plot = object.plot != world::unknown && object.plot != 0;
     instance.states = &states.at(appearance.table);
@@ -128,9 +155,23 @@ AreaEffects Interactions::use(const world::Area &area, const world::Object &obje
         instance.autoRemoveKey = lock.autoRemoveKey != 0;
         instance.keyName = area.text(lock.keyName);
     }
-    // CSSubActionHandler sends USE to the placeable. The actor's earlier
-    // PLACEABLE_ONCLICK event and navigation are separate gameplay steps.
-    return scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
+}
+
+AreaEffects Interactions::receive(const world::Area &area, const world::Object &object,
+                                  AreaContext context, const Signal &signal) const
+{
+    if (signal.recipient != context.owner.id) throw std::runtime_error("Wrong signal recipient");
+    bind(area, object, context);
+    if (object.type == world::Type::placeable) {
+        if (!state(object)) throw UnsupportedScript("Missing placeable appearance");
+        bindPlaceable(area, object, context);
+    }
+    if (!signal.event.script.empty()) context.handler = signal.event.script;
+    const auto suffix = context.handler.find('.');
+    if (suffix != std::string::npos && world::equal(context.handler.substr(suffix), ".ncs"))
+        context.handler.resize(suffix);
+    if (context.handler.empty()) return {};
+    return scripts.dispatch(context, signal.event);
 }
 
 AreaEffects Interactions::crossing(const world::Area &area, const world::Object &object, AreaContext context,
@@ -139,7 +180,10 @@ AreaEffects Interactions::crossing(const world::Area &area, const world::Object 
     if (object.type != world::Type::trigger || creator == ~0u) throw std::runtime_error("Invalid trigger");
     bind(area, object, context);
     const int type = entering ? ScriptConst::EVENT_TYPE_ENTER : ScriptConst::EVENT_TYPE_EXIT;
-    return scripts.dispatch(context, {type, creator, {}});
+    // CCCreature::UpdateTriggerSet uses the creature as both creator and
+    // target. CCObject::RaiseEnterOrExitEvent stores ability 0 and the
+    // trigger itself in the first integer and object slots.
+    return scripts.dispatch(context, {type, creator, {0}, creator, {context.owner.id}});
 }
 
 world::Bytes Interactions::encode() const

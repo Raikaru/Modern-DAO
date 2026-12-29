@@ -6,6 +6,10 @@ namespace dao::vita::campaign {
 // Two original in-memory event handlers, safe to run without game data.
 bool interactionSmokeTest() noexcept;
 
+// Bind installed template values and placement overrides, followed by a
+// caller's live changes. Script-visible IDs belong to the session.
+void bindInstance(ScriptObject &target, const world::Area &area, const world::Object &row);
+
 struct Appearance {
     int baseType{};
     std::string table;
@@ -35,12 +39,15 @@ struct Interactions {
                     unsigned creator, unsigned slot, bool side) const;
     AreaEffects crossing(const world::Area &area, const world::Object &object, AreaContext context,
                          unsigned creator, bool entering) const;
+    AreaEffects receive(const world::Area &area, const world::Object &object, AreaContext context,
+                        const Signal &signal) const;
 
     // Files contain original private data. Keep them outside the VPK.
     world::Bytes encode() const;
     static Interactions decode(const world::Bytes &bytes);
 private:
     void bind(const world::Area &area, const world::Object &object, AreaContext &context) const;
+    void bindPlaceable(const world::Area &area, const world::Object &object, AreaContext &context) const;
     const InteractionState *state(const world::Object &object) const;
 };
 } // namespace dao::vita::campaign
