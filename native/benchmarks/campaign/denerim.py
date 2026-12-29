@@ -188,6 +188,9 @@ class ScenarioTrial(Trial):
         super().__init__(dst, options)
         self.area = area = options["area"]
         self.env["DAO_SCENARIO"] = area.removesuffix("_stress")
+        if options.get("box3d"):
+            self.env["DAO_BOX3D_AUDIT"] = "1"
+            self.meta["audit"] = True
         if area.endswith("_stress"):
             self.env["DAO_BENCH_PARTY_FLOOR"] = "1"
         self.meta.update(warm=warm_seconds(area), seconds=SCENES[area], cpu_layout=cpu_layout())
@@ -366,6 +369,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--baseline", type=Path, help="Baseline build for paired trials")
+    modes.add_argument("--box3d-audit", action="store_true", help="Replay static queries in a diagnostic build")
     modes.add_argument("--collect-profile", action="store_true", help="Collect three private unscored Clang profiles")
     for key in ("direct", "layer", "game", "trees", "saves", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
@@ -376,7 +380,11 @@ def main():
     os.umask(0o077)
     output = args.output.resolve()
     inputs = [args.direct, args.layer, args.game, args.trees, args.saves, Path(__file__).resolve().parents[3]]
-    if args.collect_profile:
+    if args.box3d_audit:
+        require(not args.pair and not args.smoke, "Ray diagnostics have a separate schedule")
+        plan = [dict(tag=f"box{i}", area=area, backend="direct", resolution=RESOLUTION)
+                for i, area in enumerate(SCENES, 1)]
+    elif args.collect_profile:
         require(not args.smoke and not args.pair, "Training has its own unscored schedule")
         plan = training_plan()
     else:
@@ -388,11 +396,11 @@ def main():
     require(not any(output.is_relative_to(p.resolve()) for p in inputs), "Use a separate results directory")
     output.mkdir(mode=0o700, parents=True)
     print("CPU allocation", cpu_layout(), flush=True)
-    revisions, devices = {}, set()
+    revisions, devices, queries = {}, set(), []
     for test in plan:
         dst = output / "runs" / test["tag"]
         dst.mkdir(mode=0o700, parents=True)
-        config = dict(test, quick=args.smoke, training=args.collect_profile,
+        config = dict(test, quick=args.smoke, training=args.collect_profile, box3d=args.box3d_audit,
                       compare_revisions=True, nvml=args.nvml,
                       build=str(getattr(args, test["backend"]).resolve()),
                       **{key: str(getattr(args, key).resolve()) for key in ("layer", "game", "trees", "saves")})
@@ -403,12 +411,23 @@ def main():
         check_revision(dst, test["backend"], revisions)
         devices.add(device_profile(dst, test))
         require(len(devices) == 1, "Changed device or presentation settings")
-        if args.collect_profile:
+        if args.box3d_audit:
+            from box3d_report import summarize
+            meta = json.loads((dst / "trial.json").read_text())
+            require(meta["audit"] and meta["exit"] == 0 and meta["complete"], "Incomplete audit")
+            log = (dst / "game.log").read_text(errors="replace")
+            area = test["area"]
+            window = meta["windows"][area]
+            activity(log, area, window)
+            queries.extend(summarize(log, area, window, paired=True))
+        elif args.collect_profile:
             check_profiles(dst)
         elif not args.smoke:
             values = row(dst, test)
             print(f"{values['fps']:.1f} FPS, 1% low {values['low1_fps']:.1f}, max {values['worst_ms']:.2f} ms")
-    if not args.pair and not args.smoke and not args.collect_profile:
+    if args.box3d_audit:
+        save_csv(queries, output / "static-rays.csv")
+    elif not args.pair and not args.smoke and not args.collect_profile:
         save_csv(list(gather(output / "runs")), output / "timings.csv")
     print("Review the private gameplay captures before accepting these measurements.")
 

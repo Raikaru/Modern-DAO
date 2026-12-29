@@ -352,6 +352,104 @@ std::optional<Hit> World::ray(Vec3 start, Vec3 displacement, bool creatureOnly) 
                m.object, m.room, m.sound, m.mask};
 }
 
+namespace {
+struct CampaignRay {
+    std::optional<RayLayers> layers;
+    b3Vec3 origin, delta;
+    float length;
+    std::optional<Hit> nearest;
+
+    bool accepts(const Metadata &m) const
+    {
+        return !layers || ((m.mask & layers->include) && !(m.mask & layers->exclude));
+    }
+
+    void consider(const Metadata &m, b3Vec3 point, b3Vec3 normal, float fraction)
+    {
+        const float distance = fraction * length;
+        if (!nearest || distance < nearest->distance)
+            nearest = Hit{m.kind, toGame(point), toGame(normal), distance, m.object, m.room, m.sound, m.mask};
+    }
+
+    static float collect(b3ShapeId id, b3Pos point, b3Vec3 normal, float fraction, uint64_t, int, int, void *data)
+    {
+        auto &ray = *static_cast<CampaignRay *>(data);
+        const auto &m = *static_cast<const Metadata *>(b3Shape_GetUserData(id));
+        if (!ray.accepts(m)) return -1.f;
+        // PhysX 2.8.3 skips an initial overlap with a box. A sphere or
+        // capsule containing the origin instead gives a zero-distance hit.
+        if (fraction == 0 && m.kind == Kind::box) return -1.f;
+        ray.consider(m, point, normal, fraction);
+        return fraction;
+    }
+
+    // Ground probes often run along the face of a placed box. PhysX first
+    // tests the world bounds, then tolerates a gap of about 0.00001 along a
+    // parallel local axis. Keep the world bounds and ray length exact.
+    static bool parallelFace(b3ShapeId id, void *data)
+    {
+        auto &ray = *static_cast<CampaignRay *>(data);
+        const auto &m = *static_cast<const Metadata *>(b3Shape_GetUserData(id));
+        if (m.kind != Kind::box || !ray.accepts(m)) return true;
+        const auto body = b3Shape_GetBody(id);
+        if (b3Body_GetType(body) != b3_staticBody) return true;
+        const auto pose = b3Body_GetTransform(body);
+        const auto *hull = b3Shape_GetHull(id);
+        const auto bounds = b3ComputeHullAABB(hull, pose);
+        if (ray.origin.x < bounds.lowerBound.x || ray.origin.x > bounds.upperBound.x ||
+            ray.origin.y < bounds.lowerBound.y || ray.origin.y > bounds.upperBound.y)
+            return true;
+
+        auto start = b3InvTransformPoint(pose, ray.origin);
+        const auto direction = b3InvRotateVector(pose.q, ray.delta);
+        bool adjusted = false;
+        auto snap = [&](float &p, float d, float lo, float hi) {
+            if (std::abs(d) > 1.e-6f * ray.length || (p >= lo && p <= hi)) return;
+            const float v = std::clamp(p, lo, hi);
+            if (std::abs(p - v) <= 1.e-5f) {
+                adjusted = true;
+                p = v;
+            }
+        };
+        const auto &a = hull->aabb;
+        snap(start.x, direction.x, a.lowerBound.x, a.upperBound.x);
+        snap(start.y, direction.y, a.lowerBound.y, a.upperBound.y);
+        snap(start.z, direction.z, a.lowerBound.z, a.upperBound.z);
+        if (adjusted) {
+            const b3RayCastInput input{start, direction, 1.f};
+            const auto hit = b3RayCastHull(hull, &input);
+            if (hit.hit && hit.fraction > 0)
+                ray.consider(m, b3MulAdd(ray.origin, hit.fraction, ray.delta),
+                             b3RotateVector(pose.q, hit.normal), hit.fraction);
+        }
+        return true;
+    }
+};
+} // namespace
+
+std::optional<Hit> World::campaignRay(Vec3 start, Vec3 displacement, std::optional<RayLayers> layers,
+                                      std::optional<Hit> *unadjusted) const
+{
+    if (unadjusted) unadjusted->reset();
+    const auto delta = toBox(displacement);
+    if (!b3IsValidVec3(toBox(start)) || !b3IsValidVec3(delta) || !(b3LengthSquared(delta) > 0))
+        throw std::invalid_argument("invalid ray");
+    if (layers && (!(layers->include & ~layers->exclude) || !layers->groups)) return {};
+    auto filter = query(false);
+    if (layers) filter.maskBits = layers->groups;
+    CampaignRay ray{layers, toBox(start), delta, b3Length(delta), {}};
+    b3World_CastRay(impl->world, ray.origin, delta, filter, CampaignRay::collect, &ray);
+    if (unadjusted) *unadjusted = ray.nearest;
+    if (delta.x == 0 && delta.y == 0 && (!ray.nearest || ray.nearest->distance > 0)) {
+        // Only inspect candidates up to the first accepted surface.
+        const float end = ray.nearest ? ray.nearest->distance / ray.length : 1.f;
+        const auto last = b3MulAdd(ray.origin, end, delta);
+        const b3AABB line{b3Min(ray.origin, last), b3Max(ray.origin, last)};
+        b3World_OverlapAABB(impl->world, line, filter, CampaignRay::parallelFace, &ray);
+    }
+    return ray.nearest;
+}
+
 Motion World::move(settings::Capsule capsule, Vec3 center, float dx, float dy) const
 {
     return detail::move(impl->world, capsule, center, dx, dy);

@@ -62,6 +62,26 @@ void primitives()
     check(solid && pass && solid->kind == Kind::box && solid->mask == 0x80000000, "shape mask");
     close(solid->distance, 1.5f, .0001f, "box query");
     close(pass->distance, 4.f, .0001f, "creature filter");
+    const Vec3 start{0, 0, 4}, down{0, 0, -5};
+    const auto excluded = w.campaignRay(start, down, RayLayers{0x80000020, 0x80000000});
+    const auto included = w.campaignRay(start, down, RayLayers{0x80000000});
+    check(excluded && included, "static campaign ray masks");
+    close(excluded->distance, 4.f, .0001f, "excluded first surface");
+    close(included->distance, 1.5f, .0001f, "include high bit");
+    check(excluded->objectId == 71 && excluded->mask == 0x20, "metadata from second surface");
+    check(!w.campaignRay(start, down, RayLayers{0}) && !w.campaignRay(start, down, RayLayers{0x20, 0x20}), "no matching layer");
+    check(!w.campaignRay(start, down, RayLayers{0x20, 0, 1u << 3}), "shape group excluded");
+    check(w.campaignRay(start, down, RayLayers{0x20, 0, 1u << 5}).has_value(), "shape group included");
+    check(!w.campaignRay(start, {0, 0, -3}, RayLayers{0x20}), "masked ray still finite");
+    const auto underBox = w.campaignRay({0, 0, 2}, down);
+    check(underBox && underBox->mask == 0x20, "skip an initial box overlap");
+    close(underBox->distance, 2, .0001f, "floor below initial box overlap");
+    check(!w.campaignRay({0, 0, 2}, down, RayLayers{0x80000000}), "only initial box matched filter");
+    for (float x : {-3.f, 3.f}) {
+        const auto inside = w.campaignRay({x, 0, 2}, down, RayLayers{0x20});
+        check(inside && inside->distance == 0 && inside->kind == (x < 0 ? Kind::capsule : Kind::sphere),
+              "initial overlap with a rounded shape");
+    }
     check(pass->roomId == 4 && pass->objectId == 71 && pass->soundMaterial == 9, "actor metadata");
     check(!w.ray({0, 0, 4}, {0, 0, -1}), "finite length ray");
     const auto sphere = w.ray({3, 0, 4}, {0, 0, -3});
@@ -70,6 +90,43 @@ void primitives()
           "sphere and capsule");
     close(sphere->distance, 1.5f, .0001f, "sphere query");
     close(capsule->distance, 1.5f, .0001f, "capsule query");
+}
+
+void parallelFaces()
+{
+    auto area = floor();
+    auto ledge = box({0, 0, 2}, {.75f, .5f, .4f}, 1);
+    constexpr float c = .8f, s = .6f;
+    ledge.local.right = {c, s, 0};
+    ledge.local.forward = {-s, c, 0};
+    area.actors.front().shapes.push_back(ledge);
+    World w(area);
+    const Vec3 down{0, 0, -6};
+    const float offset = .5f + .000005f;
+    const Vec3 p{-s * offset, c * offset, 4};
+    std::optional<Hit> original;
+    const auto hit = w.campaignRay(p, down, std::nullopt, &original);
+    check(original && original->mask == 0x20, "same probe hits floor before edge correction");
+    check(hit && hit->mask == 1, "near parallel face before the floor");
+    close(hit->distance, 1.6f, .00001f, "distance to ledge");
+    close(hit->point.x, p.x, .0000001f, "world ray stays fixed");
+    close(hit->normal.z, 1, .00001f, "ledge surface normal");
+    check(!w.campaignRay(p, {0, 0, -1}, RayLayers{1}), "ledge past end of segment");
+    check(!w.campaignRay(p, down, RayLayers{1, 0, 1 << 3}), "ledge on excluded group");
+    check(!w.campaignRay(p, down, RayLayers{1, 1}, &original), "excluded ledge mask");
+    check(!original, "empty filter clears earlier hit");
+    const auto below = w.campaignRay(p, down, RayLayers{0x21, 1});
+    check(below && below->mask == 0x20, "excluded ledge leaves floor visible");
+    const auto far = w.campaignRay({-s * .50003f, c * .50003f, 4}, down);
+    check(far && far->mask == 0x20, "ground probe outside parallel tolerance");
+    const auto viewer = w.ray(p, down);
+    check(viewer && viewer->mask == 0x20, "viewer still uses the original query");
+
+    // The same gap outside the exact axis-aligned world bounds is a miss.
+    auto aligned = floor();
+    aligned.actors.front().shapes.push_back(box({0, 0, 2}, {.75f, .5f, .4f}, 1));
+    World boxes(aligned);
+    check(!boxes.campaignRay({0, offset, 4}, down, RayLayers{1}), "world bounds must remain exact");
 }
 
 void walk()
@@ -161,6 +218,7 @@ int main()
 {
     try {
         primitives();
+        parallelFaces();
         walk();
         ramp();
         drop();

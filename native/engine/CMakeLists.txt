@@ -70,6 +70,16 @@ message(STATUS "Building ${game_count} engine translation units for Linux")
 add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 target_compile_features(dao_game PRIVATE cxx_std_17)
+option(DAO_CAMPAIGN_BOX3D_AUDIT "Compare static campaign rays with Box3D without driving gameplay" OFF)
+if(DAO_CAMPAIGN_BOX3D_AUDIT)
+    if(NOT TARGET dao_collision)
+        message(FATAL_ERROR "DAO_CAMPAIGN_BOX3D_AUDIT needs DAO_BOX3D_ROOT")
+    endif()
+    target_sources(dao_game PRIVATE box3d_audit.cpp)
+    set_property(SOURCE "${root}/source/src/Physics/PhysicsScene.cpp" APPEND
+        PROPERTY COMPILE_DEFINITIONS DAO_CAMPAIGN_BOX3D_AUDIT)
+    target_link_libraries(dao_game PRIVATE dao_collision)
+endif()
 option(DAO_CAMPAIGN_SCENARIOS "Enable the opt-in Denerim benchmark in the Linux game" OFF)
 if(DAO_CAMPAIGN_SCENARIOS)
     target_sources(dao_game PRIVATE ../benchmarks/campaign/scenario.cpp)
@@ -100,6 +110,8 @@ if(BUILD_TESTING)
     if(DAO_CAMPAIGN_SCENARIOS)
         add_test(NAME campaign_denerim COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_denerim.py")
+        add_test(NAME campaign_box3d_report COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_box3d.py")
     endif()
     add_test(NAME engine_launcher COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/game_launcher.py")

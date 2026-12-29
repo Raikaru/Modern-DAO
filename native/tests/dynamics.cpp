@@ -22,6 +22,108 @@ Area platform()
     return area;
 }
 
+// The campaign observes raycastAllShapes. A ray that starts inside a shape
+// is handled differently for the three primitive types by the reference SDK.
+void rayOrigins(physics_test::Engine &engine)
+{
+    NxSceneDesc desc;
+    desc.flags = NX_SF_DISABLE_SCENE_MUTEX;
+    auto *scene = engine.sdk->createScene(desc);
+    check(scene, "create ray test world");
+    NxBoxShapeDesc box;
+    NxSphereShapeDesc sphere;
+    NxCapsuleShapeDesc capsule;
+    box.dimensions = NxVec3(.5f, .5f, .5f);
+    sphere.radius = capsule.radius = .5f;
+    capsule.height = 2;
+    Area area;
+    for (NxShapeDesc *primitive : {static_cast<NxShapeDesc *>(&box), static_cast<NxShapeDesc *>(&sphere),
+                                   static_cast<NxShapeDesc *>(&capsule)}) {
+        NxActorDesc actor;
+        const float x = 4.f * area.actors.size();
+        actor.shapes.pushBack(primitive);
+        actor.globalPose.t = NxVec3(x, 0, 0);
+        check(scene->createActor(actor), "create ray test primitive");
+        Shape shape;
+        shape.kind = primitive == &box ? Kind::box : primitive == &sphere ? Kind::sphere : Kind::capsule;
+        shape.local.position = {x, 0, 0};
+        shape.radius = .5f;
+        shape.extents = {.5f, .5f, .5f};
+        shape.height = 2;
+        shape.mask = 1;
+        area.actors.emplace_back().shapes.push_back(shape);
+    }
+    World candidate(area);
+    for (const auto &actor : area.actors) {
+        const float x = actor.shapes[0].local.position.x;
+        for (float z : {1.f, .5f, .1f, 0.f, -.1f, -1.f}) {
+            struct First final : NxUserRaycastReport {
+                float distance = -1;
+                bool onHit(const NxRaycastHit &hit) override
+                {
+                    if (distance < 0 || hit.distance < distance) distance = hit.distance;
+                    return true;
+                }
+            } ref;
+            NxRay ray;
+            ray.orig = NxVec3(x, 0, z);
+            ray.dir = NxVec3(0, 0, -1);
+            scene->raycastAllShapes(ray, ref, NX_STATIC_SHAPES, 0xffffffffu, 10);
+            const Vec3 origin{x, 0, z}, delta{0, 0, -10};
+            for (const auto &hit : {candidate.campaignRay(origin, delta),
+                                    candidate.campaignRay(origin, delta, RayLayers{1})}) {
+                check(bool(hit) == (ref.distance >= 0), "primitive ray hit");
+                check(!hit || std::abs(hit->distance - ref.distance) < .0001f, "primitive ray distance");
+            }
+        }
+    }
+    engine.sdk->releaseScene(*scene);
+}
+
+// Test the scene query, including its world-space bounds test. A direct
+// NxShape::raycast alone has different edge behavior.
+void parallelFaces(physics_test::Engine &engine)
+{
+    for (float angle : {0.f, .7f}) {
+        NxSceneDesc desc;
+        desc.flags = NX_SF_DISABLE_SCENE_MUTEX;
+        auto *scene = engine.sdk->createScene(desc);
+        check(scene, "create edge fixture");
+        NxBoxShapeDesc box;
+        box.dimensions = NxVec3(.75f, .5f, .4f);
+        NxActorDesc actor;
+        actor.shapes.pushBack(&box);
+        actor.globalPose.M.rotZ(angle);
+        check(scene->createActor(actor), "create edge box");
+        Shape shape;
+        const float c = std::cos(angle), s = std::sin(angle);
+        shape.local.right = {c, s, 0};
+        shape.local.forward = {-s, c, 0};
+        shape.extents = {.75f, .5f, .4f};
+        shape.mask = 1;
+        Area area;
+        area.actors.emplace_back().shapes.push_back(shape);
+        World candidate(area);
+        for (float side : {-1.f, 1.f}) {
+            for (float gap : {-.00002f, -.000005f, .000005f, .00002f}) {
+                struct Result final : NxUserRaycastReport {
+                    float distance = -1;
+                    bool onHit(const NxRaycastHit &hit) override { distance = hit.distance; return true; }
+                } result;
+                NxRay ray;
+                ray.orig = actor.globalPose * NxVec3(0, side * (.5f + gap), 3);
+                ray.dir = NxVec3(0, 0, -1);
+                scene->raycastAllShapes(ray, result, NX_STATIC_SHAPES, 0xffffffffu, 2048);
+                const Vec3 start{ray.orig.x, ray.orig.y, ray.orig.z};
+                const auto hit = candidate.campaignRay(start, {0, 0, -2048}, RayLayers{1});
+                check(bool(hit) == (result.distance >= 0), "parallel ray hit");
+                check(!hit || std::abs(hit->distance - result.distance) < .0001f, "parallel ray distance");
+            }
+        }
+        engine.sdk->releaseScene(*scene);
+    }
+}
+
 void compare(physics_test::Engine &engine, bool variable, bool box, float height)
 {
     NxSceneDesc desc;
@@ -105,6 +207,8 @@ int main()
 {
     try {
         physics_test::Engine engine;
+        rayOrigins(engine);
+        parallelFaces(engine);
         std::printf("SDK bounce threshold %.6g\n", engine.sdk->getParameter(NX_BOUNCE_THRESHOLD));
         const float heights[] = {1, 1.25f, 1.75f, 2, 2.125f, 2.4f, 2.75f, 3, 3.66f,
                                  4, 4.5f, 5, 5.125f, 6, 6.35f, 7.55f, 8, 9.6f};

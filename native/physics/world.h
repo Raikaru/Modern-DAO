@@ -17,6 +17,12 @@ struct Hit {
     std::uint32_t mask;
 };
 
+struct RayLayers {
+    std::uint32_t include;
+    std::uint32_t exclude = 0;
+    std::uint32_t groups = UINT32_MAX;
+};
+
 struct Motion {
     Vec3 center;
     Vec3 normal;
@@ -37,6 +43,12 @@ public:
 
     size_t shapeCount() const;
     std::optional<Hit> ray(Vec3 start, Vec3 displacement, bool creatureOnly = false) const;
+    // DAO shape metadata is independent of the rigid-body contact groups.
+    // Ignore a rejected near hit and continue to the next eligible surface.
+    // Diagnostics can also request the hit before the box-edge correction.
+    std::optional<Hit> campaignRay(Vec3 start, Vec3 displacement,
+                                   std::optional<RayLayers> layers = std::nullopt,
+                                   std::optional<Hit> *unadjusted = nullptr) const;
     Motion move(port::physics::Capsule capsule, Vec3 center, float dx, float dy) const;
 
     // The returned index belongs to this world and remains stable until

@@ -23,6 +23,9 @@
 #include <stdlib.h>
 #include "Physics/PhysicsScene.h"
 #include "Port/SimulationProvider.h"
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+#include "box3d_audit.h"
+#endif
 #include "Physics/PhysicsManager.h"
 #include "Physics/PhysicsAllocator.h"
 #include "Physics/PhysicsActorPairFiltering.h"
@@ -311,6 +314,10 @@ bool Physics::PhysicsScene::RaycastAnySegment(const Math::Vector4f *origin, cons
     }
     Math::Vector4f unit;
     NxRay nxray(ToNxVec3(&origin->x), ToNxVec3(&::Vector3::DivideScalar(&unit, &d, s)->x));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    if (!flag)
+        dao::collision::audit::observe(nxScene, nxray, s, hitMask);
+#endif
     NxGroupsMask mask;
     SetQueryMask(mask, hitMask);
     if (flag)
@@ -324,6 +331,10 @@ bool Physics::PhysicsScene::RaycastAnyRay(const float *origin, const float *dir,
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     NxRay ray(ToNxVec3(origin), ToNxVec3(dir));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    if (!flag)
+        dao::collision::audit::observe(nxScene, ray, NX_MAX_F32, hitMask);
+#endif
     NxGroupsMask mask;
     SetQueryMask(mask, hitMask);
     if (flag)
@@ -734,6 +745,9 @@ void Physics::PhysicsScene::ReleaseNxActor(NxActor *nxActor)
     if (actor != 0)
     {
         loadedActors.RemoveValue(nxActor);
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+        dao::collision::audit::release(nxScene, nxActor);
+#endif
         unsigned int count = actor->getNbShapes();
         NxShape *const *shapes = actor->getShapes();
         unsigned int i = 0;
@@ -801,6 +815,9 @@ void Physics::PhysicsScene::ReleaseVariableSet(IPhysicsVariableSet *set)
 // FUNCTION: 0x008245E0
 void Physics::PhysicsScene::ReleaseStaticActors()
 {
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    dao::collision::audit::release(nxScene);
+#endif
     while (!loadedActors.empty())
     {
         ReleaseNxActor(loadedActors[loadedActors.size() - 1]);
@@ -1787,6 +1804,10 @@ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
         actorUserRecords = nullptr;
         shapeUserRecords = nullptr;
     }
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    else if (!flag)
+        dao::collision::audit::attach(nxScene, data, StaticStream::Read(data), loadedActors.Begin(), loadedActors.size());
+#endif
     return staticPhysicsLoaded;
 #else
     char *cur = static_cast<char *>(data);
@@ -2389,6 +2410,10 @@ bool Physics::PhysicsScene::RaycastClosestSegment(RaycastResult *out, const floa
         return false;
     NxRaycastHit hit;
     NxRay ray(ToNxVec3(originPtr), ToNxVec3(&::Vector3::DivideScalar(&Math::Vector4f(), &delta, len)->x));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    if (!flag)
+        dao::collision::audit::observe(nxScene, ray, len, filter);
+#endif
     SetQueryMask(mask, filter);
     PushFilter(true, mask, mask);
     PushFilterOps(0, 0, 0);
@@ -2452,6 +2477,10 @@ bool Physics::PhysicsScene::RaycastClosestSegmentMasked(Math::CollisionOutputPar
         {
             Math::Vector4f nd;
             NxRay ray(ToNxVec3(&start->x), ToNxVec3(&::Vector3::DivideScalar(&nd, &d, len)->x));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+            if (!masked)
+                dao::collision::audit::observe(nxScene, ray, len, mask, filter);
+#endif
             NxGroupsMask f;
             SetQueryMask(f, mask);
             RaycastReportClosest rep(out, mask, filter, len);
@@ -2492,6 +2521,9 @@ void Physics::PhysicsScene::RaycastAllSegment(std::vector<Math::CollisionOutputP
         {
             Math::Vector4f scaled;
             NxRay ray(ToNxVec3(origin), ToNxVec3(&::Vector3::DivideScalar(&scaled, &d, len)->x));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+            dao::collision::audit::observe(nxScene, ray, len, mask, unsigned(p5));
+#endif
             NxGroupsMask filter;
             SetQueryMask(filter, mask);
             RaycastReportAll report(hits, len, mask, p5, &ray, p6);
@@ -2513,6 +2545,9 @@ bool Physics::PhysicsScene::RaycastClosestRay(RaycastResult *out, const float *o
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     NxRay ray(ToNxVec3(originPtr), ToNxVec3(dirPtr));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    dao::collision::audit::observe(nxScene, ray, NX_MAX_F32, flag, 0, hitMask);
+#endif
     SetQueryMask(mask, flag);
     PushFilter(true, mask, mask);
     PushFilterOps(0, 0, 0);
@@ -2554,6 +2589,9 @@ void Physics::PhysicsScene::RaycastAllRay(std::vector<Math::CollisionOutputParam
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     NxRay ray(ToNxVec3(origin), ToNxVec3(dir));
+#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
+    dao::collision::audit::observe(nxScene, ray, NX_MAX_F32, mask);
+#endif
     RaycastReportRay report(hits);
     NxGroupsMask groups;
     SetQueryMask(groups, mask);
