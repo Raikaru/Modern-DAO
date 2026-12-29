@@ -1,4 +1,4 @@
-//go:build !lab || !windows || !amd64
+//go:build !lab || (!linux && (!windows || !amd64))
 
 package main
 

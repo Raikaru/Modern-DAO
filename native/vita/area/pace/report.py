@@ -101,9 +101,10 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
     area, run = row["area"], row["run_id"]
     check(area in SCENES and re.fullmatch("[a-f0-9]{32}", run), "wrong area or ID")
     check(re.fullmatch("[a-f0-9]{40}|unversioned", row["box3d_revision"]), "unknown build")
-    if path.name.startswith("area-result-"):
+    if path.name.startswith(("area-result-", "qa-result-")):
         name = "tour" if tour else "pace"
-        check(path.name == f"area-result-{run}-{area}-{name}.csv" and run != "0"*32, "request mismatch")
+        prefix = path.name.split("-", 1)[0]
+        check(path.name == f"{prefix}-result-{run}-{area}-{name}.csv" and run != "0"*32, "request mismatch")
     handheld = source in ("vita", "vita-emulator")
     check(row["platform"] == ("vita" if handheld else "host"), "incorrect platform")
     check(row["kernel"] == ("scalar" if source == "desktop" else "neon") or

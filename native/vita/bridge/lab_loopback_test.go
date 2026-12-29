@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image/png"
@@ -115,6 +116,8 @@ func (l *fixtureLab) runHost(j *qapack.Job) {
 }
 func (l *fixtureLab) summary(j *qapack.Job) jobReport {
 	l.Helper()
+	_, err := checkEvidence(l.m.mount, "host", j.ID, j)
+	mustLab(l.T, err)
 	var r jobReport
 	mustLab(l.T, json.Unmarshal(getLab(l.T, filepath.Join(l.m.mount, "qa-"+j.ID+"-summary.json")), &r))
 	if r.Platform != "host" || r.Job != j.ID || r.Build != j.Build || r.SHA256 != hexDigest(j.Self) {
@@ -534,4 +537,77 @@ func TestLoopbackReleaseKit(t *testing.T) {
 		t.Fatal("not ready after update")
 	}
 	t.Log("six startup tasks passed using the final signed jobs, simulation only")
+}
+
+func TestLoopbackEvidence(t *testing.T) {
+	l := newFixture(t)
+	l.complete(l.a)
+	j, raw := l.sign(l.b.VPK, l.clock, "denerim-physics", "forest-photo "+samplePlan)
+	file := filepath.Join(l.m.mount, j.Name())
+	putLab(t, file, raw)
+	l.complete(j)
+	args := []string{"-job", file, "-id", j.ID, "-pub", hex.EncodeToString(l.m.pub), "-reports", l.m.mount}
+	if err := checkFiles(io.Discard, args); err == nil {
+		t.Fatal("accepted host output as a Vita")
+	}
+	args = append(args, "-platform", "host")
+	var result bytes.Buffer
+	plans := filepath.Join(t.TempDir(), "requests")
+	mustLab(t, checkFiles(&result, append(args, "-plans", plans)))
+	if got := string(getLab(t, filepath.Join(plans, "area-request-"+j.RunID(1)+"-forest-photo.txt"))); got != "DAOV1 "+j.RunID(1)+" forest-photo "+samplePlan+"\n" {
+		t.Fatal("recording mismatch")
+	}
+	if !strings.Contains(result.String(), "2/2 tests  pass") {
+		t.Fatal("no verified summary")
+	}
+	r := l.summary(j)
+	picture := filepath.Join(l.m.mount, r.Runs[1].File)
+	original := getLab(t, picture)
+	putLab(t, picture, original[:64])
+	if err := checkFiles(io.Discard, args); err == nil {
+		t.Fatal("accepted a truncated image")
+	}
+	putLab(t, picture, original)
+	mutate := func(r jobReport) {
+		b, err := json.Marshal(r)
+		mustLab(t, err)
+		putLab(t, filepath.Join(l.m.mount, "qa-"+j.ID+"-summary.json"), b)
+		if err := checkFiles(io.Discard, args); err == nil {
+			t.Fatal("accepted altered results")
+		}
+	}
+	changed := r
+	changed.Runs = changed.Runs[:1]
+	mutate(changed)
+	r.Runs[0].File = "../unexpected"
+	mutate(r)
+}
+
+// Test the same acceptance batch a developer can submit after commissioning.
+// This fixture uses only its disposable signer and private host data.
+func TestLoopbackAcceptance(t *testing.T) {
+	if os.Getenv("TRAIL_LAB_LONG") != "1" {
+		t.Skip("opt in to a second timed 1800-frame walk")
+	}
+	l := newFixture(t)
+	l.complete(l.a)
+	lines := string(getLab(t, "../companion/presets/acceptance.txt"))
+	job, raw := l.sign(l.b.VPK, l.clock, strings.Split(strings.TrimSuffix(lines, "\n"), "\n")...)
+	name := filepath.Join(l.m.mount, job.Name())
+	putLab(t, name, raw)
+	l.complete(job)
+	plans := filepath.Join(t.TempDir(), "requests")
+	var log bytes.Buffer
+	args := []string{"-job", name, "-id", job.ID, "-pub", hex.EncodeToString(l.m.pub), "-reports", l.m.mount, "-platform", "host", "-plans", plans}
+	mustLab(t, checkFiles(&log, args))
+	r := l.summary(job)
+	if len(r.Runs) != 4 || r.Runs[3].Preset != "denerim-tour" {
+		t.Fatal("incomplete acceptance batch")
+	}
+	cmd := exec.CommandContext(t.Context(), "python3", "-B", "../area/pace/report.py", "--source", "desktop",
+		"--requests", plans, "--packs", l.assets, filepath.Join(l.m.mount, r.Runs[3].File))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("scoring %v %.320s", err, out)
+	}
+	t.Log("status, Ruins physics, Denerim photo and Denerim tour verified with the existing pace scorer")
 }
