@@ -36,6 +36,13 @@ func u16(b []byte) uint16 { return binary.LittleEndian.Uint16(b) }
 func u32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
 func u64(b []byte) uint64 { return binary.LittleEndian.Uint64(b) }
 
+// MatchesTitle checks the installed QA metadata against the same exact
+// bytes required of every signed DAOQA0001 package.
+func MatchesTitle(sfo []byte) bool {
+	return len(sfo) > 0 && len(sfo) <= 8192 &&
+		fmt.Sprintf("%x", sha256.Sum256(sfo)) == fixedFiles["sce_sys/param.sfo"]
+}
+
 // Accept just the VitaSDK ZIP layout. Match the two copies of each header
 // and require contiguous file records, with no preamble, extra fields, data
 // descriptors, comments, ZIP64, ambiguous offsets or trailing bytes.

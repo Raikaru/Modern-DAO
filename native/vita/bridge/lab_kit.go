@@ -31,7 +31,7 @@ type labKit struct {
 
 var badKit = errors.New("Extract the complete DAO Trail Lab ZIP to a local folder. Keep both .daq files and trailcompanion.suprx beside the program.")
 
-func openKit(dir string) (*labKit, error) {
+func openJobs(dir string) (*labKit, error) {
 	pub, err := qapack.ParsePublicKey(publisherHex)
 	if err != nil || baseID == probeID {
 		return nil, badKit
@@ -52,11 +52,20 @@ func openKit(dir string) (*labKit, error) {
 	if base == nil || probe == nil || base.Build == probe.Build {
 		return nil, badKit
 	}
+	return &labKit{pub: pub, base: base, probe: probe, baseVPKSHA: hexDigest(base.VPK)}, nil
+}
+
+func openKit(dir string) (*labKit, error) {
+	kit, err := openJobs(dir)
+	if err != nil {
+		return nil, err
+	}
 	module, err := readSmall(filepath.Join(dir, "trailcompanion.suprx"), 1<<20)
 	if err != nil || len(module) < 4096 || hexDigest(module) != companionSHA {
 		return nil, badKit
 	}
-	return &labKit{pub: pub, base: base, probe: probe, module: module, baseVPKSHA: hexDigest(base.VPK)}, nil
+	kit.module = module
+	return kit, nil
 }
 
 type labPair struct {
@@ -66,6 +75,7 @@ type labPair struct {
 	USB            bool
 	USBReady       bool
 	USBAreaChecked bool
+	CardConfig     string `json:",omitempty"`
 }
 
 func (cfg *labPair) valid() bool {
@@ -73,9 +83,9 @@ func (cfg *labPair) valid() bool {
 		return false
 	}
 	if cfg.USB {
-		return !cfg.Address.IsValid()
+		return !cfg.Address.IsValid() && (cfg.CardConfig == "" || validCardConfig(cfg.CardConfig))
 	}
-	return !cfg.USBReady && !cfg.USBAreaChecked && cfg.Address.Is4() && cfg.Address.IsPrivate()
+	return cfg.CardConfig == "" && !cfg.USBReady && !cfg.USBAreaChecked && cfg.Address.Is4() && cfg.Address.IsPrivate()
 }
 
 func (kit *labKit) pair(folder, ftp string) (labPair, error) {

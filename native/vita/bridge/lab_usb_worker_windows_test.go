@@ -30,7 +30,11 @@ func TestLabWindowsUSB(t *testing.T) {
 		os.Getenv("TRAIL_LAB_WINE_PTY") != "simulated COM71" {
 		t.Fatal("missing USB simulation fixture")
 	}
-	kit, err := openKit(file("local-kit"))
+	open := openKit
+	if stockEdition {
+		open = openStockKit
+	}
+	kit, err := open(file("local-kit"))
 	if err != nil {
 		t.Fatal("invalid test kit")
 	}
@@ -53,11 +57,18 @@ func TestLabWindowsUSB(t *testing.T) {
 	if err != nil || restored != pair {
 		t.Fatal("USB pending profile")
 	}
-	if err = saveFile(file("test-key.bin"), pair.Key[:]); err != nil {
+	fixture := pair.Key[:]
+	if stockEdition {
+		fixture = vcLabel(pair)
+	}
+	if err = saveFile(file("test-label.bin"), fixture); err != nil {
 		t.Fatal("local fixture pairing")
 	}
 	pair.USBReady = true
 	pair.USBAreaChecked = true
+	if stockEdition {
+		pair.CardConfig = "absent"
+	}
 	if err = storePair(name, pair); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +118,12 @@ func TestLabWindowsUSB(t *testing.T) {
 				verified.Store(true)
 			}
 		}}
+	if stockEdition {
+		m.dev, err = m.stockDevice(bus, saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Minute)
 	done := make(chan struct{})
 	go func() { defer close(done); m.run(ctx) }()

@@ -13,6 +13,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 source = Path(__file__).resolve().parent
 bridge = source.parent / "bridge"
 provider_sha = "d1f00fb63cb8879252dee67c14a8db9aaa59f00003d1c5d3150de52c2992d00e"
+stock_sha = "88380752e712321000166c47a33d18dfadca68acf570a1443d996359b385a4a5"
 
 
 def require(ok, message):
@@ -50,9 +51,17 @@ def build(args, tmp):
     require(args.public.stat().st_size in (64, 65, 66), "Expected the public hex key")
     pub = args.public.read_text(encoding="ascii").strip()
     require(re.fullmatch(r"[0-9a-f]{64}", pub) and int(pub, 16), "Expected the public hex key")
-    module = check_module(args.module, pub)
+    stock = args.previous_job is not None
+    if stock:
+        require(args.usb_provider and args.previous_eboot and not args.link_check_from and
+                not args.wifi_first and not args.wifi_diagnostic, "Use the original signed USB kit for migration")
+        module = args.module.read_bytes()
+        require(sha(module) == stock_sha, "Use the original VitaCompanion 1.13 user module")
+    else:
+        require(not args.previous_eboot, "Supply the original signed release job")
+        module = check_module(args.module, pub)
     usb = args.usb_provider is not None
-    require(usb == (b"DAO-USB-01 " in module), "Use the matching USB or Wi-Fi user module")
+    require(stock or usb == (b"DAO-USB-01 " in module), "Use the matching USB or Wi-Fi user module")
     require(not (usb and args.link_check_from), "Use drive staging for USB")
     require(bool(args.wifi_first) == bool(args.wifi_diagnostic) and (usb or not args.wifi_first),
             "For USB migration, supply both previous Wi-Fi modules")
@@ -78,16 +87,23 @@ def build(args, tmp):
     require(args.baseline and args.update, "Both signed startup jobs are required")
     a, first = read_job(args.baseline)
     b, second = read_job(args.update)
-    pieces = {"baseline.daq": first, "update-test.daq": second, "trailcompanion.suprx": module}
+    pieces = {"baseline.daq": first, "update-test.daq": second,
+              ("vitacompanion.suprx" if stock else "trailcompanion.suprx"): module}
     if usb:
         provider = args.usb_provider.read_bytes()
         require(sha(provider) == provider_sha, "Expected the unmodified VitaCompanion 1.13 USB provider")
-        pieces["vitacompanion_kernel.skprx"] = provider
+        if not stock:
+            pieces["vitacompanion_kernel.skprx"] = provider
     for name, data in pieces.items():
         (tmp / name).write_bytes(data)
-    pins = (f"-X main.publisherHex={pub} -X main.baseID={a} -X main.probeID={b} "
-            f"-X main.companionSHA={sha(module)}")
+    pins = f"-X main.publisherHex={pub} -X main.baseID={a} -X main.probeID={b}"
     values = [pub, a, b, sha(module)]
+    if stock:
+        prior = sha(args.previous_eboot.read_bytes())
+        pins += f" -X main.vcInitialSelfSHA={prior}"
+        values.append(prior)
+    else:
+        pins += f" -X main.companionSHA={sha(module)}"
     if usb:
         values.append(provider_sha)
     if args.wifi_first:
@@ -97,11 +113,18 @@ def build(args, tmp):
                 b"DAO-USB-01 " not in old and old != diagnostic, "Expected two previous Wi-Fi modules")
         pins += f" -X main.wifiReleaseSHA={sha(old)} -X main.wifiDiagnosticSHA={sha(diagnostic)}"
         values.extend((sha(old), sha(diagnostic)))
-    flags = ("-tags=lab,labusb" if usb else "-tags=lab", "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
+    tags = "lab,vcusb" if stock else "lab,labusb" if usb else "lab"
+    flags = ("-tags="+tags, "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
     # Use the same Windows verifier on the host, with no network or device.
     env = dict(os.environ, TRAIL_LAB_KIT=str(tmp), CGO_ENABLED="0")
+    if stock:
+        env.update(TRAIL_LAB_PREVIOUS_JOB=str(args.previous_job.resolve()),
+                   TRAIL_LAB_PREVIOUS_DRIVER=str(args.usb_provider.resolve()))
     test_pins = pins.replace("main.", "dao.local/vita/bridge.")
     go("test", *flags, "-count=1", "-run=^TestLabReleaseKit$", "-ldflags", test_pins, ".", env=env)
+    if stock:
+        windows(tmp, "DAO Trail Offline USB", flags, pins, values, pieces)
+        return finish(args, pieces, "Offline-USB.txt")
     windows(tmp, "DAO Trail USB" if usb else "DAO Trail Lab", flags, pins, values, pieces)
     return finish(args, pieces, "USB-Start.txt" if usb else "Start-Here.txt")
 
@@ -145,7 +168,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for item in ("public", "module", "monocypher", "output"):
         parser.add_argument("--"+item, type=Path, required=True)
-    for item in ("baseline", "update", "link-check-from", "usb-provider", "wifi-first", "wifi-diagnostic"):
+    for item in ("baseline", "update", "link-check-from", "usb-provider", "wifi-first", "wifi-diagnostic",
+                 "previous-job", "previous-eboot"):
         parser.add_argument("--"+item, type=Path)
     args = parser.parse_args()
     require(args.output.suffix == ".zip", "Expected a new ZIP file")
@@ -153,7 +177,7 @@ def main():
         pieces = build(args, Path(temp).resolve())
     folder = "DAO Trail Link Check/" if args.link_check_from else "DAO Trail Lab/"
     if args.usb_provider:
-        folder = "DAO Trail USB/"
+        folder = "DAO Trail Offline USB/" if args.previous_job else "DAO Trail USB/"
     with ZipFile(args.output, "x") as archive:
         for name, data in sorted(pieces.items()):
             info = ZipInfo(folder+name, date_time=(2025, 1, 1, 0, 0, 0))

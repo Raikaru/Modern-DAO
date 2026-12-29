@@ -8,7 +8,8 @@ import (
 )
 
 // A running poller is not evidence of a working device link. Only an
-// authenticated response (including a refusal to launch) counts.
+// complete response (including a refusal to launch) counts. Stock USB
+// relies on the owner's cable and card label, without cryptographic pairing.
 func (m *labMachine) observe(err error) error {
 	if m.contact != nil && !errors.Is(err, context.Canceled) {
 		var code responseCode
@@ -23,6 +24,9 @@ func (m *labMachine) check(ctx context.Context) (deviceFlags, error) {
 }
 
 func (m *labMachine) message(err error) string {
+	if _, stock := m.dev.(*vcDevice); stock {
+		return vcMessage(err)
+	}
 	if m.usb {
 		switch err {
 		case errUSBAbsent, errUSBMultiple, errUSBBusy, errUSBDriver, errUSBFrame, errUSBLost:
@@ -38,7 +42,7 @@ func (m *labMachine) message(err error) string {
 	return labMessage(err)
 }
 
-// Before the first paired reply, record at most one observation per
+// Before the first verified reply, record at most one observation per
 // failure category per transport. No raw errors, addresses or device names.
 // These historical notes never mark a stage, connection or test as passed.
 func (m *labMachine) reportWaiting(s *labState, err error) error {
@@ -62,6 +66,19 @@ func (m *labMachine) reportWaiting(s *labState, err error) error {
 			category = "framing"
 		case errUSBLost:
 			category = "lost"
+		case errVCVersion:
+			category = "version"
+		case errVCStation:
+			category = "card"
+		case errVCBlocked:
+			category = "title"
+		case errVCFile:
+			category = "files"
+		case errVCReply:
+			category = "framing"
+		}
+		if _, stock := m.dev.(*vcDevice); stock {
+			transport = "vcusb"
 		}
 	} else if s.Linked {
 		return nil
@@ -74,6 +91,9 @@ func (m *labMachine) reportWaiting(s *labState, err error) error {
 		s.Waiting = make(map[string]bool)
 	}
 	note := map[string]string{"platform": m.platform, "transport": transport, "step": "waiting", "reason": category}
+	if d, stock := m.dev.(*vcDevice); stock && validCardConfig(d.cardConfig) {
+		note["card_config"] = d.cardConfig
+	}
 	if err := m.jsonReport(s.Baseline, tag, note); err != nil {
 		return err
 	}

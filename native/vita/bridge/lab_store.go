@@ -25,7 +25,7 @@ var (
 	syncOffline   = errors.New("Waiting for the DAO Vita Bench folder. Check the cloud drive.")
 	pendingReport = errors.New("Reports saved on the PC. Waiting for the cloud folder to accept them.")
 	inboxName     = regexp.MustCompile(`^qa-([0-9a-f]{32})\.daq$`)
-	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|accepted|usb-(?:staged|linked|area-checked)|(?:usb|wifi)-waiting-(?:device|multiple|driver|busy|framing|lost|refused|timeout|unreachable|unverified|closed|no-response))\.json|result-[a-f0-9]{32}-(status|(?:forest|ruins|denerim)-(?:physics|render|pace|tour|photo|shot|walk))\.(?:txt|csv|png))$`)
+	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|accepted|usb-(?:staged|linked|area-checked)|(?:usb|wifi|vcusb)-waiting-(?:device|multiple|driver|busy|framing|lost|refused|timeout|unreachable|unverified|closed|no-response|version|card|title|files))\.json|result-[a-f0-9]{32}-(status|(?:forest|ruins|denerim)-(?:physics|render|pace|tour|photo|shot|walk))\.(?:txt|csv|png))$`)
 )
 
 func hexDigest(data []byte) string {
@@ -226,6 +226,9 @@ func (m *labMachine) nextJob(ctx context.Context, s *labState) (*qapack.Job, err
 			continue
 		}
 		j, err := qapack.Open(data, m.pub, m.now())
+		if _, stock := m.dev.(*vcDevice); stock && !vcCompatible(j) {
+			continue
+		}
 		if err == nil && j.Name() == name && validJob(j) &&
 			(next == nil || j.Issued < next.Issued) {
 			next, raw = j, data

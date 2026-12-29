@@ -75,6 +75,11 @@ func (p *panel) build(s Settings) {
 		input, hint = "2. VitaShell drive letter", "Example   E:\\"
 		action, note = "Prepare USB drive", "Select the Vita drive containing data and app. Keep it connected."
 	}
+	if s.Stock {
+		name, headingText = "DAO Trail / VC 1.13", "Use the official USB connection"
+		subtext = "Keep Vita Wi-Fi off. Online, this plugin opens FTP and command ports."
+		action, note = "Stage two files", "Use the same card you verified in DAO Trail USB 2."
+	}
 	for _, c := range []control{
 		static("", 0, 0, 24, 62, normal, navy, 0),
 		static(name, 24, 0, 366, 62, title, navy, centerLine),
@@ -131,6 +136,8 @@ func (p *panel) showPage() {
 	p.lastText = ""
 	if p.paired {
 		p.showHelp()
+	} else if p.stock {
+		p.feedback("Read Offline-USB.txt before proceeding. The PC stages two files in the QA folder only. You control activation on the Vita.\nUse a dedicated offline Vita and a trusted PC.", false)
 	} else if p.usb {
 		p.feedback("Checks all six DAO area files before preparing the drive.\nThe VitaCompanion driver needs manual activation on the Vita.\nReview USB-Start.txt before continuing.", false)
 	} else {
@@ -140,6 +147,31 @@ func (p *panel) showPage() {
 }
 
 func (p *panel) showHelp() {
+	if p.stock {
+		if p.link != Verified && (p.cardConfig == "present" || p.cardConfig == "unknown") {
+			first := "Another tai/config.txt exists on the selected card."
+			if p.cardConfig == "unknown" {
+				first = "Could not check the selected card for tai/config.txt."
+			}
+			p.heading.text("Check which configuration loads first")
+			if p.instructions {
+				p.help.text(first + "\nIt may take priority over ur0 at startup. Neither was edited.\nEject the drive. Keep Wi-Fi off and leave both files alone.\nSee Offline-USB.txt before activating anything.")
+				p.steps.text("Why this matters")
+			} else {
+				p.help.text(first + "\nThe loader can use a different card during startup.\nThe PC cannot tell which configuration took effect.\nKeep Wi-Fi off. Leave storage and plugin settings alone.")
+				p.steps.text("Setup advice")
+			}
+		} else if p.instructions {
+			p.heading.text("One-time change on the Vita")
+			p.help.text("1. Eject in Windows. End USB drive mode. Keep Vita Wi-Fi off.\n2. Follow Offline-USB.txt for the two files in dao-trail-qa.\n3. Use one user module. Keep the current kernel driver.\n4. Restart once. Unlock and leave the home screen open.\n5. Leave the cable connected. The panel checks stock USB.")
+			p.steps.text("Everyday use")
+		} else {
+			p.heading.text("Offline Vita   /   USB serial")
+			p.help.text("Keep Vita Wi-Fi off. Stock VitaCompanion opens FTP and\ncommand ports when online. Use a trusted USB cable and PC.\nClose other apps and leave this panel and rclone running.\nThe QA app pauses below 50% without external power.\nSee Offline-USB.txt to release USB and restore normal use.")
+			p.steps.text("Setup steps")
+		}
+		return
+	}
 	if p.usb {
 		if p.instructions {
 			p.heading.text("Finish USB setup once")

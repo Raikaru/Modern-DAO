@@ -43,13 +43,16 @@ const (
 	isBusy
 	hasPaused
 	hasUSBReserve
+	// PC-local policy for verified QA builds over stock USB. Never
+	// accept this bit from the older authenticated device protocol.
+	checksPowerInApp
 )
 
 func (f deviceFlags) ready() error {
 	switch {
 	case f&hasPaused != 0:
 		return ownerPaused
-	case f&(hasPower|hasUSBReserve) == 0:
+	case f&(hasPower|hasUSBReserve|checksPowerInApp) == 0:
 		return powerRequired
 	case f&hasTitle == 0:
 		return noInstall

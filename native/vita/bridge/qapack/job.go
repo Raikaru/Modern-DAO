@@ -86,6 +86,14 @@ func selfMessage(build string, self []byte) []byte {
 	return append([]byte(selfTag+build), digest[:]...)
 }
 
+// VerifiedExecutable rechecks the exact executable at the USB transfer
+// boundary. The caller must still admit the complete signed job first.
+func VerifiedExecutable(j *Job, key ed25519.PublicKey) bool {
+	return j != nil && len(key) == ed25519.PublicKeySize && validHex(j.Build, 16) &&
+		len(j.Self) > 4096 && len(j.Self) <= MaxBytes &&
+		ed25519.Verify(key, selfMessage(j.Build, j.Self), j.SelfSignature)
+}
+
 func validWindow(issued, expires int64) bool {
 	return issued > 0 && expires > issued && expires-issued <= int64(MaxTTL/time.Second)
 }

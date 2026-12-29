@@ -94,14 +94,21 @@ func runPanel() error {
 	if err != nil {
 		return badKit
 	}
-	kit, err := openKit(filepath.Dir(exe))
+	load := openKit
+	if stockEdition {
+		load = openStockKit
+	}
+	kit, err := load(filepath.Dir(exe))
 	if err != nil {
+		if stockEdition {
+			return badStockKit
+		}
 		if usbEdition {
 			return badUSBKit
 		}
 		return err
 	}
-	if usbEdition {
+	if usbEdition && !stockEdition {
 		if err = checkUSBKit(filepath.Dir(exe), kit); err != nil {
 			return err
 		}
@@ -119,12 +126,25 @@ func runPanel() error {
 	if usbEdition {
 		name = filepath.Join(root, "pair-usb.dpapi")
 	}
+	var prior labPair
+	if stockEdition {
+		prior, err = loadPair(name)
+		if err != nil || !prior.valid() || !prior.USBReady || !prior.USBAreaChecked {
+			return vcInitialRequired
+		}
+		defer func() { clear(prior.Key[:]) }()
+		root = filepath.Join(root, "VC113")
+		if err := os.MkdirAll(root, 0700); err != nil {
+			return localDisk
+		}
+		name = filepath.Join(root, "station.dpapi")
+	}
 	cfg, err := loadPair(name)
 	if err != nil {
 		return err
 	}
 
-	if usbEdition && !cfg.valid() {
+	if usbEdition && !stockEdition && !cfg.valid() {
 		// Copy only the saved key and folder into the USB profile at setup.
 		// Do not contact the old Wi-Fi address or modify the old pairing.
 		cfg, err = loadPair(wifiName)
@@ -142,6 +162,10 @@ func runPanel() error {
 		}
 	}
 	paired := cfg.valid() && (usbEdition && cfg.USBReady || !usbEdition && !cfg.USB)
+	prefill := cfg.Folder
+	if stockEdition && !paired {
+		prefill = prior.Folder
+	}
 	var text atomic.Value
 	var link atomic.Uint32
 	observe := func(ok bool) {
@@ -179,6 +203,13 @@ func runPanel() error {
 		}
 		m := &labMachine{root: root, mount: cfg.Folder, pub: kit.pub, factory: kit.base, probe: kit.probe,
 			dev: d, platform: "vita", now: time.Now, progress: progress, usb: usbEdition, areaChecked: cfg.USBAreaChecked, contact: observe}
+		if stockEdition {
+			stock, err := m.stockDevice(d.usb, cfg)
+			if err != nil {
+				return err
+			}
+			m.dev = stock
+		}
 		if resume {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -207,7 +238,8 @@ func runPanel() error {
 		return nil
 	}
 
-	return labui.Run(labui.Settings{Paired: paired, USB: usbEdition, Folder: cfg.Folder}, labui.Actions{
+	return labui.Run(labui.Settings{Paired: paired, USB: usbEdition, Stock: stockEdition, Folder: prefill, CardConfig: cfg.CardConfig}, labui.Actions{
+		CardConfig: func() string { return cfg.CardConfig },
 		Setup: func(v labui.Settings) error {
 			if usbEdition {
 				drive, err := usbDriveRoot(v.FTP)
@@ -229,7 +261,12 @@ func runPanel() error {
 					}
 					cfg = pending
 				}
-				if _, err = stageUSBDrive(drive, kit, pending.Key, usbPrevious(), requirePair); err != nil {
+				if stockEdition {
+					err = vcStageDrive(drive, kit, prior, &pending)
+				} else {
+					_, err = stageUSBDrive(drive, kit, pending.Key, usbPrevious(), requirePair)
+				}
+				if err != nil {
 					return err
 				}
 				pending.USBReady = true

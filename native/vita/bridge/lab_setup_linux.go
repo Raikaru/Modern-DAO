@@ -42,11 +42,12 @@ func setupCommand(out io.Writer, args []string) error {
 	root := f.String("reports", "", "local report folder")
 	platform := f.String("platform", "vita", "vita or host")
 	requireUSB := f.Bool("usb", false, "require the first link and the USB-specific setup receipts")
+	requireVC := f.Bool("vcusb", false, "require stock VitaCompanion USB and the application power check")
 	firstID := f.String("baseline-receipt", "", "explicit baseline retry, if needed")
 	secondID := f.String("update-receipt", "", "explicit update retry, if needed")
 	if f.Parse(args) != nil || f.NArg() != 0 || *root == "" || *pub == "" || *a == "" || *b == "" ||
-		(*platform != "host" && *platform != "vita") {
-		return errors.New("usage: trail-results setup -pub HEX -baseline FIRST.daq -update SECOND.daq -reports DIR [-platform vita|host] [-usb] [-baseline-receipt ID] [-update-receipt ID]")
+		(*platform != "host" && *platform != "vita") || (*requireUSB && *requireVC) {
+		return errors.New("usage: trail-results setup -pub HEX -baseline FIRST.daq -update SECOND.daq -reports DIR [-platform vita|host] [-usb|-vcusb] [-baseline-receipt ID] [-update-receipt ID]")
 	}
 	key, err := qapack.ParsePublicKey(*pub)
 	if err != nil {
@@ -60,6 +61,12 @@ func setupCommand(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	if *requireVC {
+		link, err := readSetupLink(*root, first.ID, *platform, "linked")
+		if err != nil || link.Transport != "vcusb" {
+			return errors.New("expected stock VitaCompanion USB evidence")
+		}
+	}
 	return checkSetup(out, *root, *platform, first, second, *firstID, *secondID, *requireUSB)
 }
 
@@ -71,6 +78,9 @@ type setupLink struct {
 	Areas     *bool  `json:"area_files"`
 	Transport string `json:"transport"`
 	Reserve   *bool  `json:"battery_reserve"`
+	Version   string `json:"version"`
+	Policy    string `json:"power_policy"`
+	Station   *bool  `json:"station"`
 }
 
 func readSetupLink(dir, id, platform, name string) (setupLink, error) {
@@ -78,8 +88,18 @@ func readSetupLink(dir, id, platform, name string) (setupLink, error) {
 	if err := readReceipt(dir, id, name, &link); err != nil {
 		return setupLink{}, err
 	}
-	if link.Step != "linked" || link.Platform != platform || link.Power == nil || link.Title == nil || link.Areas == nil {
+	if link.Step != "linked" || link.Platform != platform || link.Title == nil || link.Areas == nil {
 		return setupLink{}, errors.New("incomplete or mismatched link receipt")
+	}
+	if link.Transport == "vcusb" {
+		if name != "linked" || link.Version != "1.13" || link.Policy != "qa-app" || link.Station == nil || !*link.Station ||
+			link.Power != nil || link.Reserve != nil {
+			return setupLink{}, errors.New("inconsistent stock USB policy or station receipt")
+		}
+		return link, nil
+	}
+	if link.Power == nil || link.Version != "" || link.Policy != "" || link.Station != nil {
+		return setupLink{}, errors.New("missing power flag or mixed transport evidence")
 	}
 	if link.Transport == "usb" {
 		if link.Reserve == nil || (*link.Reserve && *link.Power) {
@@ -153,7 +173,20 @@ func checkSetup(out io.Writer, dir, platform string, first, second *qapack.Job, 
 	}
 	// These flags describe the first reply only. A user can connect power
 	// or finish installing the title before the first test starts.
-	fmt.Fprintf(out, "initial link  power %t  title %t  area files %t\n", *linked.Power, *linked.Title, *linked.Areas)
+	if linked.Transport == "vcusb" {
+		if !vcCompatible(first) || !vcCompatible(second) {
+			return errors.New("missing QA power policy")
+		}
+		for _, step := range []string{"staged", "area-checked"} {
+			var note struct{ Platform, Step, Transport string }
+			if err := readReceipt(dir, first.ID, "usb-"+step, &note); err != nil || note.Platform != platform || note.Step != step || note.Transport != "usb" {
+				return errors.New("missing stock USB setup evidence")
+			}
+		}
+		fmt.Fprintf(out, "stock VitaCompanion 1.13 USB  plaintext  power checked by QA app  title %t  areas %t\n", *linked.Title, *linked.Areas)
+	} else {
+		fmt.Fprintf(out, "initial link  power %t  title %t  area files %t\n", *linked.Power, *linked.Title, *linked.Areas)
+	}
 	var last int64
 	for _, batch := range []struct {
 		name, id string

@@ -1,0 +1,104 @@
+DAO Trail Offline USB | VitaCompanion 1.13 | Windows x64
+========================================================
+
+Use this only on your dedicated development Vita with Wi-Fi OFF.
+
+The official plugin starts an FTP server and a command service when the
+Vita joins Wi-Fi. They offer broad device access. Closing the panel does
+not disable them. Use only a trusted USB computer and cable. If you want
+to use the Vita online, leave this kit inactive. Your PC stays online
+for the rclone folder. The USB protocol is plaintext.
+
+This kit upgrades the existing DAO Trail USB 2 station. It requires the
+same Windows account, the verified card, the installed DAO QA app
+(DAOQA0001), and the official 1.13 kernel driver already in ur0:tai.
+There is no VPK or new kernel module to install. No Content Manager
+Assistant is needed. No program in this kit edits your tai configuration.
+
+Before starting
+---------------
+Charge the Vita, back up your current configuration and make sure you
+can restore it. Close the old panel. Turn off Vita Wi-Fi before enabling
+the stock plugin. Keep Wi-Fi off for the entire time it is enabled.
+
+One-time switch
+---------------
+1. Extract the ZIP to a local folder on the PC. Open DAO Trail Offline
+   USB.exe. Keep its two .daq files and vitacompanion.suprx beside it.
+
+2. In VitaShell, use the same USB storage selection that passed the USB 2
+   area check. Press SELECT to connect the drive. In the panel check the
+   rclone folder, enter the Vita drive letter and choose Stage two files.
+   Wait for success, eject in Windows, then press Circle to leave drive
+   mode. Leave YAMT and all storage settings unchanged.
+
+   If the panel warns about another configuration, pause here. On
+   some setups the loader reads ux0:tai/config.txt first. The card
+   Windows can see may differ from the boot volume. The panel checks
+   just the name and type on the selected card and includes this one
+   observation in the first waiting report. It cannot establish which
+   configuration loaded. Do not delete, rename or edit either config
+   based solely on this warning.
+
+3. Using VitaShell, COPY both of these files together from
+   ux0:data/dao-trail-qa/ to ur0:tai/
+
+       vitacompanion.suprx
+       vitacompanion_usb.txt
+
+   Keep the original copies in the QA folder. The .txt file enables USB
+   at boot. The PC checks its copy on ux0 to recognize the card.
+   Stop if either destination already contains an unfamiliar file.
+
+4. In the active ur0:tai/config.txt, find your single Trail Companion
+   line under the existing *main section. Replace only that line with
+
+       ur0:tai/vitacompanion.suprx
+
+   Leave ur0:tai/vitacompanion_kernel.skprx under *KERNEL and preserve
+   every other line. Do not enable both user modules. If the active file
+   or previous line is uncertain, stop without editing.
+
+5. Save and restart once. Unlock the Vita, leave the home screen open,
+   and keep the cable connected. Do not start VitaShell USB mode or any
+   other app. The stock plugin requests USB 15 seconds after boot. The
+   PC connects automatically and starts the first six checks.
+
+What to expect
+--------------
+The panel checks the official version, USB status, matching card label,
+QA title and six area files. It verifies the installed program before
+swapping in a signed QA program. It launches only DAOQA0001. The checks
+run in the foreground. Receiving a setup or waiting report alone does
+not prove a connection. Stock VitaCompanion never writes link-state.txt.
+
+Keep the PC, panel, rclone mount and Vita running for further tests. The
+panel accepts only signed test packages. The PC writes results to your
+private DAO Vita Bench folder. Reports can include images of the QA app.
+The cable may not supply enough power. The QA app pauses before a test
+if the Vita is below 50% without external power. The version check and
+app update happen before that battery check. Monitor the first runs,
+battery level and temperature before allowing unattended use.
+
+Pause and restore
+-----------------
+Pause stops the PC worker. Circle in the QA app requests a local stop.
+Resume after checking power. Wait for the QA app to exit before making
+any changes. The official plugin can keep the Vita awake while idle.
+
+To return to normal use, close the panel. While still offline use
+VitaShell directly, without SELECT. Restore the previous *main entry
+from your backup or disable only the test user module. Rename just
+ur0:tai/vitacompanion_usb.txt to vitacompanion_usb.off. Restart with
+Wi-Fi still off. If retiring both QA plugins entirely, use the original
+pre-setup backup to identify only the QA entries to disable. Preserve
+other plugin settings. Re-enable Wi-Fi only after the stock user module
+is inactive. Normal USB storage mode is unavailable while serial is on.
+
+If a test never starts, the panel sends a limited status category to the
+private folder. Leave the installation unchanged. Do not repeat file
+copies, install other drivers or change unrelated settings.
+
+Upstream release and USB notes
+https://github.com/devnoname120/vitacompanion/releases/tag/1.13
+https://github.com/devnoname120/vitacompanion/blob/1.13/docs/usb.md

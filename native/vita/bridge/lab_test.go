@@ -253,11 +253,17 @@ func TestLabReleaseKit(t *testing.T) {
 	if root == "" {
 		t.Skip("run with the kit builder's local public pins")
 	}
-	kit, err := openKit(root)
+	opener, module := openKit, "trailcompanion.suprx"
+	if stockEdition {
+		opener, module = openStockKit, stockUserName
+	}
+	kit, err := opener(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Count(kit.module, kit.pub) != 1 || !strings.Contains(string(kit.module), "DAOQA0001") {
+	if stockEdition {
+		checkStockStaging(t, kit)
+	} else if bytes.Count(kit.module, kit.pub) != 1 || !strings.Contains(string(kit.module), "DAOQA0001") {
 		t.Fatal("wrong module pin or test title")
 	}
 	if strings.Join(kit.base.Commands, " ") != "status forest-physics forest-walk" ||
@@ -267,7 +273,7 @@ func TestLabReleaseKit(t *testing.T) {
 	if bytes.Equal(kit.base.Self, kit.probe.Self) {
 		t.Fatal("no executable update to prove")
 	}
-	if usbEdition {
+	if usbEdition && !stockEdition {
 		if err = checkUSBKit(root, kit); err != nil {
 			t.Fatal(err)
 		}
@@ -305,7 +311,7 @@ func TestLabReleaseKit(t *testing.T) {
 		}
 	}
 	fake := t.TempDir()
-	for _, name := range []string{"baseline.daq", "update-test.daq", "trailcompanion.suprx"} {
+	for _, name := range []string{"baseline.daq", "update-test.daq", module} {
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			t.Fatal(err)
@@ -314,7 +320,7 @@ func TestLabReleaseKit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"baseline.daq", "update-test.daq", "trailcompanion.suprx"} {
+	for _, name := range []string{"baseline.daq", "update-test.daq", module} {
 		file := filepath.Join(fake, name)
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -324,7 +330,7 @@ func TestLabReleaseKit(t *testing.T) {
 		if err = saveFile(file, data); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = openKit(fake); err == nil {
+		if _, err = opener(fake); err == nil {
 			t.Fatal("accepted altered kit", name)
 		}
 		data[len(data)-1] ^= 1

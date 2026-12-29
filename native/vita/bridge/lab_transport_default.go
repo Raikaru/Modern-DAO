@@ -1,4 +1,4 @@
-//go:build lab && !labusb
+//go:build lab && !labusb && !vcusb
 
 package main
 

@@ -325,6 +325,20 @@ func (m *labMachine) step(ctx context.Context) (time.Duration, error) {
 			}
 			return idlePoll, err
 		}
+		if _, stock := m.dev.(*vcDevice); stock && !s.Linked {
+			// The upstream link is plaintext. Record the actual checks,
+			// without manufacturing charger or authenticated-link evidence.
+			report := map[string]any{"platform": m.platform, "step": "linked", "transport": "vcusb",
+				"version": "1.13", "power_policy": "qa-app", "title": flags&hasTitle != 0,
+				"area_files": flags&hasPacks != 0, "station": true}
+			if err = m.jsonReport(s.Baseline, "linked", report); err != nil {
+				return idlePoll, err
+			}
+			s.Linked, s.USBLinked = true, true
+			if err = m.save(s); err != nil {
+				return idlePoll, err
+			}
+		}
 		if m.usb && !s.USBLinked {
 			if err = m.jsonReport(s.Baseline, "usb-linked", map[string]any{"platform": m.platform, "step": "linked", "transport": "usb", "external_power": flags&hasPower != 0, "battery_reserve": flags&hasUSBReserve != 0, "title": flags&hasTitle != 0, "area_files": flags&hasPacks != 0}); err != nil {
 				return idlePoll, err

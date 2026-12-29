@@ -176,6 +176,10 @@ func newFixture(t *testing.T) *fixtureLab {
 			l.put("ux0:data/dao-area/"+a+suffix, make([]byte, 32))
 		}
 	}
+	if os.Getenv("TRAIL_LAB_STOCK") == "1" {
+		l.startStock()
+		return l
+	}
 	if os.Getenv("TRAIL_LAB_USB") == "1" {
 		l.startTestUSB()
 		return l

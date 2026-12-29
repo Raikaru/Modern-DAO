@@ -18,6 +18,8 @@ type Settings struct {
 	Folder, FTP string
 	Paired      bool
 	USB         bool
+	Stock       bool
+	CardConfig  string
 }
 
 // Each device operation is a separate exchange. Show the outcome of the
@@ -34,12 +36,13 @@ const (
 // staging finishes. Start and Resume should launch work and return promptly.
 // Pause should stop work before returning. Status supplies short, public text.
 type Actions struct {
-	Setup  func(Settings) error
-	Start  func() error
-	Pause  func()
-	Status func() string
-	Link   func() LinkState
-	Resume func() error
+	Setup      func(Settings) error
+	CardConfig func() string
+	Start      func() error
+	Pause      func()
+	Status     func() string
+	Link       func() LinkState
+	Resume     func() error
 }
 
 type operation int
@@ -59,10 +62,11 @@ type request struct {
 }
 
 type response struct {
-	op   operation
-	text string
-	err  error
-	link LinkState
+	op         operation
+	cardConfig string
+	text       string
+	err        error
+	link       LinkState
 }
 
 // Only this goroutine calls the supplied functions. The queues hold at most
@@ -75,6 +79,9 @@ func (p *panel) worker(a Actions) {
 		switch job.op {
 		case setup:
 			r.err = a.Setup(job.settings)
+			if r.err == nil && a.CardConfig != nil {
+				r.cardConfig = a.CardConfig()
+			}
 		case start:
 			r.err = a.Start()
 			running = r.err == nil
@@ -108,7 +115,9 @@ type panel struct {
 	paired, started, paused bool
 	polling, closing, done  bool
 	instructions            bool
+	cardConfig              string
 	usb                     bool
+	stock                   bool
 	checkDrive              bool
 	link                    LinkState
 }
@@ -218,6 +227,7 @@ func (p *panel) finish(r response) {
 		switch r.op {
 		case setup:
 			p.paired, p.instructions = true, true
+			p.cardConfig = r.cardConfig
 		case start, resume:
 			p.link = Checking
 			p.started, p.paused = true, false
@@ -311,7 +321,8 @@ func Run(initial Settings, a Actions) error {
 	cursor, _, _ := loadCursor.Call(0, 32512) // IDC_ARROW
 	p := &panel{
 		window: window{layout: sizing, module: module, colors: make(map[control]paint)},
-		paired: initial.Paired, usb: initial.USB, jobs: make(chan request, 2), responses: make(chan response, 2), stopped: make(chan struct{}),
+		paired: initial.Paired, usb: initial.USB, stock: initial.Stock, cardConfig: initial.CardConfig,
+		jobs: make(chan request, 2), responses: make(chan response, 2), stopped: make(chan struct{}),
 	}
 	defer func() {
 		for _, obj := range p.objects {
@@ -331,6 +342,9 @@ func Run(initial Settings, a Actions) error {
 	title := "DAO Trail Lab"
 	if initial.USB {
 		title = "DAO Trail USB"
+	}
+	if initial.Stock {
+		title = "DAO Trail - VitaCompanion USB"
 	}
 	hwnd, _, err := createWindow.Call(0, atom, uintptr(unsafe.Pointer(wide(title))), wsOverlapped,
 		uintptr(p.x), uintptr(p.y), uintptr(p.w), uintptr(p.h), 0, 0, module, 0)
