@@ -113,7 +113,10 @@ SceUID sceIoOpen(const char *name, int flags, SceMode mode)
 {
     if (flags == SCE_O_RDONLY) return open(name, O_RDONLY | O_NOFOLLOW);
     if (flags != (SCE_O_WRONLY | SCE_O_TRUNC | SCE_O_CREAT) || mode != 0600) return -1;
-    return open(name, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    int fd = open(name, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd < 0 && errno == ENOENT && !strcmp(name, JOB_DIR "link-state.txt"))
+        mark("note-before-card");
+    return fd;
 }
 
 int sceIoClose(SceUID fd) { return close(fd); }

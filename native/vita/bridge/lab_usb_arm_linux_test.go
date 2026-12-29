@@ -45,6 +45,12 @@ func (l *fixtureLab) usbNote(stage string) {
 func (l *fixtureLab) startTestUSB() {
 	l.Helper()
 	l.put(box+"/usb-enabled.txt", []byte(usbEnabledText))
+	l.runUSBWorker()
+	l.usbNote("READY 00000000")
+}
+
+func (l *fixtureLab) runUSBWorker() {
+	l.Helper()
 	cmd := exec.Command(filepath.Join(l.root, "vc-host", "trailcompanion"))
 	cmd.Dir = l.dir
 	cmd.Stderr = os.Stderr
@@ -65,13 +71,47 @@ func (l *fixtureLab) startTestUSB() {
 			l.Error("fixture did not release USB on shutdown")
 		}
 	})
-	l.usbNote("READY 00000000")
 	l.d.endpoint = netip.MustParseAddrPort("127.0.0.1:0") // host report label only
 	l.d.usb = &usbBus{open: func(ctx context.Context) (usbPort, error) {
 		return usbTestPipe{stdout.(*os.File), stdin.(*os.File)}, nil
 	}}
 	l.m.usb = true
 	l.m.dev = l.d
+}
+
+// A module installed on internal storage may see the card only after
+// startup. A missing diagnostics directory must neither start the USB
+// provider nor permanently suppress the first note when the card appears.
+func TestLoopbackUSBLateCard(t *testing.T) {
+	root := os.Getenv("TRAIL_LAB_FIXTURES")
+	if os.Getenv("TRAIL_LAB_USB") != "1" || !filepath.IsAbs(root) {
+		t.Skip("requires the ARM USB shell simulator")
+	}
+	l := &fixtureLab{T: t, dir: t.TempDir(), root: root, m: &labMachine{}}
+	l.put("loopback-only", nil)
+	l.runUSBWorker()
+	until := time.Now().Add(5 * time.Second)
+	for !l.exists("note-before-card") {
+		if time.Now().After(until) {
+			t.Fatal("worker did not try writing a note before card availability")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if l.exists("usb-started") || l.exists(box+"/link-state.txt") {
+		t.Fatal("opened USB or created a note without the test volume")
+	}
+	l.put(box+"/usb-enabled.txt", []byte(usbEnabledText))
+	l.usbNote("PAIR-FILE 00000000")
+	if l.exists("usb-started") {
+		t.Fatal("provider started without a pairing")
+	}
+	l.d.key[0] = 1
+	l.put(box+"/pair.bin", l.d.key[:])
+	l.usbNote("READY 00000000")
+	if _, err := l.d.check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	l.usbNote("VERIFIED 00000000")
 }
 
 func TestLoopbackUSB(t *testing.T) {

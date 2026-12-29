@@ -59,6 +59,34 @@ the separate USB pairing under per-user DPAPI, retaining the old profile.
 Keep all copies of the pairing private, including a previously selected
 card. Never put a pairing or signing seed in the synced folder.
 
+### When the module leaves no note after a restart
+
+First check the active configuration against the actual filenames in
+VitaShell. Each entry belongs in exactly one section. A correct-looking
+configuration does not prove that the shell loaded both modules.
+The [upstream installation instructions](https://github.com/devnoname120/vitacompanion/tree/1.13)
+place both modules on internal storage. For a station using a remapped
+card, the owner can test that location without changing the storage
+mapping or the Windows pairing.
+
+1. Back up the active configuration. Confirm the USB driver already exists
+   at `ur0:tai/vitacompanion_kernel.skprx`. Leave its `*KERNEL` entry alone.
+2. Copy the verified USB build of `trailcompanion.suprx` from the setup
+   directory into `ur0:tai/`. Preserve the copy on the card. Stop if an
+   unfamiliar file already exists at the destination.
+3. In `*main`, replace just the DAO user module path with
+   `ur0:tai/trailcompanion.suprx`. Keep a single entry. Leave the pairing,
+   enable marker, area files and QA app on `ux0:`.
+4. Restart and unlock the Vita. Leave it on the home screen for one minute.
+   If the panel still has no reply, check the note below in VitaShell.
+   To undo this test, restore the previous DAO entry and restart.
+
+This test separates early module location from the later data mount.
+The code still requires the card to read the enable marker and pairing.
+If the internal copy is active, a future change to the user module also
+requires updating that copy locally. Normal signed QA app updates leave
+the two modules alone.
+
 ## USB provider and scope
 
 Use the unmodified `vitacompanion_kernel.skprx` from
