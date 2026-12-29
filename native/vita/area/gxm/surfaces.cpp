@@ -6,7 +6,14 @@ namespace dao::vita::gxm {
 Session::Session()
 {
     SceGxmInitializeParams params{};
+#ifdef DAO_GXM_TWO_PENDING
+    // A front buffer and two queued swaps need three distinct surfaces.
+    // The two independently fenced CPU staging slots never change here.
+    static_assert(displayBuffers == 3);
+    params.displayQueueMaxPendingCount = 2;
+#else
     params.displayQueueMaxPendingCount = 1;
+#endif
     params.displayQueueCallback = display;
     params.displayQueueCallbackDataSize = sizeof(Flip);
     params.parameterBufferSize = SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE;

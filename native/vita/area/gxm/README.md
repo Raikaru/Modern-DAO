@@ -170,10 +170,13 @@ falloff, capacity, projection, depth and these visibility limits.
 
 ## Timing and storage
 
-The display queue permits one pending swap. The third native buffer lets
-GXM start the next render while one buffer is still on screen and another
-is waiting to flip. Set `-DDAO_GXM_TRIPLE_BUFFER=OFF` in CMake for a
-two-buffer comparison on the same route. Each successful enqueue rotates
+The default display queue permits one pending swap. The third native
+buffer lets GXM start the next render while one buffer is still on
+screen and another is waiting to flip. Set `-DDAO_GXM_TWO_PENDING=ON`
+for a second pending swap. This can absorb irregular frame preparation
+but increase control latency. It requires three display buffers.
+Set both `DAO_GXM_TWO_PENDING` and `DAO_GXM_TRIPLE_BUFFER` to `OFF` for
+a two-buffer comparison on the same route. Each successful enqueue rotates
 the display buffer and the independent pair of staging slots. A retry
 keeps both indices. No extra texture or actor slot is allocated.
 
