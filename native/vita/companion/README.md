@@ -308,8 +308,11 @@ to the existing private folder. The current version distinguishes an
 inspection from an attempted update, describes the stage where an
 update stopped and can name the visible volumes. It has no address,
 file contents, identities or credential fields. The first checker only
-reported `first` in several of these cases. A diagnostic report is separate from a linked
-receipt and can never count as a test result.
+reported `first` in several of these cases. A missing companion file,
+declining the update and a failure before the swap could give the same
+report. The Windows prompt defaults to **No**. An update is confirmed
+only when the final readback succeeds. A diagnostic report is separate
+from a linked receipt and can never count as a test result.
 
 For a first-release installation, package the owner tool only from the
 reviewed old and new modules with the same pinned publisher. The Windows
