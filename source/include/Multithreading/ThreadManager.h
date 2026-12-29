@@ -1,4 +1,7 @@
 #pragma once
+#ifdef DAO_LINUX_ENGINE
+#include <atomic>
+#endif
 
 #include "ECBase/ECDynArray.h"
 #include "Multithreading/Event.h"
@@ -46,5 +49,8 @@ class ThreadManager
     Event event;                                  // +0x60
     bool shuttingDown;                            // +0x64
     bool started;                                 // +0x65
+#ifdef DAO_LINUX_ENGINE
+    std::atomic<bool> draining{false};
+#endif
 };
 } // namespace Multithreading

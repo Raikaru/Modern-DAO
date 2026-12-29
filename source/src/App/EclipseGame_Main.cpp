@@ -2082,6 +2082,18 @@ bool EclipseGame::Update()
         applyGammaPending = 0;
     }
     bool pumped = platform->PumpMessages(&exitCodeField);
+#ifdef DAO_LINUX_ENGINE
+    if (pumped)
+    {
+        // SDL asked to close. Finish the last submission before waking the
+        // shutdown path, and never submit another frame to a retired worker.
+        if (g_graphics)
+            g_graphics->WaitForRenderThread();
+        exitRequested = 1;
+        Multithreading::ThreadManager::Get()->RequestShutdown();
+        return false;
+    }
+#endif
     if (!IsInputSuspended())
     {
         DispatchInput();

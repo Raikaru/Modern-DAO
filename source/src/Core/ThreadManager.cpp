@@ -112,7 +112,7 @@ Multithreading::Task *Multithreading::TaskDeque::PopFront()
     {
         return s_nullTask;
     }
-    Task *&task = front();
+    Task *task = front();
     pop_front();
     return task;
 }
@@ -317,13 +317,24 @@ bool Multithreading::ThreadManager::QueueTask(Task *waiter, ECResMan::ReadReques
         return true;
     }
     slot->mutex.Lock(-1);
+#ifdef DAO_LINUX_ENGINE
+    // A submitter can reach this lock after shutdown has drained the queue.
+    // The update queue stays alive to receive the final shutdown task.
+    if (slot != queueByKind[1] && draining.load(std::memory_order_acquire))
+    {
+        slot->mutex.Unlock();
+        arg->RunInline();
+        return true;
+    }
+#endif
     TaskKeyOf keyExtractor;
     memset(&keyExtractor, 0, sizeof(keyExtractor));
     unsigned int key = keyExtractor(arg);
     std::deque<Task *> *q = &slot->queues[key];
+    // A worker may run and delete the task as soon as the lock is released.
+    const int count = arg->GetStageCount();
     q->push_back(waiter);
     slot->mutex.Unlock();
-    int count = arg->GetStageCount();
     slot->sem.Release(count);
     return true;
 }
@@ -332,9 +343,14 @@ bool Multithreading::ThreadManager::QueueTask(Task *waiter, ECResMan::ReadReques
 bool Multithreading::ThreadManager::DrainWorkerQueues()
 {
     TaskQueue *saved = queueByKind[1];
+#ifdef DAO_LINUX_ENGINE
+    // Keep queue destinations immutable while workers can still submit.
+    draining.store(true, std::memory_order_release);
+#else
     for (unsigned i = 0; i < 11; ++i)
         if (i != 1)
             queueByKind[i] = 0;
+#endif
     unsigned count = taskQueues.InlineSize();
     for (unsigned i = 0; i < count; ++i)
     {

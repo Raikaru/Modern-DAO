@@ -1,4 +1,7 @@
 #pragma once
+#ifdef DAO_LINUX_ENGINE
+#include <atomic>
+#endif
 
 #include "Port/Threads.h"
 #include <ECBase/ECString.h>
@@ -26,7 +29,11 @@ class Thread
     bool finishSignaled;      // +0x51
     bool isFirstThread;       // +0x52
     bool unk53;               // +0x53
+#ifdef DAO_LINUX_ENGINE
+    std::atomic<bool> waitingForFinalTask{false};
+#else
     bool waitingForFinalTask; // +0x54
+#endif
 };
 } // namespace Multithreading
 

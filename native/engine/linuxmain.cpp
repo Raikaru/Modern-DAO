@@ -415,7 +415,6 @@ class LinuxPlatform final : public Eclipse::IPlatform
         const auto quit = display().pump();
         if (!quit.requested)
             return false;
-        Multithreading::ThreadManager::Get()->RequestShutdown();
         if (exitCode)
             *exitCode = quit.code;
         return true;
