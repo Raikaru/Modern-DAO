@@ -59,6 +59,9 @@ struct Draw {
     // MaskA and MaskA2 select palette layers. The final map is baked light.
     std::array<std::uint32_t, 3> maps{};
     Cull cull = Cull::none;
+    // Straight alpha, depth tested with writes disabled. Order these draws
+    // after depth-writing surfaces and sort back to front if they overlap.
+    bool alphaBlend = false;
 };
 
 struct Lighting {

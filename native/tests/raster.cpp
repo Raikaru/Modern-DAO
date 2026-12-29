@@ -69,6 +69,37 @@ static void verify(Renderer &renderer, unsigned w, unsigned h, unsigned side) {
         throw std::runtime_error("Unexpected pixel values");
 }
 
+static void verifyBlending(Renderer &renderer) {
+    renderer.resize(64, 32);
+    auto scene = plane(1);
+    scene.textures[0] = {1, 1, {200,160,120,255}};
+    scene.textures[1] = {1, 1, {0,0,0,64}};
+    renderer.upload(scene);
+    Frame frame;
+    // The adjacent masked draw must discard. The first translucent draw
+    // darkens both halves. A more distant one contributes only at right.
+    frame.draws = {{0,6,0}, {0,6,1}, {0,6,1}, {0,6,1}, {0,6,1}};
+    frame.draws[0].transform.clip[14] = .75f;
+    for (unsigned i = 2; i < frame.draws.size(); ++i)
+        frame.draws[i].alphaBlend = true;
+    frame.draws[2].transform.clip[14] = .25f;
+    frame.draws[3].transform.clip[14] = .5f;
+    frame.draws[3].transform.clip[0] = .5f;
+    frame.draws[3].transform.clip[12] = .5f;
+    frame.draws[4].transform.clip[14] = .875f; // Behind the opaque layer.
+    for (bool batch : {false,true}) {
+        frame.batch = batch;
+        Image result{};
+        renderer.render(frame, &result);
+        for (unsigned i = 0; i < 64*32; ++i) {
+            const int expected = i%64 < 32 ? 150 : 112;
+            if (std::abs(int(result.rgba[i*4])-expected) > 1 || result.rgba[i*4+3] != 255)
+                throw std::runtime_error("Unexpected depth or alpha blending");
+        }
+    }
+    std::puts("alpha coverage, ordering, batching and depth checks passed");
+}
+
 static void verifyTerrain(Renderer &renderer) {
     constexpr unsigned size = 32;
     renderer.resize(size, size);
@@ -220,6 +251,7 @@ int main(int argc, char **argv) try {
     verify(renderer, 1280, 800, 32);
     verify(renderer, 1920, 1080, 128);
     verifyTerrain(renderer);
+    verifyBlending(renderer);
     verifyFlight(renderer);
     verifyLevels(renderer);
     auto bad = plane(1);

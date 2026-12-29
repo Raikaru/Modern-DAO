@@ -1,4 +1,5 @@
 #version 450
+layout(constant_id = 0) const bool alphaBlend = false;
 layout(location = 0) in vec2 texCoord;
 layout(location = 1) in vec4 color;
 layout(location = 2) flat in vec3 surface;
@@ -40,7 +41,7 @@ vec3 terrain(vec2 uv, float repeats) {
 void main() {
     vec4 base = surface.x > 0.0 ? vec4(terrain(texCoord, surface.x), 1.0) : texture(diffuse, texCoord);
     vec4 lit = base * color;
-    if (lit.a < 0.40)
+    if (!alphaBlend && lit.a < 0.40)
         discard;
     if (surface.z > 0.0) {
         vec4 light = texture(baked, lightCoord);
@@ -51,5 +52,5 @@ void main() {
         float haze = surface.y / gl_FragCoord.w;
         lit.rgb = mix(lit.rgb, env.fog.rgb, min(env.fog.a, 1.0 - exp(-haze*haze)));
     }
-    target = vec4(lit.rgb, 1.0);
+    target = vec4(lit.rgb, alphaBlend ? lit.a : 1.0);
 }

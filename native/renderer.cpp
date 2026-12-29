@@ -115,7 +115,12 @@ struct Slot {
 
 bool compatible(const Draw &a, const Draw &b) {
     return a.first == b.first && a.count == b.count && a.texture == b.texture &&
-           a.cull == b.cull && a.maps == b.maps;
+           a.cull == b.cull && a.alphaBlend == b.alphaBlend && a.maps == b.maps;
+}
+
+constexpr size_t windings = 3;
+size_t pipelineIndex(Cull mode, bool alpha) {
+    return static_cast<size_t>(mode) + (alpha ? windings : 0);
 }
 
 } // namespace
@@ -143,7 +148,7 @@ struct Renderer::Impl {
     VkRenderPass pass{};
     VkDescriptorSetLayout sets{};
     VkPipelineLayout layout{};
-    std::array<VkPipeline, 3> pipelines{};
+    std::array<VkPipeline, 2 * windings> pipelines{};
     VkSampler sampler{};
     VkExtent2D extent{};
     Buffer vertex{}, index{};
@@ -697,11 +702,23 @@ void Renderer::Impl::makePipeline() {
     try {
         shader(0, VK_SHADER_STAGE_VERTEX_BIT, scene_vert, sizeof(scene_vert));
         shader(1, VK_SHADER_STAGE_FRAGMENT_BIT, scene_frag, sizeof(scene_frag));
-        for (auto cull : {Cull::none, Cull::frontCCW, Cull::frontCW}) {
-            raster.cullMode = cull == Cull::none ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-            raster.frontFace = cull == Cull::frontCW ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &pipelines[size_t(cull)]),
-                  "vkCreateGraphicsPipelines");
+        const VkSpecializationMapEntry alphaFlag{0, 0, sizeof(VkBool32)};
+        attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        for (VkBool32 alpha : {VK_FALSE, VK_TRUE}) {
+            const VkSpecializationInfo spec{1, &alphaFlag, sizeof(alpha), &alpha};
+            stages[1].pSpecializationInfo = &spec;
+            attachment.blendEnable = alpha;
+            ds.depthWriteEnable = !alpha;
+            for (auto cull : {Cull::none, Cull::frontCCW, Cull::frontCW}) {
+                raster.cullMode = cull == Cull::none ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
+                raster.frontFace = cull == Cull::frontCW ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
+                auto &pipeline = pipelines[pipelineIndex(cull, alpha)];
+                check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &pipeline),
+                      "vkCreateGraphicsPipelines");
+            }
         }
     } catch (...) {
         releaseModules();
@@ -929,7 +946,7 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
     const auto started = Clock::now();
     require(frame.draws.size() < UINT32_MAX, "Too many instances");
     for (const auto &d : frame.draws) {
-        require(size_t(d.cull) < pipelines.size(), "Invalid cull mode");
+        require(size_t(d.cull) < windings, "Invalid cull mode");
         require(d.first <= indexCount && d.count <= indexCount - d.first &&
                 d.count && d.count % 3 == 0, "Draw outside triangle stream");
         require(d.texture < textures.size(), "Draw references a missing texture");
@@ -998,7 +1015,7 @@ bool Renderer::Impl::draw(const Frame &frame, Image *output) {
     std::array<VkDescriptorSet, 4> last{};
     for (unsigned i = 0; i < sample.instances;) {
         const auto &d = frame.draws[i];
-        const auto pipeline = pipelines[size_t(d.cull)];
+        const auto pipeline = pipelines[pipelineIndex(d.cull,d.alphaBlend)];
         if (active != pipeline) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             active = pipeline;
