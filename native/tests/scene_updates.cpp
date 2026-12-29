@@ -1,5 +1,6 @@
 #include "Port/ActiveSlots.h"
 #include "Port/SceneBatch.h"
+#include "Port/SceneObjects.h"
 #include <array>
 #include <atomic>
 #include <cstdio>
@@ -12,6 +13,70 @@
 
 using dao::port::ActiveSlots;
 using dao::port::SceneBatch;
+
+static void sceneObjects()
+{
+    using List = ECBase::ECList<int *>;
+    dao::port::SceneObjects<int *> scene(nullptr);
+    std::array<int, 1024> models{};
+    auto &list = scene.traversal();
+    std::vector<int *> expected;
+    auto verify = [&] {
+        CHECK(scene.empty() == expected.empty());
+        CHECK(std::equal(list.begin(), list.end(), expected.begin(), expected.end()));
+        std::size_t i = 0;
+        scene.each([&](int *object) { CHECK(i < expected.size() && object == expected[i++]); });
+        CHECK(i == expected.size());
+    };
+    auto add = [&](int *object) {
+        scene.push_back(object);
+        expected.push_back(object);
+    };
+    auto remove = [&](int *object) {
+        CHECK(scene.Contains(&object) == list.Contains(&object));
+        scene.ListRemoveValue(&object);
+        expected.erase(std::remove(expected.begin(), expected.end(), object), expected.end());
+        CHECK(!scene.Contains(&object) && !list.Contains(&object));
+    };
+
+    verify();
+    remove(&models[0]);
+    add(&models[0]);
+    add(&models[1]);
+    add(&models[2]);
+    List::Cursor cursor;
+    CHECK(*list.GetFirst(&cursor) == &models[0]);
+    CHECK(*list.GetNext_0xC(&cursor) == &models[1]);
+    // Removing the first model must leave a cursor on the second intact,
+    // even across duplicate insertions and growth of the contiguous index.
+    for (auto &model : models)
+        add(&model);
+    remove(&models[0]);
+    remove(&models.back());
+    CHECK(*cursor.first == &models[1]);
+    CHECK(*list.GetNext_0xC(&cursor) == &models[2]);
+    verify();
+
+    unsigned seed = 17;
+    for (unsigned i = 0; i < 4096; ++i)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        auto *model = &models[seed % models.size()];
+        if (seed >> 31)
+            add(model);
+        else
+            remove(model);
+        if (i % 37 == 0)
+            verify();
+        if (i == 2048)
+        {
+            scene.Clear();
+            expected.clear();
+            verify();
+        }
+    }
+    verify();
+}
 
 static void activity()
 {
@@ -144,8 +209,9 @@ static void lateHelper()
 
 int main()
 {
+    sceneObjects();
     activity();
     batches();
     lateHelper();
-    std::puts("Active slot ordering and scene batch completion passed");
+    std::puts("Scene object ordering, active slots and scene batch completion passed");
 }

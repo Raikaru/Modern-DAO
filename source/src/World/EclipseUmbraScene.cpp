@@ -331,12 +331,17 @@ bool EclipseUmbraScene::ApplyCutoffToNode(Graphics::IRenderableNode *node)
 // FUNCTION: 0x00467000
 void EclipseUmbraScene::ClearObjectsVisibleFlag()
 {
+#ifdef DAO_LINUX_ENGINE
+    // Clearing bit 0x20 cannot change scene membership.
+    scene->objects.each([this](GraphicsStructures::Object *object) { ClearObjectVisibleFlag(object); });
+#else
     SceneObjectList *list = scene->GetObjects();
     SceneObjectList::Cursor cursor;
     for (GraphicsStructures::Object *object = *list->GetFirst(&cursor); object; object = *list->GetNext_0xC(&cursor))
     {
         ClearObjectVisibleFlag(object);
     }
+#endif
 }
 
 // FUNCTION: 0x00467050

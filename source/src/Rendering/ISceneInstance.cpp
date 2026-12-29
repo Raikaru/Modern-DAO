@@ -122,7 +122,11 @@ Physics::IPhysicsScene *Graphics::ISceneInstance::GetPhysicsScene(int unused)
 // FUNCTION: 0x00537D70
 ECBase::ECList<GraphicsStructures::Object *> *Graphics::ISceneInstance::GetObjects()
 {
+#ifdef DAO_LINUX_ENGINE
+    return &objects.traversal();
+#else
     return &objects;
+#endif
 }
 
 // FUNCTION: 0x00537D80
@@ -411,11 +415,12 @@ void Graphics::SetFogOverride(const FogOverride *fog_or_null)
 void Graphics::ISceneInstance::DetachAllObjects()
 {
     ECBase::ECList<GraphicsStructures::Object *>::Cursor cursor;
-    GraphicsStructures::Object *object = *objects.GetFirst(&cursor);
+    ECBase::ECList<GraphicsStructures::Object *> *list = GetObjects();
+    GraphicsStructures::Object *object = *list->GetFirst(&cursor);
     while (object)
     {
         object->SetScene(0);
-        object = *objects.GetNext_0xC(&cursor);
+        object = *list->GetNext_0xC(&cursor);
     }
     this->objects.Clear();
 }

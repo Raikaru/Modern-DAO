@@ -10,6 +10,9 @@
 #include "Quaternion.h"
 #include "Graphics/SceneContainers.h"
 #include "Core/ListQueue.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/SceneObjects.h"
+#endif
 #include "Multithreading/SynchSafePointer.h"
 #include "GraphicsStructures/Object.h"
 #include "Physics/ISimulatable.h"
@@ -123,7 +126,11 @@ class ISceneInstance
     Renderer::Renderer *offscreenTarget;
     AtmosphereSky *atmosphere;
     unsigned char forceSeparateAlphaBlend;
+#ifdef DAO_LINUX_ENGINE
+    ::dao::port::SceneObjects<GraphicsStructures::Object *> objects;
+#else
     Core::ListQueue<GraphicsStructures::Object *> objects;
+#endif
     ECBase::ECDynArray<unsigned> field_0xA0;
     ECBase::ECDynArray<GraphicsStructures::Object *> updateObjects;
     ICamera *camera;
