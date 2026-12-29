@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "layout.h"
+#include "presentation.h"
 
 #include <array>
 #include <atomic>
@@ -14,15 +15,24 @@ class Session {
 public:
     Session();
     ~Session();
-    void enqueue(SceGxmSyncObject *oldBuffer, SceGxmSyncObject *nextBuffer, void *framebuffer);
+    void track(bool enabled) { history.track(enabled); }
+    bool poll(Presentation &p) { return history.poll(p); }
+    PresentationQueue::Ticket stamp(std::uint64_t serial) const
+    {
+        return history.tracking() ? history.ticket(serial, now()) : PresentationQueue::Ticket{};
+    }
+    void enqueue(SceGxmSyncObject *oldBuffer, SceGxmSyncObject *nextBuffer, void *framebuffer,
+                 PresentationQueue::Ticket ticket);
     void drain();
 
 private:
     struct Flip {
         Session *session;
         void *address;
+        PresentationQueue::Ticket ticket;
     };
     static void display(const void *);
+    PresentationQueue history;
     std::atomic<int> status{0};
     bool queued = false;
 };

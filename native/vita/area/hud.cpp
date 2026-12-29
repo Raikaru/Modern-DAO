@@ -112,7 +112,7 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
         ui.line(500,"CROSS  INSPECT     SQUARE  STATS     TRIANGLE  LINK");
     } else if (data.mode == Overlay::Mode::timings) {
         const auto &s = scene.stats();
-        ui.box(20,67,346,121,ink);
+        ui.box(20,67,359,data.cache.poolBytes ? 168 : 121,ink);
         std::snprintf(buf,sizeof(buf),"%u X %u   %u TRIANGLES",data.width,data.height,s.triangles);
         ui.text(34,80,buf,gold);
         std::snprintf(buf,sizeof(buf),"%u VISIBLE   %u CULLED",s.visible,s.culled);
@@ -121,6 +121,14 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
         ui.text(34,126,buf);
         std::snprintf(buf,sizeof(buf),"WAIT %5.1f MS   %.1f M",double(data.waitMs),double(s.travelled));
         ui.text(34,149,buf);
+        if (data.cache.poolBytes) {
+            const auto &c = data.cache;
+            std::snprintf(buf,sizeof(buf),"FULL MIPS %u / %u   IO %u",c.full,c.visible,c.pending);
+            ui.text(34,172,buf);
+            std::snprintf(buf,sizeof(buf),"POOL %.1f MB   ERRORS %u",
+                          double(c.poolBytes)/1048576.,unsigned(c.errors));
+            ui.text(34,195,buf,c.errors ? gold : mint);
+        }
         ui.line(500,"SQUARE  HIDE DISPLAY");
     }
 }

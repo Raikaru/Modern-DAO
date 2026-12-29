@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../renderer.h"
+#include "../texture_cache/layout.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -10,8 +11,8 @@ constexpr unsigned width = 960, height = 544, maxRects = 4096;
 constexpr unsigned indexLimit = 64000; // SCE_GXM_INDEX_SOURCE_INDEX_16BIT
 constexpr std::size_t maxIndexBatch = 63996; // whole triangles, next chunk word aligned
 
-std::size_t textureBytes(const Texture &texture);
-void swizzle(const Texture &texture, const std::uint8_t *source, std::uint8_t *destination);
+using texture_cache::textureBytes;
+using texture_cache::swizzle;
 
 // The shaders expect rows of a matrix acting on a column position.
 // GXM's conventional viewport faces up, with clip depth in [-w, w].

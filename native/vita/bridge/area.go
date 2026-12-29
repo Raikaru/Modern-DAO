@@ -174,7 +174,7 @@ func (q *queue) areaLink(d device, session string) error {
 }
 
 func runArea(in *bufio.Reader) error {
-	fmt.Println("DAO Trail 1.00 | PS Vita area tests")
+	fmt.Println("DAO Trail | PS Vita area tests")
 	fmt.Println("Use private Wi-Fi only. Local traffic is unencrypted. No port forwarding.")
 	fmt.Println("The link can save test reports and in-app images to DAO Vita Bench.")
 	files, err := kit()

@@ -11,7 +11,7 @@ namespace dao::vita {
 // resources remain on the main thread. One load at a time bounds peak RAM.
 class AreaLoader {
 public:
-    AreaLoader(std::string directory, AreaId area);
+    AreaLoader(std::string directory, AreaId area, std::uint32_t textureBudget = 0);
     ~AreaLoader();
     AreaLoader(const AreaLoader &) = delete;
     AreaLoader &operator=(const AreaLoader &) = delete;
@@ -23,6 +23,7 @@ private:
     void join();
     std::string directory;
     AreaId area;
+    std::uint32_t budget;
     std::exception_ptr error;
     std::atomic<bool> done{false};
     AssetPack pack;

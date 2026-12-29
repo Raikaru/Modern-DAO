@@ -175,7 +175,7 @@ private:
         renderer.resize(size.width,size.height);
         draw(renderer,areaTitle(area),"READING AREA DATA","LEFT STICK  WALK     RIGHT STICK  LOOK",
              "SQUARE  CONTROLS     TRIANGLE  LINK");
-        AreaLoader files(storage,area);
+        AreaLoader files(storage,area,textureBudget);
         while (!files.ready()) sceDisplayWaitVblankStart();
         auto pack = files.take();
         checkpoint(storage,Phase::upload,area);
@@ -234,6 +234,7 @@ private:
             simTime += micros() - start;
             scene->prepare(frame,overlay.width,overlay.height);
             overlay.run = hold ? "HOLD CIRCLE TO CLOSE" : nullptr;
+            if (overlay.mode == Overlay::Mode::timings) overlay.cache = renderer.textureStats();
             drawHud(frame,*scene,overlay);
             const auto timing = renderer.render(frame);
             waitTime += timing.waitMs;

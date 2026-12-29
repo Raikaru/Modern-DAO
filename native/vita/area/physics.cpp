@@ -1,4 +1,5 @@
 #include "physics.h"
+#include "collision_pack.h"
 #include "physics/cloth.h"
 #include "physics/queries.h"
 
@@ -270,7 +271,10 @@ struct Mixed {
 };
 } // namespace
 
-Physics::Physics(const void *data, std::size_t size) : Physics(sim::Area::decode(data, size)) {}
+Physics::Physics(const void *data, std::size_t size)
+    : Physics(isPackedCollision(data, size) ? unpackCollision(data, size) : sim::Area::decode(data, size))
+{
+}
 
 Physics::Physics(const sim::Area &area)
     : scene(std::make_unique<World>(area)), actors(area.actors.size())

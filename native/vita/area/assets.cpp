@@ -110,7 +110,7 @@ std::uint32_t crc32(const void *data, std::size_t length)
     return ~value;
 }
 
-AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics)
+AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics, std::uint32_t textureBudget)
 {
     AssetPack data;
     data.area = id;
@@ -138,19 +138,32 @@ AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics
     archive.read(data.skins, h.skins);
     archive.read(data.palettes, h.frames * h.bones);
     archive.read(data.rooms, h.rooms);
-    archive.read(data.texels, h.textureBytes);
-    data.validate();
+    data.validateTables();
+    if (textureBudget) {
+        data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
+                                                data.textures,textureBudget);
+        require(bool(data.streamed),"TEXTURE POOL EMPTY");
+    } else {
+        archive.read(data.texels, h.textureBytes);
+    }
     return data;
 }
 
 void AssetPack::validate() const
 {
+    validateTables();
+    require(streamed ? (texels.empty() && streamed.originals.size() == header.textures &&
+                        streamed.tails.size() == header.textures && streamed.textureBytes == header.textureBytes)
+                     : texels.size() == header.textureBytes, "INCOMPLETE TEXTURES");
+}
+
+void AssetPack::validateTables() const
+{
     const auto &h = header;
     checkHeader(h, fileSize);
     require(meshes.size() == h.meshes && instances.size() == h.instances && textures.size() == h.textures &&
             vertices.size() == h.vertices && indices.size() == h.indices && skins.size() == h.skins &&
-            palettes.size() == h.bones * h.frames && rooms.size() == h.rooms &&
-            texels.size() == h.textureBytes, "INCOMPLETE AREA");
+            palettes.size() == h.bones * h.frames && rooms.size() == h.rooms, "INCOMPLETE AREA");
     const std::uint32_t validRooms = h.rooms == 32 ? ~0u : (1u << h.rooms) - 1;
     for (unsigned i = 0; i < rooms.size(); ++i) {
         const auto mask = rooms[i].visibleMask;
@@ -201,8 +214,9 @@ void AssetPack::validate() const
 
 Upload AssetPack::upload() const
 {
-    require(!vertices.empty() && !texels.empty(), "AREA ALREADY UPLOADED");
-    return {header, meshes.data(), vertices.data(), indices.data(), textures.data(), texels.data(), instances.data()};
+    require(!vertices.empty() && (!texels.empty() || streamed), "AREA ALREADY UPLOADED");
+    return {header, meshes.data(), vertices.data(), indices.data(), textures.data(), texels.data(),
+            instances.data(), streamed ? &streamed : nullptr};
 }
 
 std::unique_ptr<Physics> AssetPack::makePhysics() const
@@ -219,5 +233,7 @@ void AssetPack::discardStaging()
     release(indices);
     release(textures);
     release(texels);
+    streamed = {};
+    release(collision);
 }
 } // namespace dao::vita

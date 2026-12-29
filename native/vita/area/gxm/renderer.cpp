@@ -47,6 +47,12 @@ public:
     void upload(const Upload &) override;
     void resize(unsigned w, unsigned h) override;
     gfx::Usage usage() const override;
+    texture_cache::Stats textureStats() const override
+    {
+        return assets ? assets->textureStats() : texture_cache::Stats{};
+    }
+    void trackPresentation(bool enabled) override { session.track(enabled); }
+    bool pollPresentation(Presentation &p) override { return session.poll(p); }
     gfx::Timing render(const Frame &, gfx::Image *) override;
 
 private:
@@ -197,10 +203,8 @@ void RendererImpl::prepare(const Frame &frame)
 {
     if (frame.ui.size() > maxRects) throw std::runtime_error("Too many HUD rectangles");
     draws.clear();
-    if (!frame.batches.empty()) {
-        if (!assets) throw std::runtime_error("No area uploaded");
-        assets->prepare(frame, slot, draws);
-    }
+    if (assets) assets->prepare(frame, slot, draws);
+    else if (!frame.batches.empty()) throw std::runtime_error("No area uploaded");
     auto *dst = ui[slot].data<Flat>();
     rectangle(dst, {0, 0, width, height, frame.clear | 0xff000000u}, 1.f);
     for (const Rect &r : frame.ui) {
@@ -281,6 +285,7 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
             composite(timing);
         }
         flat(false, frame.ui.size(), timing);
+        const auto submission = session.stamp(serial + 1);
         endFrame();
 
         auto &buffer = screen.buffers[slot];
@@ -298,7 +303,7 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
             for (std::size_t i = 3; i < readback->rgba.size(); i += 4) readback->rgba[i] = 255;
         }
         const auto before = now();
-        session.enqueue(screen.buffers[slot ^ 1].sync, buffer.sync, buffer.memory.data());
+        session.enqueue(screen.buffers[slot ^ 1].sync, buffer.sync, buffer.memory.data(), submission);
         waited += now() - before;
         slot ^= 1;
     } catch (...) {

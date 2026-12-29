@@ -107,6 +107,29 @@ Use `build/trail-vita/dao-area.vpk` with a matching
 SELF, LiveArea metadata, generated icons and notices. No installed game
 DLL, PhysX SDK, Vulkan loader or Windows runtime is required on the Vita.
 
+## Options after 1.00
+
+* The loader accepts the converter's optional `--packed-collision`
+  output and the earlier raw collections. Use raw data with a 1.00 VPK.
+  Packing removes duplicates without rounding vertices or changing shape
+  order. The three initial collision files shrink from 2,286,779 bytes to
+  1,203,187 bytes. This saves storage. The forest took longer to decode
+  in a desktop test.
+* Use `-DDAO_AREA_TEXTURE_MIB=8` to test the [asynchronous mip
+  cache](texture_cache/README.md). Zero, the default, keeps all textures
+  resident. A nonzero value from 2 to 48 controls one pool. The existing
+  area settings may require a larger pool to avoid visible texture changes.
+  The timings overlay shows full-detail versus visible materials and
+  pending reads. The pool applies to GXM, while the optional desktop
+  Vulkan preview always uses complete texture chains.
+* The ARMv7 builds can apply NEON to character skinning. The choice is
+  shared with the Box3D kernel selector. The `neon_calls` column still
+  counts Box3D calls only. The host `area_skinning_packs` test compares
+  actual and interpolated frames with the reference scalar loop.
+* The GXM [presentation queue](gxm/README.md#timing-and-storage) exposes
+  completion latency and successive vblank counts without blocking the
+  graphics thread. This differs from an on-GPU timestamp.
+
 ## Benchmark definitions
 
 **Physics.** Each case uses a fresh world. Spawning and allocating the

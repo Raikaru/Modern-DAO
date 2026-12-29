@@ -1,4 +1,4 @@
-DAO Trail 1.00 | Native PS Vita area test | Windows x64
+DAO Trail | Native PS Vita area test | Windows x64
 
 This homebrew test opens Forest Clearing, Elven Ruins and Denerim Market.
 It uses a separate bubble and data folder from DAO Physics 1.01. It cannot

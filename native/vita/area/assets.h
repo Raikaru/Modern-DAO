@@ -22,13 +22,17 @@ struct AssetPack {
     std::vector<Room> rooms;
     std::vector<std::uint8_t> texels;
     std::vector<std::uint8_t> collision;
+    texture_cache::Prepared streamed;
     std::uint32_t fileSize = 0;
 
-    static AssetPack load(const std::string &directory, AreaId id, bool graphics = true);
+    static AssetPack load(const std::string &directory, AreaId id, bool graphics = true,
+                          std::uint32_t textureBudget = 0);
     Upload upload() const;
     std::unique_ptr<Physics> makePhysics() const;
     void validate() const;
     // Call after uploading static data and copying the avatar's bind vertices.
     void discardStaging();
+private:
+    void validateTables() const;
 };
 } // namespace dao::vita

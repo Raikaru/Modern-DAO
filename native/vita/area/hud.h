@@ -9,6 +9,7 @@ struct Overlay {
     unsigned width = 720, height = 408;
     float fps = 0, frameMs = 0, waitMs = 0, tickMs = 0;
     const char *run = nullptr;
+    texture_cache::Stats cache{};
 };
 
 // All UI coordinates refer to the physical screen, regardless of world scale.

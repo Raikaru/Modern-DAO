@@ -17,13 +17,24 @@ SceGxmTextureFormat gpuFormat(unsigned format)
     return SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
 }
 
+void describe(SceGxmTexture *tex, const Texture &t, const std::uint8_t *address)
+{
+    check(sceGxmTextureInitSwizzled(tex, address, gpuFormat(t.format), t.width, t.height, t.levels),
+          "GXM texture");
+    check(sceGxmTextureSetMinFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM min filter");
+    check(sceGxmTextureSetMagFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM mag filter");
+    check(sceGxmTextureSetMipFilter(tex, t.levels > 1 ? SCE_GXM_TEXTURE_MIP_FILTER_ENABLED :
+                                                        SCE_GXM_TEXTURE_MIP_FILTER_DISABLED), "GXM mip filter");
+    check(sceGxmTextureSetUAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat U");
+    check(sceGxmTextureSetVAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat V");
+}
 } // namespace
 
 Assets::Assets(const Upload &data) : header(data.header)
 {
     if ((header.meshes && !data.meshes) || (header.instances && !data.instances) ||
         (header.vertices && !data.vertices) || (header.indices && !data.indices) ||
-        (header.textures && (!data.textures || !data.texels)))
+        (header.textures && (!data.textures || (!data.texels && !data.streamed))))
         throw std::runtime_error("Incomplete area upload");
     loadTextures(data);
     loadGeometry(data);
@@ -37,24 +48,28 @@ void Assets::loadTextures(const Upload &data)
         const Texture &t = data.textures[i];
         requireSpan(t.offset, t.bytes, header.textureBytes);
         total += rounded(textureBytes(t), SCE_GXM_TEXTURE_ALIGNMENT);
+        mipLevels += t.levels;
+        compressed += t.format != rgba8;
     }
+    textures[0].resize(header.textures);
+    if (data.streamed) {
+        const auto &p = *data.streamed;
+        if (p.textureBytes != header.textureBytes || p.originals.size() != header.textures ||
+            std::memcmp(p.originals.data(), data.textures, header.textures * sizeof(Texture)))
+            throw std::runtime_error("Texture archive does not match geometry");
+        textures[1].resize(header.textures);
+        for (auto &table : offsets) table.assign(header.textures, ~0u);
+        texels.allocate("DAO texture pool", p.poolBytes, Block::Kind::asset);
+        cache = std::make_unique<texture_cache::Cache>(p, texels.data(), texels.size());
+        return;
+    }
+
     texels.allocate("DAO textures", total, Block::Kind::asset);
-    textures.resize(header.textures);
     std::uint8_t *dst = texels.data();
     for (unsigned i = 0; i < header.textures; ++i) {
         const Texture &t = data.textures[i];
-        auto *tex = &textures[i];
         swizzle(t, data.texels + t.offset, dst);
-        check(sceGxmTextureInitSwizzled(tex, dst, gpuFormat(t.format), t.width, t.height, t.levels),
-              "GXM texture");
-        check(sceGxmTextureSetMinFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM min filter");
-        check(sceGxmTextureSetMagFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM mag filter");
-        check(sceGxmTextureSetMipFilter(tex, t.levels > 1 ? SCE_GXM_TEXTURE_MIP_FILTER_ENABLED :
-                                                            SCE_GXM_TEXTURE_MIP_FILTER_DISABLED), "GXM mip filter");
-        check(sceGxmTextureSetUAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat U");
-        check(sceGxmTextureSetVAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat V");
-        mipLevels += t.levels;
-        compressed += t.format != rgba8;
+        describe(&textures[0][i], t, dst);
         dst += rounded(t.bytes, SCE_GXM_TEXTURE_ALIGNMENT);
     }
 }
@@ -134,6 +149,18 @@ void Assets::reserveFrame(unsigned slot, std::uint64_t colorCount)
 
 void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
 {
+    if (cache) {
+        // The renderer waited for this slot before calling prepare. The
+        // other slot's descriptors and pinned pages cannot be modified.
+        cache->begin(slot);
+        for (const auto &batch : frame.batches) {
+            if (batch.mesh >= geometry.size()) throw std::runtime_error("Invalid draw mesh");
+            const auto &m = geometry[batch.mesh].mesh;
+            cache->request(m.texture, batch.projectedPixels, (m.flags & player) != 0);
+        }
+        cache->submit();
+    }
+    auto &table = textures[cache ? slot : 0];
     // Reserve space for camera-facing billboards and players at upload.
     // Recoloring a static instance or adding a procedural draw can increase
     // the requirement for this slot. Count it before resolving any pointers.
@@ -157,7 +184,15 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         if (!draw.colors) dynamicColors += m.vertexCount;
         draw.vertices = vertices.data<Vertex>() + m.firstVertex;
         draw.indices = indices.data() + g.indexOffset;
-        draw.texture = &textures[m.texture];
+        if (cache) {
+            const auto &t = cache->binding(m.texture);
+            auto &old = offsets[slot][m.texture];
+            if (old != t.offset) {
+                describe(&table[m.texture], t, texels.data() + t.offset);
+                old = t.offset;
+            }
+        }
+        draw.texture = &table[m.texture];
         draw.count = m.indexCount;
         draw.wide = g.wide;
         draw.cut = m.flags & cutout;
@@ -194,7 +229,13 @@ void Assets::measure(gfx::Usage &out) const
     out.textureBytes = texels.size();
     out.instanceBytes = colors.size();
     out.stagingBytes += animation[0]->size() + animation[1]->size();
+    out.stagingBytes += textureStats().stagingBytes;
     out.compressedTextures = compressed;
     out.mipLevels = mipLevels;
+}
+
+texture_cache::Stats Assets::textureStats() const
+{
+    return cache ? cache->stats() : texture_cache::Stats{};
 }
 } // namespace dao::vita::gxm

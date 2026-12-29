@@ -15,7 +15,11 @@ Session::Session()
 
 void Session::display(const void *data)
 {
-    const auto &flip = *static_cast<const Flip *>(data);
+    // The display queue copies these bytes. Do not assume its callback
+    // storage has the alignment required by our 64-bit timestamps.
+    Flip flip;
+    std::memcpy(&flip, data, sizeof(flip));
+    const auto ready = flip.ticket.series ? now() : 0;
     SceDisplayFrameBuf frame{};
     frame.size = sizeof(frame);
     frame.base = flip.address;
@@ -25,13 +29,20 @@ void Session::display(const void *data)
     frame.height = height;
     int result = sceDisplaySetFrameBuf(&frame, SCE_DISPLAY_SETBUF_NEXTFRAME);
     if (result >= 0) result = sceDisplayWaitVblankStart();
-    if (result < 0) flip.session->status.store(result, std::memory_order_release);
+    if (result < 0) {
+        flip.session->status.store(result, std::memory_order_release);
+    } else if (flip.ticket.series) {
+        const auto presented = now();
+        const auto count = static_cast<std::uint32_t>(sceDisplayGetVcount());
+        flip.session->history.complete(flip.ticket, ready, presented, count);
+    }
 }
 
-void Session::enqueue(SceGxmSyncObject *oldBuffer, SceGxmSyncObject *nextBuffer, void *framebuffer)
+void Session::enqueue(SceGxmSyncObject *oldBuffer, SceGxmSyncObject *nextBuffer, void *framebuffer,
+                      PresentationQueue::Ticket ticket)
 {
     check(status.load(std::memory_order_acquire), "Display swap");
-    const Flip flip{this, framebuffer};
+    const Flip flip{this, framebuffer, ticket};
     check(sceGxmDisplayQueueAddEntry(oldBuffer, nextBuffer, &flip), "GXM display queue");
     queued = true;
 }

@@ -32,6 +32,8 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   Mesh indices are local. An index of 64,000 or greater selects a
   widened 32-bit index buffer. Draws exceeding 63,996 indices are split
   on triangle boundaries.
+  The optional [bounded texture cache](../texture_cache/README.md) keeps
+  smaller mip chains resident and loads detail on an I/O thread.
 * The display always uses two 960×544 buffers. A 720×408 or 480×272
   world is drawn to a second pair of buffers and sampled linearly by
   a full-screen quad. The HUD supports up to 4,096 rectangles and runs
@@ -62,8 +64,9 @@ unavailable and when replacing or releasing GPU resources.
 * `usage()` reports page-rounded geometry and texture blocks, static
   instance colors, active color and depth surfaces, and staging.
   Staging includes both dynamic streams, UI buffers, context storage,
-  ring buffers, shader pools and the requested 16 MiB GXM parameter
-  buffer. Its placement is driver-managed. Driver-private allocations,
+  ring buffers, shader pools, any texture worker's staging, and the
+  requested 16 MiB GXM parameter buffer. Its placement is driver-managed.
+  Driver-private allocations,
   application vectors, source packs and screenshots are outside this
   accounting.
 * The native display and depth use 6 MiB with 256 KiB CDRAM pages.
@@ -73,6 +76,37 @@ unavailable and when replacing or releasing GPU resources.
   prefer CDRAM and can fall back to uncached main memory. The CPU-written
   streams use uncached main memory.
 
-Host layout tests and a VitaSDK link can verify data and ABI assumptions.
-The display, device-specific allocation limits and GPU performance require
-testing on a Vita.
+## Optional presentation samples
+
+Call `trackPresentation(true)` on the render thread to start a new series.
+Each successful display callback publishes a `Presentation` after its
+existing vertical blank wait. Drain `pollPresentation(sample)` on the
+render thread while it returns true and match `sample.serial` to the
+`gfx::Timing` returned by `render`. An empty result means no matching
+callback has completed since the last poll. The latest frames may still
+be queued.
+
+* `readyUs` runs from just before the final `sceGxmEndScene` call to entry
+  into the GXM display callback. It includes queued work, host scheduling
+  and any synchronous readback before display enqueue. Exclude readback
+  frames from latency comparisons.
+* `presentedUs` uses the same origin and ends immediately after the
+  callback's existing `sceDisplayWaitVblankStart`. Both values use the
+  process clock. Neither measures hardware GPU execution or LCD scanout.
+* `intervalUs` and `vblanks` are differences between successive callback
+  wakeups, using the process clock and `sceDisplayGetVcount` respectively.
+  The first sample in a series has zero deltas. Host scheduling jitter
+  affects the observed time. Tracking across a resize includes the time
+  spent resizing.
+* The lock-free queue holds 256 records. If it fills, callbacks continue
+  presenting. The next published sample reports the number of omitted
+  records in `dropped`. Deltas always refer to adjacent successful display
+  callbacks, including any omitted observations.
+
+`trackPresentation(false)` leaves previously stamped frames pollable while
+normal untracked frames continue. A later `trackPresentation(true)` starts
+fresh, discarding any unconsumed records and excluding late callbacks
+from older series. Tracking adds no GPU wait or profiler dependency.
+The host `vita_gxm_presentation` test checks these transitions, counter
+wrap, overflow and concurrent publication. Measuring real presentation
+cadence requires a Vita.

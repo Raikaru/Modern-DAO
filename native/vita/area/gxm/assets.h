@@ -19,6 +19,7 @@ public:
     explicit Assets(const Upload &);
     void prepare(const Frame &, unsigned slot, std::vector<Draw> &out);
     void measure(gfx::Usage &) const;
+    texture_cache::Stats textureStats() const;
 
 private:
     struct Geometry {
@@ -38,10 +39,13 @@ private:
     void reserveFrame(unsigned slot, std::uint64_t colorCount);
 
     Header header;
-    std::vector<SceGxmTexture> textures;
+    std::vector<SceGxmTexture> textures[2];
+    std::vector<unsigned> offsets[2];
     std::vector<Geometry> geometry;
     std::vector<Light> lighting;
     Block texels, vertices, indices, colors;
+    // Destroy the I/O worker before unmapping its destination pool.
+    std::unique_ptr<texture_cache::Cache> cache;
     std::unique_ptr<Block> animation[2];
     unsigned animatedCapacity = 0, mipLevels = 0, compressed = 0;
 };

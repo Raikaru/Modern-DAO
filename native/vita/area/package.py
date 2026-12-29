@@ -16,6 +16,25 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def application_version(sfo):
+    # VitaSDK generates two version fields. VERSION describes the base
+    # package and can stay 01.00 after APP_VER changes.
+    magic, _, keys, values, count = struct.unpack_from("<4s4I", sfo)
+    require(magic == b"\0PSF" and 20+16*count <= keys <= values <= len(sfo), "bad title table")
+    fields = {}
+    for i in range(count):
+        key, kind, n, capacity, offset = struct.unpack_from("<HHIII", sfo, 20+16*i)
+        require(keys+key < values and n <= capacity and values+offset+n <= len(sfo), "bad title field")
+        if kind == 0x204:
+            name = sfo[keys+key:values].split(b"\0", 1)[0]
+            require(name not in fields, "duplicate title field")
+            fields[name] = sfo[values+offset:values+offset+n].rstrip(b"\0")
+    require(fields.get(b"TITLE_ID") == b"DAOA60001" and fields.get(b"TITLE") == b"DAO Trail",
+            "unexpected title")
+    require(fields.get(b"APP_VER") in (b"01.00", b"01.01"), "unexpected version")
+    return fields[b"APP_VER"]
+
+
 def package(options):
     vpk = options.vpk.read_bytes()
     with zipfile.ZipFile(options.vpk) as app:
@@ -25,8 +44,7 @@ def package(options):
                 "unexpected VPK entry")
         require(all(x.endswith((".txt", ".sfo", ".xml", ".png")) or x == "eboot.bin" for x in items),
                 "unexpected VPK type")
-        sfo = app.read("sce_sys/param.sfo")
-        require(b"DAOA60001" in sfo and b"DAO Trail" in sfo and b"01.00" in sfo, "unexpected title")
+        legacy = application_version(app.read("sce_sys/param.sfo")) == b"01.00"
         require(app.read("eboot.bin")[:4] == b"SCE\0", "missing Vita SELF")
         for notice in ("ClassiCube", "box3d", "newlib", "libgloss", "vita-headers", "gcc-exception"):
             require(len(app.read("licenses/" + notice + ".txt")) > 500, "license not found")
@@ -40,6 +58,7 @@ def package(options):
             dav = (options.private_data / (name + ".dav")).read_bytes()
             collision = (options.private_data / (name + ".bin")).read_bytes()
             require(dav[:8] == b"DAOVITA\0" and struct.unpack_from("<I", dav, 8)[0] == 2, "area version")
+            require(not legacy or collision[:4] != b"DCPK", "packed collision needs a newer VPK")
             require(struct.unpack_from("<II", dav, 124) == (len(collision), zlib.crc32(collision)), "area CRC")
             kit[f"data/{name}.dav"] = dav
             kit[f"data/{name}.bin"] = collision

@@ -1,0 +1,31 @@
+add_library(dao_area_skinning STATIC skinning.cpp)
+target_compile_features(dao_area_skinning PUBLIC cxx_std_17)
+target_include_directories(dao_area_skinning PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(dao_area_skinning PRIVATE -fno-fast-math -ffp-contract=off -fno-math-errno)
+endif()
+
+# The scalar and feature-detection code keep the target's baseline ISA.
+# This is the same ARMv7 Linux opt-in as the Box3D solver comparison.
+option(DAO_AREA_ARM_NEON "Enable Vita's selectable NEON kernels on ARMv7 Linux" OFF)
+if(VITA OR CMAKE_CXX_COMPILER MATCHES "arm-vita-eabi" OR
+   (DAO_AREA_ARM_NEON AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm(v7.*|hf)?$"))
+    target_compile_definitions(dao_area_skinning PRIVATE DAO_SKINNING_NEON)
+    target_sources(dao_area_skinning PRIVATE neon.cpp)
+    set_property(SOURCE neon.cpp APPEND PROPERTY COMPILE_OPTIONS -mfpu=neon)
+endif()
+
+option(DAO_AREA_SKINNING_TESTS "Compare bulk skinning with the reference animation loop" ${BUILD_TESTING})
+if(DAO_AREA_SKINNING_TESTS)
+    add_executable(dao_area_skinning_test test.cpp)
+    target_link_libraries(dao_area_skinning_test PRIVATE dao_area_skinning)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(dao_area_skinning_test PRIVATE -ffp-contract=off)
+    endif()
+    add_test(NAME area_skinning COMMAND dao_area_skinning_test)
+    if(DAO_AREA_PACKS)
+        target_compile_definitions(dao_area_skinning_test PRIVATE DAO_SKINNING_PACKS)
+        target_link_libraries(dao_area_skinning_test PRIVATE dao_area dao_area_simd)
+        add_test(NAME area_skinning_packs COMMAND dao_area_skinning_test "${DAO_AREA_PACKS}")
+    endif()
+endif()

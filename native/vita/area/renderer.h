@@ -1,6 +1,7 @@
 #pragma once
 
 #include "format.h"
+#include "texture_cache/cache.h"
 #include "../../renderer.h" // shared dao::gfx data types from native
 #include <memory>
 #include <vector>
@@ -17,6 +18,7 @@ struct Upload {
     const Texture *textures;
     const std::uint8_t *texels;
     const Instance *instances;
+    const texture_cache::Prepared *streamed = nullptr;
 };
 
 struct Batch {
@@ -26,6 +28,7 @@ struct Batch {
     std::uint32_t tint = 0xffffffffu; // multiplied by color, R in low byte
     const Vertex *animated = nullptr;  // vertexCount vertices, valid until render returns
     std::uint32_t instance = 0xffffffffu;
+    float projectedPixels = 0;
 };
 struct Rect {
     std::uint16_t x, y, w, h;
@@ -37,12 +40,22 @@ struct Frame {
     std::vector<Rect> ui;
 };
 
+// Wall times from the last scene submission to the display callback and
+// its vblank. They include queuing and callback scheduling, not just GPU work.
+struct Presentation {
+    std::uint64_t serial = 0, readyUs = 0, presentedUs = 0, intervalUs = 0;
+    std::uint32_t vblanks = 0, dropped = 0;
+};
+
 class Renderer {
 public:
     virtual ~Renderer() = default;
     virtual void upload(const Upload &) = 0;
     virtual void resize(unsigned width, unsigned height) = 0;
     virtual gfx::Usage usage() const = 0;
+    virtual texture_cache::Stats textureStats() const { return {}; }
+    virtual void trackPresentation(bool) {}
+    virtual bool pollPresentation(Presentation &) { return false; }
     // CPU submission and waits in separate fields. Negative gpuMs when unavailable.
     // Readback, when requested, returns the fully composited 960x544 RGBA8 screen.
     virtual gfx::Timing render(const Frame &, gfx::Image *readback = nullptr) = 0;

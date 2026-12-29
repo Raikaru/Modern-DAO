@@ -270,7 +270,7 @@ std::string graphicsBenchmark(const Benchmark &job, Renderer &renderer)
 {
     progress(job,"LOADING GEOMETRY",0);
     selectNeon(neonAvailable());
-    auto pack = AssetPack::load(job.directory,job.area);
+    auto pack = AssetPack::load(job.directory,job.area,true,textureBudget);
     const auto staging = sampleMemory();
     Report csv(job,pack);
     Scene scene(std::move(pack),renderer);
@@ -345,10 +345,21 @@ gfx::Image screenshot(const Benchmark &job, Renderer &renderer)
     progress(job,"CAPTURING AREA",0);
     selectNeon(neonAvailable());
     renderer.resize(960,544);
-    Scene scene(AssetPack::load(job.directory,job.area),renderer);
+    Scene scene(AssetPack::load(job.directory,job.area,true,textureBudget),renderer);
     Frame frame;
     scene.prepare(frame,960,544);
     drawHud(frame,scene,{Overlay::Mode::minimal,960,544});
+    // Let prioritised mips arrive before readback. Never stall indefinitely
+    // on media errors or when the resident set exceeds the pool.
+    if (renderer.textureStats().poolBytes) {
+        const auto start = micros();
+        for (unsigned i = 0; i < 120 && micros()-start < 2000000; ++i) {
+            checkCancel(job);
+            renderer.render(frame);
+            const auto cache = renderer.textureStats();
+            if (!cache.pending || cache.errors) break;
+        }
+    }
     gfx::Image image{};
     renderer.render(frame,&image);
     if (image.width != 960 || image.height != 544 || image.rgba.size() != 960*544*4 ||

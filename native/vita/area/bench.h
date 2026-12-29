@@ -8,6 +8,7 @@ namespace dao::vita {
 struct Resolution { unsigned width, height; };
 inline constexpr Resolution sizes[] = {{960,544}, {720,408}, {480,272}};
 constexpr unsigned physicsSamples = 96, graphicsSamples = 180;
+inline constexpr std::uint32_t textureBudget = std::uint32_t(DAO_AREA_TEXTURE_MIB) << 20;
 std::uint64_t micros();
 
 struct Distribution {

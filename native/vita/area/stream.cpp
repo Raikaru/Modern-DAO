@@ -6,7 +6,8 @@
 #include <utility>
 
 namespace dao::vita {
-AreaLoader::AreaLoader(std::string path, AreaId id) : directory(std::move(path)), area(id)
+AreaLoader::AreaLoader(std::string path, AreaId id, std::uint32_t textureBudget)
+    : directory(std::move(path)), area(id), budget(textureBudget)
 {
 #ifdef DAO_VITA
     auto entry = [](SceSize, void *data) {
@@ -27,7 +28,7 @@ AreaLoader::AreaLoader(std::string path, AreaId id) : directory(std::move(path))
 
 void AreaLoader::read()
 {
-    try { pack = AssetPack::load(directory,area); }
+    try { pack = AssetPack::load(directory,area,true,budget); }
     catch (...) { error = std::current_exception(); }
     done.store(true,std::memory_order_release);
 }

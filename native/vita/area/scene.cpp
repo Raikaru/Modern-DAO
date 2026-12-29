@@ -1,4 +1,6 @@
 #include "scene.h"
+#include "simd/simd.h"
+#include "skinning/skinning.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -79,23 +81,6 @@ struct Frustum {
     }
 };
 
-void skin(const Vertex &v, const Skin &s, const Palette *bones, Vertex &out)
-{
-    float p[3]{}, n[3]{};
-    for (unsigned w = 0; w < 4; ++w) {
-        if (!s.weight[w]) continue;
-        const float weight = s.weight[w] * (1.f / 255);
-        const auto *m = bones[s.bone[w]].m;
-        for (unsigned i = 0; i < 3; ++i, m += 4) {
-            p[i] += weight * (v.x*m[0] + v.y*m[1] + v.z*m[2] + m[3]);
-            n[i] += weight * (v.nx*m[0] + v.ny*m[1] + v.nz*m[2]);
-        }
-    }
-    out.x = p[0]; out.y = p[1]; out.z = p[2];
-    const float scale = 127.f / std::max(.001f, length(vec(n)));
-    auto quantize = [scale](float x) { return std::int8_t(std::clamp(x*scale,-127.f,127.f)); };
-    out.nx = quantize(n[0]); out.ny = quantize(n[1]); out.nz = quantize(n[2]);
-}
 } // namespace
 
 Scene::Scene(AssetPack pack, Renderer &renderer) : assets(std::move(pack)), world(assets.makePhysics())
@@ -260,8 +245,8 @@ void Scene::animate()
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
         const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
-        for (unsigned v = 0; v < anim.bind.size(); ++v)
-            skin(anim.bind[v], weights[v], pose.data(), anim.result[v]);
+        skinning::apply(anim.bind.data(), weights, anim.result.data(), unsigned(anim.bind.size()),
+                        pose.data(), h.bones, usingNeon());
     }
 }
 
@@ -281,7 +266,10 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     alpha.clear();
     auto show = [&](unsigned j, float d2) {
         const auto idx = assets.instances[j].mesh;
-        auto &queue = assets.meshes[idx].flags & cutout ? alpha : opaque;
+        const auto flags = assets.meshes[idx].flags;
+        const bool blended = !(flags & cutout) &&
+            ((flags & billboard) || (assets.instances[j].tint >> 24) != 255);
+        auto &queue = blended ? alpha : opaque;
         queue.push_back({j,idx,d2});
     };
     for (const auto &cell : cells) {
@@ -300,7 +288,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     if (!firstPerson)
         for (auto j : playerParts) show(j, distance*distance);
     // Adjacent opaque batches reuse geometry state and texture bindings.
-    // Cutout draws also work on devices using blended alpha as a fallback.
+    // GXM cutout materials write depth. Only blended materials need distance order.
     std::sort(opaque.begin(), opaque.end(), [&](Visible a, Visible b) {
         const auto u = assets.meshes[a.mesh].texture, v = assets.meshes[b.mesh].texture;
         if (u != v) return u < v;
@@ -329,6 +317,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
             draw.tint = obj.tint;
             draw.animated = m.firstSkin == noSkin ? nullptr : avatar[v.mesh].result.data();
             draw.instance = v.index;
+            draw.projectedPixels = float(height)*obj.radius / std::sqrt(std::max(.01f,v.distance2));
             counts.triangles += m.indexCount / 3;
         }
     }
