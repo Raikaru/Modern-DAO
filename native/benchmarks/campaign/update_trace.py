@@ -113,6 +113,41 @@ def summarize(rows):
     return tail, summary
 
 
+def presentation_tail(updates, intervals):
+    """Link the slowest GPU completions back to the update issuing each present."""
+    by_command = {u["command"]: u for u in updates if u["command"]}
+    require(len(by_command) == sum(bool(u["command"]) for u in updates), "Repeated game command")
+    require(intervals and all(i["command"] in by_command for i in intervals), "Unmatched presentation")
+    # Keep later observations on a tie at the 1% cutoff. A missing packet
+    # ends a run of consecutive long intervals, even when both neighbors lag.
+    tail = sorted(intervals, key=lambda i: i["gpu_gap_ms"])[-ceil(len(intervals) / 100):]
+    threshold = 2 * median(i["gpu_gap_ms"] for i in intervals)
+    previous, streak, longest, count, stepped = 0, 0, 0, 0, 0
+    for row in intervals:
+        require(row["frame"] > previous, "Unordered trace intervals")
+        if row["frame"] != previous + 1:
+            streak = 0
+        previous = row["frame"]
+        if row["gpu_gap_ms"] <= threshold:
+            streak = 0
+            continue
+        count += 1
+        stepped += row["physics_steps"] > 0
+        streak += 1
+        longest = max(streak, longest)
+    source = [by_command[i["command"]] for i in tail]
+    waited = [u["runnable_wait_ms"] for u in source if u["runnable_wait_ms"] != ""]
+    worst = max(intervals, key=lambda i: i["gpu_gap_ms"])
+    return dict(matched=len(intervals), tail=len(tail), tail_steps=sum(i["physics_steps"] > 0 for i in tail),
+                double_median=count, double_steps=stepped, longest_streak=longest,
+                tail_runnable_samples=len(waited), tail_runnable_gt_1ms=sum(t > 1 for t in waited),
+                tail_off_cpu_gt_1ms=sum(u["off_cpu_ms"] > 1 for u in source),
+                worst_gpu_ms=worst["gpu_gap_ms"], same_host_ms=worst["host_gap_ms"],
+                same_render_cpu_ms=worst["render_thread_cpu_ms"], same_queued_ms=worst["queued_to_render_ms"],
+                same_submit_ms=worst["submit_gap_ms"], same_physics_steps=worst["physics_steps"],
+                same_model_swaps=worst["model_swaps"])
+
+
 def write_trace(log, window, output, frames):
     rows = read_updates(log, window)
     tail, summary = summarize(rows)
@@ -130,7 +165,8 @@ def write_trace(log, window, output, frames):
               f"{stage['slow_1pct_ms']:.2f} ms in the slowest 1%.")
     intervals = present_intervals(log, window, rows, frames)
     save_csv(intervals, output / "presents.csv")
-    threshold = 2 * median(i["gpu_gap_ms"] for i in intervals)
-    long = [i for i in intervals if i["gpu_gap_ms"] > threshold]
-    print(f"Matched {len(intervals)} presentation intervals. {len(long)} exceeded twice the median GPU gap.")
+    pacing = presentation_tail(rows, intervals)
+    save_csv([pacing], output / "present-tail.csv")
+    print(f"Matched {len(intervals)} presentation intervals. {pacing['double_median']} exceeded twice "
+          f"the median GPU gap. {pacing['double_steps']} of those coincided with a physics step.")
     return rows

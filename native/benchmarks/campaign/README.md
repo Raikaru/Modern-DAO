@@ -1,12 +1,12 @@
 # Benchmark the Linux campaign
 
-[Denerim and combat on a T4](../../../evidence/phase6/denerim-t4.md) · [300 FPS tests on a Colab T4](../../../evidence/phase6/vulkan-throughput.md) · [Earlier resolution tests](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
+[T4 traces and campaign physics](../../../evidence/phase6/denerim-t4-trace.md) · [Denerim and combat on a T4](../../../evidence/phase6/denerim-t4.md) · [300 FPS tests on a Colab T4](../../../evidence/phase6/vulkan-throughput.md) · [Earlier resolution tests](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
 
 Use this harness to compare two release builds of `dao_game` under the same Linux game loop. Compare direct Vulkan with DXVK Native or an earlier direct Vulkan revision. The main experiment loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. A separate experiment moves the player character. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
 
 ## Prerequisites
 
-* Follow [the engine instructions](../../ENGINE.md) to create separate direct and DXVK Native builds. Use the same revision, compiler, release flags, SDKs and game data. Keep the generated PhysX profiles in place.
+* Follow [the engine instructions](../../ENGINE.md) to create separate builds. Use the same revision, compiler, release flags, SDKs and game data except for the variable under test. Keep the generated provider markers and any PhysX profiles in place.
 * Use a 64-bit Linux machine with Vulkan, Xvfb, `xvfb-run`, `xauth`, XTest, Python 3.10+ and Pillow. The layer uses a single graphics queue with timestamp queries. Point the Vulkan loader at the intended driver before running. The layer reports its device in each private game log.
 * Prepare two offline **copies** of a `Characters` folder, each containing one character with exactly one valid save slot. Keep the character metadata. The English menu must offer Resume. Use a quiet room in Elven Ruins and a forest trail in Forest Clearing, with the normal red portrait ring, default controls and a stationary party. The game must accept I for the inventory and A for turning. The visual checks are specific to these conditions.
 * Use the same installation and converted tree cache for both builds. Choose a new output path outside your builds, saves, game installation and checkout. The runner creates a private working profile per launch. Its result folders can contain saves, links to local assets, screenshots, command logs and device details. Keep them private.
@@ -173,7 +173,7 @@ Traces default to 1920×1080. On a machine using software Vulkan, `--trace-resol
 
 `updates.csv` contains whole game updates inside the measurement window, with start times relative to that window. Sort by `wall_ms` to locate spikes. Compare `cpu_ms` with elapsed time to distinguish work on the game thread from time off CPU. Where Linux exposes the counter, `runnable_wait_ms` estimates how long that thread was ready to run but waiting for a processor. A blank cell means the counter was unavailable. Blocking, scheduling and clock sampling can all contribute to `off_cpu_ms`.
 
-`stages.csv` compares each stage's mean against its mean on the same slowest 1% of updates, ranked by elapsed time. Stages are exclusive. For example, `game` excludes nested `detail` work, and `render` excludes `visibility`, which includes drawing visible objects. `render_wait` includes deferred cleanup after waiting for the render thread. `physics_steps` counts completed PhysX substeps and `model_swaps` counts transfers from one animated model to its replacement. A game update can overlap rendering on another thread. Use the ordinary paired runs for GPU completion intervals and FPS.
+`stages.csv` compares each stage's mean against its mean on the same slowest 1% of updates, ranked by elapsed time. Stages are exclusive. For example, `game` excludes nested `detail` work, and `render` excludes `visibility`, which includes drawing visible objects. `render_wait` includes deferred cleanup after waiting for the render thread. `physics_steps` counts completed substeps of the selected physics provider and `model_swaps` counts transfers from one animated model to its replacement. A game update can overlap rendering on another thread. Use the ordinary paired runs for GPU completion intervals and FPS.
 
 `presents.csv` links consecutive presentations to `updates.csv` via the command ring's sequence number. Start with a long `gpu_gap_ms` and follow the same command back through the render thread to the update that queued it.
 
@@ -183,7 +183,34 @@ Traces default to 1920×1080. On a machine using software Vulkan, `--trace-resol
 
 These intervals overlap. Adding them would double count work. The trace excludes partial updates at the window boundaries and omits intervals that would bridge a missing frame. The reader checks that each matched call contains exactly one host timestamp. An unusually long gap can originate in previous work still in flight.
 
+`present-tail.csv` ranks the matched presentations by `gpu_gap_ms` and selects the slowest 1%, rounding up and keeping later frames on a tie. It counts physics steps and game-thread delays on the update that submitted each selected command. `tail_runnable_samples` counts available scheduler readings. `double_median` counts all intervals strictly longer than twice the matched median. A missing frame breaks a streak. The `same_*` fields describe the command at the end of the largest gap. Blank values indicate unavailable measurements.
+
 On Linux, `host.csv` records how much time the hypervisor withheld from the available virtual CPUs. The runner samples the kernel's steal counters about every 100 ms and groups updates by their midpoint. `steal_pct` is the percentage of available CPU time lost across the whole allowed CPU set. This is a coarse measure of VM contention. It cannot identify which thread lost time. Some machines always report zero. If the counters are unavailable the file is omitted.
+
+### Compare campaign physics providers
+
+Use two [direct Vulkan builds](../../ENGINE.md#build-and-launch) from one checkout, both with `DAO_CAMPAIGN_SCENARIOS=ON` and matching compiler options. Set `REF` to the PhysX build and `BOX` to the standalone Box3D build. Leave the static ray observer and recording options off. The reporter checks for identical Vulkan libraries and verifies the selected physics provider against the process's loaded libraries. Use the Bash variables and array `inputs` from the Denerim instructions.
+
+```bash
+OUT="$PRIVATE/physics-pairs"
+python3 -B "$TOOL/denerim.py" --check-physics --baseline "$REF" --direct "$BOX" \
+    "${inputs[@]}" --output "$OUT"
+# Review both captures per trial. Replace failed pairs together as described above.
+SELECTED="$OUT/runs"
+python3 -B "$TOOL/physics_report.py" --runs "$SELECTED" --export "$OUT/physics.csv"
+```
+
+Add `--nvml` to the first command only for a single NVIDIA GPU. The aggregate records process RSS, peak memory, CPU use and GPU completion intervals. For physics CPU time use a **separate unscored launch**. Set `TRACE` to a build with `DAO_CAMPAIGN_TRACE=ON` and either provider.
+
+```bash
+TRACE_OUT="$PRIVATE/physics-trace-box-market"
+python3 -B "$TOOL/denerim.py" --check-physics --trace-updates market --direct "$TRACE" \
+    "${inputs[@]}" --output "$TRACE_OUT"
+python3 -B "$TOOL/physics_report.py" --trace "$TRACE_OUT/runs/trace" \
+    --export "$TRACE_OUT/cost.csv"
+```
+
+Repeat `--trace` with more trial directories for additional rows. The runner enables `DAO_TRACE_BOX3D` for a Box3D trace. The amortized CPU time includes updates with zero steps. The one-step distribution includes only updates with one completed step. For exact controller inputs, enable `-DDAO_CONTROLLER_RECORD=ON` in a separate build and add `--record-moves` to an unscored trace. Keep `runs/trace/moves.csv` private and follow the [replay instructions](../../tests/controller_replay.md). Timing comparisons alone cannot establish movement equivalence.
 
 ### Compare Box3D with live campaign queries
 
@@ -192,7 +219,7 @@ Use the same private inputs, compiler and Linux PhysX installation as the Deneri
 ```bash
 BOX="$PRIVATE/city-box3d-build"
 cmake "${common[@]}" "${scenario[@]}" -B "$BOX" \
-    -DDAO_BOX3D_ROOT="$BOX_SOURCE" -DDAO_CAMPAIGN_BOX3D_AUDIT=ON
+    -DDAO_CAMPAIGN_PHYSICS=PHYSX -DDAO_BOX3D_ROOT="$BOX_SOURCE" -DDAO_CAMPAIGN_BOX3D_AUDIT=ON
 cmake --build "$BOX" --target dao_game --parallel 4
 python3 -B "$TOOL/denerim.py" --box3d-audit --direct "$BOX" \
     "${inputs[@]}" --output "$PRIVATE/city-box3d"

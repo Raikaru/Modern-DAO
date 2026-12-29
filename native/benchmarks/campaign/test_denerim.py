@@ -8,7 +8,7 @@ from denerim import (SCENES, activity, cpu_layout, motion_stats, party_visible, 
                      scheduler_stats, training_plan)
 from report import Frame
 from city_report import paired_changes, verify
-from update_trace import STAGES, present_intervals, read_updates, summarize
+from update_trace import STAGES, present_intervals, presentation_tail, read_updates, summarize
 from vm_trace import steal_ticks, vm_windows
 
 
@@ -43,6 +43,22 @@ class VmTimeChecks(unittest.TestCase):
 
 
 class UpdateTimingChecks(unittest.TestCase):
+    def test_rank_presentations_on_gpu_clock_and_break_missing_frame_streaks(self):
+        updates = [dict(command=i, runnable_wait_ms="" if i == 100 else 2,
+                        off_cpu_ms=3 if i == 101 else 0) for i in range(1, 102)]
+        intervals = [dict(command=i, frame=i + (i >= 101), physics_steps=int(i == 100),
+                          gpu_gap_ms=8 if i >= 99 else 3, host_gap_ms=4, model_swaps=0,
+                          render_thread_cpu_ms="", queued_to_render_ms=1, submit_gap_ms=3)
+                     for i in range(1, 102)]
+        row = presentation_tail(updates, intervals)
+        self.assertEqual((row["tail"], row["tail_steps"], row["double_median"]), (2, 1, 3))
+        self.assertEqual((row["double_steps"], row["longest_streak"]), (1, 2))
+        self.assertEqual((row["tail_runnable_samples"], row["tail_runnable_gt_1ms"]), (1, 1))
+        self.assertEqual((row["tail_off_cpu_gt_1ms"], row["same_render_cpu_ms"]), (1, ""))
+        for broken in (updates[:-1], updates + [updates[0]]):
+            with self.assertRaises(ValueError):
+                presentation_tail(broken, intervals)
+
     def test_only_whole_updates_and_exclusive_stages(self):
         text = "\n".join([timing(0, 20, 10), timing(30, 50, 20, 2, 3, ready=10), timing(100, 40, 30)])
         rows = read_updates(text, dict(start=10, end=110))
