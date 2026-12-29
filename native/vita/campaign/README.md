@@ -83,15 +83,15 @@ command counts without loading game content.
 
 The private installation contained 1,872 distinct NCS resources after
 archive precedence. The equipment path used all 43 property test programs
-and 140 restricted item templates. The 21,405-byte DVI replay stored five
-snapshots with nine active actor samples. Repeated snapshots may contain
+and 140 restricted item templates. The 22,105-byte [DVI3 party replay](PARTY.md)
+stored five snapshots with ten active actor samples. Repeated snapshots may contain
 the same characters. The test instantiates transient item IDs for the
 template checks. No equipment or save is changed.
 
 | Linux x86-64 and ARM Linux Cortex-A9 under QEMU | Tests | Allowed | Denied | Commands | VM instructions |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Individual rules across actor samples | 387 | 68 | 319 | 2,494 | 13,900 |
-| Template restrictions with early exits | 1,260 | 87 | 1,173 | 8,175 | 46,423 |
+| Individual rules across actor samples | 430 | 75 | 355 | 2,773 | 15,449 |
+| Template restrictions with early exits | 1,400 | 95 | 1,305 | 9,085 | 51,585 |
 
 Both targets returned the same ordered result checksums and passed 66
 separate base-game expectation tests. The checksums cover outcomes and

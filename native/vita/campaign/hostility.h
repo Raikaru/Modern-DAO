@@ -45,5 +45,6 @@ public:
         for (auto change : changes) set(change.first, change.second, change.hostile);
     }
     std::size_t count() const { return pairs.size(); }
+    const auto &entries() const { return pairs; }
 };
 } // namespace dao::vita::campaign

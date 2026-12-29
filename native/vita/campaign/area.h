@@ -108,6 +108,7 @@ struct AreaContext {
     const Worksheets *worksheets{};
     const Hostility *hostility{};
     std::function<GroupMember(unsigned)> groupMember;
+    const std::vector<PoolMember> *pool{};
 };
 struct LocalWrite {
     unsigned object;

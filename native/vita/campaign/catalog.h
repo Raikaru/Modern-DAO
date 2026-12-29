@@ -10,6 +10,11 @@ struct Equipment {
 struct Snapshot {
     // Hero first. Members retain the original unsigned object IDs.
     std::vector<Actor> party;
+    // The complete ordered follower pool includes inactive members.
+    // Item-only legacy packs do not contain this information.
+    std::optional<std::vector<PoolMember>> pool;
+    unsigned leader{~0u}, controlled{~0u};
+    Hostility hostility;
 };
 struct Catalog {
     std::map<unsigned, ItemScript> scripts;

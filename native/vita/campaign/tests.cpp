@@ -5,6 +5,8 @@
 #include "campaign/bank.h"
 #include "campaign/worksheet_writer.h"
 #include "campaign/startup.h"
+#include "campaign/party.h"
+#include "campaign/stage.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
@@ -425,6 +427,12 @@ void worksheetIO(const char *directory)
     labels.columns = {{worksheetHash("id"), false}, {0x335f4422, false}, {0x187217e1, false},
                       {0x016926a0, false}, {0x4e28b067, false}};
     labels.rows[1] = {1u, 8u, 7u, 6u, 5u};
+    auto &picker = book[300];
+    picker.name = "Picker";
+    picker.columns = {{worksheetHash("id"), false}, {0x88578372, true}, {0xf495ce71, false},
+                      {0x70f463fa, true}, {0x9512145e, false}};
+    picker.rows[1] = {1u, "other", 0u, "idle", 2u};
+    picker.rows[2] = {2u, "hero", 1u, "lead", 3u};
     const auto bytes = worksheet::encode(book);
 
     const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -440,7 +448,7 @@ void worksheetIO(const char *directory)
     write(bytes);
     {
         Worksheets data(path);
-        check(data.count() == 3 && data.named(" BOOK ") == 5 && data.named("unused") == -1);
+        check(data.count() == 4 && data.named(" BOOK ") == 5 && data.named("unused") == -1);
         check(data.contains(6) && !data.contains(7) && !data.columns(6) && data.columns(5) == 3);
         check(data.rowIds(5) == std::vector<int>({-3, 8}) && data.rowIds(7).empty());
         check(data.number(5, -3, worksheetHash("x")) == 9u);
@@ -470,6 +478,31 @@ void worksheetIO(const char *directory)
         auto &popup = result.popups.at(0);
         check(popup.row == 1 && popup.message == 4 && popup.object == 9 && popup.hasCallbacks &&
               popup.buttons == std::array<int, 4>{8, 7, 6, 5});
+
+        namespace world = dao::vita::world;
+        world::Area stage;
+        auto mark = [&](std::string_view name, float x) {
+            world::Object obj;
+            obj.type = world::Type::waypoint;
+            obj.feet.x = x;
+            obj.tag = world::Text(stage.strings.size());
+            stage.strings.insert(stage.strings.end(), name.begin(), name.end());
+            stage.strings.push_back(0);
+            stage.objects.push_back(obj);
+        };
+        mark("char_short2", 2);
+        mark("char_short1", 1);
+        mark("char_HERO", 4);
+        std::vector<PoolMember> pool{{{101,"hero"},1,true}, {{102,"other"},7,true},
+                                     {{103,"summon"},1,true,true}};
+        auto layout = stageParty(stage, data, "picker", pool, 101);
+        check(layout.chosen == 2 && layout.entries.size() == 2 && layout.selected[0] == 101);
+        const auto &first = layout.entries[0], &lead = layout.entries[1];
+        check(first.actor == 102 && first.slot == 1 && first.feet.x == 1 && first.locked);
+        check(lead.named && lead.placed && lead.slot == 0 && lead.animation == "lead" && lead.effect == 3);
+        auto camera = layout.camera(2);
+        check(camera.eye.x == 3.5f && camera.eye.y == 7 && camera.target.z == .75f);
+        check(layout.camera(1).eye.y == 7.75f);
     }
     for (size_t pos : {0, 4, 8, 12, 16, 24, 28, 32, 36}) {
         auto data = bytes;
@@ -598,6 +631,37 @@ void scripts()
     reject([&] { Replay::decode(altered); });
     setWord(altered, 4, 0xffffffff);
     reject([&] { Replay::decode(altered); });
+    auto &sample = data.saves.front();
+    sample.party.front().activeModals.emplace();
+    auto &pool = sample.pool.emplace();
+    pool.push_back({{actor.id, "hero"}, 1, true});
+    pool.push_back({{27, "away"}, 2, false});
+    sample.leader = sample.controlled = actor.id;
+    sample.hostility.set(0, 2, 1);
+    pool.back().membership.group = 2;
+    auto v3 = data.encode();
+    const auto recovered = Replay::decode(v3);
+    check(recovered.encode() == v3 && recovered.saves.front().pool->at(1).id == 27);
+    AreaContext ctx;
+    bindParty(ctx, recovered.saves.front(), [](unsigned) { return GroupMember{5}; });
+    check(ctx.hero == actor.id && ctx.groupMember(55).group == 5);
+    check(ctx.hostility->hostile(ctx.groupMember(actor.id), ctx.groupMember(27)));
+    ctx.owner.id = 26;
+    ctx.handler = "query";
+    Scripts query;
+    query.add("query", script({
+        op::ReserveSpace,tag::Effect,op::MoveSP,0,255,255,255,252,
+        op::Action,0,1,139,0,op::Action,0,2,196,1,
+        op::Const,tag::String,0,1,'p',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Action,0,0,168,0,op::Action,0,1,143,1,
+        op::Const,tag::String,0,1,'s',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Return,0}));
+    auto result = query.dispatch(ctx, {14, 9});
+    check(result.locals.at(0).value == 2 && result.locals.at(1).value == 1);
+    for (size_t size = bytes.size(); size < v3.size(); ++size)
+        reject([&] { Replay::decode(Bytes(v3.begin(), v3.begin() + size)); });
+    pool.back().id = actor.id;
+    reject([&] { Replay::decode(data.encode()); });
 }
 
 void queuedUse()

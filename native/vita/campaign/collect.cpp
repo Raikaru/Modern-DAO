@@ -97,9 +97,8 @@ Actor readActor(Gff::Record row, const Rules &rules)
     if (member.tag.empty()) member.tag = row.text(TemplateResRef);
     member.race = int(row.number(SavegameCreatureRace));
     member.followerState = int(row.number(SavegamePartyMembers));
-    member.active = row.number(SavegameObjectActive) &&
-        (member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
-         member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE);
+    member.active = member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
+                    member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE;
 
     const auto stats = row.child(SavegameCreatureStats);
     if (stats.has(SavegameCreatureModalAbilityList)) {
@@ -140,10 +139,49 @@ Snapshot readParty(const char *path, const Rules &rules)
     Gff file(data::readFile(path), "SAVE");
     const auto root = file.root();
     Snapshot result;
-    result.party.push_back(readActor(root.child(SavegamePlayerchar).child(SavegamePlayerCharChar), rules));
-    for (auto row : root.child(SavegamePartyList).children(SavegamePartyPoolMembers)) {
-        if (!row.number(SavegameObjectActive) || !row.number(SavegamePartyMembers)) continue;
-        result.party.push_back(readActor(row, rules));
+    const auto hero = root.child(SavegamePlayerchar).child(SavegamePlayerCharChar);
+    const auto party = root.child(SavegamePartyList);
+    result.party.push_back(readActor(hero, rules));
+    result.leader = party.number(SavegamePartyLeader);
+    result.controlled = party.number(SavegameSelectedCharacter);
+    auto &pool = result.pool.emplace();
+    auto add = [&](Gff::Record row) {
+        auto tag = row.text(SavegameObjectTag);
+        if (tag.empty()) tag = row.text(TemplateResRef);
+        const unsigned id = row.number(ObjectID);
+        const auto state = int(row.number(SavegamePartyMembers));
+        // CCCreature::Load promotes active followers even if the saved
+        // object was deactivating when the file was written.
+        const bool active = state == ScriptConst::FOLLOWER_STATE_ACTIVE ||
+                            state == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE;
+        unsigned links = 0;
+        bool summoned = false;
+        if (row.has(SavegameEffectList)) {
+            for (auto effect : row.children(SavegameEffectList)) {
+                if (effect.number(SavegameEffectType) != 0x3f1) continue;
+                ++links;
+                const auto objects = effect.child(SavegameDataarray).words(SavegameDataarrayOID);
+                require(objects.size >= 8, "Malformed summon effect");
+                summoned = objects.word(0) != id;
+            }
+        }
+        pool.push_back({{id, std::move(tag)}, state, active || row.number(SavegameObjectActive) != 0,
+                        links == 1 && summoned, {row.number(SavegameGroupID)}});
+    };
+    const auto campaign = root.child(SavegameCampaign);
+    for (auto row : campaign.children(SavegameGroupList)) {
+        const auto group = row.number(SavegameGroupID);
+        const auto values = row.words(SavegameGroupHostiles);
+        for (size_t i = 0; i < values.size; i += 4)
+            result.hostility.set(group, values.word(i), 1);
+    }
+    add(hero); // CCParty::Save stores the hero separately from the pool list.
+    for (auto row : party.children(SavegamePartyPoolMembers)) {
+        add(row);
+        const auto &member = pool.back();
+        if (member.active && (member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
+                              member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE))
+            result.party.push_back(readActor(row, rules));
     }
     return result;
 }

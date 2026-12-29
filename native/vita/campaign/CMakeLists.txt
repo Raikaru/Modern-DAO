@@ -14,7 +14,7 @@ target_include_directories(dao_campaign_tables PUBLIC ..)
 set(interpreter "${dao_root}/source/src/Scripting/CVirtualMachine.cpp")
 add_library(dao_campaign_script STATIC
     "${interpreter}" platform.cpp item.cpp program.cpp smoke.cpp catalog.cpp area_check.cpp area.cpp
-    plots.cpp bank.cpp)
+    plots.cpp bank.cpp party.cpp)
 target_compile_features(dao_campaign_script PUBLIC cxx_std_17)
 target_link_libraries(dao_campaign_script PUBLIC dao_campaign_tables)
 target_compile_definitions(dao_campaign_script PRIVATE DAO_PORTABLE_SCRIPT_VM)
@@ -23,7 +23,7 @@ target_include_directories(dao_campaign_script PUBLIC ..
 if(NOT TARGET dao_area_world)
     add_subdirectory(../world world)
 endif()
-add_library(dao_campaign_world STATIC interaction.cpp interaction_smoke.cpp module.cpp maps.cpp startup.cpp)
+add_library(dao_campaign_world STATIC interaction.cpp interaction_smoke.cpp module.cpp maps.cpp startup.cpp stage.cpp)
 target_include_directories(dao_campaign_world PRIVATE "${dao_root}/source/include")
 target_link_libraries(dao_campaign_world PUBLIC dao_campaign_script dao_area_world)
 # Only these translation units include the desktop engine headers. Keep

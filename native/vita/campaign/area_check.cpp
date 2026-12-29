@@ -101,7 +101,8 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
     case op::Action: return available >= p[4] && vm.returnDepth < 127;
     case op::ReserveSpace:
         return type == tag::Int || type == tag::Float || type == tag::Object ||
-               type == tag::String || type == tag::Resource || type == tag::Event ||
+               type == tag::String || type == tag::Resource ||
+               (type >= tag::Event && type <= tag::Player) ||
                (type >= tag::IntArray && type <= tag::ResourceArray);
     case op::ReadArray: case op::ReadArrayBP: case op::WriteArray: case op::WriteArrayBP: {
         const bool write = opcode == op::WriteArray || opcode == op::WriteArrayBP;

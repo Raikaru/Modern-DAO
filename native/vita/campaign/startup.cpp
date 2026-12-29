@@ -6,11 +6,14 @@
 namespace dao::vita::campaign {
 Startup startNewGame(const Module &definition, AreaContext context)
 {
-    if (context.area.id != ~0u || !context.party.empty() || !context.selected.empty() ||
+    if (context.area.id != ~0u || !context.party.empty() || (context.pool && !context.pool->empty()) ||
+        !context.selected.empty() ||
         context.hero != ~0u || context.leader != ~0u || context.controlled != ~0u ||
         context.plotSnapshot != ~0u)
         throw std::invalid_argument("Fresh module startup requires an unpopulated world");
     Startup result;
+    const std::vector<PoolMember> emptyPool;
+    context.pool = &emptyPool;
     context.module = definition.instantiate(context.module.id);
     if (context.hostility) result.hostility = *context.hostility;
     context.hostility = &result.hostility;

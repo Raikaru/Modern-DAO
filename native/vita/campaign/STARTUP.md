@@ -38,7 +38,8 @@ The shared stage uses the command-supplied area and party worksheet
 or the original defaults in
 [SharedCharacterStage](../../../source/src/GUI/SharedCharacterStage.cpp).
 The caller can load its area record with
-`world::Area::read(directory, startup.stage.area)`.
+`world::Area::read(directory, startup.stage.area)`. A separate
+[party placement adapter](PARTY.md) reads the stage's waypoint records.
 
 [GroupHostility](../../../source/src/AI/GroupHostility.cpp) stores
 symmetric relationships for distinct groups. Multiple assignments

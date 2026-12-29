@@ -1,4 +1,5 @@
 #pragma once
+#include "hostility.h"
 
 #include <cstdint>
 #include <optional>
@@ -16,6 +17,11 @@ struct Property {
 struct Object {
     unsigned id{};
     std::string tag;
+};
+struct PoolMember : Object {
+    int followerState{};
+    bool active{}, summoned{};
+    GroupMember membership{};
 };
 struct Actor : Object {
     int race{-1};

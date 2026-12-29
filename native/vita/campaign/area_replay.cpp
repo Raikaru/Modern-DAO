@@ -5,6 +5,8 @@
 #include "campaign/bank.h"
 #include "campaign/worksheets.h"
 #include "campaign/startup.h"
+#include "campaign/party.h"
+#include "campaign/stage.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -75,10 +77,9 @@ AreaContext prepare(const Snapshot &save, const Index &index)
 {
     AreaContext context;
     std::set<unsigned> used;
-    for (const auto &member : save.party) {
-        used.insert(member.id);
-        context.party.push_back({member.id, member.tag});
-    }
+    bindParty(context, save);
+    for (auto &member : context.party) used.insert(member.id);
+    if (context.pool) for (auto &member : *context.pool) used.insert(member.id);
     unsigned next = 0;
     auto freeId = [&] {
         while (used.count(next)) ++next;
@@ -89,27 +90,6 @@ AreaContext prepare(const Snapshot &save, const Index &index)
     context.module.id = freeId();
     context.module.type = ScriptConst::OBJECT_TYPE_MODULE;
     context.module.active = true;
-    context.hero = context.controlled = context.leader = save.party.front().id;
-    context.selected.push_back(context.hero);
-    context.modalActive = [&save](unsigned actor, int ability) {
-        for (const auto &member : save.party) if (member.id == actor && member.activeModals) {
-            const auto &active = *member.activeModals;
-            return std::find(active.begin(), active.end(), ability) != active.end();
-        }
-        throw std::runtime_error("Missing active abilities in actor snapshot");
-    };
-    context.property = [&save](unsigned actor, int id, int mode) -> float {
-        for (const auto &member : save.party) if (member.id == actor)
-            for (const auto &prop : member.properties) if (prop.id == id) {
-                switch (mode) {
-                case ScriptConst::PROPERTY_VALUE_TOTAL: return prop.total;
-                case ScriptConst::PROPERTY_VALUE_BASE: return prop.base;
-                case ScriptConst::PROPERTY_VALUE_MODIFIER: return prop.modifier;
-                case ScriptConst::PROPERTY_VALUE_CURRENT: return prop.current;
-                }
-            }
-        throw std::runtime_error("Missing property in actor snapshot");
-    };
     // CCModule checks area membership. Separately test waypoint resolution
     // before a caller would be allowed to move the player.
     context.canEnter = [&index](const Transition &t) { return !index.find(t.area).empty(); };
@@ -143,6 +123,7 @@ struct ReplayScene {
     {
         reserved = {context.area.id, context.module.id};
         for (auto &member : context.party) reserved.insert(member.id);
+        if (context.pool) for (auto &member : *context.pool) reserved.insert(member.id);
         for (auto &map : module.maps) {
             const auto id = add(map.tag, ScriptConst::OBJECT_TYPE_MAP, true);
             std::vector<unsigned> pins;
@@ -150,7 +131,16 @@ struct ReplayScene {
             travel.add(map, id, pins);
         }
         if (context.area.id != ~0u) names.add(context.area.tag, context.area.id);
-        for (auto &member : context.party) names.add(member.tag, member.id);
+        if (context.pool) {
+            for (auto &member : *context.pool) {
+                names.add(member.tag, member.id);
+                auto &entry = objects[member.id];
+                entry.id = member.id;
+                entry.tag = member.tag;
+                entry.type = ScriptConst::OBJECT_TYPE_CREATURE;
+                entry.active = member.active;
+            }
+        } else for (auto &member : context.party) names.add(member.tag, member.id);
         context.byTag = [this](std::string_view tag, int i) { return names.find(tag, i); };
         context.lookupObject = [this](unsigned id) -> const ScriptObject * {
             const auto it = objects.find(id);
@@ -409,6 +399,8 @@ int replayAreas(int argc, char **argv)
         Hostility groups;
         initial.hostility = &groups;
         initial.module = context.module;
+        const std::vector<PoolMember> emptyPool;
+        initial.pool = &emptyPool;
         initial.plots = context.plots;
         initial.bank = context.bank;
         initial.worksheets = context.worksheets;
@@ -431,6 +423,20 @@ int replayAreas(int argc, char **argv)
                   live.events[2].type == ScriptConst::EVENT_TYPE_MODULE_START, "Bad startup order");
             const auto stage = world::Area::read(argv[2], live.stage.area);
             check(tables->named(live.stage.picker) >= 0, "Unknown party table");
+            unsigned partyCount = 0, assigned = 0, named = 0, animated = 0;
+            for (auto &save : actors.saves) if (save.pool) {
+                const auto layout = stageParty(stage, *tables, live.stage.picker, *save.pool, save.leader);
+                auto camera = layout.camera(960.f/544);
+                check(camera.fieldOfViewDegrees > 0, "Invalid stage camera");
+                for (auto &entry : layout.entries) {
+                    ++partyCount;
+                    assigned += entry.placed;
+                    named += entry.named;
+                    animated += !entry.animation.empty();
+                }
+            }
+            if (partyCount) std::printf("picker_actors=%u placed=%u named=%u animation_refs=%u\n",
+                                        partyCount, assigned, named, animated);
             std::printf("startup_events=%zu groups=%zu minimaps=%zu stage_objects=%zu picker_rows=%zu\n",
                         live.events.size(), live.hostility.count(), live.minimapLinks.size(), stage.objects.size(),
                         tables->rowIds(tables->named(live.stage.picker)).size());

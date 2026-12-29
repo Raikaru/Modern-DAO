@@ -35,6 +35,7 @@ enum AreaCommand {
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     LinkAreaMinimaps = 357,
+    GetPartyPool = 395, FollowerState = 399,
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
     GetPartyPlotFlag = 660, GetPlotName = 665, TableInt = 667,
@@ -154,10 +155,15 @@ class Commands final : public detail::ScriptCommands {
         if (!(resource ? vm.StackPopResource(&s) : vm.StackPopString(&s))) invalid();
         return narrow(s);
     }
+    const PoolMember *poolMember(unsigned id) const
+    {
+        if (context.pool) for (auto &member : *context.pool) if (member.id == id) return &member;
+        return nullptr;
+    }
     const Object *actor(unsigned id) const
     {
         for (auto &member : context.party) if (member.id == id) return &member;
-        return nullptr;
+        return poolMember(id);
     }
     const ScriptObject &owner(unsigned id) const
     {
@@ -428,13 +434,16 @@ public:
 
     void *CopyGameDefinedStructure(int type, void *p) override
     {
+        // ReserveSpace initializes an engine-structure local to null.
+        // Only event objects currently have a non-null implementation.
+        if (!p && unsigned(type) <= 5) return nullptr;
         if (type != 0) invalid();
         return p;
     }
     int CompareGameDefinedStructure(int type, void *left, void *right) override
     {
-        if (type != 0) invalid();
         if (!left || !right) return false;
+        if (type != 0) invalid();
         const auto &a = *static_cast<const AreaEvent *>(left);
         const auto &b = *static_cast<const AreaEvent *>(right);
         return a.type == b.type && a.creator == b.creator && a.target == b.target &&
@@ -552,13 +561,28 @@ public:
             break;
         }
         case GetParty: arity(1); object(); vm.StackPushObject(-1); break;
-        case GetPartyList: {
-            arity(1);
-            object();
+        case GetPartyList: case GetPartyPool: {
             ScriptArray::ObjectArray ids;
-            for (auto &member : context.party) ids.push_back(member.id);
+            if (id == GetPartyList) {
+                arity(1);
+                object();
+                for (auto &member : context.party) ids.push_back(member.id);
+            } else {
+                arity(0);
+                if (!context.pool) throw UnsupportedScript("Missing party pool");
+                for (auto &member : *context.pool) ids.push_back(member.id);
+            }
             ScriptArray parties(&ids);
             vm.StackPushArray(&parties);
+            break;
+        }
+        case FollowerState: {
+            arity(1);
+            if (!context.pool) throw UnsupportedScript("Missing follower state");
+            auto obj = object();
+            int state = 0;
+            for (auto &member : *context.pool) if (member.id == obj) state = member.followerState;
+            vm.StackPushInteger(state);
             break;
         }
         case GetArraySize: {
@@ -639,7 +663,13 @@ public:
                                 obj == ~0u ? 0 : owner(obj).type);
             break;
         }
-        case GetActive: arity(1); vm.StackPushInteger(owner(object()).active); break;
+        case GetActive: {
+            arity(1);
+            const auto obj = object();
+            if (auto member = poolMember(obj)) vm.StackPushInteger(member->active);
+            else vm.StackPushInteger(obj != ~0u && owner(obj).active);
+            break;
+        }
         case GetArea: {
             arity(1);
             const auto obj = object();

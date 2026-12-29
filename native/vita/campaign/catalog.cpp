@@ -24,6 +24,7 @@ namespace {
 using namespace binary;
 constexpr unsigned magic = 0x31495644; // DVI1
 constexpr unsigned withModals = 0x32495644; // DVI2
+constexpr unsigned withPool = 0x33495644; // DVI3
 } // namespace
 
 std::vector<std::uint8_t> Replay::encode() const
@@ -31,7 +32,9 @@ std::vector<std::uint8_t> Replay::encode() const
     Writer out;
     const bool modals = !saves.empty() && !saves.front().party.empty() &&
                         saves.front().party.front().activeModals.has_value();
-    out.number(modals ? withModals : magic);
+    const bool pool = !saves.empty() && saves.front().pool.has_value();
+    require(!pool || modals);
+    out.number(pool ? withPool : modals ? withModals : magic);
     out.count(catalog.scripts);
     for (const auto &[id, rule] : catalog.scripts) {
         out.number(id);
@@ -70,6 +73,27 @@ std::vector<std::uint8_t> Replay::encode() const
                 out.scalar(p.total);
             }
         }
+        require(save.pool.has_value() == pool);
+        if (pool) {
+            out.number(save.leader);
+            out.number(save.controlled);
+            out.count(*save.pool);
+            for (auto &member : *save.pool) {
+                out.number(member.id);
+                out.write(member.tag);
+                out.number(member.followerState);
+                out.number(member.active);
+                out.number(member.summoned);
+                out.number(member.membership.group);
+                out.number(member.membership.overrideSet);
+                out.number(member.membership.overrideValue);
+            }
+            out.count(save.hostility.entries());
+            for (auto [a,b] : save.hostility.entries()) {
+                out.number(a);
+                out.number(b);
+            }
+        }
     }
     require(out.bytes.size() <= maximumSize);
     return std::move(out.bytes);
@@ -79,7 +103,7 @@ Replay Replay::decode(const Bytes &data)
 {
     Reader in{data};
     const auto format = in.number();
-    require(data.size() <= maximumSize && (format == magic || format == withModals));
+    require(data.size() <= maximumSize && (format == magic || format == withModals || format == withPool));
     Replay pack;
     auto &catalog = pack.catalog;
     for (auto n = in.count(4096, 1); n; --n) {
@@ -108,13 +132,34 @@ Replay Replay::decode(const Bytes &data)
             actor.followerState = int(in.count(255));
             actor.active = in.count(1) != 0;
             for (auto j = in.count(65536); j; --j) actor.abilities.push_back(int(in.number()));
-            if (format == withModals) {
+            if (format != magic) {
                 auto &modals = actor.activeModals.emplace();
                 for (auto j = in.count(4096); j; --j) modals.push_back(int(in.number()));
             }
             for (auto j = in.count(4096); j; --j)
                 actor.properties.push_back({int(in.number()), in.scalar(), in.scalar(), in.scalar(), in.scalar()});
             save.party.push_back(std::move(actor));
+        }
+        if (format == withPool) {
+            save.leader = in.number();
+            save.controlled = in.number();
+            auto &pool = save.pool.emplace();
+            std::set<unsigned> ids;
+            for (auto k = in.count(256, 1); k; --k) {
+                PoolMember member{{in.number(), in.text()}, int(in.count(255)), in.count(1) != 0};
+                member.summoned = in.count(1) != 0;
+                member.membership = {in.number(), in.count(1) != 0, in.count(1) != 0};
+                require(member.id != ~0u && ids.insert(member.id).second);
+                pool.push_back(std::move(member));
+            }
+            require(pool.front().id == save.party.front().id);
+            for (auto id : seen) require(ids.count(id));
+            require(save.leader == ~0u || seen.count(save.leader));
+            require(save.controlled == ~0u || seen.count(save.controlled));
+            for (auto k = in.count(65536); k; --k) {
+                const unsigned a = in.number(), b = in.number();
+                require(a > b && save.hostility.set(a, b, 1));
+            }
         }
         pack.saves.push_back(std::move(save));
     }
