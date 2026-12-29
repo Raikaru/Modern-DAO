@@ -37,10 +37,10 @@ void populate(ScriptObject &target, const world::Area &area, const world::Object
 }
 } // namespace
 
-void bindInstance(ScriptObject &target, const world::Area &area, const world::Object &row)
+int instanceType(world::Type kind)
 {
     int type=ScriptConst::OBJECT_TYPE_INVALID;
-    switch (row.type) {
+    switch (kind) {
     case world::Type::area: type=ScriptConst::OBJECT_TYPE_AREA; break;
     case world::Type::waypoint: type=ScriptConst::OBJECT_TYPE_WAYPOINT; break;
     case world::Type::trigger: type=ScriptConst::OBJECT_TYPE_TRIGGER; break;
@@ -50,7 +50,12 @@ void bindInstance(ScriptObject &target, const world::Area &area, const world::Ob
     case world::Type::sound: type=ScriptConst::OBJECT_TYPE_SOUND; break;
     case world::Type::stage: case world::Type::reverb: break;
     }
-    populate(target,area,row,type);
+    return type;
+}
+
+void bindInstance(ScriptObject &target, const world::Area &area, const world::Object &row)
+{
+    populate(target,area,row,instanceType(row.type));
 }
 
 void Interactions::bind(const world::Area &area, const world::Object &object, AreaContext &context) const

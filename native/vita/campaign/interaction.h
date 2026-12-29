@@ -8,6 +8,7 @@ bool interactionSmokeTest() noexcept;
 
 // Bind installed template values and placement overrides, followed by a
 // caller's live changes. Script-visible IDs belong to the session.
+int instanceType(world::Type type);
 void bindInstance(ScriptObject &target, const world::Area &area, const world::Object &row);
 
 struct Appearance {
