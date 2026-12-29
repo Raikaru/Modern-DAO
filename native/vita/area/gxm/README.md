@@ -35,7 +35,7 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   on triangle boundaries.
   The optional [bounded texture cache](../texture_cache/README.md) keeps
   smaller mip chains resident and loads detail on an I/O thread.
-* The display always uses two 960×544 buffers. A 720×408 or 480×272
+* The display normally uses three 960×544 buffers. A 720×408 or 480×272
   world is drawn to a second pair of buffers and sampled linearly by
   a full-screen quad. The HUD supports up to 4,096 rectangles and runs
   at native resolution even before area upload. Requesting readback
@@ -84,11 +84,18 @@ falloff, capacity, projection, depth and these visibility limits.
 
 ## Timing and storage
 
-The display queue permits one pending swap. For consecutive paced gameplay
+The display queue permits one pending swap. The third native buffer lets
+GXM start the next render while one buffer is still on screen and another
+is waiting to flip. Set `-DDAO_GXM_TRIPLE_BUFFER=OFF` in CMake for a
+two-buffer comparison on the same route. Each successful enqueue rotates
+the display buffer and the independent pair of staging slots. A retry
+keeps both indices. No extra texture or actor slot is allocated.
+
+For consecutive paced gameplay
 frames, a callback arriving on the same pulse as the last flip first waits
 one refresh. It requests the next flip and waits for that buffer with
 `sceDisplayWaitSetFrameBuf`. An unpaced frame requests the next flip
-immediately and waits for vertical blank. The immediate context submits
+immediately and waits for that flip as well. The immediate context submits
 both the reduced world and its composite in order. A fragment
 notification at the end of the native pass guards CPU reuse of each
 slot's HUD, colors and animation data. Readback waits for the same
@@ -114,7 +121,8 @@ unavailable and when replacing or releasing GPU resources.
   Driver-private allocations,
   application vectors, source packs and screenshots are outside this
   accounting.
-* The native display and depth use 6 MiB with 256 KiB CDRAM pages.
+* The native display and depth use 8 MiB with 256 KiB CDRAM pages
+  (6 MiB with two display buffers).
   The optional 720 or 480 targets add 3.75 or 1.75 MiB respectively.
   While switching between them both can coexist briefly. Display colors
   require CDRAM. Other surfaces and immutable geometry and textures
@@ -124,8 +132,8 @@ unavailable and when replacing or releasing GPU resources.
 ## Optional presentation samples
 
 Call `trackPresentation(true)` on the render thread to start a new series.
-Each successful display callback publishes a `Presentation` after its
-existing vertical blank wait. Drain `pollPresentation(sample)` on the
+Each successful display callback publishes a `Presentation` after the
+flip wait. Drain `pollPresentation(sample)` on the
 render thread while it returns true and match `sample.serial` to the
 `gfx::Timing` returned by `render`. An empty result means no matching
 callback has completed since the last poll. The latest frames may still

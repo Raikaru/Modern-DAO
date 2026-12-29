@@ -6,6 +6,27 @@
 #include <atomic>
 
 namespace dao::vita::gxm {
+// Constrain the CPU to two fenced copies of mutable geometry and textures.
+// A third *display* buffer lets the GPU start filling the next frame while
+// one buffer is being scanned out and one is awaiting the next flip. The
+// display queue still admits only one pending swap. Commit both indices
+// together after a successful enqueue, never on a failed or retried draw.
+template<unsigned Count>
+class FrameSlots {
+public:
+    static_assert(Count == 2 || Count == 3);
+    unsigned staging() const { return slot; }
+    unsigned previous() const { return front; }
+    unsigned next() const { return front + 1 == Count ? 0 : front + 1; }
+    void advance()
+    {
+        front = next();
+        slot ^= 1;
+    }
+private:
+    unsigned front = 0, slot = 1;
+};
+
 // The CPU wakes every other vblank, but work before display varies. A fast
 // callback after a slower one can otherwise replace a frame after one refresh
 // and leave the next one visible for three. Rebase on the last actual flip.

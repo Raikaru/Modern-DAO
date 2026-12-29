@@ -13,6 +13,21 @@ void require(bool ok, const char *reason)
     if (!ok) throw std::runtime_error(reason);
 }
 
+template<unsigned Count>
+void rotation()
+{
+    FrameSlots<Count> slots;
+    unsigned front = 0;
+    for (unsigned i = 1; i <= 1800; ++i) {
+        require(slots.previous() == front && slots.next() == i % Count, "Broken display rotation");
+        require(slots.staging() == (i & 1), "Fenced stream rotation changed");
+        if (i > 1 && Count == 3)
+            require(slots.next() != (i - 2) % Count, "Rendering into the buffer still on display");
+        front = slots.next();
+        slots.advance();
+    }
+}
+
 void cadence()
 {
     DisplayCadence queue;
@@ -130,6 +145,8 @@ void concurrent()
 int main()
 {
     try {
+        rotation<2>();
+        rotation<3>();
         cadence();
         periods();
         overflow();

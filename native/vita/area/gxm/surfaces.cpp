@@ -33,9 +33,9 @@ void Session::display(const void *data)
     if (paced && cadence.hold(true, static_cast<std::uint32_t>(sceDisplayGetVcount())))
         result = sceDisplayWaitVblankStart();
     if (result >= 0) result = sceDisplaySetFrameBuf(&frame, SCE_DISPLAY_SETBUF_NEXTFRAME);
-    // For a paced frame wait on this buffer's flip. A second generic wait
-    // can miss the intended edge if the callback was preempted after Set.
-    if (result >= 0) result = paced ? sceDisplayWaitSetFrameBuf() : sceDisplayWaitVblankStart();
+    // Wait on this buffer's flip in either mode. A generic vblank wait can
+    // miss an edge if the callback was preempted just after SetFrameBuf.
+    if (result >= 0) result = sceDisplayWaitSetFrameBuf();
     if (result < 0) {
         flip.session->status.store(result, std::memory_order_release);
     } else {
@@ -122,7 +122,9 @@ void Target::init(unsigned x, unsigned y, bool screen)
 
     // All supported widths are multiples of eight. A linear texture can
     // therefore sample a reduced target with the same pitch without a copy.
-    for (auto &buffer : buffers) {
+    // Reduced targets are only ever referenced by the two fenced slots.
+    for (unsigned i = 0; i < (screen ? displayBuffers : 2); ++i) {
+        auto &buffer = buffers[i];
         buffer.memory.allocate("DAO color", w * h * 4,
                                screen ? Block::Kind::display : Block::Kind::surface);
         auto *base = buffer.memory.data();
@@ -170,6 +172,8 @@ std::uint64_t Target::begin(SceGxmContext *ctx, unsigned slot) const
 
 unsigned Target::memory() const
 {
-    return buffers[0].memory.size() + buffers[1].memory.size() + z.size();
+    auto bytes = z.size();
+    for (const auto &buffer : buffers) bytes += buffer.memory.size();
+    return bytes;
 }
 } // namespace dao::vita::gxm

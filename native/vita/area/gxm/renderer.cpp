@@ -83,7 +83,7 @@ private:
     gfx::Matrix contactProjection{};
     const Vertex *blit = nullptr;
     const std::uint32_t *blitColors = nullptr;
-    unsigned slot = 1;
+    FrameSlots<displayBuffers> slots;
     std::uint64_t serial = 0;
     struct Fence {
         SceGxmNotification done{};
@@ -150,7 +150,7 @@ void RendererImpl::finish()
 
 void RendererImpl::wait(std::uint64_t &micros)
 {
-    auto &fence = fences[slot];
+    auto &fence = fences[slots.staging()];
     if (!fence.pending) return;
     const auto start = now();
     if (fence.done.address) check(sceGxmNotificationWait(&fence.done), "GXM frame fence");
@@ -161,7 +161,7 @@ void RendererImpl::wait(std::uint64_t &micros)
 
 void RendererImpl::endFrame()
 {
-    auto &fence = fences[slot];
+    auto &fence = fences[slots.staging()];
     ++fence.done.value;
     check(sceGxmEndScene(context.get(), nullptr, fence.done.address ? &fence.done : nullptr), "GXM end");
     inScene = false;
@@ -209,6 +209,7 @@ gfx::Usage RendererImpl::usage() const
 
 void RendererImpl::prepare(const Frame &frame)
 {
+    const auto slot = slots.staging();
     if (frame.ui.size() > maxRects) throw std::runtime_error("Too many HUD rectangles");
     draws.clear();
     if (assets) assets->prepare(frame, slot, draws);
@@ -234,7 +235,7 @@ void RendererImpl::flat(bool clear, unsigned rects, gfx::Timing &timing)
     auto *ctx = context.get();
     flatState(ctx, clear);
     programs.flat(ctx, pixels(), !clear);
-    const auto *start = ui[slot].data<Flat>() + (clear ? 0 : 4);
+    const auto *start = ui[slots.staging()].data<Flat>() + (clear ? 0 : 4);
     check(sceGxmSetVertexStream(ctx, 0, start), "GXM HUD");
     drawIndices(ctx, quads.data(), rects * 6, false, timing);
 }
@@ -243,10 +244,11 @@ void RendererImpl::composite(gfx::Timing &timing)
 {
     auto *ctx = context.get();
     flatState(ctx, false);
-    programs.texture(ctx, pixels(), false, false, false);
+    programs.texture(ctx, false, false, false);
+    programs.transform(ctx, pixels());
     check(sceGxmSetVertexStream(ctx, 0, blit), "GXM screen quad");
     check(sceGxmSetVertexStream(ctx, 1, blitColors), "GXM screen colors");
-    check(sceGxmSetFragmentTexture(ctx, 0, &reduced->buffers[slot].sample), "GXM screen image");
+    check(sceGxmSetFragmentTexture(ctx, 0, &reduced->buffers[slots.staging()].sample), "GXM screen image");
     ++timing.bindings;
     drawIndices(ctx, quads.data(), 6, false, timing);
 }
@@ -258,7 +260,7 @@ void RendererImpl::shadows(gfx::Timing &timing)
     // Later translucent surfaces can cover the shadows without occlusion.
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
     programs.flat(ctx, contactProjection, true);
-    check(sceGxmSetVertexStream(ctx, 0, ui[slot].data<Flat>() + uiVertices), "GXM contacts");
+    check(sceGxmSetVertexStream(ctx, 0, ui[slots.staging()].data<Flat>() + uiVertices), "GXM contacts");
     drawIndices(ctx, quads.data() + contactOffset, contactCount * indicesPerContact, false, timing);
 }
 
@@ -266,23 +268,32 @@ void RendererImpl::world(gfx::Timing &timing)
 {
     auto *ctx = context.get();
     const SceGxmTexture *bound = nullptr;
+    const Draw *previous = nullptr;
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
     for (const auto &d : draws) {
         if (pending && d.blend) {
             shadows(timing);
             pending = false;
+            previous = nullptr; // flat shader and contact stream are current
         }
-        sceGxmSetFrontDepthWriteEnable(ctx, d.blend ? SCE_GXM_DEPTH_WRITE_DISABLED : SCE_GXM_DEPTH_WRITE_ENABLED);
-        programs.texture(ctx, d.clip, d.cut, d.blend, d.wide);
-        check(sceGxmSetVertexStream(ctx, 0, d.vertices), "GXM geometry");
-        check(sceGxmSetVertexStream(ctx, 1, d.colors), "GXM lighting");
+        if (!previous || previous->blend != d.blend)
+            sceGxmSetFrontDepthWriteEnable(ctx, d.blend ? SCE_GXM_DEPTH_WRITE_DISABLED : SCE_GXM_DEPTH_WRITE_ENABLED);
+        const bool change = !previous || previous->wide != d.wide || previous->cut != d.cut ||
+                            previous->blend != d.blend;
+        if (change) programs.texture(ctx, d.cut, d.blend, d.wide);
+        programs.transform(ctx, d.clip);
+        if (change || previous->vertices != d.vertices)
+            check(sceGxmSetVertexStream(ctx, 0, d.vertices), "GXM geometry");
+        if (change || previous->colors != d.colors)
+            check(sceGxmSetVertexStream(ctx, 1, d.colors), "GXM lighting");
         if (bound != d.texture) {
             check(sceGxmSetFragmentTexture(ctx, 0, d.texture), "GXM material");
             bound = d.texture;
             ++timing.bindings;
         }
         drawIndices(ctx, d.indices, d.count, d.wide, timing);
+        previous = &d;
         ++timing.instances;
     }
     if (pending) shadows(timing);
@@ -299,12 +310,13 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
     wait(waited); // the previous use of this slot's CPU-written streams
     prepare(frame);
     const bool upscale = reduced && !draws.empty();
-    auto begin = [&](Target &target) {
+    auto begin = [&](Target &target, unsigned slot) {
         waited += target.begin(context.get(), slot);
         inScene = true;
     };
     try {
-        begin(upscale ? *reduced : screen);
+        if (upscale) begin(*reduced, slots.staging());
+        else begin(screen, slots.next());
         flat(true, 1, timing);
         world(timing);
         if (upscale) {
@@ -313,14 +325,14 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
             // scene needs a notification for the CPU to reuse this slot.
             check(sceGxmEndScene(context.get(), nullptr, nullptr), "GXM offscreen end");
             inScene = false;
-            begin(screen);
+            begin(screen, slots.next());
             composite(timing);
         }
         flat(false, frame.ui.size(), timing);
         const auto submission = session.stamp(serial + 1,frame.paced);
         endFrame();
 
-        auto &buffer = screen.buffers[slot];
+        auto &buffer = screen.buffers[slots.next()];
         check(sceGxmPadHeartbeat(&buffer.surface, buffer.sync), "GXM heartbeat");
         if (readback) {
             wait(waited);
@@ -335,9 +347,9 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
             for (std::size_t i = 3; i < readback->rgba.size(); i += 4) readback->rgba[i] = 255;
         }
         const auto before = now();
-        session.enqueue(screen.buffers[slot ^ 1].sync, buffer.sync, buffer.memory.data(), submission);
+        session.enqueue(screen.buffers[slots.previous()].sync, buffer.sync, buffer.memory.data(), submission);
         waited += now() - before;
-        slot ^= 1;
+        slots.advance();
     } catch (...) {
         finish();
         throw;

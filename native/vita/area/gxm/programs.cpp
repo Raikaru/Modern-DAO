@@ -126,10 +126,14 @@ Programs::~Programs()
     sceGxmShaderPatcherDestroy(patcher);
 }
 
-void Programs::texture(SceGxmContext *context, const gfx::Matrix &m, bool cut, bool blend, bool wide) const
+void Programs::texture(SceGxmContext *context, bool cut, bool blend, bool wide) const
 {
     sceGxmSetVertexProgram(context, meshVertex[wide]);
     sceGxmSetFragmentProgram(context, cut ? cutoutFragment : meshFragment[blend]);
+}
+
+void Programs::transform(SceGxmContext *context, const gfx::Matrix &m) const
+{
     setMatrix(context, textureMatrix, m);
 }
 

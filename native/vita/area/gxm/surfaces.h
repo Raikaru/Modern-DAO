@@ -9,6 +9,12 @@
 #include <psp2/display.h>
 
 namespace dao::vita::gxm {
+#ifdef DAO_GXM_TRIPLE_BUFFER
+inline constexpr unsigned displayBuffers = 3;
+#else
+inline constexpr unsigned displayBuffers = 2;
+#endif
+
 // The session outlives every mapping and the display thread. Display
 // callbacks are C ABI callbacks, so retain any error for the next submit.
 class Session {
@@ -68,7 +74,7 @@ public:
     std::uint64_t begin(SceGxmContext *context, unsigned slot) const;
     unsigned memory() const;
     unsigned w = 0, h = 0;
-    Buffer buffers[2];
+    Buffer buffers[displayBuffers];
 
 private:
     SceGxmRenderTarget *target = nullptr;

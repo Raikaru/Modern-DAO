@@ -12,7 +12,8 @@ public:
 
     // These set up the vertex and fragment programs and their uniforms.
     // The caller binds the actual vertex streams, textures and indices.
-    void texture(SceGxmContext *, const gfx::Matrix &, bool cut, bool blend, bool wide) const;
+    void texture(SceGxmContext *, bool cut, bool blend, bool wide) const;
+    void transform(SceGxmContext *, const gfx::Matrix &) const;
     void flat(SceGxmContext *, const gfx::Matrix &, bool blend) const;
     unsigned memory() const { return work.size() + vertexCode.size() + fragmentCode.size(); }
 
