@@ -258,6 +258,33 @@ View Gff::Record::integers(Word key) const
     return listData(key, sizeof(std::int32_t));
 }
 
+View Gff::Record::floats(Word key) const
+{
+    require(kind(key) == 0x80000008, "Expected 32-bit float list");
+    return listData(key, sizeof(float));
+}
+
+std::vector<std::string> Gff::Record::strings(Word key, size_t maxEntries, size_t maxUnits) const
+{
+    require(kind(key) == 0x8000000e, "Expected string list");
+    const auto refs = listData(key, sizeof(Word));
+    require(refs.size / sizeof(Word) <= maxEntries, "String list too long");
+    std::vector<std::string> result;
+    result.reserve(refs.size / sizeof(Word));
+    for (size_t i = 0; i < refs.size; i += sizeof(Word)) {
+        const size_t at = refs.word(i);
+        if (at == nullRef) {
+            result.emplace_back();
+            continue;
+        }
+        const size_t units = doc.body.word(at);
+        require(units <= maxUnits, "Excessive text in string list");
+        maxUnits -= units;
+        result.push_back(doc.body.utf16(at + sizeof(Word), units));
+    }
+    return result;
+}
+
 Gff::Record Gff::Record::child(Word key) const
 {
     const auto &f = field(key);
