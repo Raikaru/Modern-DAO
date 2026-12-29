@@ -1,0 +1,8 @@
+add_library(dao_area_ui STATIC panel.cpp panel_draw.cpp)
+target_compile_features(dao_area_ui PUBLIC cxx_std_17)
+target_include_directories(dao_area_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(BUILD_TESTING AND NOT handheld)
+    add_executable(dao_area_ui_test test_panel.cpp)
+    target_link_libraries(dao_area_ui_test PRIVATE dao_area_ui)
+    add_test(NAME vita_area_ui COMMAND dao_area_ui_test)
+endif()
