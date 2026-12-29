@@ -20,6 +20,7 @@ same 15 non-executable package files.
 | Linux x86-64, area variants | Repeat the same signed pair using historical area packs, the Windows 1.01 converter output and a denser Denerim set | Six successful requests per set. The scene data stayed outside the application packages |
 | QEMU user mode, Cortex-A9 | ARMv7 Linux builds of the companion adapter and both QA programs with the release jobs | Six successful requests through the Go client. This simulates ARM/Linux userspace with a dry renderer |
 | Windows x64 build under Wine | Run the extracted EXE, panel states, setup and shutdown behavior | Startup and close passed. Paired panel interactions used dummy actions. The pairing store passed a DPAPI round trip, replacement and corruption test |
+| Windows x64 worker under Wine and simulated ARM shell in QEMU | Start with the connection refused, restore simulated Wi-Fi, lose it again while the first test finishes, then submit a third signed batch through local rclone | The same worker recovered twice without a restart or duplicate launch. Eight launches, two changes of executable and three summaries passed independent checks. The ARM adapter requested local Linux test launches. No Vita firmware or physical device participated |
 | Simulated VitaShell FTP | Stage the three expected files with readback and repeat with an altered readback | Successful round trip and rejection of the altered transfer on Linux and Wine |
 | Simulated VitaShell FTP, first-link checker | Two rename reply formats, corrupt data, rename failure, interrupted connection, lost acknowledgment, foreign module, existing backup, changed module, unverified candidate, unavailable file metadata, denied upload and failed readback | All 13 scenarios passed on Linux and in the Windows build under Wine. The first version was preserved or restored after simulated failure. Lost acknowledgment of a completed switch kept the verified new copy |
 | Link Check 2, local testing | Six combinations of configuration visibility, missing files and invalid FTP responses. Build the self-contained Windows program twice. | Only filename metadata was requested. The ZIPs matched byte for byte. The packager verified the embedded module and both module hashes. No owner pairing was used in these tests |
@@ -67,10 +68,13 @@ on a physical console. The private folder received the expected staging
 receipt. After the owner restarted, the panel was still waiting for its
 first authenticated response. The owner-run checker recorded a connection
 refusal and matched the original module bytes through VitaShell at the
-saved address. This confirms the file and address. The active configuration,
-module startup and network listener remain unverified. A refusal alone
-does not identify which of these failed.
-No Lab benchmark or on-device update is counted at this point.
+saved address. The next checker verified a diagnostic user-module
+replacement on the device. Of the two standard configuration paths, only
+`ur0:tai/config.txt` was visible to VitaShell FTP. No configuration
+contents were requested. File visibility does not prove which file was
+loaded. The refusal was observed before replacement. Module startup and
+the network listener still require a fresh result.
+No Lab benchmark or unattended QA executable update is counted at this point.
 
 The latest [physical DAO Trail measurements](trail-101.md) are from the
 1.01 interactive title. They establish the installed data and earlier

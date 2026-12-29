@@ -13,8 +13,9 @@ Box3D and GXM code. A QA build is a benchmark program. It has no interactive
 campaign, background file server or game assets.
 
 [Validation notes](../../../evidence/vita/trail-lab.md) distinguish physical
-runs, Linux tests, Wine and ARM emulation. The owner confirmed the
-initial transfer. The link and build switch still require a physical result.
+runs, Linux tests, Wine and ARM emulation. The first transfer and a
+diagnostic module replacement were verified on the device. The link
+and unattended QA executable switch still require physical results.
 
 ## How an update runs
 
@@ -347,3 +348,33 @@ the SDK calls, the address is mapped to an ephemeral loopback socket and
 the test harness still runs only locally compiled host QA builds. Simulated
 startup and reconnects do not establish that firmware resolves a module's
 imports, grants access to storage or launches the game.
+
+### Run the Windows worker with the ARM simulator
+
+On Linux, the following optional integration test uses a completed
+`--arm-shell` rehearsal, a dedicated 64-bit Wine prefix and local rclone.
+The Wine prefix must have its normal `Z:` mapping to the local filesystem.
+Use disposable fixtures and keep them outside all repositories and
+sync folders. The output must be a new directory.
+
+```sh
+WINEPREFIX="$WORK/test-wine" python3 -B "$LAB/tests/windows_arm.py" \
+  --root "$WORK/arm-check" --out "$WORK/windows-session" \
+  --packs "$PACKS" --wine "$(command -v wine)"
+```
+
+The harness compiles a Windows test executable with the same worker and
+two real signed test packages. It generates a disposable pairing and uses
+DPAPI under Wine in an isolated test directory. The ARM simulator first
+opens an ephemeral loopback port and simulates losing Wi-Fi. The runner
+waits for Windows to report a refused connection, then restores the
+simulated network. It drops the link again after the first launch,
+lets the test finish offline and waits for Windows to observe the
+interruption. A successful run requires the same worker to recover,
+collect the result without launching that request twice,
+complete both built-in batches, accept another signed job delivered by
+local rclone, and pass independent checks of every returned result.
+
+The hardware address, the owner's publisher, the Windows panel's own
+profile and the owner's drive do not participate. The fixture's pairing,
+reports and local copies of the signed jobs are private test data.
