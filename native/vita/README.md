@@ -146,6 +146,20 @@ Scheduling and device power settings can affect these elapsed times. Compare
 like builds and report the device model and settings alongside the CSV.
 These synthetic timings alone cannot establish full-game frame rates.
 
+For linked sessions, use a private directory containing the matching
+request and result files for all four presets. The [report tool](report.py)
+requires a versioned build. It rejects a missing result, failed check,
+malformed row, unexpected platform or mixed build before writing any
+aggregate rows. Use `--platform host` for simulator reports. For three
+requests of each preset, run
+
+```sh
+python3 -B native/vita/report.py /path/to/session --runs-per-preset 3 >summary.csv
+```
+
+The [hardware measurements](../../evidence/phase6/vita-physics.md) include
+the assumptions and limitations of the first linked handheld run.
+
 ## Build from source
 
 Use CMake 3.22 or later, Ninja, a C/C++17 toolchain and a local

@@ -1,5 +1,6 @@
 """Local protocol checks against our own loopback-only simulator."""
 from pathlib import Path
+from io import StringIO
 import secrets
 import socket
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 import time
 
 from test_csv import check_results
+from report import report
 
 
 def exchange(data, split=False):
@@ -74,6 +76,35 @@ def main(executable, revision, scalar):
                 assert reply and reply == results.read_bytes() and pairing not in reply
                 check_results(results, token, revision, scalar, preset)
                 assert exchange(ping) == ready and results.read_bytes() == reply
+                (data / f"request-{token}-{preset}.txt").write_text(f"DAOB1 {token} {preset}\n")
+                saved = data / f"result-{token}-{preset}.csv"
+                saved.write_bytes(reply)
+
+            if revision != "unversioned":
+                summary = StringIO()
+                report(data, summary, "host", 1)
+                lines = summary.getvalue().splitlines()
+                assert len(lines) == 25 and token not in summary.getvalue()
+                assert any(",crowd,active,120,128,3," in row for row in lines)
+                def rejected(platform="host", count=1):
+                    output = StringIO()
+                    try:
+                        report(data, output, platform, count)
+                    except ValueError:
+                        assert not output.getvalue()
+                        return
+                    raise AssertionError("accepted invalid session")
+
+                rejected("vita")
+                rejected(count=2)
+                for bad in (reply[:-60], reply.replace(b"PASS", b"FAIL", 1),
+                            reply.replace(token.encode(), b"0"*32, 1),
+                            reply.replace(b",rays,", b",walking,", 1),
+                            reply.replace(revision.encode(), b"f"*40, 1)):
+                    saved.write_bytes(bad)
+                    rejected()
+                saved.unlink()
+                rejected()
         finally:
             app.terminate()
             stdout, stderr = app.communicate(timeout=5)

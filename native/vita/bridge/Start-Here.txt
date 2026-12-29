@@ -21,6 +21,11 @@ in place. This is an unsigned development build.
    app in the foreground and the PC window open. Once linked, the private
    folder receives the test reports automatically. Press Cross to stop.
 
+If the Vita shows LINK READY but the Windows console still shows the
+12-minute wait, press Esc in the console to clear any text selection.
+Refresh the mounted folder in Explorer. The online file means the Vita
+has answered. Leave both programs open while result files synchronize.
+
 The PC program only accepts the four named presets. The tests cover
 synthetic physics, not the full game. The local link expires after two
 hours or 24 tests. Keep the device powered and check its temperature.
