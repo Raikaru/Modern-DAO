@@ -151,12 +151,21 @@ and **VITA LINKED**. A local status file at
 a short stage and a numeric result. Only 40 changes are saved per module
 start. An absent or stale file cannot identify the cause of a startup failure.
 
+Source builds after USB kit 2 also record three early stages. The two
+original USB kits make their first normal enabled-state write only after
+the provider returns. The early stages do not require a change to the
+panel or to the USB protocol. A note can be stale after a restart.
+Only interpret a stage as current if it was written during this boot.
+
 | Evidence | What it tells you |
 | --- | --- |
 | `usb-staged` | The panel verified the selected drive. Check the active storage separately |
 | `usb-area-checked` | The updated panel also checked the names and minimum sizes of all six area files on that volume |
 | `usb-waiting-device` | No dedicated serial node at the time of that attempt. This is expected before the first restart |
 | `usb-waiting-driver`, `-multiple` or `-busy` | An interface was unavailable, ambiguous or occupied. Check Windows Device Manager and close any competing serial client |
+| `THREAD` on the Vita | The worker started and could write the local note. Startup includes a 15-second wait |
+| `QUERY` on the Vita | The worker saw the enable marker and 32-byte pairing. It reached the initial driver state query |
+| `STARTING` on the Vita | The driver reported inactive. The worker reached the initial start request |
 | `PROVIDER`, `START` or `STOP` on the Vita | Driver ownership, initialization or release needs attention |
 | `CABLE` or `READY` on the Vita | The driver is waiting for a host or has reported a connection |
 | `VERIFIED` on the Vita | The module received a protected request |

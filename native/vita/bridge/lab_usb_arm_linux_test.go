@@ -114,6 +114,37 @@ func TestLoopbackUSBLateCard(t *testing.T) {
 	l.usbNote("VERIFIED 00000000")
 }
 
+// Hold each initial call separately. Without the pre-call notes a
+// stalled provider would be indistinguishable from a missing worker.
+func TestLoopbackUSBStartup(t *testing.T) {
+	root := os.Getenv("TRAIL_LAB_FIXTURES")
+	if os.Getenv("TRAIL_LAB_USB") != "1" || !filepath.IsAbs(root) {
+		t.Skip("requires the ARM USB shell simulator")
+	}
+	l := &fixtureLab{T: t, dir: t.TempDir(), root: root, m: &labMachine{}}
+	l.d.key[0] = 1
+	l.put("loopback-only", nil)
+	l.put(box+"/usb-enabled.txt", []byte(usbEnabledText))
+	l.put(box+"/pair.bin", l.d.key[:])
+	l.put("hold-warmup", nil)
+	l.put("hold-query", nil)
+	l.put("hold-start", nil)
+	l.runUSBWorker()
+	l.usbNote("THREAD 00000000")
+	l.remove("hold-warmup")
+	l.usbNote("QUERY 00000000")
+	l.remove("hold-query")
+	l.usbNote("STARTING 00000000")
+	if l.exists("usb-started") {
+		t.Fatal("claimed USB before the provider replied")
+	}
+	l.remove("hold-start")
+	l.usbNote("READY 00000000")
+	_, err := l.d.check(t.Context())
+	mustLab(t, err)
+	l.usbNote("VERIFIED 00000000")
+}
+
 func TestLoopbackUSB(t *testing.T) {
 	if os.Getenv("TRAIL_LAB_USB") != "1" {
 		t.Skip("opt-in USB simulation")

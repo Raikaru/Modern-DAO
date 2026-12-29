@@ -146,10 +146,14 @@ int usb_worker(unsigned argc, void *argv)
 {
     (void)argc;
     (void)argv;
+    // A blocked first provider call used to leave no evidence that the
+    // worker had even started. Keep these notes in our own directory.
+    link_state("THREAD", 0);
     // As in VitaCompanion, let the shell finish establishing normal USB
     // ownership. Do not stop a provider that another application started.
     for (int i=0; usb_running() && i<60; ++i) sceKernelDelayThread(250000);
     bool active = false, ready = false;
+    bool first_query = true, first_start = true;
     while (usb_running()) {
         bool armed = enabled();
         bool paired = size_of(pairing) == 32;
@@ -163,9 +167,16 @@ int usb_worker(unsigned argc, void *argv)
                 }
             }
             active = ready = false;
+            first_query = first_start = true;
             link_state(armed ? "PAIR-FILE" : "DISABLED", 0);
             sceKernelDelayThread(1000000);
             continue;
+        }
+        // Record only the first attempt per enable cycle. Repeated errors
+        // must not alternate with these notes and exhaust the write limit.
+        if (first_query) {
+            link_state("QUERY", 0);
+            first_query = false;
         }
         int state = vitaCompanionKernelUsbState();
         if (state < 0 || (!active && (state & usb_active))) {
@@ -174,6 +185,10 @@ int usb_worker(unsigned argc, void *argv)
             continue;
         }
         if (!(state & usb_active)) {
+            if (first_start) {
+                link_state("STARTING", 0);
+                first_start = false;
+            }
             int rc = vitaCompanionKernelUsbStart();
             active = rc >= 0;
             ready = false;

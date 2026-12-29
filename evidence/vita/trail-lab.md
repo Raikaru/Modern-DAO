@@ -46,6 +46,7 @@ reading or GXM rendering conclusion follows from these runs.
 | Extracted Windows application under Wine, two mock cards | The original panel accepted a second Vita-like drive with no DAO packs. The revised panel refused that drive, allowed a new selection in the same process and verified the paired card. The original pairing, VPK and a backup of the Wi-Fi module all matched | Windows can verify the selected volume. Only the Vita can show which storage is active as `ux0:` |
 | ARM Linux under QEMU, simulated USB provider | Tested a busy or unavailable provider, a failed start and stop, disabled state, disconnect, wrong pairing, partial records and interrupted deployment. A 49% reading and a failed battery query both blocked new work on battery. A 50% reading allowed it | Provider and power responses were simulated. No measured battery endurance |
 | ARM Linux under QEMU, delayed card | In four runs with the Go race detector the worker started before the QA directory existed. It retried after the directory became available, waited for a pairing and then completed a protected status exchange | This exercises a running worker. It cannot establish whether the console loads the user module early enough |
+| ARM Linux under QEMU, startup checkpoints | Four repeated tests held the warmup, first state query and first start call separately. Each time the expected local note was visible and the protected check passed after release | These changes are in source builds after USB kit 2. The hold points exist only in the simulated provider and OS |
 | Windows x64 worker under Wine, simulated ARM shell, release jobs | The test started without a serial interface, attached a pseudo-terminal and dropped a reply after launch. The worker reopened the port, completed the two starter batches and the queued four-test job. All ten launch records, two executable changes and three summaries passed. The Denerim recording passed the desktop pace checker | A host test program ran instead of each received ARM executable. The in-process panel did not enumerate physical hardware |
 | Offline setup verifier | The USB check required the serial status receipt, drive receipt and correct platform. Tests removed required files and supplied mismatched transport, power and platform records. The verifier also rejected an older Wi-Fi reply when USB was required | Receipts depend on a trusted paired PC |
 
@@ -60,11 +61,13 @@ The initial `usb-waiting-device` observation identifies a moment when
 Windows saw no dedicated serial interface. It can predate enabling the
 driver and does not diagnose a driver failure.
 
-After the first USB restart, the owner reported that the panel was
-still waiting and the expected local startup note was absent. Module
-placement and later access to the card are separate questions. See the
-[internal storage check](../../native/vita/companion/USB.md#when-the-module-leaves-no-note-after-a-restart)
-for a reversible test of the first one.
+The owner saw the staged driver on the active card. The USB panel
+continued waiting and there was no startup note, including after the
+[internal storage check](../../native/vita/companion/USB.md#when-the-module-leaves-no-note-after-a-restart).
+Both internal module filenames and rounded sizes matched the kit.
+File presence alone cannot establish whether either module was loaded.
+In kits 1 and 2 a stalled first provider call could also leave no note.
+The new checkpoints distinguish those stages when the worker can write.
 
 ## Fault handling
 

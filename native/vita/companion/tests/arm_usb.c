@@ -24,6 +24,7 @@ int scePowerGetBatteryLifePercent(void)
 
 int vitaCompanionKernelUsbState(void)
 {
+    while (marker("hold-query") && !marker("stop-worker")) usleep(5000);
     if (marker("usb-unavailable")) return -4;
     if (marker("usb-occupied")) return usb_active;
     if (!active) return 0;
@@ -32,6 +33,7 @@ int vitaCompanionKernelUsbState(void)
 
 int vitaCompanionKernelUsbStart(void)
 {
+    while (marker("hold-start") && !marker("stop-worker")) usleep(5000);
     if (!pipe_fd(STDIN_FILENO) || !pipe_fd(STDOUT_FILENO)) return -1;
     if (active || marker("usb-start-failure")) return -2;
     int fd = open("usb-started", O_WRONLY | O_CREAT | O_EXCL, 0600);

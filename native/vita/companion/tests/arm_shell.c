@@ -80,6 +80,10 @@ int sceKernelDeleteThread(SceUID id)
 
 int sceKernelDelayThread(SceUInt delay)
 {
+#ifdef TRAIL_USB
+    if (!ticks && delay == 250000)
+        while (marked("hold-warmup") && !marked("stop-worker")) usleep(5000);
+#endif
     if (ticks < 40 && delay == 250000) { ++ticks; return 0; }
     return usleep(delay >= 100000 ? 10000 : delay);
 }
