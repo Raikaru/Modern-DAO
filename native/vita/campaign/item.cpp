@@ -1,9 +1,6 @@
-#include "binding.h"
-#include "CVirtualMachine.h"
-#include "CVirtualMachineCmdImplementer.h"
+#include "commands.h"
 #include "Game/ScriptConstants.h"
 #include "ScriptStackValue.h"
-#include "Scripting/VMOpcodes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,33 +14,13 @@ namespace {
 using ECBase::ECString;
 using namespace Scripting;
 
-[[noreturn]] void invalid()
-{
-    throw std::runtime_error("Unexpected item script argument");
-}
-
 // This command table is deliberately confined to a single immutable event.
 // No world mutation occurs until a valid result is returned to the caller.
-class Commands final : public CVirtualMachineCmdImplementer {
-    CVirtualMachine vm{L".ncs", L".nss", L".ndb"};
+class Commands final : public detail::ScriptCommands {
     const UseEvent &event;
-    bool written{}, accepted{}, failed{};
-    unsigned count{};
+    bool written{}, accepted{};
 
-    int integer()
-    {
-        int value;
-        if (!vm.StackPopInteger(&value)) invalid();
-        return value;
-    }
-    unsigned object()
-    {
-        int value;
-        if (!vm.StackPopObject(&value)) invalid();
-        return unsigned(value);
-    }
     bool isActor() { return object() == event.actor.id; }
-    void pushText(const ECString &s) { vm.StackPushString(&s); }
     void pushTag(unsigned id)
     {
         if (id == event.actor.id) pushText(event.actor.tag.c_str());
@@ -81,11 +58,7 @@ class Commands final : public CVirtualMachineCmdImplementer {
     }
 
 public:
-    explicit Commands(const UseEvent &e) : event(e)
-    {
-        vm.levelBaseDepth = 0;
-        vm.SetCommandImplementer(this);
-    }
+    explicit Commands(const UseEvent &e) : ScriptCommands(&e), event(e) {}
     Decision run(const ItemScript &script)
     {
         if (!vm.RunScript(ECString(script.name().c_str()), int(event.actor.id), 1,
@@ -99,11 +72,10 @@ public:
         const auto &actor = event.actor;
         switch (id) {
         case CurrentEvent:
-            vm.StackPushEngineStructure(0, const_cast<UseEvent *>(&event));
+            pushEvent();
             break;
         case EventObject: {
-            void *ref = nullptr;
-            if (!vm.StackPopEngineStructure(0, &ref) || ref != &event) invalid();
+            popEvent();
             const int index = integer();
             if (index != 0 && index != 1) invalid();
             vm.StackPushObject(int(index == 0 ? event.item.id : actor.id));
@@ -143,40 +115,14 @@ public:
         }
         return VMError::Success;
     }
-
-    // Events are immutable borrowed handles. The RunScript invocation and all
-    // of its script/stack copies finish before the event goes out of scope.
-    void *CopyGameDefinedStructure(int type, void *p) override
-    {
-        if (type != 0 || (p && p != &event)) invalid();
-        return p;
-    }
-    void DestroyGameDefinedStructure(int, void *) override {}
-    int CompareGameDefinedStructure(int, void *a, void *b) override { return a == b; }
-    void InitializeCommands() override {}
-    void ReportMessage(const ECString *) override {}
-    void ReportError(ECString *, int) override { failed = true; }
-
-    // The restricted item grammar cannot request persistence or a debugger.
-    void *CreateGameDefinedStructure(int) override { invalid(); }
-    int SaveGameDefinedStructure(int, void *, CResGFF *, unsigned *) override { return 0; }
-    int LoadGameDefinedStructure(int, void **, CResGFF *, unsigned *) override { return 0; }
-    ECString GetGameDefinedStructureName(int) override { invalid(); }
-    ECString GetGameDefinedStructureDisplayName(int) override { invalid(); }
-    void DescribeGameDefinedStructure(int, void *, int *, ECString **, ECString **) override { invalid(); }
-    void DescribeObject(unsigned, int *, ECString **, ECString **) override { invalid(); }
-    int ConnectDebugger() override { return 0; }
-    void DisconnectDebugger() override {}
-    void SendToDebugger(char *, int) override { invalid(); }
-    int ReceiveFromDebugger(char **, int *) override { return 0; }
-    void vf64() override { invalid(); }
 };
 } // namespace
 
 Decision ItemScript::run(const UseEvent &event) const
 {
     if (event.actor.id == ~0u || event.hero.id == ~0u || event.item.id == ~0u ||
-        event.item.id == event.actor.id || event.item.id == event.hero.id) invalid();
+        event.item.id == event.actor.id || event.item.id == event.hero.id)
+        throw std::runtime_error("Invalid item event object IDs");
     Resource binding(*this);
     // The desktop VM owns ten script records. Keep them off the Vita's
     // application stack and retain no state between independent item tests.

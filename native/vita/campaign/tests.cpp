@@ -1,4 +1,6 @@
 #include "campaign/catalog.h"
+#include "campaign/interaction.h"
+#include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
 
@@ -63,7 +65,14 @@ void lists()
     setWord(bytes, 60, 2);
     setWord(bytes, 48, 0x80000000);
     reject(invalid);
+    setWord(bytes, 48, 0x80000005);
+    reject(invalid);
+    check(Gff(bytes).root().integers(123).get<std::int32_t>(4) == std::int32_t(0xdeadbeef));
+    setWord(bytes, 60, 3);
+    reject([&] { Gff(bytes).root().integers(123); });
+    setWord(bytes, 60, 2);
     setWord(bytes, 48, 0x80000004);
+    reject([&] { Gff(bytes).root().integers(123); });
     setWord(bytes, 52, 3);
     reject(invalid);
 }
@@ -81,6 +90,70 @@ Bytes decide(std::uint8_t value)
     return script({op::Const,tag::Int,0,0,0,value,
                    op::Const,tag::Object,0,0,0,0,
                    op::Action,0,3,45,2, op::Return,0});
+}
+
+void areaScripts()
+{
+    check(interactionSmokeTest());
+    AreaContext context;
+    context.owner.id = 1;
+    context.module.id = 2;
+    context.handler = "on_use";
+    AreaEvent event{14, 7, {5}};
+    auto run = [&](Bytes bytes) {
+        Scripts scripts;
+        scripts.add(context.handler, std::move(bytes));
+        return scripts.dispatch(context, event);
+    };
+    // Complete syntax with a jump into an operand, truncated data, a stack
+    // underflow, an invalid cell range and an unknown command all fail.
+    reject([&] { run(script({op::Jump,0,0,0,0,2,op::Return,0})); });
+    reject([&] { run(script({op::Const,tag::Resource,0,8,'a'})); });
+    reject([&] { run(script({op::MoveSP,0,255,255,255,252,op::Return,0})); });
+    reject([&] { run(script({op::CopyTopSP,1,255,255,255,252,0,4,op::Return,0})); });
+    reject([&] { run(script({op::Action,0,0x7f,0xff,0,op::Return,0})); });
+    reject([&] { run(script({op::Const,tag::Object,0,0,0,0,
+                            op::Const,tag::String,0,1,'a',op::Equal,0x23,op::Return,0})); });
+    Scripts nested;
+    nested.add("on_use",script({
+        op::Const,tag::Int,0,0,0,7,
+        op::Const,tag::Resource,0,3,'b','a','d',
+        op::Action,0,0,108,0,op::Action,0,0,121,2,op::Return,0}));
+    nested.add("bad",script({op::CopyTopSP,1,255,255,255,252,0,4,op::Return,0}));
+    reject([&] { nested.dispatch(context, event); });
+
+    // SetEventInteger returns a modified copy. Queuing it must leave the
+    // original event untouched even after the VM releases its own handles.
+    auto changed = run(script({
+        op::Const,tag::Int,0,0,0,8,
+        op::Const,tag::Int,0,0,0,0,
+        op::Action,0,0,108,0,op::Action,0,0,114,3,
+        op::Action,0,0,224,0,op::Action,0,0,105,2,op::Return,0}));
+    check(changed.queued.size() == 1 && changed.queued.front().recipient == context.module.id);
+    check(changed.queued.front().event.integers.at(0) == 8 && event.integers.at(0) == 5);
+    Interactions pack;
+    pack.scripts.add("test", script({op::Return,0}));
+    pack.appearances[1] = {5,"barrier"};
+    InteractionState row{};
+    row[0].id = ScriptConst::PLACEABLE_ACTION_DESTROY;
+    pack.states["barrier"].push_back(row);
+    dao::vita::world::Object barrier;
+    barrier.type = dao::vita::world::Type::placeable;
+    barrier.appearance = 1;
+    barrier.plot = 1;
+    check(pack.action(barrier, 0) == 0 && pack.action(barrier, 1) == 0);
+    reject([&] { pack.order(barrier, 1, 7, 0); });
+    barrier.plot = 0;
+    const auto attack = pack.order(barrier, 1, 7, 0);
+    check(attack.command == ScriptConst::COMMAND_TYPE_ATTACK && !attack.actorClick &&
+          attack.queuePosition == 1 && attack.actor == 7 && attack.target == 1);
+    reject([&] { pack.use({}, barrier, context, 7, 0, false); });
+    auto data = pack.encode();
+    check(Interactions::decode(data).encode() == data);
+    for (size_t size = 0; size < data.size(); ++size)
+        reject([&] { Interactions::decode(Bytes(data.begin(), data.begin()+size)); });
+    data.push_back(0);
+    reject([&] { Interactions::decode(data); });
 }
 
 void scripts()
@@ -132,6 +205,7 @@ int main() try
 {
     lists();
     scripts();
+    areaScripts();
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

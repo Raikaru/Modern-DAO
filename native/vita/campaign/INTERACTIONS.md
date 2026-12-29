@@ -1,0 +1,114 @@
+# Campaign interactions on ARM
+
+The `dao_campaign_world` target combines the original game VM, converted
+area placements and installation-specific script resources. Its first
+supported route is a player using a placeable that the game configured
+with an area destination. The scripts decide whether to travel, signal the
+campaign module or do nothing. A destination string alone never moves a
+character.
+
+## Private inputs
+
+Keep the installation, saved games, generated worlds, compiled scripts and
+all generated packs outside the checkout and the application package. Use
+a trusted local installation. Set `WORK` to a writable private directory,
+`GAME` to the installation and `SAVE` to a copy of a saved game. The
+converter dependencies are described in [the conversion guide](../convert/README.md).
+
+```sh
+cmake -S native/vita/convert -B "$WORK/converter" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$WORK/converter" --target dao_world_collect --parallel 2
+"$WORK/converter/dao_world_collect" "$GAME" "$WORK/worlds"
+
+cmake -S native/vita/campaign -B "$WORK/scripts" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$WORK/scripts" --parallel 2
+"$WORK/scripts/dao_item_collect" "$GAME" "$WORK/actors.dvi" "$SAVE"
+"$WORK/scripts/dao_interaction_collect" "$GAME" "$WORK/worlds/areas" "$WORK/actions.dva"
+"$WORK/scripts/dao_interaction_replay" "$WORK/actions.dva" "$WORK/worlds/areas" "$WORK/actors.dvi"
+```
+
+The DVA pack contains appearance metadata, state tables, loading-hint row
+IDs and original NCS programs. The collector resolves appearance worksheet
+0x5d and the table named in each row. As in
+[PlaceableStateTable](../../../source/src/Game/PlaceableStateTable.cpp),
+the action columns follow the animation columns. Each of the two action
+slots selects one action and two possible subsequent states. The actors
+come from a separate DVI pack. Regenerate it to include the level property
+and active modal abilities. Older item-only DVI packs remain readable.
+
+The replay accepts an optional final area resource name for a narrower test.
+CTest can run the private files on a host or via the ARM cross-compiling
+emulator. Pass `DAO_ITEM_REPLAY`, `DAO_INTERACTION_REPLAY` and
+`DAO_INTERACTION_AREAS` to CMake as absolute paths.
+
+## Runtime contract
+
+1. Decode `Interactions` once and use `world::Area::read` for the current
+   area. Assign live, distinct object IDs. Area record indices identify
+   source records and cannot serve as globally unique actor IDs.
+2. Use `Interactions::order` for an active interactive object. A plot object
+   suppresses its destroy action. An available destroy order goes to the
+   actor's attack queue. Other orders carry the actor
+   click event and the selected action. This follows
+   [Orders::UseObject](../../../source/src/Game/Orders.cpp).
+3. Navigation, trap detection, disabled events and availability checks
+   belong to the calling game system. At the use point pass the current
+   object, actor, action slot and the sign of the actor-to-object side test
+   to `Interactions::use`. The placeable receives a USE event as in
+   [CSSubActionHandler](../../../source/src/Game/CSSubActionHandler.cpp).
+   `crossing` is the corresponding entry point for trigger enter/exit.
+4. The caller supplies `AreaContext` with live owner, area and module IDs,
+   party selection and properties, game mode and the next random words.
+   Local names use lower-case ASCII. Live values override instance values
+   and instance values override template defaults. Keep `canEnter` a pure
+   query. The desktop module checks whether an area is registered. A
+   portable loader can also require a resolvable arrival before acceptance.
+5. Commit only after the complete dispatch returns successfully. Apply
+   returned local writes and state changes, advance the RNG by
+   `randomConsumed`, schedule returned events, display the selected hint
+   and hand any direct request to the loader. Validate a unique arrival
+   against the destination world and prepare its assets before unloading
+   the current scene. A queued event is work for the target game object.
+   An empty transition field grants no permission to move.
+
+## Validation and limits
+
+The replay runs active primary actions using the first supplied hero and
+one deterministic random word. The module and area use transient IDs.
+It also tests inactive objects, rejected destinations and the opposite
+approach side. It reports executed script bodies separately from attempted
+placements. Direct arrivals require an unambiguous waypoint. The checks
+compare against independently indexed destinations and original state
+table semantics. They do not establish end-to-end parity with a retail
+playthrough.
+
+On 238 converted worlds, desktop Linux x86-64 and Cortex-A9 under ARM
+Linux QEMU agreed on 422 configured interactions. The test ran 323
+handlers to completion, invoking 327 script bodies. They returned 186
+direct requests with unique arrivals, 128 deferred module events and
+nine inactive outcomes. A further 54 objects were unusable or lacked
+an available primary action. These include 30 plot-protected objects
+whose state tables would otherwise permit destruction. The remaining
+45 handlers stopped at unsupported commands. The successful script
+paths used 124,467 VM instructions and 12,534 commands. There were 310
+additional inactive checks and 182 tests each for rejected destinations
+and opposite approach sides.
+
+The Dalish forest exit resolved to the Elven Ruins and both return
+placements resolved to the forest. Denerim Market had 13 configured
+placements, including seven resolved direct requests. These are CPU-side
+replay results. The standalone VitaSDK SELF cross-compiled with both
+smoke tests. No physical Vita measurement of this private replay is implied.
+
+Deferred events retain typed payloads for later processing. The module
+must still execute its own handler to display and resolve a world map.
+Attack orders need the actual combat queue. Plot scripts, object searches,
+locked interactions, immediate delivery, dialogue, inventory, campaign
+UI and persistent save writes remain incomplete. The VM rejects unknown
+executed commands and invalid operands. A failed handler produces no
+committable effects.
+
+`interactionSmokeTest()` runs two original in-memory handlers and checks
+nested event dispatch, string-local resolution, opposite hero decisions
+and exact instruction/command counts. It needs no game files. Timing it
+cannot establish the frame rate or compatibility of private game content.

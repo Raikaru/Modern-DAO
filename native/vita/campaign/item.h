@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@ struct Actor : Object {
     bool active{};
     std::vector<int> abilities;
     std::vector<Property> properties;
+    std::optional<std::vector<int>> activeModals;
 };
 struct UseEvent {
     const Actor &actor;

@@ -1,6 +1,5 @@
 #include "catalog.h"
-#include <cmath>
-#include <cstring>
+#include "pack_io.h"
 #include <set>
 #include <stdexcept>
 
@@ -22,87 +21,17 @@ Decision Catalog::test(const Equipment &item, unsigned itemId, const Actor &acto
 }
 
 namespace {
-// The replay stores no process pointers, compiler layouts or installation
-// paths. Lengths and integers are little endian, floats use IEEE-754 bits.
-using Bytes = std::vector<std::uint8_t>;
+using namespace binary;
 constexpr unsigned magic = 0x31495644; // DVI1
-constexpr size_t maximumSize = 8u << 20;
-static_assert(sizeof(unsigned) == 4 && sizeof(float) == 4);
-void require(bool valid)
-{
-    if (!valid) throw std::runtime_error("Malformed item replay pack");
-}
-
-struct Writer {
-    Bytes bytes;
-    void number(unsigned v)
-    {
-        for (unsigned shift = 0; shift < 32; shift += 8) bytes.push_back(std::uint8_t(v >> shift));
-    }
-    void scalar(float value)
-    {
-        unsigned raw;
-        std::memcpy(&raw, &value, 4);
-        number(raw);
-    }
-    template<class T> void count(const T &values)
-    {
-        require(values.size() <= maximumSize);
-        number(unsigned(values.size()));
-    }
-    template<class T> void write(const T &values)
-    {
-        count(values);
-        bytes.insert(bytes.end(), values.begin(), values.end());
-        require(bytes.size() <= maximumSize);
-    }
-};
-
-struct Reader {
-    const Bytes &bytes;
-    size_t pos{};
-    unsigned number()
-    {
-        require(bytes.size() - pos >= 4);
-        unsigned value = 0;
-        for (unsigned shift = 0; shift < 32; shift += 8) value |= unsigned(bytes[pos++]) << shift;
-        return value;
-    }
-    float scalar()
-    {
-        const auto raw = number();
-        float value;
-        std::memcpy(&value, &raw, 4);
-        require(std::isfinite(value));
-        return value;
-    }
-    unsigned count(unsigned limit, unsigned minimum = 0)
-    {
-        const auto value = number();
-        require(minimum <= value && value <= limit);
-        return value;
-    }
-    template<class T> T read(unsigned limit)
-    {
-        const auto size = count(limit);
-        require(size <= bytes.size() - pos);
-        const size_t begin = pos;
-        pos += size;
-        return T(bytes.begin() + begin, bytes.begin() + pos);
-    }
-    std::string text()
-    {
-        auto value = read<std::string>(128);
-        for (unsigned char c : value) require(c >= 32 && c < 127);
-        return value;
-    }
-};
+constexpr unsigned withModals = 0x32495644; // DVI2
 } // namespace
 
 std::vector<std::uint8_t> Replay::encode() const
 {
     Writer out;
-    out.number(magic);
+    const bool modals = !saves.empty() && !saves.front().party.empty() &&
+                        saves.front().party.front().activeModals.has_value();
+    out.number(modals ? withModals : magic);
     out.count(catalog.scripts);
     for (const auto &[id, rule] : catalog.scripts) {
         out.number(id);
@@ -127,6 +56,11 @@ std::vector<std::uint8_t> Replay::encode() const
             out.number(actor.active);
             out.count(actor.abilities);
             for (int ability : actor.abilities) out.number(ability);
+            require(modals == actor.activeModals.has_value());
+            if (modals) {
+                out.count(*actor.activeModals);
+                for (int id : *actor.activeModals) out.number(id);
+            }
             out.count(actor.properties);
             for (auto p : actor.properties) {
                 out.number(p.id);
@@ -144,7 +78,8 @@ std::vector<std::uint8_t> Replay::encode() const
 Replay Replay::decode(const Bytes &data)
 {
     Reader in{data};
-    require(data.size() <= maximumSize && in.number() == magic);
+    const auto format = in.number();
+    require(data.size() <= maximumSize && (format == magic || format == withModals));
     Replay pack;
     auto &catalog = pack.catalog;
     for (auto n = in.count(4096, 1); n; --n) {
@@ -173,6 +108,10 @@ Replay Replay::decode(const Bytes &data)
             actor.followerState = int(in.count(255));
             actor.active = in.count(1) != 0;
             for (auto j = in.count(65536); j; --j) actor.abilities.push_back(int(in.number()));
+            if (format == withModals) {
+                auto &modals = actor.activeModals.emplace();
+                for (auto j = in.count(4096); j; --j) modals.push_back(int(in.number()));
+            }
             for (auto j = in.count(4096); j; --j)
                 actor.properties.push_back({int(in.number()), in.scalar(), in.scalar(), in.scalar(), in.scalar()});
             save.party.push_back(std::move(actor));

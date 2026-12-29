@@ -1,0 +1,199 @@
+#include "interaction.h"
+#include "pack_io.h"
+#include "Game/ScriptConstants.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace dao::vita::campaign {
+namespace {
+constexpr unsigned magic = 0x31415644; // DVA1
+using binary::require;
+
+void populate(ScriptObject &target, const world::Area &area, const world::Object &row, int type)
+{
+    target.tag = area.text(row.tag);
+    target.type = type;
+    target.active = row.active != 0;
+    Locals locals;
+    // Instance variables follow template defaults. Live writes take
+    // precedence over the original placement on every subsequent event.
+    for (unsigned n = 0; n < row.variables; ++n) {
+        const auto &v = area.variables.at(std::size_t(row.firstVar) + n);
+        auto key = std::string(area.text(v.name));
+        for (char &ch : key) if (ch >= 'A' && ch <= 'Z') ch += 'a'-'A';
+        if (v.type == world::Value::integer) locals.integers[key] = int(v.data);
+        else if (v.type == world::Value::text) locals.strings[key] = area.text(v.data);
+        else if (v.type == world::Value::resource) locals.resources[key] = area.text(v.data);
+        else if (v.type == world::Value::object) locals.objects[key] = v.data;
+        else if (v.type == world::Value::real) std::memcpy(&locals.reals[key], &v.data, 4);
+    }
+    for (auto &[k,v] : target.locals.integers) locals.integers[k] = v;
+    for (auto &[k,v] : target.locals.strings) locals.strings[k] = std::move(v);
+    for (auto &[k,v] : target.locals.resources) locals.resources[k] = std::move(v);
+    for (auto &[k,v] : target.locals.objects) locals.objects[k] = v;
+    for (auto &[k,v] : target.locals.reals) locals.reals[k] = v;
+    target.locals = std::move(locals);
+}
+} // namespace
+
+void Interactions::bind(const world::Area &area, const world::Object &object, AreaContext &context) const
+{
+    if (area.objects.empty() || context.area.id == ~0u || context.area.id == context.owner.id ||
+        context.area.id == context.module.id) throw std::runtime_error("Invalid area IDs");
+    populate(context.area, area, area.objects.front(), ScriptConst::OBJECT_TYPE_AREA);
+    populate(context.owner, area, object, object.type == world::Type::placeable
+        ? ScriptConst::OBJECT_TYPE_PLACEABLE : ScriptConst::OBJECT_TYPE_TRIGGER);
+    context.handler = area.text(object.script);
+    if (!context.rowIds)
+        context.rowIds = [this](int table, std::string_view) -> const std::vector<int> & {
+            const auto it = rowIds.find(table);
+            if (it == rowIds.end()) throw std::runtime_error("Missing area table " + std::to_string(table));
+            return it->second;
+        };
+}
+
+const InteractionState *Interactions::state(const world::Object &object) const
+{
+    if (object.type != world::Type::placeable) return nullptr;
+    const auto it = appearances.find(object.appearance);
+    if (it == appearances.end()) return nullptr;
+    const auto table = states.find(it->second.table);
+    const auto index = object.state == world::unknown ? 0u : object.state;
+    if (table == states.end() || index >= table->second.size()) return nullptr;
+    return &table->second[index];
+}
+
+int Interactions::action(const world::Object &object, unsigned slot) const
+{
+    const auto *row = state(object);
+    if (!row || slot >= row->size()) return ScriptConst::PLACEABLE_ACTION_INVALID;
+    const int id = (*row)[slot].id;
+    // CCPlaceable::GetAction suppresses destructive table actions on plot
+    // objects before Orders::UseObject gets a chance to queue an attack.
+    if (id == ScriptConst::PLACEABLE_ACTION_DESTROY && object.plot != world::unknown && object.plot)
+        return ScriptConst::PLACEABLE_ACTION_INVALID;
+    return id;
+}
+
+UseOrder Interactions::order(const world::Object &object, unsigned target, unsigned actor, unsigned slot) const
+{
+    const int id = action(object, slot);
+    if (!id || target == ~0u || actor == ~0u || actor == target || !object.active || object.interactive == 0)
+        throw std::runtime_error("Invalid placeable order");
+    // Orders::UseObject sends destruction directly to Orders::Attack.
+    // The remaining actions queue movement and notify the actor first.
+    if (id == ScriptConst::PLACEABLE_ACTION_DESTROY)
+        return {ScriptConst::COMMAND_TYPE_ATTACK, 1, id, actor, target, {}};
+    AreaEvent click{ScriptConst::EVENT_TYPE_PLACEABLE_ONCLICK, actor, {id}, target};
+    return {ScriptConst::COMMAND_TYPE_USE_OBJECT, 0, id, actor, target, std::move(click)};
+}
+
+AreaEffects Interactions::use(const world::Area &area, const world::Object &object, AreaContext context,
+                               unsigned creator, unsigned slot, bool side) const
+{
+    const int id = action(object, slot);
+    if (id == ScriptConst::PLACEABLE_ACTION_INVALID || id == ScriptConst::PLACEABLE_ACTION_DESTROY ||
+        object.interactive == 0 || creator == ~0u)
+        throw std::runtime_error("Placeable action unavailable");
+    bind(area, object, context);
+    const int initial = object.state == world::unknown ? 0 : int(object.state);
+    context.placeable = {appearances.at(object.appearance).baseType, initial, id,
+                         object.interactive != 0, object.plot != world::unknown && object.plot != 0};
+    // CSSubActionHandler sends USE to the placeable. The actor's earlier
+    // PLACEABLE_ONCLICK event and navigation are separate gameplay steps.
+    auto effects = scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
+    if (effects.action && effects.action->updateState) {
+        if (effects.state) throw std::runtime_error("Multiple state updates need live ordering");
+        for (const auto entry : *state(object)) {
+            if (!entry.id || entry.id != effects.action->action) continue;
+            const auto next = effects.action->variation ? entry.alternate : entry.normal;
+            if (next != 0xffff) effects.state = next;
+            break;
+        }
+    }
+    return effects;
+}
+
+AreaEffects Interactions::crossing(const world::Area &area, const world::Object &object, AreaContext context,
+                                    unsigned creator, bool entering) const
+{
+    if (object.type != world::Type::trigger || creator == ~0u) throw std::runtime_error("Invalid trigger");
+    bind(area, object, context);
+    const int type = entering ? ScriptConst::EVENT_TYPE_ENTER : ScriptConst::EVENT_TYPE_EXIT;
+    return scripts.dispatch(context, {type, creator, {}});
+}
+
+world::Bytes Interactions::encode() const
+{
+    binary::Writer out;
+    out.number(magic);
+    out.count(areas);
+    for (auto &name : areas) out.write(name);
+    out.count(scripts.resources());
+    for (auto &[name,program] : scripts.resources()) { out.write(name); out.write(program); }
+    out.count(appearances);
+    for (auto &[appearance, info] : appearances) {
+        out.number(appearance);
+        out.number(info.baseType);
+        out.write(info.table);
+    }
+    out.count(states);
+    for (auto &[name,rows] : states) {
+        out.write(name);
+        out.count(rows);
+        for (auto &row : rows) for (auto entry : row) {
+            out.number(entry.id);
+            out.number(entry.normal);
+            out.number(entry.alternate);
+        }
+    }
+    out.count(rowIds);
+    for (auto &[id,rows] : rowIds) {
+        out.number(id);
+        out.count(rows);
+        for (int row : rows) out.number(row);
+    }
+    require(out.bytes.size() <= binary::maximumSize);
+    return std::move(out.bytes);
+}
+
+Interactions Interactions::decode(const world::Bytes &bytes)
+{
+    binary::Reader in{bytes};
+    require(bytes.size() <= binary::maximumSize && in.number() == magic);
+    Interactions result;
+    for (auto n = in.count(4096); n; --n) {
+        auto name = in.text();
+        require(world::resourceName(name) && (result.areas.empty() || name > result.areas.back()));
+        result.areas.push_back(std::move(name));
+    }
+    for (auto n = in.count(4096,1); n; --n) {
+        auto name = in.text();
+        result.scripts.add(std::move(name), in.read<world::Bytes>(1u << 20));
+    }
+    for (auto n = in.count(65536); n; --n) {
+        const auto appearance = in.number();
+        Appearance info{int(in.number()), in.text()};
+        require(result.appearances.emplace(appearance, std::move(info)).second);
+    }
+    for (auto n = in.count(4096); n; --n) {
+        auto name = in.text();
+        std::vector<InteractionState> rows(in.count(4096));
+        for (auto &row : rows) for (auto &entry : row) {
+            entry.id = std::uint16_t(in.count(0xffff));
+            entry.normal = std::uint16_t(in.count(0xffff));
+            entry.alternate = std::uint16_t(in.count(0xffff));
+        }
+        require(result.states.emplace(std::move(name), std::move(rows)).second);
+    }
+    for (auto n = in.count(4096); n; --n) {
+        const int id = int(in.number());
+        auto [it, inserted] = result.rowIds.try_emplace(id);
+        require(inserted);
+        for (auto k = in.count(65536); k; --k) it->second.push_back(int(in.number()));
+    }
+    require(in.pos == bytes.size());
+    return result;
+}
+} // namespace dao::vita::campaign

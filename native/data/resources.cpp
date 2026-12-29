@@ -231,6 +231,12 @@ View Gff::Record::words(Word key) const
     return listData(key, sizeof(Word));
 }
 
+View Gff::Record::integers(Word key) const
+{
+    require(kind(key) == 0x80000005, "Expected signed 32-bit list");
+    return listData(key, sizeof(std::int32_t));
+}
+
 Gff::Record Gff::Record::child(Word key) const
 {
     const auto &f = field(key);

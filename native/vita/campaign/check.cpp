@@ -1,6 +1,8 @@
 #include "campaign/smoke.h"
+#include "campaign/interaction.h"
 
 int main()
 {
-    return dao::vita::campaign::smokeTest() ? 0 : 1;
+    if (!dao::vita::campaign::smokeTest()) return 1;
+    return dao::vita::campaign::interactionSmokeTest() ? 0 : 2;
 }

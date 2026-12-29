@@ -3,6 +3,8 @@
 
 #ifndef DAO_PORTABLE_SCRIPT_VM
 #include "PCH/ScriptingPCH.h"
+#else
+#include "campaign/binding.h"
 #endif
 #include "CVirtualMachineScript.h"
 #include "CVirtualMachineStack.h"
@@ -1525,6 +1527,10 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize, 
         int opcode = static_cast<signed char>(codeBytes[*pc]);
         int subtype = static_cast<signed char>(codeBytes[*pc + 1]);
 
+#ifdef DAO_PORTABLE_SCRIPT_VM
+        if (!dao::vita::campaign::detail::checkInstruction(*this, codeBytes + *pc))
+            return Scripting::VMError::InvalidExtraDataOnOpCode;
+#endif
         if (profiling)
         {
             Clock::Microseconds();

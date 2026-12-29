@@ -8,6 +8,10 @@ uses the precise bytecode length. The target has private adapters for the
 compiler declarations in the original headers, two vector operations, string
 storage, the process clock and scoped resource lookup.
 
+The [area interaction guide](INTERACTIONS.md) covers the portable world
+adapter, installation-derived action tables, event handlers and replay
+of configured campaign links.
+
 ## Scripted equipment gate
 
 [CCCreature::ForScript_CanUseItem](../../../source/src/Game/CCCreature.cpp)
@@ -23,8 +27,9 @@ input or incomplete execution throws instead of silently approving an item.
 The converter reads a copy of each PC save. It keeps the hero and active
 party samples and recovers a missing object tag from the template resource
 as CCObject does. Learned abilities are checked against the ability type
-in the original rules table. The class property uses the simple-property
-limits from the installation. Other properties, live passive effects,
+in the original rules table. Class and level use the simple-property limits
+from the installation. Signed modal ability IDs use their separate saved
+list. Other properties, live passive effects,
 damaged items, requirements, slot and reservation checks, inventory writes
 and complete save restoration are separate work.
 
@@ -63,17 +68,19 @@ cmake -G Ninja -S native/vita/campaign -B "$WORK/vita" \
 cmake --build "$WORK/vita" --parallel 2
 ```
 
-The standalone VitaSDK SELF runs an original in-memory rule and returns an
-exit code. Integrating `dao_campaign_script` into the test app exposes
-`dao::vita::campaign::smokeTest()`. This self-test checks two opposite
-outcomes, interpreter instruction counts and command counts without loading
-game content.
+The standalone VitaSDK SELF runs original in-memory item and area rules.
+It exits with 1 on item failure, 2 on area failure and 0 on success.
+Integrating `dao_campaign_script` into the test app exposes
+`dao::vita::campaign::smokeTest()`. The second entry point,
+`dao::vita::campaign::interactionSmokeTest()`, uses `dao_campaign_world`.
+Both tests check opposite outcomes, interpreter instruction counts and
+command counts without loading game content.
 
 ## Results and limits
 
 The private installation contained 1,872 distinct NCS resources after
 archive precedence. The equipment path used all 43 property test programs
-and 140 restricted item templates. The 21,189-byte DVI replay stored five
+and 140 restricted item templates. The 21,405-byte DVI replay stored five
 snapshots with nine active actor samples. Repeated snapshots may contain
 the same characters. The test instantiates transient item IDs for the
 template checks. No equipment or save is changed.

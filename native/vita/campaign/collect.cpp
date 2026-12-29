@@ -1,4 +1,5 @@
 #include "campaign/catalog.h"
+#include "tables.h"
 #include "convert/gff3.h"
 #include "data/resources.h"
 #include "Game/ScriptConstants.h"
@@ -15,56 +16,37 @@ using namespace Gff4::FieldId;
 using data::Gff;
 using data::Installation;
 using data::Word;
-using Columns = std::map<Word, Word>;
+using tables::Columns;
+using tables::rows;
 
 void require(bool valid, const char *why)
 {
     if (!valid) throw std::runtime_error(why);
 }
 
-// GdaStore::Load indexes worksheet prefixes by ID. Individual parts may use
-// different column positions. Resolve them by the engine's column hashes.
-template<class F>
-void rows(const Installation &game, const std::string &prefix, F visit)
-{
-    require(!prefix.empty(), "Empty GDA prefix");
-    const auto parts = game.list(prefix, ".gda");
-    require(!parts.empty(), "Missing GDA parts");
-    for (const auto &name : parts) {
-        const Gff table(game.read(name), "G2DA");
-        Columns columns;
-        Word key = G2DAColumn1;
-        for (auto column : table.root().children(G2DAColumnList))
-            columns.emplace(column.number(G2DAColumnHash), key++);
-        for (auto row : table.root().children(G2DARowList))
-            visit(row.number(columns.at(0x66fbc936)), row, columns);
-    }
-}
-
 struct Rules {
     std::map<unsigned, unsigned> abilityTypes;
-    float minClass{}, maxClass{};
+    std::map<unsigned, std::pair<float, float>> limits;
     static constexpr unsigned classIndex = 0x1b; // CCCreatureStats::GetClass
 };
 
 Rules readRules(const Installation &game, Catalog &catalog)
 {
-    std::map<Word, std::string> worksheets;
-    rows(game, "m2da_", [&](Word id, Gff::Record r, const Columns &c) {
-        worksheets[id] = data::lower(r.text(c.at(0xabd5a48d)));
-    });
+    const auto worksheets = tables::worksheets(game);
     Rules rules;
     rows(game, worksheets.at(1), [&](Word id, Gff::Record r, const Columns &c) {
         rules.abilityTypes[id] = r.number(c.at(0xe1a8f4ea));
     });
     rows(game, worksheets.at(0x62), [&](Word id, Gff::Record r, const Columns &c) {
-        if (id != Rules::classIndex) return;
+        if (id != Rules::classIndex && id != ScriptConst::PROPERTY_SIMPLE_LEVEL) return;
         require(data::lower(r.text(c.at(0x12a02374))) == "simple" &&
-                r.number(c.at(0x106ccdd5)) == 0, "Unexpected class property");
-        rules.minClass = r.get<float>(c.at(0xb8f84387));
-        rules.maxClass = r.get<float>(c.at(0x61d4debf));
+                r.number(c.at(0x106ccdd5)) == 0, "Unexpected simple property");
+        const float lo = r.get<float>(c.at(0xb8f84387));
+        const float hi = r.get<float>(c.at(0x61d4debf));
+        require(lo < hi && rules.limits.emplace(id, std::pair{lo,hi}).second,
+                "Invalid or duplicate simple property");
     });
-    require(rules.minClass < rules.maxClass, "Missing class property");
+    require(rules.limits.size() == 2, "Missing class or level property");
     // CCCreature::ForScript_CanUseItem selects exactly property kind 3.
     rows(game, worksheets.at(0x6b), [&](Word id, Gff::Record r, const Columns &c) {
         if (r.number(c.at(0x4fe5e973)) != 3) return;
@@ -120,6 +102,11 @@ Actor readActor(Gff::Record row, const Rules &rules)
          member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE);
 
     const auto stats = row.child(SavegameCreatureStats);
+    if (stats.has(SavegameCreatureModalAbilityList)) {
+        const auto list = stats.integers(SavegameCreatureModalAbilityList);
+        auto &modals = member.activeModals.emplace();
+        for (size_t i = 0; i < list.size; i += 4) modals.push_back(list.get<std::int32_t>(i));
+    }
     // CCCreatureStats::Load assigns the three lists to ability types 1..3.
     unsigned type = 0;
     for (auto field : {SavegameTalentList, SavegameSpellList, SavegameSkillList}) {
@@ -132,16 +119,19 @@ Actor readActor(Gff::Record row, const Rules &rules)
                 member.abilities.push_back(int(ability));
         }
     }
-    // The supplied rules read only CurrentClass. Other properties need
-    // their own derived functions, modifiers or regeneration before use.
+    // Equipment reads CurrentClass. Area handlers choose loading hints
+    // by Level. Both are simple properties without a derived function.
     for (auto p : stats.children(SavegameStatList)) {
-        if (p.number(SavegameStatPropertyIndex) != Rules::classIndex) continue;
+        const auto id = p.number(SavegameStatPropertyIndex);
+        const auto found = rules.limits.find(id);
+        if (found == rules.limits.end()) continue;
         const auto base = p.get<float>(SavegameStatPropertyBase);
-        require(std::isfinite(base), "Invalid saved class");
-        member.properties.push_back({Rules::classIndex, base, 0.f, -1.f,
-                                     std::clamp(base, rules.minClass, rules.maxClass)});
+        require(std::isfinite(base), "Invalid simple property");
+        const auto [lo,hi] = found->second;
+        member.properties.push_back({int(id), base, 0.f, -1.f, std::clamp(base, lo, hi)});
     }
-    require(member.properties.size() == 1, "Missing or ambiguous saved class");
+    require(member.properties.size() == 2 && member.properties.front().id != member.properties.back().id,
+            "Missing or ambiguous class or level");
     return member;
 }
 

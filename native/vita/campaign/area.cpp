@@ -1,0 +1,431 @@
+#include "area.h"
+#include "commands.h"
+#include "Game/ScriptConstants.h"
+#include "ScriptStackValue.h"
+#include "ScriptArray.h"
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+
+namespace dao::vita::campaign {
+namespace {
+// ScriptCommand.cpp, server-side campaign command table.
+enum AreaCommand {
+    TableRows = 11, Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
+    GetLocalFloat = 66, GetLocalString = 69, GetLocalObject = 72, GetParty = 83,
+    SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
+    SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
+    SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
+    EventTarget = 126, DelayEvent = 128, GetActive = 141, LogTrace = 143,
+    SetActionResult = 151, GetPlaceableAction = 152, GetBaseType = 153,
+    GetControlled = 168, SendRunEvent = 175, GetObjectType = 207, IsPlot = 217,
+    GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
+    GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, GetInteractive = 677,
+    GetArraySize = 708, IsControlled = 714,
+    IsModalActive = 726, GetLocalResource = 736, AreaTransition = 745, TableRowId = 856
+};
+std::string key(std::string name)
+{
+    for (char &c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return name;
+}
+std::string narrow(const ECBase::ECString &s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (auto c : s) {
+        if (!c || unsigned(c) > 127) throw std::runtime_error("Unsupported script string");
+        out += char(c);
+    }
+    return out;
+}
+template<class T> T lookup(const std::map<std::string, T> &values, const std::string &name)
+{
+    auto it = values.find(name);
+    return it == values.end() ? T{} : it->second;
+}
+
+class Commands final : public detail::ScriptCommands {
+    const Scripts &scripts;
+    const AreaContext &context;
+    const AreaEvent *current;
+    std::deque<AreaEvent> events;
+    AreaEffects out;
+
+    void invoke(std::string name)
+    {
+        if (vm.nestingLevel >= 9) throw std::runtime_error("Area script nesting limit");
+        Resource binding(name, scripts.find(name), vm.stack.sp);
+        ++out.scripts;
+        if (!vm.RunScript(name.c_str(), int(context.owner.id), 1, current->type) || failed) {
+            if (binding.rejectedOpcode)
+                throw std::runtime_error("Unsupported area operand " + std::to_string(binding.rejectedOpcode) +
+                                         "/" + std::to_string(binding.rejectedSubtype));
+            throw std::runtime_error("Area script failed after " + std::to_string(vm.instructionCount) +
+                                     " instructions");
+        }
+    }
+    // The PC implementation deep-copies every engine event handle. Retain
+    // immutable versions for this dispatch, copying only on script writes.
+    const AreaEvent *eventValue(bool nullable = false)
+    {
+        void *p = nullptr;
+        if (!vm.StackPopEngineStructure(0, &p) || (!p && !nullable)) invalid();
+        return static_cast<const AreaEvent *>(p);
+    }
+    void publish(AreaEvent value)
+    {
+        if (events.size() >= 256) throw std::runtime_error("Too many script event updates");
+        events.push_back(std::move(value));
+        vm.StackPushEngineStructure(0, &events.back());
+    }
+    void updateEvent(int id)
+    {
+        AreaEvent value = *eventValue();
+        if (id == SetCreator) value.creator = object();
+        else if (id == SetEventType) value.type = integer();
+        else {
+            const unsigned index = unsigned(integer());
+            if (index >= 128) invalid();
+            if (id == SetString) {
+                if (index >= value.strings.size()) value.strings.resize(index+1);
+                value.strings[index] = text();
+            } else if (id == SetObject) {
+                if (index >= value.objects.size()) value.objects.resize(index+1, ~0u);
+                value.objects[index] = object();
+            } else {
+                if (index >= value.integers.size()) value.integers.resize(index+1);
+                value.integers[index] = integer();
+            }
+        }
+        publish(std::move(value));
+    }
+    void signal(int id, int argc)
+    {
+        float delay = 0;
+        if (id == DelayEvent && (!vm.StackPopFloat(&delay) || !std::isfinite(delay) || delay < 0))
+            invalid();
+        const auto recipient = object();
+        auto value = *eventValue();
+        if (id == SignalEvent && argc == 3 && integer())
+            throw UnsupportedScript("Immediate signal requires receiver dispatch");
+        if (id == DelayEvent && argc == 4) {
+            auto script = text();
+            if (!script.empty()) value.script = std::move(script);
+        }
+        if (recipient == ~0u) return;
+        if (!actor(recipient)) owner(recipient);
+        if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
+        out.queued.push_back({context.owner.id, recipient, std::move(value), delay});
+    }
+    std::string text(bool resource = false)
+    {
+        ECString s;
+        if (!(resource ? vm.StackPopResource(&s) : vm.StackPopString(&s))) invalid();
+        return narrow(s);
+    }
+    const Object *actor(unsigned id) const
+    {
+        for (auto &member : context.party) if (member.id == id) return &member;
+        return nullptr;
+    }
+    const ScriptObject &owner(unsigned id) const
+    {
+        if (id == context.owner.id) return context.owner;
+        if (id == context.area.id && id != ~0u) return context.area;
+        if (id == context.module.id && id != ~0u) return context.module;
+        invalid();
+    }
+    int localInt(unsigned id, const std::string &name) const
+    {
+        for (auto it = out.locals.rbegin(); it != out.locals.rend(); ++it)
+            if (it->object == id && it->name == name) return it->value;
+        return lookup(owner(id).locals.integers, name);
+    }
+    void transition()
+    {
+        if (!context.canEnter || out.transition) invalid();
+        Transition request{text(), text(), context.owner.id};
+        if (context.canEnter(request)) {
+            out.transition = std::move(request);
+            vm.StackPushInteger(1);
+        } else vm.StackPushInteger(0);
+    }
+    void toString()
+    {
+        ScriptStackValue value;
+        if (!vm.StackPopValue(&value)) invalid();
+        if (value.tag == Scripting::ScriptType::Int) {
+            pushText(std::to_string(value.value.i).c_str());
+        } else if (value.tag == Scripting::ScriptType::Object) {
+            const auto id = value.value.u;
+            if (id == ~0u) pushText(L"");
+            else if (auto member = actor(id)) pushText(member->tag.c_str());
+            else if (id == context.module.id) pushText(L"OBJECT_INVALID");
+            else pushText(owner(id).tag.c_str());
+        } else invalid();
+    }
+    void table(int command, int argc)
+    {
+        if (!context.rowIds) throw std::runtime_error("Missing campaign table resolver");
+        const int table = integer();
+        const int row = command == TableRowId ? integer() : -1;
+        const int minimum = command == TableRowId ? 2 : 1;
+        const auto name = argc > minimum ? text() : std::string{};
+        const auto &ids = context.rowIds(table, name);
+        if (command == TableRows) vm.StackPushInteger(int(ids.size()));
+        else vm.StackPushInteger(std::size_t(row) < ids.size() ? ids[row] : -1);
+    }
+    void random()
+    {
+        const int range = integer();
+        unsigned value = 0;
+        if (range != 0) {
+            if (out.randomConsumed == context.random.size()) throw std::runtime_error("Missing random word");
+            value = context.random[out.randomConsumed++] % unsigned(range);
+            if (range < 0) value = -value;
+        }
+        vm.StackPushInteger(int(value));
+    }
+public:
+    Commands(const Scripts &programs, const AreaContext &input, const AreaEvent &trigger)
+        : ScriptCommands(&trigger), scripts(programs), context(input), current(&trigger) {}
+
+    void *CopyGameDefinedStructure(int type, void *p) override
+    {
+        if (type != 0) invalid();
+        return p;
+    }
+    int CompareGameDefinedStructure(int type, void *left, void *right) override
+    {
+        if (type != 0) invalid();
+        if (!left || !right) return false;
+        const auto &a = *static_cast<const AreaEvent *>(left);
+        const auto &b = *static_cast<const AreaEvent *>(right);
+        return a.type == b.type && a.creator == b.creator && a.target == b.target &&
+               a.integers == b.integers && a.objects == b.objects && a.strings == b.strings;
+    }
+
+    AreaEffects run()
+    {
+        if (context.owner.id == ~0u || context.owner.id == context.module.id ||
+            actor(context.owner.id) || actor(context.module.id)) invalid();
+        invoke(context.handler);
+        out.commands = count;
+        out.instructions = unsigned(vm.instructionCount);
+        return std::move(out);
+    }
+
+    int ExecuteCommand(int id, int argc) override
+    {
+        ++count;
+        if (context.observe) context.observe(id, argc);
+        auto arity = [&](int n) { if (argc != n) invalid(); };
+        auto placeable = [&] {
+            if (object() != context.owner.id || context.owner.type != ScriptConst::OBJECT_TYPE_PLACEABLE)
+                invalid();
+        };
+        const auto &p = context.placeable;
+        switch (id) {
+        case CurrentEvent:
+            arity(0);
+            vm.StackPushEngineStructure(0, const_cast<AreaEvent *>(current));
+            break;
+        case NewEvent: arity(1); publish({integer(), context.owner.id, {}}); break;
+        case EventValid: {
+            arity(1);
+            const auto *e = eventValue(true);
+            vm.StackPushInteger(e && e->type != 0);
+            break;
+        }
+        case EventType: arity(1); vm.StackPushInteger(eventValue()->type); break;
+        case EventCreator: arity(1); vm.StackPushObject(int(eventValue()->creator)); break;
+        case EventTarget: arity(1); vm.StackPushObject(int(eventValue()->target)); break;
+        case EventInteger: case EventObject: case EventString: {
+            arity(2);
+            const auto &event = *eventValue();
+            const auto index = std::size_t(integer());
+            if (id == EventInteger)
+                vm.StackPushInteger(index < event.integers.size() ? event.integers[index] : 0);
+            else if (id == EventObject)
+                vm.StackPushObject(index < event.objects.size() ? int(event.objects[index]) : -1);
+            else pushText(index < event.strings.size() ? event.strings[index].c_str() : "");
+            break;
+        }
+        case SetCreator: case SetEventType: case SetInteger: case SetObject: case SetString:
+            arity(id == SetCreator || id == SetEventType ? 2 : 3);
+            updateEvent(id);
+            break;
+        case SignalEvent: case DelayEvent: {
+            const int minimum = id == SignalEvent ? 2 : 3;
+            if (argc != minimum && argc != minimum+1) invalid();
+            signal(id, argc);
+            break;
+        }
+        case HandleEvent: {
+            arity(2);
+            auto *previous = current;
+            current = eventValue();
+            auto script = text(true);
+            script = script.substr(0, script.find('.'));
+            invoke(script.empty() ? context.handler : script);
+            current = previous;
+            break;
+        }
+        case CurrentScriptName: arity(0); pushText(vm.scripts[vm.nestingLevel].name); break;
+        case IntToString: arity(1); pushText(std::to_string(integer()).c_str()); break;
+        case ToString: arity(1); toString(); break;
+        case FloatToInt: {
+            arity(1);
+            float value;
+            if (!vm.StackPopFloat(&value) || !std::isfinite(value) ||
+                value < std::numeric_limits<int>::min() ||
+                double(value) > std::numeric_limits<int>::max()) invalid();
+            vm.StackPushInteger(int(value));
+            break;
+        }
+        case CreatureProperty: {
+            arity(3);
+            const auto obj = object();
+            const int property = integer(), mode = integer();
+            if (!context.property) throw std::runtime_error("Missing actor property");
+            vm.StackPushFloat(context.property(obj, property, mode));
+            break;
+        }
+        case GetParty: arity(1); object(); vm.StackPushObject(-1); break;
+        case GetPartyList: {
+            arity(1);
+            object();
+            ScriptArray::ObjectArray ids;
+            for (auto &member : context.party) ids.push_back(member.id);
+            ScriptArray parties(&ids);
+            vm.StackPushArray(&parties);
+            break;
+        }
+        case GetArraySize: {
+            arity(1);
+            ScriptStackValue value;
+            if (!vm.StackPopValue(&value)) invalid();
+            vm.StackPushInteger(value.tag == Scripting::ScriptType::ObjectArray ? value.value.array->Size() : 0);
+            break;
+        }
+        case GetControlled: arity(0); vm.StackPushObject(int(context.controlled)); break;
+        case GetPartyLeader: arity(0); vm.StackPushObject(int(context.leader)); break;
+        case GetHero: arity(0); vm.StackPushObject(int(context.hero)); break;
+        case IsHero: arity(1); vm.StackPushInteger(object() == context.hero); break;
+        case IsFollower: arity(1); vm.StackPushInteger(actor(object()) != nullptr); break;
+        case IsModalActive: {
+            arity(2);
+            const auto obj = object();
+            const int ability = integer();
+            if (actor(obj) && !context.modalActive) throw std::runtime_error("Missing active abilities");
+            vm.StackPushInteger(actor(obj) && context.modalActive(obj, ability));
+            break;
+        }
+        case IsControlled: {
+            arity(1);
+            const auto &v = context.selected;
+            vm.StackPushInteger(std::find(v.begin(), v.end(), object()) != v.end());
+            break;
+        }
+        case GetTag: {
+            arity(1);
+            auto obj = object();
+            if (auto member = actor(obj)) pushText(member->tag.c_str());
+            else pushText(owner(obj).tag.c_str());
+            break;
+        }
+        case GetObjectType: {
+            arity(1);
+            auto obj = object();
+            vm.StackPushInteger(actor(obj) ? ScriptConst::OBJECT_TYPE_CREATURE :
+                                obj == ~0u ? 0 : owner(obj).type);
+            break;
+        }
+        case GetActive: arity(1); vm.StackPushInteger(owner(object()).active); break;
+        case GetArea: {
+            arity(1);
+            const auto obj = object();
+            vm.StackPushObject(obj == context.owner.id || actor(obj) ? int(context.area.id) : -1);
+            break;
+        }
+        case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;
+        case GetGameMode: arity(0); vm.StackPushInteger(context.gameMode); break;
+        case GetLocalInt: case GetLocalString: case GetLocalResource:
+        case GetLocalObject: case GetLocalFloat: case SetLocalInt: {
+            arity(id == SetLocalInt ? 3 : 2);
+            const auto &obj = owner(object());
+            auto name = key(text());
+            if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
+            if (id == GetLocalString) pushText(lookup(obj.locals.strings, name).c_str());
+            if (id == GetLocalFloat) vm.StackPushFloat(lookup(obj.locals.reals, name));
+            if (id == GetLocalObject) {
+                const auto it = obj.locals.objects.find(name);
+                vm.StackPushObject(it == obj.locals.objects.end() ? -1 : int(it->second));
+            }
+            if (id == GetLocalResource) {
+                ECString resource(lookup(obj.locals.resources, name).c_str());
+                vm.StackPushResource(&resource);
+            }
+            if (id == SetLocalInt) out.locals.push_back({obj.id, std::move(name), integer()});
+            break;
+        }
+        case GetBaseType: arity(1); placeable(); vm.StackPushInteger(p.baseType); break;
+        case GetPlaceableAction: arity(1); placeable(); vm.StackPushInteger(out.action ? 0 : p.action); break;
+        case GetPlaceableState: arity(1); placeable(); vm.StackPushInteger(out.state.value_or(p.state)); break;
+        case SetPlaceableState: arity(2); placeable(); out.state = integer(); break;
+        case GetInteractive: arity(1); placeable(); vm.StackPushInteger(p.interactive); break;
+        case IsPlot: arity(1); placeable(); vm.StackPushInteger(p.plot); break;
+        case SetActionResult:
+            arity(4);
+            placeable();
+            if (out.action) invalid();
+            out.action = ActionResult{integer(), integer() != 0, integer() != 0};
+            break;
+        case AreaTransition: arity(2); transition(); break;
+        case SetLoadHint:
+            if (argc != 1 && argc != 2) invalid();
+            out.hint = LoadHint{integer(), argc == 2 ? integer() : 0xce};
+            break;
+        case TableRows: case TableRowId:
+            if (argc != (id == TableRowId ? 2 : 1) && argc != (id == TableRowId ? 3 : 2)) invalid();
+            table(id, argc);
+            break;
+        case Random: arity(1); random(); break;
+        // Diagnostics consume arguments but never write to disk or a service.
+        case LogTrace: arity(3); integer(); text(); object(); break;
+        case SendRunEvent:
+            arity(8);
+            integer(); object(); object(); integer(); integer(); text(); text(); text();
+            break;
+        default: throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
+        }
+        return Scripting::VMError::Success;
+    }
+};
+} // namespace
+
+void Scripts::add(std::string name, std::vector<std::uint8_t> ncs)
+{
+    name = key(std::move(name));
+    if (name.empty() || name.size() > 28 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")
+        != std::string::npos) throw std::runtime_error("Invalid area script resource name");
+    detail::checkAreaCode(ncs);
+    if (!programs_.emplace(std::move(name), std::move(ncs)).second)
+        throw std::runtime_error("Duplicate area script");
+}
+const std::vector<std::uint8_t> &Scripts::find(std::string name) const
+{
+    const auto it = programs_.find(key(std::move(name)));
+    if (it == programs_.end()) throw std::runtime_error("Missing area script");
+    return it->second;
+}
+AreaEffects Scripts::dispatch(const AreaContext &context, const AreaEvent &event) const
+{
+    return std::make_unique<Commands>(*this, context, event)->run();
+}
+} // namespace dao::vita::campaign
