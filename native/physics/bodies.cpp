@@ -402,6 +402,7 @@ void World::Impl::rebuild(BodyRecord &body, ShapeRecord &record, const Shape &sh
     // controller, detach its joints, or leave stale query handles.
     ShapeRecord next;
     next.info = record.info;
+    next.creationOrder = record.creationOrder;
     next.info.kind = shape.kind;
     next.source = &shape;
     try {
@@ -557,6 +558,7 @@ BodyId World::createBody(const Actor &actor, const BodyOptions &options)
         for (size_t i = 0; i < actor.shapes.size(); ++i) {
             const auto &s = record->actor.shapes[i];
             auto &part = record->shapes[i];
+            part.creationOrder = impl->nextShapeOrder++;
             part.source = &s;
             part.info = {id, i, options.type, s.kind, actor.objectId, actor.roomId, actor.soundMaterial,
                          s.mask, s.group, s.flags, s.material, s.volume, s.emitter, s.hasUserData,
@@ -769,6 +771,7 @@ void World::setTriggers(BodyId id, const std::vector<Shape> &triggers)
         for (const auto &s : next) {
             const auto index = actor.shapes.size();
             auto &part = body.shapes.emplace_back();
+            part.creationOrder = impl->nextShapeOrder++;
             ++impl->shapeCount;
             actor.shapes.push_back(s);
             part.source = &actor.shapes.back();

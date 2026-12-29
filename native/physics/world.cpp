@@ -7,6 +7,21 @@ namespace dao::collision {
 using namespace detail;
 namespace settings = port::physics;
 namespace {
+bool ownsTrigger(const ShapeRecord &sensor, const ShapeRecord &visitor)
+{
+    if (!(visitor.info.flags & triggerFlags)) return true;
+    // The 2.8.3 reference sent exactly one direction in 324 primitive
+    // crossings. Spheres precede boxes, then capsules. Equal kinds use
+    // creation order, which also held in probes with recycled body slots.
+    // Use creation order alone for unmeasured mesh and convex pairs.
+    const auto primitive = [](Kind k) {
+        return k == Kind::sphere || k == Kind::box || k == Kind::capsule;
+    };
+    const auto a = sensor.info.kind, b = visitor.info.kind;
+    if (a != b && primitive(a) && primitive(b)) return a < b;
+    return sensor.creationOrder < visitor.creationOrder;
+}
+
 bool chooseContact(b3ShapeId a, b3ShapeId b, b3Pos point, b3Vec3 normal, void *)
 {
     const auto velocityA = b3Body_GetWorldPointVelocity(b3Shape_GetBody(a), point);
@@ -141,6 +156,13 @@ void World::Impl::collectEvents()
         }
     }
 
+    auto motion = [&](BodyId id, TriggerMotion &out) {
+        // A removed visitor has only its last overlap snapshot.
+        if (const auto *record = bodies.find(id)) {
+            out.position = toGame(b3Body_GetPosition(record->body));
+            out.velocity = toGame(b3Body_GetLinearVelocity(record->body));
+        }
+    };
     std::vector<b3ShapeId> visitors;
     for (const auto *sensor : sensors) {
         const auto shape = sensor->exterior;
@@ -148,9 +170,14 @@ void World::Impl::collectEvents()
         const int count = b3Shape_GetSensorData(shape, visitors.data(), int(visitors.size()));
         for (int i = 0; i < count; ++i) {
             const auto &a = sensor->info;
-            const auto &b = QueryAccess::metadata(visitors[i]);
-            if (a.flags & triggerFlags) add(a, b, true);
-            else if (!(b.flags & triggerFlags)) {
+            const auto &visitor = *static_cast<const ShapeRecord *>(b3Shape_GetUserData(visitors[i]));
+            const auto &b = visitor.info;
+            if (a.flags & triggerFlags) {
+                if (!ownsTrigger(*sensor, visitor)) continue;
+                auto &event = add(a, b, true);
+                motion(a.body, event.motionA);
+                motion(b.body, event.motionB);
+            } else if (!(b.flags & triggerFlags)) {
                 // An actor with response disabled still reports ordinary
                 // overlaps, with no contact impulse.
                 if (a.body < b.body) add(a, b, false);
@@ -162,6 +189,10 @@ void World::Impl::collectEvents()
         if (current.count(key)) continue;
         const bool trigger = std::get<0>(key);
         if (trigger && !(event.a.flags & triggerLeave)) continue;
+        if (trigger) {
+            motion(event.a.body, event.motionA);
+            motion(event.b.body, event.motionB);
+        }
         event.type = trigger ? EventType::triggerLeave : EventType::contactEnd;
         event.impulse = 0;
         events.push_back(event);

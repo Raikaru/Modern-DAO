@@ -51,6 +51,10 @@ struct ShapeInfo {
 
 enum class EventType { contactBegin, contactStay, contactEnd, triggerEnter, triggerStay, triggerLeave };
 
+struct TriggerMotion {
+    Vec3 position{}, velocity{};
+};
+
 // Events carry snapshots. In a trigger event a is always the sensor.
 // For contacts the normal points from a to b and impulse is the sum of
 // normal impulses across all points of the pair during the step.
@@ -59,6 +63,9 @@ struct CollisionEvent {
     ShapeInfo a, b;
     Vec3 point{}, normal{};
     float impulse = 0;
+    // Trigger callbacks need both actors' motion at the overlap, even
+    // after a kinematic target stops or another substep begins.
+    TriggerMotion motionA{}, motionB{};
 };
 
 enum class JointType { fixed, spherical, revolute, prismatic, distance, motion, pulley };

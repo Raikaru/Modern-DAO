@@ -32,6 +32,7 @@ Pose toGame(b3Transform pose);
 // Moving the record would invalidate Box3D's user data.
 struct ShapeRecord {
     ShapeInfo info;
+    uint64_t creationOrder = 0;
     const Shape *source = nullptr;
     b3ShapeId exterior{}, inset{}, meshInset{};
     const b3MeshData *originalMesh = nullptr;
@@ -73,6 +74,7 @@ struct World::Impl {
     std::vector<detail::BodyRecord *> moving;
     std::set<detail::ShapeRecord *> sensors;
     size_t shapeCount = 0;
+    uint64_t nextShapeOrder = 0;
     std::array<uint32_t, 32> groups{};
     std::set<std::pair<BodyId, BodyId>> ignored;
     detail::Contacts touching;

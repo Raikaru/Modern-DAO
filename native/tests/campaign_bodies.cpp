@@ -348,6 +348,86 @@ void triggers()
     oneEvent(world, EventType::triggerEnter);
 }
 
+void triggerOwnership()
+{
+    auto sensor = [](Kind kind, unsigned group) {
+        auto shape = box({.25f, .25f, .25f}, group);
+        shape.kind = kind;
+        shape.radius = .25f;
+        shape.height = 1;
+        shape.flags = 7;
+        return at({}, shape);
+    };
+    const Kind kinds[] = {Kind::sphere, Kind::box, Kind::capsule};
+    for (auto a : kinds) for (auto b : kinds) for (bool reverse : {false, true}) {
+        World world({});
+        world.configure(dt, 1, false);
+        const auto options = movable(BodyType::kinematic);
+        const auto left = sensor(a, 3), right = sensor(b, 4);
+        // The first shape is older despite its recycled, higher body ID.
+        world.removeBody(world.createBody(left, options));
+        const auto first = world.createBody(reverse ? right : left, options);
+        const auto second = world.createBody(reverse ? left : right, options);
+        check(first > second, "recycled trigger handle");
+        const auto owner = (reverse ? b <= a : a <= b) ? first : second;
+        tick(world);
+        check(oneEvent(world, EventType::triggerEnter).a.body == owner, "trigger pair owner");
+        world.setShapeGeometry(first, 0, (reverse ? right : left).shapes.front());
+        tick(world);
+        check(oneEvent(world, EventType::triggerStay).a.body == owner, "rebuilt trigger keeps ownership");
+        world.removeBody(owner);
+        tick(world);
+        check(oneEvent(world, EventType::triggerLeave).a.body == owner, "single trigger pair leave");
+    }
+
+    // An appended shape is younger than an existing trigger on a newer
+    // actor. The younger sensor's flags must not expand the owner's mask.
+    World world({});
+    world.configure(dt, 1, false);
+    const auto options = movable(BodyType::kinematic);
+    const auto parent = world.createBody(at({}, box({.25f, .25f, .25f}, 1)), options);
+    auto older = sensor(Kind::box, 4);
+    older.shapes.front().flags = 4; // stay only
+    const auto owner = world.createBody(older, options);
+    world.setTriggers(parent, sensor(Kind::box, 3).shapes);
+    tick(world);
+    check(world.events().empty(), "unrequested enter suppressed for two sensors");
+    tick(world);
+    check(oneEvent(world, EventType::triggerStay).a.body == owner, "appended shape creation order");
+}
+
+void triggerMotion()
+{
+    World world({});
+    constexpr float step = dao::port::physics::maxStep;
+    world.configure(step, 2, false);
+    auto capsule = box({}, 4);
+    capsule.kind = Kind::capsule;
+    capsule.radius = .25f;
+    capsule.height = 1;
+    capsule.flags = 7;
+    const auto options = movable(BodyType::kinematic);
+    const auto creature = world.createBody(at({}, capsule), options);
+    const auto trap = world.createBody(at({.6f, 0, 0}, box({.25f, .5f, .5f}, 8)), options);
+    Pose target;
+    target.position.x = .35f;
+    world.setKinematicTarget(trap, target);
+    world.submit(2 * step);
+    check(world.events().size() == 2, "trigger enter and stay on successive substeps");
+    const auto &enter = world.events()[0], &stay = world.events()[1];
+    check(enter.type == EventType::triggerEnter && enter.a.body == creature && enter.b.body == trap &&
+          stay.type == EventType::triggerStay, "solid visitor and trigger motion phases");
+    close(enter.motionB.position.x, .35f, .0001f, "trigger enter position");
+    close(enter.motionB.velocity.x, -.25f / step, .0001f, "trigger enter velocity");
+    close(stay.motionB.velocity.x, 0, .0001f, "trigger stay after kinematic target");
+    close(world.state(trap).velocity.x, 0, .0001f, "finished kinematic motion");
+    target.position.x = 1.5f;
+    world.setKinematicTarget(trap, target);
+    world.submit(step);
+    const auto &leave = oneEvent(world, EventType::triggerLeave);
+    close(leave.motionB.velocity.x, 1.15f / step, .0001f, "trigger leave velocity");
+}
+
 void contacts()
 {
     World world({});
@@ -650,6 +730,8 @@ int main()
         hullsAndAttachedTriggers();
         compound();
         triggers();
+        triggerOwnership();
+        triggerMotion();
         contacts();
         movingContacts();
         joints();

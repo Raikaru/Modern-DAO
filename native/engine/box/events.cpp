@@ -10,14 +10,17 @@ namespace Physics {
 namespace {
 using namespace dao::collision;
 
-TriggerEventObjImp triggerObject(PhysicsScene &scene, const ShapeInfo &shape)
+TriggerEventObjImp triggerObject(PhysicsScene &scene, const ShapeInfo &shape, const TriggerMotion &motion)
 {
     // A leave event can outlive either body. Preserve its shape metadata
     // without borrowing a released controller's CCObject pointer.
     const bool live = scene.simulation.hasBody(shape.body);
     const auto owner = live ? scene.Owner(shape.body) : BodyOwner{};
     auto *user = owner.controller ? static_cast<CCObject *>(owner.controller->GetActorUserData()) : nullptr;
-    return {shape, live ? scene.simulation.state(shape.body) : BodyState{}, owner.actor, user};
+    BodyState state;
+    state.position = motion.position;
+    state.velocity = motion.velocity;
+    return {shape, state, owner.actor, user};
 }
 
 bool reportsContacts(const CollisionEvent &event)
@@ -82,8 +85,8 @@ void PhysicsScene::reportEvents()
         case EventType::triggerLeave: phase = 4; break;
         }
         if (!triggers) continue;
-        auto a = triggerObject(*this, event.a);
-        auto b = triggerObject(*this, event.b);
+        auto a = triggerObject(*this, event.a, event.motionA);
+        auto b = triggerObject(*this, event.b, event.motionB);
         triggers->OnTrigger(&a, event.a.mask, &b, event.b.mask, phase);
     }
 }

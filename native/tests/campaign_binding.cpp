@@ -313,6 +313,79 @@ struct Reports final : IPhysicsTriggerReport, IControllerHitHandler {
     }
 };
 
+struct PlaceableReports final : IPhysicsTriggerReport {
+    unsigned padding = 0, traps = 0, stays = 0;
+    float velocity = 0, idle = 0;
+
+    void OnTrigger(TriggerEventObjImp *a, unsigned maskA, TriggerEventObjImp *b, unsigned maskB,
+                   unsigned phase) override
+    {
+        // The campaign routes these two directions to different game events.
+        a->ReadShape();
+        b->ReadShape();
+        if (a->actorGroup == 8 && b->actorGroup == 4 && maskA == 4 && maskB == 0x10 && (phase & 1))
+            ++padding;
+        if (a->actorGroup != 4 || b->actorGroup != 8 || maskA != 0x10 || maskB != 4) return;
+        if (phase & 1) {
+            ++traps;
+            velocity = b->linearVelocity.x;
+        }
+        if (phase & 2) {
+            ++stays;
+            idle = b->linearVelocity.x;
+        }
+    }
+};
+
+void placeableTriggers(bool controllerFirst)
+{
+    PlaceableReports reports;
+    Scene test;
+    Model model(45);
+    auto &door = model.box(L"door", kinematicBody, 8, 4, {1.5f, 0, 0}, {.25f, .5f, .5f});
+    test.scene->SetTriggerReport(&reports);
+    auto attachDoor = [&] {
+        check(model.AttachToPhysicsScene(test.scene), "placeable attach");
+        door.actor->CreateTriggerShapes(.2f);
+    };
+    if (!controllerFirst) attachDoor();
+    SCtrlCapsuleDesc desc;
+    desc.position = Vector4f(0, 0, 0, 1);
+    desc.height = 1;
+    desc.radius = .25f;
+    desc.upAxis = 2;
+    desc.slope = .5f;
+    desc.skin = port::physics::controllerSkin;
+    desc.step = .3f;
+    auto *actor = test.scene->CreateController(&desc);
+    check(actor, "placeable controller");
+    actor->SetTrigger(true);
+    actor->SetActorGroup(4);
+    actor->SetShapesGroup(4);
+    actor->SetGroupsMask(0x10);
+    if (controllerFirst) attachDoor();
+    test.step(2);
+
+    // The SDK reports the completed motion on the following tick. Allow
+    // both providers to deliver each phase before checking the event data.
+    door.pose.m03 = .6f;
+    door.actor->SetGlobalPose(door.pose.m);
+    test.step(2);
+    check(reports.padding == 1 && !reports.traps, "padding does not fire a trap");
+    door.pose.m03 = .35f;
+    door.actor->SetGlobalPose(door.pose.m);
+    test.step(3);
+    std::fprintf(stderr, "binding placeable controller_first=%d padding=%u traps=%u vx=%.5f idle=%.5f\n",
+                 controllerFirst, reports.padding, reports.traps, reports.velocity, reports.idle);
+    check(reports.padding == 1 && reports.traps == 1 && reports.stays, "single trap crossing and stay");
+    close(reports.velocity, -.25f / port::physics::maxStep, .001f, "trap velocity on entry");
+    close(reports.idle, 0, .001f, "trap velocity after motion");
+    actor->QueueRelease();
+    test.scene->SetTriggerReport(nullptr);
+    check(model.DetachFromPhysicsScene(test.scene), "placeable teardown");
+    test.step();
+}
+
 void controller()
 {
     Reports reports;
@@ -404,6 +477,8 @@ int physicsBindingCheck()
         ragdoll();
         contacts();
         controller();
+        placeableTriggers(false);
+        placeableTriggers(true);
         check(manager->GetNbScenes() == before, "scene release");
         std::fprintf(stderr, "Campaign physics binding check passed\n");
         status = 0;
