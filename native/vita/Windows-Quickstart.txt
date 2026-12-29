@@ -1,0 +1,57 @@
+DAO Physics | PlayStation Vita hardware check
+=============================================
+
+This standalone homebrew benchmark runs three passes of six synthetic Box3D
+workloads. It uses no game assets or saves. It cannot run the full campaign.
+It has been cross-compiled and its PC twin has been exercised. Native
+hardware timing and device behavior still need to be tested.
+
+Use only on a Vita already set up to run homebrew. Save your work first.
+VitaShell FTP transmits in plaintext. Keep the Vita and PC on a trusted
+local network. Do not share passwords or forward the FTP port.
+
+Windows 10 or 11
+----------------
+1. Extract this entire ZIP to a folder you can write to.
+2. Open VitaShell on the Vita. Start FTP with SELECT. On the PC, open
+   Start-Test.cmd and enter the address shown by VitaShell, including its
+   port. A typical example is ftp://192.168.1.28:1337.
+3. The helper copies dao-physics.vpk and checks its SHA-256 after reading
+   it back. When prompted, stop FTP on the Vita and use VitaShell to
+   install ux0:data/dao-physics/dao-physics.vpk. Confirm the application
+   name "DAO Physics" and title ID DAOP60001. Never disable system checks.
+4. Leave the PC window open. Launch DAO Physics once. It runs all 18
+   checks automatically and saves ux0:data/dao-physics/results.csv.
+   Once it finishes, press Cross to exit and restart VitaShell FTP.
+5. The PC helper accepts a complete CSV for this run only, prints the
+   median per workload and stores the CSV in the results folder. Turn
+   FTP off. Send that CSV back in chat, including if any test failed.
+
+Each run replaces only this test's marker, package (if supplied) and last
+CSV on the device. Copy any earlier result you need before the next run.
+No network connection is opened by the test app. The Windows helper only
+contacts the supplied private FTP address and does not send anything to
+a remote service. It requires Windows PowerShell and curl.exe.
+
+Repeat / recovery
+-----------------
+For another run with the same installed package, open PowerShell in this
+folder and run
+
+    .\Vita-Benchmark.ps1 -AlreadyInstalled
+
+If the device changes Wi-Fi address, collection times out or FTP restarts
+on a different port, use the printed -Collect command with the original
+32-character run identifier and enter the new address. By default the
+helper waits 12 minutes. -WaitMinutes changes this. -OutputFolder saves
+the CSV in a folder you choose, such as a private synced Drive folder.
+
+If your Windows execution policy blocks scripts or you prefer manual
+transfer, use an FTP client or USB to transfer dao-physics.vpk, install
+and run it, then copy ux0:data/dao-physics/results.csv back. A manual
+run works without run.txt. No changes to Windows policy are needed.
+
+The VPK contains license notices in licenses/. Its neighboring .sha256
+file contains just the expected digest. Compare with the digest in chat
+if you want to check your download. The local file checks detect transfer
+errors and are not a signing mechanism.

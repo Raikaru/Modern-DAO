@@ -1,0 +1,30 @@
+DAO Physics smoke test
+
+Box3D and bundled components
+https://github.com/erincatto/box3d/tree/804557eb957ae77454c33f09b34a23bd4ffb0708
+
+box3d.txt is the LICENSE from the checkout used for this build.
+box3d-components.txt includes notices from the qsort.h, rapidhash.h and
+verstable.h headers at the revision above.
+
+VitaSDK headers and import definitions
+https://github.com/vitasdk/vita-headers/blob/727e7aaf4ae9521e731fbdae89710dc454d0b2b8/LICENSE.md
+
+vita-headers.txt is the upstream license for the user-mode interfaces.
+
+VitaSDK Newlib runtime, math and platform support
+https://github.com/vitasdk/newlib/blob/vita/COPYING.NEWLIB
+https://github.com/vitasdk/newlib/blob/vita/COPYING.LIBGLOSS
+
+newlib.txt and libgloss.txt include the upstream collections of notices,
+including those for other targets. The tested SDK reports Newlib 4.6.0.
+The corresponding upstream file object IDs before trimming trailing
+whitespace are 2bf6f0bed40635a9398b5a4d9b0828d59bf1213f and
+7dbcbfec13d0cf84e0dd8828fe537342684c18bb.
+
+GCC 15.2.0 runtime and libstdc++
+https://github.com/gcc-mirror/gcc/blob/releases/gcc-15.2.0/COPYING3
+https://github.com/gcc-mirror/gcc/blob/releases/gcc-15.2.0/COPYING.RUNTIME
+
+gcc-gpl.txt and gcc-exception.txt contain GPL version 3 and the GCC
+Runtime Library Exception version 3.1.
