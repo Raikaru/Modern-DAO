@@ -190,10 +190,23 @@ struct Item {
 // PC save slot numbers from ScriptConst::INVENTORY_SLOT_*.
 enum Slot : Word { mainHand = 0, offHand = 1, chest = 4, helmet = 5, boots = 6, gloves = 7 };
 
-std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
+using Equipment = std::map<Word,Item>;
+
+Equipment clothing(Equipment items)
+{
+    require(items.count(chest),"Missing chest equipment");
+    if (items.at(chest).base==38) {
+        // CAppearance::IsChestClothing selects one full body model.
+        items.erase(boots);
+        items.erase(gloves);
+    } else require(items.count(boots) && items.count(gloves),"Missing boots or gloves");
+    return items;
+}
+
+Equipment inventory(const Installation &game, Gff::Record member)
 {
     const auto activeSet = member.number(SavegameEquipmentActiveSet);
-    std::map<Word,Item> items;
+    Equipment items;
     for (auto item : member.children(SavegameEquipmentItems)) {
         // ItemLocation stores slot and weapon set in the position vector.
         require(item.kind(Position)==10,"Missing equipment slot");
@@ -213,16 +226,46 @@ std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
                          item.number(SavegameItemMaterialType)};
         require(items.emplace(slot,value).second,"Duplicate active equipment slot");
     }
-    require(items.count(chest),"Missing chest equipment");
-    if (items.at(chest).base==38) {
-        // CAppearance::IsChestClothing selects one full body model.
-        items.erase(boots);
-        items.erase(gloves);
-    } else require(items.count(boots) && items.count(gloves),"Missing boots or gloves");
-    return items;
+    return clothing(std::move(items));
 }
 
-Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const Appearance &visual,
+// Equip_ItemList stores the slot as the GFF3 struct type. SetNumber only
+// selects among weapon sets. Read the original UTI material and variation
+// for an initial appearance, before level-dependent item progression.
+Equipment templateInventory(const Installation &game, const Gff3 &file, const Gff3::Record &fields)
+{
+    Equipment items;
+    const auto list = fields.at("Equip_ItemList");
+    require(list.word(0)==15,"Missing template equipment list");
+    const std::size_t offset = list.word(8);
+    const auto count = file.lists.word(offset);
+    require(count<=file.records.size/12,"Invalid equipment count");
+    const auto refs = file.lists.sub(offset+4,std::size_t(count)*4);
+    for (Word i=0; i<count; ++i) {
+        const auto id = refs.word(i*4);
+        const auto row = file.record(id);
+        const auto slot = file.records.word(std::size_t(id)*12);
+        if (slot==helmet) throw std::runtime_error("Equipped helmets are unsupported");
+        if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
+        const auto set = row.find("SetNumber");
+        if (slot<=offHand && set!=row.end() && set->second.word(8)==1) continue;
+        const auto ref = row.at("TemplateResRef");
+        require(ref.word(0)==11,"Malformed equipped item resource");
+        const std::size_t start = ref.word(8);
+        const auto name = file.values.ascii(start+1,file.values.get<std::uint8_t>(start));
+        const auto bytes = game.read(resource(name,".uti"));
+        const Gff3 item(bytes,"UTI V3.2");
+        const auto values = item.record();
+        const auto base = values.at("BaseItem"), style = values.at("ModelVariation");
+        require(base.word(0)==5 && style.word(0)==0,"Invalid item template");
+        const auto material = values.count("Material") ? values.at("Material").word(8) : 0;
+        const Item value{base.word(8),style.get<std::uint8_t>(8),material};
+        require(items.emplace(slot,value).second,"Duplicate template equipment slot");
+    }
+    return clothing(std::move(items));
+}
+
+Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
                  View morph = {})
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
@@ -234,7 +277,6 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const A
             "Expected a humanoid character");
     if (sex.empty()) sex = gender==2 ? "f" : "m";
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
-    const auto equipped = inventory(game,member);
     Outfit result;
     const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
                                              game.read(resource(visual.head,".mor")),result);
@@ -270,7 +312,44 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const A
     result.parts.insert(result.parts.begin(),body.begin(),body.end());
     return result;
 }
+
+std::string idleAnimation(const Installation &game, const Table &appearance, Word type)
+{
+    const auto treeName = appearance.text(type,0x500976ec);
+    const Gff tree(game.read(resource(treeName,".anb")),"ANBT");
+    for (auto track : tree.root().children(AnimationTree))
+        if (data::lower(track.text(AnimationTreeNodeName))=="pause")
+            return resource(track.text(AnimationTreeNodeFile),".ani");
+    throw std::runtime_error("Missing idle animation");
+}
 } // namespace
+
+float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
+                        Word record, const std::string &name, Word lod, Word maxSize,
+                        Word totalFrames)
+{
+    const auto bytes = game.read(resource(name,".utc"));
+    const Gff3 file(bytes,"UTC V3.2");
+    const auto defaults = file.record(), placement = area.record(record);
+    const bool placed = placement.count("Appearance Data") != 0;
+    const auto &source = placed ? area : file;
+    const auto ref = (placed ? placement : defaults).at("Appearance Data");
+    require(ref.word(0)==14,"Invalid actor appearance");
+    const auto fields = source.record(ref.word(8));
+    const auto type = fields.at("Appearance_Type").word(8);
+    const auto gender = fields.at("Gender").get<std::uint8_t>(8);
+    const auto head = source.text(fields.at("HeadMorph"));
+    const Table appearance(game,"apr_base");
+    require(appearance.text(type,0x5d092182)=="p" && !head.empty(),
+            "Unsupported template head or skeleton");
+    const auto equipment = placement.count("Equip_ItemList") ?
+        templateInventory(game,area,placement) : templateInventory(game,file,defaults);
+    auto &h = pack.header;
+    h.height = appearance.dimension(type,gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
+    h.radius = appearance.dimension(type,0xb04db298);
+    return skinIdle(pack,game,outfitFor(game,equipment,lod,{type,gender,head}),maxSize,
+                    idleAnimation(game,appearance,type),totalFrames);
+}
 
 void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &save,
                     Word lod, Word maxSize)
@@ -281,11 +360,11 @@ void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &
     // Character templates can instead reference an installed morph.
     const auto morph = actor.has(SavegamePlayerMorph) ? actor.blob(SavegamePlayerMorph) : View{};
     const auto visual = resolveAppearance(game,actor,morph.size != 0);
-    skinCharacter(pack,game,outfitFor(game,actor,lod,visual,morph),maxSize);
+    skinCharacter(pack,game,outfitFor(game,inventory(game,actor),lod,visual,morph),maxSize);
 }
 
-void companion(Pack &pack, const Installation &game, const data::fs::path &save,
-               const data::Party &party, Word lod, Word maxSize)
+std::string companion(Pack &pack, const Installation &game, const data::fs::path &save,
+                      const data::Party &party, Word lod, Word maxSize)
 {
     require(party.characters.size()>1,"The save has no active companion");
     const auto &actor = party.characters[1];
@@ -300,8 +379,10 @@ void companion(Pack &pack, const Installation &game, const data::fs::path &save,
         h.yaw = -actor.yaw;
         h.height = actor.height;
         h.radius = actor.radius;
-        skinCharacter(pack,game,outfitFor(game,member,lod,resolveAppearance(game,member)),maxSize);
-        return;
+        const auto visual = resolveAppearance(game,member);
+        skinCharacter(pack,game,outfitFor(game,inventory(game,member),lod,visual),maxSize);
+        const auto tag = member.has(SavegameObjectTag) ? member.text(SavegameObjectTag) : std::string{};
+        return tag.empty() ? member.text(TemplateResRef) : tag;
     }
     throw std::runtime_error("Missing active companion record");
 }
@@ -352,16 +433,7 @@ void residents(Pack &pack, const Installation &game, const data::fs::path &save,
                 const auto visual = resolveAppearance(game,actor);
                 const auto type = visual.type;
                 if (appearance.text(type,0x5d092182)!="p") { ++skipped; continue; }
-                const auto treeName = appearance.text(type,0x500976ec);
-                const Gff tree(game.read(resource(treeName,".anb")),"ANBT");
-                std::string animation;
-                for (auto track : tree.root().children(AnimationTree)) {
-                    if (data::lower(track.text(AnimationTreeNodeName))==loop) {
-                        animation = resource(track.text(AnimationTreeNodeFile),".ani");
-                        break;
-                    }
-                }
-                require(!animation.empty(),"Missing idle animation");
+                const auto animation = idleAnimation(game,appearance,type);
                 const auto position = actor.get<vec3>(Position);
                 const auto q = actor.get<glm::quat>(Orientation);
                 require(glm::dot(q,q)>.5f && glm::dot(q,q)<1.5f,"Invalid resident orientation");
@@ -370,7 +442,7 @@ void residents(Pack &pack, const Installation &game, const data::fs::path &save,
                 h.yaw = -2*std::atan2(q.z,q.w);
                 h.height = appearance.dimension(type,visual.gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
                 h.radius = appearance.dimension(type,0xb04db298);
-                seconds = skinIdle(guest,game,outfitFor(game,actor,lod,visual),maxSize,
+                seconds = skinIdle(guest,game,outfitFor(game,inventory(game,actor),lod,visual),maxSize,
                                    animation,pack.header.frames);
             } catch (const std::runtime_error &) { ++skipped; continue; }
             catch (const std::out_of_range &) { ++skipped; continue; }

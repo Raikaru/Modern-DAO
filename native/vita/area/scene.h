@@ -41,6 +41,9 @@ public:
     const SceneStats &stats() const { return counts; }
     bool hasCompanion() const { return actorLimit && assets.hasCompanion(); }
     const Follower &companion() const { return ally; }
+    // Collision-supported position, including vertical ground correction.
+    // A capped or unsupported resident has no live placement.
+    std::optional<Vec3> residentFeet(unsigned index) const;
     const char *message() const { return messageTime > 0 ? notice : ""; }
     Vec3 camera() const { return eye; }
     float heading() const { return yaw; }

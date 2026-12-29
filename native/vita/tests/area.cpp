@@ -1,4 +1,5 @@
 #include "../area/link.h"
+#include "../area/actor_bindings.h"
 #ifdef DAO_AREA_QA_BUILD
 #include "../area/qa.h"
 #include <csignal>
@@ -32,6 +33,37 @@ void invalid(Function f)
     try { f(); }
     catch (const std::runtime_error &) { return; }
     throw std::runtime_error("invalid asset accepted");
+}
+
+void actorBindings()
+{
+    world::Area area;
+    area.strings = {0,'T','a','g',0};
+    world::Object actor;
+    actor.type = world::Type::creature;
+    actor.tag = 1;
+    actor.feet = {1,2,3};
+    actor.yaw = -.25f;
+    area.objects.push_back(actor);
+    Population roster;
+    roster.count = 1;
+    roster.residents[0].actor = {0,0,{1,2,3},-.25f,1.6f,.35f};
+    expect(activeActorFor(area,"tag")==0 && residentFor(area,0,roster)==0,"actor identity");
+    expect(activeActorFor(area,"")==world::unknown && residentFor(area,1,roster)==world::unknown,
+           "missing actor identity");
+    area.objects.push_back(actor);
+    expect(activeActorFor(area,"tag")==world::unknown && residentFor(area,0,roster)==world::unknown,
+           "ambiguous active placement");
+    area.objects[1].active = 0;
+    expect(activeActorFor(area,"TAG")==0 && residentFor(area,0,roster)==0 &&
+           residentFor(area,1,roster)==world::unknown,"inactive duplicate");
+    roster.count = 2;
+    roster.residents[1] = roster.residents[0];
+    expect(residentFor(area,0,roster)==world::unknown,"ambiguous resident");
+    roster.residents[1].actor.yaw += .1f;
+    expect(residentFor(area,0,roster)==0,"heading distinction");
+    area.objects[0].feet.x += .001f;
+    expect(residentFor(area,0,roster)==world::unknown,"accepted a nearby actor");
 }
 
 struct DryRun final : Renderer {
@@ -221,6 +253,7 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
     {
         Scene scene(std::move(pack),r);
         Frame frame;
+        expect(!scene.residentFeet(scene.pack().population.count),"out-of-bounds resident");
         scene.prepare(frame,960,544);
         r.render(frame);
         expect(scene.pack().vertices.capacity() == 0 && scene.pack().skins.capacity() == 0 &&
@@ -344,6 +377,7 @@ int main(int argc, char **argv) try
     }
 #endif
     small();
+    actorBindings();
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];

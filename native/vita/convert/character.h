@@ -4,6 +4,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 namespace dao::vita::convert {
+struct Gff3;
 // Diffuse channels and their opacities as stored in the material tint file.
 // The fourth channel colors exposed skin on armor and facial materials.
 struct Tint {
@@ -40,6 +41,9 @@ float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit,
                const std::string &animation, Word totalFrames);
 void residents(Pack &pack, const data::Installation &game, const data::fs::path &save,
                const data::Party &party, Word count, Word lod, Word maxSize, bool optional = false);
-void companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
-               const data::Party &party, Word lod, Word maxSize);
+std::string companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
+                      const data::Party &party, Word lod, Word maxSize);
+float templateCharacter(Pack &pack, const data::Installation &game, const Gff3 &area,
+                        Word record, const std::string &name, Word lod, Word maxSize,
+                        Word totalFrames);
 } // namespace dao::vita::convert

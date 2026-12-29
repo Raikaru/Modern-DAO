@@ -1,4 +1,5 @@
 #include "character.h"
+#include "area_actors.h"
 #include "gff3.h"
 #include "party.h"
 #include "../area/collision_pack.h"
@@ -28,6 +29,7 @@ struct AreaName {
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
+    bool useAreaActors = false;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
     Word residentLod = data::nullRef;
@@ -68,14 +70,14 @@ data::Character arrival(const Bytes &bytes, std::string_view target)
     return result;
 }
 
-void addCompanion(Pack &pack, const data::Installation &game, const fs::path &save,
-                  const data::Party &local, const Options &options)
+std::string addCompanion(Pack &pack, const data::Installation &game, const fs::path &save,
+                         const data::Party &local, const Options &options)
 {
     const auto &path = options.partySave.empty() ? save : options.partySave;
     if (path.empty()) {
         require(options.optionalActors,"A companion requires --party-save or --save");
         std::puts("companion=0 reason=no-party-save");
-        return;
+        return {};
     }
     // A supplied file must parse even with --allow-missing-actors.
     data::Party visiting;
@@ -84,21 +86,23 @@ void addCompanion(Pack &pack, const data::Installation &game, const fs::path &sa
     Pack guest;
     guest.compressed = true;
     const Word limit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
+    std::string tag;
     try {
-        companion(guest,game,path,party,options.playerLod,limit);
+        tag = companion(guest,game,path,party,options.playerLod,limit);
     } catch (const std::runtime_error &error) {
         if (!options.optionalActors) throw;
         std::printf("companion=0 reason=%s\n",error.what());
-        return;
+        return {};
     } catch (const std::out_of_range &) {
         if (!options.optionalActors) throw;
         std::puts("companion=0 reason=unsupported-equipment");
-        return;
+        return {};
     }
     if (options.waypointStart || save.empty() || !options.partySave.empty())
         atArrival(pack.header,party.characters.at(0),guest.header);
     attachCompanion(pack,guest);
     std::puts("companion=1");
+    return tag;
 }
 
 void convert(const data::Installation &game, AreaName area, const fs::path &folder,
@@ -150,15 +154,18 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         savedCharacter(pack,game,profile,options.playerLod,playerLimit);
         std::puts("saved_player=1");
     } else if (options.character) pack.character(game,options.playerLod,playerLimit);
-    if (options.withCompanion) addCompanion(pack,game,save,party,options);
+    std::string companionTag;
+    if (options.withCompanion) companionTag = addCompanion(pack,game,save,party,options);
     if (options.residentCount) {
-        if (save.empty()) {
+        const auto lod = options.residentLod == data::nullRef ? options.playerLod : options.residentLod;
+        const auto size = options.maxTexture ? std::min(options.maxTexture,128u) : 128;
+        if (options.useAreaActors) {
+            areaActors(pack,game,area.resource,companionTag,options.residentCount,lod,size,options.optionalActors);
+        } else if (save.empty()) {
             require(options.optionalActors,"Residents require an area-matched --save");
             std::puts("residents=0 reason=no-local-save");
         } else {
-            const auto lod = options.residentLod == data::nullRef ? options.playerLod : options.residentLod;
-            residents(pack,game,save,party,options.residentCount,lod,
-                      options.maxTexture ? std::min(options.maxTexture,128u) : 128,options.optionalActors);
+            residents(pack,game,save,party,options.residentCount,lod,size,options.optionalActors);
         }
     }
     if (options.packedCollision) {
@@ -188,7 +195,8 @@ int run(int argc, char **argv)
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
-                           "Actor options include [--saved-player] [--with-companion] [--party-save FILE] [--residents 1..12] "
+                           "Actor options include [--saved-player] [--with-companion] [--party-save FILE] "
+                           "[--residents 1..12 | --area-actors 1..12] "
                            "[--resident-lod 0|2|3] [--allow-missing-actors]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
@@ -217,14 +225,16 @@ int run(int argc, char **argv)
             options.withCompanion = true;
         }
         else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
-                 key == "--residents") {
+                 key == "--residents" || key == "--area-actors") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--residents") {
+            if (key=="--residents" || key=="--area-actors") {
+                require(!options.residentCount,"Select only one resident source");
                 require(number>=1 && number<=Population::capacity,"Expected 1 through 12 residents");
                 options.residentCount = number;
+                options.useAreaActors = key=="--area-actors";
             } else if (key=="--player-lod" || key=="--resident-lod") {
                 require(number==0 || number==2 || number==3,"Expected LOD 0, 2 or 3");
                 if (key=="--resident-lod") options.residentLod = number;
@@ -256,7 +266,8 @@ int run(int argc, char **argv)
         (options.savedPlayer && save.empty() && options.partySave.empty()) ||
         (options.residentLod!=data::nullRef && !options.residentCount) ||
         (!options.optionalActors && save.empty() &&
-         (options.residentCount || (options.withCompanion && options.partySave.empty()))) ||
+         ((options.residentCount && !options.useAreaActors) ||
+          (options.withCompanion && options.partySave.empty()))) ||
         (companionOnly ? invalidCompanion : !save.empty() && selected=="all"))
         throw std::invalid_argument(usage);
     fs::create_directories(folder);

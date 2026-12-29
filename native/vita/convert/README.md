@@ -177,6 +177,40 @@ Use this example with local copies of a saved party and a save from the Market. 
 * `--resident-lod` accepts 0, 2 or 3 for resident equipment. It defaults to the player detail setting. Compiled face geometry stays at its authored detail.
 * `--allow-missing-actors` explicitly permits an absent roster or unsupported actors. It reports omissions and writes the appropriate solo, party or resident format for the actors actually added. An unreadable supplied save, a mismatched local area, missing waypoint or invalid combined geometry still fails conversion.
 
+## Actors from original area placements
+
+Use `--area-actors 1..12` instead of `--residents` to build the local
+roster directly from the campaign ARE and UTC resources. No local save is
+needed. For example, this command takes a saved hero and companion into
+the Market and chooses four locally placed actors.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource den200ar_market \
+        --waypoint den200wp_from_wonders --saved-player --party-save "$PARTY_SAVE" \
+        --area-actors 4 --resident-lod 3 --player-lod 2 --max-texture 256 \
+        --bc --simplify --packed-collision
+
+The converter orders active placements by conversation availability,
+then by distance from the selected arrival. It reads the original feet,
+heading, compiled morph, equipment slots, initial weapon set, UTI material
+and named idle animation. The per-actor summary gives the source ARE
+record and resident index. If one active local creature has the traveling
+companion's tag, only the mobile party version appears. A duplicate tag
+does not establish identity.
+
+For these scenes, `residentFor` matches a unique active placement to
+the stored coordinates and heading before any terrain correction.
+`Scene::residentFeet` returns a position only for a resident whose
+collision placement succeeded. A party member can instead use the
+follower's current position. Saved rosters can have moved since placement,
+so use these matches only for explicitly converted area rosters.
+
+This initial snapshot does not infer script-driven spawning, changes to
+equipment or materials after loading, combat activity, speech animation
+or the script state of a saved area. Unsupported actor templates are
+reported and skipped. With `--allow-missing-actors`, an area with no
+supported actors still loads the existing player and party. The viewer
+uses the same v4 or v5 limit of twelve local actors.
+
 ## Detail and compatibility
 
 - `--bc` selects BC1 for opaque textures and BC3 for cutouts. By default the converter writes RGBA8. Each mip chain is tightly packed in linear block or row order. The handheld performs the GPU layout conversion.

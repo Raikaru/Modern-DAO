@@ -422,6 +422,12 @@ void Scene::populate()
     }
 }
 
+std::optional<Vec3> Scene::residentFeet(unsigned index) const
+{
+    if (index>=visitors.size() || visitors[index].body==collision::noBody) return {};
+    return vec(visitors[index].model.data()+12);
+}
+
 void Scene::sampleResident(unsigned i)
 {
     auto &v = visitors[i];

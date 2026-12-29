@@ -93,7 +93,13 @@ def main():
         libs = ("xmllite.lib","shlwapi.lib")
         link("adapter_test",adapter+compile_files([HERE/"adapter_test.cpp"]),*libs,test=True)
         link("test",base+compile_files([CONVERT/"test.cpp"]),*libs,test=True)
-        link("dao_vita_convert",base+compile_files([CONVERT/"main.cpp",NATIVE/"vita/area/collision_pack.cpp"]),*libs)
+        # Both source trees contain area.cpp and world.cpp. Give the two
+        # campaign readers unique names to preserve the existing PC objects.
+        run("cl",*flags,"/c","/Focampaign_world.obj",CONVERT/"world.cpp")
+        run("cl",*flags,"/c","/Focampaign_area.obj",NATIVE/"vita/world/area.cpp")
+        converter = compile_files([CONVERT/"main.cpp",CONVERT/"area_actors.cpp",
+                                   NATIVE/"vita/area/collision_pack.cpp"])
+        link("dao_vita_convert",base+converter+["campaign_world.obj","campaign_area.obj"],*libs)
         link("dao_tree_cache",common+compile_files([HERE/"tree_cache.cpp"]),"bcrypt.lib")
         for name in ("Build-Areas.cmd","Windows-Converter.txt","Converter-Notices.txt"):
             text = (HERE/name).read_text(encoding="utf-8")
