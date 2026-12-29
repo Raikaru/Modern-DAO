@@ -2,6 +2,7 @@
 
 #include <arm_neon.h>
 #include <cstddef>
+#include <cstring>
 
 namespace dao::vita::gxm::lighting {
 namespace {
@@ -111,6 +112,21 @@ inline U shade(const Coefficients &l, U normals, U rgba, std::uint32_t tint)
     return vorrq_u32(vorrq_u32(red, green), vorrq_u32(blue, result));
 }
 } // namespace
+
+void packNeon(TexturedVertex *dst, const Vertex *src, unsigned count)
+{
+    // Keep the three position words bit-for-bit, replacing the source
+    // color with UV. Write a full sequential vector into uncached memory.
+    static_assert(offsetof(Vertex, u) == 16);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto *bytes = reinterpret_cast<const std::uint8_t *>(src+i);
+        auto words = vreinterpretq_u32_u8(vld1q_u8(bytes));
+        std::uint32_t uv;
+        std::memcpy(&uv, bytes + offsetof(Vertex,u), sizeof(uv));
+        words = vsetq_lane_u32(uv, words, 3);
+        vst1q_u8(reinterpret_cast<std::uint8_t *>(dst+i), vreinterpretq_u8_u32(words));
+    }
+}
 
 unsigned illuminateNeon(const Light &l, const Header &header, const Vertex *v, unsigned count,
                         std::uint32_t tint, std::uint32_t *out)

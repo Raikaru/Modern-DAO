@@ -7,7 +7,7 @@
 
 namespace dao::vita::gxm {
 struct Draw {
-    const Vertex *vertices;
+    const TexturedVertex *vertices;
     const std::uint8_t *indices;
     const SceGxmTexture *texture;
     const std::uint32_t *colors;
@@ -44,6 +44,7 @@ private:
         unsigned frameCopy[2] = {none,none};
         unsigned latest = 1;
         std::uint32_t revision = 0, tint = 0;
+        std::uint32_t positions[2] = {};
         std::array<float,9> basis{};
         bool animated = false;
     };
@@ -60,6 +61,7 @@ private:
     std::vector<Geometry> geometry;
     std::vector<Bounds> bounds;
     std::vector<Light> lighting;
+    std::vector<LightInput> material;
     std::vector<Actor> actors;
     Block texels, vertices, indices, colors;
     // Destroy the I/O worker before unmapping its destination pool.

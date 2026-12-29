@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 #include <vector>
 
@@ -54,15 +55,34 @@ struct Comparison {
     std::size_t vertices = 0, differing = 0;
     int peak = 0;
     std::vector<Color> output;
+    std::vector<gxm::TexturedVertex> packed;
+    std::vector<gxm::LightInput> inputs;
+    std::vector<Color> relit;
 
     void run(const Header &h, const float *model, const Vertex *v, const Mesh &mesh, Color tint)
     {
         output.assign(mesh.vertexCount + 2, 0x5ac381c9);
         gxm::illuminate(h, model, v, mesh, tint, output.data() + 1);
         check(output.front() == 0x5ac381c9 && output.back() == 0x5ac381c9, "Lighting output overrun");
+        const gxm::TexturedVertex guard{3, 2, 1, 0x3412u, 0x89abu};
+        packed.assign(mesh.vertexCount + 2, guard);
+        inputs.resize(mesh.vertexCount);
+        relit.resize(mesh.vertexCount);
+        gxm::packVertices(packed.data() + 1, v, mesh.vertexCount);
+        check(!std::memcmp(&packed.front(), &guard, sizeof guard) &&
+              !std::memcmp(&packed.back(), &guard, sizeof guard), "Packed vertex overrun");
+        for (unsigned i = 0; i < mesh.vertexCount; ++i) {
+            const auto &p = packed[i+1];
+            const auto &input = v[i];
+            check(!std::memcmp(&p.x, &input.x, 12) && p.u == input.u && p.v == input.v,
+                  "Position or texture coordinates changed");
+            inputs[i] = {input.rgba, input.nx, input.ny, input.nz, input.nw};
+        }
+        gxm::relight(h, model, inputs.data(), mesh, tint, relit.data());
         for (unsigned i = 0; i < mesh.vertexCount; ++i) {
             const Color expected = reference(h, model, v[i], mesh.flags, tint);
             const Color actual = output[i+1];
+            check(relit[i] == expected, "Cached material relighting differs from scalar");
             ++vertices;
             differing += actual != expected;
             check((actual >> 24) == (expected >> 24), "Alpha mismatch");
@@ -98,6 +118,11 @@ void synthetic()
     std::array<Vertex, 256> vertices{};
     for (int i = 0; i < 256; ++i) {
         auto &v = vertices[i];
+        v.x = i * -.375f;
+        v.y = i * .125f;
+        v.z = i * 3.5f;
+        v.u = std::uint16_t(i*37);
+        v.v = std::uint16_t(65535-i*73);
         v.nx = std::int8_t(i-128);
         v.ny = std::int8_t(i*23%256-128);
         v.nz = std::int8_t(i*199%256-128);

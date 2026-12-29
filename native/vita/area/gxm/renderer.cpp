@@ -11,7 +11,7 @@ namespace {
 // composite the lower resolution texture before the HUD is drawn.
 constexpr unsigned uiVertices = (maxRects + 1) * 4;
 constexpr unsigned quadBytes = maxRects * 6 * sizeof(std::uint16_t);
-constexpr unsigned contactOffset = quadBytes + 4 * (sizeof(Vertex) + sizeof(std::uint32_t));
+constexpr unsigned contactOffset = quadBytes + 4 * (sizeof(TexturedVertex) + sizeof(std::uint32_t));
 static_assert(contactOffset % 16 == 0 && maxContactVertices < indexLimit);
 constexpr std::uint16_t halfOne = 0x3c00;
 
@@ -81,7 +81,7 @@ private:
     Block quads, ui[2];
     unsigned contactCount = 0;
     gfx::Matrix contactProjection{};
-    const Vertex *blit = nullptr;
+    const TexturedVertex *blit = nullptr;
     const std::uint32_t *blitColors = nullptr;
     FrameSlots<displayBuffers> slots;
     std::uint64_t serial = 0;
@@ -123,12 +123,12 @@ void RendererImpl::initQuads()
     for (unsigned i = 0; i < maxRects; ++i) {
         for (unsigned index : {0, 1, 2, 2, 1, 3}) *dst++ = static_cast<std::uint16_t>(4 * i + index);
     }
-    Vertex rectangle[4]{};
+    TexturedVertex rectangle[4]{};
     rectangle[1].x = rectangle[3].x = width;
     rectangle[2].y = rectangle[3].y = height;
     rectangle[1].u = rectangle[3].u = halfOne;
     rectangle[2].v = rectangle[3].v = halfOne;
-    blit = reinterpret_cast<const Vertex *>(quads.data() + quadBytes);
+    blit = reinterpret_cast<const TexturedVertex *>(quads.data() + quadBytes);
     std::memcpy(quads.data() + quadBytes, rectangle, sizeof(rectangle));
     auto *white = reinterpret_cast<std::uint32_t *>(quads.data() + quadBytes + sizeof(rectangle));
     std::fill_n(white, 4, 0xffffffffu);

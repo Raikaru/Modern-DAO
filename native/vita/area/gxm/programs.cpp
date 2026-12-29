@@ -74,11 +74,11 @@ void Programs::setupVertices(const SceGxmProgram *color, const SceGxmProgram *te
         {0, 0, SCE_GXM_ATTRIBUTE_FORMAT_F32, 3, input(tex, "in_pos")},
         {1, 0, SCE_GXM_ATTRIBUTE_FORMAT_U8N, 4, input(tex, "in_col")},
         // The patcher expands the two adjacent IEEE half values to float2.
-        {0, offsetof(Vertex, u), SCE_GXM_ATTRIBUTE_FORMAT_F16, 2, input(tex, "in_tex")}
+        {0, offsetof(TexturedVertex, u), SCE_GXM_ATTRIBUTE_FORMAT_F16, 2, input(tex, "in_tex")}
     };
     for (unsigned i = 0; i < 2; ++i) {
         const std::uint16_t mode = i ? SCE_GXM_INDEX_SOURCE_INDEX_32BIT : SCE_GXM_INDEX_SOURCE_INDEX_16BIT;
-        const SceGxmVertexStream streams[] = {{sizeof(Vertex), mode}, {sizeof(std::uint32_t), mode}};
+        const SceGxmVertexStream streams[] = {{sizeof(TexturedVertex), mode}, {sizeof(std::uint32_t), mode}};
         check(sceGxmShaderPatcherCreateVertexProgram(patcher, ids[textured], geometry, 3,
               streams, 2, &meshVertex[i]), "GXM textured vertices");
     }

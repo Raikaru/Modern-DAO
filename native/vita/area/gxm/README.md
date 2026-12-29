@@ -7,8 +7,11 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
 ## Drawing
 
 * GXM fetches float3 positions and a pair of IEEE binary16 texture
-  coordinates from each 24-byte vertex. A second stream supplies normalized
-  RGBA bytes. The CPU combines vertex color, instance tint and ambient plus
+  coordinates from a 16-byte stream. A second stream supplies normalized
+  RGBA bytes. Upload splits the 24-byte DAV vertex without changing the
+  precision of any attribute. The CPU keeps eight bytes of original color
+  and normal per vertex for billboards and recoloring. It combines vertex
+  color, instance tint and ambient plus
   directed light. The normal transform handles nonuniform and mirrored
   models. Static instance colors are calculated at upload. Camera-facing
   billboards receive fresh colors per frame. Animated meshes can reuse
@@ -61,12 +64,14 @@ to check that the complete run shares at least one outside plane.
 
 ## Actor streams
 
-Each actor mesh has two fixed ranges of 24-byte vertices and 4-byte colors.
+Each actor mesh has two fixed ranges of 16-byte vertices and 4-byte colors.
 The first draw of that mesh reuses its latest copy if the nonzero
 `Batch::poseRevision`, animated state, tint and model's linear transform
 match. Camera and translation changes still update its clip transform.
 The caller advances the revision whenever the pose changes, including
 animation resets. A zero revision always requests an update.
+Each copy remembers its position revision separately so a change of
+heading can refresh colors without recopying unchanged positions and UVs.
 
 Each frame slot records its selected copy until the slot fence retires.
 The renderer can present the same pose in both slots, then update the free
@@ -134,16 +139,17 @@ unavailable and when replacing or releasing GPU resources.
 * `usage()` reports page-rounded geometry and texture blocks, static
   instance colors, active color and depth surfaces, and staging.
   Staging includes both dynamic streams, UI buffers, context storage,
-  ring buffers, shader pools, any texture worker's staging, and the
+  ring buffers, shader pools, the cached material inputs on the application
+  heap, any texture worker's staging, and the
   requested 16 MiB GXM parameter buffer. Its placement is driver-managed.
-  Driver-private allocations,
-  application vectors, source packs and screenshots are outside this
+  The material inputs also appear in process heap readings. Other
+  application vectors, driver-private allocations, source packs and screenshots are outside this
   accounting.
 * The native display and depth use 8 MiB with 256 KiB CDRAM pages
   (6 MiB with two display buffers).
   The optional 720 or 480 targets add 3.75 or 1.75 MiB respectively.
   While switching between them both can coexist briefly. Display colors
-  require CDRAM. Other surfaces and immutable geometry and textures
+  require CDRAM. Other surfaces, immutable geometry, baked colors and textures
   prefer CDRAM and can fall back to uncached main memory. The CPU-written
   streams use uncached main memory.
 

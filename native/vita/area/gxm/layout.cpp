@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <type_traits>
 
 #if defined(DAO_LIGHTING_NEON) && defined(__linux__)
 #include <asm/hwcap.h>
@@ -28,7 +29,8 @@ unsigned channel(float value)
     return static_cast<unsigned>(value + .5f);
 }
 
-void unlitColors(const Vertex *vertices, unsigned count, std::uint32_t tint, std::uint32_t *out)
+template<class Input>
+void unlitColors(const Input *vertices, unsigned count, std::uint32_t tint, std::uint32_t *out)
 {
     if (tint == 0xffffffffu) {
         for (unsigned i = 0; i < count; ++i) out[i] = vertices[i].rgba;
@@ -47,12 +49,19 @@ void unlitColors(const Vertex *vertices, unsigned count, std::uint32_t tint, std
 }
 
 #ifdef DAO_LIGHTING_NEON
-bool vectorLighting(const Header &h, const lighting::Light &light, float sunSquared)
+bool haveNeon()
 {
 #ifdef __linux__
     static const bool available = (getauxval(AT_HWCAP) & HWCAP_NEON) != 0;
-    if (!available) return false;
+    return available;
+#else
+    return true; // Vita Cortex-A9
 #endif
+}
+
+bool vectorLighting(const Header &h, const lighting::Light &light, float sunSquared)
+{
+    if (!haveNeon()) return false;
     // ARMv7 NEON flushes subnormal products to zero. If each nonzero
     // cofactor is at least 2^-37, its binary32 spacing is at least 2^-60.
     // Integer vertex normals then keep every nonzero squared component
@@ -92,8 +101,20 @@ gfx::Matrix pixels()
     return m;
 }
 
-void illuminate(const Header &header, const float *model, const Vertex *vertices,
-                const Mesh &mesh, std::uint32_t tint, std::uint32_t *out)
+void packVertices(TexturedVertex *dst, const Vertex *src, unsigned count)
+{
+#ifdef DAO_LIGHTING_NEON
+    if (haveNeon()) return lighting::packNeon(dst, src, count);
+#endif
+    for (unsigned i = 0; i < count; ++i) {
+        const auto &v = src[i];
+        dst[i] = {v.x,v.y,v.z,v.u,v.v};
+    }
+}
+
+template<class Input>
+static void shade(const Header &header, const float *model, const Input *vertices,
+                  const Mesh &mesh, std::uint32_t tint, std::uint32_t *out)
 {
     const unsigned count = mesh.vertexCount;
     if (!count || count > 65536) throw std::runtime_error("Invalid lighting vertex count");
@@ -113,11 +134,13 @@ void illuminate(const Header &header, const float *model, const Vertex *vertices
 
     unsigned first = 0;
 #ifdef DAO_LIGHTING_NEON
-    if (count >= 4 && vectorLighting(header, light, sunSquared))
-        first = lighting::illuminateNeon(light, header, vertices, count, tint, out);
+    if constexpr (std::is_same_v<Input, Vertex>) {
+        if (count >= 4 && vectorLighting(header, light, sunSquared))
+            first = lighting::illuminateNeon(light, header, vertices, count, tint, out);
+    }
 #endif
     for (unsigned i = first; i < count; ++i) {
-        const Vertex &v = vertices[i];
+        const auto &v = vertices[i];
         const Vec n{x.x*v.nx + y.x*v.ny + z.x*v.nz, x.y*v.nx + y.y*v.ny + z.y*v.nz,
                     x.z*v.nx + y.z*v.ny + z.z*v.nz};
         const float squared = dot(n, n);
@@ -133,5 +156,17 @@ void illuminate(const Header &header, const float *model, const Vertex *vertices
         }
         out[i] = rgba;
     }
+}
+
+void illuminate(const Header &header, const float *model, const Vertex *vertices,
+                const Mesh &mesh, std::uint32_t tint, std::uint32_t *out)
+{
+    shade(header, model, vertices, mesh, tint, out);
+}
+
+void relight(const Header &header, const float *model, const LightInput *vertices,
+             const Mesh &mesh, std::uint32_t tint, std::uint32_t *out)
+{
+    shade(header, model, vertices, mesh, tint, out);
 }
 } // namespace dao::vita::gxm

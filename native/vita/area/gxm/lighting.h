@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../format.h"
+#include "layout.h"
 
 namespace dao::vita::gxm::lighting {
 struct Vec {
@@ -14,6 +14,7 @@ struct Light {
 };
 
 #ifdef DAO_LIGHTING_NEON
+void packNeon(TexturedVertex *dst, const Vertex *src, unsigned count);
 // Consume complete groups. The caller handles up to three trailing vertices.
 unsigned illuminateNeon(const Light &, const Header &, const Vertex *, unsigned count,
                         std::uint32_t tint, std::uint32_t *out);

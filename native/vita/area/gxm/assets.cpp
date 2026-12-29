@@ -103,9 +103,17 @@ void Assets::loadGeometry(const Upload &data)
             appendBounds(bounds, data.vertices + m.firstVertex, src, m.indexCount);
         }
     }
-    const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(Vertex));
+    const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(TexturedVertex));
     vertices.allocate("DAO vertices", bytes, Block::Kind::asset);
-    if (bytes) std::memcpy(vertices.data(), data.vertices, bytes);
+    packVertices(vertices.data<TexturedVertex>(), data.vertices, header.vertices);
+    // Recoloring, billboards and unanimated actors can need the original
+    // material after upload. Keep this CPU-only copy in cached main RAM
+    // instead of reading vertex data back from uncached GPU memory.
+    material.resize(header.vertices);
+    for (unsigned i = 0; i < header.vertices; ++i) {
+        const auto &v = data.vertices[i];
+        material[i] = {v.rgba, v.nx, v.ny, v.nz, v.nw};
+    }
     indices.allocate("DAO indices", indexBytes, Block::Kind::asset);
     for (const auto &g : geometry) {
         const auto *src = data.indices + g.mesh.firstIndex;
@@ -117,7 +125,7 @@ void Assets::loadGeometry(const Upload &data)
     // Stable ranges for both copies. Growing a billboard stream must
     // never relocate a pose that the GPU can still read from another slot.
     for (auto &block : poses)
-        block.allocate("DAO poses", animatedCount * (sizeof(Vertex) + sizeof(std::uint32_t)));
+        block.allocate("DAO poses", animatedCount * (sizeof(TexturedVertex) + sizeof(std::uint32_t)));
 }
 
 void Assets::loadLighting(const Upload &data)
@@ -132,7 +140,7 @@ void Assets::loadLighting(const Upload &data)
         else capacity += m.vertexCount;
     }
     for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, moving);
-    colors.allocate("DAO baked colors", capacity * sizeof(std::uint32_t));
+    colors.allocate("DAO baked colors", capacity * sizeof(std::uint32_t), Block::Kind::asset);
     auto *dst = colors.data<std::uint32_t>();
     lighting.reserve(header.instances);
     for (unsigned i = 0; i < header.instances; ++i) {
@@ -165,13 +173,20 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
         // while the older copy remains pinned by that neighboring frame.
         if (actor.frameCopy[slot ^ 1] == copy) copy ^= 1;
     }
-    auto *base = poses[copy].data<Vertex>();
+    auto *base = poses[copy].data<TexturedVertex>();
     auto *lit = reinterpret_cast<std::uint32_t *>(base + animatedCapacity) + actor.first;
     if (!reuse) {
         actor.revision = 0;
-        const auto *source = animated ? batch.animated : draw.vertices;
-        illuminate(header, m.data(), source, mesh, batch.tint, lit);
-        if (animated) std::memcpy(base + actor.first, source, mesh.vertexCount * sizeof(Vertex));
+        if (animated) {
+            illuminate(header, m.data(), batch.animated, mesh, batch.tint, lit);
+            // Heading and tint can change even when the animation does not.
+            if (!batch.poseRevision || actor.positions[copy] != batch.poseRevision) {
+                packVertices(base + actor.first, batch.animated, mesh.vertexCount);
+                actor.positions[copy] = batch.poseRevision;
+            }
+        } else {
+            relight(header, m.data(), material.data() + mesh.firstVertex, mesh, batch.tint, lit);
+        }
         actor.latest = copy;
         actor.animated = animated;
         actor.tint = batch.tint;
@@ -185,7 +200,7 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
 
 void Assets::reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_t colorCount)
 {
-    const auto bytes = vertexCount * sizeof(Vertex) + colorCount * sizeof(std::uint32_t);
+    const auto bytes = vertexCount * sizeof(TexturedVertex) + colorCount * sizeof(std::uint32_t);
     if (!bytes) return;
     auto &block = fallback[slot];
     if (block && bytes <= block->size()) return;
@@ -230,7 +245,7 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             const auto &light = lighting[batch.instance];
             if (light.tint == batch.tint) draw.colors = light.stream;
         }
-        draw.vertices = vertices.data<Vertex>() + m.firstVertex;
+        draw.vertices = vertices.data<TexturedVertex>() + m.firstVertex;
         if (g.actor != none && actors[g.actor].frameCopy[slot] == none)
             stageActor(actors[g.actor], batch, m, slot, draw);
         if (!draw.colors) {
@@ -261,7 +276,7 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
     if (!dynamicColors) return;
 
     reserveFrame(slot, dynamicVertices, dynamicColors);
-    auto *skinned = fallback[slot]->data<Vertex>();
+    auto *skinned = fallback[slot]->data<TexturedVertex>();
     auto *dst = reinterpret_cast<std::uint32_t *>(skinned + dynamicVertices);
     unsigned cursor = 0;
     for (std::size_t i = 0; i < out.size(); ++i) {
@@ -269,14 +284,16 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         if (draw.colors) continue;
         const auto &batch = frame.batches[i];
         const auto &m = geometry[batch.mesh].mesh;
-        const auto *posed = batch.animated ? batch.animated : draw.vertices;
-        illuminate(header, batch.model.data(), posed, m, batch.tint, dst);
+        if (batch.animated)
+            illuminate(header, batch.model.data(), batch.animated, m, batch.tint, dst);
+        else
+            relight(header, batch.model.data(), material.data() + m.firstVertex, m, batch.tint, dst);
         draw.colors = dst;
         dst += m.vertexCount;
         if (batch.animated) {
             requireSpan(cursor, m.vertexCount, unsigned(dynamicVertices));
             draw.vertices = skinned + cursor;
-            std::memcpy(skinned + cursor, posed, m.vertexCount * sizeof(Vertex));
+            packVertices(skinned + cursor, batch.animated, m.vertexCount);
             cursor += m.vertexCount;
         }
     }
@@ -287,6 +304,7 @@ void Assets::measure(gfx::Usage &out) const
     out.geometryBytes = vertices.size() + indices.size();
     out.textureBytes = texels.size();
     out.instanceBytes = colors.size();
+    out.stagingBytes += material.capacity() * sizeof(LightInput);
     for (unsigned slot = 0; slot < 2; ++slot) {
         out.stagingBytes += poses[slot].size();
         if (fallback[slot]) out.stagingBytes += fallback[slot]->size();
