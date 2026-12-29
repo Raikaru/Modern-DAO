@@ -37,13 +37,14 @@ void Physics::PhysicsCloth::FreeMeshData()
 {
     if (meshData != 0)
     {
-        ::operator delete(meshData->verticesPosBegin);
-        ::operator delete(meshData->numVerticesPtr);
-        ::operator delete(meshData->indicesBegin);
-        ::operator delete(meshData->numIndicesPtr);
-        ::operator delete(meshData->parentIndicesBegin);
-        ::operator delete(meshData->numParentIndicesPtr);
-        ::operator delete(meshData);
+        // Normals share the interleaved vertex allocation.
+        delete[] static_cast<char *>(meshData->verticesPosBegin);
+        delete meshData->numVerticesPtr;
+        delete[] meshData->indicesBegin;
+        delete meshData->numIndicesPtr;
+        delete[] meshData->parentIndicesBegin;
+        delete meshData->numParentIndicesPtr;
+        delete meshData;
         meshData = 0;
     }
 }
@@ -86,7 +87,7 @@ Physics::PhysicsCloth::PhysicsCloth(GraphicsStructures::ClothDescription *descri
     this->description = description;
     this->meshData = meshData;
     this->physicsObject = physicsObject;
-    this->scene = physicsObject->scene;
+    this->scene = physicsObject ? physicsObject->scene : 0;
     this->simulatableNode = simulatableNode;
     this->nxCloth = 0;
     this->nxClothMesh = 0;
@@ -112,12 +113,12 @@ void Physics::PhysicsCloth::WakeUp()
 // FUNCTION: 0x00830430
 bool Physics::PhysicsCloth::CreateClothMesh()
 {
-    if (nxClothMesh != 0)
+    if (nxClothMesh || !description || !scene || !scene->nxScene)
     {
         return false;
     }
     Physics::MemoryStream *ms = description->clothMeshStream;
-    if (ms == 0)
+    if (!ms || !ms->buffer || !ms->buffer->buffer || ms->buffer->length < 12)
     {
         return false;
     }
@@ -198,7 +199,12 @@ void Physics::PhysicsCloth::GetBoundingSphere(Math::Sphere *outSphere)
 // FUNCTION: 0x008308B0
 bool Physics::PhysicsCloth::CreateNxCloth()
 {
-    if (nxCloth)
+    if (nxCloth || !nxClothMesh || !meshData || !simulatableNode)
+        return false;
+    NxClothMeshDesc mesh;
+    if (!nxClothMesh->saveToDesc(mesh) || mesh.numVertices > meshData->maxVertices ||
+        mesh.numTriangles > meshData->maxIndices / 3 ||
+        (meshData->parentIndicesBegin && mesh.numVertices > meshData->maxParentIndices))
         return false;
     Math::Matrix4x4f transform;
     simulatableNode->GetWorldMatrix(&transform);
@@ -231,10 +237,17 @@ bool Physics::PhysicsCloth::CreateNxCloth()
         desc.groupsMask = ToNxGroupsMask(mask);
     }
     desc.flags = (description->flags & ~(NX_CLF_COLLISION_TWOWAY | NX_CLF_SELFCOLLISION)) | NX_CLF_DISABLE_COLLISION;
-    desc.meshData = CopyNamedDesc(meshData);
+    // Keep the optional debug name borrowed from the retained footprint.
+    // CopyNamedDesc would otherwise allocate a name the SDK never releases.
+    MeshFootprint output = *meshData;
+    output.name = 0;
+    desc.meshData = CopyNamedDesc(&output);
+    desc.meshData.name = meshData->name;
     desc.collisionGroup = static_cast<NxCollisionGroup>(collisionGroup);
     desc.clothMesh = nxClothMesh;
     desc.userData = this;
+    if (!desc.isValid())
+        return false;
     nxCloth = scene->nxScene->createCloth(desc);
     if (!nxCloth)
         return false;
@@ -245,7 +258,7 @@ bool Physics::PhysicsCloth::CreateNxCloth()
 // FUNCTION: 0x00830CB0
 bool Physics::PhysicsCloth::Create(int group)
 {
-    if (description == 0)
+    if (!description || !meshData)
         return false;
     if (physicsObject == 0)
         return false;
@@ -254,7 +267,12 @@ bool Physics::PhysicsCloth::Create(int group)
     if (!CreateClothMesh())
         return false;
     collisionGroup = group;
-    return CreateNxCloth() ? true : false;
+    if (CreateNxCloth())
+        return true;
+    // No scene release will be queued for a failed creation.
+    scene->nxScene->getPhysicsSDK().releaseClothMesh(*nxClothMesh);
+    nxClothMesh = 0;
+    return false;
 }
 
 void Physics::PhysicsCloth::ApplyWind(float x, float y, float z, bool wake)

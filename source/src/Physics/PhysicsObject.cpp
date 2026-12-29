@@ -8,8 +8,10 @@
 
 #include "Physics/PhysicsObject.h"
 #include "GraphicsStructures/ClothDescription.h"
+#include "Multithreading/ScopedLock.h"
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
+#include "Physics/MeshFootprint.h"
 #include "ECBase/ECString.h"
 #include "Quaternion.h"
 #include "Physics/ShapePrototype.h"
@@ -325,13 +327,27 @@ void Physics::PhysicsObject::RemoveActor(PhysicsActor *actor)
     actors.RemoveValue(value);
 }
 
+// A node can bind to another scene before this scene drains its queue.
+// Disconnect it now, but keep the simulation's output alive until release.
+static void QueueOwnedCloth(Physics::PhysicsScene *scene, Physics::PhysicsCloth *cloth)
+{
+    Multithreading::ScopedLock lock(&scene->mutex, true);
+    if (cloth->simulatableNode)
+    {
+        cloth->simulatableNode->ClearPhysicsActor();
+        cloth->simulatableNode = nullptr;
+    }
+    cloth->physicsObject = nullptr;
+    scene->QueueClothRelease(cloth);
+}
+
 // FUNCTION: 0x00839C20
 void Physics::PhysicsObject::ReleaseCloth(PhysicsCloth *cloth)
 {
-    PhysicsCloth *value = cloth;
-    cloths.RemoveValue(value);
-    if (cloth)
-        delete cloth;
+    unsigned count = cloths.size();
+    cloths.RemoveValue(cloth);
+    if (cloth && cloths.size() != count)
+        QueueOwnedCloth(scene, cloth);
 }
 
 // FUNCTION: 0x00839C50
@@ -340,7 +356,7 @@ Physics::PhysicsObject::~PhysicsObject()
     while (actors.size())
         scene->QueueObjectRelease(actors.front());
     for (PhysicsCloth **it = cloths.Begin(); it != cloths.End(); ++it)
-        scene->QueueClothRelease(*it);
+        QueueOwnedCloth(scene, *it);
     cloths.Clear(false);
 }
 
@@ -417,17 +433,22 @@ Physics::PhysicsCloth *Physics::PhysicsObject::CreateCloth(GraphicsStructures::C
                                                            const ECBase::ECString *nodeName,
                                                            Physics::MeshFootprint *meshData)
 {
-    ISimulatableNode *node = owner ? owner->FindSimulatableNodeByName(nodeName) : nullptr;
+    ISimulatableNode *node = owner && nodeName ? owner->FindSimulatableNodeByName(nodeName) : nullptr;
+    // The output transfers on entry. Only a successfully created cloth may
+    // notify the node of its eventual removal or appear in AttachCloths.
     PhysicsCloth *c = new PhysicsCloth(desc, meshData, this, node);
-#ifdef DAO_ENGINE_BOX3D
-    if (!c->Create(desc ? desc->collisionGroup : 2))
+    if (!desc || !scene || !node || !meshData || !meshData->verticesPosBegin || !meshData->indicesBegin ||
+        !meshData->numVerticesPtr || !meshData->numIndicesPtr || meshData->maxVertices < 3 ||
+        meshData->maxIndices < 3 || meshData->verticesPosByteStride < 3 * sizeof(float) ||
+        meshData->indicesByteStride < sizeof(unsigned) ||
+        (meshData->verticesNormalBegin && meshData->verticesNormalByteStride < 3 * sizeof(float)) ||
+        (meshData->parentIndicesBegin && meshData->parentIndicesByteStride < sizeof(unsigned)) ||
+        !c->Create(desc->collisionGroup))
     {
+        c->simulatableNode = nullptr;
         delete c;
         return nullptr;
     }
-#else
-    c->Create(desc->collisionGroup);
-#endif
     cloths.push_back(c);
     return c;
 }

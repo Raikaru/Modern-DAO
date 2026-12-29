@@ -2,9 +2,12 @@
 // with the same include paths, ABI and selected provider as dao_game.
 #include "PCH/PhysicsPCH.h"
 #include "EC/ITimer.h"
+#include "GraphicsStructures/ClothDescription.h"
 #include "Math/CollisionOutputParameter.h"
+#include "Math/Sphere.h"
 #include "Multithreading/ThreadManager.h"
 #include "Physics/BoxShapePrototype.h"
+#include "Physics/ClothMeshPrototype.h"
 #include "Physics/Contact.h"
 #include "Physics/D6JointPrototype.h"
 #include "Physics/IPhysicsController.h"
@@ -13,6 +16,9 @@
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
 #include "Physics/MaterialPrototype.h"
+#include "Physics/MemoryStream.h"
+#include "Physics/MeshFootprint.h"
+#include "Physics/PhysicsCloth.h"
 #include "Physics/PhysicsControllerHitReport.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/PhysicsObject.h"
@@ -73,13 +79,14 @@ struct Node final : ISimulatableNode {
     RigidBodyPrototype body;
     Matrix4x4f pose = *Matrix4x4f::GetIdentity();
     PhysicsActor *actor = nullptr;
-    unsigned updates = 0;
+    unsigned updates = 0, clothUpdates = 0, clears = 0;
 
     explicit Node(ISimulatable *owner) : owner(owner) {}
     void GetWorldMatrix(Matrix4x4f *out) override { *out = pose; }
     PhysicsActor *GetPhysicsActor() override { return actor; }
     ISimulatable *GetOwnerSimulatable() override { return owner; }
-    void ClearPhysicsActor() override { actor = nullptr; }
+    void ClearPhysicsActor() override { actor = nullptr; ++clears; }
+    void Update() override { ++clothUpdates; }
     void MarkPhysicsMoved() override { ++updates; }
 };
 
@@ -164,6 +171,102 @@ void invalidGeometry()
     check(!node.updates, "no transform callback for a rejected body");
     check(model.DetachFromPhysicsScene(test.scene), "rejected actor cleanup");
     test.step();
+}
+
+void invalidCloth()
+{
+    Scene test;
+    Model model(40);
+    check(model.AttachToPhysicsScene(test.scene), "empty cloth owner");
+    auto &node = model.box(L"cloth", dynamicBody, 1, 0x20, {0, 0, 2}, {.25f, .25f, .25f});
+    // CreateCloth owns the supplied output even on failure. No invalid
+    // instance may be published or added to the scene's update list.
+    auto *output = new MeshFootprint;
+    output->numVerticesPtr = new unsigned(0);
+    check(!model.object->CreateCloth(nullptr, &node.body.name, output), "null cloth description accepted");
+    check(!model.object->HasActorsOrCloths() && !model.object->cloths.size() && !node.actor,
+          "failed cloth still registered");
+    model.object->AttachCloths();
+    // Rebind the same node before the next update. A deferred cleanup of
+    // the failed cloth would clear this new owner.
+    auto *actor = model.object->CreateActor(&node.body, node.body.GetName(), false);
+    check(actor, "reuse node after failed cloth");
+    node.actor = actor;
+    test.step(2);
+    check(node.actor == actor && node.updates, "failed cloth invalidated reused node");
+    check(model.DetachFromPhysicsScene(test.scene), "invalid cloth cleanup");
+    test.step();
+}
+
+void clothBinding()
+{
+    Scene test;
+    Model model(50);
+    check(model.AttachToPhysicsScene(test.scene), "cloth scene");
+    auto &node = model.box(L"fabric", dynamicBody, 1, 0x20, {0, 0, 2}, {.25f, .25f, .25f});
+
+    const float points[][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}};
+    const unsigned indices[] = {0, 1, 2, 2, 1, 3};
+    ClothMeshPrototype mesh;
+    mesh.numVertices = 4;
+    mesh.numTriangles = 2;
+    mesh.pointStrideBytes = sizeof(points[0]);
+    mesh.triangleStrideBytes = sizeof(indices[0]);
+    mesh.points = points;
+    mesh.triangles = indices;
+    GraphicsStructures::ClothDescription desc;
+    desc.clothMeshStream = new MemoryStream;
+    check(PhysicsManager::Get()->CookClothMesh(&mesh, desc.clothMeshStream), "cook cloth");
+
+    // Match ObjectNodeCloth's interleaved position and normal storage.
+    auto create = [&](unsigned vertices, unsigned parentStride = 0) {
+        auto *out = new MeshFootprint;
+        const unsigned stride = 6 * sizeof(float);
+        auto *data = new char[vertices * stride]();
+        out->verticesPosBegin = data;
+        out->verticesNormalBegin = data + 3 * sizeof(float);
+        out->verticesPosByteStride = out->verticesNormalByteStride = stride;
+        out->maxVertices = vertices;
+        out->numVerticesPtr = new unsigned(0);
+        out->maxIndices = 6;
+        out->indicesBegin = new unsigned[6];
+        out->indicesByteStride = sizeof(unsigned);
+        out->numIndicesPtr = new unsigned(0);
+        if (parentStride) {
+            out->maxParentIndices = vertices;
+            out->parentIndicesBegin = new unsigned[vertices];
+            out->parentIndicesByteStride = parentStride;
+            out->numParentIndicesPtr = new unsigned(0);
+        }
+        return model.object->CreateCloth(&desc, &node.body.name, out);
+    };
+
+    auto *first = create(4);
+    check(first, "create cloth");
+    check(!create(3), "cloth output too small");
+    check(!create(4, sizeof(unsigned) - 1), "short parent index stride");
+    check(!node.clears && model.object->cloths.size() == 1, "failed cloth disturbed live node");
+    model.object->AttachCloths();
+    test.step(2);
+    check(node.clothUpdates && *first->meshData->numVerticesPtr == 4 &&
+          *first->meshData->numIndicesPtr == 6, "cloth output");
+    Math::Sphere bounds;
+    first->GetBoundingSphere(&bounds);
+    close(bounds.center.z, 2, .01f, "cloth world pose");
+
+    // Reuse the node before the old scene entry is reclaimed.
+    model.object->ReleaseCloth(first);
+    check(node.clears == 1 && !model.object->HasActorsOrCloths(), "cloth release");
+    const auto before = node.clothUpdates;
+    auto *second = create(4);
+    check(second, "rebind cloth");
+    test.step(2);
+    check(node.clears == 1 && node.clothUpdates > before && *second->meshData->numIndicesPtr == 6,
+          "old cloth cleared the new binding");
+    check(model.DetachFromPhysicsScene(test.scene) && node.clears == 2, "cloth teardown");
+    const auto after = node.clothUpdates;
+    test.step(2);
+    check(node.clears == 2 && node.clothUpdates == after, "stale cloth callback");
 }
 
 void actorBinding()
@@ -552,6 +655,8 @@ int physicsBindingCheck()
         controller();
         placeableTriggers(false);
         placeableTriggers(true);
+        invalidCloth();
+        clothBinding();
         check(manager->GetNbScenes() == before, "scene release");
         std::fprintf(stderr, "Campaign physics binding check passed\n");
         status = 0;

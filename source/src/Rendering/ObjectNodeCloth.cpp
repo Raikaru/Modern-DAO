@@ -28,6 +28,7 @@
 #include "Renderer/VertexStreamList.h"
 #include <algorithm>
 #include <functional>
+#include <limits.h>
 #include <new>
 #include <string.h>
 #include <utility>
@@ -64,23 +65,22 @@ typedef ECBase::ECDynArray<RangePair> RangeVec;
 // FUNCTION: 0x00564E30 ECBase::ECDynArray<GraphicsStructures::ObjectNodeCloth::VertexRange>::ECDynArray
 // FUNCTION: 0x00564E90 ECBase::ECDynArray<GraphicsStructures::ObjectNodeCloth::VertexRange>::Resize(unsigned int)
 
-static inline bool HasParentData(const Physics::PhysicsCloth *cloth)
+static Physics::IPhysicsScene *GetClothScene(GraphicsStructures::Object *owner)
 {
-    const Physics::MeshFootprint *mesh = cloth->meshData;
-    return mesh->parentIndicesBegin != 0 || mesh->numParentIndicesPtr != 0;
+    Graphics::ISceneInstance *scene = owner ? owner->GetScene() : 0;
+    return scene ? scene->GetPhysicsScene(0) : 0;
 }
 
 // FUNCTION: 0x00563500
 void GraphicsStructures::ObjectNodeCloth::ClearPhysicsActor()
 {
     physicsCloth = 0;
-#ifdef DAO_ENGINE_BOX3D
     // Detaching a node invalidates its CPU mesh immediately. A new scene
     // can re-use the node before the previous scene drains its queue.
     workingVertices = 0;
     simulationResultsPending = false;
     hasUploadedSimulationResults = false;
-#endif
+    simulationTransformChanged = false;
 }
 
 // FUNCTION: 0x00563510
@@ -89,7 +89,8 @@ void GraphicsStructures::ObjectNodeCloth::UpdateBonePalette()
     if (physicsCloth != 0)
     {
         Graphics::Batch *batch = GetDrawBatch();
-        batch->SetElementCount(*physicsCloth->meshData->numIndicesPtr);
+        if (batch)
+            batch->SetElementCount(*physicsCloth->meshData->numIndicesPtr);
     }
 }
 
@@ -105,9 +106,7 @@ bool GraphicsStructures::ObjectNodeCloth::SetRestMesh(Graphics::GraphicsDriver *
 // FUNCTION: 0x00563570
 void GraphicsStructures::ObjectNodeCloth::EnableSimulation()
 {
-#ifdef DAO_ENGINE_BOX3D
     if (physicsCloth)
-#endif
         physicsCloth->ClearStatic();
     simulationEnabled = true;
 }
@@ -115,9 +114,7 @@ void GraphicsStructures::ObjectNodeCloth::EnableSimulation()
 // FUNCTION: 0x00563590
 void GraphicsStructures::ObjectNodeCloth::DisableSimulation()
 {
-#ifdef DAO_ENGINE_BOX3D
     if (physicsCloth)
-#endif
         physicsCloth->SetStatic();
     simulationEnabled = false;
 }
@@ -143,38 +140,15 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
 {
     if (meshData != 0)
     {
-        if (meshData->verticesPosBegin != 0)
-        {
-            ::operator delete(meshData->verticesPosBegin);
-            meshData->verticesPosBegin = 0;
-        }
-        if (meshData->numVerticesPtr != 0)
-        {
-            ::operator delete(meshData->numVerticesPtr);
-            meshData->numVerticesPtr = 0;
-        }
-        if (meshData->indicesBegin != 0)
-        {
-            ::operator delete(meshData->indicesBegin);
-            meshData->indicesBegin = 0;
-        }
-        if (meshData->numIndicesPtr != 0)
-        {
-            ::operator delete(meshData->numIndicesPtr);
-            meshData->numIndicesPtr = 0;
-        }
-        if (meshData->parentIndicesBegin != 0)
-        {
-            ::operator delete(meshData->parentIndicesBegin);
-            meshData->parentIndicesBegin = 0;
-        }
-        if (meshData->numParentIndicesPtr != 0)
-        {
-            ::operator delete(meshData->numParentIndicesPtr);
-            meshData->numParentIndicesPtr = 0;
-        }
-        ::operator delete(meshData);
+        delete[] static_cast<char *>(meshData->verticesPosBegin);
+        delete meshData->numVerticesPtr;
+        delete[] meshData->indicesBegin;
+        delete meshData->numIndicesPtr;
+        delete[] meshData->parentIndicesBegin;
+        delete meshData->numParentIndicesPtr;
+        delete meshData;
         workingVertices = 0;
+        simulationResultsPending = false;
         hasUploadedSimulationResults = false;
     }
 }
@@ -182,6 +156,8 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
 // FUNCTION: 0x005636D0
 void GraphicsStructures::ObjectNodeCloth::ReleaseRenderBuffers()
 {
+    if (!vertexBuffer && !indexBuffer)
+        return;
     Graphics::GraphicsDriver *driver = Graphics::GetSubmitDriver();
     if (vertexBuffer != 0)
     {
@@ -201,6 +177,7 @@ void GraphicsStructures::ObjectNodeCloth::FreeVertexDeclaration()
     if (vertexDeclaration)
     {
         delete[] vertexDeclaration;
+        vertexDeclaration = 0;
     }
 }
 
@@ -256,13 +233,14 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(Math::Matrix4x4f 
                                                                Math::Matrix4x4f *c)
 {
     ObjectNode::UpdateWorldTransform(a, matrix, c);
-    if (!physicsCloth)
+    if (!physicsCloth || !matrix)
     {
         return;
     }
     if (physicsCloth->IsDynamic() || simulationEnabled)
     {
-        if (owner->GetScene()->GetPhysicsScene(0)->vfunction28())
+        Physics::IPhysicsScene *simulation = GetClothScene(owner);
+        if (!simulation || simulation->vfunction28())
         {
             return;
         }
@@ -287,6 +265,9 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(Math::Matrix4x4f 
 // FUNCTION: 0x00563950
 void GraphicsStructures::ObjectNodeCloth::Update()
 {
+    if (!physicsCloth)
+        return;
+
     float scale;
     Math::Vector4f cameraOffset;
     Math::Vector4f windVector;
@@ -299,7 +280,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     }
     *boundSphere = clothBounds;
 
-    Graphics::ISceneInstance *scene = g_graphics->GetCurrentScene();
+    Graphics::ISceneInstance *scene = g_graphics ? g_graphics->GetCurrentScene() : 0;
     if (scene != 0)
     {
         cameraOffset.x = 0.0f;
@@ -323,9 +304,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     }
 
     ObjectNode *node = this;
-#ifdef DAO_ENGINE_BOX3D
     if (umbraBlock)
-#endif
         node->UpdateUmbraObjectBounds(umbraBlock->object);
     scale = clothBounds.radius;
     const Math::Vector4f scaleVector(scale, scale, scale);
@@ -344,7 +323,10 @@ void GraphicsStructures::ObjectNodeCloth::Update()
         return;
     }
 
-    if (!owner->GetScene()->GetPhysicsScene(0)->vfunction28())
+    Physics::IPhysicsScene *simulation = GetClothScene(owner);
+    if (!simulation)
+        return;
+    if (!simulation->vfunction28())
     {
         simulationResultsPending = true;
         simulationEnabled = false;
@@ -366,22 +348,18 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     }
     owner->placeChanged = true;
     owner->transformsPending = true;
-    windDeltaTime = static_cast<float>(g_graphics->sceneTime * 0.0010000000474974513);
 
     if (!(*physicsCloth->meshData->numIndicesPtr > 0))
     {
         return;
     }
-#ifdef DAO_ENGINE_BOX3D
     if (!windEnabled || !scene)
-#else
-    if (!windEnabled)
-#endif
     {
         simulationResultsPending = true;
         return;
     }
 
+    windDeltaTime = static_cast<float>(g_graphics->sceneTime * 0.0010000000474974513);
     position.x = 0.0f;
     position.y = 0.0f;
     position.z = 0.0f;
@@ -404,13 +382,15 @@ void GraphicsStructures::ObjectNodeCloth::Update()
 bool GraphicsStructures::ObjectNodeCloth::CreateRenderBuffers(Physics::MeshFootprint *meshData)
 {
     ReleaseRenderBuffers();
-    if (meshData->verticesPosBegin != 0 && meshData->verticesNormalBegin != 0 && meshData->indicesBegin != 0 &&
+    if (meshData && meshData->verticesPosBegin && meshData->verticesNormalBegin && meshData->indicesBegin &&
         vertexStride != 0)
     {
         vertexBuffer = 0;
         indexBuffer = 0;
         D3DDriver::D3DGraphicsDriverManager *mgr = D3DDriver::D3DGraphicsDriverManager::Get();
-        Graphics::GraphicsDriver *dev = mgr->GetCurrentDriver();
+        Graphics::GraphicsDriver *dev = mgr ? mgr->GetCurrentDriver() : 0;
+        if (!dev)
+            return false;
         vertexBuffer = dev->CreateVertexStream(0, meshData->maxVertices * vertexStride,
                                                Graphics::UsageDynamic | Graphics::UsageWriteOnly, 1, 0, 0);
         indexBuffer = dev->CreateIndexStream(
@@ -428,7 +408,11 @@ bool GraphicsStructures::ObjectNodeCloth::CreateRenderBuffers(Physics::MeshFootp
 bool GraphicsStructures::ObjectNodeCloth::BuildVertexDeclaration(VertexElement *vertexElements)
 {
     FreeVertexDeclaration();
+    if (!vertexElements)
+        return false;
     unsigned int count = CountVertexElements(vertexElements);
+    if (count < 2)
+        return false;
     vertexDeclaration = new VertexElement[count];
     if (vertexDeclaration == 0)
     {
@@ -488,15 +472,26 @@ void GraphicsStructures::ObjectNodeCloth::CollectResourceFootprint(Graphics::Mem
 // FUNCTION: 0x005641B0
 bool GraphicsStructures::ObjectNodeCloth::CopyParentVertexData()
 {
-    if (HasParentData(physicsCloth))
+    if (!physicsCloth || !workingVertices)
+        return false;
+    Physics::MeshFootprint *mesh = physicsCloth->meshData;
+    if (mesh->parentIndicesBegin)
     {
-        Physics::MeshFootprint *mesh = physicsCloth->meshData;
         unsigned int numVertices = *mesh->numVerticesPtr;
-        char *dst = workingVertices;
-        const unsigned int *parentPtr = mesh->parentIndicesBegin + restVertexCount;
-        for (unsigned int v = 0; v < numVertices; ++v)
+        if (numVertices <= restVertexCount)
+            return true;
+        if (!mesh->numParentIndicesPtr || numVertices > *mesh->numParentIndicesPtr ||
+            numVertices > mesh->maxParentIndices || numVertices > mesh->maxVertices)
+            return false;
+        for (unsigned int v = restVertexCount; v < numVertices; ++v)
         {
-            char *src = workingVertices + (*parentPtr) * vertexStride;
+            unsigned int parent = mesh->parentIndicesBegin[v];
+            if (parent >= numVertices)
+                return false;
+            if (parent == v)
+                continue;
+            char *src = workingVertices + parent * vertexStride;
+            char *dst = workingVertices + v * vertexStride;
             unsigned int rangeCount = uvRanges.size();
             for (unsigned int i = 0; i < rangeCount; ++i)
             {
@@ -519,24 +514,35 @@ static inline void *GetShadowForUpload(Graphics::RenderStream *stream, unsigned 
 // FUNCTION: 0x00564300
 void GraphicsStructures::ObjectNodeCloth::UploadSimulationResults()
 {
+    if (!physicsCloth || !workingVertices || !vertexBuffer || !indexBuffer)
+        return;
     if (*physicsCloth->meshData->numIndicesPtr > 0)
     {
-        CopyParentVertexData();
+        if (!CopyParentVertexData())
+            return;
         D3DDriver::D3DGraphicsDriverManager *manager = D3DDriver::D3DGraphicsDriverManager::Get();
-        Graphics::GraphicsDriver *driver = manager->GetCurrentDriver();
+        Graphics::GraphicsDriver *driver = manager ? manager->GetCurrentDriver() : 0;
+        if (!driver)
+            return;
 
         unsigned int vertexBytes = *physicsCloth->meshData->numVerticesPtr * vertexStride;
         void *dst = GetShadowForUpload(vertexBuffer, vertexBytes);
-        memcpy(dst, physicsCloth->meshData->verticesPosBegin, *physicsCloth->meshData->numVerticesPtr * vertexStride);
+        if (dst)
+            memcpy(dst, workingVertices, vertexBytes);
         dst = driver->LockBuffer(vertexBuffer, 0, 0, Graphics::LockDiscard);
-        memcpy(dst, physicsCloth->meshData->verticesPosBegin, *physicsCloth->meshData->numVerticesPtr * vertexStride);
+        if (!dst)
+            return;
+        memcpy(dst, workingVertices, vertexBytes);
         driver->UnlockBuffer(vertexBuffer);
 
         unsigned int indexBytes = *physicsCloth->meshData->numIndicesPtr * 4;
         dst = GetShadowForUpload(indexBuffer, indexBytes);
-        memcpy(dst, physicsCloth->meshData->indicesBegin, *physicsCloth->meshData->numIndicesPtr * 4);
+        if (dst)
+            memcpy(dst, physicsCloth->meshData->indicesBegin, indexBytes);
         dst = driver->LockBuffer(indexBuffer, 0, 0, Graphics::LockDiscard);
-        memcpy(dst, physicsCloth->meshData->indicesBegin, *physicsCloth->meshData->numIndicesPtr * 4);
+        if (!dst)
+            return;
+        memcpy(dst, physicsCloth->meshData->indicesBegin, indexBytes);
         driver->UnlockBuffer(indexBuffer);
 
         hasUploadedSimulationResults = true;
@@ -551,7 +557,7 @@ void GraphicsStructures::ObjectNodeCloth::Render(Renderer::RenderContext *contex
     {
         UploadSimulationResults();
     }
-    if (hasUploadedSimulationResults)
+    if (hasUploadedSimulationResults && materialInstance && GetDrawBatch())
     {
         UpdateBonePalette();
         materialInstance->Render(GetDrawBatch(), context, instanceCount);
@@ -566,7 +572,7 @@ void GraphicsStructures::ObjectNodeCloth::RenderPasses(Renderer::RenderContext *
     {
         UploadSimulationResults();
     }
-    if (hasUploadedSimulationResults)
+    if (hasUploadedSimulationResults && materialInstance && GetDrawBatch())
     {
         materialInstance->RenderPasses(GetDrawBatch(), context, instanceCount, pass, index);
     }
@@ -579,9 +585,9 @@ GraphicsStructures::ObjectNodeCloth::~ObjectNodeCloth()
     {
         physicsCloth->simulatableNode = 0;
     }
+    ObjectNode::ReleaseDrawBatch();
     ReleaseRenderBuffers();
     FreeVertexDeclaration();
-    ObjectNode::ReleaseDrawBatch();
 }
 
 // FUNCTION: 0x00564940
@@ -637,10 +643,13 @@ bool GraphicsStructures::ObjectNodeCloth::CreateDrawBatch(Physics::MeshFootprint
         elem.stride = meshData->verticesPosByteStride;
         ECBase::ECDynArray<Renderer::VertexStreamEntry> streams(0);
         streams.push_back(elem);
-        Graphics::GraphicsDriver *device = D3DDriver::D3DGraphicsDriverManager::Get()->GetCurrentDriver();
+        D3DDriver::D3DGraphicsDriverManager *manager = D3DDriver::D3DGraphicsDriverManager::Get();
+        Graphics::GraphicsDriver *device = manager ? manager->GetCurrentDriver() : 0;
+        if (!device)
+            return false;
         drawBatch = device->CreateIndexedBatch(indexBuffer, &streams, 0, Graphics::PrimitiveTriangleList, 0, 0, 0,
                                                vertexDeclaration, meshData->maxVertices, 0, 1);
-        return true;
+        return drawBatch != 0;
     }
     return false;
 }
@@ -677,14 +686,15 @@ void GraphicsStructures::ObjectNodeCloth::CollectVertexRanges(VertexElement *ele
     if (ranges->size() > 0)
     {
         std::sort(ranges->begin(), ranges->end(), std::less<RangePair>());
-        int count = static_cast<int>(ranges->size());
-        for (int i = 0; i < count - 1; ++i)
+        for (unsigned int i = 0; i + 1 < ranges->size();)
         {
             if ((*ranges)[i + 1].first == (*ranges)[i].first + (*ranges)[i].second)
             {
                 (*ranges)[i].second += (*ranges)[i + 1].second;
                 ranges->VectorEraseAt(i + 1);
             }
+            else
+                ++i;
         }
     }
 }
@@ -698,7 +708,8 @@ static inline GraphicsStructures::VertexElement *GetVertexElements(const Graphic
 Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
 {
     int normalOffset;
-    if (!BuildVertexDeclaration(GetVertexElements(*restMesh)))
+    if (!restMesh || restMesh->vertexCount < 3 || restMesh->indexCount < 3 ||
+        !BuildVertexDeclaration(GetVertexElements(*restMesh)))
     {
         return 0;
     }
@@ -712,16 +723,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
     }
 
     unsigned int restCount = restMesh->vertexCount;
+    if (normalOffset < 0 || vertexStride < 3 * sizeof(float) ||
+        static_cast<unsigned>(normalOffset) > vertexStride - 3 * sizeof(float) ||
+        restCount > UINT_MAX / vertexStride / (tearable ? 2 : 1) ||
+        restMesh->indexCount > UINT_MAX / sizeof(unsigned int))
+        return 0;
+
+    RangeVec srcRanges(0);
+    CollectVertexRanges(GetVertexElements(*restMesh), 0, &srcRanges);
+    unsigned int srcStride = GetVertexStride(GetVertexElements(*restMesh));
+    if (srcRanges.size() != uvRanges.size() || (srcRanges.size() && !restMesh->vertexData))
+        return 0;
+    for (unsigned int r = 0; r < srcRanges.size(); ++r)
+    {
+        if (srcRanges[r].second != uvRanges[r].second || srcRanges[r].first > srcStride ||
+            srcRanges[r].second > srcStride - srcRanges[r].first || uvRanges[r].first > vertexStride ||
+            uvRanges[r].second > vertexStride - uvRanges[r].first)
+            return 0;
+    }
+
     unsigned int maxVertices = ((tearable != 0) + 1) * restCount;
     unsigned int bytes = vertexStride * maxVertices;
-    workingVertices = new char[bytes];
-    memset(workingVertices, 0, vertexStride * maxVertices);
-
     Physics::MeshFootprint *meshData = new Physics::MeshFootprint;
+    if (!meshData)
+        return 0;
+    workingVertices = new char[bytes];
+    if (!workingVertices)
+    {
+        delete meshData;
+        return 0;
+    }
+    memset(workingVertices, 0, bytes);
+
     meshData->verticesPosBegin = workingVertices;
-    meshData->verticesNormalBegin = (normalOffset == -1) ? 0 : (workingVertices + normalOffset);
+    meshData->verticesNormalBegin = workingVertices + normalOffset;
     meshData->verticesPosByteStride = vertexStride;
-    meshData->verticesNormalByteStride = normalOffset == -1 ? 0 : vertexStride;
+    meshData->verticesNormalByteStride = vertexStride;
     meshData->maxVertices = maxVertices;
     meshData->numVerticesPtr = new unsigned int(0);
 
@@ -731,8 +768,7 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
     meshData->maxIndices = indexCount;
     meshData->numIndicesPtr = new unsigned int(0);
 
-    if (meshData->verticesPosBegin == 0 || meshData->numVerticesPtr == 0 || meshData->indicesBegin == 0 ||
-        meshData->numIndicesPtr == 0)
+    if (!meshData->numVerticesPtr || !meshData->indicesBegin || !meshData->numIndicesPtr)
     {
         ReleaseMeshData(meshData);
         return 0;
@@ -751,13 +787,9 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
         }
     }
 
-    RangeVec srcRanges(0);
-    CollectVertexRanges(GetVertexElements(*restMesh), 0, &srcRanges);
-    unsigned int srcStride = GetVertexStride(GetVertexElements(*restMesh));
-
     char *dst = workingVertices;
     const char *src = restMesh->vertexData;
-    unsigned int copyCount = restMesh->vertexCount;
+    unsigned int copyCount = uvRanges.size() ? restCount : 0;
     for (unsigned int v = 0; v < copyCount; ++v)
     {
         unsigned int rangeCount = uvRanges.size();
@@ -778,36 +810,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
 // FUNCTION: 0x00565740
 void GraphicsStructures::ObjectNodeCloth::CreatePhysicsActors(Physics::PhysicsObject *physicsObject)
 {
+    if (!physicsObject || !blueprint || !owner || physicsCloth)
+        return;
     ObjectNode::CreatePhysicsActors(physicsObject);
+    ObjectNode::ReleaseDrawBatch();
+    ReleaseRenderBuffers();
+    FreeVertexDeclaration();
+    ObjectNodeClothBlueprint *clothBlueprint = blueprint->GetClothBlueprint();
+    if (!clothBlueprint || !clothBlueprint->clothDesc)
+        return;
+
     Physics::MeshFootprint *meshData = CreateMeshData();
-    if (meshData != 0)
+    if (!meshData || !CreateRenderBuffers(meshData) || !CreateDrawBatch(meshData))
     {
-        if (!CreateRenderBuffers(meshData))
-        {
-            ReleaseMeshData(meshData);
-            return;
-        }
-        if (!CreateDrawBatch(meshData))
-        {
-            ReleaseMeshData(meshData);
-            return;
-        }
-        ObjectNodeClothBlueprint *clothBlueprint = blueprint->GetClothBlueprint();
-        physicsCloth = physicsObject->CreateCloth(clothBlueprint->clothDesc, GetName(), meshData);
-#ifdef DAO_ENGINE_BOX3D
-        if (!physicsCloth)
-        {
-            // CreateCloth consumed meshData even on a decode failure.
-            ClearPhysicsActor();
-            ObjectNode::ReleaseDrawBatch();
-            ReleaseRenderBuffers();
-            return;
-        }
-        if (!simulationEnabled)
-            physicsCloth->SetStatic();
+        ReleaseMeshData(meshData);
+        ReleaseRenderBuffers();
+        FreeVertexDeclaration();
+        return;
+    }
+
+    // CreateCloth consumes meshData even if the provider rejects the mesh.
+    physicsCloth = physicsObject->CreateCloth(clothBlueprint->clothDesc, GetName(), meshData);
+    if (!physicsCloth)
+    {
+        ClearPhysicsActor();
+        ObjectNode::ReleaseDrawBatch();
+        ReleaseRenderBuffers();
+        FreeVertexDeclaration();
+        return;
+    }
+    if (!simulationEnabled)
+        physicsCloth->SetStatic();
+    // Some providers publish vertices immediately, others after the first step.
+    if (*meshData->numIndicesPtr)
+    {
         physicsCloth->GetBoundingSphere(&clothBounds);
         simulationResultsPending = true;
-#endif
     }
 }
 
