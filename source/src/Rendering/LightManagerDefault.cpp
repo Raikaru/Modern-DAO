@@ -404,7 +404,11 @@ bool Renderer::LightManagerDefault::GetSun(float *outDirection, float *outLevelC
 // FUNCTION: 0x00462790
 void Renderer::LightList::RefreshBrightness()
 {
+#if defined(DAO_LINUX_ENGINE)
+    int count = references.size();
+#else
     int count = references.InlineSize();
+#endif
     int i = 0;
     if (count > 0)
     {
@@ -603,7 +607,11 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius, 
         return;
     }
 
+#if defined(DAO_LINUX_ENGINE)
+    auto &lights = references;
+#else
     LightPointer *lights = references.Begin();
+#endif
 
     for (unsigned n = 0; n < count; ++n)
     {
@@ -626,12 +634,16 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius, 
     }
 
     unsigned chosenCount = 0;
-    if (lights->Get()->node->score > 0.0f)
+    if (lights[0].Get()->node->score > 0.0f)
         chosenCount = 1;
     if (count > 1)
     {
         typedef struct LightList::LightBefore Order;
+#if defined(DAO_LINUX_ENGINE)
+        references.sort(Order());
+#else
         std::sort(references.begin(), references.end(), Order());
+#endif
 
         chosenCount = 0;
         for (unsigned n = 0; n < count; ++n)
@@ -639,7 +651,7 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius, 
             if (lights[n].Get()->node->score > 0.0f)
                 ++chosenCount;
         }
-        if (lights->Get()->node->priority == true)
+        if (lights[0].Get()->node->priority == true)
             priorityReset = true;
     }
 
@@ -901,7 +913,11 @@ void Renderer::LightManagerDefault::ChooseForMoving(Graphics::IRenderableNode **
     if (g_graphicsDetailLevel == 0 && figureStatic.references.size() > 1 && colour->x == 0.0f && colour->y == 0.0f &&
         colour->z == 0.0f)
     {
+#if defined(DAO_LINUX_ENGINE)
+        LightPointer *handle = &figureStatic.references[1];
+#else
         LightPointer *handle = figureStatic.references.At(1);
+#endif
         GraphicsStructures::ObjectNodePointLight *light =
             static_cast<GraphicsStructures::ObjectNodePointLight *>(handle->Get()->node);
         Math::Vector4f position;
@@ -953,7 +969,11 @@ template <> void ECBase::ECDynArray<LightPointer>::RemoveAtSwap(unsigned int ind
 }
 
 // FUNCTION: 0x00464A30
+#if defined(DAO_LINUX_ENGINE)
+Renderer::LightList::LightList()
+#else
 Renderer::LightList::LightList() : references(0)
+#endif
 {
 }
 

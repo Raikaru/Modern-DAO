@@ -1,6 +1,9 @@
 #pragma once
 #include "General/SafePointer.h"
 #include "ECBase/ECDynArray.h"
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/StableReferences.h"
+#endif
 namespace GraphicsStructures
 {
 class ObjectNodeLight;
@@ -26,7 +29,11 @@ class LightList
                                       General::SafePointer<ObjectNodeLightReference> *);
     Comparator comparator;
     unsigned int capacity;
+#if defined(DAO_LINUX_ENGINE)
+    dao::port::StableReferences<General::SafePointer<ObjectNodeLightReference>> references;
+#else
     ECBase::ECDynArray<General::SafePointer<ObjectNodeLightReference> > references;
+#endif
 
     LightList();  // 0x00464A30
     ~LightList(); // 0x004632D0

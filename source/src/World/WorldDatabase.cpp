@@ -403,7 +403,13 @@ EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
     {
         return 0;
     }
+#if defined(DAO_LINUX_ENGINE)
+    EC::WDObject *object = activeIds.find(id);
+    if (!object)
+        object = *Find(id);
+#else
     EC::WDObject *object = *Find(id);
+#endif
     if (object != 0)
     {
         bool ok;
@@ -506,7 +512,12 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
             id = TakeNextId(0);
         }
         proxy->SetId(id);
+#if defined(DAO_LINUX_ENGINE)
+        if (insert(std::make_pair(id, proxy)).second)
+            activeIds.insert(id, proxy);
+#else
         insert(std::make_pair(id, proxy));
+#endif
         result = id;
     }
     return result;
@@ -515,6 +526,9 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
 // FUNCTION: 0x004D66A0
 void WorldDatabase::DeleteAllObjects()
 {
+#if defined(DAO_LINUX_ENGINE)
+    activeIds.clear();
+#endif
     for (const_iterator it = begin(); it != end(); ++it)
     {
         delete (*it).second;
@@ -568,6 +582,9 @@ void WorldDatabase::ReleaseObjectById(unsigned int id)
                 object->DecrementRefCount();
                 return;
             }
+#if defined(DAO_LINUX_ENGINE)
+            activeIds.erase(id);
+#endif
             erase(id);
             delete object;
         }
@@ -586,6 +603,9 @@ void WorldDatabase::ReleaseObjectRef(EC::WDObject **slot)
             return;
         }
         unsigned int id = (*slot)->GetId();
+#if defined(DAO_LINUX_ENGINE)
+        activeIds.erase(id);
+#endif
         this->erase(id);
         if (*slot != 0)
         {

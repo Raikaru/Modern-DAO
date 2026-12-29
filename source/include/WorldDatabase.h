@@ -6,6 +6,9 @@
 #include "Gff4/RootedFile.h"
 #include "Gff4/Template.h"
 #include <vector>
+#if defined(DAO_LINUX_ENGINE)
+#include "Port/ObjectIndex.h"
+#endif
 class CGameObject;
 
 // The id-to-object table of the world: a hash map (0x28 bytes) plus ECHashMap's
@@ -55,4 +58,8 @@ class WorldDatabase : public ECBase::ECHashMap<unsigned int, EC::WDObject *>
     void ReleaseObjectPtr(EC::WDObject **slot);           // 0x004D68B0
 
     IdPool *idPools[3]; // +0x30
+#if defined(DAO_LINUX_ENGINE)
+  private:
+    dao::port::ObjectIndex<EC::WDObject> activeIds;
+#endif
 };

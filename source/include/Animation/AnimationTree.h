@@ -25,6 +25,9 @@
 #include "Resources.h"
 #include "ECBase/ECHashMap.h"
 #include <hash_map>
+#if defined(DAO_LINUX_ENGINE)
+#include <vector>
+#endif
 namespace Gff4 { class StructReader; }
 
 namespace Animation
@@ -79,6 +82,11 @@ class AnimationTree : public Multithreading::SynchSafePointerList<AnimationTree>
     unsigned int nodeCount;                                  // +0x1C
     Multithreading::SynchSafePointer<ModelAnimation> *clips; // +0x20
     NodeIndex nodeIndex;                                     // +0x24
+#if defined(DAO_LINUX_ENGINE)
+    // The archive's UTF-16 strings have already been interned by Load.
+    // Share the resulting names across every model using this definition.
+    std::vector<const wchar_t *> nodeNames;
+#endif
 };
 } // namespace Animation
 

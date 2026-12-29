@@ -1,5 +1,8 @@
 #include "PCH/GraphicsPCH.h"
 #include "Port/Simd.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/MatrixProduct.h"
+#endif
 // The original translation unit of the object 0x00451780..0x004557D0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
@@ -337,6 +340,14 @@ template Vector3f *Vector3::Cross(Vector3f *, const Vector3f *, const Vector3f *
 // FUNCTION: 0x00451B60
 Math::Matrix4x4f *__cdecl Math::Matrix4x4f::Multiply(Matrix4x4f *out, Matrix4x4f *a, Matrix4x4f *b)
 {
+#ifdef DAO_LINUX_ENGINE
+    if (out != a && out != b)
+    {
+        ::dao::port::multiplyRows(out->row, a->row, b->row);
+        return out;
+    }
+    // Aliased calls can observe each intermediate store in the original loop.
+#endif
     for (int i = 0; i < 4; ++i)
     {
         const __m128 &input = a->row[i];

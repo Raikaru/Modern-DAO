@@ -128,12 +128,16 @@ ModelAnimationTree::Entry::Entry(const Entry &other) : Multithreading::SynchSafe
 // FUNCTION: 0x00811F70
 const wchar_t *Animation::AnimationTree::GetNodeName(unsigned int index)
 {
+#if defined(DAO_LINUX_ENGINE)
+    return nodeNames[index];
+#else
     const int offset = nodes[index].nameOffset;
     if (offset == -1)
     {
         return 0;
     }
     return Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
+#endif
 }
 
 // FUNCTION: 0x00811FA0
@@ -156,6 +160,9 @@ void Animation::AnimationTree::GetMemoryFootprint(int *bytes, int *other)
     *other = 0;
     *bytes += sizeof(*this);
     *bytes += nodeCount * sizeof(*clips);
+#if defined(DAO_LINUX_ENGINE)
+    *bytes += nodeNames.capacity() * sizeof(nodeNames[0]);
+#endif
     if (source.resource != 0)
     {
         *bytes += source.Size();
@@ -272,6 +279,14 @@ void Animation::AnimationTree::Load(Gff4::StructReader *gff)
     nodeCount = Gff4::ListCount(list);
 
     clips = new Multithreading::SynchSafePointer<ModelAnimation>[nodeCount];
+#if defined(DAO_LINUX_ENGINE)
+    nodeNames.resize(nodeCount);
+    for (unsigned int i = 0; i < nodeCount; ++i)
+    {
+        const int offset = nodes[i].nameOffset;
+        nodeNames[i] = offset == -1 ? nullptr : Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
+    }
+#endif
 
     AnimationManager *manager = AnimationManager::Get();
     for (unsigned int i = 0; i < nodeCount; ++i)
