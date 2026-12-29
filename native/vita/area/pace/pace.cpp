@@ -1,4 +1,5 @@
 #include "records.h"
+#include "../trial.h"
 #include "../simd/simd.h"
 
 #include <array>
@@ -16,7 +17,6 @@
 
 namespace dao::vita::pace {
 namespace {
-constexpr unsigned width = 960, height = 544;
 #ifdef DAO_VITA
 constexpr const char *platform = "vita";
 constexpr bool requireDisplay = true;
@@ -31,7 +31,7 @@ struct Pacer {
     void wait()
     {
         // Match App::play, including natural unsigned vcount wraparound.
-        while (unsigned(sceDisplayGetVcount()) - previous < 2)
+        while (refreshDelta(unsigned(sceDisplayGetVcount()),previous) < 2)
             if (sceDisplayWaitVblankStart() < 0) throw std::runtime_error("VBLANK FAILED");
         previous = unsigned(sceDisplayGetVcount());
     }
@@ -77,6 +77,7 @@ struct Window {
     std::int64_t peak = -1;
     std::uint64_t elapsed = 0, work = 0, move = 0, simulate = 0, prepare = 0, pace = 0;
     std::uint64_t draws = 0, triangles = 0, player = 0, companion = 0, visible = 0, full = 0;
+    std::uint64_t residents = 0, residentDraws = 0, updates = 0, contacts = 0;
     double submit = 0, wait = 0, gpu = 0;
     bool good = true, gpuAvailable = true;
 
@@ -100,6 +101,10 @@ struct Window {
         triangles += w.triangles;
         player += w.player;
         companion += w.companion;
+        residents += w.residents;
+        residentDraws += w.residentDraws;
+        updates += w.updates;
+        contacts += w.contacts;
         visible += w.visible;
         full += w.full;
         submit += w.submit;
@@ -140,15 +145,19 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
         ? std::clamp(100. * (1. - double(m.largestFree)/m.heapFree), 0., 100.) : -1.;
     const double distance = reading(b.scene.travelled - a.scene.travelled);
     const double companionDistance = reading(b.scene.companionTravelled - a.scene.companionTravelled);
-    const bool traversal = w.count != measuredFrames ||
-        (distance > .25 && (!pack.hasCompanion() || (w.companion && companionDistance > .25)));
+    const auto *trial = job.trial;
+    const bool party = pack.hasCompanion() && (!trial || trial->actorLimit());
+    // User-supplied tours also support static camera and turning-only tests.
+    const bool traversal = trial || w.count != measuredFrames ||
+        (distance > .25 && (!party || (w.companion && companionDistance > .25)));
     const bool valid = traversal && w.good && d.mean > 0 && !t.errors && distance >= 0 && companionDistance >= 0
-                       && (w.first == 0 || b.scene.moves > a.scene.moves)
+                       && (trial || w.first == 0 || b.scene.moves > a.scene.moves)
                        && (c.complete || (!requireDisplay && !c.presentations));
     out << job.run << ',' << platform << ',' << (c.complete ? "display" : "process")
         << ',' << DAO_BOX_REVISION << ',' << areaName(job.area) << ',' << pack.header.collisionCrc32
         << ',' << pack.fileSize << ',' << (usingNeon() ? "neon" : "scalar")
-        << ',' << (paced ? "paced" : "uncapped") << ',' << width << ',' << height << ',' << block
+        << ',' << (paced ? "paced" : "uncapped") << ',' << (trial ? trial->width() : 960)
+        << ',' << (trial ? trial->height() : 544) << ',' << block
         << ',' << w.count << ',' << w.elapsed << ',' << delta(a.ticks,b.ticks)
         << ',' << d.mean << ',' << d.median << ',' << d.p95 << ',' << d.p99 << ',' << d.worst
         << ',' << (d.mean > 0 ? 1.e6/d.mean : -1.)
@@ -159,7 +168,7 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
         << ',' << (w.gpuAvailable ? reading(w.gpu/n) : -1.)
         << ',' << w.draws/n << ',' << w.triangles/n << ',' << b.scene.moves - a.scene.moves
         << ',' << distance << ',' << w.player/n << ',' << b.scene.blocked - a.scene.blocked
-        << ',' << unsigned(pack.hasCompanion()) << ',' << b.scene.companionMoves - a.scene.companionMoves
+        << ',' << unsigned(party) << ',' << b.scene.companionMoves - a.scene.companionMoves
         << ',' << companionDistance << ',' << w.companion/n
         << ',' << b.scene.companionBlocked - a.scene.companionBlocked << ',' << b.calls - a.calls
         << ',' << c.presentations << ',' << c.intervals << ',' << w.count - c.presentations
@@ -179,7 +188,12 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
         << ',' << m.phycontFree << ',' << delta(a.memory.allocations,m.allocations)
         << ',' << delta(a.memory.allocatedBytes,m.allocatedBytes) << ',' << usage.geometryBytes
         << ',' << usage.textureBytes << ',' << usage.targetBytes << ',' << usage.stagingBytes
-        << ',' << usage.instanceBytes << ',' << (valid ? "PASS" : "FAIL") << '\n';
+        << ',' << usage.instanceBytes;
+    if (trial)
+        out << ',' << trial->crc() << ',' << unsigned(trial->displayPacer()) << ',' << trial->actorLimit()
+            << ',' << w.residents/n << ',' << w.residentDraws/n << ',' << w.updates
+            << ',' << w.contacts/n << ",102";
+    out << ',' << (valid ? "PASS" : "FAIL") << '\n';
 }
 } // namespace
 
@@ -191,9 +205,12 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
         throw std::invalid_argument("INVALID RUN ID");
     checkCancel(job);
     if (job.progress) job.progress("LOADING GEOMETRY",0);
-    selectNeon(neonAvailable());
+    const auto *trial = job.trial;
+    const unsigned width = trial ? trial->width() : 960, height = trial ? trial->height() : 544;
+    selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
     renderer.resize(width,height);
-    Scene scene(AssetPack::load(job.directory,job.area,true,textureBudget),renderer);
+    Scene scene(AssetPack::load(job.directory,job.area,true,trial ? trial->budget() : textureBudget),
+                renderer,trial ? trial->actorLimit() : Population::capacity);
     const auto &pack = scene.pack();
     const auto usage = renderer.usage();
     std::array<Window,blocks+1> windows{};
@@ -201,6 +218,7 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
     detail::Timeline timeline;
     std::vector<unsigned> seen(pack.header.textures);
     Frame frame;
+    frame.paced = paced && (!trial || trial->displayPacer());
     const Overlay overlay{Overlay::Mode::minimal,width,height};
     unsigned index = 0;
     {
@@ -217,7 +235,8 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
             for (unsigned i = 0; i < w.count; ++i) {
                 checkCancel(job);
                 const auto start = micros();
-                scene.tick(block ? input(i) : Input{},micros);
+                const auto controls = !block ? Input{} : trial ? trial->frame(index-warmupFrames) : input(i);
+                scene.tick(controls,micros);
                 const auto moved = micros();
                 scene.prepare(frame,width,height);
                 drawHud(frame,scene,overlay);
@@ -236,6 +255,10 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
                 w.triangles += render.triangles;
                 w.player += scene.stats().playerDraws;
                 w.companion += scene.stats().companionDraws;
+                w.residents += scene.stats().residents;
+                w.residentDraws += scene.stats().residentDraws;
+                w.updates += scene.stats().residentUpdates;
+                w.contacts += renderer.contactsDrawn();
                 const auto feet = scene.physics().feet();
                 w.good &= std::isfinite(feet.x) && std::isfinite(feet.y) && std::isfinite(feet.z)
                           && scene.stats().visible && render.draws;
@@ -287,7 +310,12 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
     checkCancel(job);
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::fixed << std::setprecision(3) << columns << '\n';
+    out << std::fixed << std::setprecision(3);
+    if (trial) {
+        constexpr std::string_view header(columns);
+        out << header.substr(0,header.rfind(','))
+            << ",plan_crc,display_pacer,actor_limit,residents,resident_draws,resident_updates,contacts_drawn,revision,status\n";
+    } else out << columns << '\n';
     for (unsigned block = 0; block <= blocks; ++block)
         writeRow(out,job,pack,usage,windows[block],timeline,paced,block ? std::to_string(block) : "warmup");
     writeRow(out,job,pack,usage,total,timeline,paced,"total");

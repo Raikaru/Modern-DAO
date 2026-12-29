@@ -46,19 +46,22 @@ template<std::size_t N> bool valid(const float (&p)[N])
 
 void checkHeader(const Header &h, std::uint32_t size)
 {
+    const bool populated = h.version == crowdAreaVersion;
     require(std::memcmp(h.magic, Header{}.magic, 8) == 0 && supportedAreaVersion(h.version),
             "INCOMPATIBLE AREA");
     require(h.meshes && h.meshes <= 8192 && h.instances && h.instances <= 32768 &&
             h.vertices && h.vertices <= 1500000 && h.indices && h.indices <= 6000000 &&
             h.textures && h.textures <= 2048 && h.textureBytes <= 56 * MiB &&
-            h.skins <= h.vertices && h.bones <= 256 && h.frames <= 600 && h.rooms <= 32 &&
+            h.skins <= h.vertices && h.bones <= (populated ? 2048u : 256u) &&
+            h.frames <= (populated ? 64u : 600u) && h.rooms <= 32 &&
             (h.skins ? (h.bones && h.frames) : !h.bones && !h.frames) &&
             h.collisionBytes >= 16 && h.collisionBytes <= 16 * MiB,
             "AREA LIMIT EXCEEDED");
     const auto bytes = sizeof(Header) + h.meshes * sizeof(Mesh) + h.instances * sizeof(Instance) +
         h.textures * sizeof(Texture) + h.vertices * sizeof(Vertex) + (h.indices + h.indices % 2) * 2 +
         h.skins * sizeof(Skin) + h.frames * h.bones * sizeof(Palette) + h.rooms * sizeof(Room) +
-        (h.version == partyAreaVersion ? sizeof(PartyMember) : 0) + h.textureBytes;
+        (h.version == partyAreaVersion ? sizeof(PartyMember) : 0) +
+        (populated ? sizeof(Population) : 0) + h.textureBytes;
     require(bytes == size, "AREA SIZE MISMATCH");
     require(valid(h.spawn) && coord(h.yaw) && h.height > 0 && h.height <= 6 &&
             h.radius > 0 && h.radius <= 3 && h.fps > 0 && h.fps <= 240 &&
@@ -139,6 +142,7 @@ AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics
     archive.read(data.palettes, h.frames * h.bones);
     archive.read(data.rooms, h.rooms);
     if (data.hasCompanion()) archive.read(&data.member, sizeof(data.member));
+    if (h.version == crowdAreaVersion) archive.read(&data.population,sizeof(data.population));
     data.validateTables();
     if (textureBudget) {
         data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
@@ -148,6 +152,17 @@ AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics
         archive.read(data.texels, h.textureBytes);
     }
     return data;
+}
+
+AssetPack::BoneRange AssetPack::bonesFor(unsigned mesh) const
+{
+    unsigned first = 0;
+    for (unsigned i = 0; i < population.count; ++i) {
+        const auto &a = population.residents[i].actor;
+        if (mesh < a.firstMesh) return {first, a.firstBone-first};
+        first = a.firstBone;
+    }
+    return {first,header.bones-first};
 }
 
 void AssetPack::validate() const
@@ -171,6 +186,26 @@ void AssetPack::validateTables() const
                 valid(member.spawn) && coord(member.yaw) && member.height > 0 && member.height <= 6 &&
                 member.radius > 0 && member.radius <= 3, "INVALID PARTY MEMBER");
     }
+    const bool populated = h.version == crowdAreaVersion;
+    require(population.count <= Population::capacity && (population.count > 0) == populated,
+            "INVALID RESIDENT COUNT");
+    if (populated) {
+        unsigned lastMesh = 0, lastBone = 0;
+        for (unsigned i = 0; i < population.count; ++i) {
+            const auto &r = population.residents[i];
+            const auto &a = r.actor;
+            require(a.firstMesh > lastMesh && a.firstMesh < h.meshes &&
+                    a.firstBone > lastBone && a.firstBone < h.bones && a.firstBone-lastBone <= 256 &&
+                    valid(a.spawn) && coord(a.yaw) && a.height > 0 && a.height <= 6 &&
+                    a.radius > 0 && a.radius <= 3 && r.seconds >= .1f && r.seconds <= 120 &&
+                    h.frames > 1, "INVALID RESIDENT");
+            lastMesh = a.firstMesh;
+            lastBone = a.firstBone;
+        }
+        require(h.bones-lastBone <= 256,"RESIDENT ARMATURE TOO LARGE");
+    }
+    const auto firstGuest = populated ? population.residents[0].actor.firstMesh :
+                            hasCompanion() ? member.firstMesh : h.meshes;
     const std::uint32_t validRooms = h.rooms == 32 ? ~0u : (1u << h.rooms) - 1;
     for (unsigned i = 0; i < rooms.size(); ++i) {
         const auto mask = rooms[i].visibleMask;
@@ -185,15 +220,17 @@ void AssetPack::validateTables() const
                 range(m.firstIndex, m.indexCount, h.indices) && !(m.indexCount % 3), "INVALID MESH");
         require(m.firstSkin == noSkin || ((m.flags & player) && range(m.firstSkin, m.vertexCount, h.skins)),
                 "INVALID SKIN RANGE");
-        if (hasCompanion()) {
-            const bool guest = companionMesh(mesh);
+        if (hasCompanion() || populated) {
+            const bool guest = mesh >= firstGuest;
             if (guest) require((m.flags & player) && !(m.flags & billboard) && m.firstSkin != noSkin,
                                "INVALID PARTY MESH");
+            const auto bones = bonesFor(mesh);
             if (m.firstSkin != noSkin)
                 for (unsigned v = 0; v < m.vertexCount; ++v) {
                     const auto &s = skins[m.firstSkin + v];
                     for (unsigned j = 0; j < 4; ++j)
-                        require(!s.weight[j] || (s.bone[j] >= member.firstBone) == guest, "CROSSED ARMATURES");
+                        require(!s.weight[j] || (populated ? s.bone[j] < bones.count :
+                                (s.bone[j] >= member.firstBone) == guest), "CROSSED ARMATURES");
                 }
         }
         for (std::size_t i = m.firstIndex; i < m.firstIndex + m.indexCount; ++i)
@@ -203,16 +240,16 @@ void AssetPack::validateTables() const
         require(i.mesh < meshes.size() && valid(i.model) && valid(i.center) &&
                 !(i.roomMask & ~validRooms) && coord(i.radius) && i.radius >= 0 && coord(i.nearDistance) &&
                 coord(i.farDistance) && i.farDistance >= i.nearDistance, "INVALID INSTANCE");
-    if (hasCompanion()) {
+    if (hasCompanion() || populated) {
         std::vector<bool> placed(meshes.size());
         bool leader = false;
         for (const auto &obj : instances) {
             if (!(meshes[obj.mesh].flags & player)) continue;
             require(!placed[obj.mesh] && !obj.roomMask, "INVALID PARTY INSTANCE");
             placed[obj.mesh] = true;
-            if (!companionMesh(obj.mesh)) leader = true;
+            if (obj.mesh < firstGuest) leader = true;
         }
-        require(leader && std::all_of(placed.begin()+member.firstMesh,placed.end(),[](bool p) { return p; }),
+        require(leader && std::all_of(placed.begin()+firstGuest,placed.end(),[](bool p) { return p; }),
                 "INCOMPLETE PARTY");
     }
     for (const auto &v : vertices)

@@ -136,10 +136,12 @@ void animation(const char *directory, AreaId area)
     std::vector<Palette> blended(h.bones);
     const auto *frames = pack.palettes.data();
     auto testPose = [&](const Palette *pose) {
-        for (const auto &m : pack.meshes) {
+        for (unsigned j = 0; j < pack.meshes.size(); ++j) {
+            const auto &m = pack.meshes[j];
             if (m.firstSkin == noSkin) continue;
+            const auto range = pack.bonesFor(j);
             comparison.mesh(pack.vertices.data() + m.firstVertex, pack.skins.data() + m.firstSkin,
-                            m.vertexCount, pose, h.bones);
+                            m.vertexCount, pose+range.first, range.count);
         }
         ++comparison.poses;
     };

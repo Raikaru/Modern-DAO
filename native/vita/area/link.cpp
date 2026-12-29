@@ -1,5 +1,6 @@
 #include "link.h"
 #include "pace/pace.h"
+#include "trial.h"
 #include "../transport.h"
 
 #include <array>
@@ -11,7 +12,7 @@ namespace dao::vita {
 namespace {
 using Session = smoke::Session;
 constexpr std::size_t idSize = 32;
-constexpr std::size_t lineLimit = 96;
+constexpr std::size_t lineLimit = 1536;
 constexpr std::size_t maxJobs = 32;
 #ifdef DAO_VITA
 constexpr const char *platform = "vita";
@@ -52,15 +53,16 @@ bool hexId(const char *data)
     return true;
 }
 
-enum class Command { ping, status, physics, render, shot, walk, pace };
+enum class Command { ping, status, physics, render, shot, walk, pace, photo, tour };
 struct Request {
     Command command{};
     AreaId area = AreaId::forest;
     std::string id;
+    std::optional<Trial> trial;
 };
 
-// Only a literal selection is accepted. No remote paths, file transfers
-// into the app, program execution or clock controls.
+// Fixed tests or bounded stick recordings. No paths, executable content
+// or clock controls enter the app through this protocol.
 bool request(Session &session, const Key &key, Request &result)
 {
     Local<lineLimit+1> line;
@@ -85,6 +87,12 @@ bool request(Session &session, const Key &key, Request &result)
     else if (area == "ruins") result.area = AreaId::ruins;
     else if (area == "denerim") result.area = AreaId::denerim;
     else return false;
+    if (task.substr(0,6) == "photo " || task.substr(0,5) == "tour ") {
+        const bool photo = task[0] == 'p';
+        result.command = photo ? Command::photo : Command::tour;
+        result.trial = Trial::parse(task.substr(photo ? 6 : 5));
+        return result.trial.has_value();
+    }
     if (task == "physics") result.command = Command::physics;
     else if (task == "render") result.command = Command::render;
     else if (task == "shot") result.command = Command::shot;
@@ -120,28 +128,31 @@ void serve(Session &session, const Request &req, const std::string &directory,
              std::to_string(m.cdramFree) + " " + std::to_string(m.phycontFree) + "\n");
         return;
     }
-    const bool imageRequest = command == Command::shot || command == Command::walk;
-    const bool paced = command == Command::pace;
+    const bool imageRequest = command == Command::shot || command == Command::walk || command == Command::photo;
+    const bool paced = command == Command::pace || command == Command::tour;
     const bool video = command == Command::render || paced;
     const auto phase = imageRequest ? Phase::capture : video ? Phase::render : Phase::physics;
     const Benchmark job{directory,req.id,req.area,[&] { return session.stopped(); },
         [&](const char *text, int percent) {
             checkpoint(directory,phase,req.area,unsigned(percent));
             page(renderer,areaTitle(req.area),text,"LOCAL BENCHMARK IN PROGRESS",percent);
-        }};
+        }, req.trial ? &*req.trial : nullptr};
     bool ok = false;
     const char *outcome = "CONNECTION INTERRUPTED";
     try {
         if (imageRequest) {
             const bool walk = command == Command::walk;
             auto image = screenshot(job,renderer,walk);
-            ok = send(session,prefix + areaName(req.area) + (walk ? "-walk" : "-shot") + " 960 544\n") &&
+            const auto *suffix = command == Command::photo ? "-photo" : walk ? "-walk" : "-shot";
+            ok = send(session,prefix + areaName(req.area) + suffix + " 960 544\n") &&
                  session.reply(reinterpret_cast<const char *>(image.rgba.data()),image.rgba.size());
             if (ok) outcome = "AREA SCREENSHOT SENT";
         } else {
             const auto csv = paced ? pace::benchmark(job,renderer) :
                              video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
-            const bool saved = saveReport(directory,req.area,video,csv,paced);
+            const bool saved = req.trial ? writeFile(directory + "/" + areaName(req.area) + "-tour.csv",
+                                                      csv.data(),csv.size())
+                                         : saveReport(directory,req.area,video,csv,paced);
             ok = send(session,csv);
             if (ok) outcome = !saved ? "SENT   LOCAL SAVE FAILED" :
                               csv.find(",FAIL\n") != std::string::npos ?

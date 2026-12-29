@@ -9,7 +9,10 @@ The [1.00 report](../../../evidence/vita/trail-100.md) includes three runs
 per area on a physical console. Its content and timing definitions are
 specific to that revision. Version 1.01 adds a second animated character,
 optional streaming textures, movement captures and a one-minute test of
-the actual display cadence.
+the actual display cadence. The [1.01 report](../../../evidence/vita/trail-101.md)
+records all nine timed walks, including uneven presentation at a
+29.97 FPS average. Version 1.02 is a development build. Its recorded
+tours, saved residents and display pacing changes await hardware testing.
 
 ## Try the area
 
@@ -33,7 +36,7 @@ title, directory, pairing and protocol. Either app can run offline.
 | Left stick | Walk relative to the camera |
 | Right stick | Orbit and change pitch |
 | L / R | Zoom out / in |
-| Cross | Probe the collision surface, material and room ahead |
+| Cross | Probe the collision surface, material, room or a resident ahead |
 | L + Cross | Ask a companion to wait here or follow |
 | Square | Toggle controls, timings, hidden HUD and minimal HUD |
 | Left / right | Change world resolution. UI stays at 960×544 |
@@ -67,6 +70,17 @@ to keep the player visible. There is no long-range pathfinding, combat,
 campaign script execution or writing back to saves. Resetting or changing
 areas also resets the follow order.
 
+An [optional resident pack](../convert/README.md#optional-saved-residents)
+starts at the player position from a save and includes up to twelve
+nearby non-party characters. They stand on the terrain with kinematic
+capsules, use their own idle animations and can be identified with Cross.
+Unsupported or obstructed placements are skipped. Their animation clock
+advances at the clip's authored rate. One visible resident at most gets
+a new pose per tick, with 4, 8 or 15 ticks between updates according to
+distance and additional delay when others are overdue. The collision
+shapes stay active while characters are off screen or between poses.
+Party and resident packs use separate formats in this build.
+
 ## Build and test on a PC
 
 Use CMake 3.22 or newer, C17, C++17, Ninja and the single-precision
@@ -95,6 +109,19 @@ walking and reverse camera view in each area. It shares pack loading,
 movement, pose interpolation, culling and HUD commands. Its shaders,
 lighting, texture sampling and alpha cutoff are the desktop renderer's.
 It cannot validate GXM pixels or measure Vita throughput.
+
+To preflight a [1.02 photo request](../bridge/README.md#optional-tours-and-photos-in-102)
+locally, pass only its numeric fields after `--photo`. The preview shares
+the stick replay and pose updates, renders the requested world size and
+composites the HUD at native resolution. The output filename ends in
+the decimal plan CRC. Texture memory and pacing options apply only in
+the device test. This operation reads local files and never contacts
+the handheld.
+
+```sh
+build/trail-host/dao_area_preview "$PACKS" "$OUTPUT" denerim --photo \
+  "960 8 1 1 12 25,0,600,0,0,0 38,0,0,1000,0,0"
+```
 
 On ARMv7 Linux, pass `-DDAO_AREA_ARM_NEON=ON` to exercise the same optional
 kernels as the handheld. For cross-compiling, provide a hard-float
@@ -146,6 +173,24 @@ DLL, PhysX SDK, Vulkan loader or Windows runtime is required on the Vita.
 * The GXM [presentation queue](gxm/README.md#timing-and-storage) exposes
   completion latency and successive vblank counts without blocking the
   graphics thread. This differs from an on-GPU timestamp.
+
+## Development build 1.02
+
+* The [GXM renderer](gxm/README.md) reuses unchanged pose and lighting
+  streams across two fenced frame slots. Dynamic lighting runs a four-wide
+  NEON kernel on Vita. A single depth-tested draw places soft contact
+  shadows at accepted floor hits. The scalar setting in an input recording
+  controls Box3D and skinning. It leaves GXM lighting unchanged.
+* A display callback can hold a frame for one refresh before requesting
+  the next flip. It waits for the submitted buffer in paced mode. Compare
+  this against CPU pacing with the same recorded inputs. Refresh deltas
+  use the low 16 bits of adjacent counter values. This avoids a rollover
+  seen on hardware in 1.01.
+* [Recorded tours and photos](../bridge/README.md#optional-tours-and-photos-in-102)
+  accept bounded analog input, area, world resolution, texture budget,
+  actor limit, solver selection and pacing policy. No VPK or game data
+  is transferred by a request. Version 1.01 can repeat any of its fixed
+  presets during a link. It cannot run custom recordings.
 
 ## Benchmark definitions
 
@@ -200,6 +245,21 @@ contains the warm-up, ten blocks and a total per request. Select only
 `block=total` to compare runs. For offline CSVs the run ID is zero.
 Score repeat offline runs of the same area separately. The companion
 stores each linked run with a distinct ID.
+
+For 1.02 recorded tours use a separate invocation. The original request
+files are required. The scorer binds each run to its recorded controls
+and settings and accepts stationary camera tests. Run the following in
+the results directory with `REQUESTS` pointing to the retained inputs.
+
+```sh
+python3 -B "$TRAIL/pace/report.py" --source vita --packs "$PACKS" \
+  --requests "$REQUESTS" --export tours.csv area-result-*-tour.csv
+```
+
+Only to reproduce a confirmed 1.01 counter rollover, supply
+`--legacy-vcount-wrap` to the fixed walk command. The scorer checks
+the independent timing, flags the affected block and total, and
+sets their excess counts to -1. It rejects inconsistent reports.
 
 | Additional paced fields | Interpretation |
 | --- | --- |

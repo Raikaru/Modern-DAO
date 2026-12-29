@@ -57,6 +57,9 @@ public:
     // Secondary actors share the same immutable scene and traversal rules.
     std::optional<Vec3> standAt(Vec3 feet, const port::physics::Capsule &cap) const;
     PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy) const;
+    // Installs one stationary NPC for movement sweeps and look-at queries.
+    // Its capsule lives for this area's lifetime.
+    collision::BodyId addResident(Vec3 feet, const port::physics::Capsule &cap);
 
     // A benchmark starts at the current spawn and leaves the player unchanged.
     // Supported counts are 1, 4, 16, 32 and 64. One tick advances 1/30 second.

@@ -10,6 +10,9 @@ namespace {
 // The same native-pixel quad coordinates clear the world viewport and
 // composite the lower resolution texture before the HUD is drawn.
 constexpr unsigned uiVertices = (maxRects + 1) * 4;
+constexpr unsigned quadBytes = maxRects * 6 * sizeof(std::uint16_t);
+constexpr unsigned contactOffset = quadBytes + 4 * (sizeof(Vertex) + sizeof(std::uint32_t));
+static_assert(contactOffset % 16 == 0 && maxContactVertices < indexLimit);
 constexpr std::uint16_t halfOne = 0x3c00;
 
 void rectangle(Flat *out, const Rect &r, float z)
@@ -47,6 +50,7 @@ public:
     void upload(const Upload &) override;
     void resize(unsigned w, unsigned h) override;
     gfx::Usage usage() const override;
+    unsigned contactsDrawn() const override { return contactCount; }
     texture_cache::Stats textureStats() const override
     {
         return assets ? assets->textureStats() : texture_cache::Stats{};
@@ -60,6 +64,7 @@ private:
     void prepare(const Frame &);
     void flat(bool clear, unsigned rects, gfx::Timing &);
     void composite(gfx::Timing &);
+    void shadows(gfx::Timing &);
     void world(gfx::Timing &);
     void finish();
     void wait(std::uint64_t &micros);
@@ -74,6 +79,8 @@ private:
     std::unique_ptr<Assets> assets;
     std::vector<Draw> draws;
     Block quads, ui[2];
+    unsigned contactCount = 0;
+    gfx::Matrix contactProjection{};
     const Vertex *blit = nullptr;
     const std::uint32_t *blitColors = nullptr;
     unsigned slot = 1;
@@ -111,8 +118,7 @@ RendererImpl::~RendererImpl()
 
 void RendererImpl::initQuads()
 {
-    constexpr unsigned indexBytes = maxRects * 6 * sizeof(std::uint16_t);
-    quads.allocate("DAO quads", indexBytes + (sizeof(Vertex) + sizeof(std::uint32_t)) * 4);
+    quads.allocate("DAO quads", contactOffset + sizeof(contactIndices));
     auto *dst = quads.data<std::uint16_t>();
     for (unsigned i = 0; i < maxRects; ++i) {
         for (unsigned index : {0, 1, 2, 2, 1, 3}) *dst++ = static_cast<std::uint16_t>(4 * i + index);
@@ -122,12 +128,14 @@ void RendererImpl::initQuads()
     rectangle[2].y = rectangle[3].y = height;
     rectangle[1].u = rectangle[3].u = halfOne;
     rectangle[2].v = rectangle[3].v = halfOne;
-    blit = reinterpret_cast<const Vertex *>(quads.data() + indexBytes);
-    std::memcpy(quads.data() + indexBytes, rectangle, sizeof(rectangle));
-    auto *white = reinterpret_cast<std::uint32_t *>(quads.data() + indexBytes + sizeof(rectangle));
+    blit = reinterpret_cast<const Vertex *>(quads.data() + quadBytes);
+    std::memcpy(quads.data() + quadBytes, rectangle, sizeof(rectangle));
+    auto *white = reinterpret_cast<std::uint32_t *>(quads.data() + quadBytes + sizeof(rectangle));
     std::fill_n(white, 4, 0xffffffffu);
     blitColors = white;
-    for (auto &stream : ui) stream.allocate("DAO HUD", uiVertices * sizeof(Flat));
+    std::memcpy(quads.data() + contactOffset, contactIndices.data(), sizeof(contactIndices));
+    for (auto &stream : ui)
+        stream.allocate("DAO colors", (uiVertices + maxContactVertices) * sizeof(Flat));
 }
 
 void RendererImpl::finish()
@@ -211,6 +219,13 @@ void RendererImpl::prepare(const Frame &frame)
         dst += 4;
         rectangle(dst, r, 0.f);
     }
+    // This slot has retired. The tail of its stream is independent of the
+    // clear and HUD ranges, including a frame with all 4096 rectangles.
+    contactCount = 0;
+    if (frame.contacts.count && !draws.empty() && !draws.front().blend) {
+        contactCount = buildContacts(frame.contacts, ui[slot].data<Flat>() + uiVertices);
+        if (contactCount) contactProjection = projection(frame.contacts.clip);
+    }
 }
 
 void RendererImpl::flat(bool clear, unsigned rects, gfx::Timing &timing)
@@ -218,7 +233,7 @@ void RendererImpl::flat(bool clear, unsigned rects, gfx::Timing &timing)
     if (!rects) return;
     auto *ctx = context.get();
     flatState(ctx, clear);
-    programs.ui(ctx, !clear);
+    programs.flat(ctx, pixels(), !clear);
     const auto *start = ui[slot].data<Flat>() + (clear ? 0 : 4);
     check(sceGxmSetVertexStream(ctx, 0, start), "GXM HUD");
     drawIndices(ctx, quads.data(), rects * 6, false, timing);
@@ -236,12 +251,28 @@ void RendererImpl::composite(gfx::Timing &timing)
     drawIndices(ctx, quads.data(), 6, false, timing);
 }
 
+void RendererImpl::shadows(gfx::Timing &timing)
+{
+    auto *ctx = context.get();
+    // Retain the world's LESS_EQUAL test against the floor and actors.
+    // Later translucent surfaces can cover the shadows without occlusion.
+    sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
+    programs.flat(ctx, contactProjection, true);
+    check(sceGxmSetVertexStream(ctx, 0, ui[slot].data<Flat>() + uiVertices), "GXM contacts");
+    drawIndices(ctx, quads.data() + contactOffset, contactCount * indicesPerContact, false, timing);
+}
+
 void RendererImpl::world(gfx::Timing &timing)
 {
     auto *ctx = context.get();
     const SceGxmTexture *bound = nullptr;
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+    bool pending = contactCount != 0;
     for (const auto &d : draws) {
+        if (pending && d.blend) {
+            shadows(timing);
+            pending = false;
+        }
         sceGxmSetFrontDepthWriteEnable(ctx, d.blend ? SCE_GXM_DEPTH_WRITE_DISABLED : SCE_GXM_DEPTH_WRITE_ENABLED);
         programs.texture(ctx, d.clip, d.cut, d.blend, d.wide);
         check(sceGxmSetVertexStream(ctx, 0, d.vertices), "GXM geometry");
@@ -254,6 +285,7 @@ void RendererImpl::world(gfx::Timing &timing)
         drawIndices(ctx, d.indices, d.count, d.wide, timing);
         ++timing.instances;
     }
+    if (pending) shadows(timing);
 }
 
 gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
@@ -285,7 +317,7 @@ gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
             composite(timing);
         }
         flat(false, frame.ui.size(), timing);
-        const auto submission = session.stamp(serial + 1);
+        const auto submission = session.stamp(serial + 1,frame.paced);
         endFrame();
 
         auto &buffer = screen.buffers[slot];

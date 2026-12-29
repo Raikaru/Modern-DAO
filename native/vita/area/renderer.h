@@ -1,12 +1,21 @@
 #pragma once
 
 #include "format.h"
+#include "contact.h"
 #include "texture_cache/cache.h"
 #include "../../renderer.h" // shared dao::gfx data types from native
 #include <memory>
 #include <vector>
 
 namespace dao::vita {
+// A real handheld returned a count that wrapped after 65536 vblanks.
+// Use the lower 16 bits for adjacent observations on either counter width.
+// This is only for frame intervals, never for timing suspend or timeouts.
+constexpr unsigned refreshDelta(std::uint32_t current, std::uint32_t previous)
+{
+    return static_cast<std::uint16_t>(current-previous);
+}
+
 // An immutable view valid through upload(). Geometry is indexed relative
 // to each mesh, as in the offline format. Static data can be reclaimed
 // after the backend caches it.
@@ -29,6 +38,9 @@ struct Batch {
     const Vertex *animated = nullptr;  // vertexCount vertices, valid until render returns
     std::uint32_t instance = 0xffffffffu;
     float projectedPixels = 0;
+    // A nonzero value identifies the current vertex data for this mesh.
+    // Uploads reset the namespace. Zero always requests a fresh copy.
+    std::uint32_t poseRevision = 0;
 };
 struct Rect {
     std::uint16_t x, y, w, h;
@@ -38,6 +50,8 @@ struct Frame {
     std::uint32_t clear = 0xffa08060u;
     std::vector<Batch> batches;
     std::vector<Rect> ui;
+    GroundContacts contacts;
+    bool paced = false;  // Require two refreshes per displayed gameplay frame.
 };
 
 // Wall times from the last scene submission to the display callback and
@@ -54,6 +68,7 @@ public:
     virtual void resize(unsigned width, unsigned height) = 0;
     virtual gfx::Usage usage() const = 0;
     virtual texture_cache::Stats textureStats() const { return {}; }
+    virtual unsigned contactsDrawn() const { return 0; }
     virtual void trackPresentation(bool) {}
     virtual bool pollPresentation(Presentation &) { return false; }
     // CPU submission and waits in separate fields. Negative gpuMs when unavailable.

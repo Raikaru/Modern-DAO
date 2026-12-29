@@ -94,7 +94,11 @@ void Assets::loadGeometry(const Upload &data)
         const bool wide = largest >= indexLimit;
         geometry.push_back({m, checkedSize(indexBytes), wide});
         indexBytes += rounded(std::uint64_t(m.indexCount) * (wide ? 4 : 2), 4);
-        if (m.flags & player) animatedCount += m.vertexCount;
+        if (m.flags & player) {
+            geometry.back().actor = unsigned(actors.size());
+            actors.push_back({checkedSize(animatedCount)});
+            animatedCount += m.vertexCount;
+        }
     }
     const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(Vertex));
     vertices.allocate("DAO vertices", bytes, Block::Kind::asset);
@@ -107,11 +111,15 @@ void Assets::loadGeometry(const Upload &data)
         else std::memcpy(dst, src, g.mesh.indexCount * sizeof(*src));
     }
     animatedCapacity = checkedSize(animatedCount);
+    // Stable ranges for both copies. Growing a billboard stream must
+    // never relocate a pose that the GPU can still read from another slot.
+    for (auto &block : poses)
+        block.allocate("DAO poses", animatedCount * (sizeof(Vertex) + sizeof(std::uint32_t)));
 }
 
 void Assets::loadLighting(const Upload &data)
 {
-    std::uint64_t capacity = 0, moving = animatedCapacity;
+    std::uint64_t capacity = 0, moving = 0;
     for (unsigned i = 0; i < header.instances; ++i) {
         const auto index = data.instances[i].mesh;
         if (index >= geometry.size()) throw std::runtime_error("Unknown instance mesh");
@@ -120,7 +128,7 @@ void Assets::loadLighting(const Upload &data)
         if (m.flags & billboard) moving += m.vertexCount;
         else capacity += m.vertexCount;
     }
-    for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, moving);
+    for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, moving);
     colors.allocate("DAO baked colors", capacity * sizeof(std::uint32_t));
     auto *dst = colors.data<std::uint32_t>();
     lighting.reserve(header.instances);
@@ -137,18 +145,56 @@ void Assets::loadLighting(const Upload &data)
     }
 }
 
-void Assets::reserveFrame(unsigned slot, std::uint64_t colorCount)
+void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsigned slot, Draw &draw)
 {
-    const auto bytes = std::uint64_t(animatedCapacity) * sizeof(Vertex) + colorCount * sizeof(std::uint32_t);
-    auto &block = animation[slot];
+    // Directional lighting ignores translation. Camera matrices and actor
+    // movement still update draw.clip on every frame.
+    const auto &m = batch.model;
+    const std::array<float,9> basis{m[0],m[1],m[2], m[4],m[5],m[6], m[8],m[9],m[10]};
+    const bool animated = batch.animated != nullptr;
+    const bool reuse = batch.poseRevision && actor.revision == batch.poseRevision &&
+                       actor.animated == animated && actor.tint == batch.tint && actor.basis == basis;
+    unsigned copy = actor.latest;
+    if (!reuse) {
+        copy ^= 1;
+        // A failed prepare can retry the same frame slot without retiring
+        // its neighbor. In that case the last write may still be unused
+        // while the older copy remains pinned by that neighboring frame.
+        if (actor.frameCopy[slot ^ 1] == copy) copy ^= 1;
+    }
+    auto *base = poses[copy].data<Vertex>();
+    auto *lit = reinterpret_cast<std::uint32_t *>(base + animatedCapacity) + actor.first;
+    if (!reuse) {
+        actor.revision = 0;
+        const auto *source = animated ? batch.animated : draw.vertices;
+        illuminate(header, m.data(), source, mesh, batch.tint, lit);
+        if (animated) std::memcpy(base + actor.first, source, mesh.vertexCount * sizeof(Vertex));
+        actor.latest = copy;
+        actor.animated = animated;
+        actor.tint = batch.tint;
+        actor.basis = basis;
+        actor.revision = batch.poseRevision;
+    }
+    actor.frameCopy[slot] = copy;
+    if (animated) draw.vertices = base + actor.first;
+    draw.colors = lit;
+}
+
+void Assets::reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_t colorCount)
+{
+    const auto bytes = vertexCount * sizeof(Vertex) + colorCount * sizeof(std::uint32_t);
+    if (!bytes) return;
+    auto &block = fallback[slot];
     if (block && bytes <= block->size()) return;
     auto fresh = std::make_unique<Block>();
-    fresh->allocate("DAO animation", bytes);
+    fresh->allocate("DAO dynamic", bytes);
     block.swap(fresh);
 }
 
 void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
 {
+    if (slot >= 2) throw std::runtime_error("Invalid GXM frame slot");
+    for (auto &actor : actors) actor.frameCopy[slot] = none;
     if (cache) {
         // The renderer waited for this slot before calling prepare. The
         // other slot's descriptors and pinned pages cannot be modified.
@@ -161,10 +207,10 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         cache->submit();
     }
     auto &table = textures[cache ? slot : 0];
-    // Reserve space for camera-facing billboards and players at upload.
-    // Recoloring a static instance or adding a procedural draw can increase
-    // the requirement for this slot. Count it before resolving any pointers.
-    std::uint64_t dynamicColors = 0;
+    // Only the first draw of each actor mesh uses persistent pose ranges.
+    // Additional draws share this frame's scratch allocation with billboards
+    // and recolored scenery. Count all of them before resolving its pointers.
+    std::uint64_t dynamicVertices = 0, dynamicColors = 0;
     out.resize(frame.batches.size());
     for (std::size_t i = 0; i < out.size(); ++i) {
         const auto &batch = frame.batches[i];
@@ -181,8 +227,13 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             const auto &light = lighting[batch.instance];
             if (light.tint == batch.tint) draw.colors = light.stream;
         }
-        if (!draw.colors) dynamicColors += m.vertexCount;
         draw.vertices = vertices.data<Vertex>() + m.firstVertex;
+        if (g.actor != none && actors[g.actor].frameCopy[slot] == none)
+            stageActor(actors[g.actor], batch, m, slot, draw);
+        if (!draw.colors) {
+            dynamicColors += m.vertexCount;
+            if (batch.animated) dynamicVertices += m.vertexCount;
+        }
         draw.indices = indices.data() + g.indexOffset;
         if (cache) {
             const auto &t = cache->binding(m.texture);
@@ -201,9 +252,9 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
     }
     if (!dynamicColors) return;
 
-    reserveFrame(slot, dynamicColors);
-    auto *skinned = animation[slot]->data<Vertex>();
-    auto *dst = reinterpret_cast<std::uint32_t *>(skinned + animatedCapacity);
+    reserveFrame(slot, dynamicVertices, dynamicColors);
+    auto *skinned = fallback[slot]->data<Vertex>();
+    auto *dst = reinterpret_cast<std::uint32_t *>(skinned + dynamicVertices);
     unsigned cursor = 0;
     for (std::size_t i = 0; i < out.size(); ++i) {
         auto &draw = out[i];
@@ -215,7 +266,7 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.colors = dst;
         dst += m.vertexCount;
         if (batch.animated) {
-            requireSpan(cursor, m.vertexCount, animatedCapacity);
+            requireSpan(cursor, m.vertexCount, unsigned(dynamicVertices));
             draw.vertices = skinned + cursor;
             std::memcpy(skinned + cursor, posed, m.vertexCount * sizeof(Vertex));
             cursor += m.vertexCount;
@@ -228,7 +279,10 @@ void Assets::measure(gfx::Usage &out) const
     out.geometryBytes = vertices.size() + indices.size();
     out.textureBytes = texels.size();
     out.instanceBytes = colors.size();
-    out.stagingBytes += animation[0]->size() + animation[1]->size();
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        out.stagingBytes += poses[slot].size();
+        if (fallback[slot]) out.stagingBytes += fallback[slot]->size();
+    }
     out.stagingBytes += textureStats().stagingBytes;
     out.compressedTextures = compressed;
     out.mipLevels = mipLevels;

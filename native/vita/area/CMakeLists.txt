@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DAOTrail VERSION 1.1 LANGUAGES C CXX)
+project(DAOTrail VERSION 1.2 LANGUAGES C CXX)
 
 if(NOT DAO_BOX3D_ROOT OR DAO_PHYSX_ROOT)
     message(FATAL_ERROR "Use a clean Box3D-only build and set DAO_BOX3D_ROOT")
@@ -37,7 +37,7 @@ add_subdirectory(texture_cache)
 add_subdirectory(gxm)
 include(memory.cmake)
 add_library(dao_area STATIC physics.cpp collision_pack.cpp assets.cpp scene.cpp follower.cpp
-    hud.cpp bench.cpp stream.cpp pace/pace.cpp)
+    hud.cpp bench.cpp stream.cpp trial.cpp pace/pace.cpp)
 target_compile_definitions(dao_area PRIVATE DAO_BOX_REVISION="${box_revision}")
 target_compile_features(dao_area PUBLIC cxx_std_17)
 target_link_libraries(dao_area PUBLIC dao_collision dao_texture_cache dao_area_skinning)
@@ -65,7 +65,7 @@ if(handheld)
         list(APPEND notices ../licenses/${name}.txt licenses/${name}.txt)
     endforeach()
     vita_create_self(eboot.bin dao_area_app)
-    vita_create_vpk(dao-area.vpk DAOA60001 eboot.bin VERSION 01.01 NAME "DAO Trail"
+    vita_create_vpk(dao-area.vpk DAOA60001 eboot.bin VERSION 01.02 NAME "DAO Trail"
         FILE "${art}/icon0.png" sce_sys/icon0.png
         FILE "${art}/bg.png" sce_sys/livearea/contents/bg.png
         FILE "${art}/startup.png" sce_sys/livearea/contents/startup.png
@@ -100,6 +100,7 @@ else()
         find_package(glm CONFIG REQUIRED)
         find_path(stb_dir NAMES stb_image_write.h PATH_SUFFIXES stb REQUIRED)
         add_executable(dao_area_preview preview.cpp)
+        dao_area_memory(dao_area_preview)
         target_include_directories(dao_area_preview SYSTEM PRIVATE "${stb_dir}")
         target_link_libraries(dao_area_preview PRIVATE dao_area dao_area_simd dao_renderer glm::glm)
     endif()

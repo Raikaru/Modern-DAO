@@ -27,14 +27,22 @@ void Session::display(const void *data)
     frame.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
     frame.width = width;
     frame.height = height;
-    int result = sceDisplaySetFrameBuf(&frame, SCE_DISPLAY_SETBUF_NEXTFRAME);
-    if (result >= 0) result = sceDisplayWaitVblankStart();
+    auto &cadence = flip.session->cadence;
+    const bool paced = flip.ticket.paced;
+    int result = 0;
+    if (paced && cadence.hold(true, static_cast<std::uint32_t>(sceDisplayGetVcount())))
+        result = sceDisplayWaitVblankStart();
+    if (result >= 0) result = sceDisplaySetFrameBuf(&frame, SCE_DISPLAY_SETBUF_NEXTFRAME);
+    // For a paced frame wait on this buffer's flip. A second generic wait
+    // can miss the intended edge if the callback was preempted after Set.
+    if (result >= 0) result = paced ? sceDisplayWaitSetFrameBuf() : sceDisplayWaitVblankStart();
     if (result < 0) {
         flip.session->status.store(result, std::memory_order_release);
-    } else if (flip.ticket.series) {
-        const auto presented = now();
-        const auto count = static_cast<std::uint32_t>(sceDisplayGetVcount());
-        flip.session->history.complete(flip.ticket, ready, presented, count);
+    } else {
+        const auto presented = flip.ticket.series ? now() : 0;
+        const auto count = (paced || flip.ticket.series) ? static_cast<std::uint32_t>(sceDisplayGetVcount()) : 0;
+        cadence.record(paced,count);
+        if (flip.ticket.series) flip.session->history.complete(flip.ticket, ready, presented, count);
     }
 }
 

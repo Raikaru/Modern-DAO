@@ -1,4 +1,5 @@
 #include "bench.h"
+#include "trial.h"
 #include "simd/simd.h"
 
 #include <algorithm>
@@ -338,17 +339,33 @@ std::string graphicsBenchmark(const Benchmark &job, Renderer &renderer)
     return csv.str();
 }
 
+void replayPhoto(const Benchmark &job, Scene &scene, Frame &frame, bool walking)
+{
+    const auto *t = job.trial;
+    const unsigned w = t ? t->width() : 960, h = t ? t->height() : 544;
+    const unsigned ticks = t ? t->ticks() : walking ? 25u : 0u;
+    for (unsigned i = 0; i < ticks; ++i) {
+        if (!(i%12)) checkCancel(job);
+        scene.tick(t ? t->frame(i) : Input{0,.6f});
+        // Resident LOD is view-dependent. Replay its visual updates even
+        // when the intermediate frames do not need a graphics submission.
+        if (i+1 < ticks && scene.pack().population.count) scene.prepare(frame,w,h);
+    }
+}
+
 gfx::Image screenshot(const Benchmark &job, Renderer &renderer, bool walking)
 {
     progress(job,"CAPTURING AREA",0);
-    selectNeon(neonAvailable());
-    renderer.resize(960,544);
-    Scene scene(AssetPack::load(job.directory,job.area,true,textureBudget),renderer);
-    if (walking)
-        for (unsigned i = 0; i < 25; ++i) scene.tick({0,.6f});
+    const auto *t = job.trial;
+    selectNeon(neonAvailable() && (!t || t->autoKernel()));
+    const unsigned w = t ? t->width() : 960, h = t ? t->height() : 544;
+    renderer.resize(w,h);
+    Scene scene(AssetPack::load(job.directory,job.area,true,t ? t->budget() : textureBudget),renderer,
+                t ? t->actorLimit() : Population::capacity);
     Frame frame;
-    scene.prepare(frame,960,544);
-    drawHud(frame,scene,{Overlay::Mode::minimal,960,544});
+    replayPhoto(job,scene,frame,walking);
+    scene.prepare(frame,w,h);
+    drawHud(frame,scene,{Overlay::Mode::minimal,w,h});
     // Let prioritised mips arrive before readback. Never stall indefinitely
     // on media errors or when the resident set exceeds the pool.
     if (renderer.textureStats().poolBytes) {

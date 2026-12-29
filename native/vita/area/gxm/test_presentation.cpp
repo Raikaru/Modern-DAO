@@ -13,6 +13,32 @@ void require(bool ok, const char *reason)
     if (!ok) throw std::runtime_error(reason);
 }
 
+void cadence()
+{
+    DisplayCadence queue;
+    require(!queue.hold(true,0), "First flip delayed");
+    queue.record(true,0xffffffffu);
+    require(!queue.hold(false,0xffffffffu), "Uncapped work delayed");
+    require(queue.hold(true,0xffffffffu) && !queue.hold(true,0), "Vblank wrap");
+    queue.record(false,0);
+    require(!queue.hold(true,0), "Carry-over from an unpaced menu");
+    // A transition across a vblank threshold produces 3/1 pairs under
+    // immediate flipping. A subsequent fast frame can use the extra time.
+    std::uint32_t last = 0;
+    unsigned shortFrames = 0, late = 0;
+    for (unsigned i = 0; i < 1800; ++i) {
+        std::uint32_t ready = i*2 + 1 + ((i/18)%2);
+        if (queue.hold(true,ready)) ++ready;
+        const auto flip = ready+1;
+        if (i && flip-last < 2) ++shortFrames;
+        if (i && flip-last > 2) ++late;
+        queue.record(true,flip);
+        last = flip;
+    }
+    require(shortFrames == 0 && late == 1,"Alternating display cadence");
+    require(!queue.hold(true,last+8),"Late callback held again");
+}
+
 void periods()
 {
     PresentationQueue queue;
@@ -39,6 +65,17 @@ void periods()
     queue.complete(queue.ticket(5, 500), 510, 550, 12);
     require(queue.poll(sample) && sample.serial == 5 && !sample.intervalUs &&
             !sample.vblanks, "Initial interval after restart");
+
+    // A physical one-minute test crossed the 16-bit boundary. In the
+    // final block its 360 refreshes were previously recorded as 4294902120.
+    queue.track(true);
+    unsigned pulses = 0;
+    for (unsigned i = 0; i <= 180; ++i) {
+        queue.complete(queue.ticket(i, i),i,i,static_cast<std::uint16_t>(65356+2*i));
+        require(queue.poll(sample), "16-bit rollover callback");
+        pulses += sample.vblanks;
+    }
+    require(pulses == 360 && refreshDelta(0,65535) == 1, "16-bit refresh count");
 }
 
 void overflow()
@@ -93,6 +130,7 @@ void concurrent()
 int main()
 {
     try {
+        cadence();
         periods();
         overflow();
         concurrent();

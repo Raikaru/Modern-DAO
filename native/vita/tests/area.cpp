@@ -1,4 +1,5 @@
 #include "../area/link.h"
+#include "../area/trial.h"
 #include "../area/stream.h"
 #include "../area/simd/simd.h"
 
@@ -55,6 +56,7 @@ struct DryRun final : Renderer {
             if (verify) for (float v : b.clip) expect(std::isfinite(v),"clip coordinates");
             if (b.animated) {
                 ++animated;
+                expect(b.poseRevision > 0,"invalid pose revision");
                 if (verify) {
                     for (unsigned i = 0; i < m.vertexCount; ++i) {
                         const auto &p = b.animated[i];
@@ -81,6 +83,25 @@ struct DryRun final : Renderer {
 
 void small()
 {
+    constexpr auto steps = "720 8 1 0 4 72,0,625,0,0,0 72,0,-625,0,0,0 36,0,0,1000,-500,0";
+    const auto trial = Trial::parse(steps);
+    expect(trial && trial->actorLimit() == 4 && trial->budget()==(8u<<20) && trial->autoKernel() &&
+           !trial->displayPacer() && trial->width()==720 && trial->height()==408 &&
+           trial->ticks()==180 && trial->crc()==crc32(steps,std::strlen(steps)),"trial settings");
+    expect(trial->frame(71).forward == .625f && trial->frame(72).forward == -.625f &&
+           trial->frame(144).lookY == -.5f && trial->frame(179).lookX == 1 &&
+           trial->frame(180).forward == .625f,"trial replay");
+    for (const char *bad : {"","480 4 0 0 0","480 4 0 0 0 1,0,0,0,0,-0",
+             "480 8 0 0 0 1,0,0,0,0,0 ","480 8 0 1 0 1,0,0,0,0,0\n",
+             "480 4 1 1 1 1,0,0,0,0,+1","480 4 1 1 1 01,0,0,0,0,0",
+             "480 4 2 0 0 1,0,0,0,0,0","480 4 0 2 0 1,0,0,0,0,0",
+             "480 4 0 0 13 1,0,0,0,0,0","960 8 0 0 0 1,0,0,-1001,0,0",
+             "960 16 0 1 0 1800,0,0,0,0,0 1,0,0,0,0,0","960 5 0 0 0 1,0,0,0,0,0",
+             "480 4 0 0 0 0,0,0,0,0,0","961 8 0 0 0 1,0,0,0,0,0"})
+        expect(!Trial::parse(bad),"invalid trial accepted");
+    std::string maxPlan = "960 16 1 1 12";
+    for (int i=0; i<32; ++i) maxPlan += " 56,-1000,-1000,-1000,-1000,-1000";
+    expect(Trial::parse(maxPlan).has_value() && !Trial::parse(maxPlan+" 1,0,0,0,0,0"),"segment limit");
     const auto d = distribution({8,2,11,1});
     expect(d.mean == 5.5 && d.median == 5 && d.worst == 11 && d.p95 == 11 && d.p99 == 11,"quartet");
     std::vector<std::uint64_t> seq;
@@ -124,6 +145,27 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         pack.rooms[0].visibleMask = mask;
     }
     pack.validate();
+    if (pack.population.count) {
+        const auto roster = pack.population;
+        pack.population.count = Population::capacity+1;
+        invalid([&] { pack.validate(); });
+        pack.population = roster;
+        auto &actor = pack.population.residents[0];
+        actor.seconds = 0;
+        invalid([&] { pack.validate(); });
+        pack.population = roster;
+        actor.actor.firstBone = 257;
+        invalid([&] { pack.validate(); });
+        pack.population = roster;
+        const auto offset = pack.meshes.at(actor.actor.firstMesh).firstSkin;
+        const auto original = pack.skins.at(offset);
+        if (pack.bonesFor(actor.actor.firstMesh).count < 256) {
+            pack.skins[offset] = {{255,0,0,0},{255,0,0,0}};
+            invalid([&] { pack.validate(); });
+            pack.skins[offset] = original;
+        }
+        pack.validate();
+    }
     if (pack.hasCompanion()) {
         const auto split = pack.member.firstBone;
         pack.member.firstBone = pack.header.bones;
@@ -149,7 +191,26 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         expect(initial.culled && initial.visible && initial.visible + initial.culled == scene.pack().header.instances,
                "bad culling");
         expect(rest && r.animated && initial.playerDraws &&
-               initial.playerDraws+initial.companionDraws == r.animated,"player missing");
+               initial.playerDraws+initial.companionDraws+initial.residentDraws == r.animated,"player missing");
+        expect(frame.contacts.count == 1 + unsigned(initial.companionDraws != 0) + initial.residents,"floor contacts");
+        for (unsigned i = 0; i < frame.contacts.count; ++i) {
+            const auto &disc = frame.contacts.discs[i];
+            expect(disc.radius > 0 && disc.opacity > 0 && disc.normal[2] >= .5f,"invalid contact");
+        }
+        if (initial.residents) {
+            unsigned sampled = 0;
+            for (unsigned i=0; i<60; ++i) {
+                scene.tick({});
+                scene.prepare(frame,960,544);
+                sampled += scene.stats().residentUpdates;
+                expect(scene.stats().residentUpdates <= 1,"resident budget");
+                scene.prepare(frame,960,544);
+                expect(!scene.stats().residentUpdates,"redraw consumed a second resident pose");
+            }
+            r.render(frame);
+            expect(sampled && r.pose != rest && !scene.stats().moves,"stationary scene idle loop");
+            scene.reset();
+        }
         for (unsigned i = 0; i < 25; ++i) scene.tick({0,.6f});
         for (unsigned m = 0; m < 4; ++m) {
             scene.prepare(frame,720,408);
@@ -188,6 +249,13 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
                     areaName(id),initial.visible,initial.culled,initial.triangles,scene.physics().shapeCount(),r.animated);
     }
     r.verify = false;
+    if (id == AreaId::denerim || id == AreaId::forest) {
+        Scene solo(AssetPack::load(directory,id),r,0);
+        Frame f;
+        solo.prepare(f,960,544);
+        expect(!solo.hasCompanion() && !solo.stats().residents && solo.stats().playerDraws,
+               "solo variant includes ambient actors");
+    }
     const Benchmark job{directory,std::string(32,'a'),id,{},{}};
     const auto report = physicsBenchmark(job);
     expect(std::count(report.begin(),report.end(),'\n') == (neonAvailable() ? 21 : 11) &&

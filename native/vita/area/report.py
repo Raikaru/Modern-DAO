@@ -122,8 +122,12 @@ def summarize(files, source, packs=None):
         job = (row["run_id"], row["area"], task)
         require(job not in jobs, "duplicate test")
         jobs.add(job)
-        ident = tuple(row[k] for k in ("box3d_revision", "collision_crc", "dav_bytes", "actors", "shapes"))
+        # The graphics scene can add stationary character capsules. The
+        # physics matrix builds only the static collection and its own actors.
+        ident = tuple(row[k] for k in ("box3d_revision", "collision_crc", "dav_bytes"))
         require(identities.setdefault(row["area"], ident) == ident, "multiple area versions")
+        geometry = (row["actors"], row["shapes"])
+        require(identities.setdefault((row["area"],task),geometry) == geometry, "different collision sets")
         for r in rows:
             key = tuple(r[k] for k in ("area", "workload", "kernel", "controllers", "width", "height"))
             groups.setdefault(key, []).append(r)

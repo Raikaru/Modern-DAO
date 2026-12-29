@@ -31,7 +31,7 @@ def application_version(sfo):
             fields[name] = sfo[values+offset:values+offset+n].rstrip(b"\0")
     require(fields.get(b"TITLE_ID") == b"DAOA60001" and fields.get(b"TITLE") == b"DAO Trail",
             "unexpected title")
-    require(fields.get(b"APP_VER") in (b"01.00", b"01.01"), "unexpected version")
+    require(fields.get(b"APP_VER") in (b"01.00", b"01.01", b"01.02"), "unexpected version")
     return fields[b"APP_VER"]
 
 
@@ -44,7 +44,8 @@ def package(options):
                 "unexpected VPK entry")
         require(all(x.endswith((".txt", ".sfo", ".xml", ".png")) or x == "eboot.bin" for x in items),
                 "unexpected VPK type")
-        legacy = application_version(app.read("sce_sys/param.sfo")) == b"01.00"
+        release = application_version(app.read("sce_sys/param.sfo"))
+        max_version = {b"01.00": 2, b"01.01": 3, b"01.02": 4}[release]
         require(app.read("eboot.bin")[:4] == b"SCE\0", "missing Vita SELF")
         for notice in ("ClassiCube", "box3d", "newlib", "libgloss", "vita-headers", "gcc-exception"):
             require(len(app.read("licenses/" + notice + ".txt")) > 500, "license not found")
@@ -58,8 +59,8 @@ def package(options):
             dav = (options.private_data / (name + ".dav")).read_bytes()
             collision = (options.private_data / (name + ".bin")).read_bytes()
             version, = struct.unpack_from("<I", dav, 8)
-            require(dav[:8] == b"DAOVITA\0" and version in ((2,) if legacy else (2, 3)), "area version")
-            require(not legacy or collision[:4] != b"DCPK", "packed collision needs a newer VPK")
+            require(dav[:8] == b"DAOVITA\0" and 2 <= version <= max_version, "area version")
+            require(max_version > 2 or collision[:4] != b"DCPK", "packed collision needs a newer VPK")
             require(struct.unpack_from("<II", dav, 124) == (len(collision), zlib.crc32(collision)), "area CRC")
             kit[f"data/{name}.dav"] = dav
             kit[f"data/{name}.bin"] = collision

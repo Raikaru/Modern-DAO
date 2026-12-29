@@ -118,6 +118,19 @@ std::vector<Agent> placement(const Physics &area, const Capsule &cap, unsigned c
     return agents;
 }
 
+sim::Shape characterShape(const Capsule &cap)
+{
+    sim::Shape shape;
+    shape.kind = sim::Kind::capsule;
+    shape.radius = cap.radius;
+    shape.height = cap.height;
+    shape.local.forward = {0, 0, 1};
+    shape.local.up = {0, -1, 0};
+    shape.group = 4;
+    shape.mask = 0x10;
+    return shape;
+}
+
 // Reverse removal also restores the world's body slot order on cancellation.
 class TemporaryBodies {
 public:
@@ -140,14 +153,7 @@ public:
 
     void visitors(std::vector<Agent> &agents, const Capsule &cap)
     {
-        sim::Shape shape;
-        shape.kind = sim::Kind::capsule;
-        shape.radius = cap.radius;
-        shape.height = cap.height;
-        shape.local.forward = {0, 0, 1};
-        shape.local.up = {0, -1, 0};
-        shape.group = 4;
-        shape.mask = 0x10;
+        const auto shape = characterShape(cap);
         sim::BodyOptions options;
         options.type = sim::BodyType::kinematic;
         options.actorGroup = 4;
@@ -331,6 +337,17 @@ bool Physics::snap(Vec3 feet)
 std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap) const
 {
     return standing(*this,feet,cap);
+}
+
+sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap)
+{
+    sim::Actor actor;
+    actor.pose.position = raise(feet, cap.centerAboveFeet);
+    actor.shapes.push_back(characterShape(cap));
+    sim::BodyOptions options;
+    options.type = sim::BodyType::kinematic;
+    options.actorGroup = 4;
+    return scene->createBody(actor,options);
 }
 
 PlayerStep Physics::stepFrom(Vec3 feet, const Capsule &cap, float dx, float dy) const

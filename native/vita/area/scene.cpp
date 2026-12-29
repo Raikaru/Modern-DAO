@@ -22,6 +22,14 @@ float length(Vec3 v) { return std::sqrt(dot(v,v)); }
 Vec3 cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
 float unit(float f) { return std::clamp(f, 0.f, 1.f); }
 
+GroundContact contact(Vec3 feet, const std::optional<collision::Hit> &ground, float radius)
+{
+    if (!ground || ground->normal.z < .5f ||
+        std::abs(ground->point.z-feet.z) > port::physics::stepOffset) return {};
+    const auto p = ground->point, n = ground->normal;
+    return {{p.x,p.y,p.z},{n.x,n.y,n.z},std::clamp(1.25f*radius,.32f,.56f),.39f};
+}
+
 std::uint32_t color(const float *rgb)
 {
     auto channel = [](float v) { return std::uint32_t(255 * unit(v) + .5f); };
@@ -83,10 +91,12 @@ struct Frustum {
 
 } // namespace
 
-Scene::Scene(AssetPack pack, Renderer &renderer) : assets(std::move(pack)), world(assets.makePhysics())
+Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
+    : assets(std::move(pack)), world(assets.makePhysics()), actorLimit(maxActors)
 {
-    partition();
     avatar.resize(assets.meshes.size());
+    populate();
+    partition();
     pose.resize(assets.header.bones);
     for (std::size_t i = 0; i < assets.meshes.size(); ++i) {
         const auto &m = assets.meshes[i];
@@ -111,7 +121,9 @@ void Scene::partition()
     for (unsigned j = 0; j < assets.instances.size(); ++j) {
         const auto &obj = assets.instances[j];
         if (assets.meshes[obj.mesh].flags & player) {
-            (assets.companionMesh(obj.mesh) ? memberParts : playerParts).push_back(j);
+            const int index = avatar[obj.mesh].resident;
+            if (index >= 0) visitors[index].parts.push_back(j);
+            else (assets.companionMesh(obj.mesh) ? memberParts : playerParts).push_back(j);
             continue;
         }
         const auto p = vec(obj.center);
@@ -132,20 +144,25 @@ void Scene::reset()
     distance = playerParts.empty() ? 0.f : 3.35f;
     leaderCycle = memberCycle = {};
     counts = {};
+    ticks = lastIdleUpdate = 0;
     messageTime = 0;
     updateCamera(true);
     facing = yaw;
     animate(leaderCycle,false);
     if (hasCompanion()) {
         ally.reset(*world,assets.member,assets.header.radius,yaw);
+        companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
         animate(memberCycle,true);
     }
+    for (unsigned i = 0; i < visitors.size(); ++i)
+        if (visitors[i].body != collision::noBody) sampleResident(i);
 }
 
 void Scene::tick(Input input, Physics::Clock clock)
 {
     lastPhysics = 0;
     if (input.reset) { reset(); return; }
+    ++ticks;
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);
@@ -177,6 +194,8 @@ void Scene::tick(Input input, Physics::Clock clock)
             messageTime = 75;
         }
         member = ally.tick(*world);
+        if (member.moves)
+            companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
         counts.companionMoves += member.moves;
         counts.companionBlocked += member.blocked;
         counts.companionTravelled += member.travelled;
@@ -218,10 +237,12 @@ void Scene::updateCamera(bool findClearView)
     // Overlapping room bounds are common in indoor layouts. Only reject
     // rooms when the floor supplies a known visibility set.
     const auto feet = world->feet();
-    if (!assets.rooms.empty() && (findClearView || length(sub(feet,lastRoomCheck)) > .001f)) {
+    if (findClearView || length(sub(feet,lastRoomCheck)) > .001f) {
         lastRoomCheck = feet;
         visibleRooms = ~0u;
-        if (const auto floor = world->terrain(feet))
+        const auto floor = world->terrain(feet);
+        leaderGround = contact(feet,floor,assets.header.radius);
+        if (floor)
             for (const auto &r : assets.rooms)
                 if (r.id == int(floor->roomId)) { visibleRooms = r.visibleMask; break; }
     }
@@ -232,6 +253,9 @@ void Scene::inspect()
     const Vec3 origin = add(world->feet(), {0,0,assets.header.height*.68f});
     const auto hit = world->ray(origin, mul(ahead, 6.f));
     if (!hit) std::snprintf(notice, sizeof(notice), "NO SURFACE IN REACH");
+    else if (std::any_of(visitors.begin(),visitors.end(),[&](const Visitor &v) {
+        return v.body != collision::noBody && hit->info.body == v.body;
+    })) std::snprintf(notice,sizeof(notice),"RESIDENT   %.1F M",double(hit->distance));
     else std::snprintf(notice, sizeof(notice), "RANGE %.1F M  MATERIAL %d  ROOM %d",
                        double(hit->distance), int(hit->soundMaterial), int(hit->roomId));
     messageTime = 100;
@@ -251,12 +275,21 @@ void Scene::animate(const Cycle &cycle, bool guest)
 {
     const auto &h = assets.header;
     if (!h.bones) return;
+    const auto playerEnd = visitors.empty() ? h.bones : assets.population.residents[0].actor.firstBone;
+    const unsigned split = hasCompanion() ? assets.member.firstBone : playerEnd;
+    poseParts(cycle,guest ? memberParts : playerParts,guest ? split : 0,guest ? h.bones : split,
+              !visitors.empty());
+}
+
+void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
+                      unsigned first, unsigned end, bool local)
+{
+    const auto &h = assets.header;
     const auto walk = cycle.walk, blend = cycle.blend;
-    const unsigned split = hasCompanion() ? assets.member.firstBone : h.bones;
     const unsigned a = h.frames > 1 ? unsigned(walk) + 1 : 0;
     const unsigned b = a + 1 < h.frames ? a + 1 : a ? 1 : 0;
     const float t = walk - std::floor(walk);
-    for (unsigned k = guest ? split : 0; k < (guest ? h.bones : split); ++k) {
+    for (unsigned k = first; k < end; ++k) {
         const auto *pal = assets.palettes.data() + k;
         const auto *u = pal[a * h.bones].m, *v = pal[b * h.bones].m;
         for (int n = 0; n < 12; ++n) {
@@ -264,14 +297,53 @@ void Scene::animate(const Cycle &cycle, bool guest)
             pose[k].m[n] = rest + blend * (u[n] + t*(v[n]-u[n]) - rest);
         }
     }
-    for (const auto index : (guest ? memberParts : playerParts)) {
+    for (const auto index : parts) {
         const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
         const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
         skinning::apply(anim.bind.data(), weights, anim.result.data(), unsigned(anim.bind.size()),
-                        pose.data(), h.bones, usingNeon());
+                        pose.data()+(local ? first : 0), local ? end-first : h.bones, usingNeon());
+        if (!++anim.revision) ++anim.revision;
     }
+}
+
+void Scene::populate()
+{
+    const auto &pop = assets.population;
+    visitors.resize(pop.count);
+    for (unsigned i = 0; i < pop.count; ++i) {
+        const auto &a = pop.residents[i].actor;
+        const unsigned end = i+1 < pop.count ? pop.residents[i+1].actor.firstMesh : assets.header.meshes;
+        for (unsigned j = a.firstMesh; j < end; ++j) avatar[j].resident = int(i);
+        if (i >= actorLimit) continue;
+        auto &v = visitors[i];
+        const auto capsule = port::physics::creatureCapsule(a.height,a.radius,false);
+        const auto seed = vec(a.spawn);
+        const auto feet = world->standAt(seed,capsule);
+        if (!feet || length(sub(seed,*feet)) > port::physics::stepOffset ||
+            length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius) continue;
+        const auto floor = world->terrain(*feet);
+        v.model = place(*feet,a.yaw);
+        v.ground = contact(*feet,floor,a.radius);
+        if (floor) for (unsigned j = 0; j < assets.rooms.size(); ++j)
+            if (floor->roomId == assets.rooms[j].id) v.roomMask = 1u << j;
+        v.body = world->addResident(*feet,capsule);
+    }
+}
+
+void Scene::sampleResident(unsigned i)
+{
+    auto &v = visitors[i];
+    const auto &r = assets.population.residents[i];
+    const auto range = assets.bonesFor(r.actor.firstMesh);
+    // A deterministic phase per resident keeps shared idle clips out of
+    // lockstep. Reducing sample rate never slows the animation clock.
+    const double phase = std::fmod(ticks/(30.*r.seconds) + i*.61803398875,1.);
+    const float length = float(assets.header.frames-1);
+    const float frame = std::min(std::nextafter(length,0.f),float(phase * length));
+    poseParts({frame,1},v.parts,range.first,range.first+range.count,true);
+    v.sampled = ticks;
 }
 
 void Scene::prepare(Frame &frame, unsigned width, unsigned height)
@@ -281,10 +353,13 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     const Frustum frustum(vp);
     const auto body = place(world->feet(), facing);
     counts.visible = counts.visited = counts.playerDraws = counts.companionDraws = counts.triangles = 0;
+    counts.residents = counts.residentDraws = counts.residentUpdates = 0;
     counts.cells = unsigned(cells.size());
     frame.clear = color(assets.header.sky);
     frame.batches.clear();
     frame.ui.clear();
+    frame.contacts.clip = vp;
+    frame.contacts.count = 0;
     frame.batches.reserve(assets.instances.size());
     opaque.clear();
     alpha.clear();
@@ -309,8 +384,10 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
             show(j,d2);
         }
     }
-    if (!firstPerson)
+    if (!firstPerson && !playerParts.empty()) {
+        if (leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = leaderGround;
         for (auto j : playerParts) show(j, distance*distance);
+    }
     Matrix memberBody{};
     if (hasCompanion()) {
         memberBody = place(ally.feet(),ally.yaw());
@@ -325,8 +402,40 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
         const bool obstructs = !firstPerson && depth > 0 && depth < leaderDepth-.3f &&
                                std::abs(dot(relative,right)) < assets.member.radius &&
                                std::abs(ally.feet().z-world->feet().z) < height;
-        if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f))
+        if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f)) {
+            if (companionGround.radius) frame.contacts.discs[frame.contacts.count++] = companionGround;
             for (auto j : memberParts) show(j,d2);
+        }
+    }
+    // Only the visual pose of ambient residents is decimated. Their
+    // collision and interaction shapes are always present in the world.
+    // Refresh the most overdue visible pose first to spread skinning work.
+    float priority = 0;
+    unsigned refresh = 0;
+    for (unsigned i = 0; i < visitors.size(); ++i) {
+        const auto &v = visitors[i];
+        if (v.body == collision::noBody || (v.roomMask && !(visibleRooms & v.roomMask))) continue;
+        const auto height = assets.population.residents[i].actor.height;
+        const auto center = add(vec(v.model.data()+12),{0,0,height*.5f});
+        const auto delta = sub(center,eye);
+        const float d2 = dot(delta,delta);
+        if (d2 < .25f || frustum.outside(center,height)) continue;
+        ++counts.residents;
+        if (v.ground.radius) frame.contacts.discs[frame.contacts.count++] = v.ground;
+        for (auto j : v.parts) show(j,d2);
+        const unsigned period = d2 < 16.f ? 4u : d2 < 100.f ? 8u : 15u;
+        const float due = float(ticks-v.sampled)/period;
+        if (due >= 1 && due > priority) {
+            priority = due;
+            refresh = i;
+        }
+    }
+    // HUD redraws and captures can prepare the same simulation tick
+    // several times. Keep the visual budget independent of those calls.
+    if (priority && lastIdleUpdate != ticks) {
+        sampleResident(refresh);
+        lastIdleUpdate = ticks;
+        ++counts.residentUpdates;
     }
     // Adjacent opaque batches reuse geometry state and texture bindings.
     // GXM cutout materials write depth. Only blended materials need distance order.
@@ -348,10 +457,16 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
                 model[4] = -right.y*scale; model[5] = right.x*scale; model[6] = 0;
             }
             if (m.flags & player) {
-                const bool guest = assets.companionMesh(v.mesh);
-                model = multiply(guest ? memberBody : body,model);
-                if (guest) ++counts.companionDraws;
-                else ++counts.playerDraws;
+                const int npc = avatar[v.mesh].resident;
+                if (npc >= 0) {
+                    model = multiply(visitors[npc].model,model);
+                    ++counts.residentDraws;
+                } else {
+                    const bool guest = assets.companionMesh(v.mesh);
+                    model = multiply(guest ? memberBody : body,model);
+                    if (guest) ++counts.companionDraws;
+                    else ++counts.playerDraws;
+                }
             }
             auto &draw = frame.batches.emplace_back();
             draw.mesh = v.mesh;
@@ -359,6 +474,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
             draw.clip = multiply(vp, model);
             draw.tint = obj.tint;
             draw.animated = m.firstSkin == noSkin ? nullptr : avatar[v.mesh].result.data();
+            draw.poseRevision = avatar[v.mesh].revision;
             draw.instance = v.index;
             draw.projectedPixels = float(height)*obj.radius / std::sqrt(std::max(.01f,v.distance2));
             counts.triangles += m.indexCount / 3;

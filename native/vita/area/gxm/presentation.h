@@ -6,6 +6,24 @@
 #include <atomic>
 
 namespace dao::vita::gxm {
+// The CPU wakes every other vblank, but work before display varies. A fast
+// callback after a slower one can otherwise replace a frame after one refresh
+// and leave the next one visible for three. Rebase on the last actual flip.
+// NEXTFRAME already supplies the final refresh, so at most one is held here.
+class DisplayCadence {
+public:
+    bool hold(bool paced, std::uint32_t now) const {
+        return paced && previousPaced && now == lastFlip;
+    }
+    void record(bool paced, std::uint32_t vcount) {
+        previousPaced = paced;
+        lastFlip = vcount;
+    }
+private:
+    bool previousPaced = false;
+    std::uint32_t lastFlip = 0;
+};
+
 // The render thread creates tickets and polls. The single GXM display
 // callback thread completes them in display order. No callback allocates,
 // locks, or waits for a consumer to make room.
@@ -14,6 +32,7 @@ public:
     struct Ticket {
         std::uint64_t serial = 0, submitted = 0;
         std::uint32_t series = 0;
+        bool paced = false;
     };
 
     void track(bool on)
@@ -53,7 +72,7 @@ public:
         const bool first = previousSeries != t.series;
         if (first) dropped = 0;
         const auto interval = first ? 0 : presented - previousTime;
-        const auto pulses = first ? 0 : vcount - previousCount;
+        const auto pulses = first ? 0 : refreshDelta(vcount,previousCount);
         previousTime = presented;
         previousCount = vcount;
         previousSeries = t.series;

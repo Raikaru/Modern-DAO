@@ -1,14 +1,10 @@
 #pragma once
 
+#include "contacts.h"
 #include "device.h"
 #include "layout.h"
 
 namespace dao::vita::gxm {
-struct Flat {
-    float x, y, z;
-    std::uint32_t color;
-};
-
 class Programs {
 public:
     void init();
@@ -17,7 +13,7 @@ public:
     // These set up the vertex and fragment programs and their uniforms.
     // The caller binds the actual vertex streams, textures and indices.
     void texture(SceGxmContext *, const gfx::Matrix &, bool cut, bool blend, bool wide) const;
-    void ui(SceGxmContext *, bool blend) const;
+    void flat(SceGxmContext *, const gfx::Matrix &, bool blend) const;
     unsigned memory() const { return work.size() + vertexCode.size() + fragmentCode.size(); }
 
 private:

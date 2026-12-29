@@ -133,10 +133,10 @@ void Programs::texture(SceGxmContext *context, const gfx::Matrix &m, bool cut, b
     setMatrix(context, textureMatrix, m);
 }
 
-void Programs::ui(SceGxmContext *context, bool blend) const
+void Programs::flat(SceGxmContext *context, const gfx::Matrix &m, bool blend) const
 {
     sceGxmSetVertexProgram(context, uiVertex);
     sceGxmSetFragmentProgram(context, uiFragment[blend]);
-    setMatrix(context, colorMatrix, pixels());
+    setMatrix(context, colorMatrix, m);
 }
 } // namespace dao::vita::gxm

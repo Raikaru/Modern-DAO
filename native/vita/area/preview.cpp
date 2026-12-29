@@ -1,10 +1,13 @@
 // PC-side content preview. Vulkan uses its own shaders and sampler.
 // These images do not establish GXM correctness or device performance.
-#include "hud.h"
+#include "bench.h"
+#include "gxm/contacts.h"
+#include "trial.h"
 #include <glm/packing.hpp>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
@@ -16,6 +19,35 @@ gfx::Vertex unpack(const Vertex &v)
 {
     const auto uv = glm::unpackHalf2x16(v.u | (std::uint32_t(v.v) << 16));
     return {v.x,v.y,v.z,uv.x,uv.y,v.nx/127.f,v.ny/127.f,v.nz/127.f,v.rgba};
+}
+
+// Reproduce the reduced world + native HUD layout. The desktop sampler
+// and lighting still differ from GXM. Use this only for content reviews.
+void compositeWorld(gfx::Image &image)
+{
+    if (image.width == 960 && image.height == 544) return;
+    if ((image.width != 720 || image.height != 408) &&
+        (image.width != 480 || image.height != 272))
+        throw std::runtime_error("Unexpected preview size");
+    gfx::Image output{960,544,{}};
+    output.rgba.resize(960*544*4);
+    for (unsigned y = 0; y < output.height; ++y) {
+        const float v = std::clamp((y+.5f)*image.height/output.height-.5f,0.f,float(image.height-1));
+        const unsigned a = unsigned(v), b = std::min(a+1,image.height-1);
+        for (unsigned x = 0; x < output.width; ++x) {
+            const float u = std::clamp((x+.5f)*image.width/output.width-.5f,0.f,float(image.width-1));
+            const unsigned l = unsigned(u), r = std::min(l+1,image.width-1);
+            for (unsigned k = 0; k < 4; ++k) {
+                const auto row = [&](unsigned j) {
+                    const auto *src = image.rgba.data()+j*image.width*4+k;
+                    return src[l*4]+(src[r*4]-src[l*4])*(u-l);
+                };
+                const auto top = row(a);
+                output.rgba[(y*output.width+x)*4+k] = std::uint8_t(std::lround(top+(row(b)-top)*(v-a)));
+            }
+        }
+    }
+    image = std::move(output);
 }
 
 class Preview final : public Renderer {
@@ -38,6 +70,7 @@ public:
                                 t.format == bc3 ? gfx::Format::bc3 : gfx::Format::rgba8;
             data.textures.push_back({t.width,t.height,{begin,begin+t.bytes},format,t.levels});
         }
+        data.textures.push_back({1,1,{255,255,255,255}});
     }
     void resize(unsigned w, unsigned h) override { renderer.resize(w,h); }
     gfx::Usage usage() const override { return renderer.usage(); }
@@ -51,12 +84,15 @@ public:
             g.lighting.direct[i] = header.direct[i];
             g.lighting.sun[i] = header.sun[i];
         }
+        data.vertices.resize(header.vertices);
+        data.indices.resize(header.indices);
         for (const auto &b : f.batches) {
             const auto &m = meshes.at(b.mesh);
             if (b.animated)
                 std::transform(b.animated, b.animated + m.vertexCount,
                                data.vertices.begin() + m.firstVertex, unpack);
             gfx::Draw d{m.firstIndex,m.indexCount,m.texture};
+            d.alphaBlend = !(m.flags & cutout) && ((m.flags & billboard) || (b.tint >> 24) != 255);
             auto &t = d.transform;
             t.clip = b.clip;
             for (unsigned i = 0; i < 3; ++i) {
@@ -66,11 +102,26 @@ public:
             t.tint[3] = (m.flags & unlit) ? 0.f : 1.f;
             g.draws.push_back(d);
         }
+        std::array<gxm::Flat,gxm::maxContactVertices> contacts;
+        const unsigned count = gxm::buildContacts(f.contacts,contacts.data());
+        if (count) {
+            for (unsigned i = 0; i < count*gxm::verticesPerContact; ++i) {
+                const auto &v = contacts[i];
+                data.vertices.push_back({v.x,v.y,v.z,0,0,0,0,1,v.color});
+            }
+            gfx::Draw shadows{header.indices,count*gxm::indicesPerContact,header.textures};
+            for (unsigned i = 0; i < shadows.count; ++i)
+                data.indices.push_back(header.vertices + gxm::contactIndices[i]);
+            shadows.transform.clip = f.contacts.clip;
+            shadows.alphaBlend = true;
+            g.draws.insert(std::find_if(g.draws.begin(), g.draws.end(),
+                [](const gfx::Draw &d){ return d.alphaBlend; }),shadows);
+        }
         // Re-upload after CPU animation only for individual preview stills.
         renderer.upload(data);
         if (!renderer.render(g,out)) throw std::runtime_error("Vulkan preview failed");
         if (out) {
-            if (out->width != 960 || out->height != 544) throw std::runtime_error("Unexpected preview size");
+            compositeWorld(*out);
             for (const auto r : f.ui)
                 for (unsigned y = r.y; y < r.y + r.h; ++y)
                     for (unsigned x = r.x; x < r.x + r.w; ++x) {
@@ -96,20 +147,26 @@ private:
 int main(int argc, char **argv) try
 {
     using namespace dao::vita;
-    if (argc < 3 || argc > 5) {
-        std::fprintf(stderr,"usage: dao_area_preview PACKS OUTPUT_DIR [forest|ruins|denerim|all] [walk]\n");
+    const bool replay = argc == 6 && std::string(argv[4]) == "--photo";
+    if (argc < 3 || (argc > 5 && !replay) || (argc == 5 && std::string(argv[4]) != "walk")) {
+        std::fprintf(stderr,"usage: dao_area_preview PACKS OUTPUT_DIR [forest|ruins|denerim|all] "
+                            "[walk | --photo 'NUMERIC PLAN']\n");
         return 2;
     }
+    const auto trial = replay ? Trial::parse(argv[5]) : std::optional<Trial>{};
+    if (replay && !trial) throw std::invalid_argument("Invalid recording");
+    const unsigned width = trial ? trial->width() : 960, height = trial ? trial->height() : 544;
     Preview preview;
+    if (trial) preview.resize(width,height);
     std::printf("Desktop preview / %s\n",preview.renderer.deviceName().c_str());
     bool rendered = false;
     for (auto id : {AreaId::forest, AreaId::ruins, AreaId::denerim}) {
         if (argc > 3 && std::string(argv[3]) != "all" && std::string(argv[3]) != areaName(id)) continue;
-        Scene scene(AssetPack::load(argv[1],id),preview);
+        Scene scene(AssetPack::load(argv[1],id),preview,trial ? trial->actorLimit() : Population::capacity);
         Frame frame;
         auto shot = [&](const char *name, Overlay::Mode mode = Overlay::Mode::minimal) {
-            scene.prepare(frame,960,544);
-            drawHud(frame,scene,{mode,960,544});
+            scene.prepare(frame,width,height);
+            drawHud(frame,scene,{mode,width,height});
             dao::gfx::Image image{};
             preview.render(frame,&image);
             const std::string path = std::string(argv[2]) + "/" + areaName(id) + name + ".png";
@@ -117,11 +174,19 @@ int main(int argc, char **argv) try
                 throw std::runtime_error("Cannot save preview to destination directory");
             const auto &s = scene.stats();
             std::printf("%s%s  %u draws  %u triangles  %u player parts  %.3f m  %u blocked"
-                        "  %u party parts  %.3f m  %u blocked\n",
+                        "  %u party parts  %.3f m  %u blocked  %u residents  %u resident parts\n",
                         areaName(id),name,s.visible,s.triangles,s.playerDraws,s.travelled,s.blocked,
-                        s.companionDraws,s.companionTravelled,s.companionBlocked);
+                        s.companionDraws,s.companionTravelled,s.companionBlocked,s.residents,s.residentDraws);
             rendered = true;
         };
+        if (trial) {
+            const std::string directory = argv[1];
+            replayPhoto({directory,"preview",id,{},{},&*trial},scene,frame);
+            std::printf("PC photo %ux%u, full texture chains, %u ticks, input CRC %u\n",
+                        width,height,trial->ticks(),trial->crc());
+            shot(("-photo-"+std::to_string(trial->crc())).c_str());
+            continue;
+        }
         shot("");
         if (argc == 5 && std::string(argv[4]) == "walk") {
             for (int i = 0; i < 25; ++i) scene.tick({0,.6f});

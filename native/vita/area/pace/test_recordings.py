@@ -1,0 +1,84 @@
+"""Local validation of tour requests, responses and refresh counters."""
+from pathlib import Path
+import tempfile
+import unittest
+import zlib
+
+from recordings import compile_batch, parse_plan
+from report import validate_refresh, validate_plan
+
+
+class Recordings(unittest.TestCase):
+    def test_original_build(self):
+        lines = ["status"] + [area + "-" + test for area in ("forest", "ruins", "denerim")
+                              for test in ("physics", "render", "shot", "walk", "pace")]
+        batch = compile_batch(lines * 2, "1.01")
+        self.assertEqual(len(set(name for name, _ in batch)), 32)
+        self.assertEqual(sorted(batch), batch)
+        for (name, data), preset in zip(batch, lines * 2):
+            _, token, command = data.decode().split()
+            self.assertEqual(command, preset)
+            self.assertRegex(token, "^[0-9a-f]{32}$")
+            self.assertEqual(name, f"area-request-{token}-{preset}.txt")
+            self.assertEqual(data, f"DAOV1 {token} {preset}\n".encode())
+        with self.assertRaises(ValueError):
+            compile_batch(lines * 2 + ["status"], "1.01")
+
+    def test_limits(self):
+        limit = b"960 16 1 1 12 1800,-1000,1000,1000,-1000,0"
+        self.assertEqual(parse_plan(limit).ticks, 1800)
+        self.assertEqual(parse_plan(b"480 0 0 0 0" + 32*b" 1,0,0,0,0,0").ticks, 32)
+        self.assertEqual(len(compile_batch(["# recorded", "", "forest-photo " + limit.decode()], "1.02")), 1)
+        for bad in (b"", b"720 8 0 1 1", limit + b" 1,0,0,0,0,0", limit.replace(b"12 ", b"13 "),
+                    limit.replace(b"960", b"961"), limit.replace(b"16 ", b"2 "), limit.replace(b"1 1", b"0 2"),
+                    limit.replace(b"1800", b"0001"), limit.replace(b"1800", b"0"),
+                    limit.replace(b"1000", b"1001"), limit + b",0", limit + b"\r",
+                    b"720 8 1 1 0" + 33*b" 1,0,0,0,0,0", limit[:-1] + b"-0", limit[:-1] + b"+1"):
+            with self.subTest(data=bad), self.assertRaises(ValueError):
+                parse_plan(bad)
+        for bad in ([], ["status "], ["forest-pace 960"], ["park-shot"], ["denerim-tour " + limit.decode()]):
+            with self.subTest(commands=bad), self.assertRaises(ValueError):
+                compile_batch(bad, "1.01")
+
+    def test_binding(self):
+        plan = "720 4 0 1 0 45,0,900,0,0,0"
+        [(name, data)] = compile_batch(["forest-tour " + plan], "1.02")
+        row = dict(area="forest", run_id=data.decode().split()[1], platform="vita", width=720,
+                   budget_bytes=4 << 20, kernel="scalar", display_pacer=1, actor_limit=0,
+                   plan_crc=zlib.crc32(plan.encode()))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)/name
+            target.write_bytes(data)
+            validate_plan(target.parent, row, "vita")
+            for key, value in (("plan_crc", 0), ("budget_bytes", 0), ("width", 960), ("actor_limit", 1),
+                               ("display_pacer", 0), ("kernel", "neon")):
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    validate_plan(target.parent, {**row, key: value}, "vita")
+            target.write_bytes(data.replace(b"900,", b"901,"))
+            with self.assertRaisesRegex(ValueError, "changed tour input"):
+                validate_plan(target.parent, row, "vita")
+
+    def test_wrap(self):
+        correction = (1 << 32) - (1 << 16)
+        def series():
+            def row(k, pulses, lost):
+                return dict(source="display", area="forest", block="example", display_us=100100/3, intervals=k,
+                            vblanks=pulses, lost_vblanks=lost)
+            return [row(59,118,0), row(180,360,4), row(180,correction+360,correction+2),
+                    row(360,correction+720,correction+6)]
+        with self.assertRaisesRegex(ValueError, "rollover"):
+            validate_refresh(series(), False)
+        rows = series()
+        validate_refresh(rows, True)
+        self.assertEqual([r["counter_wrap"] for r in rows], [0,0,1,1])
+        self.assertEqual([r["vblanks"] for r in rows], [118,360,360,720])
+        self.assertEqual([r["lost_vblanks"] for r in rows], [0,4,-1,-1])
+        for key, value in (("revision", 102), ("display_us", 40000.), ("lost_vblanks", 0)):
+            rows = series()
+            rows[2][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_refresh(rows, True)
+
+
+if __name__ == "__main__":
+    unittest.main()

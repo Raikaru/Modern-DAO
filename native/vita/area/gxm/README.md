@@ -11,7 +11,8 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   RGBA bytes. The CPU combines vertex color, instance tint and ambient plus
   directed light. The normal transform handles nonuniform and mirrored
   models. Static instance colors are calculated at upload. Camera-facing
-  billboards and animated characters receive fresh colors per frame.
+  billboards receive fresh colors per frame. Animated meshes can reuse
+  their previous vertex and color streams.
   `unlit` retains vertex color and tint. Lighting is clamped to the range
   of the 8-bit stream.
 * The textured shader multiplies vertex color and the sampled material in
@@ -40,11 +41,55 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   at native resolution even before area upload. Requesting readback
   returns the displayed RGB image with opaque alpha, including the HUD.
 
+## Actor streams
+
+Each actor mesh has two fixed ranges of 24-byte vertices and 4-byte colors.
+The first draw of that mesh reuses its latest copy if the nonzero
+`Batch::poseRevision`, animated state, tint and model's linear transform
+match. Camera and translation changes still update its clip transform.
+The caller advances the revision whenever the pose changes, including
+animation resets. A zero revision always requests an update.
+
+Each frame slot records its selected copy until the slot fence retires.
+The renderer can present the same pose in both slots, then update the free
+copy without waiting for both frames. A retried frame preserves any copy
+still used by the other slot. Duplicate draws of the same actor mesh,
+billboards and recolored scenery use separate per-frame scratch space.
+
+## Ground contact shadows
+
+`Frame::contacts` accepts up to 16 world-space floor hits and their shared
+world-to-clip transform. Set `count` to zero to disable the pass. Supply the
+surface point directly, a positive-Z normal, radius in metres and center
+opacity in [0,1]. The portable [geometry helper](contacts.h) orients the
+disc along the floor and lifts it 1 cm along the normal to limit depth
+fighting. A center fan and a fading outer ring give 25 vertices and
+36 triangles per contact. This approximates a small local shadow on a
+tangent plane. Uneven ground and ledges can clip or expose its edges.
+
+GXM uses one indexed draw with the existing colored shader, straight alpha,
+the world's depth test and depth writes disabled. It runs after opaque and
+cutout draws, before translucent material, upscaling and the HUD. The draw
+uses no texture or additional scene. The index table fits in the existing
+quad allocation. Contact vertices follow the HUD range in each fenced
+stream, adding 4 KiB of uncached main memory per slot after page rounding.
+An empty batch incurs no draw.
+
+Invalid inputs, radii above 1.5 m, normal Z below 0.5 after normalization,
+offscreen discs and near-plane intersections are skipped. Large close-ups
+fade as their visible bounding box grows from 15% to 35% of the viewport.
+The sum of accepted boxes is limited to one viewport, in input order.
+The `vita_gxm_contacts` host test covers slope orientation, winding, alpha
+falloff, capacity, projection, depth and these visibility limits.
+
 ## Timing and storage
 
-The display queue permits one pending swap. Its callback presents on
-the next frame and waits for vertical blank. The immediate context
-submits both the reduced world and its composite in order. A fragment
+The display queue permits one pending swap. For consecutive paced gameplay
+frames, a callback arriving on the same pulse as the last flip first waits
+one refresh. It requests the next flip and waits for that buffer with
+`sceDisplayWaitSetFrameBuf`. An unpaced frame requests the next flip
+immediately and waits for vertical blank. The immediate context submits
+both the reduced world and its composite in order. A fragment
 notification at the end of the native pass guards CPU reuse of each
 slot's HUD, colors and animation data. Readback waits for the same
 notification. Context completion is used when notifications are
@@ -59,7 +104,7 @@ unavailable and when replacing or releasing GPU resources.
   queueing and scheduling delays. The stock build has no dependency
   on development-kit performance modules.
 * Triangles and draw calls count submitted primitives and commands,
-  including clear, composite and HUD. Instances count world batches.
+  including clear, contact shadows, composite and HUD. Instances count world batches.
   Bindings count texture changes.
 * `usage()` reports page-rounded geometry and texture blocks, static
   instance colors, active color and depth surfaces, and staging.
@@ -91,8 +136,9 @@ be queued.
   and any synchronous readback before display enqueue. Exclude readback
   frames from latency comparisons.
 * `presentedUs` uses the same origin and ends immediately after the
-  callback's existing `sceDisplayWaitVblankStart`. Both values use the
-  process clock. Neither measures hardware GPU execution or LCD scanout.
+  callback's final flip or vertical blank wait. It includes any refresh
+  held for pacing. Both values use the process clock. Neither measures
+  hardware GPU execution or LCD scanout.
 * `intervalUs` and `vblanks` are differences between successive callback
   wakeups, using the process clock and `sceDisplayGetVcount` respectively.
   The first sample in a series has zero deltas. Host scheduling jitter

@@ -1,4 +1,9 @@
 if(BUILD_TESTING AND NOT handheld)
+    find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME area_recordings COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_recordings.py")
+    endif()
     add_executable(dao_area_pace_test test_pace.cpp)
     dao_area_memory(dao_area_pace_test)
     target_link_libraries(dao_area_pace_test PRIVATE dao_area dao_area_simd dao_collision)

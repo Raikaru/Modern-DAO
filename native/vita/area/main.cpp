@@ -239,6 +239,7 @@ private:
             }
             simTime += micros() - start;
             scene->prepare(frame,overlay.width,overlay.height);
+            frame.paced = true;
             overlay.run = hold ? "HOLD CIRCLE TO CLOSE" : nullptr;
             if (overlay.mode == Overlay::Mode::timings) overlay.cache = renderer.textureStats();
             drawHud(frame,*scene,overlay);
@@ -250,7 +251,8 @@ private:
             }
             // Two vblanks on a 60 Hz panel. Do not wait another two when
             // submission or a frame fence already used one or both.
-            while (unsigned(sceDisplayGetVcount())-lastVblank < 2) sceDisplayWaitVblankStart();
+            while (refreshDelta(unsigned(sceDisplayGetVcount()),lastVblank) < 2)
+                if (sceDisplayWaitVblankStart() < 0) throw std::runtime_error("VBLANK FAILED");
             lastVblank = unsigned(sceDisplayGetVcount());
             ++frames;
             const auto end = micros();

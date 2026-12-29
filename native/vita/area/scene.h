@@ -14,6 +14,7 @@ struct SceneStats {
     unsigned visible = 0, culled = 0, cells = 0, visited = 0;
     unsigned playerDraws = 0, triangles = 0;
     unsigned companionDraws = 0, companionMoves = 0, companionBlocked = 0;
+    unsigned residents = 0, residentDraws = 0, residentUpdates = 0;
     float companionTravelled = 0;
     unsigned moves = 0, blocked = 0;
     float travelled = 0;
@@ -21,14 +22,14 @@ struct SceneStats {
 
 class Scene {
 public:
-    Scene(AssetPack pack, Renderer &renderer);
+    Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity);
     void reset();
     void tick(Input input, Physics::Clock clock = nullptr);
     void prepare(Frame &frame, unsigned width, unsigned height);
     const Physics &physics() const { return *world; }
     const AssetPack &pack() const { return assets; }
     const SceneStats &stats() const { return counts; }
-    bool hasCompanion() const { return assets.hasCompanion(); }
+    bool hasCompanion() const { return actorLimit && assets.hasCompanion(); }
     const Follower &companion() const { return ally; }
     const char *message() const { return messageTime > 0 ? notice : ""; }
     Vec3 camera() const { return eye; }
@@ -43,6 +44,8 @@ private:
     };
     struct Animated {
         std::vector<Vertex> bind, result;
+        std::uint32_t revision = 0;
+        int resident = -1;
     };
     struct Visible {
         unsigned index, mesh;
@@ -54,6 +57,18 @@ private:
         bool advance(float stride, const Header &h);
     };
     void animate(const Cycle &cycle, bool guest);
+    void poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
+                   unsigned first, unsigned end, bool local);
+    struct Visitor {
+        std::vector<unsigned> parts;
+        gfx::Matrix model{};
+        GroundContact ground{};
+        collision::BodyId body = collision::noBody;
+        unsigned sampled = 0;
+        std::uint32_t roomMask = 0;
+    };
+    void populate();
+    void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);
     void inspect();
     AssetPack assets;
@@ -63,6 +78,9 @@ private:
     std::vector<Palette> pose;
     std::vector<unsigned> playerParts, memberParts;
     Follower ally;
+    unsigned actorLimit;
+    std::vector<Visitor> visitors;
+    unsigned ticks = 0, lastIdleUpdate = 0;
     Cycle leaderCycle, memberCycle;
     std::vector<Visible> opaque, alpha;
     SceneStats counts;
@@ -71,6 +89,7 @@ private:
     bool firstPerson = false;
     std::uint32_t visibleRooms = ~0u;
     Vec3 lastRoomCheck{};
+    GroundContact leaderGround{}, companionGround{};
     std::uint64_t lastPhysics = 0;
     unsigned messageTime = 0;
     char notice[80]{};

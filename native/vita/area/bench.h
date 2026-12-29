@@ -25,17 +25,22 @@ struct Distribution {
 Distribution distribution(std::vector<std::uint64_t> samples);
 Input benchmarkInput(unsigned frame);
 
+class Trial;
 struct Benchmark {
     const std::string &directory;
     std::string run;
     AreaId area;
     std::function<bool()> cancel;
     std::function<void(const char *, int)> progress;
+    const Trial *trial = nullptr;
 };
 
 // The caller must have released any live Box3D worlds before entering.
 // Files, uploads, report formatting and screenshots are outside timed sections.
 std::string physicsBenchmark(const Benchmark &job);
 std::string graphicsBenchmark(const Benchmark &job, Renderer &renderer);
+// Advance to the requested viewpoint, including view-dependent idle updates.
+// The caller supplies a fresh scene and prepares the last frame for display.
+void replayPhoto(const Benchmark &job, Scene &scene, Frame &frame, bool walking = false);
 gfx::Image screenshot(const Benchmark &job, Renderer &renderer, bool walking = false);
 } // namespace dao::vita

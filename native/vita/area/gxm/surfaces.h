@@ -17,9 +17,11 @@ public:
     ~Session();
     void track(bool enabled) { history.track(enabled); }
     bool poll(Presentation &p) { return history.poll(p); }
-    PresentationQueue::Ticket stamp(std::uint64_t serial) const
+    PresentationQueue::Ticket stamp(std::uint64_t serial, bool paced) const
     {
-        return history.tracking() ? history.ticket(serial, now()) : PresentationQueue::Ticket{};
+        auto t = history.tracking() ? history.ticket(serial, now()) : PresentationQueue::Ticket{};
+        t.paced = paced;
+        return t;
     }
     void enqueue(SceGxmSyncObject *oldBuffer, SceGxmSyncObject *nextBuffer, void *framebuffer,
                  PresentationQueue::Ticket ticket);
@@ -33,6 +35,7 @@ private:
     };
     static void display(const void *);
     PresentationQueue history;
+    DisplayCadence cadence; // Only the display callback accesses this.
     std::atomic<int> status{0};
     bool queued = false;
 };

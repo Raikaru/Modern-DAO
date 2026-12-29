@@ -8,11 +8,16 @@ import struct
 import sys
 import zlib
 
+if __package__:
+    from .recordings import parse_plan
+else:
+    from recordings import parse_plan
+
 TEXT = set("run_id platform source box3d_revision area kernel mode block status".split())
 REAL = set("""mean_us median_us p95_us p99_us worst_us fps low1_fps process_us process_p99_us work_us
 movement_us simulation_us prepare_us submit_us wait_us pace_us gpu_us draws triangles distance
 player_draws companion_distance companion_draws ready_us ready_p95_us presented_us display_us
-display_p99_us full_pct fragmentation_pct""".split())
+display_p99_us full_pct fragmentation_pct residents resident_draws contacts_drawn""".split())
 COUNT = """samples elapsed_us over_33333 moves blocked companion_moves companion_blocked neon_calls
 presentations intervals missing dropped vblanks lost_vblanks visible full read_bytes loads evictions
 errors""".split()
@@ -25,6 +30,9 @@ SCENES = ("forest", "ruins", "denerim")
 HEADER = Path(__file__).with_name("pace.h").read_text(encoding="utf-8").split("columns[] =", 1)[1]
 FIELDS = "".join(re.findall(r'"([a-z0-9_,]+)"', HEADER.split(";", 1)[0])).split(",")
 assert len(FIELDS) == len(set(FIELDS)) == 97
+TRIAL = "plan_crc display_pacer actor_limit residents resident_draws resident_updates contacts_drawn revision".split()
+TOUR = FIELDS[:-1] + TRIAL + ["status"]
+TRIAL_KEYS = ("plan_crc", "display_pacer", "actor_limit", "revision")
 
 
 def check(valid, reason):
@@ -32,11 +40,61 @@ def check(valid, reason):
         raise ValueError(reason)
 
 
-def read(path, source, packs=None):
+def validate_refresh(rows, legacy_wrap):
+    # Version 1.01 widened a 16-bit counter to uint32 before subtraction.
+    # Diagnose the impossible aggregate independently of the CSV status.
+    # A 60 Hz interval must have both a plausible time and pulse count.
+    adjustment = 2**32 - 2**16
+    for r in rows:
+        r["counter_wrap"] = 0
+        if r["source"] != "display":
+            continue
+        pulses, excess = r["vblanks"], r["lost_vblanks"]
+        expected = r["display_us"]*r["intervals"]*60/1.001e6
+        if pulses >= adjustment:
+            check(legacy_wrap and "revision" not in r and excess >= adjustment,
+                  "impossible refresh count, check 1.01 counter rollover")
+            pulses -= adjustment
+            check(0 <= excess-adjustment <= pulses and abs(pulses-expected) <= 1.1,
+                  "not a single 16-bit counter rollover")
+            r["vblanks"] = pulses
+            # One or two pulses can straddle that boundary. The aggregate
+            # lacks the actual interval, so its positive excess is unknown.
+            r["lost_vblanks"] = -1
+            r["counter_wrap"] = 1
+            print("1.01 counter rollover in",r["area"],"block",r["block"],
+                  "- corrected refresh total, left excess unavailable",file=sys.stderr)
+        else:
+            check(0 <= excess <= pulses and abs(pulses-expected) <= 2.5,
+                  "refresh counts inconsistent with callback times")
+    for key in ("vblanks", "counter_wrap"):
+        check(rows[-1][key] == sum(r[key] for r in rows[1:-1]), "counter total mismatch")
+
+
+def validate_plan(folder, row, source):
+    area, run = row["area"], row["run_id"]
+    request = folder/f"area-request-{run}-{area}-tour.txt"
+    check(request.is_file() and not request.is_symlink() and request.stat().st_size < 1536, "missing tour input")
+    data = request.read_bytes()
+    prefix = f"DAOV1 {run} {area}-tour ".encode("ascii")
+    check(data.startswith(prefix) and data.endswith(b"\n"), "tour ID mismatch")
+    plan = data[len(prefix):-1]
+    check(zlib.crc32(plan) == row["plan_crc"], "changed tour input")
+    width, pool, kernel, cadence, limit, _ = parse_plan(plan)
+    check(row["budget_bytes"] == pool << 20 or (row["platform"] == "host" and row["budget_bytes"] == 0),
+          "wrong texture budget")
+    check((width,cadence,limit) == (row["width"],row["display_pacer"],row["actor_limit"]),
+          "wrong tour options")
+    check(row["kernel"] == ("neon" if kernel and source!="desktop" else "scalar"), "wrong tour kernel")
+
+
+def read(path, source, packs=None, legacy_wrap=False, requests=None):
     check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 65536, "bad size")
     with path.open(encoding="ascii", newline="") as stream:
         reader = csv.DictReader(stream)
-        check(reader.fieldnames == FIELDS, "wrong telemetry schema")
+        tour = reader.fieldnames == TOUR
+        fields = TOUR if tour else FIELDS
+        check(reader.fieldnames == fields, "wrong telemetry schema")
         rows = list(reader)
     check(len(rows) == 12 and all(None not in r and None not in r.values() for r in rows), "partial series")
     row = rows[0]
@@ -44,29 +102,41 @@ def read(path, source, packs=None):
     check(area in SCENES and re.fullmatch("[a-f0-9]{32}", run), "wrong area or ID")
     check(re.fullmatch("[a-f0-9]{40}|unversioned", row["box3d_revision"]), "unknown build")
     if path.name.startswith("area-result-"):
-        check(path.name == f"area-result-{run}-{area}-pace.csv" and run != "0"*32, "request mismatch")
+        name = "tour" if tour else "pace"
+        check(path.name == f"area-result-{run}-{area}-{name}.csv" and run != "0"*32, "request mismatch")
     handheld = source in ("vita", "vita-emulator")
     check(row["platform"] == ("vita" if handheld else "host"), "incorrect platform")
-    check(row["kernel"] == ("scalar" if source == "desktop" else "neon"), "incorrect kernel")
+    check(row["kernel"] == ("scalar" if source == "desktop" else "neon") or
+          (tour and row["kernel"] == "scalar"), "incorrect kernel")
     check(row["mode"] == "paced", "unpaced session")
     for r in rows:
-        for key in FIELDS:
+        for key in fields:
             if key in TEXT:
                 continue
             r[key] = float(r[key]) if key in REAL else int(r[key])
             check(math.isfinite(r[key]) and r[key] >= -1, "invalid " + key)
+    if tour:
+        validate_plan(requests or path.parent,row,source)
     if packs:
         check(zlib.crc32((packs / (area+".bin")).read_bytes()) == row["collision_crc"], "wrong collision")
         scene = packs / (area+".dav")
         with scene.open("rb") as f:
             sig, version = struct.unpack("<8sI", f.read(12))
-        check(sig == b"DAOVITA\0" and version in (2, 3) and row["companion"] == int(version == 3)
+        party = version == 3 and row.get("actor_limit",1)>0
+        check(sig == b"DAOVITA\0" and version in (2, 3, 4) and row["companion"] == int(party)
               and scene.stat().st_size == row["dav_bytes"], "wrong scene")
     for i, r in enumerate(rows):
         label, frames = ("warmup", 60) if not i else ("total", 1800) if i == 11 else (str(i), 180)
         check(all(r[k] == row[k] for k in CONSTANTS), "scene changed during run")
         check(r["block"] == label and r["samples"] == frames, "wrong block order or length")
-        check(r["width"] == 960 and r["height"] == 544 and r["companion"] in (0, 1), "unexpected settings")
+        resolutions = [(960,544),(720,408),(480,272)] if tour else [(960,544)]
+        check((r["width"],r["height"]) in resolutions and r["companion"] in (0, 1), "unexpected settings")
+        if tour:
+            check(all(r[k] == row[k] for k in TRIAL_KEYS) and r["display_pacer"] in (0,1)
+                  and r["revision"] == 102 and 0 <= r["actor_limit"] <= 12, "invalid trial fields")
+            check(0 <= r["residents"] <= r["actor_limit"] and r["resident_draws"] >= r["residents"]
+                  and 0 <= r["resident_updates"] <= frames and 0 <= r["contacts_drawn"] <= 16,
+                  "invalid resident counters")
         check(r["source"] in ("process", "display"), "unknown clock source")
         check(r["status"] == "PASS" and r["errors"] == 0, "device failed block " + label)
         check(0 <= r["median_us"] <= r["p95_us"] <= r["p99_us"] <= r["worst_us"] and
@@ -104,8 +174,14 @@ def read(path, source, packs=None):
             for name in (key, "end_"+key):
                 check(r[name] == -1 or 0 < r[name] < 2000, "bad frequency")
     total, parts = rows[-1], rows[1:-1]
-    check(total["distance"] > .25 and total["moves"] > 0, "no leader traversal")
-    if total["companion"]:
+    if tour:
+        check(total["resident_updates"] == sum(r["resident_updates"] for r in parts),
+              "incorrect resident update count")
+        for key in ("residents","resident_draws","contacts_drawn"):
+            check(abs(total[key]-sum(r[key] for r in parts)/len(parts)) < .002, "bad mean " + key)
+    else:
+        check(total["distance"] > .25 and total["moves"] > 0, "no leader traversal")
+    if total["companion"] and not tour:
         check(total["companion_distance"] > .25 and total["companion_draws"] > 0, "no party traversal")
     for key in COUNT:
         check(total[key] == sum(r[key] for r in parts), "wrong total for " + key)
@@ -114,32 +190,39 @@ def read(path, source, packs=None):
     for key in ("mean_us", "process_us", "simulation_us", "prepare_us", "submit_us", "wait_us"):
         check(abs(total[key]-sum(r[key] for r in parts)/len(parts)) < .002, "wrong mean for " + key)
     check(total["worst_us"] == max(r["worst_us"] for r in parts), "wrong worst interval")
+    validate_refresh(rows,legacy_wrap)
     return rows
 
 
-def summarize(paths, source, packs=None):
+def summarize(paths, source, packs=None, legacy_wrap=False, requests=None):
     seen, identities, summary = set(), {}, []
+    recorded = None
     for sequence, path in enumerate(paths, 1):
-        rows = read(path, source, packs)
+        rows = read(path, source, packs, legacy_wrap, requests)
         total = rows[-1]
+        tour = "revision" in total
+        check(recorded is None or recorded == tour, "score tours separately from fixed presets")
+        recorded = tour
         name = total["area"]
         key = (total["run_id"], name)
         check(key not in seen, "duplicate run")
         seen.add(key)
         identity = tuple(total[k] for k in CONSTANTS[1:])
-        check(identities.setdefault(name, identity) == identity, "area, build or configuration mismatch")
+        config = (name,total.get("plan_crc"))
+        check(identities.setdefault(config, identity) == identity, "area, build or configuration mismatch")
         print(name, total["samples"], "frames", total["distance"], "m player",
               total["companion_distance"], "m companion")
         if source != "vita":
             continue
         for r in rows:
-            item = {"device": source, "sequence": sequence}
-            item.update((k, r[k]) for k in FIELDS if k not in {
+            item = {"device": source, "sequence": sequence, "counter_wrap": r["counter_wrap"]}
+            item.update((k, r[k]) for k in (TOUR if tour else FIELDS) if k not in {
                 "run_id", "platform", "box3d_revision", "collision_crc", "thread_ticks",
                 "battery_pct", "end_battery_pct"})
             summary.append(item)
+        excess = "unknown" if total["lost_vblanks"]<0 else str(total["lost_vblanks"])
         print(f"  {total['fps']:.3f} FPS, 1% low {total['low1_fps']:.3f}, "
-              f"{total['lost_vblanks']} excess vblanks, {total['full_pct']:.1f}% full material observations")
+              f"{excess} excess vblanks, {total['full_pct']:.1f}% full material observations")
     return summary
 
 
@@ -147,13 +230,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", required=True, choices=("vita", "vita-emulator", "desktop", "arm-qemu"))
     ap.add_argument("--packs", type=Path)
+    ap.add_argument("--requests", type=Path, help="directory containing the matching tour requests")
     ap.add_argument("--export", type=Path)
+    ap.add_argument("--legacy-vcount-wrap", action="store_true",
+                    help="recover the refresh sum of an affected 1.01 run and suppress its excess count")
     ap.add_argument("files", nargs="+", type=Path)
     args = ap.parse_args()
     if args.export and args.source != "vita":
         ap.error("physical hardware reports only for export")
     try:
-        result = summarize(args.files, args.source, args.packs)
+        result = summarize(args.files, args.source, args.packs, args.legacy_vcount_wrap, args.requests)
         if args.export:
             with args.export.open("w", encoding="ascii", newline="") as stream:
                 writer = csv.DictWriter(stream, list(result[0]), lineterminator="\n")

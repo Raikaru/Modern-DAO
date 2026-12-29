@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "layout.h"
+#include <array>
 
 namespace dao::vita::gxm {
 struct Draw {
@@ -22,31 +23,46 @@ public:
     texture_cache::Stats textureStats() const;
 
 private:
+    static constexpr unsigned none = ~0u;
     struct Geometry {
         Mesh mesh;
         unsigned indexOffset;
         bool wide;
+        unsigned actor = none;
     };
     struct Light {
         unsigned mesh;
         std::uint32_t tint;
         const std::uint32_t *stream = nullptr;
     };
+    struct Actor {
+        unsigned first;
+        // A pose may be read by both in-flight frames. The renderer waits
+        // for one frame slot at a time before reusing its streams.
+        unsigned frameCopy[2] = {none,none};
+        unsigned latest = 1;
+        std::uint32_t revision = 0, tint = 0;
+        std::array<float,9> basis{};
+        bool animated = false;
+    };
 
     void loadTextures(const Upload &);
     void loadGeometry(const Upload &);
     void loadLighting(const Upload &);
-    void reserveFrame(unsigned slot, std::uint64_t colorCount);
+    void stageActor(Actor &, const Batch &, const Mesh &, unsigned slot, Draw &);
+    void reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_t colorCount);
 
     Header header;
     std::vector<SceGxmTexture> textures[2];
     std::vector<unsigned> offsets[2];
     std::vector<Geometry> geometry;
     std::vector<Light> lighting;
+    std::vector<Actor> actors;
     Block texels, vertices, indices, colors;
     // Destroy the I/O worker before unmapping its destination pool.
     std::unique_ptr<texture_cache::Cache> cache;
-    std::unique_ptr<Block> animation[2];
+    Block poses[2];
+    std::unique_ptr<Block> fallback[2];
     unsigned animatedCapacity = 0, mipLevels = 0, compressed = 0;
 };
 } // namespace dao::vita::gxm
