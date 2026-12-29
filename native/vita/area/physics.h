@@ -59,7 +59,8 @@ public:
     PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy) const;
     // Installs one stationary NPC for movement sweeps and look-at queries.
     // Its capsule lives for this area's lifetime.
-    collision::BodyId addResident(Vec3 feet, const port::physics::Capsule &cap);
+    collision::BodyId addResident(Vec3 feet, const port::physics::Capsule &cap, bool active = true);
+    void setResidentActive(collision::BodyId body, bool active);
 
     // A benchmark starts at the current spawn and leaves the player unchanged.
     // Supported counts are 1, 4, 16, 32 and 64. One tick advances 1/30 second.

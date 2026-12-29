@@ -22,6 +22,18 @@ float length(Vec3 v) { return std::sqrt(dot(v,v)); }
 Vec3 cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
 float unit(float f) { return std::clamp(f, 0.f, 1.f); }
 
+// The party is moved by controller sweeps, not registered as rigid bodies.
+// Test the distance between the two vertical capsule axes, including the
+// end caps, against the same dimensions used for those sweeps.
+bool capsulesOverlap(Vec3 a, port::physics::Capsule ca, Vec3 b, port::physics::Capsule cb)
+{
+    const float dx = a.x-b.x, dy = a.y-b.y;
+    const float centers = (a.z+ca.centerAboveFeet)-(b.z+cb.centerAboveFeet);
+    const float dz = std::max(0.f,std::abs(centers)-.5f*(ca.height+cb.height));
+    const float radius = ca.radius+cb.radius;
+    return dx*dx+dy*dy+dz*dz < radius*radius;
+}
+
 GroundContact contact(Vec3 feet, const std::optional<collision::Hit> &ground, float radius)
 {
     if (!ground || ground->normal.z < .5f ||
@@ -201,7 +213,7 @@ void Scene::reset()
         animate(memberCycle,true);
     }
     for (unsigned i = 0; i < visitors.size(); ++i)
-        if (visitors[i].present()) sampleResident(i);
+        if (visitors[i].active) sampleResident(i);
     previous = currentView();
 }
 
@@ -417,46 +429,141 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
 void Scene::populate(const world::Area *placements)
 {
     const auto &pop = assets.population;
-    std::array<bool,Population::capacity> prone{};
+    std::array<const world::Object *,Population::capacity> bound{};
     if (placements && pop.count) {
         // Read the matching world only while staging. The scene never
         // retains a pointer to the transition's temporary placement data.
         for (unsigned i=0; i<placements->objects.size(); ++i) {
-            const auto index = residentFor(*placements,i,pop);
-            if (index!=world::unknown) prone[index] = startsProne(*placements,placements->objects[i]);
+            const auto index = placedResidentFor(*placements,i,pop);
+            if (index!=world::unknown) bound[index] = &placements->objects[i];
         }
     }
+    std::array<ResidentChange,Population::capacity> initial{};
+    unsigned count = 0;
     visitors.resize(pop.count);
     for (unsigned i = 0; i < pop.count; ++i) {
         const auto &a = pop.residents[i].actor;
         const unsigned end = i+1 < pop.count ? pop.residents[i+1].actor.firstMesh : assets.header.meshes;
         for (unsigned j = a.firstMesh; j < end; ++j) avatar[j].resident = int(i);
-        if (i >= actorLimit) continue;
+        if (i >= actorLimit || (placements && !bound[i])) continue;
+        const bool prone = bound[i] && startsProne(*placements,*bound[i]);
+        if (bound[i]) initial[count++] = {i,bool(bound[i]->active)};
         auto &v = visitors[i];
         const auto capsule = port::physics::creatureCapsule(a.height,a.radius,false);
         const auto seed = vec(a.spawn);
         std::optional<Vec3> feet;
-        if (prone[i]) {
+        if (prone) {
             // A prone pose needs ground but no standing headroom or
             // vertical blocking capsule at the center of the body.
             if (const auto hit = world->terrain(seed)) feet = hit->point;
         } else feet = world->standAt(seed,capsule);
         if (!feet || length(sub(seed,*feet)) > port::physics::stepOffset ||
-            (!prone[i] && length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius)) continue;
+            (!placements && length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius)) continue;
         const auto floor = world->terrain(*feet);
         v.ground = contact(*feet,floor,a.radius);
-        v.model = prone[i] ? onSlope(*feet,a.yaw,v.ground) : place(*feet,a.yaw);
+        v.model = prone ? onSlope(*feet,a.yaw,v.ground) : place(*feet,a.yaw);
         if (floor) for (unsigned j = 0; j < assets.rooms.size(); ++j)
             if (floor->roomId == assets.rooms[j].id) v.roomMask = 1u << j;
-        v.prone = prone[i];
-        if (!v.prone) v.body = world->addResident(*feet,capsule);
+        v.prone = prone;
+        // Plain viewer packs retain their existing sequential placement.
+        // For campaign actors check static support first, then activate
+        // the complete set together before placing the mobile companion.
+        v.active = !placements;
+        if (!v.prone) v.body = world->addResident(*feet,capsule,v.active);
+    }
+    if (count) {
+        ResidentPlan target{};
+        if (!planResidents(initial.data(),count,target,nullptr,false))
+            throw std::runtime_error("UNSUPPORTED RESIDENT PLACEMENT");
+        applyResidents(target,false);
     }
 }
 
 std::optional<Vec3> Scene::residentFeet(unsigned index) const
 {
-    if (index>=visitors.size() || !visitors[index].present()) return {};
+    if (index>=visitors.size() || !visitors[index].active) return {};
     return vec(visitors[index].model.data()+12);
+}
+
+bool Scene::planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
+                          unsigned *refused, bool checkFollower) const
+{
+    const auto reject = [&](unsigned index) {
+        if (refused) *refused = index;
+        return false;
+    };
+    for (unsigned i=0; i<visitors.size(); ++i) target[i] = visitors[i].active;
+    for (std::size_t i=0; i<count; ++i) {
+        const auto [index,active] = changes[i];
+        if (index>=visitors.size()) return reject(index);
+        target[index] = active;
+    }
+    const auto capsule = [](const auto &actor, bool party = false) {
+        return port::physics::creatureCapsule(actor.height,actor.radius,party);
+    };
+    // The static scene and resident positions cannot change after staging.
+    // Check only newly activated actors against the moving party and the
+    // final set of stationary capsules, including simultaneous activations.
+    for (unsigned i=0; i<visitors.size(); ++i) {
+        const auto &v = visitors[i];
+        if (!target[i] || v.active || v.prone) continue;
+        if (!v.supported()) return reject(i);
+        const auto p = vec(v.model.data()+12);
+        const auto cap = capsule(assets.population.residents[i].actor);
+        if (capsulesOverlap(p,cap,world->feet(),capsule(assets.header,true)) ||
+            (checkFollower && hasCompanion() &&
+             capsulesOverlap(p,cap,ally.feet(),capsule(assets.member,true)))) return reject(i);
+        for (unsigned j=0; j<visitors.size(); ++j) {
+            const auto &other = visitors[j];
+            if (j==i || !target[j] || other.prone || !other.supported()) continue;
+            if (capsulesOverlap(p,cap,vec(other.model.data()+12),
+                                capsule(assets.population.residents[j].actor))) return reject(i);
+        }
+    }
+    return true;
+}
+
+void Scene::applyResidents(const ResidentPlan &target, bool animate)
+{
+    for (const bool enable : {false,true}) {
+        for (unsigned i=0; i<visitors.size(); ++i) {
+            auto &v = visitors[i];
+            if (target[i]!=enable || v.active==enable) continue;
+            if (!v.prone) world->setResidentActive(v.body,enable);
+            v.active = enable;
+            if (enable && animate) sampleResident(i);
+        }
+    }
+}
+
+bool Scene::canSetResidentsActive(const ResidentChanges &changes, unsigned *refused) const
+{
+    ResidentPlan plan{};
+    return planResidents(changes.data(),changes.size(),plan,refused);
+}
+
+bool Scene::setResidentsActive(const ResidentChanges &changes, unsigned *refused)
+{
+    ResidentPlan plan{};
+    if (!planResidents(changes.data(),changes.size(),plan,refused)) return false;
+    applyResidents(plan,true);
+    return true;
+}
+
+bool Scene::canSetResidentActive(unsigned index, bool active) const
+{
+    const ResidentChange one{index,active};
+    ResidentPlan plan{};
+    return planResidents(&one,1,plan,nullptr);
+}
+
+bool Scene::setResidentActive(unsigned index, bool active)
+{
+    const ResidentChange one{index,active};
+    ResidentPlan plan{};
+    if (!planResidents(&one,1,plan,nullptr)) return false;
+    applyResidents(plan,true);
+    return true;
 }
 
 void Scene::sampleResident(unsigned i)
@@ -581,14 +688,14 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             for (auto j : memberParts) show(j,d2);
         }
     }
-    // Only the visual pose of ambient residents is decimated. Their
-    // collision and interaction shapes are always present in the world.
+    // Only the visual pose of active ambient residents is decimated.
+    // Collision and interaction state change only through gameplay.
     // Refresh the most overdue visible pose first to spread skinning work.
     float priority = 0;
     unsigned refresh = 0;
     for (unsigned i = 0; i < visitors.size(); ++i) {
         const auto &v = visitors[i];
-        if (!v.present() || (v.roomMask && !(view.rooms & v.roomMask))) continue;
+        if (!v.active || (v.roomMask && !(view.rooms & v.roomMask))) continue;
         const auto height = assets.population.residents[i].actor.height;
         const auto center = add(vec(v.model.data()+12),{0,0,v.prone ? 0.f : height*.5f});
         const auto delta = sub(center,eye);

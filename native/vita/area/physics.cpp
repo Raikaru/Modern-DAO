@@ -339,15 +339,21 @@ std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap) const
     return standing(*this,feet,cap);
 }
 
-sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap)
+sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap, bool active)
 {
     sim::Actor actor;
     actor.pose.position = raise(feet, cap.centerAboveFeet);
     actor.shapes.push_back(characterShape(cap));
     sim::BodyOptions options;
+    options.enabled = active;
     options.type = sim::BodyType::kinematic;
     options.actorGroup = 4;
     return scene->createBody(actor,options);
+}
+
+void Physics::setResidentActive(sim::BodyId body, bool active)
+{
+    scene->setEnabled(body,active);
 }
 
 PlayerStep Physics::stepFrom(Vec3 feet, const Capsule &cap, float dx, float dy) const

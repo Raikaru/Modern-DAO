@@ -1,5 +1,6 @@
 #include "../area/link.h"
 #include "../area/actor_bindings.h"
+#include "../area/collision_pack.h"
 #ifdef DAO_AREA_QA_BUILD
 #include "../area/qa.h"
 #include <csignal>
@@ -57,6 +58,13 @@ void actorBindings()
     area.objects[1].active = 0;
     expect(activeActorFor(area,"TAG")==0 && residentFor(area,0,roster)==0 &&
            residentFor(area,1,roster)==world::unknown,"inactive duplicate");
+    expect(placedResidentFor(area,0,roster)==world::unknown &&
+           placedResidentFor(area,1,roster)==world::unknown,"ambiguous saved placement");
+    area.objects[0].active = 0;
+    area.objects[1].yaw += .01f;
+    expect(placedResidentFor(area,0,roster)==0 &&
+           residentFor(area,0,roster)==world::unknown,"lost inactive actor");
+    area.objects[0].active = 1;
     roster.count = 2;
     roster.residents[1] = roster.residents[0];
     expect(residentFor(area,0,roster)==world::unknown,"ambiguous resident");
@@ -72,6 +80,80 @@ void actorBindings()
     expect(startsProne(area,area.objects[0]),"placement override did not select prone pose");
     area.variables.back().data = 0;
     expect(!startsProne(area,area.objects[0]),"standing actor lost collision");
+}
+
+void residentActivation()
+{
+    dao::collision::Area floor;
+    auto &ground = floor.actors.emplace_back().shapes.emplace_back();
+    ground.extents = {6,6,.5f};
+    ground.local.position.z = -.5f;
+    ground.mask = 0x20;
+    AssetPack pack;
+    pack.collision = packCollision(floor);
+    pack.header.version = crowdAreaVersion;
+    pack.header.frames = 2;
+    world::Area area;
+    // Two scripts may swap occupants at a single location. Different
+    // headings give the occupants unambiguous placement identities.
+    const auto actor = [&](float y, float yaw, bool active) {
+        auto &o = area.objects.emplace_back();
+        o.type = world::Type::creature;
+        o.feet.y = y;
+        o.yaw = yaw;
+        o.active = active;
+        const auto i = pack.population.count++;
+        pack.population.residents[i] = {{i,0,{0,y,0},yaw,1.6f,.35f},1.f};
+        auto &m = pack.meshes.emplace_back();
+        m.flags = player;
+        auto &instance = pack.instances.emplace_back();
+        instance.mesh = i;
+        std::copy(gfx::identity.begin(),gfx::identity.end(),instance.model);
+        instance.radius = 1;
+    };
+    actor(2,0,true);
+    actor(2,1,false);
+    actor(0,0,false); // player
+    actor(20,0,false); // outside the level
+    pack.header.meshes = pack.population.count;
+    Scene scene(pack,Population::capacity,&area);
+    Frame frame;
+    const auto drawn = [&](unsigned mesh) {
+        scene.prepare(frame,960,544);
+        return frame.batches.size()==1 && frame.batches[0].mesh==mesh;
+    };
+    const auto hit = [&] { return scene.physics().ray({0,0,.8f},{0,4,0}); };
+    const auto advance = [&] {
+        const auto cap = dao::port::physics::creatureCapsule(1.6f,.35f,true);
+        return scene.physics().stepFrom(scene.physics().feet(),cap,0,4);
+    };
+    expect(scene.residentFeet(0) && !scene.residentFeet(1) && drawn(0) && hit() &&
+           advance().feet.y<2,"activation staging");
+    unsigned refused = 99;
+    const Scene::ResidentChanges blocked{{0,false},{1,true},{2,true}};
+    expect(!scene.canSetResidentsActive(blocked,&refused) && refused==2 &&
+           !scene.setResidentsActive(blocked) && drawn(0) && hit(),"partial batch activation");
+    expect(!scene.canSetResidentActive(1,true) && !scene.setResidentActive(1,true),
+           "occupied resident spawn");
+    expect(!scene.setResidentActive(3,true) && !scene.setResidentActive(4,false),
+           "missing floor or out-of-range resident");
+    const Scene::ResidentChanges swap{{1,true},{0,true},{0,false},{2,true},{2,false}};
+    expect(scene.canSetResidentsActive(swap) && drawn(0) && scene.setResidentsActive(swap) &&
+           !scene.residentFeet(0) && scene.residentFeet(1) && drawn(1) && hit(),
+           "resident exchange or last write order");
+    expect(scene.setResidentActive(1,false) && !hit() && advance().feet.y>3.9f,
+           "disabled capsule still blocks movement or ray");
+    scene.prepare(frame,960,544);
+    expect(frame.batches.empty() && frame.contacts.count==0,"disabled resident still visible");
+    expect(!scene.setResidentsActive({{0,true},{1,true}}) && !hit(),"simultaneous collision");
+    expect(scene.setResidentActive(0,true) && drawn(0) && hit() && advance().feet.y<2,"reactivation");
+    area.objects[3].active = 1;
+    invalid([&] { Scene rejected(pack,Population::capacity,&area); });
+    area.objects[3].active = 0;
+    area.objects[0].active = 0;
+    Scene restored(std::move(pack),Population::capacity,&area);
+    expect(!restored.residentFeet(0) && restored.setResidentActive(0,true),
+           "inactive saved actor could not reappear");
 }
 
 struct DryRun final : Renderer {
@@ -387,6 +469,7 @@ int main(int argc, char **argv) try
 #endif
     small();
     actorBindings();
+    residentActivation();
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];

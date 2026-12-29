@@ -11,7 +11,8 @@
 
 namespace dao::vita::convert {
 void areaActors(Pack &pack, const data::Installation &game, const std::string &resource,
-                const std::string &companionTag, Word count, Word lod, Word maxSize, bool optional)
+                const std::string &companionTag, Word count, Word lod, Word maxSize, bool optional,
+                bool includeInactive)
 {
     ImportCounts counts;
     const auto area = importArea(game,resource,counts);
@@ -21,23 +22,29 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
     if (traveling!=world::unknown)
         std::printf("traveling_actor_record=%u\n",area.objects[traveling].record);
 
-    // Keep speakers first, then order by distance and original order.
-    // Restrict this snapshot to active placements in this specific ARE.
-    std::vector<std::tuple<bool,float,unsigned>> ordered;
+    // Initially active actors consume the budget first. Within each
+    // group prefer speakers, then distance and original order.
+    std::vector<std::tuple<bool,bool,float,unsigned>> ordered;
     const auto *origin = pack.header.spawn;
+    unsigned speakers = 0, inactive = 0, skipped = 0;
     for (unsigned i = 0; i < area.objects.size(); ++i) {
         const auto &o = area.objects[i];
-        if (o.type!=world::Type::creature || !o.active || !o.resource || i==traveling) continue;
+        if (o.type!=world::Type::creature || (!o.active && !includeInactive) ||
+            !o.resource || i==traveling) continue;
+        if (!uniqueActorPlacement(area,o,false)) {
+            std::printf("skipped_actor_record=%u reason=ambiguous-placement\n",o.record);
+            ++skipped;
+            continue;
+        }
         const auto *behavior = area.behavior(i);
         if (behavior && behavior->stealth!=world::unknown && behavior->stealth) continue;
         const bool speaker = o.interactive && behavior && behavior->conversation &&
                              !world::equal(area.text(behavior->conversation),"none");
         const float x = o.feet.x-origin[0], y = o.feet.y-origin[1], z = o.feet.z-origin[2];
-        ordered.emplace_back(!speaker,x*x+y*y+z*z,i);
+        ordered.emplace_back(!o.active,!speaker,x*x+y*y+z*z,i);
     }
     std::sort(ordered.begin(),ordered.end());
-    unsigned speakers = 0, skipped = 0;
-    for (const auto &[ambient,distance,index] : ordered) {
+    for (const auto &[hidden,ambient,distance,index] : ordered) {
         if (pack.population.count==count) break;
         const auto &o = area.objects[index];
         Pack guest;
@@ -63,12 +70,13 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         }
         attachResident(pack,guest,seconds);
         speakers += !ambient;
-        std::printf("actor_record=%u resident=%u speaker=%d prone=%d\n",
-                    o.record,pack.population.count-1,!ambient,prone);
+        inactive += hidden;
+        std::printf("actor_record=%u resident=%u speaker=%d prone=%d active=%d\n",
+                    o.record,pack.population.count-1,!ambient,prone,!hidden);
     }
     if (!optional && !pack.population.count)
-        throw std::runtime_error("No supported active actors in the campaign area");
-    std::printf("area_actors=%u requested=%u speakers=%u skipped=%u\n",
-                pack.population.count,count,speakers,skipped);
+        throw std::runtime_error("No supported actors in the campaign area");
+    std::printf("area_actors=%u requested=%u speakers=%u skipped=%u inactive=%u\n",
+                pack.population.count,count,speakers,skipped,inactive);
 }
 } // namespace dao::vita::convert

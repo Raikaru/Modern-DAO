@@ -31,13 +31,25 @@ inline unsigned activeActorFor(const world::Area &area, std::string_view tag)
     return result;
 }
 
+inline bool uniqueActorPlacement(const world::Area &area, const world::Object &o, bool activeOnly)
+{
+    for (const auto &other : area.objects)
+        if (&other!=&o && other.type==world::Type::creature && (!activeOnly || other.active) &&
+            other.feet.x==o.feet.x && other.feet.y==o.feet.y && other.feet.z==o.feet.z &&
+            other.yaw==o.yaw) return false;
+    return true;
+}
+
 // For --area-actors scenes only. Match before snapping feet to collision.
 // Saved residents may have moved since placement and do not carry IDs.
-inline unsigned residentFor(const world::Area &area, unsigned objectIndex, const Population &population)
+// A script may change the active bit, so persistent bindings must remain
+// unambiguous even when walking back into a previously visited area.
+inline unsigned placedResidentFor(const world::Area &area, unsigned objectIndex,
+                                  const Population &population, bool activeOnly = false)
 {
     if (objectIndex>=area.objects.size() || population.count>Population::capacity) return world::unknown;
     const auto &o = area.objects[objectIndex];
-    if (o.type!=world::Type::creature || !o.active) return world::unknown;
+    if (o.type!=world::Type::creature || (activeOnly && !o.active)) return world::unknown;
     const auto placed = [&](const float *feet, float yaw) {
         return feet[0]==o.feet.x && feet[1]==o.feet.y && feet[2]==o.feet.z && yaw==o.yaw;
     };
@@ -48,12 +60,12 @@ inline unsigned residentFor(const world::Area &area, unsigned objectIndex, const
         if (result!=world::unknown) return world::unknown;
         result = i;
     }
-    if (result!=world::unknown) {
-        for (const auto &other : area.objects)
-            if (&other!=&o && other.type==world::Type::creature && other.active &&
-                other.feet.x==o.feet.x && other.feet.y==o.feet.y && other.feet.z==o.feet.z &&
-                other.yaw==o.yaw) return world::unknown;
-    }
+    if (result!=world::unknown && !uniqueActorPlacement(area,o,activeOnly)) return world::unknown;
     return result;
+}
+
+inline unsigned residentFor(const world::Area &area, unsigned objectIndex, const Population &population)
+{
+    return placedResidentFor(area,objectIndex,population,true);
 }
 } // namespace dao::vita

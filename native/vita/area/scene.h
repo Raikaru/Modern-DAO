@@ -7,6 +7,8 @@
 #endif
 #include <array>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace dao::vita {
 namespace world { class Area; }
@@ -47,6 +49,14 @@ public:
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
+    // Entries are (resident index, active) in script order. Only the final
+    // value for each actor matters. A failed batch changes no resident.
+    using ResidentChange = std::pair<unsigned,bool>;
+    using ResidentChanges = std::vector<ResidentChange>;
+    bool canSetResidentsActive(const ResidentChanges &changes, unsigned *refused = nullptr) const;
+    bool setResidentsActive(const ResidentChanges &changes, unsigned *refused = nullptr);
+    bool canSetResidentActive(unsigned index, bool active) const;
+    bool setResidentActive(unsigned index, bool active);
     const char *message() const { return messageTime > 0 ? notice : ""; }
     Vec3 camera() const { return eye; }
     float heading() const { return yaw; }
@@ -87,11 +97,15 @@ private:
         gfx::Matrix model{};
         GroundContact ground{};
         collision::BodyId body = collision::noBody;
-        bool prone = false;
-        bool present() const { return prone || body!=collision::noBody; }
+        bool prone = false, active = false;
+        bool supported() const { return prone || body!=collision::noBody; }
         unsigned sampled = 0;
         std::uint32_t roomMask = 0;
     };
+    using ResidentPlan = std::array<bool,Population::capacity>;
+    bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
+                       unsigned *refused, bool checkFollower = true) const;
+    void applyResidents(const ResidentPlan &target, bool animate);
     void populate(const world::Area *placements);
     void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);

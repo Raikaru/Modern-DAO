@@ -207,12 +207,38 @@ placement data still shows the baked pose with upright collision.
 Changes to this state, including scripted wake-up, need live animation
 and collision updates.
 
-For these scenes, `residentFor` matches a unique active placement to
-the stored coordinates and heading before any terrain correction.
-`Scene::residentFeet` returns a position only for a resident whose
-collision placement succeeded. A party member can instead use the
-follower's current position. Saved rosters can have moved since placement,
-so use these matches only for explicitly converted area rosters.
+Add `--inactive-actors` to fill unused actor slots with initially inactive
+placements. This option requires `--area-actors`. The active roster takes
+priority and the same limit of twelve applies to the combined set. Both
+sets occupy space in the DAV, the texture cache, animation palettes, mesh
+buffers and physics world. Only active characters draw and animate.
+Use these files with a campaign scene and the matching area data. An
+older viewer without placement data cannot tell which actors to hide.
+
+For one private Forest Clearing conversion at `bed100wp_from_ruins`,
+adding the six initially inactive actors to five active residents raised
+the DAV from 10,108,192 to 11,319,476 bytes. Both used a saved player
+and companion, player LOD 2, resident LOD 3, 256-pixel textures, BC,
+mesh simplification and packed collision. A desktop replay with an
+8 MiB texture budget measured roughly 1.0 MB more live host heap and
+1.2 MB more reserved graphics buffers in the GXM allocator model. These
+measurements exclude display buffers, the campaign and Vita runtime.
+
+In campaign scenes `placedResidentFor` matches the original coordinates and
+heading before any terrain correction. A saved inactive actor can still
+be identified. Ambiguous placement coordinates and headings are excluded.
+`Scene::residentFeet` returns a position only for an active, supported
+resident. A party member can instead use the follower's current position.
+Saved rosters can have moved since placement, so use these matches only
+for explicitly converted area rosters.
+
+When staging a transition, an unsupported active placement prevents the
+replacement scene from loading. An inactive placement without ground
+cannot be activated. For scripted changes, pass resident indices and
+active flags in script order to `Scene::canSetResidentsActive` and
+`Scene::setResidentsActive`. The final value for each resident wins.
+Conflicts with the party or another actor in the resulting set reject
+the batch before rendering or collision state changes.
 
 This initial snapshot does not infer script-driven spawning, changes to
 equipment or materials after loading, combat activity, speech animation
