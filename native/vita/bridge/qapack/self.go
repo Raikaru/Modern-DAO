@@ -101,7 +101,10 @@ func inspectSelf(b []byte) (string, error) {
 func unexpectedContent(b []byte) bool {
 	for _, text := range []string{
 		"DAOVITA\x00\x02\x00\x00\x00", "DAOVITA\x00\x03\x00\x00\x00",
-		"DAOVITA\x00\x04\x00\x00\x00", "DCPK\x01\x00\x00\x00",
+		"DAOVITA\x00\x04\x00\x00\x00", "DAOVITA\x00\x05\x00\x00\x00",
+		"DAOWORLD\x01\x00\x00\x00", "DAOWORLD\x02\x00\x00\x00",
+		"DAOWORLD\x03\x00\x00\x00",
+		"DCPK\x01\x00\x00\x00",
 		"GFF V4.", "ERF V2.", "ERF V3.",
 	} {
 		if bytes.Contains(b, []byte(text)) {

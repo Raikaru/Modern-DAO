@@ -50,7 +50,7 @@ func areaPair(dav, collision []byte) bool {
 		return false
 	}
 	version := binary.LittleEndian.Uint32(dav[8:])
-	return (version >= 2 && version <= 4) && len(collision) >= 16 &&
+	return (version >= 2 && version <= 5) && len(collision) >= 16 &&
 		int(binary.LittleEndian.Uint32(dav[124:])) == len(collision) &&
 		binary.LittleEndian.Uint32(dav[128:]) == crc32.ChecksumIEEE(collision)
 }

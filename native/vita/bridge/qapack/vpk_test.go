@@ -195,6 +195,8 @@ func TestSelf(t *testing.T) {
 	for _, unwanted := range []string{
 		buildMarker, "savegame.das", "bad.SUPRX", "ux0:data/private", "UX0:app/", "C:\\Users\\",
 		"DAOVITA\x00\x04\x00\x00\x00", "NXUSTREAM\x00\x00\x19\x01\x00\x00\x67\x00\x00\x00",
+		"DAOVITA\x00\x05\x00\x00\x00", "DAOWORLD\x01\x00\x00\x00", "DAOWORLD\x02\x00\x00\x00",
+		"DAOWORLD\x03\x00\x00\x00",
 	} {
 		b := testSelf()
 		copy(b[4200:], unwanted)
