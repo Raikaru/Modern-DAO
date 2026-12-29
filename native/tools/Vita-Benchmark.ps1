@@ -6,6 +6,8 @@ param(
     [string]$Package = (Join-Path $PSScriptRoot 'dao-physics.vpk'),
     [string]$OutputFolder = (Join-Path $PSScriptRoot 'results'),
     [switch]$AlreadyInstalled,
+    [switch]$Linked,
+    [string]$QueueFolder,
     [ValidatePattern('^[0-9a-f]{32}$')][string]$Collect,
     [ValidateRange(1,120)][int]$WaitMinutes = 12
 )
@@ -42,18 +44,27 @@ function Invoke-VitaTransfer([string]$File, [string]$Local, [switch]$Upload, [in
     return $LASTEXITCODE -eq 0
 }
 
-function Read-VitaResults([string]$Path, [string]$Expected) {
+function Read-VitaResults([string]$Path, [string]$Expected, [string]$Platform = 'vita', [string]$Preset = 'standard') {
     $info = Get-Item -LiteralPath $Path
     if ($info.Length -lt 100 -or $info.Length -gt 65536) { return }
     $lines = [IO.File]::ReadAllLines($info.FullName)
     $header = 'run_id,pass,platform,box3d_revision,disable_simd,workload,iterations,items_per_iteration,finite,correct,elapsed_us,status'
     if ($lines.Count -ne 19 -or $lines[0] -cne $header) { return }
     $work = @('rays','sweeps','walking','active','sleeping','cloth')
+    $counts = @(1024,384,384,120,120,90)
+    $items = @(1,1,1,32,32,64)
+    switch ($Preset) {
+        'queries' { $counts[0] = 4096; $counts[1] = 1536; $counts[2] = 1536 }
+        'crowd'   { $items[3] = 128; $items[4] = 128 }
+        'cloth'   { $items[5] = 256 }
+        'standard' { }
+        default { return }
+    }
     $revision = ''
     for ($i = 0; $i -lt 18; ++$i) {
         $v = $lines[$i+1].Split(',')
         if ($v.Length -ne 12 -or $v[0] -cne $Expected -or $v[1] -cne [string](1+[Math]::Floor($i/6)) -or
-            $v[2] -cne 'vita' -or $v[3] -cnotmatch '^([0-9a-f]{40}|unversioned)$' -or
+            $v[2] -cne $Platform -or $v[3] -cnotmatch '^([0-9a-f]{40}|unversioned)$' -or
             $v[4] -cnotmatch '^[01]$' -or $v[5] -cne $work[$i%6] -or $v[11] -cnotmatch '^(PASS|FAIL)$') { return }
         if ($i -eq 0) { $revision = $v[3] }
         if ($revision -cne $v[3]) { return }
@@ -61,10 +72,16 @@ function Read-VitaResults([string]$Path, [string]$Expected) {
         $ok = [long]$v[6] -gt 0 -and [long]$v[7] -gt 0 -and [long]$v[10] -gt 0 -and
               $v[8] -ceq $v[6] -and $v[9] -ceq $v[6]
         if ($ok -ne ($v[11] -ceq 'PASS')) { return }
+        if ($ok -and ([long]$v[6] -ne $counts[$i%6] -or [long]$v[7] -ne $items[$i%6])) { return }
     }
     $lines | ConvertFrom-Csv
 }
 
+if ($Linked) {
+    if ($Collect) { throw 'Use -Collect only for the offline test.' }
+    . (Join-Path $PSScriptRoot 'Vita-Link.ps1')
+    $QueueFolder = Select-PhysicsFolder $QueueFolder
+}
 if (!$Address) { $Address = Read-Host 'VitaShell FTP address on your Wi-Fi, including the port' }
 $endpoint = Get-VitaEndpoint $Address
 $curlName = if ($env:OS -eq 'Windows_NT') { 'curl.exe' } else { 'curl' }
@@ -91,10 +108,23 @@ try {
                 throw 'Package transfer failed. Check VitaShell FTP and the Wi-Fi address before installing.'
             }
         }
-        [IO.File]::WriteAllText($ticket, $runId, [Text.Encoding]::ASCII)
-        if (!(Invoke-VitaTransfer 'run.txt' $ticket -Upload)) { throw 'Could not send the test identifier.' }
+        if ($Linked) {
+            $pair = New-PhysicsPairing
+            [IO.File]::WriteAllText($ticket, $pair, [Text.Encoding]::ASCII)
+            if (!(Invoke-VitaTransfer 'link.txt' $ticket -Upload)) { throw 'Could not stage the local pairing.' }
+            [IO.File]::Delete($ticket)
+        } else {
+            [IO.File]::WriteAllText($ticket, $runId, [Text.Encoding]::ASCII)
+            if (!(Invoke-VitaTransfer 'run.txt' $ticket -Upload)) { throw 'Could not send the test identifier.' }
+        }
         if (!$AlreadyInstalled) {
             Write-Host 'Stop FTP and install ux0:data/dao-physics/dao-physics.vpk in VitaShell.'
+        }
+        if ($Linked) {
+            Write-Host 'Stop FTP. Launch DAO Physics. After the startup checks press Triangle to link.'
+            Write-Host 'Leave the app and this window open. Press Cross on the Vita to stop.'
+            Start-PhysicsLink ([ipaddress]::Parse(([uri]$endpoint).Host)) $pair $QueueFolder $csv $WaitMinutes
+            exit 0
         }
         Write-Host 'Launch DAO Physics once. After all three passes, exit and turn VitaShell FTP back on.'
     }

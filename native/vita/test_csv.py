@@ -13,7 +13,7 @@ WORKLOADS = (("rays", 1024, 1), ("sweeps", 384, 1), ("walking", 384, 1),
 TOKEN = b"0123456789abcdef" * 2
 
 
-def check_results(path, token, revision, scalar):
+def check_results(path, token, revision, scalar, preset="standard"):
     with path.open(newline="", encoding="ascii") as stream:
         reader = csv.reader(stream)
         assert next(reader) == HEADER
@@ -21,6 +21,12 @@ def check_results(path, token, revision, scalar):
     assert len(rows) == 3 * len(WORKLOADS)
     for i, row in enumerate(rows):
         workload, count, items = WORKLOADS[i % len(WORKLOADS)]
+        if preset == "queries" and workload in ("rays", "sweeps", "walking"):
+            count *= 4
+        if preset == "crowd" and workload in ("active", "sleeping"):
+            items = 128
+        if preset == "cloth" and workload == "cloth":
+            items = 256
         expected = [token, str(1 + i // len(WORKLOADS)), "host", revision, scalar,
                     workload, str(count), str(items), str(count), str(count)]
         assert row[:10] == expected, (expected, row)

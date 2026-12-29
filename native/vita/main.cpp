@@ -1,10 +1,12 @@
 // Synthetic scenes only. The host and handheld run the same workloads.
 #include "physics/cloth.h"
 #include "physics/queries.h"
+#include "smoke.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <stdexcept>
 #include <string>
@@ -27,6 +29,7 @@ std::uint64_t micros()
 
 namespace {
 using namespace dao::collision;
+using smoke::Preset;
 namespace settings = dao::port::physics;
 
 // The optional token lets an external collector distinguish a completed
@@ -101,25 +104,29 @@ Area room()
     return area;
 }
 
-Result rays()
+Result rays(Preset preset)
 {
+    const bool large = preset == Preset::queries;
+    const int span = large ? 8 : 4;
+    const float edge = float(span + 2);
+    const unsigned side = 2*span + 1;
     Area area;
-    area.meshes.push_back({{{-6,-6,0}, {6,-6,0}, {6,6,0}, {-6,6,0}}, {0,1,2, 0,2,3}});
+    area.meshes.push_back({{{-edge,-edge,0}, {edge,-edge,0}, {edge,edge,0}, {-edge,edge,0}}, {0,1,2, 0,2,3}});
     auto &actor = area.actors.emplace_back();
     Shape floor;
     floor.kind = Kind::mesh;
     floor.mask = 0x20;
     actor.shapes.push_back(floor);
-    for (int y = -4; y <= 4; ++y)
-        for (int x = -4; x <= 4; ++x)
+    for (int y = -span; y <= span; ++y)
+        for (int x = -span; x <= span; ++x)
             actor.shapes.push_back(box({float(x),float(y),.125f}, {.25f,.25f,.125f}));
     const World world(area);
     QueryFilter filter;
     filter.include = 0x20;
-    return measure(1024, 1, [&](unsigned i) {
+    return measure(large ? 4096 : 1024, 1, [&](unsigned i) {
         const bool center = !(i % 2);
-        const float x = float((i/2)%9) - 4 + (center ? 0.f : .5f);
-        const float y = float((i/18)%9) - 4;
+        const float x = float((i/2)%side) - span + (center ? 0.f : .5f);
+        const float y = float((i/(2*side))%side) - span;
         const auto h = raycastClosest(world, {x,y,4}, {0,0,-5}, filter);
         if (!h) return Sample{false, false};
         return Sample{finite(h->point) && finite(h->normal) && std::isfinite(h->distance),
@@ -128,10 +135,10 @@ Result rays()
     });
 }
 
-Result sweeps()
+Result sweeps(Preset preset)
 {
     const World world(room());
-    return measure(384, 1, [&](unsigned i) {
+    return measure(preset == Preset::queries ? 1536 : 384, 1, [&](unsigned i) {
         Pose start;
         start.position = {1, float(i%13)*.25f-1.5f, 1};
         const auto shape = i%3 == 0 ? QueryShape::sphere(start.position, .15f) :
@@ -146,12 +153,12 @@ Result sweeps()
     });
 }
 
-Result walking()
+Result walking(Preset preset)
 {
     const World world(room());
     const auto cap = settings::creatureCapsule(1.6f, .35f, true);
     Vec3 p{};
-    return measure(4*96, 1, [&](unsigned i) {
+    return measure(preset == Preset::queries ? 16*96 : 4*96, 1, [&](unsigned i) {
         const unsigned frame = i%96;
         if (!frame) p = {-2,0,cap.centerAboveFeet};
         const auto move = world.move(cap, p, .0625f, 0);
@@ -164,7 +171,7 @@ Result walking()
     });
 }
 
-Result bodies(bool sleeping)
+Result bodies(Preset preset, bool sleeping)
 {
     Area area;
     area.actors.emplace_back().shapes.push_back(box({0,0,-.5f}, {10,10,.5f}));
@@ -180,10 +187,12 @@ Result bodies(bool sleeping)
     sphere.group = 1;
     Actor actor;
     actor.shapes.push_back(sphere);
-    constexpr unsigned count = 32;
-    BodyId ids[count];
+    const unsigned width = preset == Preset::crowd ? 16 : 8;
+    const unsigned count = width * width / 2;
+    std::vector<BodyId> ids(count);
     for (unsigned i = 0; i < count; ++i) {
-        actor.pose.position = {float(i%8)-3.5f, float(i/8)-1.5f, sleeping ? .25f : 2.f};
+        actor.pose.position = {float(i%width) - (width-1)*.5f, float(i/width) - (width/2-1)*.5f,
+                               sleeping ? .25f : 2.f};
         ids[i] = world.createBody(actor, options);
     }
     return measure(120, count, [&](unsigned i) {
@@ -208,14 +217,15 @@ Result bodies(bool sleeping)
     });
 }
 
-Result cloth()
+Result cloth(Preset preset)
 {
-    constexpr unsigned width = 8, particles = width*width;
+    const unsigned width = preset == Preset::cloth ? 16 : 8, particles = width*width;
+    const float spacing = .875f / (width-1);
     std::vector<Vec3> points;
     std::vector<unsigned> indices;
     for (unsigned y = 0; y < width; ++y) {
         for (unsigned x = 0; x < width; ++x) {
-            points.push_back({.125f*x,.125f*y,1.5f});
+            points.push_back({spacing*x,spacing*y,1.5f});
             const unsigned a = y*width + x;
             if (x+1 < width && y+1 < width)
                 indices.insert(indices.end(), {a,a+1,a+width, a+1,a+width+1,a+width});
@@ -243,6 +253,64 @@ Result cloth()
 }
 } // namespace
 
+smoke::Report smoke::measure(Preset preset, const char *token, const std::function<bool()> &cancel)
+{
+    Report report;
+    report.csv.reserve(4096);
+    report.csv = "run_id,pass,platform,box3d_revision,disable_simd,workload,iterations,items_per_iteration,"
+                 "finite,correct,elapsed_us,status\n";
+    struct Test { const char *name; Result (*run)(Preset); };
+    const Test tests[] = {{"rays", rays}, {"sweeps", sweeps}, {"walking", walking},
+                          {"active", [](Preset p) { return bodies(p, false); }},
+                          {"sleeping", [](Preset p) { return bodies(p, true); }}, {"cloth", cloth}};
+    for (unsigned pass = 1; pass <= 3; ++pass) {
+        for (unsigned row = 0; row < sizeof(tests)/sizeof(tests[0]); ++row) {
+            if (cancel && cancel()) return {{}, false};
+            const auto &test = tests[row];
+            Result r;
+            try {
+                r = test.run(preset);
+            } catch (const std::exception &e) {
+                std::fprintf(stderr, "%s failed (%s)\n", test.name, e.what());
+            }
+            const char *status = r.passed() ? "PASS" : "FAIL";
+            report.passed &= r.passed();
+            const auto elapsed = static_cast<unsigned long long>(r.elapsed);
+            char line[256];
+            const int n = std::snprintf(line, sizeof(line), "%s,%u,%s,%s,%d,%s,%u,%u,%u,%u,%llu,%s\n",
+                                        token, pass, platform, DAO_BOX_REVISION, DAO_BOX_SCALAR, test.name,
+                                        r.iterations, r.items, r.finite, r.correct, elapsed, status);
+            if (n <= 0 || size_t(n) >= sizeof(line)) return {{}, false};
+            report.csv.append(line, size_t(n));
+#ifdef DAO_VITA
+            device::row(pass, row, test.name, r.passed(), r.elapsed);
+#else
+            if (!cancel)
+                std::printf("%u %s %-8s %u/%u correct, %u finite, %llu us\n", pass, status, test.name, r.correct,
+                            r.iterations, r.finite, elapsed);
+#endif
+        }
+    }
+    return report;
+}
+
+bool smoke::save(const char *path, const std::string &csv)
+{
+    if (csv.empty()) return false;
+    const auto temporary = std::string(path) + ".tmp";
+    auto *file = std::fopen(temporary.c_str(), "wb");
+    if (!file) return false;
+    bool saved = std::fwrite(csv.data(), 1, csv.size(), file) == csv.size();
+    if (std::fclose(file) != 0) saved = false;
+#ifdef DAO_VITA
+    if (saved) saved = device::publish(temporary.c_str());
+#else
+    if (saved) saved = std::rename(temporary.c_str(), path) == 0;
+#endif
+    if (!saved) std::remove(temporary.c_str());
+    return saved;
+}
+
 int main(int argc, char **argv)
 {
 #ifdef DAO_VITA
@@ -252,6 +320,10 @@ int main(int argc, char **argv)
     const char *path = device::results;
     const auto token = runId(device::marker);
 #else
+#ifdef DAO_VITA_LINK
+    if (argc >= 2 && std::strcmp(argv[1], "--link") == 0)
+        return argc == 3 ? smoke::linked(argv[2]) : 2;
+#endif
     if (argc > 3) {
         std::fprintf(stderr, "usage: dao_physics_smoke [results.csv [run.txt]]\n");
         return 2;
@@ -259,48 +331,17 @@ int main(int argc, char **argv)
     const char *path = argc >= 2 ? argv[1] : "results.csv";
     const auto token = runId(argc == 3 ? argv[2] : nullptr);
 #endif
-    const auto temporary = std::string(path) + ".tmp";
-    auto *file = std::fopen(temporary.c_str(), "wb");
-    bool saved = file && std::fputs("run_id,pass,platform,box3d_revision,disable_simd,workload,iterations,items_per_iteration,"
-                                    "finite,correct,elapsed_us,status\n", file) >= 0;
-    struct Test { const char *name; Result (*run)(); };
-    const Test tests[] = {{"rays", rays}, {"sweeps", sweeps}, {"walking", walking},
-                          {"active", [] { return bodies(false); }},
-                          {"sleeping", [] { return bodies(true); }}, {"cloth", cloth}};
-    bool passed = true;
-    for (unsigned pass = 1; pass <= 3; ++pass) {
-        for (unsigned row = 0; row < sizeof(tests)/sizeof(tests[0]); ++row) {
-            const auto &test = tests[row];
-            Result r;
-            try {
-                r = test.run();
-            } catch (const std::exception &e) {
-                std::fprintf(stderr, "%s failed (%s)\n", test.name, e.what());
-            }
-            const char *status = r.passed() ? "PASS" : "FAIL";
-            passed &= r.passed();
-            const auto elapsed = static_cast<unsigned long long>(r.elapsed);
-            if (saved) {
-                saved = std::fprintf(file, "%s,%u,%s,%s,%d,%s,%u,%u,%u,%u,%llu,%s\n", token.c_str(), pass,
-                                     platform, DAO_BOX_REVISION, DAO_BOX_SCALAR, test.name, r.iterations, r.items,
-                                     r.finite, r.correct, elapsed, status) > 0 && std::fflush(file) == 0;
-            }
+    const auto report = smoke::measure(Preset::standard, token.c_str());
+    const bool saved = smoke::save(path, report.csv);
 #ifdef DAO_VITA
-            device::row(pass, row, test.name, r.passed(), r.elapsed);
+    const bool selected = device::finish(report.passed, saved);
+#ifdef DAO_VITA_LINK
+    if (selected) return smoke::linked("ux0:data/dao-physics");
 #else
-            std::printf("%u %s %-8s %u/%u correct, %u finite, %llu us\n", pass, status, test.name, r.correct,
-                        r.iterations, r.finite, elapsed);
+    (void)selected;
 #endif
-        }
-    }
-    if (file && std::fclose(file) != 0) saved = false;
-#ifdef DAO_VITA
-    if (saved) saved = device::publish(temporary.c_str());
-    device::finish(passed, saved);
 #else
-    if (saved) saved = std::rename(temporary.c_str(), path) == 0;
-    if (!saved && file) std::remove(temporary.c_str());
     if (!saved) std::fprintf(stderr, "Could not write %s\n", path);
 #endif
-    return !saved ? 2 : passed ? 0 : 1;
+    return !saved ? 2 : report.passed ? 0 : 1;
 }

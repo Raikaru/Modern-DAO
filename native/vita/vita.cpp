@@ -118,24 +118,78 @@ bool publish(const char *temporary)
     return true;
 }
 
-void finish(bool pass, bool saved)
+bool finish(bool pass, bool saved)
 {
-    if (!frame) return;
+    if (!frame) return false;
     sceDisplayWaitVblankStart();
     bar(650, 33, 270, 40, page);
     label(652, 41, pass ? "ALL PASSED" : "CHECK FAILED", pass ? green : red);
     label(44, 445, saved ? results : "COULD NOT SAVE RESULTS.CSV", saved ? muted : red, 2);
+#ifdef DAO_VITA_LINK
+    label(44, 489, "TRIANGLE TO LINK     CROSS TO EXIT", text);
+#else
     label(44, 489, "PRESS CROSS TO EXIT", text);
+#endif
     // Require a fresh press so the button used to launch cannot dismiss
     // a short run. The OS reclaims the scanout buffer on process exit.
     bool released = false;
     for (;;) {
         SceCtrlData pad{};
         if (sceCtrlPeekBufferPositive(0, &pad, 1) > 0) {
+#ifdef DAO_VITA_LINK
+            if (!(pad.buttons & (SCE_CTRL_CROSS | SCE_CTRL_TRIANGLE))) released = true;
+            else if (released) return !(pad.buttons & SCE_CTRL_CROSS);
+#else
             if (!(pad.buttons & SCE_CTRL_CROSS)) released = true;
-            else if (released) break;
+            else if (released) return false;
+#endif
         }
         sceDisplayWaitVblankStart();
     }
 }
+
+#ifdef DAO_VITA_LINK
+bool exitPressed()
+{
+    SceCtrlData pad{};
+    return sceCtrlPeekBufferPositive(0, &pad, 1) > 0 && (pad.buttons & SCE_CTRL_CROSS);
+}
+
+void listening(const char *address, unsigned port)
+{
+    char endpoint[64];
+    std::snprintf(endpoint, sizeof(endpoint), "LAN %s:%u", address, port);
+    bar(40, 430, 890, 100, page);
+    label(44, 445, endpoint, text);
+    label(44, 489, "LINK OPEN FOR UP TO 2 HOURS    CROSS TO EXIT", muted, 2);
+    bar(650, 33, 270, 40, page);
+    label(652, 41, "LINK READY", green);
+}
+
+void job(const char *name)
+{
+    bar(650, 33, 270, 40, page);
+    label(652, 41, name, text);
+    bar(40, 128, 880, 6*48, page);
+    for (unsigned i = 0; i < 6; i += 2) bar(40, 128+i*48, 880, 48, stripe);
+    bar(545, 430, 385, 50, page);
+}
+
+void ready(bool pass, bool sent, bool saved)
+{
+    bar(650, 33, 270, 40, page);
+    label(652, 41, pass ? "LINK READY" : "CHECK FAILED", pass ? green : red);
+    label(550, 445, !sent ? "SEND FAILED" : saved ? "SENT" : "SENT / SAVE FAILED", sent && saved ? green : red);
+}
+
+void stopped(const char *reason)
+{
+    bar(650, 33, 270, 40, page);
+    label(652, 41, "LINK CLOSED", muted);
+    bar(40, 430, 890, 100, page);
+    label(44, 445, reason, text);
+    label(44, 489, "PRESS CROSS TO EXIT", text);
+    while (!exitPressed()) sceDisplayWaitVblankStart();
+}
+#endif
 } // namespace device
