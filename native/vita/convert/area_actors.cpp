@@ -47,10 +47,11 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         h.spawn[1] = o.feet.y;
         h.spawn[2] = o.feet.z;
         h.yaw = o.yaw;
+        const bool prone = startsProne(area,o);
         float seconds;
         try {
             seconds = templateCharacter(guest,game,placements,o.record,
-                                        std::string(area.text(o.resource)),lod,maxSize,pack.header.frames);
+                                        std::string(area.text(o.resource)),lod,maxSize,pack.header.frames,prone);
         } catch (const std::runtime_error &error) {
             std::printf("skipped_actor_record=%u reason=%s\n",o.record,error.what());
             ++skipped;
@@ -62,7 +63,8 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         }
         attachResident(pack,guest,seconds);
         speakers += !ambient;
-        std::printf("actor_record=%u resident=%u speaker=%d\n",o.record,pack.population.count-1,!ambient);
+        std::printf("actor_record=%u resident=%u speaker=%d prone=%d\n",
+                    o.record,pack.population.count-1,!ambient,prone);
     }
     if (!optional && !pack.population.count)
         throw std::runtime_error("No supported active actors in the campaign area");

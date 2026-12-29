@@ -197,6 +197,16 @@ record and resident index. If one active local creature has the traveling
 companion's tag, only the mobile party version appears. A duplicate tag
 does not establish identity.
 
+The converter reads fixed bodies and modular heads from the original
+appearance and part tables as well as humanoid face morphs. This includes
+wolves, skeletons and darkspawn. A placement flagged to start dead or
+lying down holds the first pose of its own `dieloop` clip. Pass the matching
+`world::Area` to the `Scene` constructor to align that pose to supported
+ground and omit the upright collision capsule. A viewer without the
+placement data still shows the baked pose with upright collision.
+Changes to this state, including scripted wake-up, need live animation
+and collision updates.
+
 For these scenes, `residentFor` matches a unique active placement to
 the stored coordinates and heading before any terrain correction.
 `Scene::residentFeet` returns a position only for a resident whose

@@ -64,6 +64,14 @@ void actorBindings()
     expect(residentFor(area,0,roster)==0,"heading distinction");
     area.objects[0].feet.x += .001f;
     expect(residentFor(area,0,roster)==world::unknown,"accepted a nearby actor");
+    const char field[] = "CREATURE_SPAWN_DEAD";
+    const auto name = unsigned(area.strings.size());
+    area.strings.insert(area.strings.end(),field,field+sizeof(field));
+    area.variables = {{name,world::Value::integer,0},{name,world::Value::integer,2}};
+    area.objects[0].variables = 2;
+    expect(startsProne(area,area.objects[0]),"placement override did not select prone pose");
+    area.variables.back().data = 0;
+    expect(!startsProne(area,area.objects[0]),"standing actor lost collision");
 }
 
 struct DryRun final : Renderer {

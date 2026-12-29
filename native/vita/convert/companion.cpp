@@ -232,9 +232,11 @@ Equipment inventory(const Installation &game, Gff::Record member)
 // Equip_ItemList stores the slot as the GFF3 struct type. SetNumber only
 // selects among weapon sets. Read the original UTI material and variation
 // for an initial appearance, before level-dependent item progression.
-Equipment templateInventory(const Installation &game, const Gff3 &file, const Gff3::Record &fields)
+Equipment templateInventory(const Installation &game, const Gff3 &file, const Gff3::Record &fields,
+                            bool weaponsOnly = false)
 {
     Equipment items;
+    if (weaponsOnly && !fields.count("Equip_ItemList")) return items;
     const auto list = fields.at("Equip_ItemList");
     require(list.word(0)==15,"Missing template equipment list");
     const std::size_t offset = list.word(8);
@@ -245,6 +247,7 @@ Equipment templateInventory(const Installation &game, const Gff3 &file, const Gf
         const auto id = refs.word(i*4);
         const auto row = file.record(id);
         const auto slot = file.records.word(std::size_t(id)*12);
+        if (weaponsOnly && slot>offHand) continue;
         if (slot==helmet) throw std::runtime_error("Equipped helmets are unsupported");
         if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
         const auto set = row.find("SetNumber");
@@ -262,31 +265,35 @@ Equipment templateInventory(const Installation &game, const Gff3 &file, const Gf
         const Item value{base.word(8),style.get<std::uint8_t>(8),material};
         require(items.emplace(slot,value).second,"Duplicate template equipment slot");
     }
+    if (weaponsOnly) return items;
     return clothing(std::move(items));
 }
 
-Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
-                 View morph = {})
+std::string variationName(const Table &table, Word variation)
+{
+    auto result = table.text(variation,0x5d092182);
+    const auto name = table.text(variation,0xab6204fb);
+    if (!name.empty()) result += "_"+name;
+    return result+table.text(variation,0x1cc6f842);
+}
+
+Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
+               Outfit result, const Tint &skin)
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
     const Table appearance(game,"apr_base"), materials(game,"materialtypes");
     const Word type = visual.type, gender = visual.gender;
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
-    require(!race.empty() && appearance.text(type,0x5d092182)=="p" && (gender==1 || gender==2),
-            "Expected a humanoid character");
+    require(!race.empty() && (gender==1 || gender==2),"Missing character model prefix");
     if (sex.empty()) sex = gender==2 ? "f" : "m";
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
-    Outfit result;
-    const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
-                                             game.read(resource(visual.head,".mor")),result);
     std::vector<Part> body;
     for (Slot slot : {chest,gloves,boots,mainHand,offHand}) {
         if (!equipped.count(slot)) continue;
         const auto &item = equipped.at(slot);
         const Table variation(game,rules.text(items.number(item.base,0x43b54707),0xabd5a48d));
-        const auto model = variation.text(item.variation,0x5d092182)+"_"+
-                           variation.text(item.variation,0xab6204fb)+variation.text(item.variation,0x1cc6f842);
+        const auto model = variationName(variation,item.variation);
         Part part;
         if (item.material) part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
         if (slot>=chest) {
@@ -302,7 +309,8 @@ Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, 
             part.socket = sockets.text(id,0x90028895);
             require(!part.socket.empty(),"Missing sheathed weapon attachment");
             if (sockets.number(id,0x15a045b8))
-                part.displacement = items.offset(equipped.at(chest).base)+items.offset(item.base)+
+                part.displacement = (equipped.count(chest) ? items.offset(equipped.at(chest).base) : 0.f)+
+                                    items.offset(item.base)+
                                     appearance.offset(type)*(gender==2 ? .2f : 1.f);
             part.model = "w_"+model+"_0.mmh";
             result.parts.push_back(part);
@@ -313,12 +321,78 @@ Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, 
     return result;
 }
 
-std::string idleAnimation(const Installation &game, const Table &appearance, Word type)
+Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
+                 View morph = {})
+{
+    const Table appearance(game,"apr_base");
+    require(appearance.text(visual.type,0x5d092182)=="p","Expected a humanoid character");
+    Outfit result;
+    const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
+                                             game.read(resource(visual.head,".mor")),result);
+    return dressed(game,equipped,lod,visual,std::move(result),skin);
+}
+
+// CAppearance::PartModelName resolves fixed body models through APR.
+// Modular heads use PartList struct types as slots and a per-race GDA.
+Outfit creatureBody(const Installation &game, const Table &appearance, const Appearance &visual,
+                    const Gff3 &source, const Gff3::Record &fields, Word lod)
+{
+    const auto type = visual.type;
+    const auto kind = appearance.text(type,0x5d092182);
+    require(kind=="h" || kind=="w" || kind=="s","Unsupported appearance family");
+    Outfit result;
+    const auto append = [&](const std::string &base, bool headPart, bool required) {
+        require(!base.empty(),"Missing creature model");
+        Part part;
+        part.head = headPart;
+        for (const auto level : {lod,0u}) {
+            part.model = base+"_"+std::to_string(level)+".mmh";
+            if (game.contains(part.model)) break;
+        }
+        if (!game.contains(part.model)) part.model = resource(base,".mmh");
+        if (!game.contains(part.model)) {
+            require(!required,"Missing required creature model");
+            return;
+        }
+        result.parts.push_back(std::move(part));
+    };
+    append(appearance.text(type,0xfd8403d5),false,true);
+    if (kind!="h") return result;
+    const Table rules(game,"m2da_base");
+    const auto race = appearance.text(type,0x364f5082);
+    auto sex = appearance.text(type,0x7b02eb1a);
+    if (sex.empty()) sex = visual.gender==2 ? "f" : "m";
+    require(!race.empty(),"Missing creature model prefix");
+    const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
+    const auto list = fields.at("PartList");
+    require(list.word(0)==15,"Missing creature head slots");
+    const std::size_t offset = list.word(8);
+    const auto count = source.lists.word(offset);
+    require(count<=6,"Invalid creature head slot count");
+    const auto refs = source.lists.sub(offset+4,std::size_t(count)*4);
+    constexpr Word hash[] = {0x72a9cf04,0x08a324c1,0x513675a5,0x74296f4f};
+    for (Word i=0; i<count; ++i) {
+        const auto id = refs.word(i*4);
+        const auto row = source.record(id);
+        const auto slot = source.records.word(std::size_t(id)*12);
+        if (slot>=4) continue;
+        const auto variation = row.at("PartVariation").get<std::uint8_t>(8);
+        const auto table = appearance.number(type,hash[slot]);
+        if (!table || variation==255) continue;
+        const Table parts(game,rules.text(table,0xabd5a48d));
+        const auto model = variationName(parts,variation);
+        if (!model.empty()) append(prefix+model,true,slot==0);
+    }
+    return result;
+}
+
+std::string idleAnimation(const Installation &game, const Table &appearance, Word type,
+                          bool prone = false)
 {
     const auto treeName = appearance.text(type,0x500976ec);
     const Gff tree(game.read(resource(treeName,".anb")),"ANBT");
     for (auto track : tree.root().children(AnimationTree))
-        if (data::lower(track.text(AnimationTreeNodeName))=="pause")
+        if (data::lower(track.text(AnimationTreeNodeName))==(prone ? "dieloop" : "pause"))
             return resource(track.text(AnimationTreeNodeFile),".ani");
     throw std::runtime_error("Missing idle animation");
 }
@@ -326,7 +400,7 @@ std::string idleAnimation(const Installation &game, const Table &appearance, Wor
 
 float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
                         Word record, const std::string &name, Word lod, Word maxSize,
-                        Word totalFrames)
+                        Word totalFrames, bool prone)
 {
     const auto bytes = game.read(resource(name,".utc"));
     const Gff3 file(bytes,"UTC V3.2");
@@ -338,17 +412,31 @@ float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
     const auto fields = source.record(ref.word(8));
     const auto type = fields.at("Appearance_Type").word(8);
     const auto gender = fields.at("Gender").get<std::uint8_t>(8);
-    const auto head = source.text(fields.at("HeadMorph"));
+    const auto head = fields.count("HeadMorph") ? source.text(fields.at("HeadMorph")) : std::string{};
     const Table appearance(game,"apr_base");
-    require(appearance.text(type,0x5d092182)=="p" && !head.empty(),
-            "Unsupported template head or skeleton");
-    const auto equipment = placement.count("Equip_ItemList") ?
-        templateInventory(game,area,placement) : templateInventory(game,file,defaults);
+    const Appearance visual{type,gender,head};
+    const auto kind = appearance.text(type,0x5d092182);
+    const auto equipment = [&](bool weaponsOnly) {
+        return placement.count("Equip_ItemList") ?
+            templateInventory(game,area,placement,weaponsOnly) : templateInventory(game,file,defaults,weaponsOnly);
+    };
+    Outfit outfit;
+    if (kind=="p") outfit = outfitFor(game,equipment(false),lod,visual);
+    else {
+        outfit = creatureBody(game,appearance,visual,source,fields,lod);
+        if (kind=="h") outfit = dressed(game,equipment(true),lod,visual,std::move(outfit),{});
+    }
     auto &h = pack.header;
     h.height = appearance.dimension(type,gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
     h.radius = appearance.dimension(type,0xb04db298);
-    return skinIdle(pack,game,outfitFor(game,equipment,lod,{type,gender,head}),maxSize,
-                    idleAnimation(game,appearance,type),totalFrames);
+    const auto seconds = skinIdle(pack,game,outfit,maxSize,idleAnimation(game,appearance,type,prone),totalFrames);
+    if (!prone) return seconds;
+    // The scripted prone state holds the first authored frame until wake.
+    // Store that sample at every phase of the shared one-second idle cycle.
+    for (Word f=1; f<h.frames; ++f)
+        std::copy_n(pack.palettes.begin(),h.bones,pack.palettes.begin()+f*h.bones);
+    h.fps = float(h.frames-1);
+    return 1.f;
 }
 
 void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &save,

@@ -4,6 +4,18 @@
 #include "../world/area.h"
 
 namespace dao::vita {
+// A living creature can start on the floor until a script wakes it.
+// CREATURE_SPAWN_DEAD=1 is a corpse and 2 is the held prone pose.
+inline bool startsProne(const world::Area &area, const world::Object &actor)
+{
+    const auto value = [&](const char *name) {
+        const auto *v = area.variable(actor,name);
+        return v && v->type==world::Value::integer ? v->data : 0u;
+    };
+    const auto state = value("CREATURE_SPAWN_DEAD");
+    return state==1 || state==2 || value("SPAWN_HOSTILE_LYING_ON_GROUND")==1;
+}
+
 // The campaign can take a local actor into the traveling party. Use
 // exactly one active tag match, never the first of several copies.
 inline unsigned activeActorFor(const world::Area &area, std::string_view tag)

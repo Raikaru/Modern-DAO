@@ -45,5 +45,5 @@ std::string companion(Pack &pack, const data::Installation &game, const data::fs
                       const data::Party &party, Word lod, Word maxSize);
 float templateCharacter(Pack &pack, const data::Installation &game, const Gff3 &area,
                         Word record, const std::string &name, Word lod, Word maxSize,
-                        Word totalFrames);
+                        Word totalFrames, bool prone);
 } // namespace dao::vita::convert

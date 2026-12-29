@@ -9,6 +9,7 @@
 #include <memory>
 
 namespace dao::vita {
+namespace world { class Area; }
 struct Input {
     float right = 0, forward = 0, lookX = 0, lookY = 0, zoom = 0;
     bool inspect = false, reset = false, order = false;
@@ -26,10 +27,12 @@ struct SceneStats {
 
 class Scene {
 public:
-    Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity);
+    Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity,
+          const world::Area *placements = nullptr);
     // Build collision, check the spawn and derive render data without
     // disturbing a live GPU scene. Call upload once after staging succeeds.
-    explicit Scene(AssetPack pack, unsigned maxActors = Population::capacity);
+    explicit Scene(AssetPack pack, unsigned maxActors = Population::capacity,
+                   const world::Area *placements = nullptr);
     void upload(Renderer &renderer);
     void reset();
     void tick(Input input, Physics::Clock clock = nullptr);
@@ -84,10 +87,12 @@ private:
         gfx::Matrix model{};
         GroundContact ground{};
         collision::BodyId body = collision::noBody;
+        bool prone = false;
+        bool present() const { return prone || body!=collision::noBody; }
         unsigned sampled = 0;
         std::uint32_t roomMask = 0;
     };
-    void populate();
+    void populate(const world::Area *placements);
     void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);
     void inspect();

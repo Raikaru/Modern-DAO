@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "actor_bindings.h"
 #include "simd/simd.h"
 #include <algorithm>
 #include <cmath>
@@ -50,6 +51,21 @@ Matrix place(Vec3 p, float angle)
     return {c,-s,0,0, s,c,0,0, 0,0,1,0, p.x,p.y,p.z,1};
 }
 
+// A held prone clip can extend a full body length across a hillside.
+// Keep its authored horizontal bearing and put the local XY plane on
+// the supporting triangle. Standing actors always use the upright basis.
+Matrix onSlope(Vec3 p, float angle, const GroundContact &ground)
+{
+    if (!ground.radius) return place(p,angle);
+    const auto up = vec(ground.normal);
+    const float s = std::sin(angle), c = std::cos(angle);
+    const Vec3 tangent{s,c,-(s*up.x+c*up.y)/up.z};
+    const auto forward = mul(tangent,1.f/length(tangent));
+    const auto right = cross(forward,up);
+    return {right.x,right.y,right.z,0, forward.x,forward.y,forward.z,0,
+            up.x,up.y,up.z,0, p.x,p.y,p.z,1};
+}
+
 Matrix cameraMatrix(Vec3 origin, Vec3 right, Vec3 forward, float aspect)
 {
     constexpr float near = .055f, far = 230.f;
@@ -90,17 +106,17 @@ struct Frustum {
 
 } // namespace
 
-Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
-    : Scene(std::move(pack),maxActors)
+Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors, const world::Area *placements)
+    : Scene(std::move(pack),maxActors,placements)
 {
     upload(renderer);
 }
 
-Scene::Scene(AssetPack pack, unsigned maxActors)
+Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
     : assets(std::move(pack)), world(assets.makePhysics()), actorLimit(maxActors)
 {
     avatar.resize(assets.meshes.size());
-    populate();
+    populate(placements);
     partition();
     pose.resize(assets.header.bones);
     for (std::size_t i = 0; i < assets.meshes.size(); ++i) {
@@ -185,7 +201,7 @@ void Scene::reset()
         animate(memberCycle,true);
     }
     for (unsigned i = 0; i < visitors.size(); ++i)
-        if (visitors[i].body != collision::noBody) sampleResident(i);
+        if (visitors[i].present()) sampleResident(i);
     previous = currentView();
 }
 
@@ -398,9 +414,18 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
     }
 }
 
-void Scene::populate()
+void Scene::populate(const world::Area *placements)
 {
     const auto &pop = assets.population;
+    std::array<bool,Population::capacity> prone{};
+    if (placements && pop.count) {
+        // Read the matching world only while staging. The scene never
+        // retains a pointer to the transition's temporary placement data.
+        for (unsigned i=0; i<placements->objects.size(); ++i) {
+            const auto index = residentFor(*placements,i,pop);
+            if (index!=world::unknown) prone[index] = startsProne(*placements,placements->objects[i]);
+        }
+    }
     visitors.resize(pop.count);
     for (unsigned i = 0; i < pop.count; ++i) {
         const auto &a = pop.residents[i].actor;
@@ -410,21 +435,27 @@ void Scene::populate()
         auto &v = visitors[i];
         const auto capsule = port::physics::creatureCapsule(a.height,a.radius,false);
         const auto seed = vec(a.spawn);
-        const auto feet = world->standAt(seed,capsule);
+        std::optional<Vec3> feet;
+        if (prone[i]) {
+            // A prone pose needs ground but no standing headroom or
+            // vertical blocking capsule at the center of the body.
+            if (const auto hit = world->terrain(seed)) feet = hit->point;
+        } else feet = world->standAt(seed,capsule);
         if (!feet || length(sub(seed,*feet)) > port::physics::stepOffset ||
-            length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius) continue;
+            (!prone[i] && length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius)) continue;
         const auto floor = world->terrain(*feet);
-        v.model = place(*feet,a.yaw);
         v.ground = contact(*feet,floor,a.radius);
+        v.model = prone[i] ? onSlope(*feet,a.yaw,v.ground) : place(*feet,a.yaw);
         if (floor) for (unsigned j = 0; j < assets.rooms.size(); ++j)
             if (floor->roomId == assets.rooms[j].id) v.roomMask = 1u << j;
-        v.body = world->addResident(*feet,capsule);
+        v.prone = prone[i];
+        if (!v.prone) v.body = world->addResident(*feet,capsule);
     }
 }
 
 std::optional<Vec3> Scene::residentFeet(unsigned index) const
 {
-    if (index>=visitors.size() || visitors[index].body==collision::noBody) return {};
+    if (index>=visitors.size() || !visitors[index].present()) return {};
     return vec(visitors[index].model.data()+12);
 }
 
@@ -557,15 +588,16 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     unsigned refresh = 0;
     for (unsigned i = 0; i < visitors.size(); ++i) {
         const auto &v = visitors[i];
-        if (v.body == collision::noBody || (v.roomMask && !(view.rooms & v.roomMask))) continue;
+        if (!v.present() || (v.roomMask && !(view.rooms & v.roomMask))) continue;
         const auto height = assets.population.residents[i].actor.height;
-        const auto center = add(vec(v.model.data()+12),{0,0,height*.5f});
+        const auto center = add(vec(v.model.data()+12),{0,0,v.prone ? 0.f : height*.5f});
         const auto delta = sub(center,eye);
         const float d2 = dot(delta,delta);
         if (d2 < .25f || frustum.outside(center,height)) continue;
         ++counts.residents;
         if (v.ground.radius) frame.contacts.discs[frame.contacts.count++] = v.ground;
         for (auto j : v.parts) show(j,d2);
+        if (v.prone) continue;
         const unsigned period = d2 < 16.f ? 4u : d2 < 100.f ? 8u : 15u;
         const float due = float(ticks-v.sampled)/period;
         if (due >= 1 && due > priority) {
