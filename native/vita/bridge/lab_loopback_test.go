@@ -1,0 +1,537 @@
+//go:build lab && linux
+
+package main
+
+// Integration checks run only with the explicit local fixture tree built
+// from source. No binary received from the inbox is executable on the host.
+
+import (
+	"archive/zip"
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"image/png"
+	"io"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"dao.local/vita/bridge/qapack"
+)
+
+const (
+	appRoot = "ux0:app/DAOQA0001"
+	appSelf = appRoot + "/eboot.bin"
+	appSFO  = appRoot + "/sce_sys/param.sfo"
+	box     = "ux0:data/dao-trail-qa"
+)
+
+type fixtureLab struct {
+	*testing.T
+	m                 *labMachine
+	d                 companion
+	dir, root, assets string
+	key               ed25519.PrivateKey
+	a, b              *qapack.Job
+	clock             time.Time
+}
+
+func mustLab(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func getLab(t *testing.T, file string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	mustLab(t, err)
+	return data
+}
+func putLab(t *testing.T, path string, b []byte) {
+	t.Helper()
+	mustLab(t, os.MkdirAll(filepath.Dir(path), 0700))
+	mustLab(t, os.WriteFile(path, b, 0600))
+}
+func (l *fixtureLab) file(name string) string   { return filepath.Join(l.dir, name) }
+func (l *fixtureLab) put(name string, b []byte) { l.Helper(); putLab(l.T, l.file(name), b) }
+func (l *fixtureLab) remove(name string)        { l.Helper(); mustLab(l.T, os.Remove(l.file(name))) }
+func (l *fixtureLab) get(name string) []byte    { l.Helper(); return getLab(l.T, l.file(name)) }
+func (l *fixtureLab) exists(name string) bool {
+	_, err := os.Lstat(l.file(name))
+	return err == nil
+}
+func (l *fixtureLab) sign(vpk []byte, issued time.Time, commands ...string) (*qapack.Job, []byte) {
+	l.Helper()
+	raw, err := qapack.Sign(vpk, commands, l.key, issued, time.Hour)
+	mustLab(l.T, err)
+	j, err := qapack.Open(raw, l.m.pub, issued)
+	mustLab(l.T, err)
+	return j, raw
+}
+func (l *fixtureLab) state() *labState {
+	l.Helper()
+	s, err := l.m.load()
+	mustLab(l.T, err)
+	return s
+}
+func (l *fixtureLab) step() {
+	l.Helper()
+	_, err := l.m.step(l.Context())
+	mustLab(l.T, err)
+}
+func (l *fixtureLab) runHost(j *qapack.Job) {
+	l.Helper()
+	if !l.exists("launch") || !l.exists("in-use") || !bytes.Equal(l.get(appSelf), j.Self) {
+		l.Fatal("incorrect title, launch or build")
+	}
+	variant := "a-host"
+	if j.Build == l.b.Build {
+		variant = "b-host"
+	} else if j.Build != l.a.Build {
+		l.Fatal("unknown host build")
+	}
+	ctx, cancel := context.WithTimeout(l.Context(), 3*time.Minute)
+	defer cancel()
+	proc := exec.CommandContext(ctx, filepath.Join(l.root, variant, "dao_area_host"), l.assets, "--qa", l.file(box))
+	proc.Dir = l.dir
+	output, err := proc.CombinedOutput()
+	if err != nil {
+		l.Fatalf("local host mailbox exited %v %.100s", err, output)
+	}
+	if !l.exists(box+"/done.txt") || l.exists(box+"/request.txt") {
+		l.Fatal("missing receipt or unconsumed request")
+	}
+	l.remove("launch")
+	l.remove("in-use")
+}
+func (l *fixtureLab) summary(j *qapack.Job) jobReport {
+	l.Helper()
+	var r jobReport
+	mustLab(l.T, json.Unmarshal(getLab(l.T, filepath.Join(l.m.mount, "qa-"+j.ID+"-summary.json")), &r))
+	if r.Platform != "host" || r.Job != j.ID || r.Build != j.Build || r.SHA256 != hexDigest(j.Self) {
+		l.Fatal("incorrect report identity")
+	}
+	for _, v := range r.Runs {
+		if v.File == "" {
+			continue
+		}
+		data := getLab(l.T, filepath.Join(l.m.mount, v.File))
+		if v.Hash != hexDigest(data) {
+			l.Fatal("wrong result digest")
+		}
+		if strings.HasSuffix(v.File, ".png") {
+			config, err := png.DecodeConfig(bytes.NewReader(data))
+			mustLab(l.T, err)
+			if config.Width != 960 || config.Height != 544 {
+				l.Fatal("bad capture size")
+			}
+		}
+	}
+	return r
+}
+
+func newFixture(t *testing.T) *fixtureLab {
+	t.Helper()
+	root, assets := os.Getenv("TRAIL_LAB_FIXTURES"), os.Getenv("TRAIL_LAB_PACKS")
+	if root == "" {
+		t.Skip("build the optional localhost VitaCompanion fixture")
+	}
+	if !filepath.IsAbs(root) || !filepath.IsAbs(assets) {
+		t.Fatal("provide absolute local build and area pack paths")
+	}
+	l := &fixtureLab{T: t, dir: t.TempDir(), root: root, assets: assets, clock: time.Now()}
+	l.key = ed25519.NewKeyFromSeed(getLab(t, filepath.Join(root, "fixtures/debug.seed")))
+	l.m = &labMachine{root: t.TempDir(), mount: t.TempDir(), platform: "host", pub: l.key.Public().(ed25519.PublicKey),
+		now: func() time.Time { return l.clock }, progress: func(string) {}}
+	putLab(t, filepath.Join(l.m.mount, "DAO-VITA-1.txt"), []byte(marker+"\n"))
+	l.a, _ = l.sign(getLab(t, filepath.Join(root, "a-vita/dao-qa.vpk")), l.clock, "status", "forest-physics", "forest-walk")
+	l.b, _ = l.sign(getLab(t, filepath.Join(root, "b-vita/dao-qa.vpk")), l.clock, "status", "denerim-physics", "ruins-walk")
+	l.m.factory = l.a
+	l.put("loopback-only", nil)
+	rand.Read(l.d.key[:])
+	l.put(box+"/pair.bin", l.d.key[:])
+	l.put(appSelf, l.a.Self)
+	z, err := zip.NewReader(bytes.NewReader(l.a.VPK), int64(len(l.a.VPK)))
+	mustLab(t, err)
+	sfo, err := z.Open("sce_sys/param.sfo")
+	mustLab(t, err)
+	data, err := io.ReadAll(sfo)
+	mustLab(t, err)
+	mustLab(t, sfo.Close())
+	l.put(appSFO, data)
+	for _, a := range areaNames {
+		for _, suffix := range []string{".dav", ".bin"} {
+			l.put("ux0:data/dao-area/"+a+suffix, make([]byte, 32))
+		}
+	}
+	// Local test key only. Its public half was pinned in the adapter at build time.
+	cmd := exec.CommandContext(t.Context(), filepath.Join(root, "vc-host/trailcompanion"))
+	cmd.Dir = l.dir
+	cmd.Stderr = os.Stderr
+	out, err := cmd.StdoutPipe()
+	mustLab(t, err)
+	mustLab(t, cmd.Start())
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	line, err := bufio.NewReader(out).ReadString('\n')
+	mustLab(t, err)
+	l.d.endpoint = netip.MustParseAddrPort("127.0.0.1:" + strings.TrimSpace(line))
+	l.m.dev = l.d
+	return l
+}
+
+func TestLoopbackTransfer(t *testing.T) {
+	l := newFixture(t)
+	ctx := t.Context()
+	flags, err := l.d.check(ctx)
+	mustLab(t, err)
+	if flags != hasTitle|hasPacks|hasPower {
+		t.Fatal("bad initial status", flags)
+	}
+	wrong := l.d
+	wrong.key[15] ^= 1
+	if _, err := wrong.check(ctx); err == nil {
+		t.Fatal("wrong pairing accepted")
+	}
+	for name, code := range map[string]responseCode{"on-battery": powerRequired, "in-use": occupied, box + "/paused.txt": ownerPaused} {
+		l.put(name, nil)
+		if err := l.d.ensure(ctx, l.b); err != code {
+			t.Fatal(name, err)
+		}
+		l.remove(name)
+	}
+	l.remove("ux0:data/dao-area/ruins.dav")
+	if err := l.d.ensure(ctx, l.a); err != noPacks {
+		t.Fatal(err)
+	}
+	l.put("ux0:data/dao-area/ruins.dav", make([]byte, 32))
+	sfo := l.get(appSFO)
+	l.put(appSFO, []byte("wrong test title"))
+	if err := l.d.ensure(ctx, l.b); err != rejected {
+		t.Fatal("SFO pin", err)
+	}
+	l.put(appSFO, sfo)
+	broken := *l.b
+	broken.SelfSignature = bytes.Clone(broken.SelfSignature)
+	broken.SelfSignature[1] ^= 1
+	if err := l.d.ensure(ctx, &broken); err != rejected {
+		t.Fatal("signature pin", err)
+	}
+	c, err := l.d.call(ctx, ensureLab, certificate(l.b))
+	mustLab(t, err)
+	if err := c.result(); err != sendBuild {
+		t.Fatal(err)
+	}
+	mustLab(t, c.send(l.b.Self[:4096]))
+	c.close() // disconnect mid-upload
+	_, err = l.d.check(ctx)
+	mustLab(t, err)
+	if !bytes.Equal(l.get(appSelf), l.a.Self) || l.exists(appRoot+"/qa-incoming.bin") {
+		t.Fatal("partial upload installed")
+	}
+	mustLab(t, os.Rename(l.file(appSelf), l.file(appRoot+"/qa-previous.bin")))
+	mustLab(t, l.d.ensure(ctx, l.a))
+	if !bytes.Equal(l.get(appSelf), l.a.Self) {
+		t.Fatal("interrupted rename was not repaired")
+	}
+	mustLab(t, l.d.ensure(ctx, l.b))
+	if !bytes.Equal(l.get(appSelf), l.b.Self) || !bytes.Equal(l.get(appRoot+"/qa-previous.bin"), l.a.Self) {
+		t.Fatal("wrong update")
+	}
+	task := qaTask{l.a, l.a.RunID(0), "status"}
+	if err := l.d.play(ctx, task); err != notStaged {
+		t.Fatal("started wrong build", err)
+	}
+	task = qaTask{l.b, l.b.RunID(0), "status"}
+	l.put("refuse-launch", nil)
+	if err := l.d.play(ctx, task); err != launchFailed || l.exists(box+"/request.txt") {
+		t.Fatal("failed launch left a request", err)
+	}
+	l.remove("refuse-launch")
+	mustLab(t, l.d.play(ctx, task))
+	mustLab(t, l.d.play(ctx, task))
+	if err := l.d.cancelRun(ctx, l.a.ID); err != rejected || l.exists("cancelled") {
+		t.Fatal("unrelated cancellation")
+	}
+	l.put(box+"/stage.bin", []byte{'T', 1, 7, 1, 60})
+	obs, err := l.d.collect(ctx, task)
+	mustLab(t, err)
+	if !obs.running || obs.stage[4] != 60 {
+		t.Fatal("missing checkpoint")
+	}
+	l.put(box+"/paused.txt", nil)
+	if _, err = l.d.collect(ctx, task); err != ownerPaused {
+		t.Fatal("owner pause ignored")
+	}
+	mustLab(t, l.d.unpause(ctx))
+	l.runHost(l.b)
+	mustLab(t, l.d.play(ctx, task))
+	obs, err = l.d.collect(ctx, task)
+	mustLab(t, err)
+	if _, failed, err := areaResponse(obs.data, task.id, "status", "host"); err != nil || failed || l.exists("launch") {
+		t.Fatal("lost or repeated task", err)
+	}
+	l.put(box+"/done.txt", []byte(fmt.Sprintf("DAOQA1 %s %s vita %d\n", task.id, l.b.Build, len(obs.data))))
+	if _, err = l.d.collect(ctx, task); err != badPacket {
+		t.Fatal("host reported as Vita", err)
+	}
+	mustLab(t, l.d.ensure(ctx, l.a))
+}
+
+// Drop the launch response once, after the device has committed the ID.
+type lostAck struct{ companion }
+
+func (l lostAck) play(ctx context.Context, t qaTask) error {
+	if err := l.companion.play(ctx, t); err != nil {
+		return err
+	}
+	return io.ErrUnexpectedEOF
+}
+
+func (l *fixtureLab) complete(j *qapack.Job) {
+	l.Helper()
+	l.step()
+	for i := range j.Commands {
+		l.step()
+		if state := l.state(); state.Current == nil || state.Current.Row != i || state.Current.Recovery {
+			l.Fatal("unexpected scheduler transition")
+		}
+		l.runHost(j)
+		l.step()
+	}
+	mustLab(l.T, l.m.flush(l.Context()))
+	if r := l.summary(j); r.Result != "pass" || len(r.Runs) != len(j.Commands) {
+		l.Fatal("incomplete test", r)
+	}
+}
+
+func TestLoopbackWorkflow(t *testing.T) {
+	l := newFixture(t)
+	ctx := t.Context()
+	l.m.probe = l.b
+	l.step()
+	l.m.dev = lostAck{l.d}
+	if _, err := l.m.step(ctx); err != io.ErrUnexpectedEOF {
+		t.Fatal("did not lose launch ACK", err)
+	}
+	l.m.dev = l.d
+	l.m.cache = nil // a fresh process reads only the on-disk state
+	l.step()
+	l.runHost(l.a)
+	markerFile := filepath.Join(l.m.mount, "DAO-VITA-1.txt")
+	mustLab(t, os.Rename(markerFile, markerFile+".offline"))
+	l.step()
+	for range l.a.Commands[1:] {
+		l.step()
+		l.runHost(l.a)
+		l.step()
+	}
+	if err := l.m.flush(ctx); err != syncOffline || !l.state().Ready {
+		t.Fatal("offline spool", err)
+	}
+	mustLab(t, os.Rename(markerFile+".offline", markerFile))
+	mustLab(t, l.m.flush(ctx))
+	if r := l.summary(l.a); r.Result != "pass" || len(r.Runs) != 3 {
+		t.Fatal("first launch", r)
+	}
+	l.complete(l.b)
+	if l.state().Good != l.b.ID || !bytes.Equal(l.get(appSelf), l.b.Self) {
+		t.Fatal("second build not installed")
+	}
+	j, raw := l.sign(l.a.VPK, l.clock, "ruins-render", "denerim-photo "+samplePlan)
+	file := filepath.Join(l.m.mount, j.Name())
+	putLab(t, file, raw[:len(raw)/2])
+	l.step()
+	if l.state().Current != nil {
+		t.Fatal("accepted a partial file")
+	}
+	putLab(t, file, raw)
+	l.complete(j)
+	l.m.cache = nil
+	l.step()
+	if s := l.state(); s.Current != nil || s.Good != j.ID || len(s.Completed) != 3 {
+		t.Fatal("duplicate job", s)
+	}
+	t.Log("verified baseline, installed update, fixed and recorded captures, physics CSV, rendering CSV and inbox deduplication")
+}
+
+func TestLoopbackCrashRecovery(t *testing.T) {
+	l := newFixture(t)
+	ctx := t.Context()
+	l.complete(l.a)
+	bad, raw := l.sign(l.b.VPK, l.clock, "status", "forest-physics")
+	putLab(t, filepath.Join(l.m.mount, bad.Name()), raw)
+	l.step()
+	l.step()
+	l.put(box+"/stage.bin", []byte{'T', 1, 7, 2, 62})
+	l.step()
+	l.remove("launch")
+	l.remove("in-use") // title exited before its receipt
+	l.clock = l.clock.Add(launchGrace)
+	l.step()
+	if !l.exists("cancelled") || !l.state().Current.Recovery {
+		t.Fatal("missing crash detection")
+	}
+	l.step()
+	l.runHost(l.a)
+	l.step()
+	mustLab(t, l.m.flush(ctx))
+	report := l.summary(bad)
+	if report.Result != "interrupted" || report.Rollback == nil || report.Rollback.Result != "pass" ||
+		report.Rollback.Build != l.a.Build || len(report.Runs) != 1 || report.Runs[0].Stage[2] != 62 ||
+		l.state().Good != l.a.ID || l.state().Hold {
+		t.Fatal("failed recovery", report)
+	}
+	l.remove("cancelled")
+	hung, raw := l.sign(l.b.VPK, l.clock, "status")
+	putLab(t, filepath.Join(l.m.mount, hung.Name()), raw)
+	l.step()
+	l.step()
+	l.clock = l.clock.Add(runBudget)
+	l.step()
+	if !l.exists("cancelled") || l.exists("in-use") {
+		t.Fatal("watchdog did not stop the test")
+	}
+	l.put("refuse-launch", nil)
+	l.step()
+	mustLab(t, l.m.flush(ctx))
+	report = l.summary(hung)
+	if report.Result != "timeout" || report.Rollback == nil || report.Rollback.Result != "start-failed" ||
+		!l.state().Hold || l.state().Good != l.a.ID {
+		t.Fatal("missing recovery stop", report)
+	}
+	if _, err := l.m.step(ctx); err != holdTests {
+		t.Fatal("system continued after failed rollback", err)
+	}
+	l.remove("refuse-launch")
+	mustLab(t, l.m.resume(ctx))
+	l.step()
+	if l.state().Current.Report.ID == l.a.ID || l.state().Current.Report.Job != l.a.ID {
+		t.Fatal("unsafe startup retry")
+	}
+	t.Log("saved checkpoint, restored original build, triggered bounded hang timeout, halted on failed recovery")
+}
+
+func TestLoopbackQueueValidation(t *testing.T) {
+	l := newFixture(t)
+	ctx := t.Context()
+	l.complete(l.a)
+	stale, raw := l.sign(l.b.VPK, l.clock.Add(-time.Hour*3), "status")
+	putLab(t, filepath.Join(l.m.mount, stale.Name()), raw)
+	bad, raw := l.sign(l.b.VPK, l.clock, "status", "forest-unsupported")
+	putLab(t, filepath.Join(l.m.mount, bad.Name()), raw)
+	future, raw := l.sign(l.b.VPK, l.clock.Add(8*time.Hour), "status")
+	putLab(t, filepath.Join(l.m.mount, future.Name()), raw)
+	j, raw := l.sign(l.b.VPK, l.clock, "status", "ruins-physics")
+	putLab(t, filepath.Join(l.m.mount, "qa-"+sampleID+".daq"), raw)
+	invalid := bytes.Clone(raw)
+	invalid[len(invalid)-5] ^= 1
+	putLab(t, filepath.Join(l.m.mount, j.Name()), invalid)
+	l.step()
+	if l.state().Current != nil || l.exists("launch") {
+		t.Fatal("accepted stale, future, malformed, mismatched or unsigned job")
+	}
+	putLab(t, filepath.Join(l.m.mount, j.Name()), raw)
+	l.step()
+	l.step()
+	l.runHost(l.b)
+	l.step()
+	l.clock = l.clock.Add(2 * time.Hour)
+	l.step()
+	if !l.state().Current.Recovery || l.exists("launch") {
+		t.Fatal("dispatched after expiry")
+	}
+	l.step()
+	l.runHost(l.a)
+	l.step()
+	mustLab(t, l.m.flush(ctx))
+	if l.summary(j).Result != "expired" {
+		t.Fatal("expiry not reported")
+	}
+	stop, raw := l.sign(l.b.VPK, l.clock, "forest-walk")
+	putLab(t, filepath.Join(l.m.mount, stop.Name()), raw)
+	l.step()
+	l.step()
+	l.put(box+"/paused.txt", []byte("PAUSED\n"))
+	if _, err := l.m.step(ctx); err != ownerPaused {
+		t.Fatal("ignored local stop")
+	}
+	mustLab(t, l.m.resume(ctx))
+	l.step()
+	l.step()
+	l.runHost(l.a)
+	l.step()
+	mustLab(t, l.m.flush(ctx))
+	if l.summary(stop).Result != "owner-stop" {
+		t.Fatal("owner stop lost")
+	}
+}
+
+func TestLoopbackFullTour(t *testing.T) {
+	if os.Getenv("TRAIL_LAB_LONG") != "1" {
+		t.Skip("set TRAIL_LAB_LONG=1 to include a timed 1800-frame recording")
+	}
+	l := newFixture(t)
+	l.complete(l.a)
+	trial, raw := l.sign(l.b.VPK, l.clock, "denerim-tour "+samplePlan)
+	putLab(t, filepath.Join(l.m.mount, trial.Name()), raw)
+	l.complete(trial)
+}
+
+func TestLoopbackRclone(t *testing.T) {
+	if os.Getenv("TRAIL_LAB_RCLONE") != "1" {
+		t.Skip("optional rclone local backend test")
+	}
+	l := newFixture(t)
+	l.complete(l.a)
+	replica := t.TempDir()
+	syncFiles := func(src, dest string) {
+		t.Helper()
+		// The local backend needs neither a remote configuration nor a login.
+		cmd := exec.CommandContext(t.Context(), "rclone", "copy", "--config", os.DevNull,
+			"--no-traverse", "--include", "qa-*", src, dest)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("rclone %v %.200s", err, out)
+		}
+	}
+	j, raw := l.sign(l.b.VPK, l.clock, "denerim-physics", "forest-walk")
+	putLab(t, filepath.Join(replica, j.Name()), raw)
+	syncFiles(replica, l.m.mount)
+	l.complete(j)
+	syncFiles(l.m.mount, replica)
+	l.m.mount = replica
+	r := l.summary(j)
+	if r.Result != "pass" || len(r.Runs) != 2 {
+		t.Fatal("round trip failed")
+	}
+	t.Log("local rclone copy verified signed build, measurements, capture and digests")
+}
+
+func TestLoopbackReleaseKit(t *testing.T) {
+	kitPath := os.Getenv("TRAIL_LAB_KIT")
+	if kitPath == "" {
+		t.Skip("requires the exact local release kit and a matching loopback adapter")
+	}
+	l := newFixture(t)
+	kit, err := openKit(kitPath)
+	mustLab(t, err)
+	if !bytes.Equal(l.a.Self, kit.base.Self) || !bytes.Equal(l.b.Self, kit.probe.Self) {
+		t.Fatal("local builds and kit differ")
+	}
+	l.m.factory, l.m.probe, l.m.pub = kit.base, kit.probe, kit.pub
+	l.complete(kit.base)
+	l.complete(kit.probe)
+	l.step()
+	if s := l.state(); s.Current != nil || s.Good != kit.probe.ID || s.Hold || !s.Ready {
+		t.Fatal("not ready after update")
+	}
+	t.Log("six startup tasks passed using the final signed jobs, simulation only")
+}

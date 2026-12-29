@@ -25,6 +25,7 @@ var packageDigest string
 const (
 	packageName  = "dao-physics.vpk"
 	deviceFolder = "/ux0:/data/dao-physics"
+	labFolder    = "/ux0:/data/dao-trail-qa"
 	maxPackage   = 16 << 20
 )
 
@@ -129,6 +130,7 @@ func (f ftpSession) transfer(name string, src []byte, limit int64) ([]byte, erro
 
 func (f ftpSession) transferTo(folder, name string, src []byte, limit int64) ([]byte, error) {
 	if !(folder == deviceFolder && (name == packageName || name == "link.txt")) &&
+		!(folder == labFolder && (name == "dao-qa.vpk" || name == "trailcompanion.suprx" || name == "pair.bin")) &&
 		!(folder == areaFolder && areaFile(name)) {
 		return nil, errors.New("unknown file")
 	}
@@ -145,7 +147,11 @@ func (f ftpSession) transferTo(folder, name string, src []byte, limit int64) ([]
 		return nil, err
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(4 * time.Minute))
+	timeout := 4 * time.Minute
+	if folder == labFolder {
+		timeout = 60 * time.Second
+	}
+	conn.SetDeadline(time.Now().Add(timeout))
 	op := "STOR"
 	if src == nil {
 		op = "RETR"
@@ -181,7 +187,7 @@ type stageFile struct {
 }
 
 func stageFiles(address netip.AddrPort, folder string, files []stageFile) error {
-	if folder != deviceFolder && folder != areaFolder {
+	if folder != deviceFolder && folder != areaFolder && folder != labFolder {
 		return errors.New("invalid staging destination")
 	}
 	conn, err := net.DialTimeout("tcp4", address.String(), 5*time.Second)

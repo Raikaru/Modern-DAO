@@ -1,0 +1,87 @@
+//go:build lab
+
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"net/netip"
+	"path/filepath"
+	"strings"
+
+	"dao.local/vita/bridge/qapack"
+)
+
+// These public values are supplied at release time. Inbox files can never
+// set or change them. The two local startup jobs are pinned independently
+// of the cloud queue so the kit can be installed after its build date.
+var publisherHex, baseID, probeID, companionSHA string
+
+type labKit struct {
+	pub         ed25519.PublicKey
+	base, probe *qapack.Job
+	module      []byte
+}
+
+var badKit = errors.New("Extract the complete DAO Trail Lab ZIP to a local folder. Keep both .daq files and trailcompanion.suprx beside the program.")
+
+func openKit(dir string) (*labKit, error) {
+	pub, err := qapack.ParsePublicKey(publisherHex)
+	if err != nil || baseID == probeID {
+		return nil, badKit
+	}
+	open := func(name, id string) *qapack.Job {
+		data, err := readSmall(filepath.Join(dir, name), qapack.MaxBytes)
+		if err != nil {
+			return nil
+		}
+		j, err := qapack.OpenCached(data, pub, id)
+		if err != nil || !validJob(j) {
+			return nil
+		}
+		return j
+	}
+	base := open("baseline.daq", baseID)
+	probe := open("update-test.daq", probeID)
+	if base == nil || probe == nil || base.Build == probe.Build {
+		return nil, badKit
+	}
+	module, err := readSmall(filepath.Join(dir, "trailcompanion.suprx"), 1<<20)
+	if err != nil || len(module) < 4096 || hexDigest(module) != companionSHA {
+		return nil, badKit
+	}
+	return &labKit{pub, base, probe, module}, nil
+}
+
+type labPair struct {
+	Folder  string
+	Address netip.Addr
+	Key     [32]byte
+}
+
+func (cfg *labPair) valid() bool {
+	return filepath.IsAbs(cfg.Folder) && cfg.Address.Is4() && cfg.Address.IsPrivate() && cfg.Key != [32]byte{}
+}
+
+func (kit *labKit) pair(folder, ftp string) (labPair, error) {
+	folder = filepath.Clean(strings.Trim(strings.TrimSpace(folder), `"`))
+	if err := checkFolder(folder); err != nil {
+		return labPair{}, err
+	}
+	ep, err := parseAddress(ftp)
+	if err != nil || !ep.Addr().IsPrivate() {
+		return labPair{}, errors.New("Enter the private IPv4 address and port shown in VitaShell.")
+	}
+	cfg := labPair{Folder: folder, Address: ep.Addr()}
+	rand.Read(cfg.Key[:])
+	if err := kit.stage(ep, cfg.Key); err != nil {
+		return labPair{}, err
+	}
+	return cfg, nil
+}
+
+func (kit *labKit) stage(ep netip.AddrPort, key [32]byte) error {
+	files := []stageFile{{qapack.VPKName, kit.base.VPK}, {"trailcompanion.suprx", kit.module}, {"pair.bin", key[:]}}
+	return stageFiles(ep, labFolder, files)
+}

@@ -222,7 +222,7 @@ func run(in *bufio.Reader) error {
 	return q.link(d, session)
 }
 
-func main() {
+func consoleMain() {
 	in := bufio.NewReader(os.Stdin)
 	start := run
 	if areaDigest != "" {

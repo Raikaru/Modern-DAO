@@ -1,0 +1,138 @@
+DAO Trail Lab   |   One-time setup for Windows x64 and PS Vita
+================================================================
+
+Install only on your own homebrew Vita. This is a development build.
+It uses the DAO edition of VitaCompanion and a separate DAO Trail QA
+bubble. Keep your regular DAO Trail installation and its area files.
+The kit contains no Dragon Age assets.
+
+Before you start
+----------------
+* Use your trusted private Wi-Fi. Both devices need to be on the same LAN.
+  Do not forward ports. VitaShell FTP sends the initial pairing in cleartext.
+* Keep both devices plugged in. Use a stable Wi-Fi address for the Vita.
+  If your router supports it, reserve its current address.
+* Keep your existing rclone mount running. The private DAO Vita Bench
+  folder should contain DAO-VITA-1.txt. You can use any drive letter.
+* Use a Vita where you can already install homebrew and enable a user
+  plugin. If you use the general VitaCompanion plugin, do not run it
+  alongside this edition. This kit needs no kernel plugin.
+* A plugin under *main runs inside the Vita shell. Back up your active
+  plugin configuration before editing it. If you are unsure which
+  configuration is active or how to recover it, stop before editing.
+
+1   Pair once on Windows
+-------------------------
+Extract the entire ZIP to a permanent local folder outside the rclone
+mount, such as a DAO Trail Lab folder under Documents. Keep the files
+together. Run DAO Trail Lab.exe as your normal Windows user. This
+development EXE has no Windows code-signing certificate.
+
+In File Explorer, open DAO Vita Bench on the rclone mount. Copy the full
+folder path from the address bar and paste it into the first field.
+
+On the Vita, open VitaShell. Select FTP as the SELECT button mode if
+needed and press SELECT. Copy the current address and port displayed on
+your Vita into the second field on Windows. Choose Pair and stage files.
+
+Wait for the panel to show Finish setup on the Vita. It has copied and
+read back the QA package, the module and a new random pairing. Stop
+VitaShell FTP. Leave the Windows panel open. It will keep trying to link.
+
+2   Install on the Vita once
+----------------------------
+In VitaShell, open ux0:data/dao-trail-qa/ and install dao-qa.vpk.
+This creates DAO Trail QA (DAOQA0001). Do not open its bubble manually.
+Leave pair.bin and trailcompanion.suprx in the same data folder.
+
+Open the active taiHEN configuration in VitaShell. On many systems this
+is ur0:tai/config.txt. Some systems use ux0:tai/config.txt. Edit only
+the active file and keep a backup. In its existing *main section, add
+the following single line before the next section heading.
+
+ux0:data/dao-trail-qa/trailcompanion.suprx
+
+Keep all existing entries. Use *main only. Do not put the line under
+*KERNEL, *ALL or a game's title. No other plugin or driver is included.
+Save the file and restart the Vita once. Unlock it, let Wi-Fi reconnect,
+close other apps and leave it on the home screen with external power.
+
+3   Check the first run
+-----------------------
+The panel automatically starts the QA bubble for each test. No Triangle
+press or new link session is needed. Initial checks use two signed builds.
+
+  First build     status, Forest Clearing physics, forest walk capture
+  Second build    status, Denerim physics, Elven Ruins walk capture
+
+The second build travels through the normal update channel. After both
+pass, the panel shows Ready for signed DAO Trail tests. The private bench
+folder receives two summaries, six results and small setup receipts.
+rclone may take time to show new files in either direction.
+
+Everyday use
+------------
+Keep the panel open or minimized, Windows signed in, rclone mounted and
+the Vita available. The checkbox refreshes the PC idle timer on AC power.
+It leaves the display timeout and power plan alone. The Vita requests
+idle time only on external power during checks and active tests.
+Respect the normal charging and ventilation requirements of both devices.
+
+To resume automatically after a Windows sign-in, you can place a shortcut
+to the local EXE in your own Startup folder using Win+R and shell:startup.
+Keep rclone available at sign-in too. The app installs no service and
+does not change your startup settings.
+
+Pause prevents new work. A running test can finish while the PC is paused.
+Press Circle inside a test to stop it on the Vita. To clear that stop,
+choose Pause then Resume on the PC. Close the panel to disconnect.
+Leave it closed when you want to use the Vita normally.
+
+A failed new build triggers a restore of the last passing build and a
+fresh status check. A failed first start or failed restore stops the
+queue until you review the result and choose Pause then Resume.
+
+If it waits
+-----------
+* Waiting for VitaCompanion means the encrypted link is not up yet.
+  Check the setup line, restart, home screen, power and Wi-Fi address.
+  The PC connects to the paired Vita on TCP 32192. Never expose it to
+  the internet. Keep VitaShell FTP stopped after setup.
+* If area data is missing, check the six existing files in ux0:data/dao-area
+  named forest, ruins and denerim with .dav and .bin extensions.
+* For a folder warning, check that your rclone mount is running and the
+  original private DAO Vita Bench folder is writable. Pending reports
+  stay in %LOCALAPPDATA%\DAO Trail Lab\out until read back on the mount.
+* For a changed address or drive path, close the panel. Move pair.dpapi
+  out of %LOCALAPPDATA%\DAO Trail Lab into a private local backup folder,
+  then repeat step 1 with the current settings. Keep state.json. If the
+  same VPK and module are installed, do not install them again or add
+  another line. Stop FTP and close VitaShell. Keep pairing files private.
+* A locked, suspended, frozen or offline console cannot be recovered
+  remotely. A shell error dialog may also need local attention.
+
+To remove
+---------
+Close the panel. Remove only the line you added under *main, then restart
+the Vita. You can now remove the DAO Trail QA bubble and its data folder
+ux0:data/dao-trail-qa/. Keep ux0:data/dao-area/ for the original app.
+Remove any shortcut you created. Delete the local kit and local pairing
+folder only when you no longer need the test history.
+
+What the link accepts
+---------------------
+The kit uses a limited user-mode edition derived from VitaCompanion.
+The PC accepts only publisher-signed DAO Trail QA jobs. It never runs
+programs from the cloud folder. Updates change only the QA executable.
+A developer who holds the signing key can publish native QA code, so
+install this kit only if you trust the publisher. The Windows pairing
+is protected by your user account. The Vita stores its copy in pair.bin.
+Neither pairing nor signing key belongs in the rclone folder.
+
+Reports contain build and run IDs, test status, timings, memory and
+clock data, last checkpoints and test-scene captures. The module cannot
+request a desktop or shell screenshot, a general file transfer, another
+game or a reboot. Full crash dumps are not collected.
+
+Based on devnoname120/VitaCompanion, MIT license. See Notices.
+https://github.com/devnoname120/vitacompanion
