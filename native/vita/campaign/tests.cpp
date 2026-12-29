@@ -145,6 +145,17 @@ void areaScripts()
         scripts.add(context.handler, std::move(bytes));
         return scripts.dispatch(context, event);
     };
+    // WorldMap::StartTravelling needs both encounter strings. The
+    // optional start pin is an object ID, distinct from the waypoint.
+    auto plain = run(script({op::Const,tag::String,0,0,op::Const,tag::String,0,0,
+                             op::Action,0,2,184,2,op::Return,0}));
+    check(plain.journey && !plain.journey->hasEncounter() && plain.journey->startPin==~0u);
+    auto detour = run(script({op::Const,tag::Object,0,0,0,0,
+                              op::Const,tag::String,0,1,'w',op::Const,tag::String,0,1,'a',
+                              op::Action,0,2,184,3,op::Return,0}));
+    check(detour.journey && detour.journey->hasEncounter() && detour.journey->encounter=="a" &&
+          detour.journey->waypoint=="w" && detour.journey->startPin==context.owner.id);
+    reject([&] { run(script({op::Const,tag::String,0,0,op::Action,0,2,184,1,op::Return,0})); });
     // Complete syntax with a jump into an operand, truncated data, a stack
     // underflow, an invalid cell range and an unknown command all fail.
     reject([&] { run(script({op::Jump,0,0,0,0,2,op::Return,0})); });

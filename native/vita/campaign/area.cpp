@@ -39,7 +39,7 @@ enum AreaCommand {
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
     GetPartyPlotFlag = 660, GetPlotName = 665, TableInt = 667,
-    SetInteractive = 676, GetInteractive = 677, CompleteEncounter = 697,
+    SetInteractive = 676, GetInteractive = 677, StartTravelling = 696, CompleteEncounter = 697,
     GetArraySize = 708, IsControlled = 714,
     IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
@@ -732,6 +732,10 @@ public:
             vm.StackPushInteger(1);
             break;
         case SetSharedStage: arity(2); out.stage = StageSelection{text(), text()}; break;
+        case StartTravelling:
+            if ((argc!=2 && argc!=3) || out.journey) invalid();
+            out.journey = Journey{text(), text(), argc==3 ? object() : ~0u};
+            break;
         case CompleteEncounter: arity(0); out.map.push_back({MapChange::Kind::completeEncounter}); break;
         case MapGui: arity(1); out.map.push_back({MapChange::Kind::gui, ~0u, ~0u, integer()}); break;
         case MapStatus:

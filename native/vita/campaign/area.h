@@ -134,6 +134,11 @@ struct PopupRequest {
 struct StageSelection {
     std::string area, picker;
 };
+struct Journey {
+    std::string encounter, waypoint;
+    unsigned startPin{~0u};
+    bool hasEncounter() const { return !encounter.empty() && !waypoint.empty(); }
+};
 struct MinimapLink {
     std::string first, second;
 };
@@ -148,6 +153,7 @@ struct AreaEffects {
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
     std::vector<MapChange> map;
+    std::optional<Journey> journey;
     std::optional<CutsceneRequest> cutscene;
     std::optional<int> partyPickerStatus;
     bool showPartyPicker{};
