@@ -2,6 +2,9 @@
 // AnimModelLods::ReloadModel ends where AnimTbi::BlendKey::operator< begins.
 
 #include "PCH/AnimationPCH.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include <limits>
 #include "AnimModelLods.h"
 #include "AnimModelLod.h"
@@ -565,6 +568,9 @@ bool AnimModelLods::ActivatePendingModel(int mode, int level)
             bool big = level > 1;
             pendingObj->SetMorph(sourceObject->GetMorphSafePointer(), big);
         }
+#ifdef DAO_CAMPAIGN_TRACE
+        dao::bench::UpdateTrace::swap();
+#endif
         pendingObj->TakeOverFrom(sourceObject, transferMorph, transferMorph);
         VfxManager::Get()->MoveAttachedEffects(sourceObject, pendingObj);
     }

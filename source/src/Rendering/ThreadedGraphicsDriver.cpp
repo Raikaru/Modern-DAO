@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "Port/Window.h"
 #include "Renderer/ThreadedGraphicsDriver.h"
 #include "Graphics/LockFlags.h"
@@ -715,6 +718,9 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *sur
     commandRing->Reserve(1, 1);
     commandRing->PushInt(CmdPresentSurface);
     commandRing->PushPtr(surface);
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enqueue(commandRing->published.load(std::memory_order_relaxed) + commandRing->staged + 1);
+#endif
     commandRing->Publish();
 }
 

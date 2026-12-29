@@ -8,6 +8,79 @@ from denerim import (SCENES, activity, cpu_layout, motion_stats, party_visible, 
                      scheduler_stats, training_plan)
 from report import Frame
 from city_report import paired_changes, verify
+from update_trace import STAGES, present_intervals, read_updates, summarize
+
+
+def timing(start, wall, cpu, steps=0, swaps=0, stage="physics", ready=-1, command=0, queued=0):
+    parts = [start, start + wall, steps, swaps, ready, command, queued]
+    for name in STAGES:
+        parts.extend((wall, cpu) if name == stage else (0, 0))
+    return "scene timing " + " ".join(map(str, parts))
+
+
+class UpdateTimingChecks(unittest.TestCase):
+    def test_only_whole_updates_and_exclusive_stages(self):
+        text = "\n".join([timing(0, 20, 10), timing(30, 50, 20, 2, 3, ready=10), timing(100, 40, 30)])
+        rows = read_updates(text, dict(start=10, end=110))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["physics_steps"], rows[0]["model_swaps"]), (2, 3))
+        self.assertAlmostEqual(rows[0]["physics_ms"], 50 / 1e6)
+        self.assertAlmostEqual(rows[0]["off_cpu_ms"], 30 / 1e6)
+        self.assertAlmostEqual(rows[0]["runnable_wait_ms"], 10 / 1e6)
+        self.assertEqual(rows[0]["detail_ms"], 0)
+
+    def test_rank_whole_updates_by_elapsed_time(self):
+        lines = [timing(i * 1000, 20, 20, stage="detail") for i in range(99)]
+        lines += [timing(99000, 200, 100, 1), timing(100000, 300, 10, 0, 1, "render_wait")]
+        rows = read_updates("\n".join(lines), dict(start=0, end=100300))
+        slow, summary = summarize(rows)
+        self.assertEqual([r["model_swaps"] for r in slow], [1, 0])
+        self.assertEqual(slow[0]["runnable_wait_ms"], "")
+        by_name = {item["stage"]: item for item in summary}
+        self.assertAlmostEqual(by_name["total"]["slow_1pct_ms"], 250 / 1e6)
+        self.assertAlmostEqual(by_name["total"]["slow_1pct_cpu_ms"], 55 / 1e6)
+        self.assertEqual(by_name["detail"]["slow_1pct_ms"], 0)
+        self.assertAlmostEqual(by_name["physics"]["slow_1pct_ms"], 100 / 1e6)
+
+    def test_reject_missing_partial_or_overlapping_traces(self):
+        record = timing(0, 100, 50)
+        for bad in ("", record[:-2], record.replace("timing 0 100", "timing 0 101"),
+                    timing(0, 99, 10), timing(0, 100, 50, command=10, queued=101),
+                    record + "\n" + timing(90, 40, 20)):
+            with self.assertRaises(ValueError):
+                read_updates(bad, dict(start=0, end=100))
+
+    def test_match_present_across_threads_and_independent_clocks(self):
+        window = dict(start=100, end=500)
+        updates = read_updates("\n".join(timing(t, 100, 80, command=i, queued=t + 65)
+                                          for i, t in zip((7, 15, 29, 45), range(100, 500, 100))), window)
+        # The first presentation arrives while the next update is running.
+        # The worker changes before the last interval. Do not mix CPU clocks.
+        packets = ["scene present 7 3 175 230 35 54", "scene present 15 3 289 335 110 145",
+                   "scene present 29 3 380 410 182 203", "scene present 45 8 479 499 7 17"]
+        frames = [Frame(i, t, 90000000 + i * 157, 800, 600, 0)
+                  for i, t in enumerate((212, 323, 390, 489), 1)]
+        rows = present_intervals("\n".join(reversed(packets)), window, updates, frames)
+        self.assertEqual([(r["frame"], r["command"]) for r in rows], [(2, 15), (3, 29), (4, 45)])
+        for key, ns in (("submit_gap_ms", 100), ("queued_to_render_ms", 24), ("render_gap_ms", 114),
+                        ("render_thread_cpu_ms", 75), ("present_ms", 46), ("present_cpu_ms", 35),
+                        ("host_gap_ms", 111), ("gpu_gap_ms", 157)):
+            self.assertAlmostEqual(rows[0][key], ns / 1e6)
+        self.assertEqual(rows[-1]["render_thread_cpu_ms"], "")
+        skipped = present_intervals("\n".join(packets), window, updates[:1] + updates[2:], frames)
+        self.assertEqual([r["frame"] for r in skipped], [4])
+
+    def test_no_guessing_on_missing_or_ambiguous_presents(self):
+        window = dict(start=0, end=200)
+        updates = read_updates(timing(0, 100, 40, command=1, queued=50) + "\n" +
+                               timing(100, 100, 50, command=2, queued=150), window)
+        good = "scene present 1 8 55 80 10 25\nscene present 2 8 155 180 50 74"
+        frames = [Frame(i, i * 100 - 35, i * 75, 800, 600, 0) for i in (1, 2)]
+        for bad in ("", good + "\n" + good, good.replace("55 80", "55 167"),
+                    good.replace("55 80", "51 60"), good.replace("55 80", "45 80"),
+                    good.replace("50 74", "5 26")):
+            with self.assertRaises(ValueError):
+                present_intervals(bad, window, updates, frames)
 
 
 def log(case="gates", alive=34, nearby=14, stationary=False):

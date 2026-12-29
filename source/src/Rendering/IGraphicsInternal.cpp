@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "Port/Window.h"
 #include "Graphics/Format.h"
 #include "Graphics/PrimitiveType.h"
@@ -1342,6 +1345,9 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
     Graphics::MaterialPass::ResetFrameStat();
     GraphicsStructures::AdvanceFrameStamp();
     s->PrepareFrame();
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::Phase tick(dao::bench::Stage::Animation);
+#endif
     s->BeginAnimationUpdate(camera->innerCamera);
     s->WaitAnimationUpdate();
     if (tickFaces)
@@ -1349,17 +1355,29 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
         FacialAnimation::FacialAnimationManager::Get()->Update(sceneTime);
         FacialAnimation::FacialAnimationManager::Get()->vf38();
     }
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enter(dao::bench::Stage::Transforms);
+#endif
     s->UpdateObjects();
     if (stepWorld)
     {
+#ifdef DAO_CAMPAIGN_TRACE
+        dao::bench::Phase physics(dao::bench::Stage::Physics);
+#endif
         s->UpdatePhysics();
     }
     if (frameFirst)
     {
+#ifdef DAO_CAMPAIGN_TRACE
+        dao::bench::Phase sync(dao::bench::Stage::RenderWait);
+#endif
         WaitForRenderThread();
         FlushDeferredDeletes();
         Graphics::MaterialPass::ResetParameterPool();
     }
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enter(dao::bench::Stage::Other);
+#endif
     s->BeginEmitterUpdate(camera->innerCamera);
     s->WaitEmitterUpdate();
     currentScene = saved;

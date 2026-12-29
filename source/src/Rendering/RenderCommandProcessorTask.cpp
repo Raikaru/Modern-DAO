@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "Port/Window.h"
 #include "Renderer/GraphicsCommandRing.h"
 #include "Port/Threads.h"
@@ -413,7 +416,17 @@ int Renderer::RenderCommandProcessorTask::Execute(float unused)
     for (int pending = ring->Pending(); pending > 0; pending = ring->Pending())
     {
         for (int i = 0; i < pending; ++i)
+        {
+#ifdef DAO_CAMPAIGN_TRACE
+            if (*ring->readCursor == CmdPresentSurface)
+            {
+                const auto sequence = ring->retired.load(std::memory_order_relaxed) + i + 1;
+                dao::bench::UpdateTrace::present(sequence, g_renderThreadId, [&] { this->PlayCommand(ring); });
+                continue;
+            }
+#endif
             this->PlayCommand(ring);
+        }
 #ifdef DAO_LINUX_ENGINE
         ring->Retire(pending);
 #endif

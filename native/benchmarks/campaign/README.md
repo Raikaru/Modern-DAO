@@ -153,6 +153,36 @@ Compare each build with the other launch in its pair on the same machine. The su
 
 Linux CPU pressure gives the percentage of the interval during which at least one runnable task on the host was waiting for CPU time. The busiest game thread is the one with the largest increase in CPU time across the interval. Its runnable wait percentage uses the scheduler's queue counter. When the kernel omits those counters the corresponding fields can be empty or zero. These diagnostic counters are sampled outside the timed window.
 
+### Trace a slow Denerim update
+
+Use a separate build for diagnosis. With the variables from the Denerim example above, run one full market route as follows.
+
+```bash
+TRACE="$PRIVATE/city-trace-build"
+TRACE_OUT="$PRIVATE/city-trace-market"
+cmake "${common[@]}" "${scenario[@]}" -B "$TRACE" -DDAO_CAMPAIGN_TRACE=ON \
+    -DCMAKE_CXX_FLAGS_RELEASE="$flags"
+cmake --build "$TRACE" --target dao_game --parallel 4
+python3 -B "$TOOL/denerim.py" --trace-updates market --direct "$TRACE" \
+    "${inputs[@]}" --output "$TRACE_OUT"
+```
+
+The other workloads are `gates`, `palace`, `gates_stress` and `palace_stress`. Use a fresh output directory for each run. The stress cases have the same party health floor as the paired tests. Keep the captures and logs private. The trace adds timing and logging overhead. The runner marks the launch as a diagnostic and excludes it from the score table.
+
+Traces default to 1920×1080. On a machine using software Vulkan, `--trace-resolution 1024x768` or `--trace-resolution 1280x720` can make the diagnostic easier to run. Lower resolutions can change camera coverage and visible work. Scored trials always use 1920×1080.
+
+`updates.csv` contains whole game updates inside the measurement window, with start times relative to that window. Sort by `wall_ms` to locate spikes. Compare `cpu_ms` with elapsed time to distinguish work on the game thread from time off CPU. Where Linux exposes the counter, `runnable_wait_ms` estimates how long that thread was ready to run but waiting for a processor. A blank cell means the counter was unavailable. Blocking, scheduling and clock sampling can all contribute to `off_cpu_ms`.
+
+`stages.csv` compares each stage's mean against its mean on the same slowest 1% of updates, ranked by elapsed time. Stages are exclusive. For example, `game` excludes time in nested `detail` and `visibility` work. `render_wait` includes deferred cleanup after waiting for the render thread. `physics_steps` counts completed PhysX substeps and `model_swaps` counts transfers from one animated model to its replacement. A game update can overlap rendering on another thread. Use the ordinary paired runs for GPU completion intervals and FPS.
+
+`presents.csv` links consecutive presentations to `updates.csv` via the command ring's sequence number. Start with a long `gpu_gap_ms` and follow the same command back through the render thread to the update that queued it.
+
+* `submit_gap_ms` is the time between the game thread queuing two presents. `queued_to_render_ms` measures the current command's delay until playback.
+* `render_gap_ms` measures the time between the render thread starting those commands. `render_thread_cpu_ms` measures its CPU use between the same two points. This cell is blank if the worker changed.
+* `present_ms` and `present_cpu_ms` cover the current present command. The Vulkan layer records its host timestamp inside that call. `host_gap_ms` and `gpu_gap_ms` use consecutive timestamps on their respective clocks.
+
+These intervals overlap. Adding them would double count work. The trace excludes partial updates at the window boundaries and omits intervals that would bridge a missing frame. The reader checks that each matched call contains exactly one host timestamp. An unusually long gap can originate in previous work still in flight.
+
 ### Compare Box3D with live campaign queries
 
 Use the same private inputs, compiler and Linux PhysX installation as the Denerim run. Set `BOX_SOURCE` to the [pinned Box3D checkout](../../PHYSICS.md). Build a separate diagnostic executable.

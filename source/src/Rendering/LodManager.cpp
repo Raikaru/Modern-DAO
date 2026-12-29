@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "CCCombatData.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "CCParty.h"
 #include "CClientOptions.h"
 #include "CreatureAbilities.h"
@@ -548,6 +551,9 @@ void LodManager::ClassifyDistancesTimed()
 // FUNCTION: 0x00619060
 void LodManager::Update(float deltaTime)
 {
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::Phase detail(dao::bench::Stage::Detail);
+#endif
     updatePending = false;
     deltaTime = bandPassTimer - deltaTime;
     bandPassTimer = deltaTime;

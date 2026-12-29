@@ -4,6 +4,9 @@
 // 0x004EAC33 and 0x0073B0A0): COMDATs are emitted with the first object that uses them.
 
 #include <new>
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "Port/Time.h"
 #include "Port/ApplicationProvider.h"
 #include "Port/MachineProvider.h"
@@ -2072,6 +2075,9 @@ bool EclipseGame::Update()
     {
         return false;
     }
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace trace;
+#endif
     OnlineFeatures *onlineFeatures = GetOnlineFeatures();
     onlineFeatures->Update();
     GetAddInManager()->WriteAddInsXmlIfDirty();
@@ -2112,6 +2118,9 @@ bool EclipseGame::Update()
     }
     if (renderTimerAdvanced)
     {
+#ifdef DAO_CAMPAIGN_TRACE
+        dao::bench::Phase gameplay(dao::bench::Stage::Game);
+#endif
         if (g_clientExoApp->FrameUpdate() || Multithreading::ThreadManager::Get()->IsShuttingDown())
         {
             exitRequested = 1;
@@ -2124,11 +2133,20 @@ bool EclipseGame::Update()
     {
         g_graphics->UpdateFrame(true);
     }
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enter(dao::bench::Stage::Streaming);
+#endif
     PauseWhileChunksPending();
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enter(dao::bench::Stage::Render);
+#endif
     if ((platform->IsWindowActive() || !g_graphics->IsFullScreen()) && !IsInputSuspended())
     {
         g_graphics->RenderFrame(true);
     }
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::UpdateTrace::enter(dao::bench::Stage::Other);
+#endif
     Multithreading::SynchSafeDeleteQueue::Get()->DeleteUnreferenced(false);
     if (pendingStartupAction == 1)
     {
@@ -2154,6 +2172,9 @@ bool EclipseGame::Update()
     }
     pending.helpers.ExecuteAndDeleteAll();
     frameCount = frameCount + 1;
+#ifdef DAO_CAMPAIGN_TRACE
+    trace.finish();
+#endif
     return pumped == false;
 }
 

@@ -1,4 +1,7 @@
 #include "PCH/GraphicsPCH.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 #include "Renderer/EclipseUmbraScene.h"
 #include "Umbra/Camera.h"
 #include "Umbra/Cell.h"
@@ -347,6 +350,9 @@ void EclipseUmbraScene::ClearObjectsVisibleFlag()
 // FUNCTION: 0x00467050
 void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
 {
+#ifdef DAO_CAMPAIGN_TRACE
+    dao::bench::Phase visibilityTime(dao::bench::Stage::Visibility);
+#endif
     if (renderingSuspended != 1)
     {
         viewCamera = view;

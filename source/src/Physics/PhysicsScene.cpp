@@ -1,4 +1,7 @@
 #include "Port/Simd.h"
+#ifdef DAO_CAMPAIGN_TRACE
+#include "campaign_trace.h"
+#endif
 // Physics::PhysicsScene's source file: the object at 0x00820EA0..0x0082FF70 in
 // the exe, its functions in ascending exe address order.
 
@@ -658,6 +661,9 @@ void Physics::PhysicsScene::FetchResults()
     if (nxScene != 0 && simulationEnabled && resultsPending)
     {
         const auto substeps = ::dao::port::simulation::bind(*nxScene).finish();
+#ifdef DAO_CAMPAIGN_TRACE
+        dao::bench::UpdateTrace::steps(substeps);
+#endif
         if (substeps != 0)
         {
             controllerManager->updateControllers();

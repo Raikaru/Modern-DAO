@@ -81,6 +81,19 @@ if(DAO_CAMPAIGN_BOX3D_AUDIT)
     target_link_libraries(dao_game PRIVATE dao_collision)
 endif()
 option(DAO_CAMPAIGN_SCENARIOS "Enable the opt-in Denerim benchmark in the Linux game" OFF)
+option(DAO_CAMPAIGN_TRACE "Enable unscored game-thread timings for Denerim" OFF)
+if(DAO_CAMPAIGN_TRACE)
+    if(NOT DAO_CAMPAIGN_SCENARIOS)
+        message(FATAL_ERROR "DAO_CAMPAIGN_TRACE requires DAO_CAMPAIGN_SCENARIOS")
+    endif()
+    # Isolate the probes so toggling them only rebuilds these translation units.
+    foreach(unit App/EclipseGame_Main Rendering/LodManager Rendering/IGraphicsInternal
+                 Physics/PhysicsScene Animation/AnimModelLods World/EclipseUmbraScene
+                 Rendering/ThreadedGraphicsDriver Rendering/RenderCommandProcessorTask)
+        set_property(SOURCE "${root}/source/src/${unit}.cpp" APPEND PROPERTY
+            COMPILE_DEFINITIONS DAO_CAMPAIGN_TRACE)
+    endforeach()
+endif()
 if(DAO_CAMPAIGN_SCENARIOS)
     target_sources(dao_game PRIVATE ../benchmarks/campaign/scenario.cpp)
     target_compile_definitions(dao_game PRIVATE DAO_CAMPAIGN_SCENARIOS)

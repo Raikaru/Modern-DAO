@@ -188,6 +188,9 @@ class ScenarioTrial(Trial):
         super().__init__(dst, options)
         self.area = area = options["area"]
         self.env["DAO_SCENARIO"] = area.removesuffix("_stress")
+        if options.get("trace_updates"):
+            self.env["DAO_TRACE_UPDATES"] = "1"
+            self.meta["audit"] = True
         if options.get("box3d"):
             self.env["DAO_BOX3D_AUDIT"] = "1"
             self.meta["audit"] = True
@@ -207,7 +210,7 @@ class ScenarioTrial(Trial):
 
     def assess(self, image):
         # The red health bar vanishes during combat. Count pixels on the
-        # gold rim of the first portrait at the fixed 1080p resolution.
+        # gold rim of the first portrait in the fixed-size HUD.
         status = super().assess(image)
         corner = image.crop((0, 0, 128, 112)).resize((48, 42))
         gold = 0
@@ -330,6 +333,7 @@ def row(folder, trial):
         require(move["held"] == ["w", "a"] and move["start"] <= stamps[1] and move["end"] >= stamps[2],
                 "Movement did not span both captures")
     log = (folder / "game.log").read_text(errors="replace")
+    require("scene timing " not in log, "Traced updates cannot be scored")
     return dict(pair=name[:-1], order=name[-1], area=area, resolution=RESOLUTION, backend=trial["backend"],
                 **motion_stats(frames, window), **telemetry(window), **activity(log, area, window),
                 **{k: meta.get("cpu_layout", {}).get(k, "") for k in ALLOCATION},
@@ -370,17 +374,26 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--baseline", type=Path, help="Baseline build for paired trials")
     modes.add_argument("--box3d-audit", action="store_true", help="Replay static queries in a diagnostic build")
+    modes.add_argument("--trace-updates", choices=SCENES, help="Trace one unscored game-thread workload")
     modes.add_argument("--collect-profile", action="store_true", help="Collect three private unscored Clang profiles")
     for key in ("direct", "layer", "game", "trees", "saves", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--nvml", action="store_true")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--trace-resolution", choices=(RESOLUTION, "1280x720", "1024x768"),
+                        help="Override the display size for an unscored update trace")
     parser.add_argument("--pair", help="Repeat one complete pair in a fresh output directory")
     args = parser.parse_args()
+    if args.trace_resolution and not args.trace_updates:
+        parser.error("--trace-resolution requires --trace-updates")
     os.umask(0o077)
     output = args.output.resolve()
     inputs = [args.direct, args.layer, args.game, args.trees, args.saves, Path(__file__).resolve().parents[3]]
-    if args.box3d_audit:
+    if args.trace_updates:
+        require(not args.pair, "Trace a single workload without --pair")
+        plan = [dict(tag="trace", area=args.trace_updates, backend="direct",
+                     resolution=args.trace_resolution or RESOLUTION)]
+    elif args.box3d_audit:
         require(not args.pair and not args.smoke, "Ray diagnostics have a separate schedule")
         plan = [dict(tag=f"box{i}", area=area, backend="direct", resolution=RESOLUTION)
                 for i, area in enumerate(SCENES, 1)]
@@ -401,17 +414,26 @@ def main():
         dst = output / "runs" / test["tag"]
         dst.mkdir(mode=0o700, parents=True)
         config = dict(test, quick=args.smoke, training=args.collect_profile, box3d=args.box3d_audit,
+                      trace_updates=bool(args.trace_updates),
                       compare_revisions=True, nvml=args.nvml,
                       build=str(getattr(args, test["backend"]).resolve()),
                       **{key: str(getattr(args, key).resolve()) for key in ("layer", "game", "trees", "saves")})
         print(test["tag"], test["backend"], test["area"], flush=True)
-        flags = f"-screen 0 {RESOLUTION}x24 -nolisten tcp +extension XTEST -noreset"
+        flags = f"-screen 0 {test['resolution']}x24 -nolisten tcp +extension XTEST -noreset"
         subprocess.run(["xvfb-run", "-a", "-s", flags, sys.executable, "-B", __file__, "--worker", str(dst)],
                        input=json.dumps(config), text=True, env=dict(os.environ, DAO_PRIVATE_XVFB="1"), check=True)
         check_revision(dst, test["backend"], revisions)
         devices.add(device_profile(dst, test))
         require(len(devices) == 1, "Changed device or presentation settings")
-        if args.box3d_audit:
+        if args.trace_updates:
+            from update_trace import write_trace
+            meta = json.loads((dst / "trial.json").read_text())
+            require(meta["audit"] and meta["exit"] == 0 and meta["complete"], "Incomplete timing run")
+            log = (dst / "game.log").read_text(errors="replace")
+            window = meta["windows"][args.trace_updates]
+            activity(log, args.trace_updates, window)
+            write_trace(log, window, output, read_frames(dst / "frames.csv", test["resolution"]))
+        elif args.box3d_audit:
             from box3d_report import summarize
             meta = json.loads((dst / "trial.json").read_text())
             require(meta["audit"] and meta["exit"] == 0 and meta["complete"], "Incomplete audit")
@@ -427,7 +449,7 @@ def main():
             print(f"{values['fps']:.1f} FPS, 1% low {values['low1_fps']:.1f}, max {values['worst_ms']:.2f} ms")
     if args.box3d_audit:
         save_csv(queries, output / "static-rays.csv")
-    elif not args.pair and not args.smoke and not args.collect_profile:
+    elif args.baseline and not args.pair and not args.smoke:
         save_csv(list(gather(output / "runs")), output / "timings.csv")
     print("Review the private gameplay captures before accepting these measurements.")
 
