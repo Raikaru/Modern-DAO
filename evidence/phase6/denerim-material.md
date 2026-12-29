@@ -1,5 +1,8 @@
 # Denerim on Linux with native Vulkan and Box3D
 
+The [follow-up compiler comparison](denerim-pgo.md) uses the guarded
+code and a newly trained build on the same hardware within each block.
+
 The first T4 material and draw comparison completed 35 campaign launches.
 [32 timed launches](denerim-material-runs.csv) contain 147,582 presentation
 intervals. The [three update traces](denerim-material-updates.csv) ran
