@@ -1,0 +1,153 @@
+DAO Trail USB    |    Windows 10/11 x64 and PS Vita
+===================================================
+
+The Vita uses the cable for pairing, signed QA builds, test launches,
+screenshots and results. Your PC uses rclone for the private DAO Vita Bench
+folder. The Vita needs no Wi-Fi. No Content Manager Assistant, Python,
+PowerShell script or separate Windows serial driver is required.
+
+Read this first
+---------------
+This is a development kit for the owner of a homebrew Vita. The USB
+edition uses the official VitaCompanion 1.13 kernel driver. Installing
+a kernel plugin gives it system privileges. It can affect startup and
+conflict with other USB providers. It also contains capabilities beyond
+the five USB functions used here. Back up the active configuration and
+know how to restore it before enabling any new plugin. If unsure, stop
+before changing the Vita. The panel never edits a system configuration.
+
+Use a known data cable, a trusted computer and a charged Vita. The PC
+might not charge the Vita during operation. New tests need external
+power or at least 50% battery. Do not leave the console unattended
+until you have checked power, temperature and the first run.
+
+Already installed DAO Trail Lab?
+-------------------------------
+Keep your QA bubble, your area files and your existing *main entry.
+Close the old panel. Use VitaShell USB to show the ux0 drive, then run
+DAO Trail USB.exe and choose Prepare USB drive. Eject after verification.
+Step 3 below is the only change to the active configuration. Back up
+the file, copy the USB provider and add its one *KERNEL line. Restart
+once. Leave the new panel and rclone running on your PC.
+
+If the full-screen Vita prompt says it could not connect to the PC,
+close Content Manager. Start USB from VitaShell's file list instead.
+If Windows still shows no new drive, try a known USB data cable and
+a direct USB port. Do not install a driver to get this drive letter.
+
+1   Show the Vita as a Windows drive just once
+---------------------------------------------
+Close the earlier DAO Trail Lab window. Extract the entire ZIP to a
+local folder on Windows and keep the files together.
+
+On the Vita, close Sony Content Manager and open VitaShell. Press START.
+Set SELECT button to USB. Set USB device to the storage holding ux0.
+For an SD2Vita installation this is usually SD2Vita. Use Memory Card if
+that is your ux0. Leave the menu, plug the data cable directly into
+the PC and press SELECT in the VitaShell file list.
+
+Open This PC on Windows. The new drive must contain the Vita data
+folder. Never format, initialize or repair it when prompted. Cancel
+the prompt and check the cable and selected storage. A cable that
+charges may lack data wires. An existing USB video or serial plugin
+can also occupy this connection.
+
+2   Prepare the drive
+---------------------
+Run DAO Trail USB.exe as the original Windows user. This is an unsigned
+development EXE. The panel reuses the old protected pairing when present.
+
+Confirm the private DAO Vita Bench folder on the rclone mount, then enter
+the new Vita drive letter in the second field. The two drives are different.
+Choose Prepare USB drive. Leave the cable in place until verification ends.
+
+Files go only into data\dao-trail-qa on the selected drive. The panel
+recognizes the two earlier Wi-Fi modules and saves a matching old copy
+as trail-wifi.bak. It preserves an existing matching pair and VPK.
+On an error, keep the original files. A partial transfer can be retried
+with the same kit and Windows account. Never share pair.bin or a DPAPI file.
+
+After "Files verified", use Safely Remove Hardware or Eject in Windows.
+End VitaShell USB mode on the Vita. Keep the Windows panel running.
+It will wait for a serial device until the next step is finished.
+
+3   Enable the cable on the Vita once
+------------------------------------
+In VitaShell open ux0:data/dao-trail-qa. If the DAO Trail QA bubble
+already exists, keep it. Otherwise install dao-qa.vpk once.
+
+Copy vitacompanion_kernel.skprx from that folder to ur0:tai using
+VitaShell. If a driver with that name is already installed, stop and
+check its version before replacing anything. Do not run the ordinary
+VitaCompanion user plugin or a competing USB provider alongside this kit.
+
+Back up the active tai configuration first. If you are using the existing
+ur0:tai/config.txt, add this one line in its existing *KERNEL section,
+after the other drivers and before the next section heading.
+
+ur0:tai/vitacompanion_kernel.skprx
+
+Under the existing *main heading keep this line exactly once. If you
+already set up DAO Trail Lab, this should already be present.
+
+ux0:data/dao-trail-qa/trailcompanion.suprx
+
+Keep all unrelated entries. Save and restart once. Unlock the Vita,
+leave it on the home screen and keep the cable connected. Do not start
+VitaShell drive mode, Sony Content Manager or the QA bubble manually.
+The provider takes about 15 seconds to start. Allow up to a minute for
+the first Windows serial connection and automatic status check.
+
+4   Daily use
+-------------
+The panel must show VITA LINKED before you count the connection.
+It can take a few minutes to run the two initial batches and switch
+builds. Keep the panel open or minimized, Windows signed in and
+rclone mounted. USB serial replaces file-transfer mode while enabled.
+The panel detects a single supported Vita serial interface and retries
+when the cable is reconnected. Windows may assign a different COM number.
+
+Only publisher-signed jobs are accepted. Each job runs on the separate
+DAO Trail QA title. Compatible native updates change only its executable.
+After installation you need no manual file copying or button presses for
+each new job. Existing converted areas in ux0:data/dao-area are required.
+A frozen shell, system prompt or low battery may still need intervention.
+
+Pause stops dispatch. A launched test can finish. Circle during a test
+requests a local stop. Resume from the panel to clear it. Close disconnects
+the PC. Closing the window alone leaves the Vita in USB serial mode.
+
+Status and recovery
+-------------------
+The private folder receives a USB staging receipt, one short observation
+per kind of initial link failure, a paired reply and test reports. An old
+waiting receipt describes a past attempt. It never overrides a later link.
+The reports omit the network address, serial number, COM name and keys.
+Do not upload the contents of the setup directory.
+
+If the panel has no reply, read ux0:data/dao-trail-qa/link-state.txt
+directly in VitaShell. USB notes start with DAO-USB-01. CABLE means
+the provider is waiting for the PC. READY means serial is available.
+VERIFIED means a protected request reached the Vita. START or PROVIDER
+can indicate a conflicting USB driver. A missing note or an older
+DAO-LINK-02 note cannot establish whether the USB plugin loaded.
+
+To restore file-transfer mode, pause tests, let the current test finish,
+close the panel and rename usb-enabled.txt to usb-disabled.txt inside
+ux0:data/dao-trail-qa in VitaShell. Wait a few seconds before pressing
+SELECT. To return to testing, safely eject in Windows, exit drive mode
+and restore the original filename. Never use both modes at once.
+
+To undo the install, close the panel and use your saved configuration
+to undo only your changes. For a Wi-Fi migration, remove the added USB
+driver line, preserve the USB module under a different name and restore
+trail-wifi.bak to trailcompanion.suprx before restarting. For a fresh
+install, remove the two setup lines you added before restarting. Keep
+the QA bubble, original game data and pairing until recovery is complete.
+
+Official driver release and MIT license
+https://github.com/devnoname120/vitacompanion/releases/tag/1.13
+The unmodified driver is checked against the release SHA-256.
+d1f00fb63cb8879252dee67c14a8db9aaa59f00003d1c5d3150de52c2992d00e
+The DAO user module is a separate USB-only implementation. It uses the
+stock driver's public serial interface. See Notices for licenses.

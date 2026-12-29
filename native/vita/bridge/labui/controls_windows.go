@@ -24,6 +24,26 @@ const everyday = "Leave the rclone mount active and this window open or minimize
 	"Pause stops new tests. The current test can finish on the Vita.\n" +
 	"Press Circle in the test to stop it. Close this window to disconnect."
 
+const usbSetup = "1. Files verified. Eject the Vita drive in Windows. End USB mode.\n" +
+	"2. In VitaShell, open ux0:data/dao-trail-qa. Follow USB-Start.txt\n" +
+	"    to install the USB provider. Keep the existing *main line.\n" +
+	"3. Install dao-qa.vpk only if the DAO Trail QA bubble is missing.\n" +
+	"4. Restart once. Unlock on the home screen with the cable attached.\n" +
+	"5. Leave this panel open. It will check the USB serial port."
+
+const usbEveryday = "Use a data cable. Leave VitaShell drive mode and close other apps.\n" +
+	"Keep this window open or minimized and leave rclone mounted.\n" +
+	"The PC may supply data without charging your Vita. New tests need\n" +
+	"external power or at least 50% battery. Pause stops new requests.\n" +
+	"To release USB, follow the instructions in USB-Start.txt.\n" +
+	"The local startup note is ux0:data/dao-trail-qa/link-state.txt."
+
+const noWifi = "The panel is retrying. This edition uses private Wi-Fi for tests.\n" +
+	"USB file mode and Sony Content Manager cannot provide this link.\n" +
+	"If setup is complete, keep the existing pairing and check the note\n" +
+	"in VitaShell at ux0:data/dao-trail-qa/link-state.txt.\n\n" +
+	"The first Wi-Fi module predates this startup note."
+
 type controls struct {
 	body, warning                                               paint
 	badge, folder, address, notice, stage                       control
@@ -45,9 +65,17 @@ func (p *panel) build(s Settings) {
 	const centerLine = 0x200 // SS_CENTERIMAGE
 	const right = 2          // SS_RIGHT
 	const scroll = 0x200000  // WS_VSCROLL
+	name, headingText, subtext := "DAO Trail Lab", "Pair your Vita", "Use private Wi-Fi only. Pairing uses plain FTP once."
+	input, hint := "2. VitaShell FTP address and port", "Example   ftp://192.168.1.23:1337"
+	action, note := "Pair and stage files", "In VitaShell, press SELECT to start FTP. Leave it open during pairing."
+	if s.USB {
+		name, headingText, subtext = "DAO Trail USB", "Set up the cable once", "Use VitaShell USB drive mode for setup. Tests use USB serial."
+		input, hint = "2. VitaShell drive letter", "Example   E:\\"
+		action, note = "Prepare USB drive", "Select the Vita drive containing data and app. Keep it connected."
+	}
 	for _, c := range []control{
 		static("", 0, 0, 24, 62, normal, navy, 0),
-		static("DAO Trail Lab", 24, 0, 366, 62, title, navy, centerLine),
+		static(name, 24, 0, 366, 62, title, navy, centerLine),
 		static("", 636, 0, 24, 62, normal, navy, 0),
 		static("", 0, 62, width, 3, normal, accent, 0),
 	} {
@@ -56,20 +84,20 @@ func (p *panel) build(s Settings) {
 	p.badge = static("", 390, 0, 246, 62, strong, mint, centerLine|right)
 	p.badge.show(true)
 	p.setupPage = []control{
-		static("Pair your Vita", 24, 83, 612, 30, heading, p.body, 0),
-		static("Use private Wi-Fi only. Pairing uses plain FTP once.", 24, 117, 612, 24, normal, muted, 0),
+		static(headingText, 24, 83, 612, 30, heading, p.body, 0),
+		static(subtext, 24, 117, 612, 24, normal, muted, 0),
 		static("1. DAO Vita Bench folder", 24, 151, 305, 23, strong, p.body, 0),
 		static("Paste the path from File Explorer", 329, 152, 307, 22, small, muted, right),
 	}
 	p.folder = p.add("EDIT", s.Folder, 0, editLine, clientEdge, 24, 179, 612, 28, normal, paint{})
 	p.setupPage = append(p.setupPage, p.folder,
-		static("2. VitaShell FTP address and port", 24, 225, 338, 23, strong, p.body, 0),
-		static("Example   ftp://192.168.1.23:1337", 362, 226, 274, 22, small, muted, right))
+		static(input, 24, 225, 338, 23, strong, p.body, 0),
+		static(hint, 362, 226, 274, 22, small, muted, right))
 	p.address = p.add("EDIT", s.FTP, 0, editLine, clientEdge, 24, 253, 612, 28, normal, paint{})
 	p.notice = p.add("EDIT", "", 0, editText|scroll, 0, 24, 334, 612, 66, normal, p.body)
-	p.stage = p.add("BUTTON", "Pair and stage files", idSetup, button|1, 0, 336, 418, 188, 38, strong, paint{})
+	p.stage = p.add("BUTTON", action, idSetup, button|1, 0, 336, 418, 188, 38, strong, paint{})
 	p.setupPage = append(p.setupPage, p.address,
-		static("In VitaShell, press SELECT to start FTP. Leave it open during pairing.", 24, 297, 612, 25, normal, muted, 0),
+		static(note, 24, 297, 612, 25, normal, muted, 0),
 		p.notice, p.stage)
 
 	p.report = p.add("EDIT", "", 0, editText|scroll, 0, 24, 121, 612, 78, normal, p.body)
@@ -97,6 +125,8 @@ func (p *panel) showPage() {
 	p.lastText = ""
 	if p.paired {
 		p.showHelp()
+	} else if p.usb {
+		p.feedback("Copies the QA app, pairing and USB files to the selected drive.\nThe VitaCompanion driver needs manual activation on the Vita.\nReview USB-Start.txt before continuing.", false)
 	} else {
 		p.feedback("Pairing copies the QA app and its user module to the Vita.\nYou’ll finish installation on the Vita using Start-Here.txt.", false)
 	}
@@ -104,10 +134,26 @@ func (p *panel) showPage() {
 }
 
 func (p *panel) showHelp() {
+	if p.usb {
+		if p.instructions {
+			p.heading.text("Finish USB setup once")
+			p.help.text(usbSetup)
+			p.steps.text("Everyday use")
+		} else {
+			p.heading.text("USB testing")
+			p.help.text(usbEveryday)
+			p.steps.text("Setup steps")
+		}
+		return
+	}
 	if p.instructions {
-		p.heading.text("Finish setup on the Vita")
+		p.heading.text("First installation only")
 		p.help.text(setupSteps)
 		p.steps.text("Everyday use")
+	} else if p.link == Waiting {
+		p.heading.text("Waiting for the Wi-Fi link")
+		p.help.text(noWifi)
+		p.steps.text("Setup steps")
 	} else {
 		p.heading.text("While testing")
 		p.help.text(everyday)
@@ -158,8 +204,12 @@ func (p *panel) updateButtons() {
 		label = "RESUMING"
 	case p.paused:
 		label = "PAUSED"
+	case p.started && p.link == Verified:
+		label = "VITA LINKED"
+	case p.started && p.link == Waiting:
+		label = "NO VITA REPLY"
 	case p.started:
-		label = "TESTS ENABLED"
+		label = "CHECKING LINK"
 	case p.paired:
 		label = "STOPPED"
 	}

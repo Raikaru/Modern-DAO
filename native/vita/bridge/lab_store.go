@@ -25,7 +25,7 @@ var (
 	syncOffline   = errors.New("Waiting for the DAO Vita Bench folder. Check the cloud drive.")
 	pendingReport = errors.New("Reports saved on the PC. Waiting for the cloud folder to accept them.")
 	inboxName     = regexp.MustCompile(`^qa-([0-9a-f]{32})\.daq$`)
-	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|accepted)\.json|result-[a-f0-9]{32}-(status|(?:forest|ruins|denerim)-(?:physics|render|pace|tour|photo|shot|walk))\.(?:txt|csv|png))$`)
+	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|accepted|usb-(?:staged|linked)|(?:usb|wifi)-waiting-(?:device|multiple|driver|busy|framing|lost|refused|timeout|unreachable|unverified|closed|no-response))\.json|result-[a-f0-9]{32}-(status|(?:forest|ruins|denerim)-(?:physics|render|pace|tour|photo|shot|walk))\.(?:txt|csv|png))$`)
 )
 
 func hexDigest(data []byte) string {
@@ -159,8 +159,10 @@ type labMachine struct {
 	factory, probe *qapack.Job
 	dev            qaDevice
 	platform       string
+	usb            bool
 	now            func() time.Time
 	progress       func(string)
+	contact        func(bool)
 	// Only this worker writes local state. Reopen it after every transition
 	// so a failed disk write never silently advances the next operation.
 	cache *qapack.Job
@@ -246,6 +248,9 @@ type labState struct {
 	Hold      bool
 	Staged    bool
 	Linked    bool
+	USBStaged bool
+	USBLinked bool
+	Waiting   map[string]bool
 	Last      string
 	Completed map[string]string
 	Current   *flight

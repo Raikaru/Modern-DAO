@@ -27,7 +27,7 @@ typedef enum {
     pairing, installed, metadata, new_binary, old_binary,
     incoming, request, active, active_write, done, report, stage, paused,
     forest_mesh, forest_collision, ruins_mesh, ruins_collision, city_mesh, city_collision,
-    link_status
+    link_status, usb_enabled
 } Item;
 
 enum Operation { check = 1, ensure, play, collect, cancel_run, unpause };
@@ -35,7 +35,10 @@ enum Code {
     ok = 0, rejected, charging_required, owner_paused, occupied, no_install, no_packs,
     io_failure, send_build, not_staged, waiting, unknown_run, launch_failed, interrupted
 };
-enum Flags { installed_flag = 1, data_flag = 2, power_flag = 4, busy_flag = 8, pause_flag = 16 };
+enum Flags {
+    installed_flag = 1, data_flag = 2, power_flag = 4, busy_flag = 8, pause_flag = 16,
+    battery_flag = 32
+};
 
 typedef struct {
     int fd;
@@ -55,6 +58,11 @@ int64_t size_of(Item item);
 bool discard(Item item);
 bool move_item(Item old_name, Item new_name);
 bool connected_power(void);
+#ifdef TRAIL_USB
+bool usb_battery_ready(void);
+bool usb_running(void);
+int usb_worker(unsigned argc, void *argv);
+#endif
 bool any_app_running(void);
 bool launch_qa(void);
 void quit_qa(void);

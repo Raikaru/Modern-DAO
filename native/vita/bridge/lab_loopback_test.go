@@ -176,6 +176,10 @@ func newFixture(t *testing.T) *fixtureLab {
 			l.put("ux0:data/dao-area/"+a+suffix, make([]byte, 32))
 		}
 	}
+	if os.Getenv("TRAIL_LAB_USB") == "1" {
+		l.startTestUSB()
+		return l
+	}
 	// Local test key only. Its public half was pinned in the adapter at build time.
 	cmd := exec.CommandContext(t.Context(), filepath.Join(root, "vc-host/trailcompanion"))
 	cmd.Dir = l.dir
@@ -199,7 +203,9 @@ func TestLoopbackTransfer(t *testing.T) {
 	if flags != hasTitle|hasPacks|hasPower {
 		t.Fatal("bad initial status", flags)
 	}
-	if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 VERIFIED 00000000\n" {
+	if l.m.usb {
+		l.usbNote("VERIFIED 00000000")
+	} else if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 VERIFIED 00000000\n" {
 		t.Fatal("missing local link confirmation")
 	}
 	wrong := l.d
@@ -207,7 +213,10 @@ func TestLoopbackTransfer(t *testing.T) {
 	if _, err := wrong.check(ctx); err == nil {
 		t.Fatal("wrong pairing accepted")
 	}
-	if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 RECORD 00000000\n" {
+	if l.m.usb {
+		l.usbNote("RECORD 00000000")
+		l.put("battery-low", nil)
+	} else if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 RECORD 00000000\n" {
 		t.Fatal("missing local record error")
 	}
 	for name, code := range map[string]responseCode{"on-battery": powerRequired, "in-use": occupied, box + "/paused.txt": ownerPaused} {
@@ -562,7 +571,7 @@ func TestLoopbackReleaseKit(t *testing.T) {
 		if s.Current != nil || s.Good != queued.ID || s.Hold || !s.Ready || len(s.Completed) != 3 {
 			t.Fatal("unexpected state following the queued job")
 		}
-		mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", ""))
+		mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", "", l.m.usb))
 		t.Log("two starter batches preceded the exact four-request inbox job, simulation only")
 		return
 	}
@@ -570,7 +579,7 @@ func TestLoopbackReleaseKit(t *testing.T) {
 	if s := l.state(); s.Current != nil || s.Good != kit.probe.ID || s.Hold || !s.Ready {
 		t.Fatal("not ready after update")
 	}
-	mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", ""))
+	mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", "", l.m.usb))
 	t.Log("six startup tasks passed using the final signed jobs, simulation only")
 }
 
@@ -601,13 +610,46 @@ func TestLoopbackSetupEvidence(t *testing.T) {
 	if !strings.Contains(buf.String(), "setup passed with two distinct signed builds") {
 		t.Fatal("missing setup summary")
 	}
-	if checkSetup(io.Discard, l.m.mount, "host", first, first, "", "") == nil ||
-		checkSetup(io.Discard, l.m.mount, "host", second, first, "", "") == nil {
+	if checkSetup(io.Discard, l.m.mount, "host", first, first, "", "", false) == nil ||
+		checkSetup(io.Discard, l.m.mount, "host", second, first, "", "", false) == nil {
 		t.Fatal("accepted an invalid pair")
 	}
 	mustFail(append(host, "-update-receipt", first.ID))
 	link := filepath.Join(l.m.mount, "qa-"+first.ID+"-linked.json")
 	raw := getLab(t, link)
+	usb := append(append([]string(nil), host...), "-usb")
+	if l.m.usb {
+		mustLab(t, checkFiles(io.Discard, usb))
+		for _, kind := range []string{"usb-staged", "usb-linked"} {
+			name := filepath.Join(l.m.mount, "qa-"+first.ID+"-"+kind+".json")
+			record := getLab(t, name)
+			mustLab(t, os.Remove(name))
+			mustFail(usb)
+			putLab(t, name, bytes.Replace(record, []byte(`"usb"`), []byte(`"wifi"`), 1))
+			mustFail(usb)
+			putLab(t, name, bytes.Replace(record, []byte(`"host"`), []byte(`"vita"`), 1))
+			mustFail(usb)
+			putLab(t, name, record)
+		}
+		putLab(t, link, []byte(`{"platform":"host","step":"linked","external_power":true,"title":true,"area_files":true}`))
+		mustFail(usb)
+		var status map[string]any
+		mustLab(t, json.Unmarshal(raw, &status))
+		status["external_power"], status["battery_reserve"] = true, true
+		inconsistent, err := json.Marshal(status)
+		mustLab(t, err)
+		putLab(t, link, inconsistent)
+		mustFail(usb)
+		delete(status, "battery_reserve")
+		incomplete, err := json.Marshal(status)
+		mustLab(t, err)
+		putLab(t, link, incomplete)
+		mustFail(usb)
+		putLab(t, link, raw)
+		mustLab(t, checkFiles(io.Discard, usb))
+	} else {
+		mustFail(usb)
+	}
 	mustLab(t, os.Remove(link))
 	putLab(t, filepath.Join(l.m.mount, "qa-link-0000000000000000.json"), []byte("{\"link\":\"refused\"}\n"))
 	mustFail(host)

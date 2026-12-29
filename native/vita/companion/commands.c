@@ -36,6 +36,16 @@ bool connected_power(void)
     return scePowerIsPowerOnline() == 1;
 }
 
+#ifdef TRAIL_USB
+// A PC's USB port can supply data without charging a powered-on Vita.
+// Refuse a new battery-only run below half charge or on a failed reading.
+bool usb_battery_ready(void)
+{
+    int percent = scePowerGetBatteryLifePercent();
+    return percent >= 50 && percent <= 100;
+}
+#endif
+
 void keep_awake(void)
 {
     // Leave brightness, the panel timeout and clocks under owner control.

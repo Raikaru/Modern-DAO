@@ -101,6 +101,9 @@ static uint8_t state(void)
         flags |= installed_flag;
     if (packs_present()) flags |= data_flag;
     if (connected_power()) flags |= power_flag;
+#ifdef TRAIL_USB
+    else if (usb_battery_ready()) flags |= battery_flag;
+#endif
     if (any_app_running()) flags |= busy_flag;
     if (size_of(paused) >= 0) flags |= pause_flag;
     return flags;
@@ -110,7 +113,7 @@ static enum Code ready(void)
 {
     uint8_t flags = state();
     if (flags & pause_flag) return owner_paused;
-    if (!(flags & power_flag)) return charging_required;
+    if (!(flags & (power_flag | battery_flag))) return charging_required;
     if (!(flags & installed_flag)) return no_install;
     if (!(flags & data_flag)) return no_packs;
     if (flags & busy_flag) return occupied;

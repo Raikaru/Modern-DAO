@@ -12,6 +12,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 source = Path(__file__).resolve().parent
 bridge = source.parent / "bridge"
+provider_sha = "d1f00fb63cb8879252dee67c14a8db9aaa59f00003d1c5d3150de52c2992d00e"
 
 
 def require(ok, message):
@@ -50,6 +51,11 @@ def build(args, tmp):
     pub = args.public.read_text(encoding="ascii").strip()
     require(re.fullmatch(r"[0-9a-f]{64}", pub) and int(pub, 16), "Expected the public hex key")
     module = check_module(args.module, pub)
+    usb = args.usb_provider is not None
+    require(usb == (b"DAO-USB-01 " in module), "Use the matching USB or Wi-Fi user module")
+    require(not (usb and args.link_check_from), "Use drive staging for USB")
+    require(bool(args.wifi_first) == bool(args.wifi_diagnostic) and (usb or not args.wifi_first),
+            "For USB migration, supply both previous Wi-Fi modules")
     if args.link_check_from:
         require(not args.baseline and not args.update, "Do not include apps with the link checker")
         previous = check_module(args.link_check_from, pub)
@@ -73,17 +79,31 @@ def build(args, tmp):
     a, first = read_job(args.baseline)
     b, second = read_job(args.update)
     pieces = {"baseline.daq": first, "update-test.daq": second, "trailcompanion.suprx": module}
+    if usb:
+        provider = args.usb_provider.read_bytes()
+        require(sha(provider) == provider_sha, "Expected the unmodified VitaCompanion 1.13 USB provider")
+        pieces["vitacompanion_kernel.skprx"] = provider
     for name, data in pieces.items():
         (tmp / name).write_bytes(data)
     pins = (f"-X main.publisherHex={pub} -X main.baseID={a} -X main.probeID={b} "
             f"-X main.companionSHA={sha(module)}")
-    flags = ("-tags=lab", "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
+    values = [pub, a, b, sha(module)]
+    if usb:
+        values.append(provider_sha)
+    if args.wifi_first:
+        old = check_module(args.wifi_first, pub)
+        diagnostic = check_module(args.wifi_diagnostic, pub)
+        require(b"DAO-LINK-02 " in diagnostic and b"DAO-LINK-02 " not in old and
+                b"DAO-USB-01 " not in old and old != diagnostic, "Expected two previous Wi-Fi modules")
+        pins += f" -X main.wifiReleaseSHA={sha(old)} -X main.wifiDiagnosticSHA={sha(diagnostic)}"
+        values.extend((sha(old), sha(diagnostic)))
+    flags = ("-tags=lab,labusb" if usb else "-tags=lab", "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
     # Use the same Windows verifier on the host, with no network or device.
     env = dict(os.environ, TRAIL_LAB_KIT=str(tmp), CGO_ENABLED="0")
     test_pins = pins.replace("main.", "dao.local/vita/bridge.")
     go("test", *flags, "-count=1", "-run=^TestLabReleaseKit$", "-ldflags", test_pins, ".", env=env)
-    windows(tmp, "DAO Trail Lab", flags, pins, (pub, a, b, sha(module)), pieces)
-    return finish(args, pieces, "Start-Here.txt")
+    windows(tmp, "DAO Trail USB" if usb else "DAO Trail Lab", flags, pins, values, pieces)
+    return finish(args, pieces, "USB-Start.txt" if usb else "Start-Here.txt")
 
 
 def windows(tmp, title, flags, pins, values, pieces):
@@ -125,13 +145,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for item in ("public", "module", "monocypher", "output"):
         parser.add_argument("--"+item, type=Path, required=True)
-    for item in ("baseline", "update", "link-check-from"):
+    for item in ("baseline", "update", "link-check-from", "usb-provider", "wifi-first", "wifi-diagnostic"):
         parser.add_argument("--"+item, type=Path)
     args = parser.parse_args()
     require(args.output.suffix == ".zip", "Expected a new ZIP file")
     with tempfile.TemporaryDirectory() as temp:
         pieces = build(args, Path(temp).resolve())
     folder = "DAO Trail Link Check/" if args.link_check_from else "DAO Trail Lab/"
+    if args.usb_provider:
+        folder = "DAO Trail USB/"
     with ZipFile(args.output, "x") as archive:
         for name, data in sorted(pieces.items()):
             info = ZipInfo(folder+name, date_time=(2025, 1, 1, 0, 0, 0))

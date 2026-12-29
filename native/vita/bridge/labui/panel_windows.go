@@ -17,7 +17,18 @@ import (
 type Settings struct {
 	Folder, FTP string
 	Paired      bool
+	USB         bool
 }
+
+// Each device operation is a separate exchange. Show the outcome of the
+// last exchange independently from whether the worker is running.
+type LinkState uint32
+
+const (
+	Checking LinkState = iota
+	Waiting
+	Verified
+)
 
 // Actions run serially off the window thread. Setup should return when
 // staging finishes. Start and Resume should launch work and return promptly.
@@ -27,6 +38,7 @@ type Actions struct {
 	Start  func() error
 	Pause  func()
 	Status func() string
+	Link   func() LinkState
 	Resume func() error
 }
 
@@ -50,6 +62,7 @@ type response struct {
 	op   operation
 	text string
 	err  error
+	link LinkState
 }
 
 // Only this goroutine calls the supplied functions. The queues hold at most
@@ -73,6 +86,9 @@ func (p *panel) worker(a Actions) {
 			running = r.err == nil
 		case status:
 			r.text = a.Status()
+			if a.Link != nil {
+				r.link = a.Link()
+			}
 		}
 		p.responses <- r
 		post.Call(p.hwnd, wmResult, 0, 0)
@@ -92,6 +108,8 @@ type panel struct {
 	paired, started, paused bool
 	polling, closing, done  bool
 	instructions            bool
+	usb                     bool
+	link                    LinkState
 }
 
 func (p *panel) poll() {
@@ -111,9 +129,13 @@ func (p *panel) begin(op operation) {
 		if p.paired {
 			return
 		}
-		job.settings = Settings{Folder: strings.Trim(p.folder.value(), "\""), FTP: p.address.value()}
+		job.settings = Settings{Folder: strings.Trim(p.folder.value(), "\""), FTP: p.address.value(), USB: p.usb}
 		if job.settings.Folder == "" || job.settings.FTP == "" {
-			p.feedback("Enter the DAO Vita Bench folder and the FTP address with its port.", true)
+			if p.usb {
+				p.feedback("Enter the DAO Vita Bench folder and the VitaShell drive letter.", true)
+			} else {
+				p.feedback("Enter the DAO Vita Bench folder and the FTP address with its port.", true)
+			}
 			if job.settings.Folder == "" {
 				p.folder.focus()
 			} else {
@@ -121,7 +143,11 @@ func (p *panel) begin(op operation) {
 			}
 			return
 		}
-		p.feedback("Keep VitaShell FTP open while the files transfer. This may take a few minutes.", false)
+		if p.usb {
+			p.feedback("Checking the selected Vita drive. Leave the cable connected until verification finishes.", false)
+		} else {
+			p.feedback("Keep VitaShell FTP open while the files transfer. This may take a few minutes.", false)
+		}
 	case start:
 		if !p.paired || p.started {
 			return
@@ -164,8 +190,16 @@ func (p *panel) close() {
 func (p *panel) finish(r response) {
 	if r.op == status {
 		p.polling = false
-		if !p.closing && p.busy == idle && r.text != "" {
-			p.feedback(r.text, false)
+		if !p.closing && p.busy == idle && !p.paused && r.text != "" {
+			if p.link != r.link {
+				p.link = r.link
+				if p.link == Verified {
+					p.instructions = false
+				}
+				p.showHelp()
+				p.updateButtons()
+			}
+			p.feedback(r.text, p.link == Waiting)
 		}
 		return
 	}
@@ -175,6 +209,7 @@ func (p *panel) finish(r response) {
 		case setup:
 			p.paired, p.instructions = true, true
 		case start, resume:
+			p.link = Checking
 			p.started, p.paused = true, false
 		case pause:
 			p.paused = true
@@ -262,7 +297,7 @@ func Run(initial Settings, a Actions) error {
 	cursor, _, _ := loadCursor.Call(0, 32512) // IDC_ARROW
 	p := &panel{
 		window: window{layout: sizing, module: module, colors: make(map[control]paint)},
-		paired: initial.Paired, jobs: make(chan request, 2), responses: make(chan response, 2), stopped: make(chan struct{}),
+		paired: initial.Paired, usb: initial.USB, jobs: make(chan request, 2), responses: make(chan response, 2), stopped: make(chan struct{}),
 	}
 	defer func() {
 		for _, obj := range p.objects {
@@ -279,7 +314,11 @@ func Run(initial Settings, a Actions) error {
 		return fmt.Errorf("register window class: %w", err)
 	}
 	defer unregisterClass.Call(atom, module)
-	hwnd, _, err := createWindow.Call(0, atom, uintptr(unsafe.Pointer(wide("DAO Trail Lab"))), wsOverlapped,
+	title := "DAO Trail Lab"
+	if initial.USB {
+		title = "DAO Trail USB"
+	}
+	hwnd, _, err := createWindow.Call(0, atom, uintptr(unsafe.Pointer(wide(title))), wsOverlapped,
 		uintptr(p.x), uintptr(p.y), uintptr(p.w), uintptr(p.h), 0, 0, module, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("create window: %w", err)

@@ -1,0 +1,16 @@
+# VitaSDK user imports for the five documented VitaCompanion 1.13 USB operations.
+# Generated from the published export list. See VitaCompanion-LICENSE.
+modules:
+  vitacompanion_kernel:
+    nid: 0xb5f9f1cb
+    libraries:
+      VitaCompanionKernel:
+        nid: 0xd82ae4b1
+        kernel: false
+        version: 0x1
+        functions:
+          vitaCompanionKernelUsbStart: 0x50befb96
+          vitaCompanionKernelUsbStop: 0xb3c62fd
+          vitaCompanionKernelUsbState: 0x1e210a60
+          vitaCompanionKernelUsbRead: 0xa96dc807
+          vitaCompanionKernelUsbWrite: 0xa37025ed

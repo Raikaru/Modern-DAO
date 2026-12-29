@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -225,7 +226,7 @@ func TestLabContextCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	c := companion{listener.Addr().(*net.TCPAddr).AddrPort(), [32]byte{1, 2, 3}}
+	c := companion{endpoint: listener.Addr().(*net.TCPAddr).AddrPort(), key: [32]byte{1, 2, 3}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	result := make(chan error, 1)
@@ -265,6 +266,42 @@ func TestLabReleaseKit(t *testing.T) {
 	}
 	if bytes.Equal(kit.base.Self, kit.probe.Self) {
 		t.Fatal("no executable update to prove")
+	}
+	if usbEdition {
+		if err = checkUSBKit(root, kit); err != nil {
+			t.Fatal(err)
+		}
+		card := t.TempDir()
+		for _, d := range []string{"data", "app"} {
+			if err = os.Mkdir(filepath.Join(card, d), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir, err := os.OpenRoot(card)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		var testKey [32]byte
+		if _, err = rand.Read(testKey[:]); err != nil {
+			t.Fatal(err)
+		}
+		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err != nil || !stage.TitleStaged || !stage.ModuleChanged {
+			t.Fatal("initial USB staging", err)
+		}
+		if stage, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err != nil || stage.TitleStaged || stage.ModuleChanged {
+			t.Fatal("repeat USB staging", err)
+		}
+		driver := filepath.Join(card, "data", usbStageFolder, usbStageDriverName)
+		if data, err := os.ReadFile(driver); err != nil || hexDigest(data) != usbDriverSHA {
+			t.Fatal("USB provider mismatch")
+		}
+		if err := os.WriteFile(driver, []byte("unexpected"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stageUSBVolume(dir, kit, testKey, usbPrevious()); err == nil {
+			t.Fatal("replaced unknown provider")
+		}
 	}
 	fake := t.TempDir()
 	for _, name := range []string{"baseline.daq", "update-test.daq", "trailcompanion.suprx"} {

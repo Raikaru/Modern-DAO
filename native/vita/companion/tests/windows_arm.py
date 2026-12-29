@@ -23,7 +23,7 @@ def run(*argv, cwd=None, env=None, timeout=120):
                           stdout=subprocess.PIPE, text=True).stdout
 
 
-def prepare(root, out):
+def prepare(root, out, *, usb=False):
     key = root / "fixtures/debug.seed"
     pub = (root / "fixtures/debug.pub").read_text().strip()
     issuer = root / "trail-release"
@@ -56,7 +56,8 @@ def prepare(root, out):
     (kit / "trailcompanion.suprx").write_bytes(module)
     pins = {"publisherHex": pub, "baseID": jobs[0].stem[3:], "probeID": jobs[1].stem[3:],
             "companionSHA": sha256(module).hexdigest()}
-    flags = ["-modfile=lab.mod", "-tags=lab", "-mod=readonly", "-trimpath", "-buildvcs=false"]
+    tags = "lab,labusb" if usb else "lab"
+    flags = ["-modfile=lab.mod", f"-tags={tags}", "-mod=readonly", "-trimpath", "-buildvcs=false"]
     ld = " ".join(f"-X dao.local/vita/bridge.{k}={v}" for k, v in pins.items())
     run("go", "test", "-c", *flags, "-ldflags", ld, "-o", out / "worker.exe", ".", cwd=bridge,
         env=dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0"))

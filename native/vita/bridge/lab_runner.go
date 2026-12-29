@@ -185,7 +185,7 @@ func (m *labMachine) abort(ctx context.Context, s *labState, t qaTask, reason st
 		return err
 	}
 	// The module only allows cancellation of the exact recorded run.
-	if err := m.dev.cancelRun(ctx, t.id); err != nil && err != rejected && err != unknownRun {
+	if err := m.observe(m.dev.cancelRun(ctx, t.id)); err != nil && err != rejected && err != unknownRun {
 		return err
 	}
 	return m.finish(s, t, reason, nil)
@@ -197,6 +197,7 @@ func (m *labMachine) poll(ctx context.Context, s *labState, t qaTask) error {
 		return m.abort(ctx, s, t, f.Abort)
 	}
 	o, err := m.dev.collect(ctx, t)
+	m.observe(err)
 	elapsed := m.now().Sub(time.Unix(f.Started, 0))
 	switch err {
 	case unknownRun:
@@ -242,14 +243,14 @@ func (m *labMachine) launch(ctx context.Context, s *labState, t qaTask) error {
 			return m.finish(s, t, "expired", nil)
 		}
 	}
-	flags, err := m.dev.check(ctx)
+	flags, err := m.check(ctx)
 	if err != nil {
 		return err
 	}
 	if err = flags.ready(); err != nil {
 		return err
 	}
-	if err = m.dev.ensure(ctx, t.job); err != nil {
+	if err = m.observe(m.dev.ensure(ctx, t.job)); err != nil {
 		if err == rejected || err == ioFailure {
 			return m.finish(s, t, "deployment-failed", nil)
 		}
@@ -262,7 +263,7 @@ func (m *labMachine) launch(ctx context.Context, s *labState, t qaTask) error {
 	if err = m.save(s); err != nil {
 		return err
 	}
-	err = m.dev.play(ctx, t)
+	err = m.observe(m.dev.play(ctx, t))
 	switch err {
 	case powerRequired, ownerPaused, occupied, noInstall, noPacks, notStaged:
 		f.Started = 0
@@ -297,12 +298,40 @@ func (m *labMachine) step(ctx context.Context) (time.Duration, error) {
 				return idlePoll, err
 			}
 		}
-		flags, err := m.dev.check(ctx)
+		if m.usb && !s.USBStaged {
+			if err = m.jsonReport(s.Baseline, "usb-staged", map[string]string{"platform": m.platform, "step": "staged", "transport": "usb"}); err != nil {
+				return idlePoll, err
+			}
+			s.USBStaged = true
+			if err = m.save(s); err != nil {
+				return idlePoll, err
+			}
+		}
+		flags, err := m.check(ctx)
 		if err != nil {
+			if ctx.Err() == nil {
+				if saveErr := m.reportWaiting(s, err); saveErr != nil {
+					return idlePoll, saveErr
+				}
+			}
 			return idlePoll, err
 		}
+		if m.usb && !s.USBLinked {
+			if err = m.jsonReport(s.Baseline, "usb-linked", map[string]any{"platform": m.platform, "step": "linked", "transport": "usb", "external_power": flags&hasPower != 0, "battery_reserve": flags&hasUSBReserve != 0, "title": flags&hasTitle != 0, "area_files": flags&hasPacks != 0}); err != nil {
+				return idlePoll, err
+			}
+			s.USBLinked = true
+			if err = m.save(s); err != nil {
+				return idlePoll, err
+			}
+		}
 		if !s.Linked {
-			if err = m.jsonReport(s.Baseline, "linked", map[string]any{"platform": m.platform, "step": "linked", "external_power": flags&hasPower != 0, "title": flags&hasTitle != 0, "area_files": flags&hasPacks != 0}); err != nil {
+			report := map[string]any{"platform": m.platform, "step": "linked", "external_power": flags&hasPower != 0, "title": flags&hasTitle != 0, "area_files": flags&hasPacks != 0}
+			if m.usb {
+				report["transport"] = "usb"
+				report["battery_reserve"] = flags&hasUSBReserve != 0
+			}
+			if err = m.jsonReport(s.Baseline, "linked", report); err != nil {
 				return idlePoll, err
 			}
 			s.Linked = true
@@ -356,7 +385,7 @@ func (m *labMachine) resume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	flags, err := m.dev.check(ctx)
+	flags, err := m.check(ctx)
 	if err != nil {
 		return err
 	}
@@ -367,7 +396,7 @@ func (m *labMachine) resume(ctx context.Context) error {
 				return err
 			}
 		}
-		if err = m.dev.unpause(ctx); err != nil {
+		if err = m.observe(m.dev.unpause(ctx)); err != nil {
 			return err
 		}
 	}
@@ -403,7 +432,7 @@ func (m *labMachine) run(ctx context.Context) {
 			err = syncErr
 		}
 		if err != nil {
-			m.progress(labMessage(err))
+			m.progress(m.message(err))
 			if delay <= 0 {
 				delay = activePoll
 			}

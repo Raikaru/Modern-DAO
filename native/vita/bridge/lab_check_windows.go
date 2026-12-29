@@ -29,7 +29,7 @@ func show(text string) { dialog(text, windows.MB_OK|windows.MB_ICONINFORMATION) 
 func testPaired(cfg labPair) (deviceFlags, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
 	defer cancel()
-	c := companion{netip.AddrPortFrom(cfg.Address, labPort), cfg.Key}
+	c := companion{endpoint: netip.AddrPortFrom(cfg.Address, labPort), key: cfg.Key}
 	return c.check(ctx)
 }
 

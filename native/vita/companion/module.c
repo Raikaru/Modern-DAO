@@ -1,27 +1,34 @@
 // DAO build of the VitaCompanion user module. Based on src/main.c,
 // src/net.c and src/cmd.c by devnoname120. See VitaCompanion-LICENSE.
-// No kernel plugin, FTP, input injection, plugin loading or general commands.
+// The USB edition requires a separately installed stock USB provider.
+// No FTP, input injection, plugin loading or general commands.
 #include "trail.h"
 
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#ifndef TRAIL_USB
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
+#endif
 #include <stdatomic.h>
 #include <string.h>
 
 static atomic_bool run;
 static SceUID worker = -1;
-static Channel channel;
-static uint64_t deadline;
 
 // SceShell owns the C runtime and network. Never initialize or terminate
 // either on its behalf. The freestanding module has no heap.
 void *memset(void *p, int val, size_t n) { return sceClibMemset(p, val, n); }
 void *memcpy(void *dst, const void *src, size_t n) { return sceClibMemcpy(dst, src, n); }
 int memcmp(const void *a, const void *b, size_t n) { return sceClibMemcmp(a, b, n); }
+
+#ifdef TRAIL_USB
+bool usb_running(void) { return run; }
+#else
+static Channel channel;
+static uint64_t deadline;
 
 static bool private_lan(uint32_t ip)
 {
@@ -153,6 +160,7 @@ static int net_thread(unsigned int argc, void *argv)
     if (listener >= 0) sceNetSocketClose(listener);
     return 0;
 }
+#endif
 
 int module_start(SceSize argc, const void *args);
 int module_stop(SceSize argc, const void *args);
@@ -164,7 +172,11 @@ int module_start(SceSize argc, const void *args)
     (void)args;
     run = true;
     // Use the same worker priority as VitaCompanion in SceShell.
+#ifdef TRAIL_USB
+    worker = sceKernelCreateThread("DAO Trail USB", usb_worker, 0x40, 0x10000, 0, 0, NULL);
+#else
     worker = sceKernelCreateThread("DAO Trail", net_thread, 0x40, 0x10000, 0, 0, NULL);
+#endif
     if (worker < 0) { link_state("THREAD-CREATE", worker); return worker; }
     int result = sceKernelStartThread(worker, 0, NULL);
     if (result < 0) {

@@ -44,6 +44,9 @@ static const char *const names[] = {
     [city_mesh] = DATA_DIR "denerim.dav",
     [city_collision] = DATA_DIR "denerim.bin",
     [link_status] = JOB_DIR "link-state.txt",
+#ifdef TRAIL_USB
+    [usb_enabled] = JOB_DIR "usb-enabled.txt",
+#endif
 };
 
 int64_t size_of(Item item)
@@ -65,6 +68,9 @@ int open_item(Item item, bool writing)
         if (item != new_binary && item != incoming && item != active_write && item != link_status) return -1;
         return sceIoOpen(names[item], SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0600);
     }
+#ifdef TRAIL_USB
+    if (item == usb_enabled) return sceIoOpen(names[item], SCE_O_RDONLY, 0);
+#endif
     if (item != pairing && item != installed && item != metadata && item != new_binary &&
         item != active && item != done && item != report && item != stage) return -1;
     return sceIoOpen(names[item], SCE_O_RDONLY, 0);
@@ -107,8 +113,13 @@ void link_state(const char *stage, int result)
     static int previous;
     static unsigned writes;
     if ((last == stage && previous == result) || writes >= 40) return;
+#ifdef TRAIL_USB
+    char line[64] = "DAO-USB-01 ";
+    unsigned n = sizeof("DAO-USB-01 ") - 1;
+#else
     char line[64] = "DAO-LINK-02 ";
     unsigned n = sizeof("DAO-LINK-02 ") - 1;
+#endif
     for (const char *p = stage; *p && n < sizeof line - 10; ++p) line[n++] = *p;
     line[n++] = ' ';
     for (int shift = 28; shift >= 0; shift -= 4)

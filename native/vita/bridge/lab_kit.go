@@ -18,10 +18,15 @@ import (
 // of the cloud queue so the kit can be installed after its build date.
 var publisherHex, baseID, probeID, companionSHA string
 
+// GitHub's published SHA-256 for the stock 1.13 serial provider.
+const usbDriverSHA = "d1f00fb63cb8879252dee67c14a8db9aaa59f00003d1c5d3150de52c2992d00e"
+
 type labKit struct {
 	pub         ed25519.PublicKey
 	base, probe *qapack.Job
 	module      []byte
+	baseVPKSHA  string
+	usbDriver   []byte
 }
 
 var badKit = errors.New("Extract the complete DAO Trail Lab ZIP to a local folder. Keep both .daq files and trailcompanion.suprx beside the program.")
@@ -51,17 +56,25 @@ func openKit(dir string) (*labKit, error) {
 	if err != nil || len(module) < 4096 || hexDigest(module) != companionSHA {
 		return nil, badKit
 	}
-	return &labKit{pub, base, probe, module}, nil
+	return &labKit{pub: pub, base: base, probe: probe, module: module, baseVPKSHA: hexDigest(base.VPK)}, nil
 }
 
 type labPair struct {
-	Folder  string
-	Address netip.Addr
-	Key     [32]byte
+	Folder   string
+	Address  netip.Addr
+	Key      [32]byte
+	USB      bool
+	USBReady bool
 }
 
 func (cfg *labPair) valid() bool {
-	return filepath.IsAbs(cfg.Folder) && cfg.Address.Is4() && cfg.Address.IsPrivate() && cfg.Key != [32]byte{}
+	if !filepath.IsAbs(cfg.Folder) || cfg.Key == [32]byte{} {
+		return false
+	}
+	if cfg.USB {
+		return !cfg.Address.IsValid()
+	}
+	return !cfg.USBReady && cfg.Address.Is4() && cfg.Address.IsPrivate()
 }
 
 func (kit *labKit) pair(folder, ftp string) (labPair, error) {

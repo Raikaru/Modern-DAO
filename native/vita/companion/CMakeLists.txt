@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(DAOVitaCompanion LANGUAGES C)
 option(TRAIL_ARM_SHELL_TEST "Run the Vita startup code against ARM Linux test services" OFF)
+option(TRAIL_USB "Use the VitaCompanion 1.13 USB serial provider instead of Wi-Fi" OFF)
 set(TRAIL_PUBLISHER "" CACHE STRING "Public Ed25519 publisher key, 64 hex characters")
 set(MONOCYPHER_ROOT "" CACHE PATH "Source directory of Monocypher 4.0.3, without /src")
 
@@ -34,14 +35,31 @@ target_compile_features(trailcompanion PRIVATE c_std_11)
 target_compile_options(trailcompanion PRIVATE
     -Wall -Wextra -Werror -ffunction-sections -fdata-sections -fno-strict-aliasing)
 target_link_options(trailcompanion PRIVATE -Wl,--gc-sections)
+if(TRAIL_USB)
+    target_compile_definitions(trailcompanion PRIVATE TRAIL_USB)
+    target_sources(trailcompanion PRIVATE usb.c)
+endif()
 if(VITA OR CMAKE_C_COMPILER MATCHES "arm-vita-eabi")
     include("${VITASDK}/share/vita.cmake" REQUIRED)
     target_sources(trailcompanion PRIVATE module.c commands.c)
     target_compile_options(trailcompanion PRIVATE -Os -fno-builtin -fno-pic -fstack-usage)
     target_link_options(trailcompanion PRIVATE -nostdlib -Wl,-q -Wl,--defsym=__sce_headroom=0x1000
         -Wl,-u,module_start -Wl,-u,module_stop)
+    if(TRAIL_USB)
+        # Generate user-mode import stubs from the five public USB API
+        # declarations. The separately installed provider is unmodified.
+        set(cdc "${CMAKE_CURRENT_BINARY_DIR}/cdc")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS usb-imports.yml)
+        execute_process(COMMAND "${VITASDK}/bin/vita-libs-gen" -c
+            "${CMAKE_CURRENT_SOURCE_DIR}/usb-imports.yml" "${cdc}"
+            COMMAND_ERROR_IS_FATAL ANY)
+        add_subdirectory("${cdc}" "${cdc}-build" EXCLUDE_FROM_ALL)
+        set(transport vitacompanion_kernel_stub)
+    else()
+        set(transport SceNet_stub_weak SceNetCtl_stub_weak)
+    endif()
     target_link_libraries(trailcompanion PRIVATE gcc
-        SceLibKernel_stub_weak SceNet_stub_weak SceNetCtl_stub_weak
+        SceLibKernel_stub_weak ${transport}
         SceKernelThreadMgr_stub_weak SceIofilemgr_stub_weak
         SceAppMgr_stub SceProcessmgr_stub_weak ScePower_stub)
     # Keep the public publisher pin directly inspectable by the kit verifier.
@@ -66,11 +84,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TRAIL_ARM_SHELL_TEST)
     target_sources(trailcompanion PRIVATE module.c commands.c tests/arm_shell.c)
     # Keep the freestanding program's fallback C functions from overriding
     # glibc in this test. No change to the Vita build or its imports.
+    if(TRAIL_USB)
+        target_sources(trailcompanion PRIVATE tests/arm_usb.c)
+    endif()
     set_source_files_properties(module.c PROPERTIES COMPILE_DEFINITIONS
         "memset=module_memset;memcpy=module_memcpy;memcmp=module_memcmp;_start=module_entry")
     target_compile_options(trailcompanion PRIVATE -fno-builtin)
     target_link_libraries(trailcompanion PRIVATE pthread)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TRAIL_USB)
     target_compile_definitions(trailcompanion PRIVATE TRAIL_LINUX_TEST)
     target_sources(trailcompanion PRIVATE tests/loopback.c)
 else()

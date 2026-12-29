@@ -41,11 +41,12 @@ func setupCommand(out io.Writer, args []string) error {
 	b := f.String("update", "", "original signed update")
 	root := f.String("reports", "", "local report folder")
 	platform := f.String("platform", "vita", "vita or host")
+	requireUSB := f.Bool("usb", false, "require the first link and the USB-specific setup receipts")
 	firstID := f.String("baseline-receipt", "", "explicit baseline retry, if needed")
 	secondID := f.String("update-receipt", "", "explicit update retry, if needed")
 	if f.Parse(args) != nil || f.NArg() != 0 || *root == "" || *pub == "" || *a == "" || *b == "" ||
 		(*platform != "host" && *platform != "vita") {
-		return errors.New("usage: trail-results setup -pub HEX -baseline FIRST.daq -update SECOND.daq -reports DIR [-platform vita|host] [-baseline-receipt ID] [-update-receipt ID]")
+		return errors.New("usage: trail-results setup -pub HEX -baseline FIRST.daq -update SECOND.daq -reports DIR [-platform vita|host] [-usb] [-baseline-receipt ID] [-update-receipt ID]")
 	}
 	key, err := qapack.ParsePublicKey(*pub)
 	if err != nil {
@@ -59,10 +60,57 @@ func setupCommand(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	return checkSetup(out, *root, *platform, first, second, *firstID, *secondID)
+	return checkSetup(out, *root, *platform, first, second, *firstID, *secondID, *requireUSB)
 }
 
-func checkSetup(out io.Writer, dir, platform string, first, second *qapack.Job, firstID, secondID string) error {
+type setupLink struct {
+	Platform  string `json:"platform"`
+	Step      string `json:"step"`
+	Power     *bool  `json:"external_power"`
+	Title     *bool  `json:"title"`
+	Areas     *bool  `json:"area_files"`
+	Transport string `json:"transport"`
+	Reserve   *bool  `json:"battery_reserve"`
+}
+
+func readSetupLink(dir, id, platform, name string) (setupLink, error) {
+	var link setupLink
+	if err := readReceipt(dir, id, name, &link); err != nil {
+		return setupLink{}, err
+	}
+	if link.Step != "linked" || link.Platform != platform || link.Power == nil || link.Title == nil || link.Areas == nil {
+		return setupLink{}, errors.New("incomplete or mismatched link receipt")
+	}
+	if link.Transport == "usb" {
+		if link.Reserve == nil || (*link.Reserve && *link.Power) {
+			return setupLink{}, errors.New("inconsistent USB power flags")
+		}
+	} else if link.Transport != "" || link.Reserve != nil || name == "usb-linked" {
+		return setupLink{}, errors.New("unrecognized transport or power fields")
+	}
+	return link, nil
+}
+
+// Older profiles can carry Wi-Fi history. The separate USB observations
+// establish that the drive was prepared and a serial status reply arrived.
+// Waiting notes can never replace either observation.
+func checkUSBSetup(dir, id, platform string) error {
+	var staged struct {
+		Platform  string `json:"platform"`
+		Step      string `json:"step"`
+		Transport string `json:"transport"`
+	}
+	if err := readReceipt(dir, id, "usb-staged", &staged); err != nil {
+		return err
+	}
+	if staged.Step != "staged" || staged.Platform != platform || staged.Transport != "usb" {
+		return errors.New("incomplete or mismatched USB staging receipt")
+	}
+	_, err := readSetupLink(dir, id, platform, "usb-linked")
+	return err
+}
+
+func checkSetup(out io.Writer, dir, platform string, first, second *qapack.Job, firstID, secondID string, requireUSB bool) error {
 	if !validJob(first) || !validJob(second) || first.ID == second.ID ||
 		first.Build == second.Build || bytes.Equal(first.Self, second.Self) ||
 		strings.Join(first.Commands, "\n") != "status\nforest-physics\nforest-walk" ||
@@ -90,18 +138,18 @@ func checkSetup(out io.Writer, dir, platform string, first, second *qapack.Job, 
 		return errors.New("staging receipt does not match this baseline and platform")
 	}
 	fmt.Fprintln(out, platform, "  staging receipt verified")
-	var linked struct {
-		Platform string `json:"platform"`
-		Step     string `json:"step"`
-		Power    *bool  `json:"external_power"`
-		Title    *bool  `json:"title"`
-		Areas    *bool  `json:"area_files"`
-	}
-	if err := readReceipt(dir, first.ID, "linked", &linked); err != nil {
+	linked, err := readSetupLink(dir, first.ID, platform, "linked")
+	if err != nil {
 		return err
 	}
-	if linked.Step != "linked" || linked.Platform != platform || linked.Power == nil || linked.Title == nil || linked.Areas == nil {
-		return errors.New("incomplete or mismatched link receipt")
+	if requireUSB && linked.Transport != "usb" {
+		return errors.New("the first paired reply was not over USB")
+	}
+	if linked.Transport == "usb" {
+		if err := checkUSBSetup(dir, first.ID, platform); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "USB drive and serial link verified  battery reserve", *linked.Reserve)
 	}
 	// These flags describe the first reply only. A user can connect power
 	// or finish installing the title before the first test starts.

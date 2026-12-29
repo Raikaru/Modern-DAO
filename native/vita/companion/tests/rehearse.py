@@ -47,9 +47,12 @@ def main():
     p.add_argument("--arm-shell", type=Path, help="ARMv7 Linux CMake toolchain for simulated Vita services")
     p.add_argument("--arm-runtime", type=Path, help="ARM Linux prefix with lib/ld-linux-armhf.so.3")
     p.add_argument("--qemu", default="qemu-arm", help="QEMU user-mode command for --arm-shell")
+    p.add_argument("--usb", action="store_true", help="use the USB user module and simulated serial pipes with --arm-shell")
     opt = p.parse_args()
     if sys.platform != "linux" or "VITASDK" not in os.environ:
         p.error("set VITASDK on a Linux development PC")
+    if opt.usb and not opt.arm_shell:
+        p.error("--usb requires the ARM test services")
     if opt.arm_shell or opt.arm_runtime:
         if not (opt.arm_shell and opt.arm_shell.is_file() and opt.arm_runtime and
                 (opt.arm_runtime / "lib/ld-linux-armhf.so.3").is_file() and shutil.which(opt.qemu)):
@@ -70,6 +73,8 @@ def main():
         run(issuer, "keygen", "-key", fixtures/"debug.seed", cwd=root, stdout=public)
     pub = (fixtures/"debug.pub").read_text(encoding="ascii").strip()
     companion = [f"-DMONOCYPHER_ROOT={opt.monocypher.resolve()}", f"-DTRAIL_PUBLISHER={pub}"]
+    if opt.usb:
+        companion.append("-DTRAIL_USB=ON")
     vita = [f"-DCMAKE_TOOLCHAIN_FILE={toolchain}"]
     if opt.arm_shell:
         shell_adapter(opt, root, companion)
@@ -85,11 +90,14 @@ def main():
                                    "-DDAO_AREA_SIMD_TESTS=ON", "-DDAO_AREA_SKINNING_TESTS=ON"])
         run("ctest", "--test-dir", host, "--output-on-failure", "--parallel", "2")
     env = dict(os.environ, TRAIL_LAB_FIXTURES=str(root), TRAIL_LAB_PACKS=str(opt.packs.resolve()),
-               TRAIL_LAB_ARM_SHELL=str(int(bool(opt.arm_shell))),
+               TRAIL_LAB_ARM_SHELL=str(int(bool(opt.arm_shell) and not opt.usb)),
+               TRAIL_LAB_USB=str(int(opt.usb)),
                TRAIL_LAB_RCLONE=str(int(opt.rclone)), TRAIL_LAB_LONG=str(int(opt.long)),
                DAO_QA_TEST_VPK=str(root/"a-vita/dao-qa.vpk"))
     env.pop("TRAIL_LAB_KIT", None)
-    flags = ["-tags=lab,linkcheck", "-modfile=lab.mod", "-mod=readonly"]
+    env.pop("TRAIL_LAB_ACCEPTANCE", None)
+    variant = "lab,labusb" if opt.usb else "lab,linkcheck"
+    flags = [f"-tags={variant}", "-modfile=lab.mod", "-mod=readonly"]
     run("go", "test", "-count=1", "-timeout=12m", "-v", *flags, "./...", cwd=bridge, env=env)
     run("go", "vet", *flags, "./...", cwd=bridge, env=env)
     env.update(GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")

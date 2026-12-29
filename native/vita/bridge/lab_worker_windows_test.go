@@ -63,7 +63,7 @@ func TestLabWindowsPolling(t *testing.T) {
 	}
 	var refused, interrupted atomic.Bool
 	m := &labMachine{root: profile, mount: saved.Folder, pub: kit.pub, factory: kit.base, probe: kit.probe,
-		dev: companion{endpoint, saved.Key}, platform: "host", now: time.Now,
+		dev: companion{endpoint: endpoint, key: saved.Key}, platform: "host", now: time.Now,
 		progress: func(text string) {
 			if !strings.HasPrefix(text, linkRefused.message()) {
 				return

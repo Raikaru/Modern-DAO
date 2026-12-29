@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unsafe"
@@ -17,7 +18,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var pairError = errors.New("Windows could not protect or open this pairing. Use the original Windows account. See Start-Here.txt for re-pairing.")
+var pairError = errors.New("Windows could not protect or open this pairing. Use the original Windows account. Keep both pairing files for recovery.")
 
 // Windows Data Protection API, scoped to the current user. Never use the
 // machine-wide flag or store an unprotected file as a fallback.
@@ -95,7 +96,15 @@ func runPanel() error {
 	}
 	kit, err := openKit(filepath.Dir(exe))
 	if err != nil {
+		if usbEdition {
+			return badUSBKit
+		}
 		return err
+	}
+	if usbEdition {
+		if err = checkUSBKit(filepath.Dir(exe), kit); err != nil {
+			return err
+		}
 	}
 	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	if err != nil || !filepath.IsAbs(local) {
@@ -105,13 +114,35 @@ func runPanel() error {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return localDisk
 	}
-	name := filepath.Join(root, "pair.dpapi")
+	wifiName := filepath.Join(root, "pair.dpapi")
+	name := wifiName
+	if usbEdition {
+		name = filepath.Join(root, "pair-usb.dpapi")
+	}
 	cfg, err := loadPair(name)
 	if err != nil {
 		return err
 	}
 
+	if usbEdition && !cfg.valid() {
+		// Copy only the saved key and folder into the USB profile at setup.
+		// Do not contact the old Wi-Fi address or modify the old pairing.
+		cfg, err = loadPair(wifiName)
+		if err != nil {
+			return err
+		}
+	}
+	defer func() { clear(cfg.Key[:]) }()
+	paired := cfg.valid() && (usbEdition && cfg.USBReady || !usbEdition && !cfg.USB)
 	var text atomic.Value
+	var link atomic.Uint32
+	observe := func(ok bool) {
+		if ok {
+			link.Store(uint32(labui.Verified))
+		} else {
+			link.Store(uint32(labui.Waiting))
+		}
+	}
 	progress := func(msg string) { text.Store(msg) }
 	var stop context.CancelFunc
 	var done chan struct{}
@@ -128,29 +159,76 @@ func runPanel() error {
 		if stop != nil {
 			return errors.New("Already testing.")
 		}
-		if !cfg.valid() {
+		if !cfg.valid() || usbEdition != cfg.USB || cfg.USB && !cfg.USBReady {
 			return pairError
 		}
-		d := companion{endpoint: netip.AddrPortFrom(cfg.Address, labPort), key: cfg.Key}
+		link.Store(uint32(labui.Checking))
+		d := companion{key: cfg.Key}
+		if usbEdition {
+			d.usb = &usbBus{open: openUSBPort}
+		} else {
+			d.endpoint = netip.AddrPortFrom(cfg.Address, labPort)
+		}
 		m := &labMachine{root: root, mount: cfg.Folder, pub: kit.pub, factory: kit.base, probe: kit.probe,
-			dev: d, platform: "vita", now: time.Now, progress: progress}
+			dev: d, platform: "vita", now: time.Now, progress: progress, usb: usbEdition, contact: observe}
 		if resume {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			if err := m.resume(ctx); err != nil {
-				return errors.New(labMessage(err))
+				if d.usb != nil {
+					d.usb.close()
+				}
+				return errors.New(m.message(err))
 			}
 		}
-		progress("Waiting for the Vita home screen and the paired module…")
+		if usbEdition {
+			progress("Checking the Vita USB serial connection…")
+		} else {
+			progress("Waiting for the Vita home screen and the paired module…")
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		stop = cancel
 		done = make(chan struct{})
-		go func() { defer close(done); m.run(ctx) }()
+		go func() {
+			defer close(done)
+			if d.usb != nil {
+				defer d.usb.close()
+			}
+			m.run(ctx)
+		}()
 		return nil
 	}
 
-	return labui.Run(labui.Settings{Paired: cfg.valid()}, labui.Actions{
+	return labui.Run(labui.Settings{Paired: paired, USB: usbEdition, Folder: cfg.Folder}, labui.Actions{
 		Setup: func(v labui.Settings) error {
+			if usbEdition {
+				drive, err := usbDriveRoot(v.FTP)
+				if err != nil {
+					return err
+				}
+				if strings.EqualFold(filepath.VolumeName(v.Folder), filepath.VolumeName(drive)) {
+					return errors.New("Keep the rclone folder separate from the Vita memory card.")
+				}
+				pending, err := usbSettings(v.Folder, cfg)
+				if err != nil {
+					return err
+				}
+				// Never write a new pairing to a removable drive before
+				// Windows has verified its own encrypted recovery copy.
+				if err = storePair(name, pending); err != nil {
+					return err
+				}
+				cfg = pending
+				if _, err = stageUSBDrive(drive, kit, pending.Key, usbPrevious()); err != nil {
+					return err
+				}
+				pending.USBReady = true
+				if err = storePair(name, pending); err != nil {
+					return err
+				}
+				cfg = pending
+				return nil
+			}
 			next, err := kit.pair(v.Folder, v.FTP)
 			if err != nil {
 				return err
@@ -163,6 +241,7 @@ func runPanel() error {
 		},
 		Start:  func() error { return start(false) },
 		Status: func() string { msg, _ := text.Load().(string); return msg },
+		Link:   func() labui.LinkState { return labui.LinkState(link.Load()) },
 		Pause:  pause,
 		Resume: func() error { return start(true) },
 	})

@@ -152,6 +152,7 @@ int sceKernelPowerTick(SceKernelPowerTickType mode)
     return mode == SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND ? 0 : -1;
 }
 
+#ifndef TRAIL_USB
 // Present a synthetic private address to the worker. Translate to an
 // ephemeral IPv4 loopback port only at the simulated OS boundary.
 static uint16_t port;
@@ -253,6 +254,7 @@ int sceNetRecv(int fd, void *data, unsigned n, int flags)
     return translate(recv(fd, data, n > 3001 ? 3001 : n, flags));
 }
 int sceNetSocketClose(int fd) { return close(fd); }
+#endif
 
 int main(void)
 {
