@@ -1,6 +1,6 @@
 # DAO Trail Lab validation
 
-[Installation and source instructions](../../native/vita/companion/README.md)
+[Installation and source instructions](../../native/vita/companion/README.md) · [USB setup and tests](../../native/vita/companion/USB.md)
 
 The Windows x64 kit contains an installable QA VPK inside the signed
 baseline, a second signed QA build and a separate VitaCompanion user
@@ -37,10 +37,33 @@ same 15 non-executable package files.
 Host captures are synthetic software test images. No frame rate, thermal
 reading or GXM rendering conclusion follows from these runs.
 
+## USB validation
+
+| Environment | Observation | Limit |
+| --- | --- | --- |
+| VitaSDK cross build | The USB user module linked with five public provider imports, no unresolved symbols and no Vita network imports. The two release ZIP builds with identical inputs were byte-identical | The hardware must resolve the imports and start the module |
+| Linux and Windows x64 under Wine | The 18 USB tests covered interface selection, deadlines, cancellation, split messages, bad replies, retries, card identity, migration, conflicts, interrupted writes and readback | Device enumeration on a real Windows installation remains separate |
+| Extracted Windows application under Wine, two mock cards | The original panel accepted a second Vita-like drive with no DAO packs. The revised panel refused that drive, allowed a new selection in the same process and verified the paired card. The original pairing, VPK and a backup of the Wi-Fi module all matched | Windows can verify the selected volume. Only the Vita can show which storage is active as `ux0:` |
+| ARM Linux under QEMU, simulated USB provider | Tested a busy or unavailable provider, a failed start and stop, disabled state, disconnect, wrong pairing, partial records and interrupted deployment. A 49% reading and a failed battery query both blocked new work on battery. A 50% reading allowed it | Provider and power responses were simulated. No measured battery endurance |
+| Windows x64 worker under Wine, simulated ARM shell, release jobs | The test started without a serial interface, attached a pseudo-terminal and dropped a reply after launch. The worker reopened the port, completed the two starter batches and the queued four-test job. All ten launch records, two executable changes and three summaries passed. The Denerim recording passed the desktop pace checker | A host test program ran instead of each received ARM executable. The in-process panel did not enumerate physical hardware |
+| Offline setup verifier | The USB check required the serial status receipt, drive receipt and correct platform. Tests removed required files and supplied mismatched transport, power and platform records. The verifier also rejected an older Wi-Fi reply when USB was required | Receipts depend on a trusted paired PC |
+
+The original panel reported a successful drive readback on the owner's PC.
+The console still showed only old files on the active volume. The evidence
+is consistent with two separate storage volumes. The revised panel
+subsequently returned a distinct `usb-area-checked` receipt through the
+owner's rclone mount. It verified the prior station identity, checked
+the names and minimum sizes of the six area files and read back the
+staged USB files. Neither check can read the console's mount table.
+The initial `usb-waiting-device` observation identifies a moment when
+Windows saw no dedicated serial interface. It can predate enabling the
+driver and does not diagnose a driver failure.
+
 ## Fault handling
 
-The integration tests used an ephemeral IPv4 loopback listener and
-separate temporary directories for simulated storage and the inbox.
+The integration tests used an ephemeral IPv4 loopback listener for Wi-Fi
+or local pipes for USB, and separate temporary directories for simulated
+storage and the inbox.
 They covered the following cases.
 
 * Wrong pairing, unexpected title metadata, changed executable signature,
@@ -93,8 +116,9 @@ report cannot satisfy this gate. A paired machine must still be trusted
 to provide genuine results.
 
 The user module depends on shell access to the test title, installed
-metadata matching the VPK, a working private Wi-Fi link and available
-external power. Firmware-specific behavior for shell launch, app exit,
+metadata matching the VPK, a working link and adequate power. USB uses
+the stock VitaCompanion 1.13 provider and the separate DAO user module.
+Firmware-specific behavior for shell launch, app exit,
 suspend, storage permissions and crash dialogs remains unmeasured.
 Rollback needs the shell and the link to stay responsive. A console
 freeze or interactive system prompt can require the owner.

@@ -1,7 +1,13 @@
 # DAO Trail Lab
 
 The Lab updates one installed homebrew title for unattended tests on a
-dedicated Vita. The device owner installs [the kit once](Start-Here.txt).
+dedicated Vita. The owner chooses one transport for the console.
+
+| Edition | One-time setup | During testing |
+| --- | --- | --- |
+| [USB](USB.md) | [VitaShell USB drive](USB-Start.txt), DAO user module and a separately enabled stock VitaCompanion 1.13 kernel driver | Single USB serial cable. The Vita can stay off Wi-Fi |
+| [Wi-Fi](Start-Here.txt) | VitaShell FTP and the DAO Wi-Fi user module | Trusted private LAN and external power |
+
 A developer can then submit a signed build and up to 32 test inputs in
 one file. Windows verifies it, the handheld runs one test per launch and
 the results return through the owner's private rclone mount.
@@ -13,18 +19,18 @@ Box3D and GXM code. A QA build is a benchmark program. It has no interactive
 campaign, background file server or game assets.
 
 [Validation notes](../../../evidence/vita/trail-lab.md) distinguish physical
-runs, Linux tests, Wine and ARM emulation. The first transfer and a
-diagnostic module replacement were verified on the device. The link
-and unattended QA executable switch still require physical results.
+runs, Linux tests, Wine and ARM emulation. A diagnostic module replacement
+and the USB drive check both returned owner-side readback receipts.
+The serial link and unattended QA executable switch still require physical results.
 
 ## How an update runs
 
-1. At setup the panel transfers the QA VPK, `trailcompanion.suprx` and a
-   locally generated random pairing to `ux0:data/dao-trail-qa/` through
-   VitaShell FTP. It reads back all three files. The owner installs the
-   bubble and activates the user plugin under `*main` once. The installer
-   never edits the shell configuration. Stop FTP after this one transfer.
-2. On external power at the unlocked home screen, the module answers a
+1. At setup the panel verifies the QA VPK, `trailcompanion.suprx` and a
+   local pairing in `ux0:data/dao-trail-qa/`. The USB edition also checks
+   the existing converted areas and stages the official USB driver.
+   The owner installs the bubble, enables the required modules and
+   closes VitaShell. The panel never edits the shell configuration.
+2. At the unlocked home screen, the module answers a
    paired status check. The panel runs the first local [batch](presets/baseline.txt)
    and sends the second [build and batch](presets/update-test.txt) through
    the normal deployment path. Six successful receipts across two different
@@ -34,7 +40,7 @@ and unattended QA executable switch still require physical results.
    Two specific starter jobs are pinned into the panel for offline setup.
    A generic expired inbox file cannot start a new test. Once an admitted
    run has begun its result can still be collected after expiration.
-4. Before a change the module checks external power, the installed title,
+4. Before a change the module checks power, the installed title,
    its metadata, the area files and whether another application is running.
    It verifies the publisher signature and SHA-512 digest, skips identical
    content and otherwise checks a temporary copy before changing the
@@ -61,9 +67,10 @@ and unattended QA executable switch still require physical results.
 stops dispatch and polling. Circle inside a QA run requests a persistent
 local stop. Only an explicit local Resume clears that stop. The AC checkbox
 refreshes the PC idle timer while the panel is enabled. No service or
-scheduled task is installed. Wi-Fi, power, an unlocked device, a stable
-private address, Windows sign-in and the mount must remain available.
-A frozen shell, reboot, system confirmation, changed address or unavailable
+scheduled task is installed. Both editions need Windows signed in, the
+mount, a working device link and an unlocked Vita. The USB edition allows
+new jobs on battery at or above 50%. A PC may supply data without charging.
+A frozen shell, reboot, system confirmation, broken cable or unavailable
 mount can still require local intervention.
 
 ## Trust and scope
@@ -71,17 +78,18 @@ mount can still require local intervention.
 The user module adapts the lifecycle, network ownership, launch and power
 handling of [VitaCompanion at 89f2f0f](https://github.com/devnoname120/vitacompanion/tree/89f2f0fbd31b7b60efd298a09b0c636a9716f5f6)
 under its [MIT license](VitaCompanion-LICENSE). It replaces the upstream
-command service with six typed operations. There is no general FTP server,
-shell, configurable target, kernel plugin, button injection or remote
-management of plugins, the operating system or other apps. This edition
-does not use the stock wire protocol. Install only this edition for the Lab.
+command service with six typed operations. The DAO service has no general FTP
+server, shell, configurable target, button injection or remote management
+of plugins, the operating system or other apps. The USB edition uses five
+calls from the upstream kernel driver. That driver has wider privileges
+and requires an explicit local decision. Install only one DAO user module.
 
-* The initial FTP transfer is plaintext. Use a trusted private LAN. Anyone
+* The Wi-Fi edition's initial FTP transfer is plaintext. Use a trusted private LAN. Anyone
   who sees that transfer may obtain the device pairing. The Vita stores
   `pair.bin` locally. Windows protects its pairing with per-user DPAPI.
   Neither is distributed with the kit. Do not forward ports.
-* Subsequent exchanges use TCP 32192 on a private IPv4 interface. The Windows
-  client only contacts the selected address. Each endpoint contributes a
+* Subsequent exchanges use the selected USB serial interface or TCP 32192
+  on the selected private IPv4 address. Each endpoint contributes a
   random challenge. The record layer uses XChaCha20-Poly1305 with random
   nonces and binds the challenges, direction, record number and length.
   The device implementation uses [Monocypher 4.0.3](https://monocypher.org/download/).
@@ -136,6 +144,10 @@ received files. The two Linux simulations use a dry renderer. Nothing in
 the rehearsal contacts a real Vita, publishes a job or logs into a drive.
 
 ## Build the owner kit
+
+For USB, follow the publisher and two QA app builds here. Use the
+[USB module and packaging commands](USB.md#build-the-usb-kit) in place
+of the Wi-Fi module and ZIP commands below.
 
 Use reviewed builds and a separate owner publisher. Reuse the existing
 private publisher for all subsequent jobs. The first command group below
@@ -262,6 +274,9 @@ on the integrity of the paired PC and private folder. They do not provide
 independent hardware attestation.
 
 ## Diagnose the first link
+
+For USB, use [the USB status table](USB.md#verify-the-link). The Link
+Check utility and FTP procedure below apply only to the Wi-Fi edition.
 
 The Windows status and the startup receipts distinguish three steps.
 

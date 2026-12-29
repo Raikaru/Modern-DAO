@@ -3,6 +3,10 @@
 For unattended native build changes and automatic relaunch, use
 [DAO Trail Lab](../companion/README.md). Its Windows x64 panel uses
 the owner's rclone mount and a dedicated VitaCompanion user module.
+The [USB edition](../companion/USB.md) uses VitaShell storage during
+setup and the console's dedicated serial interface for all test traffic.
+Use the panel's **Check drive** option if the selected VitaShell volume
+does not match the storage containing the DAO files.
 The instructions below cover the older interactive console helpers.
 
 This small console application uses only the Go standard library. It runs

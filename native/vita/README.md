@@ -7,8 +7,9 @@ requests, including nine minute-long walks. A running link can execute
 [batches](bridge/README.md#preparing-a-batch-without-changing-the-app).
 For unattended QA builds, [DAO Trail Lab](companion/README.md) adds
 a separate test title, signed updates and a Windows x64 panel.
-The first owner installation reached staging. The initial device link
-and on-console update still await verification.
+The [USB edition](companion/USB.md) stages files through VitaShell and
+uses one serial cable between the PC and Vita during tests. USB drive
+readback alone cannot confirm the active storage, serial link or app launch.
 The original smoke benchmark below uses a separate package and title.
 
 This small benchmark runs the same six physics workloads on Vita and a
