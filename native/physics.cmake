@@ -85,7 +85,6 @@ if(BUILD_TESTING)
     endforeach()
     target_sources(dao_cloth PRIVATE "${px_private}/cloth_output.inl")
     if(DAO_PHYSICS_INPUTS)
-        set(DAO_PHYSICS_CONTROL "" CACHE PATH "Optional Windows x64 comparison CSV directory")
         function(px_check name target)
             add_test(NAME "${name}" COMMAND "dao_${target}" ${ARGN})
             set_tests_properties("${name}" PROPERTIES TIMEOUT 180

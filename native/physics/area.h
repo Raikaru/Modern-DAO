@@ -22,7 +22,7 @@ struct Mesh {
 };
 
 // Numeric values are also used in the PhysX control CSV.
-enum class Kind : int { sphere = 1, box = 2, capsule = 3, mesh = 6 };
+enum class Kind : int { sphere = 1, box = 2, capsule = 3, convex = 5, mesh = 6 };
 
 struct Shape {
     Kind kind = Kind::box;
@@ -30,7 +30,7 @@ struct Shape {
     Vec3 extents{};          // half dimensions for a box
     float radius = 0;
     float height = 0;        // capsule cylinder, local Y axis
-    size_t mesh = 0;
+    size_t mesh = 0;         // World::addHull for convex or World::addMesh for triangles
     std::uint32_t flags = 0;
     std::uint32_t group = 5;
     std::uint32_t mask = 0;
@@ -38,12 +38,14 @@ struct Shape {
     float skin = -1;
     float volume = 0;
     bool emitter = false;
+    bool hasUserData = true; // some campaign reports require a linked shape record
 };
 
 struct Actor {
     Pose pose;
     std::int32_t objectId = -1, roomId = -1, soundMaterial = -1;
     std::vector<Shape> shapes;
+    std::uint32_t actorGroup = 0, actorFlags = 0;
 };
 
 // Regular CPU data, with no pointers into the input file or physics SDK.

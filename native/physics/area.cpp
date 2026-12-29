@@ -141,7 +141,7 @@ struct Records {
         const auto properties = stringField(p);
         require(!properties.empty(), "missing static metadata");
         const char *fields = properties.data();
-        Word id;
+        Word id = UINT32_MAX;
         require(wire::Bindings::Index(fields, id), "invalid actor link");
         if (id != UINT32_MAX) {
             require(id == actors && actors < file.actorCount, "invalid actor record index");
@@ -153,11 +153,15 @@ struct Records {
         p += 4; // null body
         stringField(p);
         a.pose = pose(p);
+        // The 4x4 pose and density precede the flags and 16-bit group.
+        a.actorFlags = Read(p + 68);
+        a.actorGroup = Read(p + 72) & 0xffffu;
         p += 78;
         while (p < stop) {
             auto shape = readShape(p, names);
             require(*fields == ',' && wire::Bindings::Index(++fields, id), "invalid shape link");
-            if (id != UINT32_MAX) {
+            shape.hasUserData = id != UINT32_MAX;
+            if (shape.hasUserData) {
                 require(id == shapes && shapes < file.shapeCount, "invalid shape record index");
                 const Byte *r = file.shapes + shapes++ * wire::ShapeStride;
                 std::memcpy(&shape.volume, r + 4, 4);

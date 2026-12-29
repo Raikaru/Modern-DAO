@@ -1,0 +1,106 @@
+#pragma once
+
+#include "body_slots.h"
+#include "world_internal.h"
+#include <array>
+#include <deque>
+#include <map>
+#include <set>
+#include <tuple>
+
+namespace dao::collision {
+namespace detail {
+
+using HullPtr = std::unique_ptr<b3HullData, decltype(&b3DestroyHull)>;
+using MeshPtr = std::unique_ptr<b3MeshData, decltype(&b3DestroyMesh)>;
+
+struct MeshRecord {
+    MeshPtr geometry;
+    // addMesh pins the registration. addArea releases that pin when all
+    // actors have been built, leaving one reference per live mesh shape.
+    size_t references = 1;
+};
+
+constexpr float bounceSpeed = 2.f;
+constexpr uint32_t triggerEnter = 1, triggerLeave = 2, triggerStay = 4;
+constexpr uint32_t triggerFlags = triggerEnter | triggerLeave | triggerStay;
+
+b3Transform transform(const Pose &pose);
+Pose toGame(b3Transform pose);
+
+// One record per game shape. All of its solver surfaces point back here.
+// Moving the record would invalidate Box3D's user data.
+struct ShapeRecord {
+    ShapeInfo info;
+    const Shape *source = nullptr;
+    b3ShapeId exterior{}, inset{}, meshInset{};
+    const b3MeshData *originalMesh = nullptr;
+    MeshPtr localMesh{nullptr, b3DestroyMesh};
+};
+
+struct BodyRecord {
+    Actor actor;
+    BodyOptions options;
+    b3BodyId body{};
+    std::deque<ShapeRecord> shapes;
+    size_t baseShapes = 0;
+    std::optional<b3Transform> target;
+
+    // Input to the current solver step, used for impact reporting and
+    // reconciliation of isolated bounces against static scenery.
+    b3Transform start{};
+    b3Vec3 velocity{}, spin{}, center{}, normal{};
+    int impacts = 0;
+};
+
+struct JointRecord {
+    JointId id;
+    b3JointId joint;
+    JointOptions options;
+};
+
+// Trigger direction matters. Ordinary contact pairs use body ID order.
+using PairKey = std::tuple<bool, BodyId, size_t, BodyId, size_t>;
+using Contacts = std::map<PairKey, CollisionEvent>;
+} // namespace detail
+
+struct World::Impl {
+    b3WorldId world{};
+    b3BodyId anchor{};
+    detail::Slots<detail::MeshRecord> meshes;
+    std::vector<detail::HullPtr> hulls;
+    detail::Slots<detail::BodyRecord> bodies;
+    std::vector<detail::BodyRecord *> moving;
+    std::set<detail::ShapeRecord *> sensors;
+    size_t shapeCount = 0;
+    std::array<uint32_t, 32> groups{};
+    std::set<std::pair<BodyId, BodyId>> ignored;
+    detail::Contacts touching;
+    std::vector<CollisionEvent> events;
+    // Stable user-data pointers and deterministic drive order. Removed
+    // ragdoll joints relinquish their descriptors without reusing IDs.
+    std::map<JointId, detail::JointRecord> joints;
+    JointId nextJoint = 0;
+    std::vector<JointId> broken;
+    float step = port::physics::maxStep, carry = 0;
+    int iterations = port::physics::maxIterations;
+    bool variable = false;
+    unsigned simulated = 0;
+
+    Impl();
+    ~Impl();
+    detail::BodyRecord &get(BodyId id) const;
+    void releaseMesh(size_t id);
+    void detach(detail::ShapeRecord &record, bool bodyDestroyed = false);
+    void attach(detail::BodyRecord &body, detail::ShapeRecord &record);
+    void rebuild(detail::BodyRecord &body, detail::ShapeRecord &record, const Shape &shape);
+    void refilter(detail::BodyRecord &body, detail::ShapeRecord &record, bool refresh = false);
+    static bool filter(b3ShapeId a, b3ShapeId b, void *context);
+    void stepBodies(float seconds);
+    void collectEvents();
+    void driveJoints(float seconds);
+    void checkJoints();
+    void removeJoint(JointId id);
+};
+
+} // namespace dao::collision

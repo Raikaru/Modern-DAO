@@ -1,4 +1,4 @@
-#include "physics/world.h"
+#include "physics/queries.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,7 +25,23 @@ int main(int argc, char **argv)
             details.precision(9);
         }
         unsigned samples = 0, ground = 0, sides = 0, retries = 0, near = 0, close = 0, far = 0;
-        float worst = 0;
+        unsigned severe = 0, steep = 0, clear = 0, clearSevere = 0, lostGround = 0, penetrated = 0;
+        unsigned bothPenetrated = 0, blockedGrowth = 0;
+        float worst = 0, worstClear = 0;
+        QueryFilter filter;
+        filter.include = filter.groups = dao::port::physics::movementMask;
+        filter.triggers = false;
+        const auto slopeLimit = ControllerSettings::campaign().slopeLimit;
+        QueryFilter growth;
+        growth.include = 0x11024; // CCCreature::UpdateControllerExtents
+        auto intersects = [&](Vec3 center, const QueryFilter &layers) {
+            Vec3 a = center, b = center;
+            a.z -= capsule.height * .5f;
+            b.z += capsule.height * .5f;
+            const auto contacts = overlap(world, QueryShape::capsule(a, b, capsule.radius), layers);
+            return std::any_of(contacts.begin(), contacts.end(),
+                               [](const auto &h) { return h.penetration > .00001f; });
+        };
         while (std::getline(control, line)) {
             Vec3 p{}, expected{};
             float dx, dy;
@@ -45,6 +61,25 @@ int main(int argc, char **argv)
             sides += move.side == bool(flags & 1);
             retries += move.retried == bool(retry);
             worst = std::max(worst, error);
+            // The grid includes surfaces on which a full-size capsule
+            // cannot be placed. Count those moves in every regression
+            // total above and separately track initially clear placements.
+            if (error > 1) {
+                ++severe;
+                const auto surface = raycastClosest(world, p, {0, 0, -2048}, filter);
+                steep += surface && surface->normal.z < slopeLimit;
+                blockedGrowth += intersects(p, growth);
+            }
+            if (!intersects(p, filter)) {
+                ++clear;
+                worstClear = std::max(worstClear, error);
+                clearSevere += error > 1;
+                lostGround += (flags & 4) && !move.ground;
+                if (intersects(v, filter)) {
+                    ++penetrated;
+                    bothPenetrated += intersects(expected, filter);
+                }
+            }
             if (argc == 4) {
                 const unsigned actual = move.side + 2 * move.ceiling + 4 * move.ground;
                 details << line << ',' << v.x << ',' << v.y << ',' << v.z << ',' << actual << ',' << move.retried
@@ -52,7 +87,11 @@ int main(int argc, char **argv)
             }
         }
         std::printf("%s samples=%u within_001=%u within_01=%u over_1=%u ground=%u sides=%u retry=%u "
-                    "max_error=%.9g\n", argv[1], samples, near, close, far, ground, sides, retries, worst);
+                    "max_error=%.9g over_1_unit=%u steep_over_1_unit=%u clear=%u clear_over_1_unit=%u "
+                    "clear_lost_ground=%u clear_end_overlap=%u both_end_overlap=%u growth_blocked_over_1_unit=%u "
+                    "clear_max_error=%.9g\n",
+                    argv[1], samples, near, close, far, ground, sides, retries, worst, severe, steep, clear,
+                    clearSevere, lostGround, penetrated, bothPenetrated, blockedGrowth, worstClear);
         // Regression bounds for the stress grid, not a gameplay acceptance
         // test. Count each miss, including large falls from scenery.
         return samples > 0 && !control.bad() && close >= .95 * samples &&
