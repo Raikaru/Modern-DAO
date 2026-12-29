@@ -1,0 +1,37 @@
+#pragma once
+
+#include "pack.h"
+
+namespace dao::vita::convert {
+// Diffuse channels and their opacities as stored in the material tint file.
+// The fourth channel colors exposed skin on armor and facial materials.
+struct Tint {
+    glm::vec4 opacity{};
+    glm::vec3 rgb[4] = {glm::vec3(1),glm::vec3(1),glm::vec3(1),glm::vec3(1)};
+};
+
+using Textures = std::map<std::string,std::string>;
+struct MorphNode {
+    std::vector<glm::vec3> positions;
+    Textures textures;
+    std::map<std::string,std::vector<glm::vec4>> parameters;
+};
+
+struct Part {
+    std::string model, socket;
+    float displacement = 0;
+    Tint tint;
+    bool head = false, lashes = false;
+};
+
+struct Outfit {
+    std::vector<Part> parts;
+    std::map<std::string,MorphNode> morph;
+};
+
+gfx::Image characterTexture(const data::Installation &game, const Textures &maps, const Part &part,
+                            const MorphNode &node, Word maxSize);
+void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
+void companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
+               const data::Party &party, Word lod, Word maxSize);
+} // namespace dao::vita::convert

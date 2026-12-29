@@ -14,6 +14,7 @@ constexpr Word maxMeshVertices = 64000;
 
 struct Pack {
     Header header{};
+    PartyMember member{};
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

@@ -1,10 +1,12 @@
 #include "pack.h"
+#include "party.h"
 #include "data/dds.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 
 namespace dao::vita::convert {
@@ -126,6 +128,91 @@ void spatialBatches()
           "Billboard transition mismatch");
 }
 
+Pack animated(Word count, float x)
+{
+    Pack out;
+    out.compressed = true;
+    out.texture(gfx::Image{1,1,{248,0,0,255}},1,false);
+    out.header.bones = count;
+    out.header.frames = 3;
+    out.header.spawn[0] = x;
+    out.header.yaw = .25f;
+    out.header.height = 1.6f;
+    out.header.radius = .35f;
+    for (Word i = 0; i < count*out.header.frames; ++i) {
+        Palette pose{};
+        pose.m[0] = pose.m[5] = pose.m[10] = 1;
+        pose.m[3] = x + float(i);
+        out.palettes.push_back(pose);
+    }
+    out.vertices = {{0,0,0,0xffffffffu,0,0,0,0,127,0},
+                    {1,0,0,0xffffffffu,0,0,0,0,127,0},
+                    {0,1,0,0xffffffffu,0,0,0,0,127,0}};
+    out.indices = {0,1,2};
+    out.meshes.push_back({0,3,0,3,0,player|twoSided,0});
+    out.instances.push_back(placement(0,0,0));
+    out.skins.assign(3,Skin{{0,std::uint8_t(count-1),0,0},{64,191,0,0}});
+    return out;
+}
+
+void party()
+{
+    auto area = animated(2,10);
+    const auto guest = animated(3,20);
+    const auto firstBytes = area.pixels.size();
+    attachCompanion(area,guest);
+    check(area.header.version==partyAreaVersion && guest.header.version==areaVersion &&
+          area.member.firstMesh==1 && area.member.firstBone==2 &&
+          area.member.spawn[0]==20 && area.member.yaw==guest.header.yaw &&
+          area.member.height==guest.header.height && area.member.radius==guest.header.radius,
+          "Party descriptor lost the saved pose");
+    const auto &m = area.meshes.at(1);
+    check(m.firstSkin==3 && m.firstIndex==3 && m.firstVertex==3 && m.texture==1 &&
+          area.instances.at(1).mesh==1 && area.indices.at(5)==2 &&
+          area.textures.at(1).offset==firstBytes && area.pixels.size()==firstBytes+guest.pixels.size(),
+          "Combined party data has invalid ranges");
+    const auto &skin = area.skins.at(3);
+    check(skin.bone[0]==2 && skin.bone[1]==4 && !skin.bone[2] &&
+          skin.weight[0]==64 && skin.weight[1]==191 && guest.skins[0].bone[0]==0,
+          "Companion weights or bone indices changed");
+    check(area.header.bones==5 && area.palettes.size()==15,"Wrong combined palette dimensions");
+    for (Word frame = 0; frame < 3; ++frame) {
+        check(area.palettes[frame*5+1].m[3]==float(11+frame*2) &&
+              area.palettes[frame*5+4].m[3]==float(22+frame*3),"Party palettes must be frame-major");
+    }
+    auto boundary = animated(253,1);
+    attachCompanion(boundary,guest);
+    check(boundary.skins.back().bone[1]==255,"Last legal byte bone index was lost");
+    const auto reject = [&](auto modify) {
+        Pack bad = guest, original = animated(2,10);
+        modify(bad);
+        try {
+            attachCompanion(original,bad);
+        } catch (const std::exception &) {
+            check(original.header.version==areaVersion && original.meshes.size()==1 &&
+                  original.skins.size()==3 && original.palettes.size()==6,"Rejected party mutated area");
+            return;
+        }
+        throw std::runtime_error("Invalid party input accepted");
+    };
+    reject([](Pack &p){ p = animated(255,1); });
+    reject([](Pack &p){ p.header.frames = 1; });
+    reject([](Pack &p){ p.header.fps *= 2; });
+    reject([](Pack &p){ p.header.spawn[1] = std::numeric_limits<float>::quiet_NaN(); });
+    reject([](Pack &p){ p.header.height = 0; });
+    reject([](Pack &p){ p.header.radius = -1; });
+    reject([](Pack &p){ p.header.collisionBytes = 16; });
+    reject([](Pack &p){ p.palettes.pop_back(); });
+    reject([](Pack &p){ p.palettes[0].m[0] = std::numeric_limits<float>::infinity(); });
+    reject([](Pack &p){ p.meshes[0].flags |= billboard; });
+    reject([](Pack &p){ p.meshes[0].firstVertex = data::nullRef; });
+    reject([](Pack &p){ p.instances[0].roomMask = 1; });
+    reject([](Pack &p){ p.textures[0].offset = 1; });
+    reject([](Pack &p){ p.indices[0] = 3; });
+    reject([](Pack &p){ p.skins[1].bone[0] = 3; });
+    reject([](Pack &p){ p.skins[1].weight[0] = 63; });
+}
+
 void distantMesh()
 {
     Pack out;
@@ -167,6 +254,7 @@ int main()
         localIndices();
         textureLevels();
         spatialBatches();
+        party();
         distantMesh();
         return 0;
     } catch (const std::exception &e) {

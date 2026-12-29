@@ -18,7 +18,7 @@ target_compile_features(vita_scene PUBLIC cxx_std_17)
 target_compile_definitions(vita_scene PRIVATE DAO_TREE_CACHE DAO_SPEEDTREE_BATCH)
 target_link_libraries(vita_scene PUBLIC glm::glm EXPAT::EXPAT ZLIB::ZLIB)
 
-add_library(vita_pack STATIC pack.cpp textures.cpp blocks.cpp character.cpp simplify.cpp
+add_library(vita_pack STATIC pack.cpp textures.cpp blocks.cpp character.cpp companion.cpp simplify.cpp
     ../area/collision_pack.cpp)
 target_link_libraries(vita_pack PUBLIC vita_scene)
 add_executable(dao_vita_convert main.cpp)

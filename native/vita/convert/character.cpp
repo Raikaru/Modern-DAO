@@ -1,6 +1,5 @@
-#include "pack.h"
+#include "character.h"
 
-#include "data/dds.h"
 #include "scene/internal.h"
 #include <expat.h>
 #include <glm/gtc/packing.hpp>
@@ -95,20 +94,41 @@ struct Bone {
 };
 
 struct Rig {
+    struct MeshNode {
+        Gff::Record part;
+        mat4 transform;
+    };
     std::vector<Bone> nodes;
     std::map<Word,Word> byBone;
-    std::vector<Gff::Record> parts;
+    std::vector<MeshNode> parts;
+
+    Word find(const std::string &name) const
+    {
+        for (Word i = 0; i < nodes.size(); ++i) if (nodes[i].name == name) return i;
+        return data::nullRef;
+    }
+
+    // A reduced body rig can omit facial joints that are still animated
+    // by the clip. Keep the original head hierarchy down to those joints.
+    Word includeBranch(const Rig &source, Word id)
+    {
+        auto bone = source.nodes.at(id);
+        const auto found = find(bone.name);
+        if (found != data::nullRef) return found;
+        require(bone.parent != data::nullRef && nodes.size()<4096,"Incompatible head skeleton");
+        bone.parent = includeBranch(source,bone.parent);
+        bone.bind = nodes[bone.parent].bind*scene::placement(bone.position,bone.orientation,bone.scale);
+        bone.inverseBind = glm::inverse(bone.bind);
+        nodes.push_back(bone);
+        return Word(nodes.size()-1);
+    }
 
     void visit(Gff::Record node, Word parent = data::nullRef, unsigned depth = 0)
     {
         require(depth < 64 && nodes.size()+parts.size() < 4096,"Invalid skeletal hierarchy");
-        if (node.tag() == "mshh") {
-            parts.push_back(node);
-            return;
-        }
         if (!node.has(MMHChildren)) return;
         const auto list = node.children(MMHChildren);
-        if (node.tag()=="node") {
+        if (node.tag()=="node" || node.tag()=="mshh") {
             Bone bone{parent,data::lower(node.text(MMHName))};
             for (auto child : list) {
                 if (child.tag()=="trsl") bone.position = child.get<vec3>(MMHTranslation);
@@ -117,6 +137,10 @@ struct Rig {
             }
             const auto bind = parent == data::nullRef ? mat4(1) : nodes[parent].bind;
             bone.bind = bind * scene::placement(bone.position,bone.orientation,bone.scale);
+            if (node.tag()=="mshh") {
+                parts.push_back({node,bone.bind});
+                return;
+            }
             bone.inverseBind = glm::inverse(bone.bind);
             parent = Word(nodes.size());
             nodes.push_back(bone);
@@ -149,14 +173,14 @@ struct Rig {
     }
 };
 
-struct Diffuse {
-    std::string name;
+struct Material {
+    Textures maps;
     bool failed = false;
 };
 
 void XMLCALL element(void *context, const XML_Char *tag, const XML_Char **attributes)
 {
-    auto &diffuse = *static_cast<Diffuse *>(context);
+    auto &material = *static_cast<Material *>(context);
     try {
         if (data::lower(tag) != "texture") return;
         std::string name, resource;
@@ -165,11 +189,11 @@ void XMLCALL element(void *context, const XML_Char *tag, const XML_Char **attrib
             if (key == "name") name = data::lower(attr[1]);
             if (key == "resname") resource = data::lower(attr[1]);
         }
-        if (name == "mml_tdiffuse") diffuse.name = resource;
-    } catch (...) { diffuse.failed = true; }
+        if (!name.empty() && !resource.empty()) material.maps[name] = resource;
+    } catch (...) { material.failed = true; }
 }
 
-gfx::Image diffuse(const data::Installation &game, std::string name, Word maxSize)
+Textures material(const data::Installation &game, std::string name)
 {
     if (name.find('.') == std::string::npos) name += ".mao";
     auto xml = game.read(name);
@@ -177,20 +201,29 @@ gfx::Image diffuse(const data::Installation &game, std::string name, Word maxSiz
     using Parser = std::unique_ptr<XML_ParserStruct,decltype(&XML_ParserFree)>;
     Parser parser(XML_ParserCreate(nullptr),XML_ParserFree);
     require(parser && xml.size() < (1<<20),"Invalid player material");
-    Diffuse texture;
+    Material texture;
     XML_SetUserData(parser.get(),&texture);
     XML_SetStartElementHandler(parser.get(),element);
     require(XML_Parse(parser.get(),reinterpret_cast<const char *>(xml.data()),int(xml.size()),true)
-            == XML_STATUS_OK && !texture.failed && !texture.name.empty(),"Missing player material texture");
-    if (texture.name.find('.') == std::string::npos) texture.name += ".dds";
-    const auto bytes = game.read(texture.name);
-    return data::textureDds({bytes.data(),bytes.size()},false,false,maxSize);
+            == XML_STATUS_OK && !texture.failed && !texture.maps.empty(),"Missing player material texture");
+    return texture.maps;
 }
 
-// Each equipped model has its own local bone table. Reuse a single
-// palette across pieces, checking that every referenced bone agrees.
+Word paletteIndex(std::vector<Word> &palette, Word id)
+{
+    const auto found = std::find(palette.begin(),palette.end(),id);
+    const Word index = Word(found-palette.begin());
+    if (found == palette.end()) palette.push_back(id);
+    require(palette.size() <= 256,"Equipment exceeds byte bone indices");
+    return index;
+}
+
+// Bones on higher-resolution head models can have different indices.
+// An unanimated branch contributes exactly its animated ancestor's skin
+// matrix because its bind-space transforms cancel against inverse bind.
 std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
-                        const Rig &base, std::vector<Word> &palette)
+                        Rig &base, std::vector<Word> &palette,
+                        bool head, const Clip &rest, const Clip &walk)
 {
     require(part.kind(MMHMeshBonesUsed)==0x80000004u,"Expected a bone list");
     const size_t offset = part.get<Word>(MMHMeshBonesUsed);
@@ -200,14 +233,20 @@ std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
     std::vector<Word> map;
     for (Word i = 0; i < count; ++i) {
         const auto index = table.word(4*i);
-        const auto &bone = rig.nodes.at(rig.byBone.at(index));
-        const Word id = base.byBone.at(index);
-        require(base.nodes[id].name == bone.name,"Equipment skeleton mismatch");
-        const auto found = std::find(palette.begin(),palette.end(),id);
-        map.push_back(Word(found-palette.begin()));
-        if (found == palette.end()) palette.push_back(id);
+        Word node = rig.byBone.at(index);
+        if (head) {
+            while (rig.nodes.at(node).parent!=data::nullRef) {
+                const auto &name = rig.nodes[node].name;
+                if (rest.tracks.count(name+"_rotation") || rest.tracks.count(name+"_translation") ||
+                    walk.tracks.count(name+"_rotation") || walk.tracks.count(name+"_translation")) break;
+                node = rig.nodes[node].parent;
+            }
+        }
+        const auto &name = rig.nodes.at(node).name;
+        const Word id = head ? base.includeBranch(rig,node) : base.byBone.at(index);
+        require(id < base.nodes.size() && base.nodes[id].name == name,"Equipment skeleton mismatch");
+        map.push_back(paletteIndex(palette,id));
     }
-    require(palette.size() <= 256,"Equipment exceeds byte bone indices");
     return map;
 }
 
@@ -231,7 +270,15 @@ Skin influence(View vertex, Word weights, Word indices, const std::vector<Word> 
     return result;
 }
 
-void equipment(Pack &pack, Gff::Record mesh, Gff::Record chunk, const std::vector<Word> &map, Word texture)
+struct Surface {
+    std::vector<Word> bones;
+    Word texture = 0, flags = player|twoSided;
+    bool rigid = false;
+    mat4 attachment{1};
+};
+
+void equipment(Pack &pack, Gff::Record mesh, Gff::Record chunk,
+               const Surface &surface, const MorphNode &morph)
 {
     const Word nv = chunk.number(MeshChunkVertexCount), ni = chunk.number(MeshChunkIndexCount);
     const size_t stride = chunk.number(MeshChunkVertexSize), offset = chunk.number(MeshChunkVertexOffset);
@@ -253,7 +300,13 @@ void equipment(Pack &pack, Gff::Record mesh, Gff::Record chunk, const std::vecto
         require(format==type && byte<stride,"Unsupported skinned mesh attribute");
         return byte;
     };
-    const Word p = field(0,16), w = field(1,16), b = field(2,7), n = field(3,16), t = field(5,15);
+    const bool floatPosition = attributes.at(0).first==3;
+    const bool floatNormal = attributes.at(3).first==2;
+    const Word p = field(0,floatPosition ? 3 : 16);
+    const Word n = field(3,floatNormal ? 2 : 16);
+    const Word t = field(5,15);
+    const Word w = surface.rigid ? 0 : field(1,16), b = surface.rigid ? 0 : field(2,7);
+    require(morph.positions.empty() || morph.positions.size()==nv,"Morph vertex count mismatch");
     gfx::Geometry geometry;
     std::vector<Skin> skin;
     for (Word i = 0; i < nv; ++i) {
@@ -261,16 +314,22 @@ void equipment(Pack &pack, Gff::Record mesh, Gff::Record chunk, const std::vecto
         const auto vec = [&](Word at) {
             return vec3(glm::unpackHalf2x16(v.word(at)),glm::unpackHalf2x16(v.word(at+4)).x);
         };
-        const vec3 pos = vec(p), normal = vec(n);
+        vec3 pos = floatPosition ? v.get<vec3>(p) : vec(p);
+        if (!morph.positions.empty()) pos = morph.positions[i];
+        vec3 normal = floatNormal ? v.get<vec3>(n) : vec(n);
+        if (surface.rigid) {
+            pos = vec3(surface.attachment*vec4(pos,1));
+            normal = vec3(surface.attachment*vec4(normal,0));
+            skin.push_back({{std::uint8_t(surface.bones.at(0)),0,0,0},{255,0,0,0}});
+        } else skin.push_back(influence(v,w,b,surface.bones));
         const vec2 uv = glm::unpackHalf2x16(v.word(t));
         require(scene::finite(pos) && scene::finite(normal),"Invalid player vertex");
         geometry.vertices.push_back({pos.x,pos.y,pos.z,uv.x,uv.y,normal.x,normal.y,normal.z});
-        skin.push_back(influence(v,w,b,map));
     }
     for (Word i = 0; i < ni; ++i)
         geometry.indices.push_back(indexSize==2 ? ib.get<std::uint16_t>(2*i) : ib.word(4*i));
     std::vector<Word> local(nv,data::nullRef);
-    pack.geometry(geometry,0,ni,texture,player|twoSided,local,&skin);
+    pack.geometry(geometry,0,ni,surface.texture,surface.flags,local,&skin);
 }
 
 struct Bounds {
@@ -340,13 +399,27 @@ void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palet
 
 void Pack::character(const data::Installation &game, Word lod, Word maxSize)
 {
-    const Word first = Word(meshes.size());
-    Rig base;
-    std::vector<Word> palette;
+    Outfit outfit;
     // One elf equipment set independent of save-game inventory. The full
     // helmet avoids requiring custom head morphs or facial material layers.
     for (auto model : {"em_arm_lgta","em_glv_lgta","em_boo_lgta","em_hlf_s02a"}) {
-        auto bytes = game.read(std::string(model)+"_"+std::to_string(lod)+".mmh");
+        Part part;
+        part.model = std::string(model)+"_"+std::to_string(lod)+".mmh";
+        outfit.parts.push_back(part);
+    }
+    skinCharacter(*this,game,outfit,maxSize);
+}
+
+void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize)
+{
+    const Word first = Word(pack.meshes.size());
+    Rig base;
+    std::vector<Word> palette;
+    const Clip rest(game.read("mov.pausewalkf.ani")), walk(game.read("mov.walkf.ani"));
+    const MorphNode unchanged;
+    std::set<std::string> applied;
+    for (const auto &model : outfit.parts) {
+        auto bytes = game.read(model.model);
         const View file{bytes.data(),bytes.size()};
         const auto offset = file.word(24);
         const auto body = file.sub(offset,file.size-offset);
@@ -359,16 +432,34 @@ void Pack::character(const data::Installation &game, Word lod, Word maxSize)
             base.byBone = rig.byBone;
         }
         require(!rig.parts.empty(),"Missing skinned model parts");
-        for (auto part : rig.parts) {
-            const auto map = remap(part,body,rig,base,palette);
+        for (const auto &[part,transform] : rig.parts) {
+            Surface surface;
+            if (!model.socket.empty()) {
+                const Word id = base.find(model.socket);
+                require(id<base.nodes.size(),"Missing weapon socket on body rig");
+                surface.rigid = true;
+                surface.bones.push_back(paletteIndex(palette,id));
+                surface.attachment = base.nodes[id].bind*transform;
+                surface.attachment[3].y += model.displacement;
+            } else surface.bones = remap(part,body,rig,base,palette,model.head,rest,walk);
+            const auto key = data::lower(part.text(MMHName));
+            const auto node = model.head ? outfit.morph.find(key) : outfit.morph.end();
+            const auto &morph = node==outfit.morph.end() ? unchanged : node->second;
+            if (!morph.positions.empty()) applied.insert(key);
             const auto group = data::lower(part.text(MMHMeshGroupName));
-            const auto material = texture(diffuse(game,part.text(MMHMaterialObject),maxSize),maxSize,false);
-            const auto before = meshes.size();
+            auto maps = material(game,part.text(MMHMaterialObject));
+            for (const auto &[name,value] : morph.textures) maps[name] = value;
+            const bool alpha = model.lashes || maps.count("mml_tpackedtexture");
+            if (alpha) surface.flags |= cutout;
+            surface.texture = pack.texture(characterTexture(game,maps,model,morph,maxSize),maxSize,alpha);
+            const auto before = pack.meshes.size();
             for (auto chunk : mesh.root().children(MeshChunks))
-                if (data::lower(chunk.text(Name)) == group) equipment(*this,mesh.root(),chunk,map,material);
-            require(meshes.size()>before,"Unmatched equipment group");
+                if (data::lower(chunk.text(Name)) == group) equipment(pack,mesh.root(),chunk,surface,morph);
+            require(pack.meshes.size()>before,"Unmatched equipment group");
         }
     }
-    bake(*this,first,base,palette,Clip(game.read("mov.pausewalkf.ani")),Clip(game.read("mov.walkf.ani")));
+    for (const auto &[name,node] : outfit.morph)
+        require(node.positions.empty() || applied.count(name),"Unused face morph stream");
+    bake(pack,first,base,palette,rest,walk);
 }
 } // namespace dao::vita::convert

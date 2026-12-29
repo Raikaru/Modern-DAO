@@ -171,11 +171,23 @@ void Pack::write(const fs::path &file, View physics)
     const Word endian = 1;
     require(*reinterpret_cast<const unsigned char *>(&endian) == 1, "Converter requires a little-endian host");
     auto &h = header;
+    const bool characterOnly = !physics.p && !physics.size;
+    require(supportedAreaVersion(h.version) &&
+            (h.version != partyAreaVersion ||
+             (!characterOnly && member.firstMesh && member.firstMesh < meshes.size() &&
+              member.firstBone && member.firstBone < h.bones)), "Invalid party metadata");
+    if (characterOnly) {
+        require(rooms.empty() && h.bones && h.frames >= 2 && skins.size() == vertices.size() &&
+                instances.size() == meshes.size() &&
+                std::all_of(meshes.begin(),meshes.end(),[](const Mesh &m){ return m.flags & player; }),
+                "A standalone character requires only skinned meshes");
+    }
     require(pixels.size()<=56*1024*1024,"Texture payload exceeds 56 MiB, use --bc or reduce --max-texture");
     require(!meshes.empty() && meshes.size() <= 8192 && instances.size() <= 32768 &&
             vertices.size() <= 1500000 && indices.size() <= 6000000 && textures.size() <= 2048 &&
             rooms.size() <= 32 && h.bones <= 256 && h.frames <= 600 &&
-            physics.size >= 16 && physics.size <= 16*1024*1024,"Area exceeds handheld limits");
+            (characterOnly || (physics.p && physics.size >= 16 && physics.size <= 16*1024*1024)),
+            "Area exceeds handheld limits");
     h.rooms = Word(rooms.size());
     h.meshes = Word(meshes.size());
     h.instances = Word(instances.size());
@@ -185,7 +197,7 @@ void Pack::write(const fs::path &file, View physics)
     h.skins = Word(skins.size());
     h.textureBytes = Word(pixels.size());
     h.collisionBytes = Word(physics.size);
-    h.collisionCrc32 = Word(crc32(0,physics.p,h.collisionBytes));
+    h.collisionCrc32 = characterOnly ? 0 : Word(crc32(0,physics.p,h.collisionBytes));
     require(palettes.size() == size_t(h.frames)*h.bones, "Animation palette length mismatch");
     for (const auto &m : meshes) {
         require(m.vertexCount && m.vertexCount <= maxMeshVertices &&
@@ -200,9 +212,11 @@ void Pack::write(const fs::path &file, View physics)
     const auto base = file.string();
     std::ofstream out;
     out.exceptions(std::ios::badbit | std::ios::failbit);
-    out.open(base+".bin.part",std::ios::binary);
-    out.write(reinterpret_cast<const char *>(physics.p),physics.size);
-    out.close();
+    if (!characterOnly) {
+        out.open(base+".bin.part",std::ios::binary);
+        out.write(reinterpret_cast<const char *>(physics.p),physics.size);
+        out.close();
+    }
     out.open(base+".dav.part",std::ios::binary);
     out.write(reinterpret_cast<const char *>(&h),sizeof(h));
     writeVector(out,meshes);
@@ -214,10 +228,12 @@ void Pack::write(const fs::path &file, View physics)
     writeVector(out,skins);
     writeVector(out,palettes);
     writeVector(out,rooms);
+    if (h.version == partyAreaVersion)
+        out.write(reinterpret_cast<const char *>(&member),sizeof(member));
     writeVector(out,pixels);
     require(out.tellp() <= std::streamoff(80*1024*1024),"Area exceeds 80 MiB file limit");
     out.close();
-    fs::rename(base+".bin.part",base+".bin");
+    if (!characterOnly) fs::rename(base+".bin.part",base+".bin");
     fs::rename(base+".dav.part",base+".dav");
 }
 } // namespace dao::vita::convert

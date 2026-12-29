@@ -6,9 +6,10 @@ Run the converter on a 64-bit host. It reads your installed base campaign and cr
 
 Use 64-bit Windows 10 or 11 with a working installation of the PC base game. Extract the tools into a writable folder alongside `Vita-Link.exe` and `dao-area.vpk`. Keep `Build-Areas.cmd`, `dao_vita_convert.exe`, `dao_tree_cache.exe`, `dao-speedtree-x86.exe` and the accompanying notices together. No compiler, Python or separate download is required to run the tools.
 
-1. Double-click `Build-Areas.cmd`. Paste the path to the game folder containing `bin_ship`, `packages` and `modules`. You can also drag that folder onto the command file.
-2. Wait for the three area summaries and the completion message. The command creates or replaces the six private files under `data` beside the tools. The tested settings are `--bc --simplify --max-texture 512 --player-lod 2`.
-3. Follow the companion's installation instructions. For manual transfer, copy the six generated files directly into `ux0:data/dao-area/`.
+1. Back up any existing `data` directory. Double-click `Build-Areas.cmd` and paste the path to the game folder containing `bin_ship`, `packages` and `modules`.
+2. Kit 1.01 asks for optional Forest Clearing and Elven Ruins saves. Press Enter at both prompts for the original solo areas, or supply the corresponding `savegame.das` paths for [an active companion](#optional-party-member). Dragging only the game folder onto the command file skips the prompts and uses solo defaults.
+3. Wait for the three area summaries and the completion message. The command prepares all six private files before replacing the set under `data` beside the tools. The tested settings are `--bc --simplify --max-texture 512 --player-lod 2`. A rejected save leaves the previous set in place.
+4. Follow Vita-Link's installation instructions. For manual transfer, copy the six generated files directly into `ux0:data/dao-area/`.
 
 The helper verifies the installed PC 4.1 `bin_ship\speedtreert.dll` by SHA-256, copies it to fresh temporary staging and uses a 32-bit worker there. It removes the staging and generated cache on normal exit. No DLL is installed. The game's Microsoft Visual C++ 2005 SP1 x86 runtime must be available for this library. See [the Windows kit guide](windows/Windows-Converter.txt) for troubleshooting and a treeless fallback.
 
@@ -33,7 +34,7 @@ In an **x64 Native Tools Command Prompt**, run the following with `--glm` pointi
 
 Create an owner-only ZIP at a new output path with the following command. The [packager](windows/package.py) selects only three executables, the command file, instructions, notices and GPL text. It checks the target architectures and reads the archive back. The companion, VPK, game DLL, tree cache and area data are excluded.
 
-    python -B native\vita\convert\windows\package.py D:\DAO-private\kit D:\DAO-private\DAO-Vita-Windows-Converter-100.zip
+    python -B native\vita\convert\windows\package.py D:\DAO-private\kit D:\DAO-private\DAO-Vita-Windows-Converter-101.zip
 
 On Linux, the same script can use an existing Wine environment and matching MSVC installation. For each invocation, set `INCLUDE` and `LIB` to the Windows paths for the selected target and pass `--compiler` with the local directory containing that architecture's `cl.exe` and `link.exe`. The Windows executables and command file were exercised under Wine 11.0. Native Windows hardware was not tested.
 
@@ -78,7 +79,7 @@ The Linux host build was tested using Clang 19. For Debian or Ubuntu, use the de
     ctest --test-dir "$HOME/dao-converter-build" --output-on-failure
     "$HOME/dao-converter-build/dao_vita_convert" --game "$GAME" --out "$OUT" --bc --simplify --max-texture 512 --player-lod 2
 
-The tests use synthetic meshes and textures. They cover 64,000-vertex draw splits with skin weights, BC1 and BC3 decoding down to 1×1, static batching, billboard changes and distant triangle reduction. They do not require an installed game.
+The tests use synthetic meshes and textures. They cover 64,000-vertex draw splits with skin weights, BC1 and BC3 decoding down to 1×1, static batching, billboard changes, distant triangle reduction and two-character composition. Party tests check per-frame bone ordering, local indices, weight remapping through bone 255 and rejection of malformed inputs. They do not require an installed game.
 
 ## Select areas and start positions
 
@@ -90,11 +91,33 @@ The default command builds all three pairs at campaign waypoints. Each `.dav` co
 | `--area ruins` | Elven Ruins | Entrance from Forest Clearing | `ruins.dav`, `ruins.bin` |
 | `--area denerim` | Denerim Market | Market center | `denerim.dav`, `denerim.bin` |
 
-Add `--area` and `--save` to one conversion to start at the selected party member's saved position and facing. Use a copy of a matching `savegame.das`. This overrides only the selected pair in an existing output directory. The saved appearance, party, inventory, active quests and combat state are outside this viewer. For the Windows kit use the reusable cache command above and replace the executable path below with `dao_vita_convert.exe`. For example, after building all three pairs, update the forest start with this command.
+Add `--area` and `--save` to one conversion to start at the selected party member's saved position and facing. Use a copy of a matching `savegame.das`. This overrides only the selected pair in an existing output directory. By default the player keeps the viewer's fixed model and the party is omitted. For the Windows kit use the reusable cache command above and replace the executable path below with `dao_vita_convert.exe`. For example, after building all three pairs, update the forest start with this command.
 
     D:\DAO-private\build\Release\dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\kit\data --bc --simplify --max-texture 512 --player-lod 2 --area forest --save "D:\DAO-private\forest\savegame.das"
 
-The companion expects a `data` subdirectory next to `Vita-Link.exe` and `dao-area.vpk`. Put the six files directly inside `data`. For manual transfer, put those same six files directly in `ux0:data/dao-area/` on the handheld. Avoid an additional nested `data` directory on the Vita.
+Vita-Link expects a `data` subdirectory next to `Vita-Link.exe` and `dao-area.vpk`. Put the six files directly inside `data`. For manual transfer, put those same six files directly in `ux0:data/dao-area/` on the handheld. Avoid an additional nested `data` directory on the Vita.
+
+## Optional party member
+
+Use the 1.01 converter and a viewer supporting **DAV v3** for this feature. The original 1.00 Windows kit produces single-player DAV v2 areas. Keep your working six files together as a backup. On Windows the quick start accepts both saves. For unattended use, specify the game folder followed by the forest and ruins saves in order. Use `""` in place of either file to skip that area and use the solo waypoint.
+
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das"
+
+Save in the intended area with an active companion. A combined area always starts the player and companion at their own saved positions, independent of which character was selected. To update a single area manually, prepare a separate output folder with a copy of all six files. In a Windows command prompt with the game and reusable cache paths set as above, run the updated converter as follows.
+
+    dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\party\data --bc --simplify --max-texture 512 --player-lod 2 --area forest --save "D:\DAO-private\forest\savegame.das" --with-companion
+
+Repeat for `--area ruins` using a save from inside the ruins. Each command replaces one area pair. Check the results before transferring the six files with a compatible installer or by manual transfer. The v3 area contains both meshes and animation palettes plus a 32-byte record giving the second actor's mesh and bone offsets, saved position, heading, height and radius. The matching collision file is unchanged. Omit `--with-companion` to regenerate the original v2 pair. A combined area requires an explicit area, a matching save and a player model. It cannot be combined with `--static`.
+
+The converter reads the first active party member after the player. It follows the creature template to the compiled face morph when the save has no override. It uses the original face, eye and eyelash position streams, authored hair, equipped armor, gloves, boots and the selected weapon set in its sheathed position. It bakes diffuse tint and tattoo masks into BC1 textures, with BC3 cutouts for hair and lashes. These layers approximate the full PC material effects. The companion shares the player's standing and walk clip timings. Only the body equipment LOD changes with `--player-lod`. The head stays at the detail required by the morph. Companion textures in combined areas are capped at 256 pixels or the requested smaller limit.
+
+This path was tested on two early campaign saves with the same companion. It requires a compiled humanoid head, separate armor, gloves and boots, and no helmet. Unsupported equipment, missing models or incompatible rigs can prevent conversion. It does not reproduce gameplay inventory, quest state, combat or additional party members. Small intersections where the sheathed weapon meets the back armor can occur at the original attachment point.
+
+For a character-only inspection, use a separate directory and run the following command.
+
+    dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\actor --companion --save "D:\DAO-private\forest\savegame.das"
+
+This writes only `companion.dav`, a v2 character asset with no scene, collision file or room table. It defaults to LOD 2 and 256-pixel BC textures. It needs no tree cache. Keep it off the handheld. The combined command above reads the PC save directly and needs no intermediate files.
 
 ## Detail and compatibility
 

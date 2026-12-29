@@ -1,4 +1,6 @@
-#include "pack.h"
+#include "character.h"
+#include "gff3.h"
+#include "party.h"
 #include "../area/collision_pack.h"
 
 #include <Gff4/FieldIds.h>
@@ -12,7 +14,6 @@
 namespace dao::vita::convert {
 namespace fs = data::fs;
 namespace {
-using data::View;
 using namespace Gff4::FieldId;
 
 void require(bool condition, const char *message)
@@ -25,6 +26,7 @@ struct AreaName {
 };
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
+    bool withCompanion = false;
     Word maxTexture = 0, playerLod = 0;
 };
 constexpr AreaName areas[] = {
@@ -37,35 +39,16 @@ constexpr AreaName areas[] = {
 // requested waypoint by its campaign tag so a save is optional.
 data::Character arrival(const Bytes &bytes, std::string_view target)
 {
-    const View file{bytes.data(),bytes.size()};
-    const auto section = [&](size_t offset, size_t stride) {
-        return file.sub(file.word(offset), stride*file.word(offset+4));
-    };
-    const auto records = section(8,12), fields = section(16,12), labels = section(24,16);
-    const auto values = section(32,1), indices = section(40,1), lists = section(48,1);
-    auto record = [&](Word index) {
-        std::map<std::string, View> result;
-        const auto row = records.sub(size_t(index)*12,12);
-        const size_t first = row.word(4), count = row.word(8);
-        require(count <= fields.size/12, "Invalid ARE record");
-        for (size_t i = 0; i < count; ++i) {
-            const size_t id = count == 1 ? first : indices.word(first+i*4);
-            const auto f = fields.sub(id*12,12);
-            const auto label = labels.ascii(size_t(f.word(4))*16,16);
-            result.emplace(label.substr(0,label.find('\0')), f);
-        }
-        return result;
-    };
-    const auto waypoints = record(0).at("WaypointList");
+    const Gff3 file(bytes,"ARE V3.2");
+    const auto waypoints = file.record().at("WaypointList");
     require(waypoints.word(0)==15, "Expected ARE waypoint list");
-    const size_t start = waypoints.word(8), n = lists.word(start);
-    const auto rows = lists.sub(start+4,n*4);
+    const size_t start = waypoints.word(8), n = file.lists.word(start);
+    const auto rows = file.lists.sub(start+4,n*4);
     for (size_t i = 0; i < n; ++i) {
-        const auto fields = record(rows.word(4*i));
+        const auto fields = file.record(rows.word(4*i));
         auto it = fields.find("Tag");
         if (it == fields.end() || it->second.word(0)!=10) continue;
-        const size_t offset = it->second.word(8);
-        if (data::lower(values.ascii(offset+4,values.word(offset))) != target) continue;
+        if (data::lower(file.text(it->second)) != target) continue;
         const auto read = [&](const char *key) {
             const auto f = fields.at(key);
             require(f.word(0)==8 && std::isfinite(f.get<float>(8)), "Invalid waypoint coordinate");
@@ -83,11 +66,13 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     const auto are = game.read(std::string(area.resource)+".are");
     const auto layout = data::areaLayout(are);
     data::Character start{};
+    data::Party party;
     if (save.empty()) start = arrival(are,area.arrival);
     else {
-        const auto party = data::readParty(game,save);
+        party = data::readParty(game,save);
         require(party.layout == layout, "Saved party belongs to a different area");
-        start = party.characters.at(party.selected);
+        // In a two-actor area, selection must not put both at the same feet.
+        start = party.characters.at(options.withCompanion ? 0 : party.selected);
     }
     data::Gff map(game.read(layout+".arl"),"ARL ");
     const auto physics = map.root().child(EnvAreaPathfindExport).child(AreaGridArea)
@@ -116,6 +101,13 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     pack.scenery(scene,limit);
     if (options.simplify) pack.simplify();
     if (options.character) pack.character(game,options.playerLod,options.maxTexture ? options.maxTexture : 256);
+    if (options.withCompanion) {
+        Pack guest;
+        guest.compressed = true;
+        const Word guestLimit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
+        companion(guest,game,save,party,options.playerLod,guestLimit);
+        attachCompanion(pack,guest);
+    }
     if (options.packedCollision) {
         const auto bytes = packCollision(bodies);
         pack.write(folder/area.name,{bytes.data(),bytes.size()});
@@ -136,13 +128,18 @@ int run(int argc, char **argv)
     fs::path gamePath, folder, save;
     std::string selected = "all";
     Options options;
+    bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
-                           "[--save FILE]] [--static] [--bc] [--max-texture 64..2048] "
-                           "[--player-lod 0|2|3] [--simplify] [--packed-collision]";
+                           "[--save FILE [--with-companion]]] [--static] [--bc] [--max-texture 64..2048] "
+                           "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
+                           "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
+                           "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
         const std::string key = argv[i];
         if (key == "--help") { std::puts(usage); return 0; }
         if (key == "--static") { options.character = false; continue; }
+        if (key == "--companion") { companionOnly = true; continue; }
+        if (key == "--with-companion") { options.withCompanion = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
         if (key == "--packed-collision") { options.packedCollision = true; continue; }
@@ -160,6 +157,7 @@ int run(int argc, char **argv)
             if (key=="--player-lod") {
                 require(number==0 || number==2 || number==3,"Expected player LOD 0, 2 or 3");
                 options.playerLod = number;
+                explicitLod = true;
             } else {
                 require(number>=64 && number<=2048 && !(number&(number-1)),
                         "Expected a power-of-two texture limit between 64 and 2048");
@@ -168,10 +166,27 @@ int run(int argc, char **argv)
         }
         else throw std::invalid_argument("Unknown option "+key);
     }
-    if (gamePath.empty() || folder.empty() || (!save.empty() && selected=="all"))
+    const bool invalidCompanion = save.empty() || selected!="all" || !options.character ||
+                                  options.simplify || options.packedCollision;
+    if (gamePath.empty() || folder.empty() ||
+        (options.withCompanion && (save.empty() || selected=="all" || !options.character || companionOnly)) ||
+        (companionOnly ? invalidCompanion : !save.empty() && selected=="all"))
         throw std::invalid_argument(usage);
     fs::create_directories(folder);
     data::Installation game(gamePath);
+    if (companionOnly) {
+        Pack pack;
+        pack.compressed = true;
+        companion(pack,game,save,data::readParty(game,save),explicitLod ? options.playerLod : 2,
+                  options.maxTexture ? options.maxTexture : 256);
+        pack.write(folder/"companion",{});
+        const auto &h = pack.header;
+        std::printf("companion meshes=%u vertices=%u triangles=%u textures=%u pixels=%u "
+                    "bones=%u frames=%u bytes=%llu\n",h.meshes,h.vertices,h.indices/3,h.textures,
+                    h.textureBytes,h.bones,h.frames,
+                    static_cast<unsigned long long>(fs::file_size(folder/"companion.dav")));
+        return 0;
+    }
     bool found = false;
     for (const auto &area : areas) if (selected=="all" || selected==area.name) {
         convert(game,area,folder,save,options);

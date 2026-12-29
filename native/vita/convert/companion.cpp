@@ -1,0 +1,269 @@
+#include "character.h"
+#include "gff3.h"
+#include "scene/internal.h"
+#include <cmath>
+
+namespace dao::vita::convert {
+namespace {
+using namespace Gff4::FieldId;
+using data::Gff;
+using data::Installation;
+using data::View;
+using scene::require;
+using glm::vec3;
+using glm::vec4;
+
+std::string resource(std::string name, const char *suffix)
+{
+    require(!name.empty() && name.size()<=64,"Missing or invalid character resource");
+    name = data::lower(name);
+    if (name.find('.') == std::string::npos) name += suffix;
+    return name;
+}
+
+// Column hashes are the game's identifiers in CRules. Column order varies
+// across the appearance, equipment, weapon and material tables.
+struct Table {
+    Gff file;
+    std::map<Word,Word> columns;
+    std::map<Word,Gff::Record> rows;
+
+    Table(const Installation &game, std::string name)
+        : file(game.read(resource(name,".gda")),"G2DA")
+    {
+        Word k = G2DAColumn1;
+        for (auto c : file.root().children(G2DAColumnList)) columns[c.number(G2DAColumnHash)] = k++;
+        for (auto r : file.root().children(G2DARowList)) rows.emplace(r.number(G2DAColumn1),r);
+    }
+
+    Gff::Record row(Word id) const
+    {
+        const auto it = rows.find(id);
+        require(it!=rows.end(),"Missing companion appearance or equipment table entry");
+        return it->second;
+    }
+    Word number(Word id, Word hash) const { return row(id).number(columns.at(hash)); }
+    std::string text(Word id, Word hash) const { return data::lower(row(id).text(columns.at(hash))); }
+    float offset(Word id) const
+    {
+        const auto key = columns.at(0x15a045b8);
+        const auto record = row(id);
+        require(record.kind(key)==8 && std::abs(record.get<float>(key))<1,"Invalid weapon offset");
+        return record.get<float>(key);
+    }
+};
+
+std::string headReference(const Installation &game, Gff::Record member)
+{
+    const auto visual = member.child(SavegameAppearance);
+    if (visual.has(SavegameAppearanceMorphName)) {
+        auto name = visual.text(SavegameAppearanceMorphName);
+        if (!name.empty()) return name;
+    }
+    // Unchanged appearances inherit the head from the creature template.
+    const auto bytes = game.read(resource(member.text(TemplateResRef),".utc"));
+    const Gff3 file(bytes,"UTC V3.2");
+    const auto appearance = file.record().at("Appearance Data");
+    require(appearance.word(0)==14,"Missing template appearance");
+    return file.text(file.record(appearance.word(8)).at("HeadMorph"));
+}
+
+View list(Gff::Record node, View body, Word key, Word type, size_t stride)
+{
+    require(node.kind(key)==(0x80000000u|type),"Unexpected morph list type");
+    const size_t at = node.get<Word>(key);
+    if (at == data::nullRef) return {};
+    return body.sub(at+4,size_t(body.word(at))*stride);
+}
+
+std::vector<std::string> strings(Gff::Record node, View body, Word key)
+{
+    const auto data = list(node,body,key,14,4);
+    require(data.size <= 64*4,"Oversized morph string table");
+    std::vector<std::string> result;
+    for (size_t i = 0; i < data.size; i+=4) {
+        const size_t at = data.word(i);
+        if (at == data::nullRef) result.emplace_back();
+        else result.push_back(data::lower(body.utf16(at+4,body.word(at))));
+    }
+    return result;
+}
+
+Tint loadTint(const Installation &game, const std::string &name)
+{
+    Gff file(game.read(resource(name,".tnt")),"GFF ");
+    const auto tint = file.root();
+    Tint result;
+    result.opacity = tint.get<vec4>(TintMaskDiffuseOpacity);
+    int i = 0;
+    for (auto channel : {TintMaskDiffuseR,TintMaskDiffuseG,TintMaskDiffuseB,TintMaskDiffuseA}) {
+        require(tint.kind(channel)==12 && std::isfinite(result.opacity[i]),"Invalid diffuse tint");
+        result.rgb[i] = tint.get<vec3>(channel);
+        require(scene::finite(result.rgb[i]),"Invalid tint color");
+        ++i;
+    }
+    return result;
+}
+
+// A compiled MORP stores the final absolute model-space float4 positions.
+// Preserve the exported vertex order and pair each replacement stream with
+// its original full-resolution MMH node. The body can use a lower LOD.
+Tint head(const Installation &game, const std::string &name, Outfit &outfit)
+{
+    auto bytes = game.read(resource(name,".mor"));
+    const View file{bytes.data(),bytes.size()};
+    const auto start = file.word(24);
+    const auto body = file.sub(start,file.size-start);
+    Gff morph(std::move(bytes),"MORP");
+    auto root = morph.root();
+    const auto models = strings(root,body,MorphParts);
+    const auto tints = strings(root,body,MorphTintFileNames);
+    require(models.size() == 6 && !models.front().empty() && !tints.empty(),
+            "Expected a compiled humanoid head");
+    auto skin = loadTint(game,tints.front());
+    for (size_t i = 0; i < models.size(); ++i) {
+        if (models[i].empty()) continue;
+        Part part;
+        part.head = true;
+        part.lashes = i == 5;
+        part.model = resource(models[i],".mmh");
+        part.tint = skin;
+        outfit.parts.push_back(part);
+    }
+    for (auto node : root.children(MorphNodes)) {
+        const auto key = data::lower(node.text(Name));
+        const Word count = node.number(MeshStreamVertexCount);
+        auto &surface = outfit.morph[key];
+        if (count) {
+            const auto vertices = list(node,body,MeshStreamVertexData,8,4);
+            require(count <= maxMeshVertices && vertices.size==size_t(count)*16 &&
+                    surface.positions.empty(),"Invalid morph position stream");
+            for (Word j = 0; j < count; ++j) {
+                auto p = vertices.get<vec3>(16*j);
+                require(scene::finite(p),"Invalid morph position");
+                surface.positions.push_back(p);
+            }
+        }
+        for (auto map : node.children(MorphTextureParam))
+            surface.textures[data::lower(map.text(Name))] = data::lower(map.text(MorphTextureName));
+        for (auto param : node.children(MorphVector4fParam)) {
+            const auto data = list(param,body,Vector4fList,12,16);
+            require(data.size <= 16*64,"Oversized morph value list");
+            auto &values = surface.parameters[data::lower(param.text(Name))];
+            for (size_t j = 0; j < data.size; j+=16) {
+                const auto v = data.get<vec4>(j);
+                require(scene::finite(vec3(v)) && std::isfinite(v.w),"Invalid morph parameter");
+                values.push_back(v);
+            }
+        }
+    }
+    require(!outfit.morph.empty(),"Missing compiled face geometry");
+    return skin;
+}
+
+struct Item {
+    Word base, variation, material;
+};
+
+// PC save slot numbers from ScriptConst::INVENTORY_SLOT_*.
+enum Slot : Word { mainHand = 0, offHand = 1, chest = 4, helmet = 5, boots = 6, gloves = 7 };
+
+std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
+{
+    const auto activeSet = member.number(SavegameEquipmentActiveSet);
+    std::map<Word,Item> items;
+    for (auto item : member.children(SavegameEquipmentItems)) {
+        // ItemLocation stores slot and weapon set in the position vector.
+        require(item.kind(Position)==10,"Missing equipment slot");
+        const auto pos = item.get<vec3>(Position);
+        require(pos.x>=0 && pos.x<20 && std::floor(pos.x)==pos.x,"Invalid equipment slot");
+        const auto slot = Word(pos.x);
+        if (slot<=offHand && pos.y!=float(activeSet)) continue;
+        if (slot==helmet) throw std::runtime_error("Companion helmets are unsupported");
+        if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
+        const auto bytes = game.read(resource(item.text(TemplateResRef),".uti"));
+        const Gff3 file(bytes,"UTI V3.2");
+        const auto root = file.record();
+        const auto base = root.at("BaseItem"), style = root.at("ModelVariation");
+        require(base.word(0)==5 && style.word(0)==0,"Invalid item template");
+        const Item value{item.has(ItemBaseID) ? item.number(ItemBaseID) : base.word(8),
+                         item.has(ItemModelVariation) ? item.number(ItemModelVariation) : style.get<std::uint8_t>(8),
+                         item.number(SavegameItemMaterialType)};
+        require(items.emplace(slot,value).second,"Duplicate active equipment slot");
+    }
+    require(items.count(chest) && items.count(boots) && items.count(gloves),
+            "A companion needs separate armor, boots and gloves");
+    return items;
+}
+
+Outfit outfitFor(const Installation &game, Gff::Record member, Word lod)
+{
+    const Table rules(game,"m2da_base"), items(game,"bitm_base");
+    const Table appearance(game,"apr_base"), materials(game,"materialtypes");
+    const auto visual = member.child(SavegameAppearance);
+    const Word type = visual.number(SavegameAppearanceType), gender = visual.number(SavegameAppearanceGender);
+    const auto race = appearance.text(type,0x364f5082);
+    auto sex = appearance.text(type,0x7b02eb1a);
+    require(!race.empty() && appearance.text(type,0x5d092182)=="p" && (gender==1 || gender==2),
+            "Expected a humanoid companion");
+    if (sex.empty()) sex = gender==2 ? "f" : "m";
+    const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
+    const auto equipped = inventory(game,member);
+    Outfit result;
+    const auto skin = head(game,headReference(game,member),result);
+    std::vector<Part> body;
+    for (Slot slot : {chest,gloves,boots,mainHand,offHand}) {
+        if (!equipped.count(slot)) continue;
+        const auto &item = equipped.at(slot);
+        const Table variation(game,rules.text(items.number(item.base,0x43b54707),0xabd5a48d));
+        const auto model = variation.text(item.variation,0x5d092182)+"_"+
+                           variation.text(item.variation,0xab6204fb)+variation.text(item.variation,0x1cc6f842);
+        Part part;
+        part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
+        if (slot>=chest) {
+            part.model = prefix+model+"_"+std::to_string(lod)+".mmh";
+            part.tint.opacity.w = skin.opacity.w;
+            part.tint.rgb[3] = skin.rgb[3];
+            body.push_back(part);
+        } else {
+            // EquipWeaponModel and AnimBaseWield::AttachWeaponToNode use
+            // table 91 to select a sheathed socket and optional Y offset.
+            const Table sockets(game,rules.text(91,0xabd5a48d));
+            const Word id = items.number(item.base,slot==mainHand ? 0x7083f7d4 : 0xa4c2c80b);
+            part.socket = sockets.text(id,0x90028895);
+            require(!part.socket.empty(),"Missing sheathed weapon attachment");
+            if (sockets.number(id,0x15a045b8))
+                part.displacement = items.offset(equipped.at(chest).base)+items.offset(item.base)+
+                                    appearance.offset(type)*(gender==2 ? .2f : 1.f);
+            part.model = "w_"+model+"_0.mmh";
+            result.parts.push_back(part);
+        }
+    }
+    // The armor must be first. Its rig supplies the body and prop bones.
+    result.parts.insert(result.parts.begin(),body.begin(),body.end());
+    return result;
+}
+} // namespace
+
+void companion(Pack &pack, const Installation &game, const data::fs::path &save,
+               const data::Party &party, Word lod, Word maxSize)
+{
+    require(party.characters.size()>1,"The save has no active companion");
+    const auto &actor = party.characters[1];
+    const Gff file(data::readFile(save),"SAVE");
+    for (auto member : file.root().child(SavegamePartyList).children(SavegamePartyPoolMembers)) {
+        if (member.number(ObjectID)!=actor.id || !member.number(SavegameObjectActive) ||
+            !member.number(SavegamePartyMembers)) continue;
+        auto &h = pack.header;
+        h.spawn[0] = actor.feet.x;
+        h.spawn[1] = actor.feet.y;
+        h.spawn[2] = actor.feet.z;
+        h.yaw = -actor.yaw;
+        h.height = actor.height;
+        h.radius = actor.radius;
+        skinCharacter(pack,game,outfitFor(game,member,lod),maxSize);
+        return;
+    }
+    throw std::runtime_error("Missing active companion record");
+}
+} // namespace dao::vita::convert

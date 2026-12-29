@@ -1,4 +1,4 @@
-DAO Vita local area converter for Windows, release 1.00
+DAO Vita local area converter for Windows, release 1.01
 ======================================================
 
 Use a 64-bit Windows 10 or 11 PC with your own working Dragon Age Origins
@@ -25,7 +25,10 @@ these executables.
    installed game folder onto Build-Areas.cmd.
 2. If prompted, paste the path to the folder containing bin_ship, packages
    and modules. For example, enter D:\Games\Dragon Age Origins. Press Enter.
-   Existing files with the six generated names in data will be replaced.
+   The next two prompts ask for optional PC saves. Press Enter at both for
+   the original solo player and campaign waypoints. Dragging just the game
+   folder onto the command file skips all prompts and uses these defaults.
+   To add a follower with the 1.01 viewer, see the next section.
 3. Wait for "Complete" and check the three summary lines. Forest Clearing
    and Denerim should both show a positive tree count on the tested build.
 4. The private output belongs in the data subfolder next to Vita-Link.exe.
@@ -35,21 +38,53 @@ these executables.
        data\ruins.dav       data\ruins.bin
        data\denerim.dav     data\denerim.bin
 
-5. Follow the companion's transfer instructions. For a manual transfer,
+5. Follow Vita-Link's transfer instructions. For a manual transfer,
    put only the six files directly inside ux0:data/dao-area/ on the Vita.
    Keep the DLL, cache, PC executables and save files on the PC.
+
+Optional party member for viewer 1.01
+--------------------------------------
+
+Use copies of PC savegame.das files. In the PC game, save once with an
+active companion in Forest Clearing and again inside Elven Ruins. When
+you double-click Build-Areas.cmd, give the matching file path at each
+prompt. Either may be left empty. Keep the saves on the PC. Denerim
+Market starts at its usual waypoint.
+
+For unattended use, open Command Prompt in this kit's folder. Replace
+all three example paths with your own. The two save paths must appear
+in forest, ruins order. Use "" to skip a save.
+
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das"
+
+Each supplied save selects the saved positions and headings of the
+player and first active party member. The player still uses the viewer's
+fixed equipment. The follower uses the original compiled face morph,
+hair, armor, gloves, boots and sheathed active weapon set. The tool was
+tested with an early campaign party. It requires a humanoid with a
+compiled head, no helmet and separate armor, gloves and boots. Other
+equipment, modified installs or a different party may be unsupported.
+Tint and hair shading are approximate. Minor intersections between
+sheathed weapons and armor are possible. Quests, combat and inventory
+gameplay are outside this viewer.
+
+If you receive an error about a missing companion or a different area,
+check the selected files. You can leave an unsupported area blank for
+a solo start. The helper prepares all six files before replacing any
+earlier set. A rejected save leaves existing files unchanged.
 
 Compatibility and replacing earlier data
 -----------------------------------------
 
-Use these files with the DAO area viewer 1.00 (dao-area.vpk). The older
-standalone physics test does not read area files. Build-Areas.cmd writes
-version 2 DAV files with the original PC collision envelopes. Leave
---packed-collision off for 1.00.
+Use the DAO area viewer 1.01 (dao-area.vpk) for party areas. These use
+DAV version 3. Solo areas retain DAV version 2, compatible with viewer
+1.00. Both use the original PC collision files. Build-Areas.cmd leaves
+--packed-collision off. The older standalone physics test does not read
+area files.
 
 Replace all six files as a set while the viewer is closed. If you already
 have an installed area viewer, update the six files in ux0:data/dao-area/
-using the companion or a manual transfer. Verify the transfer before
+using Vita-Link or a manual transfer. Verify the transfer before
 launching. To restore a backup, transfer the complete older set together
 with a compatible version of the viewer.
 
@@ -57,8 +92,10 @@ The command reads your game archives and leaves the installation and
 profile unchanged. It checks the PC 4.1 SpeedTree DLL before using it.
 A separate 32-bit process runs the verified library in temporary staging.
 The cache and staging are removed on normal exit. If the process was
-interrupted, temporary game data may remain under %TEMP%\dao-trees-*.
-Keep all generated files private.
+interrupted, temporary game data may remain under %TEMP%\dao-trees-*
+or beside the tools in dao-data-*. If replacement was interrupted,
+check the previous subfolder there for earlier files. Restore a complete
+matching set before transfer. Keep all generated files private.
 
 Troubleshooting
 ---------------
@@ -82,7 +119,6 @@ Troubleshooting
   Always copy both files for an area together. The viewer checks each
   collision file's size and CRC.
 
-This is an area viewer with a fixed animated elf, static scenery and
-collision. It does not import party state, quests, NPCs or combat. The
-default starting positions use the PC campaign waypoints. For alternate
-starts or reusable caches, see native/vita/convert/README.md in the source.
+For alternate starts, reusable tree caches or the optional standalone
+--companion inspection asset, see native/vita/convert/README.md in the
+source. A standalone companion.dav does not belong in the data folder.
