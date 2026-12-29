@@ -161,6 +161,7 @@ bool ModelAnimationTree::StopNode(const wchar_t *name)
         if (e != 0)
         {
             e->alive = false;
+            ScheduleNode(idx);
             if (e->clipId != 0xffff)
             {
                 model->ReleaseTrackRow(e->clipId);
@@ -202,6 +203,7 @@ bool ModelAnimationTree::Seek(const wchar_t *name, float seconds, bool fireEvent
             model->ResetClipKeyCursors(e);
             e->previousTime = e->playhead;
             e->SetTime(&seconds);
+            ScheduleNode(idx);
             if (fireEvents && e->alive && e->tween.currentWeight > 0.0f)
             {
                 e->FireEvents(model->GetObjectId(), treeDefinition.Get()->GetNodeName(idx), records[idx].playbackFlags,
@@ -283,6 +285,7 @@ bool ModelAnimationTree::PlayNode(const wchar_t *node, float speed, float startT
         {
             double t = speed * 65535.0;
             e->alive = true;
+            ScheduleNode(idx);
             e->rate = (float)(t / e->GetClipLength());
             e->SetTime(&startTime);
             e->SetPreviousTime(&startTime);
@@ -420,30 +423,21 @@ void ModelAnimationTree::Advance(double dt, bool fireEvents)
     AnimationTree *tree = treeDefinition.Get();
     GraphicsStructures::Object *obj = model;
     unsigned int owner = obj->GetObjectId();
-    Entry *p;
-    Entry *end;
-    entries.GetRange(&p, &end);
-    unsigned int index = 0;
-    Entry *e = p;
-    if (e < end)
+    const unsigned count = entries.InlineSize();
+    for (unsigned index = NextScheduledNode(0); index < count; index = NextScheduledNode(index + 1))
     {
-        do
+        Entry &entry = entries[index];
+        const unsigned flags = node[index].playbackFlags;
+        entry.RetireIfFinished(obj, flags);
+        entry.previousTime = entry.playhead;
+        if (!entry.alive)
         {
-            unsigned int flags = node->playbackFlags;
-            e->RetireIfFinished(obj, flags);
-            e->previousTime = e->playhead;
-            if (e->alive)
-            {
-                e->Advance(dt, flags);
-                if (fireEvents == 1)
-                {
-                    e->FireEvents(owner, tree->GetNodeName(index), flags, dt);
-                }
-            }
-            node++;
-            e++;
-            index++;
-        } while (e < end);
+            ScheduleNode(index, false);
+            continue;
+        }
+        entry.Advance(dt, flags);
+        if (fireEvents)
+            entry.FireEvents(owner, tree->GetNodeName(index), flags, dt);
     }
 }
 
@@ -454,24 +448,16 @@ void ModelAnimationTree::UpdateWeights()
     float dt =
         static_cast<float>(AnimationManager::Get()->GetFrameDelta((obj->flags & 0x2000) == 0) * obj->animationSpeed);
 
-    Entry *it;
-    Entry *end;
+    const unsigned count = entries.InlineSize();
+    for (unsigned i = NextScheduledNode(0); i < count; i = NextScheduledNode(i + 1))
     {
-        Entry *begin;
-        Entry *last;
-        entries.GetRange(&begin, &last);
-        it = begin;
-        end = last;
-    }
-
-    for (; it < end; ++it)
-    {
-        if (it->alive)
+        Entry &entry = entries[i];
+        if (entry.alive)
         {
-            float w = it->tween.Update(dt);
-            if (it->target != 0 && w > 0.0f && it->clipId == 0xffff)
+            float w = entry.tween.Update(dt);
+            if (entry.target != 0 && w > 0.0f && entry.clipId == 0xffff)
             {
-                model->AcquireTrackRow(this, it);
+                model->AcquireTrackRow(this, &entry);
             }
         }
     }
@@ -566,7 +552,7 @@ void ModelAnimationTree::CollectActiveClips(ECBase::ECDynArray<BlendTreeNode> *n
     activeNodeIndices.ReserveIfAboveSize(count);
     if (entries.Back().tween.currentWeight > 0.0f)
     {
-        for (unsigned i = 0; i < count; ++i)
+        for (unsigned i = NextScheduledNode(0); i < count; i = NextScheduledNode(i + 1))
         {
             Entry &entry = entries[i];
             if (!entry.alive)

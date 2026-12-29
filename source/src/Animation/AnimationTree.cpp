@@ -322,6 +322,9 @@ Animation::ModelAnimationTree *Animation::AnimationTree::CreateInstance()
 {
     ModelAnimationTree *tree = new ModelAnimationTree();
     tree->entries.Resize(nodeCount);
+#ifdef DAO_LINUX_ENGINE
+    tree->scheduledNodes.reserve(nodeCount);
+#endif
     for (unsigned int i = 0; i < nodeCount; ++i)
     {
         ModelAnimationTree::Entry &entry = tree->entries[i];
@@ -330,6 +333,7 @@ Animation::ModelAnimationTree *Animation::AnimationTree::CreateInstance()
         entry.alive = nodes[i].childCount > 0;
         if (entry.alive)
         {
+            tree->ScheduleNode(i);
             entry.tween.SetImmediate(1.0f);
         }
     }

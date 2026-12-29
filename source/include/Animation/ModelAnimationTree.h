@@ -1,6 +1,9 @@
 #pragma once
 
 #include <vector>
+#ifdef DAO_LINUX_ENGINE
+#include "Port/ActiveSlots.h"
+#endif
 #include "Animation/IModelAnimationTree.h"
 #include "Multithreading/SynchSafePointer.h"
 #include "Animation/WeightTween.h"
@@ -117,6 +120,27 @@ class ModelAnimationTree : public IModelAnimationTree
     ECBase::ECDynArray<Entry> entries;                              // +0x10
     BlendTreeNode cachedRoot;                                       // +0x20: CollectActiveClips' root node (its weight at +0x44)
     ECBase::ECDynArray<unsigned int> activeNodeIndices;             // +0x50
+
+    // Advance, weighting and clip collection must visit entries in node
+    // order. Inactive entries need one final visit after a seek or stop
+    // to copy the playhead to previousTime before they can be skipped.
+    void ScheduleNode(unsigned index, bool scheduled = true)
+    {
+#ifdef DAO_LINUX_ENGINE
+        scheduledNodes.set(index, scheduled);
+#endif
+    }
+    unsigned NextScheduledNode(unsigned first) const
+    {
+#ifdef DAO_LINUX_ENGINE
+        return static_cast<unsigned>(scheduledNodes.next(first));
+#else
+        return first;
+#endif
+    }
+#ifdef DAO_LINUX_ENGINE
+    ::dao::port::ActiveSlots scheduledNodes;
+#endif
 };
 
 } // namespace Animation
