@@ -129,6 +129,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
 {
     avatar.resize(assets.meshes.size());
     populate(placements);
+    installPlaceables(placements);
     partition();
     pose.resize(assets.header.bones);
     for (std::size_t i = 0; i < assets.meshes.size(); ++i) {
@@ -175,6 +176,7 @@ void Scene::partition()
     std::map<std::pair<int,int>, std::size_t> grid;
     for (unsigned j = 0; j < assets.instances.size(); ++j) {
         const auto &obj = assets.instances[j];
+        if (assets.meshes[obj.mesh].flags & placeable) continue;
         if (assets.meshes[obj.mesh].flags & player) {
             const int index = avatar[obj.mesh].resident;
             if (index >= 0) visitors[index].parts.push_back(j);
@@ -203,6 +205,7 @@ void Scene::reset()
 #endif
     counts = {};
     ticks = lastIdleUpdate = 0;
+    for (auto &object : placed) object.from = object.current.state;
     messageTime = 0;
     updateCamera(true);
     facing = yaw;
@@ -529,7 +532,7 @@ void Scene::applyResidents(const ResidentPlan &target, bool animate)
         for (unsigned i=0; i<visitors.size(); ++i) {
             auto &v = visitors[i];
             if (target[i]!=enable || v.active==enable) continue;
-            if (!v.prone) world->setResidentActive(v.body,enable);
+            if (!v.prone) world->setPlacementActive(v.body,enable);
             v.active = enable;
             if (enable && animate) sampleResident(i);
         }
@@ -538,30 +541,28 @@ void Scene::applyResidents(const ResidentPlan &target, bool animate)
 
 bool Scene::canSetResidentsActive(const ResidentChanges &changes, unsigned *refused) const
 {
-    ResidentPlan plan{};
-    return planResidents(changes.data(),changes.size(),plan,refused);
+    return canApplyChanges(changes,{},refused);
 }
 
 bool Scene::setResidentsActive(const ResidentChanges &changes, unsigned *refused)
 {
-    ResidentPlan plan{};
-    if (!planResidents(changes.data(),changes.size(),plan,refused)) return false;
-    applyResidents(plan,true);
-    return true;
+    return applyChanges(changes,{},refused);
 }
 
 bool Scene::canSetResidentActive(unsigned index, bool active) const
 {
     const ResidentChange one{index,active};
     ResidentPlan plan{};
-    return planResidents(&one,1,plan,nullptr);
+    PlaceablePlan props;
+    return planResidents(&one,1,plan,nullptr) && planPlaceables({},props,plan,nullptr,nullptr);
 }
 
 bool Scene::setResidentActive(unsigned index, bool active)
 {
     const ResidentChange one{index,active};
     ResidentPlan plan{};
-    if (!planResidents(&one,1,plan,nullptr)) return false;
+    PlaceablePlan props;
+    if (!planResidents(&one,1,plan,nullptr) || !planPlaceables({},props,plan,nullptr,nullptr)) return false;
     applyResidents(plan,true);
     return true;
 }
@@ -644,13 +645,13 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     frame.batches.reserve(assets.instances.size());
     opaque.clear();
     alpha.clear();
-    auto show = [&](unsigned j, float d2) {
+    auto show = [&](unsigned j, float d2, unsigned object = world::unknown) {
         const auto idx = assets.instances[j].mesh;
         const auto flags = assets.meshes[idx].flags;
         const bool blended = !(flags & cutout) &&
             ((flags & billboard) || (assets.instances[j].tint >> 24) != 255);
         auto &queue = blended ? alpha : opaque;
-        queue.push_back({j,idx,d2});
+        queue.push_back({j,idx,d2,object});
     };
     for (const auto &cell : cells) {
         if (frustum.outside(cell.center, cell.radius)) continue;
@@ -664,6 +665,15 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
                 frustum.outside(p, obj.radius)) continue;
             show(j,d2);
         }
+    }
+    for (unsigned i=0; i<placed.size(); ++i) {
+        if (!placed[i].current.active) continue;
+        const auto &o = assets.placeables.objects[i];
+        const auto delta = sub(vec(o.feet),eye);
+        const float d2 = dot(delta,delta);
+        if (frustum.outside(vec(o.feet),o.radius)) continue;
+        const auto &model = assets.placeables.models[o.model];
+        for (unsigned j=0; j<model.parts; ++j) show(o.firstInstance+j,d2,i);
     }
     if (!view.firstPerson && !playerParts.empty()) {
         if (view.leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = view.leaderGround;
@@ -732,7 +742,8 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             const auto &obj = assets.instances[v.index];
             const auto &m = assets.meshes[v.mesh];
             Matrix model;
-            std::copy_n(obj.model, 16, model.begin());
+            if (v.object!=world::unknown) model = placeableModel(v.object,v.index,fraction);
+            else std::copy_n(obj.model, 16, model.begin());
             if (m.flags & billboard) {
                 const float scale = length(vec(model.data()));
                 model[0] = right.x*scale; model[1] = right.y*scale; model[2] = 0;
@@ -757,7 +768,9 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             draw.tint = obj.tint;
             draw.animated = m.firstSkin == noSkin ? nullptr : avatar[v.mesh].result.data();
             draw.poseRevision = avatar[v.mesh].revision;
-            draw.instance = v.index;
+            // The GXM static light cache assumes a fixed normal transform.
+            // A rotating or translated part uses its live pose instead.
+            draw.instance = v.object==world::unknown ? v.index : world::unknown;
             draw.projectedPixels = float(height)*obj.radius / std::sqrt(std::max(.01f,v.distance2));
             counts.triangles += m.indexCount / 3;
         }

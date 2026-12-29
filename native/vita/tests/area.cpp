@@ -156,6 +156,95 @@ void residentActivation()
            "inactive saved actor could not reappear");
 }
 
+void placeableActivation()
+{
+    dao::collision::Area floor;
+    auto &ground = floor.actors.emplace_back().shapes.emplace_back();
+    ground.extents = {6,6,.5f};
+    ground.local.position.z = -.5f;
+    ground.mask = 0x20;
+    AssetPack pack;
+    pack.collision = packCollision(floor);
+    pack.header.version = crowdAreaVersion;
+    pack.header.frames = 2;
+    pack.header.meshes = pack.header.instances = 2;
+    pack.population.count = 1;
+    pack.population.residents[0] = {{1,0,{0,2,0},0,1.6f,.35f},1};
+    for (unsigned i=0; i<2; ++i) {
+        pack.meshes.emplace_back().flags = i==0 ? placeable : player;
+        auto &v = pack.instances.emplace_back();
+        v.mesh = i;
+        std::copy(gfx::identity.begin(),gfx::identity.end(),v.model);
+        v.radius = 2;
+    }
+    // The door and an initially dormant actor share a position. Both can
+    // be enabled in the same script only if the door is also opened.
+    auto &d = pack.placeables;
+    d.objects = {{7,0,0,1,0,{0,2,0},0,3}};
+    d.models = {{10,1,2,0,0,2,0,1}};
+    d.samples = {{{0,0,0},{0,0,0,1},1},{{0,0,0},{0,0,.70710678f,.70710678f},1}};
+    d.tracks = {{0,1,1,0},{0,2,0,1},{},{1,1,0,0}};
+    d.points = {{0,-.8f,0},{0,.8f,0}};
+    d.boxes = {{{{0,0,1},{0,0,0,1},1},{1.2f,.1f,1.f},0x81000004u}};
+    world::Area area;
+    auto &door = area.objects.emplace_back();
+    door.type = world::Type::placeable;
+    door.record = 7;
+    door.appearance = 10;
+    door.feet.y = 2;
+    door.state = 0;
+    auto &actor = area.objects.emplace_back();
+    actor.type = world::Type::creature;
+    actor.record = 8;
+    actor.feet.y = 2;
+    actor.active = 0;
+    Scene scene(pack,Population::capacity,&area);
+    Frame frame;
+    const auto pose = [&] {
+        scene.prepare(frame,960,544);
+        expect(!frame.batches.empty() && frame.batches[0].mesh==0,"missing door");
+        return frame.batches[0].model;
+    };
+    const auto hit = [&] { return scene.physics().ray({0,0,.8f},{0,4,0},4); };
+    const auto advance = [&] {
+        const auto cap = dao::port::physics::creatureCapsule(1.6f,.35f,true);
+        return scene.physics().stepFrom(scene.physics().feet(),cap,0,4);
+    };
+    const auto points = scene.placeableUsePoints(7);
+    expect(scene.hasPlaceable(7) && !scene.hasPlaceable(8) && hit() && advance().feet.y<2 &&
+           points.size()==2 && std::abs(points[0].y-1.2f)<.001f && std::abs(points[1].y-2.8f)<.001f &&
+           pose()[13]==2 && pose()[1]==0,"closed door or authored use points");
+    expect(!scene.setResidentActive(0,true) && !scene.setPlaceableState(7,2) &&
+           !scene.setPlaceableActive(8,false) && hit(),"invalid placement changed state");
+    expect(scene.setPlaceableState(7,1) && !hit() && advance().feet.y>3.9f && pose()[1]==0,
+           "door opening was not applied at the simulation boundary");
+    for (int i=0; i<15; ++i) scene.tick({});
+    const auto mid = pose();
+    expect(std::abs(mid[1]-.70710678f)<.001f && mid==pose(),"door redraw advanced the animation");
+    for (int i=0; i<15; ++i) scene.tick({});
+    expect(std::abs(pose()[1]-1)<.001f && scene.setPlaceableState(7,0) && hit(),
+           "door did not settle or close");
+    expect(scene.applyChanges({{0,true}},{{7,0,{}},{7,1,{}}}) && scene.residentFeet(0) && !hit(),
+           "simultaneous actor and door change");
+    unsigned resident = 99, record = 99;
+    expect(!scene.canApplyChanges({},{{7,0,{}}},&resident,&record) && resident==0 && record==7 &&
+           !scene.setPlaceableState(7,0) && !hit() && scene.residentFeet(0),
+           "closing on a resident did not roll back");
+    expect(scene.applyChanges({{0,false}},{{7,0,{}}}) && hit() &&
+           scene.setPlaceableActive(7,false) && !hit() && scene.placeableUsePoints(7).empty(),
+           "hidden door retained collision or use points");
+    scene.prepare(frame,960,544);
+    expect(frame.batches.empty(),"hidden door retained a draw");
+    area.objects[0].appearance = 11;
+    invalid([&] { Scene wrongOwner(pack,Population::capacity,&area); });
+    area.objects[0].appearance = 10;
+    pack.header.spawn[1] = 2;
+    invalid([&] { Scene occupied(pack,Population::capacity,&area); });
+    area.objects[0].active = 0;
+    Scene saved(pack,Population::capacity,&area);
+    expect(!saved.setPlaceableActive(7,true),"door activated over the player");
+}
+
 struct DryRun final : Renderer {
     unsigned w = 960, h = 544;
     std::vector<Mesh> meshes;
@@ -470,6 +559,7 @@ int main(int argc, char **argv) try
     small();
     actorBindings();
     residentActivation();
+    placeableActivation();
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];

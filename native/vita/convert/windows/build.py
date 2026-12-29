@@ -97,7 +97,7 @@ def main():
         # campaign readers unique names to preserve the existing PC objects.
         run("cl",*flags,"/c","/Focampaign_world.obj",CONVERT/"world.cpp")
         run("cl",*flags,"/c","/Focampaign_area.obj",NATIVE/"vita/world/area.cpp")
-        converter = compile_files([CONVERT/"main.cpp",CONVERT/"area_actors.cpp",
+        converter = compile_files([CONVERT/"main.cpp",CONVERT/"area_actors.cpp",CONVERT/"placeables.cpp",
                                    NATIVE/"vita/area/collision_pack.cpp"])
         link("dao_vita_convert",base+converter+["campaign_world.obj","campaign_area.obj"],*libs)
         link("dao_tree_cache",common+compile_files([HERE/"tree_cache.cpp"]),"bcrypt.lib")

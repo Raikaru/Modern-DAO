@@ -21,7 +21,7 @@ target_link_libraries(vita_scene PUBLIC glm::glm EXPAT::EXPAT ZLIB::ZLIB)
 add_library(vita_pack STATIC pack.cpp textures.cpp blocks.cpp character.cpp companion.cpp simplify.cpp
     ../area/collision_pack.cpp)
 target_link_libraries(vita_pack PUBLIC vita_scene)
-add_executable(dao_vita_convert main.cpp area_actors.cpp)
+add_executable(dao_vita_convert main.cpp area_actors.cpp placeables.cpp)
 target_link_libraries(dao_vita_convert PRIVATE vita_pack)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(vita_pack PRIVATE -Wall -Wextra -Wpedantic)

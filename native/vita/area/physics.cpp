@@ -351,7 +351,16 @@ sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap, bool active)
     return scene->createBody(actor,options);
 }
 
-void Physics::setResidentActive(sim::BodyId body, bool active)
+sim::BodyId Physics::addDoor(const sim::Actor &actor)
+{
+    sim::BodyOptions options;
+    options.type = sim::BodyType::kinematic;
+    options.actorGroup = 8;
+    options.enabled = false;
+    return scene->createBody(actor,options);
+}
+
+void Physics::setPlacementActive(sim::BodyId body, bool active)
 {
     scene->setEnabled(body,active);
 }

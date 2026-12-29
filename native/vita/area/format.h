@@ -21,7 +21,8 @@ constexpr bool supportedAreaVersion(std::uint32_t v) {
 }
 constexpr std::uint32_t noSkin = 0xffffffffu;
 enum MeshFlag : std::uint32_t {
-    cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16
+    cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16,
+    placeable = 32 // Instance ranges require the matching DPL1 table.
 };
 enum TextureFormat : std::uint32_t { rgba8 = 0, bc1 = 1, bc3 = 3 };
 

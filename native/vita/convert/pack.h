@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vita/area/format.h"
+#include "vita/area/placeables.h"
 #include "scene/scene.h"
 #include <array>
 #include <map>
@@ -16,6 +17,7 @@ struct Pack {
     Header header{};
     PartyMember member{};
     Population population{};
+    dpl::Data placeables;
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

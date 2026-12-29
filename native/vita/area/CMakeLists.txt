@@ -62,7 +62,7 @@ if(DAO_AREA_QA_SCRIPTS OR DAO_AREA_CAMPAIGN)
     add_subdirectory(../campaign campaign)
 endif()
 include(memory.cmake)
-add_library(dao_area STATIC physics.cpp collision_pack.cpp assets.cpp scene.cpp follower.cpp
+add_library(dao_area STATIC physics.cpp collision_pack.cpp assets.cpp scene.cpp follower.cpp placeables.cpp
     hud.cpp bench.cpp stream.cpp trial.cpp pace/pace.cpp)
 target_compile_definitions(dao_area PRIVATE DAO_BOX_REVISION="${box_revision}")
 target_compile_features(dao_area PUBLIC cxx_std_17)

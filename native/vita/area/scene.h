@@ -57,6 +57,22 @@ public:
     bool setResidentsActive(const ResidentChanges &changes, unsigned *refused = nullptr);
     bool canSetResidentActive(unsigned index, bool active) const;
     bool setResidentActive(unsigned index, bool active);
+    // Placeables use authored ARE record numbers, independent of the
+    // session's transient live object IDs and the actor roster indices.
+    struct PlaceableChange {
+        unsigned record;
+        std::optional<unsigned> state;
+        std::optional<bool> active;
+    };
+    using PlaceableChanges = std::vector<PlaceableChange>;
+    bool hasPlaceable(unsigned record) const;
+    std::vector<Vec3> placeableUsePoints(unsigned record) const;
+    bool canApplyChanges(const ResidentChanges &, const PlaceableChanges &,
+                         unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr) const;
+    bool applyChanges(const ResidentChanges &, const PlaceableChanges &,
+                      unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr);
+    bool setPlaceableState(unsigned record, unsigned state);
+    bool setPlaceableActive(unsigned record, bool active);
     const char *message() const { return messageTime > 0 ? notice : ""; }
     Vec3 camera() const { return eye; }
     float heading() const { return yaw; }
@@ -77,6 +93,7 @@ private:
     struct Visible {
         unsigned index, mesh;
         float distance2;
+        unsigned object;
     };
     void partition();
     struct Cycle {
@@ -106,6 +123,25 @@ private:
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true) const;
     void applyResidents(const ResidentPlan &target, bool animate);
+    struct PlaceableState {
+        unsigned state = 0;
+        bool active = false;
+    };
+    struct Placeable {
+        collision::BodyId body = collision::noBody;
+        PlaceableState current;
+        unsigned from = 0, started = 0;
+        gfx::Matrix root{};
+    };
+    using PlaceablePlan = std::vector<PlaceableState>;
+    unsigned placeableIndex(unsigned record) const;
+    void installPlaceables(const world::Area *placements);
+    bool planPlaceables(const PlaceableChanges &, PlaceablePlan &, const ResidentPlan &,
+                        unsigned *refusedResident, unsigned *refusedRecord, bool staging = false) const;
+    void applyPlaceables(const PlaceablePlan &, bool animate);
+    bool blocks(unsigned index, PlaceableState state) const;
+    gfx::Matrix placeableModel(unsigned index, unsigned instance, float fraction) const;
+    std::vector<Placeable> placed;
     void populate(const world::Area *placements);
     void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);

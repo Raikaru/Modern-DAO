@@ -1,6 +1,7 @@
 #pragma once
 #include "renderer.h"
 #include "physics.h"
+#include "placeables.h"
 #include <string>
 
 namespace dao::vita {
@@ -17,6 +18,7 @@ struct AssetPack {
     Header header;
     PartyMember member;
     Population population;
+    dpl::Data placeables;
     bool hasCompanion() const { return hasPartyMember(header.version); }
     unsigned partyBones() const {
         return population.count ? population.residents[0].actor.firstBone : header.bones;

@@ -1,5 +1,6 @@
 #include "character.h"
 #include "area_actors.h"
+#include "placeables.h"
 #include "gff3.h"
 #include "party.h"
 #include "../area/collision_pack.h"
@@ -30,6 +31,7 @@ struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
     bool useAreaActors = false, inactiveActors = false;
+    bool placeables = false;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
     Word residentLod = data::nullRef;
@@ -148,6 +150,7 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     require(pack.roomMasks.empty() || pack.roomMasks.size()==scene.rooms+1,"Room mapping mismatch");
     pack.scenery(scene,limit);
     if (options.simplify) pack.simplify();
+    if (options.placeables) addPlaceables(pack,game,area.resource,std::min(limit,256u));
     const auto playerLimit = options.maxTexture ? options.maxTexture : 256;
     if (options.savedPlayer) {
         const auto &profile = options.partySave.empty() ? save : options.partySave;
@@ -198,7 +201,7 @@ int run(int argc, char **argv)
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
                            "Actor options include [--saved-player] [--with-companion] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors]] "
-                           "[--resident-lod 0|2|3] [--allow-missing-actors]\n"
+                           "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -210,6 +213,7 @@ int run(int argc, char **argv)
         if (key == "--saved-player") { options.savedPlayer = true; continue; }
         if (key == "--allow-missing-actors") { options.optionalActors = true; continue; }
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }
+        if (key == "--placeables") { options.placeables = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
         if (key == "--packed-collision") { options.packedCollision = true; continue; }
@@ -266,6 +270,7 @@ int run(int argc, char **argv)
         (actors && (selected=="all" || !options.character || companionOnly)) ||
         (options.optionalActors && !options.withCompanion && !options.residentCount) ||
         (options.inactiveActors && !options.useAreaActors) ||
+        (options.placeables && (companionOnly || resource.empty())) ||
         (options.savedPlayer && save.empty() && options.partySave.empty()) ||
         (options.residentLod!=data::nullRef && !options.residentCount) ||
         (!options.optionalActors && save.empty() &&

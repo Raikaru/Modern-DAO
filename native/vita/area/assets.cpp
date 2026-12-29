@@ -115,6 +115,85 @@ std::uint32_t crc32(const void *data, std::size_t length)
     return ~value;
 }
 
+dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &meshes,
+                          const std::vector<Instance> &instances)
+{
+    File file(path);
+    require(file.size>=sizeof(dpl::Header) && file.size<=byteLimit,"INVALID PLACEABLE SIZE");
+    std::vector<std::uint8_t> bytes;
+    file.read(bytes,file.size);
+    dpl::Header h{};
+    std::memcpy(&h,bytes.data(),sizeof(h));
+    require(!std::memcmp(h.magic,"DPL1",4) && h.bytes==file.size &&
+            crc32(bytes.data()+12,h.bytes-12)==h.checksum &&
+            crc32(instances.data(),instances.size()*sizeof(Instance))==h.instanceChecksum,
+            "PLACEABLE TABLE MISMATCH");
+    Data d;
+    std::size_t cursor = sizeof(h);
+    auto read = [&](auto &table, unsigned count) {
+        const auto width = sizeof(table.front());
+        require(count<=(bytes.size()-cursor)/width,"SHORT PLACEABLE TABLE");
+        table.resize(count);
+        if (count) std::memcpy(table.data(),bytes.data()+cursor,count*width);
+        cursor += count*width;
+    };
+    read(d.objects,h.objects);
+    read(d.models,h.models);
+    read(d.tracks,h.tracks);
+    read(d.samples,h.samples);
+    read(d.points,h.points);
+    read(d.boxes,h.boxes);
+    require(cursor==bytes.size() && h.objects && h.objects<=instances.size() &&
+            h.models && h.models<=h.objects,"PLACEABLE TABLE SIZE");
+    const auto transform = [](const Transform &v) {
+        float norm = 0;
+        for (float x : v.rotation) norm += x*x;
+        return valid(v.translation) && norm>.999f && norm<1.001f && v.scale>0 && v.scale<=100;
+    };
+    for (const auto &v : d.samples) require(transform(v),"INVALID PLACEABLE POSE");
+    for (const auto &p : d.points) require(coord(p.x) && coord(p.y) && coord(p.z),"INVALID USE POINT");
+    for (const auto &b : d.boxes)
+        require(transform(b.local) && valid(b.half) && b.half[0]>0 && b.half[1]>0 && b.half[2]>0,
+                "INVALID DOOR BOUNDS");
+    unsigned tracks = 0, points = 0, boxes = 0;
+    for (const auto &m : d.models) {
+        require(m.states && m.states<=32 && m.parts && m.parts<=64 &&
+                m.firstTrack==tracks && range(tracks,m.states*m.states,h.tracks) &&
+                m.firstPoint==points && m.points<=h.points-points &&
+                m.firstBox==boxes && m.boxes<=h.boxes-boxes,"INVALID PLACEABLE MODEL");
+        for (unsigned a=0; a<m.states; ++a) for (unsigned b=0; b<m.states; ++b) {
+            const auto &t = d.track(m,a,b);
+            require(t.blocks<=1 && t.frames<=512 &&
+                    (!t.frames || range(t.firstSample,t.frames*m.parts,h.samples)) &&
+                    (a==b ? t.frames==1 && t.seconds==0 :
+                     (!t.frames && t.seconds==0) || (t.frames>=2 && t.seconds>0 && t.seconds<=15)),
+                    "INVALID PLACEABLE ANIMATION");
+        }
+        tracks += m.states*m.states;
+        points += m.points;
+        boxes += m.boxes;
+    }
+    require(tracks==h.tracks && points==h.points && boxes==h.boxes,"UNUSED PLACEABLE DATA");
+    const auto marked = [&](std::size_t i) {
+        require(instances[i].mesh<meshes.size(),"INVALID PLACEABLE MESH");
+        return meshes[instances[i].mesh].flags & placeable;
+    };
+    unsigned first = 0;
+    while (first<instances.size() && !marked(first)) ++first;
+    for (unsigned i=0; i<h.objects; ++i) {
+        const auto &o = d.objects[i];
+        require((!i || o.record>d.objects[i-1].record) && o.model<h.models &&
+                o.active<=1 && valid(o.feet) && coord(o.yaw) && o.radius>0 && coord(o.radius),
+                "INVALID PLACEABLE OBJECT");
+        const auto &m = d.models[o.model];
+        require(o.firstInstance==first && o.state<m.states && range(first,m.parts,unsigned(instances.size())),
+                "INVALID PLACEABLE RANGE");
+        for (unsigned j=0; j<m.parts; ++j) require(marked(first++),"MISSING PLACEABLE MESH");
+    }
+    while (first<instances.size()) require(!marked(first++),"UNBOUND PLACEABLE MESH");
+    return d;
+}
+
 AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics, std::uint32_t textureBudget)
 {
     auto data = loadResource(directory,areaName(id),graphics,textureBudget);
@@ -158,6 +237,8 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     if (data.hasCompanion()) archive.read(&data.member, sizeof(data.member));
     if (hasPopulation(h.version)) archive.read(&data.population,sizeof(data.population));
     data.validateTables();
+    if (std::any_of(data.meshes.begin(),data.meshes.end(),[](const Mesh &m) { return m.flags & placeable; }))
+        data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances);
     if (textureBudget) {
         data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
                                                 data.textures,textureBudget);
@@ -243,7 +324,8 @@ void AssetPack::validateTables() const
     }
     for (unsigned mesh = 0; mesh < h.meshes; ++mesh) {
         const auto &m = meshes[mesh];
-        require(m.texture < h.textures && !(m.flags & ~(cutout | player | billboard | unlit | twoSided)) &&
+        require(m.texture < h.textures && !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable)) &&
+                (!(m.flags & placeable) || !(m.flags & (player | billboard))) &&
                 range(m.firstVertex, m.vertexCount, h.vertices) && m.vertexCount <= 64000 &&
                 range(m.firstIndex, m.indexCount, h.indices) && !(m.indexCount % 3), "INVALID MESH");
         require(m.firstSkin == noSkin || ((m.flags & player) && range(m.firstSkin, m.vertexCount, h.skins)),

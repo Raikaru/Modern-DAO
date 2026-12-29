@@ -247,6 +247,36 @@ reported and skipped. With `--allow-missing-actors`, an area with no
 supported actors still loads the existing player and party. The viewer
 uses the same v4 or v5 limit of twelve local actors.
 
+## Doors from original area placements
+
+Add `--placeables` to a `--resource` conversion to include supported doors.
+Keep the matching collision, scene and placement files in the same private
+directory. The viewer loads the placement data for marked meshes only.
+Use an empty target directory when preparing a replacement set.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource bed110ar_elven_ruins \
+        --waypoint bed110wp_from_forest --placeables --max-texture 256 \
+        --bc --packed-collision --simplify
+
+The original appearance table selects the mesh hierarchy, animation
+tree and state transitions. Each rendered record retains its original
+position, heading, activity, state and local interaction points. The DAV
+contains the meshes and instances. A matching DPL1 file under the same
+basename holds the original record numbers, shared poses, rigid animation
+samples, use points and collision boxes. A checksum over the instance
+table prevents pairing it with another scene. This file is limited to
+4 MiB and is omitted when an area has no supported doors.
+
+The converter reports skipped models, which can include invisible
+transition markers. The runtime projects use points onto supported
+terrain. Closed doors can block both rays and movement. Opening removes
+the blocker at the simulation boundary and plays the visual transition
+at its original duration. A proposed closure overlapping a standing
+actor rejects that batch of placement changes. A doorway against a solid
+wall still needs its campaign area transition. The viewer alone cannot
+run that script. Other placeable types and non-box door shapes are
+outside this option.
+
 ## Detail and compatibility
 
 - `--bc` selects BC1 for opaque textures and BC3 for cutouts. By default the converter writes RGBA8. Each mip chain is tightly packed in linear block or row order. The handheld performs the GPU layout conversion.
@@ -255,6 +285,6 @@ uses the same v4 or v5 limit of twelve local actors.
 - `--simplify` batches small static parts by material and spatial cell, moves authored tree billboard transitions closer, and builds a lower-detail version of suitable dense surfaces for distant views. Near and distant draws share a switching distance. Texture seams retain distinct attributes and open boundaries stay fixed. These changes trade some extra storage for fewer visible draws and triangles. They can change foliage blending, shading and distant silhouettes. Collision stays identical.
 - Indoor rooms use the campaign's visibility lists, including each room itself. The collision room ID selects the visibility mask at runtime. Outdoor chunks use distance and view culling.
 
-The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. The default build omits non-party characters. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The default player uses a fixed elf armor set with a full helmet so a character save is optional.
+The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. The default build omits non-party characters and dynamic placeables. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The default player uses a fixed elf armor set with a full helmet so a character save is optional.
 
 On the tested installation, the reader loaded 43 rooms and 1,212 vegetation placements in Forest Clearing, 7 rooms in Elven Ruins and 111 rooms with 468 vegetation placements in Denerim Market. It skipped 8, 160 and 55 entries respectively with missing or unsupported drawable parts. A partial tree cache can raise the skipped count. For example, the earlier 47-model cache omitted all 468 Denerim vegetation placements. The full cache from the tested installation contains 70 models. The summary's mesh and triangle counts describe stored geometry, including any alternative detail levels. Visible frame counts depend on the camera and room.
