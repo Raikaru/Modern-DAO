@@ -2,6 +2,7 @@
 
 #include "item.h"
 #include "hostility.h"
+#include "effect.h"
 #include "maps.h"
 #include "plots.h"
 
@@ -136,6 +137,7 @@ struct AreaContext {
     std::function<AddInStatus(std::string_view)> addIn;
     bool autoScreenshots{};
     std::function<unsigned(unsigned)> appearance;
+    unsigned nextEffectId{1};
 };
 struct LocalWrite {
     unsigned object;
@@ -221,6 +223,9 @@ struct AreaEffects {
     std::vector<std::pair<unsigned, bool>> plotGivers;
     std::vector<StoryCapture> captures;
     std::vector<FloatingText> floating;
+    std::optional<unsigned> nextEffectId;
+    std::vector<EffectApplication> applications;
+    std::vector<unsigned> clearAmbient;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

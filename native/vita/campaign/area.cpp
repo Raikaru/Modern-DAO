@@ -23,6 +23,12 @@ namespace {
 // ScriptCommand.cpp, server-side campaign command table.
 enum AreaCommand {
     TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
+    NewEffect = 19, EffectValid = 595, ApplyEffect = 597,
+    EffectType = 604, EffectFlags = 605, EffectAnimation = 607, EffectDurationType = 608,
+    SetEffectFlags = 609, SetEffectAnimation = 611, EffectCreator = 612, SetEffectCreator = 613,
+    EffectId = 614, EffectAbility = 620, SetEffectAbility = 621,
+    EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
+    EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
     GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
@@ -33,6 +39,7 @@ enum AreaCommand {
     GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
+    IsDead = 237, ClearAmbientDialogs = 626,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
@@ -80,6 +87,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     const AreaContext &context;
     const AreaEvent *current;
     std::deque<AreaEvent> events;
+    std::deque<ScriptEffect> effects;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
@@ -129,6 +137,140 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (events.size() >= 256) throw std::runtime_error("Too many script event updates");
         events.push_back(std::move(value));
         vm.StackPushEngineStructure(0, &events.back());
+    }
+    static constexpr int effectKind = Scripting::ScriptType::Effect - Scripting::ScriptType::EngineStructure;
+    const ScriptEffect *effectValue()
+    {
+        void *p = nullptr;
+        if (!vm.StackPopEngineStructure(effectKind, &p)) invalid();
+        return static_cast<const ScriptEffect *>(p);
+    }
+    void pushEffect(ScriptEffect value)
+    {
+        if (effects.size() >= 256) throw std::runtime_error("Too many script effect updates");
+        effects.push_back(std::move(value));
+        if (!vm.StackPushEngineStructure(effectKind, &effects.back())) invalid();
+    }
+    unsigned effectCreator(unsigned id) const
+    {
+        if (id == ~0u || actor(id)) return id;
+        // SetCreatorFromObjectId redirects area-of-effect sources to the
+        // object that created them. An unbound AoE must not get credit.
+        if (owner(id).type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT)
+            throw UnsupportedScript("Missing area-of-effect creator");
+        return id;
+    }
+    void newEffect(int type)
+    {
+        ScriptEffect value;
+        value.type = type;
+        value.creator = effectCreator(selfId);
+        if (type != ScriptConst::EFFECT_TYPE_INVALID) {
+            auto next = out.nextEffectId.value_or(context.nextEffectId);
+            if (next == ~0u) next = 1;
+            value.id = next;
+            out.nextEffectId = next+1;
+            // CGameEffect::ReadEffectRow uses integer cells by row ID.
+            if (type >= 12) {
+                const auto &data = worksheets();
+                if (data.contains(0x88)) {
+                    auto cell = [&](unsigned column) { return int(data.number(0x88,type,column).value_or(0)); };
+                    value.animationPriority = cell(0x76e5bbcb);
+                    value.animation = cell(0x43c8d895);
+                    value.flags = cell(0xd97c90c5);
+                }
+            }
+        }
+        pushEffect(std::move(value));
+    }
+    void readEffect(int command)
+    {
+        const auto *e = effectValue();
+        // Empty handles return -1 for scalar values. A present handle
+        // uses CDataArrays' per-type default at an absent index.
+        if (command >= EffectInt && command <= EffectString) {
+            const auto i = unsigned(integer());
+            switch (command) {
+            case EffectInt:
+                vm.StackPushInteger(!e ? -1 : i < e->integers.size() ? e->integers[i] : 0); break;
+            case EffectFloat:
+                vm.StackPushFloat(!e ? -1.f : i < e->floats.size() ? e->floats[i] : 0.f); break;
+            case EffectObject:
+                vm.StackPushObject(e && i < e->objects.size() ? int(e->objects[i]) : -1); break;
+            case EffectString:
+                pushText(e && i < e->strings.size() ? e->strings[i].c_str() : ""); break;
+            default: invalid();
+            }
+            return;
+        }
+        switch (command) {
+        case EffectValid: vm.StackPushInteger(e && e->type && !e->invalid); break;
+        case EffectId: vm.StackPushInteger(e ? int(e->id) : -1); break;
+        case EffectType: vm.StackPushInteger(e ? e->type : -1); break;
+        case EffectFlags: vm.StackPushInteger(e ? e->flags : -1); break;
+        case EffectAnimation: vm.StackPushInteger(e ? e->animation : -1); break;
+        case EffectCreator: vm.StackPushObject(e ? int(e->creator) : -1); break;
+        case EffectAbility: vm.StackPushInteger(e ? e->ability : -1); break;
+        case EffectDurationType: vm.StackPushInteger(e ? e->durationType : -1); break;
+        default: invalid();
+        }
+    }
+    float real()
+    {
+        float value;
+        if (!vm.StackPopFloat(&value) || !std::isfinite(value)) invalid();
+        return value;
+    }
+    void writeEffect(int command)
+    {
+        const auto *e = effectValue();
+        ScriptEffect value;
+        if (e) value = *e;
+        auto assign = [&](auto &data, auto take, auto fallback) {
+            const auto index = unsigned(integer());
+            if (index >= 128) invalid();
+            if (index >= data.size()) data.resize(index+1, fallback);
+            data[index] = take();
+        };
+        switch (command) {
+        case SetEffectFlags: value.flags = integer(); break;
+        case SetEffectAnimation: value.animation = integer(); break;
+        case SetEffectCreator: value.creator = object(); break;
+        case SetEffectAbility: value.ability = integer(); break;
+        case SetEffectInt: assign(value.integers, [&] { return integer(); }, 0); break;
+        case SetEffectFloat: assign(value.floats, [&] { return real(); }, 0.f); break;
+        case SetEffectObject: assign(value.objects, [&] { return object(); }, ~0u); break;
+        case SetEffectString: assign(value.strings, [&] { return text(); }, std::string{}); break;
+        default: invalid();
+        }
+        if (e) pushEffect(std::move(value));
+        else if (!vm.StackPushEngineStructure(effectKind, nullptr)) invalid();
+    }
+    void applyEffect(int argc)
+    {
+        if (argc != 5 && argc != 6) invalid();
+        const int durationType = integer();
+        const auto *e = effectValue();
+        const auto target = object();
+        const auto duration = real();
+        const auto creator = object();
+        const int ability = argc == 6 ? integer() : 0;
+        if (!e || target == ~0u) return;
+        const auto type = actor(target) ? ScriptConst::OBJECT_TYPE_CREATURE : owner(target).type;
+        if (type != ScriptConst::OBJECT_TYPE_CREATURE && type != ScriptConst::OBJECT_TYPE_PLACEABLE &&
+            type != ScriptConst::OBJECT_TYPE_AREA && type != ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT) return;
+        if (out.applications.size() >= 256) throw std::runtime_error("Too many effect applications");
+        auto value = *e;
+        value.creator = effectCreator(creator);
+        value.ability = ability;
+        const bool valid = durationType > 0 && (durationType <= 4 || durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH);
+        value.durationType = valid ? durationType : ScriptConst::EFFECT_DURATION_TYPE_PERMANENT;
+        if (durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
+            const auto ms = std::trunc(double(duration)*1000.0);
+            if (ms < std::numeric_limits<int>::min() || ms > std::numeric_limits<int>::max()) invalid();
+            value.durationMs = int(ms);
+        }
+        out.applications.push_back({target,std::move(value)});
     }
     void updateEvent(int id)
     {
@@ -541,14 +683,16 @@ public:
     void *CopyGameDefinedStructure(int type, void *p) override
     {
         // ReserveSpace initializes an engine-structure local to null.
-        // Only event objects currently have a non-null implementation.
+        // Events and effects are immutable until the dispatch ends.
         if (!p && unsigned(type) <= 5) return nullptr;
-        if (type != 0) invalid();
+        if (type != 0 && type != effectKind) invalid();
         return p;
     }
     int CompareGameDefinedStructure(int type, void *left, void *right) override
     {
         if (!left || !right) return false;
+        if (type == effectKind)
+            return static_cast<const ScriptEffect *>(left)->id == static_cast<const ScriptEffect *>(right)->id;
         if (type != 0) invalid();
         const auto &a = *static_cast<const AreaEvent *>(left);
         const auto &b = *static_cast<const AreaEvent *>(right);
@@ -592,6 +736,17 @@ public:
         };
         const auto &p = context.placeable;
         switch (id) {
+        case NewEffect: arity(1); newEffect(integer()); break;
+        case EffectType: case EffectValid: case EffectId: case EffectFlags: case EffectAnimation:
+        case EffectCreator: case EffectAbility: case EffectDurationType:
+            arity(1); readEffect(id); break;
+        case EffectInt: case EffectFloat: case EffectString: case EffectObject:
+            arity(2); readEffect(id); break;
+        case SetEffectFlags: case SetEffectAnimation: case SetEffectCreator: case SetEffectAbility:
+            arity(2); writeEffect(id); break;
+        case SetEffectInt: case SetEffectFloat: case SetEffectString: case SetEffectObject:
+            arity(3); writeEffect(id); break;
+        case ApplyEffect: applyEffect(argc); break;
         case CurrentEvent:
             arity(0);
             vm.StackPushEngineStructure(0, const_cast<AreaEvent *>(current));
@@ -746,6 +901,34 @@ public:
                 value < std::numeric_limits<int>::min() ||
                 double(value) > std::numeric_limits<int>::max()) invalid();
             vm.StackPushInteger(int(value));
+            break;
+        }
+        case ClearAmbientDialogs:
+            arity(1); out.clearAmbient.push_back(object()); vm.StackPushInteger(1); break;
+        case IsDead: {
+            arity(1);
+            const auto target = object();
+            if (target == ~0u) { vm.StackPushInteger(0); break; }
+            if (creature(target)) {
+                if (!context.property) throw UnsupportedScript("Missing actor health");
+                // GetHealth converts the depletable's current value to int
+                // before ForScript_IsDead compares it with zero.
+                const auto hp = context.property(target, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                                                 ScriptConst::PROPERTY_VALUE_CURRENT);
+                if (!std::isfinite(hp)) invalid();
+                vm.StackPushInteger(hp < 1.f);
+            } else {
+                const ScriptObject *obj = nullptr;
+                if (target == context.owner.id || target == context.area.id || target == context.module.id)
+                    obj = &owner(target);
+                else if (context.lookupObject) obj = context.lookupObject(target);
+                if (obj && obj->type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                    throw UnsupportedScript("Missing placeable health");
+                // CCObject::GetHealth returns -1 for ordinary objects.
+                // Module, map and absent entries are not CCObjects.
+                vm.StackPushInteger(obj && obj->type != ScriptConst::OBJECT_TYPE_MODULE &&
+                    obj->type != ScriptConst::OBJECT_TYPE_MAP && obj->type != ScriptConst::OBJECT_TYPE_MAPPATCH);
+            }
             break;
         }
         case CreatureProperty: {

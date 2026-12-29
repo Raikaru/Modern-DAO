@@ -328,6 +328,67 @@ void worldMap()
     check(!loaded.receive(input, loaded.charStage(13)).cutscene);
 }
 
+void effectScripts()
+{
+    AreaContext ctx;
+    ctx.handler="effect";
+    ctx.owner.id=18;
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_PLACEABLE;
+    ctx.nextEffectId=~0u;
+    auto run=[&](Bytes code) {
+        Scripts rules;
+        rules.add(ctx.handler,std::move(code));
+        return rules.dispatch(ctx, {1,2});
+    };
+    // Keep an alias, update a copy, then apply it for 1.25 seconds.
+    // A second read of the original must still see its initial flags.
+    const auto code=script({
+        op::Const,tag::Int,0,0,0,4, op::Action,0,0,19,1,
+        op::Const,tag::Int,0,0,0,9, op::Const,tag::Object,0,0,0,0,
+        op::Const,tag::Float,0x3f,0xa0,0,0, op::Const,tag::Object,0,0,0,0,
+        op::Const,tag::Int,0,0,0,11, op::Const,tag::Int,0,0,0,2,
+        op::Const,tag::Int,0,0,0,7, op::CopyTopSP,0,255,255,255,224,0,4,
+        op::Action,0,2,97,2, op::Action,0,2,172,3,
+        op::Const,tag::Int,0,0,0,2, op::Action,0,2,85,6,
+        op::Action,0,2,93,1, op::Const,tag::String,0,1,'f',
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3, op::Return,0});
+    auto out=run(code);
+    check(out.nextEffectId==2 && out.applications.size()==1 && out.locals.size()==1 &&
+          out.locals.front().value==0 && out.applications.front().target==18);
+    const auto &e=out.applications.front().effect;
+    check(e.type==4 && e.ability==9 && e.creator==18 && e.flags==7 && e.id==1 &&
+          e.durationType==2 && e.durationMs==1250 && e.integers==std::vector<int>({0,0,11}));
+    check(run(code).nextEffectId==2 && ctx.nextEffectId==~0u);
+    ctx.nextEffectId=*out.nextEffectId;
+    check(run(code).applications.front().effect.id==2);
+    const auto empty=run(script({
+        op::ReserveSpace,tag::Effect, op::Action,0,2,83,1,
+        op::Const,tag::String,0,1,'v', op::Const,tag::Object,0,0,0,0,
+        op::Action,0,0,64,3, op::Return,0}));
+    check(!empty.nextEffectId && empty.locals.size()==1 && empty.locals.front().value==0);
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_CREATURE;
+    float hp=.999f;
+    ctx.property=[&](unsigned id, int prop, int mode) {
+        check(id==18 && prop==7 && mode==ScriptConst::PROPERTY_VALUE_CURRENT);
+        return hp;
+    };
+    const auto life=script({
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,237,1,
+        op::Const,tag::String,0,1,'d', op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,2,114,1,
+        op::Const,tag::String,0,1,'a', op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3,
+        op::Return,0});
+    auto dead=run(life);
+    check(dead.locals.at(0).value==1 && dead.locals.at(1).value==1 &&
+          dead.clearAmbient==std::vector<unsigned>({18}));
+    hp=1;
+    check(run(life).locals.at(0).value==0);
+    reject([&] { run(script({
+        op::Const,tag::Int,0,0,0,1, op::Const,tag::Int,0,0,0,128,
+        op::Const,tag::Int,0,0,0,4, op::Action,0,0,19,1,
+        op::Action,0,2,172,3, op::Return,0})); });
+}
+
 void bankIO(const char *directory)
 {
     const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -794,6 +855,7 @@ int main(int argc, char **argv) try
     lists();
     scripts();
     areaScripts();
+    effectScripts();
     queuedUse();
     moduleScripts();
     worldMap();
