@@ -70,7 +70,7 @@ struct Appearance {
     std::string head;
 };
 
-Appearance resolveAppearance(const Installation &game, Gff::Record member)
+Appearance resolveAppearance(const Installation &game, Gff::Record member, bool embedded = false)
 {
     const auto visual = member.child(SavegameAppearance);
     Appearance result{};
@@ -78,7 +78,7 @@ Appearance resolveAppearance(const Installation &game, Gff::Record member)
     if (visual.has(SavegameAppearanceGender)) result.gender = visual.number(SavegameAppearanceGender);
     if (visual.has(SavegameAppearanceMorphName)) result.head = visual.text(SavegameAppearanceMorphName);
     // Area creatures usually inherit all three fields from their template.
-    if (!result.type || !result.gender || result.head.empty()) {
+    if (!result.type || !result.gender || (!embedded && result.head.empty())) {
         const auto bytes = game.read(resource(member.text(TemplateResRef),".utc"));
         const Gff3 file(bytes,"UTC V3.2");
         const auto appearance = file.record().at("Appearance Data");
@@ -86,7 +86,7 @@ Appearance resolveAppearance(const Installation &game, Gff::Record member)
         const auto fields = file.record(appearance.word(8));
         if (!result.type) result.type = fields.at("Appearance_Type").word(8);
         if (!result.gender) result.gender = fields.at("Gender").word(8);
-        if (result.head.empty()) result.head = file.text(fields.at("HeadMorph"));
+        if (!embedded && result.head.empty()) result.head = file.text(fields.at("HeadMorph"));
     }
     return result;
 }
@@ -131,9 +131,8 @@ Tint loadTint(const Installation &game, const std::string &name)
 // A compiled MORP stores the final absolute model-space float4 positions.
 // Preserve the exported vertex order and pair each replacement stream with
 // its original full-resolution MMH node. The body can use a lower LOD.
-Tint head(const Installation &game, const std::string &name, Outfit &outfit)
+Tint head(const Installation &game, Bytes bytes, Outfit &outfit)
 {
-    auto bytes = game.read(resource(name,".mor"));
     const View file{bytes.data(),bytes.size()};
     const auto start = file.word(24);
     const auto body = file.sub(start,file.size-start);
@@ -202,7 +201,7 @@ std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
         require(pos.x>=0 && pos.x<20 && std::floor(pos.x)==pos.x,"Invalid equipment slot");
         const auto slot = Word(pos.x);
         if (slot<=offHand && pos.y!=float(activeSet)) continue;
-        if (slot==helmet) throw std::runtime_error("Companion helmets are unsupported");
+        if (slot==helmet) throw std::runtime_error("Equipped helmets are unsupported");
         if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
         const auto bytes = game.read(resource(item.text(TemplateResRef),".uti"));
         const Gff3 file(bytes,"UTI V3.2");
@@ -223,7 +222,8 @@ std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
     return items;
 }
 
-Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const Appearance &visual)
+Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const Appearance &visual,
+                 View morph = {})
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
     const Table appearance(game,"apr_base"), materials(game,"materialtypes");
@@ -231,12 +231,13 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const A
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
     require(!race.empty() && appearance.text(type,0x5d092182)=="p" && (gender==1 || gender==2),
-            "Expected a humanoid companion");
+            "Expected a humanoid character");
     if (sex.empty()) sex = gender==2 ? "f" : "m";
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
     const auto equipped = inventory(game,member);
     Outfit result;
-    const auto skin = head(game,visual.head,result);
+    const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
+                                             game.read(resource(visual.head,".mor")),result);
     std::vector<Part> body;
     for (Slot slot : {chest,gloves,boots,mainHand,offHand}) {
         if (!equipped.count(slot)) continue;
@@ -270,6 +271,18 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const A
     return result;
 }
 } // namespace
+
+void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &save,
+                    Word lod, Word maxSize)
+{
+    const Gff file(data::readFile(save),"SAVE");
+    const auto actor = file.root().child(SavegamePlayerchar).child(SavegamePlayerCharChar);
+    // The player creator embeds a complete compiled MORP in the save.
+    // Character templates can instead reference an installed morph.
+    const auto morph = actor.has(SavegamePlayerMorph) ? actor.blob(SavegamePlayerMorph) : View{};
+    const auto visual = resolveAppearance(game,actor,morph.size != 0);
+    skinCharacter(pack,game,outfitFor(game,actor,lod,visual,morph),maxSize);
+}
 
 void companion(Pack &pack, const Installation &game, const data::fs::path &save,
                const data::Party &party, Word lod, Word maxSize)

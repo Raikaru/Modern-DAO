@@ -97,6 +97,25 @@ Add `--area` and `--save` to one conversion to start at the selected party membe
 
 Vita-Link expects a `data` subdirectory next to `Vita-Link.exe` and `dao-area.vpk`. Put the six files directly inside `data`. For manual transfer, put those same six files directly in `ux0:data/dao-area/` on the handheld. Avoid an additional nested `data` directory on the Vita.
 
+## Saved player appearance
+
+Add `--saved-player` to use the hero's compiled head, equipped armor and
+sheathed weapon set. The converter reads the creator's embedded face morph
+from the save when available and otherwise resolves the installed character
+template. It uses the profile in `--party-save` if supplied, or the local
+`--save`. Without a waypoint the local hero's own saved position is used
+even when another portrait was selected. Waypoints retain their existing
+movement and collision settings.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --area forest \
+        --save "$FOREST_SAVE" --saved-player --player-lod 2 --max-texture 256 --bc
+
+This option changes appearance without importing inventory mechanics or
+scripts. It has the humanoid and equipment requirements described below.
+An unsupported hero fails conversion even with `--allow-missing-actors`.
+Omit `--saved-player` to keep the default armored elf. The viewer uses the
+same DAV format for either player.
+
 ## Optional party member
 
 Use converter and viewer 1.01 or newer for **DAV v3**. The original 1.00 Windows kit produces single-player DAV v2 areas. Keep your working six files together as a backup. On Windows the quick start accepts both saves. For unattended use, specify the game folder followed by the forest and ruins saves in order. Use `""` in place of either file to skip that area and use the solo waypoint.
@@ -154,7 +173,7 @@ Use this example with local copies of a saved party and a save from the Market. 
         --player-lod 2 --max-texture 256 --bc --simplify --packed-collision
 
 * `--save` supplies the area's own residents and must match both the campaign area and its layout. Using a waypoint with this option selects residents near the new arrival. Their world coordinates and heading remain as saved.
-* `--party-save` implies `--with-companion` and can supply a traveling companion from a different area. Only the companion travels. The converter carries the saved relative bearing to the new arrival, bounds separation to the follower's normal range and uses the target ground elevation. The runtime verifies support against world collision. Use `--with-companion` with a local save and no waypoint to preserve both actors' original starting positions.
+* `--party-save` implies `--with-companion` and can supply a traveling companion from a different area. Add `--saved-player` for the hero's appearance from that same file. The converter carries the saved relative bearing to the new arrival, bounds separation to the follower's normal range and uses the target ground elevation. The runtime verifies support against world collision. Use `--with-companion` with a local save and no waypoint to preserve both actors' original starting positions.
 * `--resident-lod` accepts 0, 2 or 3 for resident equipment. It defaults to the player detail setting. Compiled face geometry stays at its authored detail.
 * `--allow-missing-actors` explicitly permits an absent roster or unsupported actors. It reports omissions and writes the appropriate solo, party or resident format for the actors actually added. An unreadable supplied save, a mismatched local area, missing waypoint or invalid combined geometry still fails conversion.
 
@@ -166,6 +185,6 @@ Use this example with local copies of a saved party and a save from the Market. 
 - `--simplify` batches small static parts by material and spatial cell, moves authored tree billboard transitions closer, and builds a lower-detail version of suitable dense surfaces for distant views. Near and distant draws share a switching distance. Texture seams retain distinct attributes and open boundaries stay fixed. These changes trade some extra storage for fewer visible draws and triangles. They can change foliage blending, shading and distant silhouettes. Collision stays identical.
 - Indoor rooms use the campaign's visibility lists, including each room itself. The collision room ID selects the visibility mask at runtime. Outdoor chunks use distance and view culling.
 
-The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. The default build omits non-party characters. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The player uses a fixed elf armor set with a full helmet. This avoids requiring player-specific head morph data.
+The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. The default build omits non-party characters. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The default player uses a fixed elf armor set with a full helmet so a character save is optional.
 
 On the tested installation, the reader loaded 43 rooms and 1,212 vegetation placements in Forest Clearing, 7 rooms in Elven Ruins and 111 rooms with 468 vegetation placements in Denerim Market. It skipped 8, 160 and 55 entries respectively with missing or unsupported drawable parts. A partial tree cache can raise the skipped count. For example, the earlier 47-model cache omitted all 468 Denerim vegetation placements. The full cache from the tested installation contains 70 models. The summary's mesh and triangle counts describe stored geometry, including any alternative detail levels. Visible frame counts depend on the camera and room.

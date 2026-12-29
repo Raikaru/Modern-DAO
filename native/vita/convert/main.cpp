@@ -27,7 +27,7 @@ struct AreaName {
 };
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
-    bool withCompanion = false, waypointStart = false, optionalActors = false;
+    bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
     Word residentLod = data::nullRef;
@@ -115,8 +115,8 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     }
     if (save.empty() || options.waypointStart) start = arrival(are,area.arrival);
     else {
-        // In a two-actor area, selection must not put both at the same feet.
-        start = party.characters.at(options.withCompanion ? 0 : party.selected);
+        // Match the hero's own placement regardless of the selected portrait.
+        start = party.characters.at(options.withCompanion || options.savedPlayer ? 0 : party.selected);
     }
     data::Gff map(game.read(layout+".arl"),"ARL ");
     const auto physics = map.root().child(EnvAreaPathfindExport).child(AreaGridArea)
@@ -144,7 +144,12 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     require(pack.roomMasks.empty() || pack.roomMasks.size()==scene.rooms+1,"Room mapping mismatch");
     pack.scenery(scene,limit);
     if (options.simplify) pack.simplify();
-    if (options.character) pack.character(game,options.playerLod,options.maxTexture ? options.maxTexture : 256);
+    const auto playerLimit = options.maxTexture ? options.maxTexture : 256;
+    if (options.savedPlayer) {
+        const auto &profile = options.partySave.empty() ? save : options.partySave;
+        savedCharacter(pack,game,profile,options.playerLod,playerLimit);
+        std::puts("saved_player=1");
+    } else if (options.character) pack.character(game,options.playerLod,playerLimit);
     if (options.withCompanion) addCompanion(pack,game,save,party,options);
     if (options.residentCount) {
         if (save.empty()) {
@@ -183,7 +188,7 @@ int run(int argc, char **argv)
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
-                           "Actor options include [--with-companion] [--party-save FILE] [--residents 1..12] "
+                           "Actor options include [--saved-player] [--with-companion] [--party-save FILE] [--residents 1..12] "
                            "[--resident-lod 0|2|3] [--allow-missing-actors]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
@@ -193,6 +198,7 @@ int run(int argc, char **argv)
         if (key == "--static") { options.character = false; continue; }
         if (key == "--companion") { companionOnly = true; continue; }
         if (key == "--with-companion") { options.withCompanion = true; continue; }
+        if (key == "--saved-player") { options.savedPlayer = true; continue; }
         if (key == "--allow-missing-actors") { options.optionalActors = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
@@ -234,7 +240,7 @@ int run(int argc, char **argv)
         }
         else throw std::invalid_argument("Unknown option "+key);
     }
-    const bool actors = options.withCompanion || options.residentCount;
+    const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
     if (!resource.empty()) {
         require(world::resourceName(resource) && !companionOnly && selected=="all" &&
                 (!save.empty() || !waypoint.empty()) && (save.empty() || waypoint.empty() || actors),
@@ -246,7 +252,8 @@ int run(int argc, char **argv)
                                   options.simplify || options.packedCollision;
     if (gamePath.empty() || folder.empty() ||
         (actors && (selected=="all" || !options.character || companionOnly)) ||
-        (options.optionalActors && !actors) ||
+        (options.optionalActors && !options.withCompanion && !options.residentCount) ||
+        (options.savedPlayer && save.empty() && options.partySave.empty()) ||
         (options.residentLod!=data::nullRef && !options.residentCount) ||
         (!options.optionalActors && save.empty() &&
          (options.residentCount || (options.withCompanion && options.partySave.empty()))) ||

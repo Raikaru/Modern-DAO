@@ -33,6 +33,8 @@ struct Outfit {
 gfx::Image characterTexture(const data::Installation &game, const Textures &maps, const Part &part,
                             const MorphNode &node, Word maxSize);
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
+void savedCharacter(Pack &pack, const data::Installation &game, const data::fs::path &save,
+                    Word lod, Word maxSize);
 glm::quat decodeRotation(std::uint64_t packed, unsigned width);
 float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
                const std::string &animation, Word totalFrames);
