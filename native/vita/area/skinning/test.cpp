@@ -45,7 +45,7 @@ struct Comparison {
     std::size_t poses = 0, vertices = 0, rigid = 0, mismatches = 0;
     float positionError = 0;
     int normalError = 0;
-    std::vector<Vertex> scalar, requested;
+    std::vector<Vertex> scalar, requested, mapped;
 
     void compare(const Vertex &actual, const Vertex &expected)
     {
@@ -59,7 +59,8 @@ struct Comparison {
         mismatches += std::memcmp(&actual, &expected, sizeof(Vertex)) != 0;
     }
 
-    void mesh(const Vertex *bind, const Skin *weights, unsigned count, const Palette *pose, unsigned bones)
+    void mesh(const Vertex *bind, const Skin *weights, unsigned count, const Palette *pose, unsigned bones,
+              const skinning::BindPose *plan = nullptr)
     {
         // Output already contains its own static data. Guard the last vertex.
         const Vertex empty{8,7,6,0xdeadc0de,0x5678,0x1234,65,64,63,-64};
@@ -67,6 +68,12 @@ struct Comparison {
         requested.assign(count+1, empty);
         skinning::apply(bind, weights, scalar.data(), count, pose, bones, false);
         skinning::apply(bind, weights, requested.data(), count, pose, bones, true);
+        if (plan) {
+            mapped.assign(count+1, empty);
+            plan->update(weights, mapped.data(), pose, bones, true);
+            check(!std::memcmp(mapped.data(), requested.data(), (count+1) * sizeof(Vertex)),
+                  "Compiled bind pose differed from the full vertex stream");
+        }
         for (unsigned i = 0; i < count; ++i) {
             auto expected = empty;
             reference(bind[i], weights[i], pose, expected);
@@ -166,6 +173,51 @@ void weightLanes()
     comparison.finish("weight lanes");
 }
 
+void seams()
+{
+    skinning::BindPose plan;
+    plan.assign(nullptr, nullptr, 0);
+    check(plan.empty(), "Empty bind pose was retained");
+
+    const Palette pose[] = {{{1,0,0,0, 0,1,0,0, 0,0,1,0}},
+                            {{0,1,0,2, -1,0,0,1, 0,0,1,-3}}};
+    constexpr unsigned count = 65536; // Includes the last valid 16-bit index.
+    std::vector<Vertex> bind(count, Vertex{0,1,-2,0,0,0,28,17,64,0});
+    std::vector<Skin> weights(count, Skin{{0,1,0,0},{42,213,0,0}});
+    for (unsigned i = 0; i < count; ++i) {
+        auto &v = bind[i];
+        v.u = std::uint16_t(i);
+        v.v = std::uint16_t(~i);
+        v.rgba = i * 50021u;
+        v.nw = std::int8_t(i%127);
+        switch (i % 11) {
+        case 2: v.x = -0.f; break;
+        case 5: ++v.nz; break;
+        case 7: weights[i].bone[0] = 1; break;
+        case 9: weights[i].weight[0]++; weights[i].weight[1]--; break;
+        default: break;
+        }
+    }
+    bind.back().y = -10;
+    plan.assign(bind.data(), weights.data(), count);
+    check(plan.transforms() == 6, "Bind pose ignored animation data or kept a redundant seam");
+    for (bool neon : {false,true}) {
+        auto result = bind;
+        result.push_back({});
+        auto expected = result;
+        for (unsigned i = 0; i < count; ++i) reference(bind[i], weights[i], pose, expected[i]);
+        plan.update(weights.data(), result.data(), pose, 2, neon);
+        check(!std::memcmp(result.data(), expected.data(), result.size() * sizeof(Vertex)),
+              "Changing a seam changed its static attributes or another vertex");
+    }
+    plan.assign(bind.data(), weights.data(), 1);
+    check(plan.transforms() == 1, "Rebuilding a bind pose retained an old map");
+    Comparison comparison;
+    comparison.mesh(bind.data(), weights.data(), 1, pose, 2, &plan);
+    comparison.poses = 1;
+    comparison.finish("rebuilt");
+}
+
 #ifdef DAO_SKINNING_PACKS
 void animation(const char *directory, AreaId area)
 {
@@ -177,6 +229,14 @@ void animation(const char *directory, AreaId area)
     }
     Comparison comparison;
     std::vector<Palette> blended(h.bones);
+    std::vector<skinning::BindPose> plans(pack.meshes.size());
+    unsigned transforms = 0;
+    for (unsigned j = 0; j < pack.meshes.size(); ++j) {
+        const auto &m = pack.meshes[j];
+        if (m.firstSkin == noSkin) continue;
+        plans[j].assign(pack.vertices.data() + m.firstVertex, pack.skins.data() + m.firstSkin, m.vertexCount);
+        transforms += plans[j].transforms();
+    }
     const auto *frames = pack.palettes.data();
     auto testPose = [&](const Palette *pose) {
         for (unsigned j = 0; j < pack.meshes.size(); ++j) {
@@ -184,7 +244,7 @@ void animation(const char *directory, AreaId area)
             if (m.firstSkin == noSkin) continue;
             const auto range = pack.bonesFor(j);
             comparison.mesh(pack.vertices.data() + m.firstVertex, pack.skins.data() + m.firstSkin,
-                            m.vertexCount, pose+range.first, range.count);
+                            m.vertexCount, pose+range.first, range.count, &plans[j]);
         }
         ++comparison.poses;
     };
@@ -204,6 +264,7 @@ void animation(const char *directory, AreaId area)
         }
     }
     comparison.finish(areaName(area));
+    std::printf("%s transforms_per_pose=%u\n", areaName(area), transforms);
 }
 #endif
 } // namespace
@@ -213,6 +274,7 @@ int main(int argc, char **argv)
     try {
         synthetic();
         weightLanes();
+        seams();
 #ifdef DAO_SKINNING_PACKS
         if (argc == 2) {
             for (auto area : {AreaId::forest, AreaId::ruins, AreaId::denerim}) animation(argv[1], area);

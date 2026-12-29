@@ -1,6 +1,5 @@
 #include "scene.h"
 #include "simd/simd.h"
-#include "skinning/skinning.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -102,9 +101,9 @@ Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
         const auto &m = assets.meshes[i];
         if (m.firstSkin == noSkin) continue;
         auto &a = avatar[i];
-        const auto start = assets.vertices.begin() + m.firstVertex;
-        a.bind.assign(start, start + m.vertexCount);
-        a.result = a.bind;
+        const auto *start = assets.vertices.data() + m.firstVertex;
+        a.bind.assign(start, assets.skins.data() + m.firstSkin, m.vertexCount);
+        a.result.assign(start, start + m.vertexCount);
     }
     opaque.reserve(assets.instances.size());
     alpha.reserve(assets.instances.size());
@@ -304,8 +303,8 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
         const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
-        skinning::apply(anim.bind.data(), weights, anim.result.data(), unsigned(anim.bind.size()),
-                        pose.data()+(local ? first : 0), local ? end-first : h.bones, usingNeon());
+        anim.bind.update(weights, anim.result.data(), pose.data()+(local ? first : 0),
+                         local ? end-first : h.bones, usingNeon());
         if (!++anim.revision) ++anim.revision;
     }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "assets.h"
 #include "follower.h"
+#include "skinning/skinning.h"
 #include <array>
 #include <memory>
 
@@ -45,7 +46,8 @@ private:
         std::vector<unsigned> objects;
     };
     struct Animated {
-        std::vector<Vertex> bind, result;
+        skinning::BindPose bind;
+        std::vector<Vertex> result;
         std::uint32_t revision = 0;
         int resident = -1;
     };

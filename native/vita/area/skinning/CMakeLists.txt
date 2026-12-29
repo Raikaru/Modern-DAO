@@ -1,4 +1,4 @@
-add_library(dao_area_skinning STATIC skinning.cpp)
+add_library(dao_area_skinning STATIC skinning.cpp bind.cpp)
 target_compile_features(dao_area_skinning PUBLIC cxx_std_17)
 target_include_directories(dao_area_skinning PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
