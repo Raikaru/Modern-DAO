@@ -21,6 +21,9 @@ same 15 non-executable package files.
 | QEMU user mode, Cortex-A9 | ARMv7 Linux builds of the companion adapter and both QA programs with the release jobs | Six successful requests through the Go client. This simulates ARM/Linux userspace with a dry renderer |
 | Windows x64 build under Wine | Run the extracted EXE, panel states, setup and shutdown behavior | Startup and close passed. Paired panel interactions used dummy actions. The pairing store passed a DPAPI round trip, replacement and corruption test |
 | Simulated VitaShell FTP | Stage the three expected files with readback and repeat with an altered readback | Successful round trip and rejection of the altered transfer on Linux and Wine |
+| Simulated VitaShell FTP, first-link checker | Two rename reply formats, corrupt data, rename failure, interrupted connection, lost acknowledgment, foreign module, existing backup, changed module and unverified candidate | All ten scenarios passed on Linux and in the Windows build under Wine. The first version was preserved or restored after simulated failure. Lost acknowledgment of a completed switch kept the verified new copy |
+| QEMU user mode, Cortex-A9, simulated Vita services | Compile the actual connection worker against VitaSDK declarations. Exercise startup failures, storage readiness, network service delays, Wi-Fi loss and reconnect, two forms of nonblocking I/O and partial records | Four consecutive startup test passes. Retried after the network and pairing became available. Rejected a non-private peer and refused to exchange records without available randomness. Shut down the worker cleanly |
+| QEMU user mode, Cortex-A9, simulated services and both ARM Linux QA applications | Two timed 1,800-frame walks, complete polling run, rclone round trip and restart recovery | Eight launches, two executable changes and three valid summaries during uninterrupted polling. Separately verified the Denerim acceptance preset with the pace scorer. The ARM Linux builds used dry rendering. Elapsed emulator time is unsuitable for hardware frame rate estimates |
 | Local rclone backends | Copy a signed job in, copy the summary, CSV and image out and verify hashes | Passed using private local directories. The owner's first setup receipt separately reached the private Drive folder through the actual Windows mount |
 | Linux timed runs | Execute a 1,800-frame Denerim recording and the acceptance preset list | Validation passed. The acceptance run reconstructed its signed inputs for the existing pace scorer |
 | Windows and Linux builds | Go tests and vet, Linux race detector, AddressSanitizer and UndefinedBehaviorSanitizer on the C adapter | Checked paths passed. The race and sanitizer checks cover local tests only |
@@ -59,7 +62,11 @@ They covered the following cases.
 The Windows panel staged and read back the three files through VitaShell
 on a physical console. The private folder received the expected staging
 receipt. After the owner restarted, the panel was still waiting for its
-first authenticated response. A staging receipt establishes transfer only.
+first authenticated response. The owner-run checker recorded a connection
+refusal and matched the original module bytes through VitaShell at the
+saved address. This confirms the file and address. The active configuration,
+module startup and network listener remain unverified. A refusal alone
+does not identify which of these failed.
 No Lab benchmark or on-device update is counted at this point.
 
 The latest [physical DAO Trail measurements](trail-101.md) are from the

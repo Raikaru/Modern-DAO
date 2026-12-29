@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(DAOVitaCompanion LANGUAGES C)
+option(TRAIL_ARM_SHELL_TEST "Run the Vita startup code against ARM Linux test services" OFF)
 set(TRAIL_PUBLISHER "" CACHE STRING "Public Ed25519 publisher key, 64 hex characters")
 set(MONOCYPHER_ROOT "" CACHE PATH "Source directory of Monocypher 4.0.3, without /src")
 
@@ -46,6 +47,29 @@ if(VITA OR CMAKE_C_COMPILER MATCHES "arm-vita-eabi")
     # Keep the public publisher pin directly inspectable by the kit verifier.
     vita_create_self(trailcompanion.suprx trailcompanion UNCOMPRESSED
         CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/trailcompanion.yml")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TRAIL_ARM_SHELL_TEST)
+    # Only Vita API declarations come from the SDK. In particular, never
+    # mix newlib headers with the Linux test runtime.
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+        message(FATAL_ERROR "The simulated shell needs a 32-bit ARM Linux build")
+    endif()
+    set(headers "$ENV{VITASDK}/arm-vita-eabi/include")
+    set(api "${CMAKE_CURRENT_BINARY_DIR}/sdk-headers")
+    file(MAKE_DIRECTORY "${api}")
+    foreach(sub psp2 psp2common vitasdk)
+        if(NOT IS_DIRECTORY "${headers}/${sub}")
+            message(FATAL_ERROR "Set VITASDK to an SDK with the Vita headers")
+        endif()
+        file(CREATE_LINK "${headers}/${sub}" "${api}/${sub}" SYMBOLIC)
+    endforeach()
+    target_include_directories(trailcompanion SYSTEM PRIVATE "${api}")
+    target_sources(trailcompanion PRIVATE module.c commands.c tests/arm_shell.c)
+    # Keep the freestanding program's fallback C functions from overriding
+    # glibc in this test. No change to the Vita build or its imports.
+    set_source_files_properties(module.c PROPERTIES COMPILE_DEFINITIONS
+        "memset=module_memset;memcpy=module_memcpy;memcmp=module_memcmp;_start=module_entry")
+    target_compile_options(trailcompanion PRIVATE -fno-builtin)
+    target_link_libraries(trailcompanion PRIVATE pthread)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(trailcompanion PRIVATE TRAIL_LINUX_TEST)
     target_sources(trailcompanion PRIVATE tests/loopback.c)

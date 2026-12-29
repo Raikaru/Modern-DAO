@@ -231,3 +231,86 @@ nonzero even after a successful restore. The checker binds the results to
 the signed job and validates their internal consistency. Reports depend
 on the integrity of the paired PC and private folder. They do not provide
 independent hardware attestation.
+
+## Diagnose the first link
+
+The Windows status and the startup receipts distinguish three steps.
+
+| Evidence | Established | Still to check |
+| --- | --- | --- |
+| `staged` | The PC read back the VPK, user module and pairing. Receipt delivery also exercises the private mount. | Active configuration, startup and the encrypted connection |
+| `linked` | The module sent an authenticated status reply. | Power, title installation, area data and availability for launch |
+| Two successful startup summaries | Both distinct executables answered in the expected order. | Delivery of an independently signed inbox job |
+
+The first release displays a single waiting message for several connection
+errors. The [owner-run Link Check](Link-Check.txt) tests the saved address.
+An explicit refusal means the connection was rejected before setup could
+finish. It does not establish whether the module loaded, or whether the
+VPK, pairing, power or area data passed the later checks. If the same
+address returns the expected module through VitaShell, check the active
+`*main` configuration and the module's startup status first.
+
+When the link fails the checker can ask the owner to enable VitaShell
+FTP temporarily on the saved private address and port 1337. The first
+step reads the installed DAO module and, when applicable, a short local
+note. An unknown module stops the check. A separate owner confirmation
+is required before replacing the specific first release. No configuration,
+game data, pairing, VPK or other application is read or written over FTP.
+The checker copies the candidate to `trail-link.tmp`, verifies its bytes,
+keeps the original as `trail-link-v1.bak` and verifies the final name.
+An ambiguous rename result triggers a fresh read before deciding whether
+to restore the verified backup. A lost connection during recovery may
+require local review. This code is absent from the ordinary panel build.
+
+The diagnostic module records a bounded, local `link-state.txt` in
+`ux0:data/dao-trail-qa/`. Only changed stages and numeric results are
+written, at most 40 successful writes per module start. The file can be
+stale after an interruption, a write failure or the write limit. The
+absence of a note alone does not prove a particular cause.
+
+| Last stage | Meaning |
+| --- | --- |
+| `THREAD-CREATE`, `THREAD-START`, `THREAD` | Worker creation failed, startup failed, or the worker reached its first check |
+| `PAIR-FILE`, `PAIR-READ` | The pairing was unavailable, had the wrong length or could not be read |
+| `NETCTL`, `WIFI`, `IP-INFO`, `PRIVATE-LAN` | Waiting for shell networking, Wi-Fi or a usable private IPv4 address |
+| `SOCKET`, `NONBLOCK`, `BIND`, `LISTEN`, `ACCEPT` | The listener did not open or encountered an error |
+| `READY` | Listener opened. The PC has not yet confirmed the session. |
+| `RANDOM`, `GREETING`, `RECORD` | The handshake or first protected record did not complete |
+| `VERIFIED` | A paired request was received. Check the panel for the reply and any launch prerequisites. |
+
+With the owner's permission the checker writes a small `qa-link-*.json`
+to the existing private folder. It has no address, file paths, identities
+or credential fields. A diagnostic report is separate from a linked
+receipt and can never count as a test result.
+
+For a first-release installation, package the owner tool only from the
+reviewed old and new modules with the same pinned publisher. Keep the
+original ZIP available. Ordinary app changes do not use this tool.
+
+```sh
+python3 -B "$LAB/package.py" --public publisher.pub \
+  --link-check-from "$OLD/trailcompanion.suprx" \
+  --module module/trailcompanion.suprx --monocypher "$MONO" \
+  --output DAO-Trail-Link-Check.zip
+```
+
+## Test the Vita startup path under QEMU
+
+The default Linux adapter substitutes a listener for the entire shell.
+For coverage of the Vita worker, use an ARMv7 hard-float Linux CMake
+toolchain with `CMAKE_SYSTEM_PROCESSOR` set to `armv7`, a QEMU user-mode
+runtime and the same VitaSDK headers used by the VPK build.
+
+```sh
+python3 -B "$LAB/tests/rehearse.py" --box3d "$BOX3D" --monocypher "$MONO" \
+  --packs "$PACKS" --out "$WORK/arm-check" --rclone --long \
+  --arm-shell "$ARM_TOOLCHAIN" --arm-runtime "$ARM_LINUX_PREFIX" \
+  --qemu qemu-arm
+```
+
+This option compiles `module.c`, `commands.c`, `files.c` and the normal
+protocol code for ARM Linux. [Test services](tests/arm_shell.c) supply
+the SDK calls, the address is mapped to an ephemeral loopback socket and
+the test harness still runs only locally compiled host QA builds. Simulated
+startup and reconnects do not establish that firmware resolves a module's
+imports, grants access to storage or launches the game.
