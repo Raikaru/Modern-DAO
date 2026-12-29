@@ -137,6 +137,9 @@ class Trial:
             time.sleep(.045)
         raise TimeoutError(description)
 
+    def assess(self, image):
+        return image_status(image)
+
     def snapshot(self, key):
         target = self.dst / "frame.raw"
         target.unlink(missing_ok=True)
@@ -148,7 +151,7 @@ class Trial:
         require(fmt in (37, 43, 44, 50) and (w, h) == (self.w, self.h), "Unexpected frame format or size")
         channels = "BGRA" if fmt in (44, 50) else "RGBA"
         im = Image.frombytes("RGBA", (w, h), data[32:], "raw", channels).convert("RGB")
-        status = image_status(im)
+        status = self.assess(im)
         if key == "loading":
             im.resize((512, 320)).save(self.dst / "last.jpg", quality=92)
         elif key in ("check_inventory", "check_game"):
@@ -160,7 +163,7 @@ class Trial:
             self.meta["snapshots"][key] = dict(frame=idx, **status)
         return status
 
-    def resume(self):
+    def click_resume(self):
         log = self.dst / "frames.csv"
         self.wait(log.exists, 60, "Vulkan device creation")
         self.wait(lambda: log.stat().st_size > 250, 45, "First presents")
@@ -184,6 +187,9 @@ class Trial:
         # The default menu is anchored to the lower-right edge at both sizes.
         self.controls.click(self.w - 73, self.h - 402)
         self.controls.move(110, self.h // 2)
+
+    def resume(self):
+        self.click_resume()
         time.sleep(3.5)
         for _ in range(12):
             if in_game(self.snapshot("loading"), self.w == 3840):
@@ -201,6 +207,10 @@ class Trial:
         if self.meta["quick"]:
             warm, seconds = (4 if label == "turn" else 1.1), 2.5
         time.sleep(warm)
+        self.measure(label, seconds)
+        require(check(self.snapshot(label + "_end"), self.w == 3840), f"Lost the {label} view")
+
+    def measure(self, label, seconds):
         self.alive()
         samples = []
         start = time.monotonic_ns()
@@ -217,7 +227,6 @@ class Trial:
         end = time.monotonic_ns()
         busy = cpu_seconds(self.game.pid) - cpu_start
         self.meta["windows"][label] = dict(start=start, end=end, process_seconds=busy, samples=samples)
-        require(check(self.snapshot(label + "_end"), self.w == 3840), f"Lost the {label} view")
 
     def run_in_circle(self):
         # A continuous turn limits travel in these saves. Review the character
@@ -268,6 +277,9 @@ class Trial:
                     time.sleep(1.4)
                     require(check(self.snapshot("check_" + view)), f"Failed transition to {view}")
 
+    def expected_counts(self):
+        return (5, 1) if self.options.get("movement") else (7, 3)
+
     def finish(self):
         if self.game.poll() is None:
             if self.controls:
@@ -288,7 +300,7 @@ class Trial:
                 "EnableFrameBufferEffects", "UseTrilinearFiltering"}
         self.meta["settings"] = {k: v for k, v in (ln.split("=", 1) for ln in saved.splitlines()
                                                   if "=" in ln) if k in keys}
-        expected = (5, 1) if self.options.get("movement") else (7, 3)
+        expected = self.expected_counts()
         self.meta["complete"] = (len(self.meta["snapshots"]), len(self.meta["windows"])) == expected
         (self.dst / "trial.json").write_text(json.dumps(self.meta, indent=2), encoding="utf-8")
 

@@ -70,6 +70,11 @@ message(STATUS "Building ${game_count} engine translation units for Linux")
 add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 target_compile_features(dao_game PRIVATE cxx_std_17)
+option(DAO_CAMPAIGN_SCENARIOS "Enable the opt-in Denerim benchmark in the Linux game" OFF)
+if(DAO_CAMPAIGN_SCENARIOS)
+    target_sources(dao_game PRIVATE ../benchmarks/campaign/scenario.cpp)
+    target_compile_definitions(dao_game PRIVATE DAO_CAMPAIGN_SCENARIOS)
+endif()
 if(DAO_ENGINE_VULKAN)
     target_compile_definitions(dao_game PRIVATE DAO_ENGINE_VULKAN)
 endif()
@@ -92,6 +97,10 @@ set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
 
 
 if(BUILD_TESTING)
+    if(DAO_CAMPAIGN_SCENARIOS)
+        add_test(NAME campaign_denerim COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_denerim.py")
+    endif()
     add_test(NAME engine_launcher COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/game_launcher.py")
 

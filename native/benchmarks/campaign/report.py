@@ -93,7 +93,7 @@ def read_frames(path, resolution):
     return rows
 
 
-def frame_stats(frames, window):
+def frame_stats(frames, window, *, refresh_counts=True):
     """Use identical frame boundaries on the two clocks. Never subtract across clocks."""
     start, end = window["start"], window["end"]
     require(start < end, "Invalid timing window")
@@ -107,6 +107,19 @@ def frame_stats(frames, window):
     host_seconds = (selected[-1].host_ns - selected[0].host_ns) / 1e9
     gpu_seconds = (selected[-1].gpu_ns - selected[0].gpu_ns) / 1e9
     require(host_seconds > 0, "Bad host time")
+    # A missing first or last half of a test must not look like a successful run.
+    require(host_seconds >= (end - start) * 0.98e-9, "Incomplete timing window")
+    # The low is the inverse mean of the longest frame intervals. The p99
+    # order statistic is a different quantity, published in milliseconds.
+    stats = dict(
+        intervals=n, gpu_seconds=gpu_seconds, fps=n / gpu_seconds, host_fps=n / host_seconds,
+        p50_ms=median(ms), p99_ms=ms[math.ceil(0.99 * n) - 1],
+        low1_fps=1000 / fmean(ms[-math.ceil(n / 100):]),
+        low01_fps=1000 / fmean(ms[-math.ceil(n / 1000):]),
+        worst_ms=ms[-1],
+    )
+    if not refresh_counts:
+        return stats
     # Count completed intervals in consecutive whole seconds of GPU time.
     # A completion exactly on a boundary belongs to the second it closes.
     second = 1_000_000_000
@@ -115,16 +128,8 @@ def frame_stats(frames, window):
     bins = Counter((f.gpu_ns - origin - 1) // second for f in selected[1:]
                    if f.gpu_ns - origin <= whole * second)
     minimum = min(bins.values()) if whole and len(bins) == whole else 0
-    # A missing first or last half of a test must not look like a successful run.
-    require(host_seconds >= (end - start) * 0.98e-9, "Incomplete timing window")
-    # The low is the inverse mean of the longest frame intervals. The p99
-    # order statistic is a different quantity, published in milliseconds.
     return dict(
-        intervals=n, gpu_seconds=gpu_seconds, fps=n / gpu_seconds, host_fps=n / host_seconds,
-        p50_ms=median(ms), p99_ms=ms[math.ceil(0.99 * n) - 1],
-        low1_fps=1000 / fmean(ms[-math.ceil(n / 100):]),
-        low01_fps=1000 / fmean(ms[-math.ceil(n / 1000):]),
-        worst_ms=ms[-1],
+        **stats,
         **{f"over_{hz}hz_budget": sum(x > 1000 / hz for x in ms) for hz in FRAME_RATES},
         whole_seconds=whole, seconds_at_300=sum(v >= 300 for v in bins.values()),
         min_1s_fps=minimum if whole else "",

@@ -15,6 +15,10 @@
 #include "Rect.h"
 #include "CClientOptions.h"
 
+#ifdef DAO_CAMPAIGN_SCENARIOS
+namespace dao::bench { void updateScenario(); }
+#endif
+
 extern CClientOptions *g_ClientOptions;
 float DAT_00c1d3d8 = std::numeric_limits<float>::infinity();
 double DAT_00c1d3d0 = std::numeric_limits<double>::infinity();
@@ -403,6 +407,9 @@ class LinuxPlatform final : public Eclipse::IPlatform
     }
     bool PumpMessages(int *exitCode) override
     {
+#ifdef DAO_CAMPAIGN_SCENARIOS
+        dao::bench::updateScenario();
+#endif
         if (auto *raw = Input::DeviceStates::Get()->GetRawInputDevice())
             raw->ClearTypedInput();
         const auto quit = display().pump();
