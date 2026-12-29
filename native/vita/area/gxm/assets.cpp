@@ -226,7 +226,7 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
         // A failed prepare can retry the same frame slot without retiring
         // its neighbor. In that case the last write may still be unused
         // while the older copy remains pinned by that neighboring frame.
-        if (actor.frameCopy[slot ^ 1] == copy) copy ^= 1;
+        if (actor.colorCopy[slot ^ 1] == copy) copy ^= 1;
     }
     auto *base = poses[copy].data<TexturedVertex>();
     auto *lit = reinterpret_cast<std::uint32_t *>(base + animatedCapacity) + actor.first;
@@ -234,11 +234,6 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
         actor.revision = 0;
         if (animated) {
             illuminate(header, m.data(), batch.animated, mesh, batch.tint, lit);
-            // Heading and tint can change even when the animation does not.
-            if (!batch.poseRevision || actor.positions[copy] != batch.poseRevision) {
-                packVertices(base + actor.first, batch.animated, mesh.vertexCount);
-                actor.positions[copy] = batch.poseRevision;
-            }
         } else {
             relight(header, m.data(), material.data() + mesh.firstVertex, mesh, batch.tint, lit);
         }
@@ -248,8 +243,13 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
         actor.basis = basis;
         actor.revision = batch.poseRevision;
     }
-    actor.frameCopy[slot] = copy;
-    if (animated) draw.vertices = base + actor.first;
+    actor.colorCopy[slot] = copy;
+    if (animated) {
+        const auto position = actor.positions.bind(slot,copy,batch.poseRevision,[&](unsigned index) {
+            packVertices(poses[index].data<TexturedVertex>() + actor.first, batch.animated, mesh.vertexCount);
+        });
+        draw.vertices = poses[position].data<TexturedVertex>() + actor.first;
+    }
     draw.colors = lit;
 }
 
@@ -267,7 +267,10 @@ void Assets::reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_
 void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
 {
     if (slot >= 2) throw std::runtime_error("Invalid GXM frame slot");
-    for (auto &actor : actors) actor.frameCopy[slot] = none;
+    for (auto &actor : actors) {
+        actor.colorCopy[slot] = none;
+        actor.positions.retire(slot);
+    }
     if (cache) {
         // The renderer waited for this slot before calling prepare. The
         // other slot's descriptors and pinned pages cannot be modified.
@@ -301,7 +304,7 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             if (light.tint == batch.tint) draw.colors = light.stream;
         }
         draw.vertices = vertices.data<TexturedVertex>() + m.firstVertex;
-        if (g.actor != none && actors[g.actor].frameCopy[slot] == none)
+        if (g.actor != none && actors[g.actor].colorCopy[slot] == none)
             stageActor(actors[g.actor], batch, m, slot, draw);
         if (!draw.colors) {
             dynamicColors += m.vertexCount;

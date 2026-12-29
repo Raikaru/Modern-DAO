@@ -1,5 +1,6 @@
 // CPU checks for the handheld upload path. No Vita runtime or assets required.
 #include "layout.h"
+#include "pose_copies.h"
 #include "shaders/colored_none_f_gxp.h"
 #include "shaders/colored_v_gxp.h"
 #include "shaders/textured_alpha_none_f_gxp.h"
@@ -19,6 +20,31 @@ using namespace dao::vita::gxm;
 void require(bool condition, const char *message)
 {
     if (!condition) throw std::runtime_error(message);
+}
+
+void testPoseCopies()
+{
+    PoseCopies positions;
+    unsigned writes = 0, data[2] = {};
+    auto bind = [&](unsigned slot, unsigned preferred, unsigned pose) {
+        positions.retire(slot);
+        const auto copy = positions.bind(slot,preferred,pose,[&](unsigned i) {
+            data[i] = pose;
+            ++writes;
+        });
+        require(data[copy] == pose, "Stale pose copy");
+        return copy;
+    };
+    const auto first = bind(0,0,41);
+    require(bind(1,1,41) == first && writes == 1, "Heading change recopied the pose");
+    require(bind(0,0,42) != first && data[first] == 41, "Overwrote shared pose");
+    // Retry the same staging slot after a later draw failed.
+    require(bind(0,1,43) != first && data[first] == 41, "Retry overwrote active frame");
+    require(bind(1,0,43) != first && writes == 3, "Retry lost the newest pose");
+    require(bind(0,0,41) == first && writes == 3, "Unchanged older pose recopied");
+    bind(1,0,0);
+    bind(0,0,0);
+    require(writes == 5, "Zero pose revision reused a copy");
 }
 
 void rejects(Texture texture)
@@ -175,6 +201,7 @@ int main()
         testTextures();
         testLighting();
         testProjection();
+        testPoseCopies();
         shader(colored_v_gxp, 0x5586f852u);
         shader(colored_none_f_gxp, 0x7a253792u);
         shader(textured_v_gxp, 0xc7b6c20du);

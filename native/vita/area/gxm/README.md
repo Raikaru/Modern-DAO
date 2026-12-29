@@ -120,10 +120,11 @@ The first draw of that mesh reuses its latest copy if the nonzero
 match. Camera and translation changes still update its clip transform.
 The caller advances the revision whenever the pose changes, including
 animation resets. A zero revision always requests an update.
-Each copy remembers its position revision separately so a change of
-heading can refresh colors without recopying unchanged positions and UVs.
+The frame selects its vertex and color copies independently. A turn
+between simulation ticks can refresh the colors in one copy while both
+frames continue reading the same unchanged positions and UVs.
 
-Each frame slot records its selected copy until the slot fence retires.
+Each frame slot records both selections until the slot fence retires.
 The renderer can present the same pose in both slots, then update the free
 copy without waiting for both frames. A retried frame preserves any copy
 still used by the other slot. Duplicate draws of the same actor mesh,

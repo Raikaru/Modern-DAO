@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "layout.h"
+#include "pose_copies.h"
 #include "visibility.h"
 #include <array>
 
@@ -52,10 +53,10 @@ private:
         unsigned first;
         // A pose may be read by both in-flight frames. The renderer waits
         // for one frame slot at a time before reusing its streams.
-        unsigned frameCopy[2] = {none,none};
+        unsigned colorCopy[2] = {none,none};
         unsigned latest = 1;
         std::uint32_t revision = 0, tint = 0;
-        std::uint32_t positions[2] = {};
+        PoseCopies positions{};
         std::array<float,9> basis{};
         bool animated = false;
     };
