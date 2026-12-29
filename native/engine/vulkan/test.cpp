@@ -1,6 +1,7 @@
 // Synthetic shader-model-3 fixtures. This test needs no retail resources,
 // display server or middleware and exercises the same game-facing device.
 #include "objects.h"
+#include "early_depth.h"
 #include "shader_words.h"
 #include "../../../source/include/D3DDriver/TextureDepth.h"
 #include <cstddef>
@@ -332,6 +333,49 @@ void constantRanges(Fixture &f)
     original->Release();
 }
 
+void earlyDepth(Fixture &f)
+{
+    using namespace dao::gfx::game;
+    Program ps(pixelCode, std::size(pixelCode));
+    auto normal = ps.compile(nullptr);
+    expect(enableEarlyDepth(normal, DepthTests::write), "Opaque material early depth");
+    expect(!enableEarlyDepth(normal, DepthTests::write), "Duplicate early tests");
+    ShaderOptions alpha;
+    alpha.alphaFunction = D3DCMP_GREATER;
+    alpha.alphaReference = 150;
+    auto cutout = ps.compile(nullptr, alpha);
+    expect(!enableEarlyDepth(cutout, DepthTests::write), "Depth-writing alpha test must stay late");
+    expect(enableEarlyDepth(cutout, DepthTests::readOnly), "Read-only depth test");
+    auto vertex = Program(vertexCode, std::size(vertexCode)).compile(&ps);
+    expect(!enableEarlyDepth(vertex, DepthTests::readOnly), "Vertex shader has no depth tests");
+
+    auto set = [&](D3DRENDERSTATETYPE state, DWORD v) { ok(f.d->SetRenderState(state, v), "Depth state"); };
+    f.clear();
+    f.pose(0);
+    set(D3DRS_ZENABLE, TRUE);
+    set(D3DRS_ZFUNC, D3DCMP_LESS);
+    set(D3DRS_ZWRITEENABLE, TRUE);
+    set(D3DRS_ALPHATESTENABLE, TRUE);
+    set(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+    set(D3DRS_ALPHAREF, 150);
+    f.color(0x10f0);
+    f.draw(); // Discarded. It must leave the depth buffer untouched.
+    f.color(0xff00);
+    set(D3DRS_ALPHATESTENABLE, FALSE);
+    f.draw(); // Opaque red at the exact same depth must pass.
+    f.color(0xf0f0);
+    set(D3DRS_ZWRITEENABLE, FALSE);
+    set(D3DRS_ALPHATESTENABLE, TRUE);
+    f.draw(); // Equal depth must fail with the read-only pipeline.
+    f.read();
+    expect(f.pixel(50) == red, "Depth write leaked across alpha rejection");
+    f.color(0xff00);
+    set(D3DRS_ALPHATESTENABLE, FALSE);
+    set(D3DRS_ZWRITEENABLE, TRUE);
+    set(D3DRS_ZENABLE, FALSE);
+    set(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+}
+
 void overlay(Fixture &f)
 {
     auto *d = f.d;
@@ -414,6 +458,7 @@ try {
     separateStreams(f);
     materials(f);
     constantRanges(f);
+    earlyDepth(f);
     overlay(f);
     screenSpace(f);
     std::puts("Campaign Vulkan palette, material, stencil, blending, screen coordinates and readback passed");

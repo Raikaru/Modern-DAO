@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render.h"
+#include "early_depth.h"
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -175,7 +176,8 @@ struct Campaign::Impl {
                unsigned count, const D3DRECT *rectangles);
     VkDescriptorSet allocateSet();
     VkSampler sampler(unsigned slot, const Sampling &state, unsigned lod, bool shadow);
-    VkShaderModule shader(const Program &program, const Program *fragment, ShaderOptions options);
+    VkShaderModule shader(const Program &program, const Program *fragment, ShaderOptions options,
+                          DepthTests tests = DepthTests::automatic);
     const Pipeline &pipeline(const State &state, const Program &vertex, const Batch &batch,
                              const TargetSet &targets,
                              std::uint32_t shadows, const std::array<unsigned, 16> &strides);

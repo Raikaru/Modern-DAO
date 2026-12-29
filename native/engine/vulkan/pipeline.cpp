@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "pipeline_store.h"
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <strings.h>
 
@@ -224,12 +225,15 @@ VkSampler Campaign::Impl::sampler(unsigned index, const Sampling &state, unsigne
     return out;
 }
 
-VkShaderModule Campaign::Impl::shader(const Program &program, const Program *fragment, ShaderOptions options)
+VkShaderModule Campaign::Impl::shader(const Program &program, const Program *fragment, ShaderOptions options,
+                                      DepthTests tests)
 {
-    Key key{program.id, fragment ? fragment->id : 0u, options.shadows, options.alphaFunction, options.alphaReference, options.colors};
+    Key key{program.id, fragment ? fragment->id : 0u, options.shadows, options.alphaFunction, options.alphaReference,
+            options.colors, unsigned(tests)};
     auto &out = modules[key];
     if (out) return out;
     auto binary = program.compile(fragment, options);
+    enableEarlyDepth(binary, tests);
     VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     info.codeSize = binary.size() * sizeof(std::uint32_t);
     info.pCode = binary.data();
@@ -336,7 +340,16 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[1].pName = "main";
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = shader(*s.fragment, nullptr, options);
+        // A stencil operation may have side effects even on a failed
+        // depth test. Leave those passes to the ordinary shader path.
+        static const bool allowEarly = [] {
+            const char *value = std::getenv("DAO_VK_EARLY_DEPTH");
+            return !value || std::strcmp(value, "0");
+        }();
+        DepthTests tests = DepthTests::automatic;
+        if (allowEarly && targets.depth && r[D3DRS_ZENABLE] && !r[D3DRS_STENCILENABLE])
+            tests = r[D3DRS_ZWRITEENABLE] ? DepthTests::write : DepthTests::readOnly;
+        stages[1].module = shader(*s.fragment, nullptr, options, tests);
     }
     VkPipelineVertexInputStateCreateInfo input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     input.vertexBindingDescriptionCount = bindingCount;

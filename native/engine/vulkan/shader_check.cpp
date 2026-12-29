@@ -1,6 +1,7 @@
 // Optional full-installation test. Compile from the caller's local archives
 // in memory, emitting only aggregate counts. Never stage assets in the build.
 #include "program.h"
+#include "early_depth.h"
 #include "data/resources.h"
 #include <cstdio>
 #include <cstring>
@@ -41,7 +42,10 @@ try {
             ++ps;
             ShaderOptions options;
             options.colors = 1;
-            check(program.compile(nullptr, options));
+            auto code = program.compile(nullptr, options);
+            check(code);
+            if (enableEarlyDepth(code, DepthTests::write) || enableEarlyDepth(code, DepthTests::readOnly))
+                check(code);
         }
     }
     if (!vs || !ps) throw std::runtime_error("Expected both shader stages");
