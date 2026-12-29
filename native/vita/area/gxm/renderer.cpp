@@ -1,4 +1,7 @@
 #include "assets.h"
+#ifdef DAO_GXM_STABLE_DEPTH
+#include "depth_order.h"
+#endif
 #include "programs.h"
 #include "surfaces.h"
 
@@ -271,6 +274,9 @@ void RendererImpl::world(gfx::Timing &timing)
     const Draw *previous = nullptr;
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
+#ifdef DAO_GXM_STABLE_DEPTH
+    bool strict = false;
+#endif
     auto submit = [&](const Draw &d) {
         if (!d.count) return;
         if (pending && d.blend) {
@@ -294,11 +300,24 @@ void RendererImpl::world(gfx::Timing &timing)
             bound = d.texture;
             ++timing.bindings;
         }
-        drawIndices(ctx, d.indices, d.count, d.wide, timing);
+#ifdef DAO_GXM_STABLE_DEPTH
+        if (strict) drawIndices(ctx, d.reverse, d.reverseCount, false, timing);
+        else
+#endif
+            drawIndices(ctx, d.indices, d.count, d.wide, timing);
         previous = &d;
         ++timing.instances;
     };
-#ifdef DAO_GXM_OPAQUE_FIRST
+#ifdef DAO_GXM_STABLE_DEPTH
+    stableDepth(draws, [&](const Draw &d, bool reverse) {
+        if (strict != reverse) {
+            strict = reverse;
+            sceGxmSetFrontDepthFunc(ctx, strict ? SCE_GXM_DEPTH_FUNC_LESS : SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        }
+        submit(d);
+    });
+    if (strict) sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+#elif defined(DAO_GXM_OPAQUE_FIRST)
     opaqueFirst(draws, submit);
 #else
     for (const auto &d : draws) submit(d);

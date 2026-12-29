@@ -13,6 +13,10 @@ struct Draw {
     const std::uint32_t *colors;
     unsigned count;
     bool wide, cut, blend;
+#ifdef DAO_GXM_STABLE_DEPTH
+    const std::uint8_t *reverse;
+    unsigned reverseCount;
+#endif
     gfx::Matrix clip;
 };
 
@@ -33,6 +37,10 @@ private:
         unsigned firstBounds = none;
 #ifdef DAO_GXM_REORDER_OPAQUE
         unsigned opaqueOffset = none;
+#endif
+#ifdef DAO_GXM_STABLE_DEPTH
+        unsigned reverseOffset = none;
+        Bounds box{};
 #endif
     };
     struct Light {

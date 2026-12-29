@@ -1,4 +1,7 @@
 #include "assets.h"
+#ifdef DAO_GXM_STABLE_DEPTH
+#include "depth_order.h"
+#endif
 #ifdef DAO_GXM_REORDER_OPAQUE
 #include "index_order.h"
 #endif
@@ -80,6 +83,17 @@ void Assets::loadTextures(const Upload &data)
 void Assets::loadGeometry(const Upload &data)
 {
     std::uint64_t indexBytes = 0, animatedCount = 0;
+#ifdef DAO_GXM_STABLE_DEPTH
+    // Static batches arrive sorted by material. A mesh beyond the last
+    // cutout never needs a reversed copy. A missing copy just limits
+    // how much of the draw list can move behind solid geometry.
+    unsigned endTexture = 0, reverseBudget = 2u << 20;
+    for (unsigned i = 0; i < header.meshes; ++i) {
+        const auto &m = data.meshes[i];
+        if ((m.flags & (player | cutout)) == cutout)
+            endTexture = std::max(endTexture, unsigned(m.texture)+1);
+    }
+#endif
 #ifdef DAO_GXM_REORDER_OPAQUE
     IndexOrder order;
     std::vector<std::uint16_t> opaque;
@@ -117,6 +131,16 @@ void Assets::loadGeometry(const Upload &data)
             geometry.back().firstBounds = unsigned(bounds.size());
             appendBounds(bounds, data.vertices + m.firstVertex, src, m.indexCount);
         }
+#ifdef DAO_GXM_STABLE_DEPTH
+        if (!wide && !(m.flags & player) && m.texture < endTexture && m.indexCount <= reverseBudget/2) {
+            auto &g = geometry.back();
+            g.box = rangeBounds(data.vertices + m.firstVertex, src, m.indexCount);
+            g.reverseOffset = checkedSize(indexBytes);
+            const auto bytes = rounded(std::uint64_t(m.indexCount)*sizeof(std::uint16_t), 4);
+            indexBytes += bytes;
+            reverseBudget -= unsigned(bytes);
+        }
+#endif
     }
     const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(TexturedVertex));
     vertices.allocate("DAO vertices", bytes, Block::Kind::asset);
@@ -147,6 +171,15 @@ void Assets::loadGeometry(const Upload &data)
         auto *dst = indices.data() + g.indexOffset;
         if (g.wide) std::copy_n(src, g.mesh.indexCount, reinterpret_cast<std::uint32_t *>(dst));
         else std::memcpy(dst, src, g.mesh.indexCount * sizeof(*src));
+#ifdef DAO_GXM_STABLE_DEPTH
+        if (g.reverseOffset != none) {
+#ifdef DAO_GXM_REORDER_OPAQUE
+            if (g.opaqueOffset != none) src = opaque.data() + (g.opaqueOffset-tail)/sizeof(*src);
+#endif
+            auto *reverse = reinterpret_cast<std::uint16_t *>(indices.data() + g.reverseOffset);
+            reverseTriangles(reverse, src, g.mesh.indexCount);
+        }
+#endif
     }
     animatedCapacity = checkedSize(animatedCount);
     // Stable ranges for both copies. Growing a billboard stream must
@@ -294,6 +327,10 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.cut = m.flags & cutout;
         draw.blend = !draw.cut && ((m.flags & billboard) || (batch.tint >> 24) != 255);
         draw.clip = projection(batch.clip);
+#ifdef DAO_GXM_STABLE_DEPTH
+        draw.reverse = nullptr;
+        draw.reverseCount = 0;
+#endif
 #ifdef DAO_GXM_REORDER_OPAQUE
         if (g.opaqueOffset != none) {
             // Bounds describe the reordered list. A fading instance must
@@ -302,11 +339,17 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             draw.indices = indices.data() + g.opaqueOffset;
         }
 #endif
-        if (g.firstBounds != none) {
-            const auto span = visibleSpan(bounds.data() + g.firstBounds, draw.count, draw.clip);
-            draw.indices += span.first * (draw.wide ? 4 : 2);
-            draw.count = span.count;
+        const auto *boxes = g.firstBounds == none ? nullptr : bounds.data() + g.firstBounds;
+        const auto span = visibleSpan(boxes, draw.count, draw.clip);
+        draw.indices += span.first * (draw.wide ? 4 : 2);
+        draw.count = span.count;
+#ifdef DAO_GXM_STABLE_DEPTH
+        if (draw.count && g.reverseOffset != none && beforeFarPlane(g.box, draw.clip)) {
+            const auto reverse = reverseSpan(span, m.indexCount);
+            draw.reverse = indices.data() + g.reverseOffset + reverse.first*sizeof(std::uint16_t);
+            draw.reverseCount = reverse.count;
         }
+#endif
     }
     if (!dynamicColors) return;
 

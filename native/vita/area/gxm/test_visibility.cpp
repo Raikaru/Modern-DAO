@@ -1,4 +1,5 @@
 #include "visibility.h"
+#include "depth_order.h"
 #include "index_order.h"
 #ifdef DAO_VISIBILITY_PACKS
 #include "../pace/pace.h"
@@ -30,6 +31,72 @@ void order()
 }
 
 using Index = std::uint16_t;
+
+void ties()
+{
+    // Simulate one pixel hit by several triangles in each draw. Use a
+    // deliberately coarse depth buffer and independent alpha discards.
+    struct Item { unsigned count; bool cut, blend, reverse; };
+    std::vector<Item> draws{{6,false,false,true}, {6,true,false,true}, {0,true,false,false},
+                            {6,false,false,true}, {6,true,false,true}, {6,false,false,false},
+                            {6,false,true,true}, {6,true,false,true}, {6,false,false,true}};
+    std::vector<int> sequence;
+    stableDepth(draws,[&](const Item &d, bool reverse) {
+        if (d.count) sequence.push_back(int(&d-draws.data()+1) * (reverse ? -1 : 1));
+    });
+    require(sequence == std::vector<int>({6,-5,-4,-2,-1,7,8,9}), "Depth pass moved a blended draw");
+    unsigned random = 1;
+    for (unsigned pass = 0; pass < 8192; ++pass) {
+        draws[3].reverse = (pass & 1) != 0;
+        std::array<unsigned,18> fragments;
+        for (auto &f : fragments) {
+            random = random*1664525u+1013904223u;
+            f = random >> 29;
+        }
+        unsigned depth = 4, color = 0;
+        auto emit = [&](const Item &d, bool reverse) {
+            if (!d.count) return;
+            require(!reverse || (d.reverse && !d.blend), "Unsupported reverse draw");
+            for (unsigned t = 0; t < 2; ++t) {
+                const unsigned i = 2*unsigned(&d-draws.data()) + (reverse ? 1-t : t);
+                if (d.cut && (fragments[i] & 4)) continue;
+                const unsigned z = fragments[i] & 3;
+                if (z > depth || (reverse && z == depth)) continue;
+                if (d.blend) color = 32*color + i+1;
+                else { color = i+1; depth = z; }
+            }
+        };
+        for (const auto &d : draws) emit(d,false);
+        const auto expected = color, z = depth;
+        depth = 4; color = 0;
+        stableDepth(draws,emit);
+        require(color == expected && depth == z, "Changed a masked or coplanar surface");
+    }
+    const Bounds box{{0,0,.5f},{1,1,.25f}};
+    auto m = gfx::identity;
+    require(beforeFarPlane(box,m), "Ordinary depth rejected");
+    m[11] = .25f;
+    require(!beforeFarPlane(box,m), "Reversed a surface touching the far plane");
+    m[11] -= .000001f;
+    require(!beforeFarPlane(box,m), "No precision margin at the far plane");
+
+    std::vector<Index> src(3*indicesPerRange+3), dst(src.size());
+    for (unsigned i = 0; i < src.size(); ++i) src[i] = Index(i);
+    for (auto count : {unsigned(src.size()), unsigned(src.size()-3)}) {
+        reverseTriangles(dst.data(),src.data(),count);
+        for (unsigned first = 0; first < count; first += indicesPerRange) {
+            for (unsigned end = first; end < count+indicesPerRange; end += indicesPerRange) {
+                IndexSpan span{first,std::min(end,count)-first};
+                const auto r = reverseSpan(span,count);
+                require(!(r.first % 6) && r.first+r.count <= count && r.count >= span.count &&
+                        r.count-span.count <= 3, "Misaligned reverse span");
+                for (unsigned j = 0; j < r.count; j += 3)
+                    for (unsigned k = 0; k < 3; ++k)
+                        require(dst[r.first+j+k] == src[first+r.count-j-3+k], "Reversed triangle winding");
+            }
+        }
+    }
+}
 
 // Independent FIFO and oriented triangle multiset checks for the
 // optional static ordering pass. Preserve repeated and degenerate faces.
@@ -256,6 +323,7 @@ int main(int argc, char **argv)
 {
     try {
         order();
+        ties();
         reuse();
         boundaries();
 #ifdef DAO_VISIBILITY_PACKS

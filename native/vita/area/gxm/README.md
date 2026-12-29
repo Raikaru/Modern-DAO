@@ -67,6 +67,25 @@ With `DAO_AREA_PACKS` set, `vita_gxm_visibility_packs` replays the
 three routes on the host and independently projects every omitted index
 to check that the complete run shares at least one outside plane.
 
+### Optional exact depth ties
+
+With opaque-first rendering enabled, `-DDAO_GXM_STABLE_DEPTH=ON` preserves
+the original winner of an equal-depth test between a solid surface and
+a cutout. The renderer draws the later part of the opaque list first
+with `LESS_EQUAL`. It then draws the early foliage and any intervening
+geometry in reverse order with `LESS`. This reverses both draw and triangle
+order while retaining the winding of every triangle. An earlier fragment
+must therefore be strictly closer to replace a later one.
+
+The reverse prefix stops before any animated or wide-index mesh and
+before any box that could touch the far plane at clear depth. Blending
+and contact shadows retain their normal order and depth tests. Reversed
+index copies cost up to two MiB per area before page rounding. Missing
+copies restrict the reverse pass, preserving the forward draw order.
+This option defaults off for hardware comparison. If vertex reuse is
+also enabled, the reference order within a reordered opaque mesh is its
+new triangle order.
+
 ### Optional vertex reuse
 
 `-DDAO_GXM_REORDER_OPAQUE=ON` groups adjacent static triangles at upload.

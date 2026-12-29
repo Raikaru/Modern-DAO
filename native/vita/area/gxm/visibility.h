@@ -43,24 +43,30 @@ struct Bounds {
     float center[3], extent[3];
 };
 
+inline Bounds rangeBounds(const Vertex *vertices, const std::uint16_t *indices, unsigned count)
+{
+    const auto &v = vertices[*indices];
+    float lo[3] = {v.x, v.y, v.z}, hi[3] = {v.x, v.y, v.z};
+    for (unsigned i = 1; i < count; ++i) {
+        const auto &p = vertices[indices[i]];
+        lo[0] = std::min(lo[0], p.x); hi[0] = std::max(hi[0], p.x);
+        lo[1] = std::min(lo[1], p.y); hi[1] = std::max(hi[1], p.y);
+        lo[2] = std::min(lo[2], p.z); hi[2] = std::max(hi[2], p.z);
+    }
+    Bounds box;
+    for (unsigned j = 0; j < 3; ++j) {
+        box.center[j] = .5f * (lo[j] + hi[j]);
+        box.extent[j] = std::max(box.center[j] - lo[j], hi[j] - box.center[j]);
+    }
+    return box;
+}
+
 inline void appendBounds(std::vector<Bounds> &out, const Vertex *vertices,
                          const std::uint16_t *indices, unsigned count)
 {
     while (count) {
         const unsigned length = std::min(count, indicesPerRange);
-        const auto &v = vertices[*indices];
-        float lo[3] = {v.x, v.y, v.z}, hi[3] = {v.x, v.y, v.z};
-        for (unsigned i = 1; i < length; ++i) {
-            const auto &p = vertices[indices[i]];
-            lo[0] = std::min(lo[0], p.x); hi[0] = std::max(hi[0], p.x);
-            lo[1] = std::min(lo[1], p.y); hi[1] = std::max(hi[1], p.y);
-            lo[2] = std::min(lo[2], p.z); hi[2] = std::max(hi[2], p.z);
-        }
-        auto &bounds = out.emplace_back();
-        for (unsigned j = 0; j < 3; ++j) {
-            bounds.center[j] = .5f * (lo[j] + hi[j]);
-            bounds.extent[j] = std::max(bounds.center[j] - lo[j], hi[j] - bounds.center[j]);
-        }
+        out.push_back(rangeBounds(vertices, indices, length));
         count -= length;
         indices += length;
     }
