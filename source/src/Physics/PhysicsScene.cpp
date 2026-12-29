@@ -290,8 +290,14 @@ void Physics::PhysicsScene::SetPromoteStaticToKinematic(bool value)
 // FUNCTION: 0x00821080
 Physics::PhysicsActor *Physics::PhysicsScene::CreateActor(RigidBodyPrototype *prototype)
 {
+    if (!prototype)
+        return nullptr;
     PhysicsActor *actor = new PhysicsActor(0, static_cast<PhysicsScene *>(nxScene->userData));
-    actor->Create(prototype, 0, 0, 1);
+    if (!actor->Create(prototype, 0, 0, 1))
+    {
+        delete actor;
+        return nullptr;
+    }
     return actor;
 }
 
@@ -411,7 +417,8 @@ void PhysicsActorPairFiltering::onActorPairs(NxActorPairFilter *pairs, NxU32 cou
 // FUNCTION: 0x00821AD0
 Physics::PhysicsTrigger *Physics::PhysicsScene::CreateTrigger(RigidBodyPrototype *prototype, int b)
 {
-    return new PhysicsTrigger(CreateActor(prototype));
+    PhysicsActor *actor = CreateActor(prototype);
+    return actor ? new PhysicsTrigger(actor) : nullptr;
 }
 
 // FUNCTION: 0x00821B40

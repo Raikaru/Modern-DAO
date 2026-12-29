@@ -153,6 +153,19 @@ struct Model final : ISimulatable {
     }
 };
 
+void invalidGeometry()
+{
+    Scene test;
+    Model model(39);
+    auto &node = model.box(L"degenerate", dynamicBody, 1, 0x20, {0, 0, 2}, {0, .25f, .25f});
+    check(!model.AttachToPhysicsScene(test.scene), "empty actor must fail to attach");
+    check(!model.object->HasActorsOrCloths() && !node.actor, "rejected body not published");
+    test.step();
+    check(!node.updates, "no transform callback for a rejected body");
+    check(model.DetachFromPhysicsScene(test.scene), "rejected actor cleanup");
+    test.step();
+}
+
 void actorBinding()
 {
     Scene test;
@@ -531,6 +544,7 @@ int physicsBindingCheck()
     try {
         check(manager->Initialize(false, true), "physics initialization");
         const auto before = manager->GetNbScenes();
+        invalidGeometry();
         actorBinding();
         ragdoll();
         contacts();

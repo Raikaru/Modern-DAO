@@ -348,6 +348,8 @@ Physics::PhysicsObject::~PhysicsObject()
 Physics::PhysicsActor *Physics::PhysicsObject::CreateActor(Physics::RigidBodyPrototype *desc,
                                                            const ECBase::ECString &name, bool flag)
 {
+    if (!desc || !scene)
+        return nullptr;
     bool skip = false;
     if (desc->bodyType == 2 && scene->GetPromoteStaticToKinematic())
     {
@@ -399,7 +401,13 @@ Physics::PhysicsActor *Physics::PhysicsObject::CreateActor(Physics::RigidBodyPro
     else
         ppu = 0;
 
-    actor->Create(desc, ppu, type, 0);
+    if (!actor->Create(desc, ppu, type, 0))
+    {
+        // The render node does not own this actor until the call succeeds.
+        actor->SetSimulatableNode(nullptr);
+        delete actor;
+        return nullptr;
+    }
     actors.push_back(actor);
     return actor;
 }

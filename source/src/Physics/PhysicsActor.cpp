@@ -1096,7 +1096,6 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
         bodies.push_back(proto);
     }
 
-    bool failed = false;
     for (unsigned int i = 0; i < bodies.size(); ++i)
     {
         RigidBodyPrototype *body = bodies[i];
@@ -1127,7 +1126,7 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
             }
             AddDescShape(desc, shape);
         }
-        if (!shapesOK)
+        if (!shapesOK && ownerNode && ownerNode->GetOwnerSimulatable())
         {
             ownerNode->GetOwnerSimulatable()->GetAnimatable();
         }
@@ -1177,7 +1176,10 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
         NxActor *actor = scene->nxScene->createActor(desc);
         if (!actor)
         {
-            failed = true;
+            delete[] desc.name;
+            shapeDescs.DeleteAll(true);
+            PhysicsManager::Get()->Unlock();
+            lockScene->mutex.Unlock();
             continue;
         }
         actor->resetUserActorPairFiltering();
@@ -1225,7 +1227,9 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
     {
         scene->AddDynamicActor(this);
     }
-    return failed;
+    // A compound static may have valid children even when another shape
+    // was rejected. Publish an actor only if it owns a usable body.
+    return !nxActors.empty();
 }
 
 float Physics::ShapeRef::Volume() const
