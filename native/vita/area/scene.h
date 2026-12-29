@@ -67,6 +67,8 @@ public:
     using PlaceableChanges = std::vector<PlaceableChange>;
     bool hasPlaceable(unsigned record) const;
     std::vector<Vec3> placeableUsePoints(unsigned record) const;
+    // The selected object's own collider can terminate the sight line.
+    bool interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned slot = ~0u) const;
     bool canApplyChanges(const ResidentChanges &, const PlaceableChanges &,
                          unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr) const;
     bool applyChanges(const ResidentChanges &, const PlaceableChanges &,

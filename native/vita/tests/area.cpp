@@ -211,6 +211,12 @@ void placeableActivation()
         return scene.physics().stepFrom(scene.physics().feet(),cap,0,4);
     };
     const auto points = scene.placeableUsePoints(7);
+    const auto visible = [&](unsigned record, unsigned slot = world::unknown) {
+        return scene.interactionVisible({0,0,.8f},{0,4,0},record,slot);
+    };
+    expect(visible(7) && !visible(8,0) &&
+           !scene.interactionVisible({0,0,.8f},{0,0,-2},7,0),
+           "only the selected door can terminate a sight line");
     expect(scene.hasPlaceable(7) && !scene.hasPlaceable(8) && hit() && advance().feet.y<2 &&
            points.size()==2 && std::abs(points[0].y-1.2f)<.001f && std::abs(points[1].y-2.8f)<.001f &&
            pose()[13]==2 && pose()[1]==0,"closed door or authored use points");
@@ -218,6 +224,7 @@ void placeableActivation()
            !scene.setPlaceableActive(8,false) && hit(),"invalid placement changed state");
     expect(scene.setPlaceableState(7,1) && !hit() && advance().feet.y>3.9f && pose()[1]==0,
            "door opening was not applied at the simulation boundary");
+    expect(visible(8,0),"clear sight line was rejected");
     for (int i=0; i<15; ++i) scene.tick({});
     const auto mid = pose();
     expect(std::abs(mid[1]-.70710678f)<.001f && mid==pose(),"door redraw advanced the animation");
@@ -226,6 +233,7 @@ void placeableActivation()
            "door did not settle or close");
     expect(scene.applyChanges({{0,true}},{{7,0,{}},{7,1,{}}}) && scene.residentFeet(0) && !hit(),
            "simultaneous actor and door change");
+    expect(visible(8,0) && !visible(8) && !visible(7),"selected resident blocked its own sight line");
     unsigned resident = 99, record = 99;
     expect(!scene.canApplyChanges({},{{7,0,{}}},&resident,&record) && resident==0 && record==7 &&
            !scene.setPlaceableState(7,0) && !hit() && scene.residentFeet(0),

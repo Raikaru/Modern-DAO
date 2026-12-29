@@ -135,6 +135,17 @@ bool Scene::hasPlaceable(unsigned record) const
     return placeableIndex(record)!=world::unknown;
 }
 
+bool Scene::interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned slot) const
+{
+    const auto hit = world->ray(start,delta);
+    if (!hit) return true;
+    const auto body = hit->info.body;
+    if (body==collision::noBody) return false;
+    if (slot<visitors.size() && visitors[slot].body==body) return true;
+    const auto i = placeableIndex(record);
+    return i!=world::unknown && placed[i].body==body;
+}
+
 std::vector<Vec3> Scene::placeableUsePoints(unsigned record) const
 {
     const auto i = placeableIndex(record);
