@@ -1,6 +1,8 @@
 #pragma once
 
 #include "item.h"
+#include "properties.h"
+#include "teams.h"
 #include "hostility.h"
 #include "effect.h"
 #include "maps.h"
@@ -137,6 +139,9 @@ struct AreaContext {
     std::function<AddInStatus(std::string_view)> addIn;
     bool autoScreenshots{};
     std::function<unsigned(unsigned)> appearance;
+    const PropertyState *statistics{};
+    std::function<std::optional<bool>(unsigned)> immortal;
+    const Teams *teams{};
     unsigned nextEffectId{1};
 };
 struct LocalWrite {
@@ -223,6 +228,8 @@ struct AreaEffects {
     std::vector<std::pair<unsigned, bool>> plotGivers;
     std::vector<StoryCapture> captures;
     std::vector<FloatingText> floating;
+    std::vector<PropertyChange> propertyChanges;
+    std::vector<TeamMember> teamChanges;
     std::optional<unsigned> nextEffectId;
     std::vector<EffectApplication> applications;
     std::vector<unsigned> clearAmbient;

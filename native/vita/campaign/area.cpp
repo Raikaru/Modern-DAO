@@ -59,7 +59,9 @@ enum AreaCommand {
     AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
     GetCreatureGender = 263, GetStealthEnabled = 759, Substring = 102,
     TakeScreenshot = 599, DisplayFloatyMessage = 744, SetPlotGiver = 751, GetPrcEnabled = 828,
-    IntToFloat = 48, AppearanceType = 150
+    IntToFloat = 48, AppearanceType = 150, CreatureAttribute = 248,
+    CreaturePropertyType = 739, SetCreatureProperty = 740, UpdateCreatureProperty = 741,
+    SetTeamId = 806, GetTeamId = 807, GetTeam = 808
 };
 std::string key(std::string name)
 {
@@ -573,6 +575,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto *value = context.lookupObject(id);
         return value && value->type == ScriptConst::OBJECT_TYPE_CREATURE;
     }
+    float property(unsigned actor, int stat, int mode) const
+    {
+        if (context.statistics)
+            return context.statistics->get(context, out.propertyChanges, actor, stat, mode);
+        if (!context.property) throw UnsupportedScript("Missing actor property");
+        return context.property(actor, stat, mode);
+    }
     bool hostile(unsigned first, unsigned second) const
     {
         if (!creature(first) || !creature(second)) return false;
@@ -910,10 +919,9 @@ public:
             const auto target = object();
             if (target == ~0u) { vm.StackPushInteger(0); break; }
             if (creature(target)) {
-                if (!context.property) throw UnsupportedScript("Missing actor health");
                 // GetHealth converts the depletable's current value to int
                 // before ForScript_IsDead compares it with zero.
-                const auto hp = context.property(target, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                const auto hp = property(target, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
                                                  ScriptConst::PROPERTY_VALUE_CURRENT);
                 if (!std::isfinite(hp)) invalid();
                 vm.StackPushInteger(hp < 1.f);
@@ -931,12 +939,71 @@ public:
             }
             break;
         }
-        case CreatureProperty: {
+        case CreatureProperty: case CreatureAttribute: {
             arity(3);
             const auto obj = object();
-            const int property = integer(), mode = integer();
-            if (!context.property) throw std::runtime_error("Missing actor property");
-            vm.StackPushFloat(context.property(obj, property, mode));
+            const int stat = integer(), mode = integer();
+            const float value = creature(obj) ? property(obj, stat, mode) : -1.f;
+            if (id == CreatureProperty) vm.StackPushFloat(value);
+            else {
+                if (!std::isfinite(value) || double(value) < std::numeric_limits<int>::min() ||
+                    double(value) > std::numeric_limits<int>::max()) invalid();
+                vm.StackPushInteger(int(value));
+            }
+            break;
+        }
+        case CreaturePropertyType: {
+            arity(2);
+            const auto obj = object();
+            const int stat = integer();
+            if (!creature(obj)) vm.StackPushInteger(0);
+            else if (context.statistics) vm.StackPushInteger(context.statistics->type(stat));
+            else throw UnsupportedScript("Missing creature property definitions");
+            break;
+        }
+        case SetCreatureProperty: case UpdateCreatureProperty: {
+            arity(4);
+            const auto obj = object();
+            const int stat = integer();
+            float value;
+            if (!vm.StackPopFloat(&value) || !std::isfinite(value)) invalid();
+            const int mode = integer();
+            if (!creature(obj)) break;
+            if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
+            std::optional<bool> immortal;
+            if (stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH && context.immortal)
+                immortal = context.immortal(obj);
+            context.statistics->write(context, out.propertyChanges, obj, stat, mode, value,
+                                      id == UpdateCreatureProperty, immortal);
+            break;
+        }
+        case SetTeamId: case GetTeamId: {
+            arity(id == SetTeamId ? 2 : 1);
+            const auto obj = object();
+            if (!context.teams) throw UnsupportedScript("Missing area teams");
+            if (id == SetTeamId) context.teams->assign(obj, integer(), out.teamChanges);
+            else vm.StackPushInteger(context.teams->get(obj, out.teamChanges));
+            break;
+        }
+        case GetTeam: {
+            if (argc != 1 && argc != 2) invalid();
+            const int team = integer();
+            unsigned mask = ScriptConst::OBJECT_TYPE_CREATURE;
+            if (argc == 2) {
+                // GETTEAM uses the highest set bit to choose one engine
+                // type rather than matching a union of object masks.
+                mask = unsigned(integer());
+                if (!mask || int(mask) < 0) throw UnsupportedScript("Invalid script team type");
+                while (mask & (mask - 1)) mask &= mask - 1;
+            }
+            ScriptArray::ObjectArray ids;
+            if (team != -1) {
+                if (!context.teams) throw UnsupportedScript("Missing area teams");
+                for (auto obj : context.teams->members(team, mask, out.teamChanges))
+                    ids.push_back(obj);
+            }
+            ScriptArray results(&ids);
+            if (!vm.StackPushArray(&results)) invalid();
             break;
         }
         case GetParty: arity(1); object(); vm.StackPushObject(-1); break;

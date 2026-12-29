@@ -144,6 +144,7 @@ struct ReplayScene {
 
 struct Scene {
     ReplayScene registry;
+    Teams teams;
     std::map<unsigned, world::Point> positions;
     std::map<unsigned, GroupMember> groups;
     std::map<unsigned, bool> interactive;
@@ -179,6 +180,11 @@ struct Scene {
             if (row.appearance != world::unknown) appearances[id] = row.appearance;
             if (row.interactive != world::unknown) interactive[id] = row.interactive != 0;
             const auto *entry = area.behavior(unsigned(i));
+            teams.add(id, unsigned(registry.objects.at(id).type), entry ? int(entry->team) : -1);
+            if (entry && entry->stealth != world::unknown) {
+                traits[id].id = id;
+                traits[id].stealth = int(entry->stealth);
+            }
             if (entry && entry->race != world::unknown) {
                 traits[id].id = id;
                 traits[id].race = int(entry->race);
@@ -191,6 +197,7 @@ struct Scene {
             if (it == groups.end()) throw UnsupportedScript("Missing object group");
             return it->second;
         });
+        context.teams = &teams;
         context.savedActor = [this, &save](unsigned id) -> const Actor * {
             if (const auto *found = save.findActor(id)) return found;
             const auto it = traits.find(id);

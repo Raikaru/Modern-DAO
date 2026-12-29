@@ -31,6 +31,8 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
     context.gameMode = ScriptConst::GM_DIALOG;
     PlotState state;
     context.livePlots = &state;
+    PropertyState stats = *context.statistics;
+    context.statistics = &stats;
     Hostility groups;
     if (context.hostility) groups = *context.hostility;
     context.hostility = &groups;
@@ -75,6 +77,11 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         total.actorSwitches += unsigned(effects.actorSwitches.size());
         total.signals += unsigned(effects.queued.size());
         state.apply(effects.plotChanges);
+        stats.apply(effects.propertyChanges);
+        scene.teams.apply(effects.teamChanges);
+        for (const auto &change : effects.propertyChanges)
+            if (change.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH)
+                scene.alive[change.actor] = change.next.current >= 1.f;
         for (const auto &op : effects.moneyChanges) if (op.shared && wallet) *wallet = op.apply(*wallet);
         for (auto [id, enabled] : effects.interactionChanges) scene.interactive[id] = enabled;
         if (effects.floatSeed) context.floatSeed = *effects.floatSeed;
@@ -142,6 +149,8 @@ int replayDialogs(int argc, char **argv)
     auto base = prepare(save, index);
     base.module = module.instantiate(base.module.id);
     base.worksheets = &tables;
+    const PropertyState statistics(tables);
+    base.statistics = &statistics;
     base.plots = &plots;
     base.bank = &bank;
     base.localized = [&](unsigned id) { return talk.find(id).value_or(""); };

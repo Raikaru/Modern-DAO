@@ -272,9 +272,12 @@ int replayAreas(int argc, char **argv)
     std::optional<Plots> plots;
     std::optional<ScriptBank> bank;
     std::optional<Worksheets> tables;
+    std::optional<PropertyState> statistics;
     if (tablePath) {
         tables.emplace(tablePath);
         context.worksheets = &*tables;
+        statistics.emplace(*tables);
+        context.statistics = &*statistics;
         std::printf("worksheets=%zu cached_bytes=%zu\n", tables->count(), tables->cachedBytes());
     }
     if (plotPath) {

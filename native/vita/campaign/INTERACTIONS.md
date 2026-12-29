@@ -7,6 +7,30 @@ with an area destination. The scripts decide whether to travel, signal the
 campaign module or do nothing. A destination string alone never moves a
 character.
 
+## Actor statistics and teams
+
+Create a `PropertyState` from the campaign worksheets once per session.
+Bind its address to `AreaContext::statistics`, bind the saved actors with
+`bindParty` and provide `immortal` where the current health floor is known.
+The state uses the ordinary, heroic and shared party tables and recomputes
+linked totals from current inputs. On a successful dispatch, call
+`statistics.apply(effects.propertyChanges)`. The ordered changes retain
+the actor, storage owner, previous values and new values for the host's
+notifications. Damage, death reactions, regeneration and ability effects
+remain separate simulation work.
+
+For each area, build a `Teams` in registration order with
+`add(id, scriptType, team)`. Include inactive placements and objects with
+no initial team (−1). Bind `AreaContext::teams` to this area index and
+apply `effects.teamChanges` on success. A team assignment removes and
+re-inserts the member even when its team ID is unchanged. Group reactions
+remain independent.
+
+`dao_property_tests` checks staged script writes, active team ordering,
+limits, health and attribute formulas, and shared party state. Pass the
+private DVG and DVI4 (or newer) files in that order to also compare
+unlinked values against the collector for every saved party member.
+
 ## Trigger replay
 
 Use `--triggers` immediately before the optional area resource when
