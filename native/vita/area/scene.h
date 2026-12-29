@@ -2,6 +2,9 @@
 #include "assets.h"
 #include "follower.h"
 #include "skinning/skinning.h"
+#ifdef DAO_AREA_PARALLEL_SKINNING
+#include "skinning/pair.h"
+#endif
 #include <array>
 #include <memory>
 
@@ -61,6 +64,7 @@ private:
         bool advance(float stride, const Header &h);
     };
     void animate(const Cycle &cycle, bool guest);
+    void samplePalette(const Cycle &cycle, unsigned first, unsigned end);
     void poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
                    unsigned first, unsigned end, bool local);
     struct Visitor {
@@ -90,6 +94,9 @@ private:
     std::vector<Cell> cells;
     std::vector<Animated> avatar;
     std::vector<Palette> pose;
+#ifdef DAO_AREA_PARALLEL_SKINNING
+    std::unique_ptr<skinning::Pair> partySkinning;
+#endif
     std::vector<unsigned> playerParts, memberParts;
     Follower ally;
     unsigned actorLimit;

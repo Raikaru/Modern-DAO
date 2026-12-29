@@ -42,3 +42,31 @@ and temporary sorting storage. They do not measure physical frame time.
 | Dalish Forest | 13 | 12,853 | 8,919 | 308,472 | 260,174 |
 | Elven Ruins | 13 | 12,853 | 8,919 | 308,472 | 260,174 |
 | Denerim Market | 4 | 4,397 | 2,702 | 105,528 | 84,278 |
+
+## Optional paired animation
+
+`-DDAO_AREA_PARALLEL_SKINNING=ON` enables a persistent helper for the
+DAV v3 party. The default is off for hardware comparisons. It only runs
+when both playheads need a new pose. Simulation, input, collision, palette
+interpolation and draw preparation stay on the main thread. Sampling
+both playheads first is important because the NEON kernel reads the whole
+shared palette. The caller joins the results before the next view.
+
+The split is chosen at load time near half the active transform count.
+The two threads have disjoint output meshes and revision counters. The
+scene owns their inputs and outputs for the worker's entire lifetime.
+If thread or semaphore creation fails, normal serial updates continue.
+Single-actor scenes, crowd poses and resets keep the serial path.
+
+On Vita the helper requests a 64 KiB thread stack. The VitaSDK release
+compiler reports 16,472 bytes for the NEON kernel, mainly its 256-entry
+palette. This is a compiler estimate and excludes runtime overhead.
+The two semaphores and four pointers per part are allocated once. No
+worker queue or staging vertex copy is added per update.
+
+For a comparison, build with the option both off and on and use identical
+party packs, clocks, texture budget, cadence, resolution and recorded
+inputs. Compare simulation time, displayed frame intervals, missed
+refreshes, and all movement and contact counters. The solo area provides
+a control. The enabled host test also exercises repeated startup,
+shutdown, changing poses, revision wraparound and alternating kernels.

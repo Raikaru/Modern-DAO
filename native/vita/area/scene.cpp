@@ -105,6 +105,24 @@ Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors)
         a.bind.assign(start, assets.skins.data() + m.firstSkin, m.vertexCount);
         a.result.assign(start, start + m.vertexCount);
     }
+#ifdef DAO_AREA_PARALLEL_SKINNING
+    if (hasCompanion()) {
+        // DAV validation guarantees distinct player and companion meshes.
+        // All storage addressed here stays fixed for the entire scene.
+        std::vector<skinning::Pair::Part> parts;
+        parts.reserve(playerParts.size() + memberParts.size());
+        for (const auto *actor : {&playerParts, &memberParts}) {
+            for (const auto index : *actor) {
+                const auto i = assets.instances[index].mesh;
+                auto &anim = avatar[i];
+                if (anim.bind.empty()) continue;
+                parts.push_back({&anim.bind, assets.skins.data() + assets.meshes[i].firstSkin,
+                                 anim.result.data(), &anim.revision});
+            }
+        }
+        partySkinning = skinning::Pair::create(std::move(parts));
+    }
+#endif
     opaque.reserve(assets.instances.size());
     alpha.reserve(assets.instances.size());
     renderer.upload(assets.upload());
@@ -204,8 +222,20 @@ void Scene::tick(Input input, Physics::Clock clock)
     updateCamera();
     if (input.inspect) inspect();
     if (clock) lastPhysics = clock() - start;
-    if (leaderCycle.advance(stride,assets.header)) animate(leaderCycle,false);
-    if (hasCompanion() && memberCycle.advance(member.travelled,assets.header)) animate(memberCycle,true);
+    const bool leaderMoved = leaderCycle.advance(stride,assets.header);
+    const bool memberMoved = hasCompanion() && memberCycle.advance(member.travelled,assets.header);
+#ifdef DAO_AREA_PARALLEL_SKINNING
+    if (leaderMoved && memberMoved && partySkinning) {
+        // The NEON kernel transposes the whole shared DAV v3 palette.
+        // Finish both playheads before either thread starts reading it.
+        samplePalette(leaderCycle, 0, assets.member.firstBone);
+        samplePalette(memberCycle, assets.member.firstBone, assets.header.bones);
+        partySkinning->update(pose.data(), assets.header.bones, usingNeon());
+        return;
+    }
+#endif
+    if (leaderMoved) animate(leaderCycle,false);
+    if (memberMoved) animate(memberCycle,true);
 }
 
 void Scene::updateCamera(bool findClearView)
@@ -282,8 +312,7 @@ void Scene::animate(const Cycle &cycle, bool guest)
               !visitors.empty());
 }
 
-void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
-                      unsigned first, unsigned end, bool local)
+void Scene::samplePalette(const Cycle &cycle, unsigned first, unsigned end)
 {
     const auto &h = assets.header;
     const auto walk = cycle.walk, blend = cycle.blend;
@@ -298,6 +327,13 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
             pose[k].m[n] = rest + blend * (u[n] + t*(v[n]-u[n]) - rest);
         }
     }
+}
+
+void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
+                      unsigned first, unsigned end, bool local)
+{
+    const auto &h = assets.header;
+    samplePalette(cycle, first, end);
     for (const auto index : parts) {
         const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];

@@ -1,4 +1,7 @@
 #include "skinning.h"
+#ifdef DAO_AREA_PARALLEL_SKINNING
+#include "pair.h"
+#endif
 #ifdef DAO_SKINNING_PACKS
 #include "../assets.h"
 #endif
@@ -218,6 +221,49 @@ void seams()
     comparison.finish("rebuilt");
 }
 
+#ifdef DAO_AREA_PARALLEL_SKINNING
+void paired()
+{
+    using skinning::Pair;
+    check(!Pair::create({}), "Empty party started a thread");
+    std::vector<Vertex> bind(129);
+    std::vector<Skin> weights(bind.size());
+    for (unsigned i = 0; i < bind.size(); ++i) {
+        bind[i] = {float(i%17), .25f, -2, i, std::uint16_t(i), 0, 17, -34, 108, 64};
+        weights[i] = {{0,1,0,0},{38,217,0,0}};
+    }
+    skinning::BindPose plan;
+    plan.assign(bind.data(),weights.data(),unsigned(bind.size()));
+    std::array<std::vector<Vertex>,5> results;
+    std::array<std::uint32_t,5> revisions{};
+    std::vector<Pair::Part> parts;
+    for (unsigned i = 0; i < results.size(); ++i) {
+        results[i] = bind;
+        parts.push_back({&plan, weights.data(), results[i].data(), &revisions[i]});
+    }
+    check(!Pair::create({parts.front()}), "Single part started a thread");
+    Palette pose[] = {{{1,0,0,0, 0,1,0,0, 0,0,1,0}},
+                      {{0,1,0,2, -1,0,0,1, 0,0,1,-3}}};
+    for (unsigned trial = 0; trial < 4; ++trial) {
+        auto pair = Pair::create(parts);
+        check(bool(pair), "Unable to start the party worker");
+        revisions.fill(~0u);
+        auto expected = bind;
+        for (unsigned tick = 1; tick <= 512; ++tick) {
+            pose[1].m[3] = 1.f/tick;
+            pose[0].m[4] = float(tick)/256;
+            pair->update(pose, 2, tick % 2);
+            skinning::apply(bind.data(),weights.data(),expected.data(),unsigned(bind.size()),pose,2,false);
+            for (unsigned i = 0; i < results.size(); ++i) {
+                check(revisions[i] == tick, "A party mesh was not updated exactly once");
+                check(!std::memcmp(results[i].data(),expected.data(),bind.size()*sizeof(Vertex)),
+                      "Parallel pose did not finish before presentation");
+            }
+        }
+    }
+}
+#endif
+
 #ifdef DAO_SKINNING_PACKS
 void animation(const char *directory, AreaId area)
 {
@@ -275,6 +321,9 @@ int main(int argc, char **argv)
         synthetic();
         weightLanes();
         seams();
+#ifdef DAO_AREA_PARALLEL_SKINNING
+        paired();
+#endif
 #ifdef DAO_SKINNING_PACKS
         if (argc == 2) {
             for (auto area : {AreaId::forest, AreaId::ruins, AreaId::denerim}) animation(argv[1], area);
