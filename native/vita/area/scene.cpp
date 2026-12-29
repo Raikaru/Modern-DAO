@@ -113,7 +113,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors)
     }
 #ifdef DAO_AREA_PARALLEL_SKINNING
     if (hasCompanion()) {
-        // DAV validation guarantees distinct player and companion meshes.
+        // Validation guarantees distinct player and companion meshes.
         // All storage addressed here stays fixed for the entire scene.
         std::vector<skinning::Pair::Part> parts;
         parts.reserve(playerParts.size() + memberParts.size());
@@ -237,11 +237,12 @@ void Scene::tick(Input input, Physics::Clock clock)
     const bool memberMoved = hasCompanion() && memberCycle.advance(member.travelled,assets.header);
 #ifdef DAO_AREA_PARALLEL_SKINNING
     if (leaderMoved && memberMoved && partySkinning) {
-        // The NEON kernel transposes the whole shared DAV v3 palette.
+        // The NEON kernel transposes the shared moving-party palette.
         // Finish both playheads before either thread starts reading it.
+        const unsigned bones = assets.partyBones();
         samplePalette(leaderCycle, 0, assets.member.firstBone);
-        samplePalette(memberCycle, assets.member.firstBone, assets.header.bones);
-        partySkinning->update(pose.data(), assets.header.bones, usingNeon());
+        samplePalette(memberCycle, assets.member.firstBone, bones);
+        partySkinning->update(pose.data(), bones, usingNeon());
         return;
     }
 #endif
@@ -317,10 +318,9 @@ void Scene::animate(const Cycle &cycle, bool guest)
 {
     const auto &h = assets.header;
     if (!h.bones) return;
-    const auto playerEnd = visitors.empty() ? h.bones : assets.population.residents[0].actor.firstBone;
-    const unsigned split = hasCompanion() ? assets.member.firstBone : playerEnd;
-    poseParts(cycle,guest ? memberParts : playerParts,guest ? split : 0,guest ? h.bones : split,
-              !visitors.empty());
+    const auto partyEnd = assets.partyBones();
+    const unsigned split = assets.hasCompanion() ? assets.member.firstBone : partyEnd;
+    poseParts(cycle,guest ? memberParts : playerParts,guest ? split : 0,guest ? partyEnd : split,false);
 }
 
 void Scene::samplePalette(const Cycle &cycle, unsigned first, unsigned end)
@@ -343,15 +343,15 @@ void Scene::samplePalette(const Cycle &cycle, unsigned first, unsigned end)
 void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
                       unsigned first, unsigned end, bool local)
 {
-    const auto &h = assets.header;
     samplePalette(cycle, first, end);
+    const auto boneCount = local ? end-first : assets.partyBones();
     for (const auto index : parts) {
         const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
         const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
         anim.bind.update(weights, anim.result.data(), pose.data()+(local ? first : 0),
-                         local ? end-first : h.bones, usingNeon());
+                         boneCount, usingNeon());
         if (!++anim.revision) ++anim.revision;
     }
 }

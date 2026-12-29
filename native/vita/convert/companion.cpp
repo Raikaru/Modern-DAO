@@ -294,7 +294,7 @@ void companion(Pack &pack, const Installation &game, const data::fs::path &save,
 }
 
 void residents(Pack &pack, const Installation &game, const data::fs::path &save,
-               const data::Party &party, Word count, Word lod, Word maxSize)
+               const data::Party &party, Word count, Word lod, Word maxSize, bool optional)
 {
     require(count && count<=Population::capacity,"Invalid resident count");
     const Gff file(data::readFile(save),"SAVE");
@@ -363,7 +363,7 @@ void residents(Pack &pack, const Installation &game, const data::fs::path &save,
             catch (const std::out_of_range &) { ++skipped; continue; }
             attachResident(pack,guest,seconds);
         }
-        require(pack.population.count>0,"No supported active residents with idle clips in the saved area");
+        require(optional || pack.population.count>0,"No supported active residents with idle clips in the saved area");
         std::printf("residents=%u requested=%u skipped=%u\n",pack.population.count,count,skipped);
         return;
     }

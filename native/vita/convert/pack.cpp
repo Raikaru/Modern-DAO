@@ -172,10 +172,16 @@ void Pack::write(const fs::path &file, View physics)
     require(*reinterpret_cast<const unsigned char *>(&endian) == 1, "Converter requires a little-endian host");
     auto &h = header;
     const bool characterOnly = !physics.p && !physics.size;
-    const bool crowd = h.version==crowdAreaVersion;
+    const bool crowd = hasPopulation(h.version);
+    const bool party = hasPartyMember(h.version);
     if (crowd) {
-        require(!characterOnly && population.count && population.count<=Population::capacity,
+        require(!characterOnly && population.count && population.count<=Population::capacity && h.frames<=64,
                 "Invalid resident count");
+        if (party) {
+            const auto &first = population.residents[0].actor;
+            require(first.firstMesh > member.firstMesh && first.firstBone > member.firstBone,
+                    "Resident overlaps party");
+        }
         Word first = 0, bone = 0;
         for (Word i = 0; i < population.count; ++i) {
             const auto &entry = population.residents[i];
@@ -189,7 +195,7 @@ void Pack::write(const fs::path &file, View physics)
         require(h.bones-bone<=256,"Resident exceeds byte bone range");
     }
     require(supportedAreaVersion(h.version) &&
-            (h.version != partyAreaVersion ||
+            (!party ||
              (!characterOnly && member.firstMesh && member.firstMesh < meshes.size() &&
               member.firstBone && member.firstBone < h.bones)), "Invalid party metadata");
     if (characterOnly) {
@@ -244,7 +250,7 @@ void Pack::write(const fs::path &file, View physics)
     writeVector(out,skins);
     writeVector(out,palettes);
     writeVector(out,rooms);
-    if (h.version == partyAreaVersion)
+    if (party)
         out.write(reinterpret_cast<const char *>(&member),sizeof(member));
     if (crowd) out.write(reinterpret_cast<const char *>(&population),sizeof(population));
     writeVector(out,pixels);

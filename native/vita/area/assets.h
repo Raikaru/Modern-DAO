@@ -17,12 +17,19 @@ struct AssetPack {
     Header header;
     PartyMember member;
     Population population;
-    bool hasCompanion() const { return header.version == partyAreaVersion; }
-    bool companionMesh(unsigned mesh) const { return hasCompanion() && mesh >= member.firstMesh; }
+    bool hasCompanion() const { return hasPartyMember(header.version); }
+    unsigned partyBones() const {
+        return population.count ? population.residents[0].actor.firstBone : header.bones;
+    }
+    bool companionMesh(unsigned mesh) const {
+        return hasCompanion() && mesh >= member.firstMesh &&
+               (!population.count || mesh < population.residents[0].actor.firstMesh);
+    }
     struct BoneRange { unsigned first, count; };
     // DAV v3 weights address a shared palette. Version 4 indices are
     // actor-local so a large scene can keep one-byte skinning weights.
     BoneRange bonesFor(unsigned mesh) const;
+    void arrive(Vec3 feet, float yaw);
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

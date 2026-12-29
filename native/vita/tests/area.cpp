@@ -175,6 +175,16 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         pack.validate();
     }
     if (pack.hasCompanion()) {
+        const auto originalHeader = pack.header;
+        const auto originalMember = pack.member;
+        const auto originalRoster = pack.population;
+        pack.arrive({1,2,3},.5f);
+        const auto gap = std::hypot(pack.member.spawn[0]-1,pack.member.spawn[1]-2);
+        expect(gap > pack.header.radius+pack.member.radius && pack.member.spawn[2] == 3 &&
+               !std::memcmp(&pack.population,&originalRoster,sizeof(originalRoster)),
+               "arrival changed resident positions or overlapped the moving party");
+        pack.header = originalHeader;
+        pack.member = originalMember;
         const auto split = pack.member.firstBone;
         pack.member.firstBone = pack.header.bones;
         invalid([&] { pack.validate(); });
@@ -184,6 +194,27 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         pack.skins[pos] = {{0,0,0,0},{255,0,0,0}};
         invalid([&] { pack.validate(); });
         pack.skins[pos] = skin;
+        if (pack.population.count) {
+            const auto &resident = pack.population.residents[0].actor;
+            expect(pack.header.version == populatedPartyVersion &&
+                   pack.companionMesh(pack.member.firstMesh) && !pack.companionMesh(resident.firstMesh) &&
+                   pack.partyBones() == resident.firstBone && pack.partyBones() <= 256,
+                   "combined roster boundaries");
+            const auto member = pack.member;
+            pack.member.firstMesh = resident.firstMesh;
+            invalid([&] { pack.validate(); });
+            pack.member = member;
+            pack.member.firstBone = resident.firstBone;
+            invalid([&] { pack.validate(); });
+            pack.member = member;
+            if (resident.firstBone < 256) {
+                // In range for the whole palette and in the guest half,
+                // but a resident's palette is not shared with the party.
+                pack.skins[pos] = {{std::uint8_t(resident.firstBone),0,0,0},{255,0,0,0}};
+                invalid([&] { pack.validate(); });
+                pack.skins[pos] = skin;
+            }
+        }
         pack.validate();
     }
     r.verify = true;

@@ -28,7 +28,7 @@ struct Mock final : Renderer {
 
     void upload(const Upload &u) override
     {
-        party = u.header.version == partyAreaVersion;
+        party = hasPartyMember(u.header.version);
         if (!u.streamed) return;
         cache.budgetBytes = u.streamed->budgetBytes;
         cache.poolBytes = u.streamed->poolBytes;

@@ -123,8 +123,8 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
         scene = packs / (area+".dav")
         with scene.open("rb") as f:
             sig, version = struct.unpack("<8sI", f.read(12))
-        party = version == 3 and row.get("actor_limit",1)>0
-        check(sig == b"DAOVITA\0" and version in (2, 3, 4) and row["companion"] == int(party)
+        party = version in (3, 5) and row.get("actor_limit",1)>0
+        check(sig == b"DAOVITA\0" and version in (2, 3, 4, 5) and row["companion"] == int(party)
               and scene.stat().st_size == row["dav_bytes"], "wrong scene")
     for i, r in enumerate(rows):
         label, frames = ("warmup", 60) if not i else ("total", 1800) if i == 11 else (str(i), 180)

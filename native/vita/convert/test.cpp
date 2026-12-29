@@ -158,6 +158,23 @@ Pack animated(Word count, float x)
 
 void party()
 {
+    Header leader{};
+    leader.spawn[0] = 11;
+    leader.spawn[1] = 42;
+    leader.spawn[2] = -3;
+    leader.yaw = 1.57079633f;
+    Header member{};
+    member.spawn[0] = 105;
+    member.spawn[1] = 200;
+    member.spawn[2] = 90;
+    data::Character start{};
+    start.feet = {100,200,90};
+    atArrival(leader,start,member);
+    check(std::abs(member.spawn[0]-11)<.001f && std::abs(member.spawn[1]-40.65f)<.001f &&
+          member.spawn[2]==-3 && member.yaw==leader.yaw,"Relocated party formation changed");
+    start.feet = {member.spawn[0],member.spawn[1],member.spawn[2]};
+    atArrival(leader,start,member);
+    check(std::abs(member.spawn[1]-41.1f)<.001f,"Coincident companion not separated");
     auto area = animated(2,10);
     const auto guest = animated(3,20);
     const auto firstBytes = area.pixels.size();
@@ -282,7 +299,28 @@ void residentPalettes()
     reject(full,second,5);
     auto partyArea = animated(1,0);
     attachCompanion(partyArea,animated(1,0));
-    reject(partyArea,second,5);
+    attachResident(partyArea,second,5);
+    attachResident(partyArea,first,10);
+    check(partyArea.header.version==populatedPartyVersion &&
+          partyArea.member.firstMesh==1 && partyArea.member.firstBone==1 &&
+          partyArea.population.count==2 && partyArea.header.bones==260 &&
+          partyArea.population.residents[0].actor.firstMesh==2 &&
+          partyArea.population.residents[0].actor.firstBone==2 &&
+          partyArea.population.residents[1].actor.firstMesh==3 &&
+          partyArea.population.residents[1].actor.firstBone==4,
+          "Incorrect populated party boundaries");
+    check(partyArea.skins[3].bone[0]==1 && partyArea.skins[6].bone[0]==0 &&
+          partyArea.skins[9].bone[1]==255,"Combined roster changed skin addressing");
+    for (Word frame = 0; frame < 3; ++frame) {
+        const auto offset = frame*partyArea.header.bones;
+        check(partyArea.palettes[offset+1].m[3]==float(frame) &&
+              partyArea.palettes[offset+3].m[3]==float(2000+frame*2+1) &&
+              partyArea.palettes[offset+259].m[3]==float(1000+frame*256+255),
+              "Combined roster changed frame addressing");
+    }
+    auto broken = animated(1,0);
+    broken.header.version = populatedPartyVersion;
+    reject(broken,second,5);
 }
 
 void distantMesh()

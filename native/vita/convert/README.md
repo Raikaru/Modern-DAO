@@ -136,11 +136,27 @@ For Denerim Market, use a copy of a save made inside the market. Prepare the sam
 
     "$HOME/dao-converter-build/dao_vita_convert" --game "$GAME" --out "$HOME/dao-market-test" --bc --simplify --max-texture 512 --player-lod 2 --area denerim --save "$HOME/market/savegame.das" --residents 4
 
-`--residents` takes a limit from 1 through 12. It requires `--area` and `--save` and cannot be combined with `--static`, `--companion` or `--with-companion`. The command produces the selected area pair with its usual collision file. The player starts at the selected party member's saved position. The converter takes residents from the active area's creature list in order of distance to the player. It skips inactive, hidden, pooled, dead and unsupported entries. The summary reports the number converted. If no supported residents are present, conversion stops before replacing either output file.
+`--residents` takes a limit from 1 through 12 and reads an area-matched `--save`. It accepts `--area` or `--resource` and requires an animated player. The converter takes residents from the active area's creature list in order of distance to the player. It skips inactive, hidden, pooled, dead and unsupported entries. The summary reports the number converted. By default, if no supported residents are present, conversion stops before replacing either output file.
 
 Residents retain the positions and headings in the save. The converter resolves each creature's template, compiled head, clothing or separate armor set, and the pause loop identified by the animation table and tree. It samples 35 loop poses plus a resting pose and stores the clip's original duration. Skin indices start at zero for each actor. The full frame can contain up to 2,048 bones. Resident materials are capped at 128 pixels in BC1 or BC3. The viewer derives a stationary collision capsule from the saved dimensions for each valid placement. Their animations are ambient only. This feature omits conversation, combat, pathfinding and scripts. A character selected by proximity may be outside the opening camera view.
 
 On the tested Market save, 55 of 90 active non-party records resolved to supported humanoids. Four added 25 draws and 1,935,608 bytes of stored data at LOD 2. Twelve added 71 draws and 5,351,148 bytes. These are stored mesh counts before view culling. The tested forest and ruins saves contained no supported living, idle humanoids in their area creature lists.
+
+## Moving party and residents
+
+The current source build supports **DAV v5** for a moving companion and a local roster in one area. Keep these files separate from data for older viewers. Version 5 writes both existing descriptors after the room table, starting with the companion. The leader and companion share one palette of at most 256 bones. Residents use actor-local indices into the remaining palette ranges. The total limit remains 2,048 bones across at most 64 samples per populated area. A scene containing only a companion still writes v3. A populated area without a companion still writes v4.
+
+Use this example with local copies of a saved party and a save from the Market. The two paths may refer to the same file.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource den200ar_market \
+        --waypoint den200wp_from_wonders --save "$MARKET_SAVE" \
+        --party-save "$PARTY_SAVE" --residents 4 --resident-lod 3 \
+        --player-lod 2 --max-texture 256 --bc --simplify --packed-collision
+
+* `--save` supplies the area's own residents and must match both the campaign area and its layout. Using a waypoint with this option selects residents near the new arrival. Their world coordinates and heading remain as saved.
+* `--party-save` implies `--with-companion` and can supply a traveling companion from a different area. Only the companion travels. The converter carries the saved relative bearing to the new arrival, bounds separation to the follower's normal range and uses the target ground elevation. The runtime verifies support against world collision. Use `--with-companion` with a local save and no waypoint to preserve both actors' original starting positions.
+* `--resident-lod` accepts 0, 2 or 3 for resident equipment. It defaults to the player detail setting. Compiled face geometry stays at its authored detail.
+* `--allow-missing-actors` explicitly permits an absent roster or unsupported actors. It reports omissions and writes the appropriate solo, party or resident format for the actors actually added. An unreadable supplied save, a mismatched local area, missing waypoint or invalid combined geometry still fails conversion.
 
 ## Detail and compatibility
 

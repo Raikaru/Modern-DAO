@@ -9,8 +9,15 @@ namespace dao::vita {
 constexpr std::uint32_t areaVersion = 2;
 constexpr std::uint32_t partyAreaVersion = 3;
 constexpr std::uint32_t crowdAreaVersion = 4;
+constexpr std::uint32_t populatedPartyVersion = 5;
+constexpr bool hasPartyMember(std::uint32_t version) {
+    return version == partyAreaVersion || version == populatedPartyVersion;
+}
+constexpr bool hasPopulation(std::uint32_t version) {
+    return version == crowdAreaVersion || version == populatedPartyVersion;
+}
 constexpr bool supportedAreaVersion(std::uint32_t v) {
-    return v == areaVersion || v == partyAreaVersion || v == crowdAreaVersion;
+    return v == areaVersion || hasPartyMember(v) || hasPopulation(v);
 }
 constexpr std::uint32_t noSkin = 0xffffffffu;
 enum MeshFlag : std::uint32_t {
@@ -50,7 +57,7 @@ struct Room {
     std::uint32_t visibleMask; // Includes the current room
 };
 
-// DAV v3 only. One descriptor follows the room table, before texels.
+// DAV v3 and v5. One descriptor follows the room table, before texels.
 // Guest meshes and palette slots form contiguous suffixes of the tables.
 // All poses use the same sample count and rate, with separate playheads.
 struct PartyMember {
@@ -59,9 +66,10 @@ struct PartyMember {
 };
 static_assert(sizeof(PartyMember) == 32);
 
-// DAV v4 stores a fixed-size roster after rooms instead of the v3 follower.
-// Each actor occupies the mesh and bone ranges up to the next actor or
-// end of the table. Skin indices are local to that actor's bone range.
+// DAV v4 stores a fixed-size roster after rooms. DAV v5 writes it after
+// the v3 follower descriptor. Each resident occupies a suffix up to the
+// next resident or the end of both tables. Resident skin indices are
+// local. The moving party shares the palette before the first resident.
 // Pose zero is the resting pose. Frames [1,frames) loop over 'seconds'.
 struct Resident {
     PartyMember actor;

@@ -27,8 +27,10 @@ struct AreaName {
 };
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
-    bool withCompanion = false;
+    bool withCompanion = false, waypointStart = false, optionalActors = false;
+    fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
+    Word residentLod = data::nullRef;
 };
 constexpr AreaName areas[] = {
     {"forest", "bed100ar_forest_clearing", "bed100wp_start"},
@@ -66,6 +68,39 @@ data::Character arrival(const Bytes &bytes, std::string_view target)
     return result;
 }
 
+void addCompanion(Pack &pack, const data::Installation &game, const fs::path &save,
+                  const data::Party &local, const Options &options)
+{
+    const auto &path = options.partySave.empty() ? save : options.partySave;
+    if (path.empty()) {
+        require(options.optionalActors,"A companion requires --party-save or --save");
+        std::puts("companion=0 reason=no-party-save");
+        return;
+    }
+    // A supplied file must parse even with --allow-missing-actors.
+    data::Party visiting;
+    if (!options.partySave.empty()) visiting = data::readParty(game,path);
+    const auto &party = options.partySave.empty() ? local : visiting;
+    Pack guest;
+    guest.compressed = true;
+    const Word limit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
+    try {
+        companion(guest,game,path,party,options.playerLod,limit);
+    } catch (const std::runtime_error &error) {
+        if (!options.optionalActors) throw;
+        std::printf("companion=0 reason=%s\n",error.what());
+        return;
+    } catch (const std::out_of_range &) {
+        if (!options.optionalActors) throw;
+        std::puts("companion=0 reason=unsupported-equipment");
+        return;
+    }
+    if (options.waypointStart || save.empty() || !options.partySave.empty())
+        atArrival(pack.header,party.characters.at(0),guest.header);
+    attachCompanion(pack,guest);
+    std::puts("companion=1");
+}
+
 void convert(const data::Installation &game, AreaName area, const fs::path &folder,
              const fs::path &save, const Options &options)
 {
@@ -73,10 +108,13 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     const auto layout = data::areaLayout(are);
     data::Character start{};
     data::Party party;
-    if (save.empty()) start = arrival(are,area.arrival);
-    else {
+    if (!save.empty()) {
         party = data::readParty(game,save);
-        require(party.layout == layout, "Saved party belongs to a different area");
+        require(party.layout == layout && world::equal(party.area,area.resource),
+                "Saved roster belongs to a different campaign area");
+    }
+    if (save.empty() || options.waypointStart) start = arrival(are,area.arrival);
+    else {
         // In a two-actor area, selection must not put both at the same feet.
         start = party.characters.at(options.withCompanion ? 0 : party.selected);
     }
@@ -107,16 +145,17 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     pack.scenery(scene,limit);
     if (options.simplify) pack.simplify();
     if (options.character) pack.character(game,options.playerLod,options.maxTexture ? options.maxTexture : 256);
-    if (options.withCompanion) {
-        Pack guest;
-        guest.compressed = true;
-        const Word guestLimit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
-        companion(guest,game,save,party,options.playerLod,guestLimit);
-        attachCompanion(pack,guest);
+    if (options.withCompanion) addCompanion(pack,game,save,party,options);
+    if (options.residentCount) {
+        if (save.empty()) {
+            require(options.optionalActors,"Residents require an area-matched --save");
+            std::puts("residents=0 reason=no-local-save");
+        } else {
+            const auto lod = options.residentLod == data::nullRef ? options.playerLod : options.residentLod;
+            residents(pack,game,save,party,options.residentCount,lod,
+                      options.maxTexture ? std::min(options.maxTexture,128u) : 128,options.optionalActors);
+        }
     }
-    if (options.residentCount)
-        residents(pack,game,save,party,options.residentCount,options.playerLod,
-                  options.maxTexture ? std::min(options.maxTexture,128u) : 128);
     if (options.packedCollision) {
         const auto bytes = packCollision(bodies);
         pack.write(folder/area.name,{bytes.data(),bytes.size()});
@@ -139,11 +178,13 @@ int run(int argc, char **argv)
     Options options;
     bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
-                           "[--save FILE [--with-companion | --residents 1..12]]] "
+                           "[--save FILE] [--with-companion] [--residents 1..12]] "
                            "[--static] [--bc] [--max-texture 64..2048] "
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
-                           "(--waypoint TAG | --save FILE) [render options]\n"
+                           "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
+                           "Actor options include [--with-companion] [--party-save FILE] [--residents 1..12] "
+                           "[--resident-lod 0|2|3] [--allow-missing-actors]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -152,6 +193,7 @@ int run(int argc, char **argv)
         if (key == "--static") { options.character = false; continue; }
         if (key == "--companion") { companionOnly = true; continue; }
         if (key == "--with-companion") { options.withCompanion = true; continue; }
+        if (key == "--allow-missing-actors") { options.optionalActors = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
         if (key == "--packed-collision") { options.packedCollision = true; continue; }
@@ -163,7 +205,13 @@ int run(int argc, char **argv)
         else if (key == "--resource") resource = data::lower(value);
         else if (key == "--waypoint") waypoint = data::lower(value);
         else if (key == "--save") save = value;
-        else if (key == "--max-texture" || key == "--player-lod" || key == "--residents") {
+        else if (key == "--party-save") {
+            require(*value, "Empty party save path");
+            options.partySave = value;
+            options.withCompanion = true;
+        }
+        else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
+                 key == "--residents") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
@@ -171,10 +219,13 @@ int run(int argc, char **argv)
             if (key=="--residents") {
                 require(number>=1 && number<=Population::capacity,"Expected 1 through 12 residents");
                 options.residentCount = number;
-            } else if (key=="--player-lod") {
-                require(number==0 || number==2 || number==3,"Expected player LOD 0, 2 or 3");
-                options.playerLod = number;
-                explicitLod = true;
+            } else if (key=="--player-lod" || key=="--resident-lod") {
+                require(number==0 || number==2 || number==3,"Expected LOD 0, 2 or 3");
+                if (key=="--resident-lod") options.residentLod = number;
+                else {
+                    options.playerLod = number;
+                    explicitLod = true;
+                }
             } else {
                 require(number>=64 && number<=2048 && !(number&(number-1)),
                         "Expected a power-of-two texture limit between 64 and 2048");
@@ -183,26 +234,27 @@ int run(int argc, char **argv)
         }
         else throw std::invalid_argument("Unknown option "+key);
     }
+    const bool actors = options.withCompanion || options.residentCount;
     if (!resource.empty()) {
         require(world::resourceName(resource) && !companionOnly && selected=="all" &&
-                (save.empty() != waypoint.empty()),"Select a resource and exactly one waypoint or save");
+                (!save.empty() || !waypoint.empty()) && (save.empty() || waypoint.empty() || actors),
+                "Select a resource and a waypoint or save. Using both requires actor options");
+        options.waypointStart = !waypoint.empty();
         selected = resource;
     } else require(waypoint.empty(),"A waypoint requires --resource");
     const bool invalidCompanion = save.empty() || selected!="all" || !options.character ||
                                   options.simplify || options.packedCollision;
     if (gamePath.empty() || folder.empty() ||
-        (options.withCompanion && options.residentCount) ||
-        ((options.withCompanion || options.residentCount) &&
-         (save.empty() || selected=="all" || !options.character || companionOnly)) ||
+        (actors && (selected=="all" || !options.character || companionOnly)) ||
+        (options.optionalActors && !actors) ||
+        (options.residentLod!=data::nullRef && !options.residentCount) ||
+        (!options.optionalActors && save.empty() &&
+         (options.residentCount || (options.withCompanion && options.partySave.empty()))) ||
         (companionOnly ? invalidCompanion : !save.empty() && selected=="all"))
         throw std::invalid_argument(usage);
     fs::create_directories(folder);
     data::Installation game(gamePath);
     if (!resource.empty()) {
-        if (!save.empty()) {
-            const auto who=data::readParty(game,save);
-            require(world::equal(who.area,resource),"Save from a different campaign area");
-        }
         convert(game,{resource.c_str(),resource.c_str(),waypoint.c_str()},folder,save,options);
         return 0;
     }

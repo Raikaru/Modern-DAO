@@ -1,4 +1,5 @@
 #include "assets.h"
+#include "formation.h"
 #include "../world/area.h"
 #include <algorithm>
 #include <array>
@@ -47,7 +48,7 @@ template<std::size_t N> bool valid(const float (&p)[N])
 
 void checkHeader(const Header &h, std::uint32_t size)
 {
-    const bool populated = h.version == crowdAreaVersion;
+    const bool populated = hasPopulation(h.version);
     require(std::memcmp(h.magic, Header{}.magic, 8) == 0 && supportedAreaVersion(h.version),
             "INCOMPATIBLE AREA");
     require(h.meshes && h.meshes <= 8192 && h.instances && h.instances <= 32768 &&
@@ -61,7 +62,7 @@ void checkHeader(const Header &h, std::uint32_t size)
     const auto bytes = sizeof(Header) + h.meshes * sizeof(Mesh) + h.instances * sizeof(Instance) +
         h.textures * sizeof(Texture) + h.vertices * sizeof(Vertex) + (h.indices + h.indices % 2) * 2 +
         h.skins * sizeof(Skin) + h.frames * h.bones * sizeof(Palette) + h.rooms * sizeof(Room) +
-        (h.version == partyAreaVersion ? sizeof(PartyMember) : 0) +
+        (hasPartyMember(h.version) ? sizeof(PartyMember) : 0) +
         (populated ? sizeof(Population) : 0) + h.textureBytes;
     require(bytes == size, "AREA SIZE MISMATCH");
     require(valid(h.spawn) && coord(h.yaw) && h.height > 0 && h.height <= 6 &&
@@ -155,7 +156,7 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     archive.read(data.palettes, h.frames * h.bones);
     archive.read(data.rooms, h.rooms);
     if (data.hasCompanion()) archive.read(&data.member, sizeof(data.member));
-    if (h.version == crowdAreaVersion) archive.read(&data.population,sizeof(data.population));
+    if (hasPopulation(h.version)) archive.read(&data.population,sizeof(data.population));
     data.validateTables();
     if (textureBudget) {
         data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
@@ -165,6 +166,16 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         archive.read(data.texels, h.textureBytes);
     }
     return data;
+}
+
+void AssetPack::arrive(Vec3 feet, float yaw)
+{
+    const auto old = header;
+    header.spawn[0] = feet.x;
+    header.spawn[1] = feet.y;
+    header.spawn[2] = feet.z;
+    header.yaw = yaw;
+    if (hasCompanion()) placeFollower(header,old.spawn[0],old.spawn[1],old.yaw,member);
 }
 
 AssetPack::BoneRange AssetPack::bonesFor(unsigned mesh) const
@@ -199,10 +210,13 @@ void AssetPack::validateTables() const
                 valid(member.spawn) && coord(member.yaw) && member.height > 0 && member.height <= 6 &&
                 member.radius > 0 && member.radius <= 3, "INVALID PARTY MEMBER");
     }
-    const bool populated = h.version == crowdAreaVersion;
+    const bool populated = hasPopulation(h.version);
     require(population.count <= Population::capacity && (population.count > 0) == populated,
             "INVALID RESIDENT COUNT");
     if (populated) {
+        if (hasCompanion())
+            require(population.residents[0].actor.firstMesh > member.firstMesh &&
+                    partyBones() > member.firstBone, "RESIDENT OVERLAPS PARTY");
         unsigned lastMesh = 0, lastBone = 0;
         for (unsigned i = 0; i < population.count; ++i) {
             const auto &r = population.residents[i];
@@ -217,8 +231,8 @@ void AssetPack::validateTables() const
         }
         require(h.bones-lastBone <= 256,"RESIDENT ARMATURE TOO LARGE");
     }
-    const auto firstGuest = populated ? population.residents[0].actor.firstMesh :
-                            hasCompanion() ? member.firstMesh : h.meshes;
+    const auto firstGuest = hasCompanion() ? member.firstMesh :
+                            populated ? population.residents[0].actor.firstMesh : h.meshes;
     const std::uint32_t validRooms = h.rooms == 32 ? ~0u : (1u << h.rooms) - 1;
     for (unsigned i = 0; i < rooms.size(); ++i) {
         const auto mask = rooms[i].visibleMask;
@@ -241,9 +255,12 @@ void AssetPack::validateTables() const
             if (m.firstSkin != noSkin)
                 for (unsigned v = 0; v < m.vertexCount; ++v) {
                     const auto &s = skins[m.firstSkin + v];
-                    for (unsigned j = 0; j < 4; ++j)
-                        require(!s.weight[j] || (populated ? s.bone[j] < bones.count :
-                                (s.bone[j] >= member.firstBone) == guest), "CROSSED ARMATURES");
+                    for (unsigned j = 0; j < 4; ++j) {
+                        if (!s.weight[j]) continue;
+                        require(s.bone[j] < bones.count, "INVALID LOCAL BONE");
+                        if (hasCompanion() && !bones.first)
+                            require((s.bone[j] >= member.firstBone) == guest, "CROSSED ARMATURES");
+                    }
                 }
         }
         for (std::size_t i = m.firstIndex; i < m.firstIndex + m.indexCount; ++i)

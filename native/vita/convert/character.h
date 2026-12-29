@@ -37,7 +37,7 @@ glm::quat decodeRotation(std::uint64_t packed, unsigned width);
 float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
                const std::string &animation, Word totalFrames);
 void residents(Pack &pack, const data::Installation &game, const data::fs::path &save,
-               const data::Party &party, Word count, Word lod, Word maxSize);
+               const data::Party &party, Word count, Word lod, Word maxSize, bool optional = false);
 void companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
                const data::Party &party, Word lod, Word maxSize);
 } // namespace dao::vita::convert
