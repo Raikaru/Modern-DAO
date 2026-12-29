@@ -79,6 +79,7 @@ struct World::Impl {
     uint64_t nextShapeOrder = 0;
     std::array<uint32_t, 32> groups{};
     std::set<std::pair<BodyId, BodyId>> ignored;
+    bool selfTriggerEvents = true;
     detail::Contacts touching;
     std::vector<CollisionEvent> events;
     // Stable user-data pointers and deterministic drive order. Removed

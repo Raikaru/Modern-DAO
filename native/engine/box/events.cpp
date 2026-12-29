@@ -59,6 +59,13 @@ void *TriggerEventObjImp::GetActorUserData()
     return actor;
 }
 
+void PhysicsScene::SetTriggerReport(IPhysicsTriggerReport *report)
+{
+    Multithreading::ScopedLock lock(&mutex, true);
+    triggers = report;
+    simulation.setSelfTriggerEvents(!report || report->NeedsSelfOverlaps());
+}
+
 void PhysicsScene::reportEvents()
 {
     if (suppressEvents) return;

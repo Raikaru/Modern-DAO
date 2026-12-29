@@ -52,7 +52,7 @@ class PhysicsScene final : public IPhysicsScene {
     bool IsSimulationEnabled() override { return simulationEnabled; }
     void Pause() override { paused = true; }
     void Resume() override { paused = false; }
-    void SetTriggerReport(IPhysicsTriggerReport *r) override { triggers = r; }
+    void SetTriggerReport(IPhysicsTriggerReport *r) override;
     bool vfunction28() override { return !suppressed; }
     void vfunction29(bool v) override { suppressed = v; }
     void SetMuteActorPoseErrors(bool v) override { mutePoseErrors = v; }

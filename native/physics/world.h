@@ -84,6 +84,8 @@ public:
     void setShapeMetadata(BodyId id, size_t shape, std::uint32_t material, float volume, bool emitter);
     void setGroupCollision(unsigned a, unsigned b, bool enabled);
     void setPairCollision(BodyId a, BodyId b, bool enabled);
+    // This affects only trigger pairs with a shared, valid object ID.
+    void setSelfTriggerEvents(bool enabled);
 
     // Events span all simulation steps performed by the last submit().
     const std::vector<CollisionEvent> &events() const;

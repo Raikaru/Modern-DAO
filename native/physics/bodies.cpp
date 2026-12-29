@@ -382,6 +382,13 @@ bool World::Impl::filter(b3ShapeId a, b3ShapeId b, void *context)
     const auto &self = *static_cast<const Impl *>(context);
     const auto &first = QueryAccess::metadata(a);
     const auto &second = QueryAccess::metadata(b);
+    // This runs before the sensor narrow phase. A controller can overlap
+    // dozens of shapes on its own animated model. Do not use sentinel IDs
+    // to group unrelated scenery, or drop physical contacts or queries.
+    if (!self.selfTriggerEvents && ((first.flags | second.flags) & triggerFlags) &&
+        first.hasUserData && second.hasUserData && first.objectId != -1 && first.objectId != 0 &&
+        first.objectId == second.objectId)
+        return false;
     return collides(first) && collides(second) &&
            (self.groups[first.group] & settings::groupBit(second.group)) &&
            !self.ignored.count(std::minmax(first.body, second.body));
@@ -915,6 +922,13 @@ void World::setGroupCollision(unsigned a, unsigned b, bool enabled)
         for (auto &part : body.shapes)
             if (part.info.group == a || part.info.group == b) impl->refilter(body, part, true);
     });
+}
+
+void World::setSelfTriggerEvents(bool enabled)
+{
+    // Sensor overlaps run the custom filter every step, including after
+    // reassignment of an object ID. The broad-phase masks are unchanged.
+    impl->selfTriggerEvents = enabled;
 }
 
 void World::setPairCollision(BodyId a, BodyId b, bool enabled)

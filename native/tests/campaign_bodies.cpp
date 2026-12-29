@@ -283,6 +283,40 @@ void compound()
     close(world.state(id).mass, 2, .0001f, "mass restored after body type changes");
 }
 
+void selfTriggerFilter()
+{
+    World world({});
+    world.configure(dt, 3, false);
+    auto sensor = box({1, 1, 1}, 3);
+    sensor.flags = 7;
+    const auto a = world.createBody(at({}, sensor));
+    const auto b = world.createBody(at({}, box({.2f, .2f, .2f}, 4)), movable(BodyType::kinematic));
+    world.setActorMetadata(a, 42, 0, 0);
+    world.setActorMetadata(b, 42, 0, 0);
+    tick(world);
+    oneEvent(world, EventType::triggerEnter);
+    world.setSelfTriggerEvents(false);
+    tick(world);
+    oneEvent(world, EventType::triggerLeave);
+    tick(world);
+    check(world.events().empty(), "self-overlap suppressed");
+    check(world.ray({0, 0, 2}, {0, 0, -4}).has_value(), "sensors still queryable");
+    world.setActorMetadata(b, 43, 0, 0);
+    tick(world);
+    oneEvent(world, EventType::triggerEnter);
+    for (const int unknown : {-1, 0}) {
+        world.setActorMetadata(a, unknown, 0, 0);
+        world.setActorMetadata(b, unknown, 0, 0);
+        tick(world);
+        oneEvent(world, EventType::triggerStay);
+    }
+    world.setSelfTriggerEvents(true);
+    world.setActorMetadata(a, 42, 0, 0);
+    world.setActorMetadata(b, 42, 0, 0);
+    tick(world);
+    oneEvent(world, EventType::triggerStay);
+}
+
 void triggers()
 {
     World world({});
@@ -785,6 +819,7 @@ int main()
         reloads();
         hullsAndAttachedTriggers();
         compound();
+        selfTriggerFilter();
         triggers();
         triggerOwnership();
         triggerMotion();
