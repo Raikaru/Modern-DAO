@@ -72,9 +72,9 @@ The new checkpoints distinguish those stages when the worker can write.
 ## Stock VitaCompanion 1.13
 
 The [offline station](../../native/vita/companion/Stock-USB.md) uses
-the upstream user module and a separate Windows client. All results in
-this section are development checks. No physical USB result has been
-received. The earlier FTP check saw only the internal configuration.
+the upstream user module and a separate Windows client. The following
+table covers development checks. Hardware results follow separately.
+The earlier FTP check saw only the internal configuration.
 The name of a configuration on a mounted card cannot establish which
 configuration the console actually loaded.
 
@@ -95,12 +95,70 @@ fixture now uses a monotonic deadline from the caller. Four consecutive
 delayed-transfer tests and six queue recovery runs passed. This correction
 does not explain the missing serial response on physical hardware.
 
-Stock USB is plaintext. Use a trusted cable and keep Vita Wi-Fi off.
-The first physical check needs a matching card and fresh stock USB
-receipt followed by six verified `vita` results across two signed builds.
-The linked report cannot attest to power. Check low-battery behavior on
-the device, then verify an unattended follow-up job and capture. A
-missing `link-state.txt` is expected with the stock user module.
+## Physical USB results
+
+The Windows panel verified the selected volume and existing area files.
+It then reported the stock 1.13 serial interface, matching station,
+installed QA title and app-side power check. The offline verifier
+checked the signed jobs, executable identities, test order, platform
+and result bytes. The last four tests were sent to the private rclone
+inbox after the first two jobs completed. No new installation was needed.
+
+| Job | QA executable | Results on one physical Vita |
+| --- | --- | --- |
+| First local batch | A | Status, Forest Clearing physics and a walk capture passed |
+| Second local batch | B | Status, Denerim Market physics and an Elven Ruins walk capture passed |
+| [Remote batch](../../native/vita/companion/presets/acceptance.txt) | A | Status, Elven Ruins physics, a Denerim capture and a Denerim tour passed |
+
+The three 960×544 captures were inspected privately. Both outdoor party
+members were visible in the forest and ruins. The market had the player
+alone. The last job proves inbox delivery and a return to a previously
+verified executable. A new program built after setup is a separate test.
+
+### Physics
+
+The [physics checker](../../native/vita/area/report.py) validated 60 rows
+from the installed collision packs. Each area ran motion and mixed
+workloads at 1, 4, 16, 32 and 64 controllers with both scalar and NEON
+kernels. All 30 pairs had identical quantized motion and ray digests.
+The table shows one NEON mixed run of 96 ticks per cell. The p99 here
+is the slowest tick. Use the [repeated interactive baseline](trail-101.md)
+for comparisons across runs.
+
+| Area | 4 controllers mean / p99 ms | 16 controllers mean / p99 ms |
+| --- | ---: | ---: |
+| Forest Clearing | 2.647 / 3.318 | 6.441 / 7.605 |
+| Elven Ruins | 2.403 / 3.040 | 4.842 / 6.180 |
+| Denerim Market | 2.868 / 3.654 | 6.932 / 8.510 |
+
+### Presentation
+
+The [pace checker](../../native/vita/area/pace/report.py) matched the
+issued input recording and installed Denerim packs. The 720×408 world
+and native HUD ran for 60 warm-up and 1,800 scored frames under the
+two-refresh policy. All measured frames produced display callbacks.
+Over 3,600 refreshes the mean was 29.970 FPS, 1% low 29.919 FPS, p99
+33.416 ms and worst 33.456 ms. The player travelled 68.337 units.
+There were no dropped callback records or excess refreshes.
+
+Mean simulation was 3.673 ms, preparation 1.490 ms, submission 2.707 ms
+and renderer wait 8.886 ms. Mean callback readiness took 18.837 ms
+after submission and includes queueing. It is not a GPU timer.
+The 8 MiB pool saw 533 promotions and 532 evictions. Observed CPU,
+GPU, bus and crossbar clocks were 333, 111, 222 and 111 MHz.
+Battery temperature across physics and the walk was about 30 °C.
+These measurements describe a scripted area walk, without campaign AI.
+
+### Limits
+
+Both USB kits use the same stock kernel provider. The successful one
+changed the user module, its startup marker and the matching client.
+The failure of the earlier module remains unexplained. A missing
+`link-state.txt` is expected with the stock user module. The owner
+reported Wi-Fi was enabled during the USB test. Keep it off to isolate
+the stock network services. The serial wire is plaintext, and the
+reports rely on a trusted PC and private mount. The link receipt alone
+cannot establish the power state or independently attest hardware.
 
 ## Fault handling
 
@@ -128,7 +186,7 @@ They covered the following cases.
 * Rejection of changed report contents, missing rows, unexpected file
   names, out-of-window jobs and mislabelled host results.
 
-## Owner installation and open hardware checks
+## Earlier paired installation and open hardware checks
 
 The Windows panel staged and read back the three files through VitaShell
 on a physical console. The private folder received the expected staging
@@ -141,27 +199,15 @@ replacement on the device. Of the two standard configuration paths, only
 contents were requested. File visibility does not prove which file was
 loaded. The refusal was observed before replacement. Module startup and
 the network listener still require a fresh result.
-No Lab benchmark or unattended QA executable update is counted at this point.
-
-The latest [physical DAO Trail measurements](trail-101.md) are from the
-1.01 interactive title. They establish the installed data and earlier
-benchmark workflow. They do not validate the Lab.
-
-For the first physical run, require both startup reports with platform
-`vita`, the expected build IDs and digests, six validated results and
-distinct executable identities. A separate signed
-[acceptance job](../../native/vita/companion/presets/acceptance.txt)
-was queued through the private folder after rehearsal. The uploaded bytes
-matched the local file. Execution is still pending.
-Verify a second switch, actual on-device
-captures, Denerim timing rows and power behavior. A host or emulator
-report cannot satisfy this gate. A paired machine must still be trusted
-to provide genuine results.
+These observations apply only to the paired Wi-Fi edition. The
+separate stock USB runs above establish launch and normal-exit behavior.
+Neither the earlier interactive title nor the simulation tests count
+toward hardware acceptance for the Lab.
 
 The paired user module depends on shell access to the test title, installed
 metadata matching the VPK, a working link and adequate power. Paired USB uses
 the stock VitaCompanion 1.13 provider and the separate DAO user module.
-Firmware-specific behavior for shell launch, app exit,
-suspend, storage permissions and crash dialogs remains unmeasured.
+Recovery from low power, suspend, a mid-transfer disconnect or a crash
+dialog is still unverified on the physical device.
 Rollback needs the shell and the link to stay responsive. A console
 freeze or interactive system prompt can require the owner.

@@ -3,8 +3,10 @@
 ## What can run now
 
 [DAO Trail](area/README.md) builds a native 32-bit ARM VPK. Version 1.01
-is the most recent build tested on a physical Vita. It is a controlled
-area explorer. The separate PC converter reads a private game
+is the most recent interactive release tested on a physical Vita.
+The separate [QA title](companion/Stock-USB.md) has run the 1.02 scene
+code on hardware. Both use a controlled area explorer.
+The separate PC converter reads a private game
 installation. The initial kit uses Forest Clearing and Elven Ruins starts
 from two saved positions and the market arrival waypoint in Denerim. No
 save file is needed on the handheld. [Windows transfer instructions](bridge/Trail-Start.txt)
@@ -14,8 +16,8 @@ and [offline build instructions](area/README.md#build-the-vpk) are available.
 | --- | --- | --- |
 | Linked hardware path | DAO Physics 1.01 completed 12 requests. DAO Trail 1.00 completed 22. DAO Trail 1.01 completed 32 including four GXM captures | Native releases and reconnects still need owner intervention. 1.02 adds input recordings to one running session |
 | [Unattended QA](companion/README.md) | The Windows panel completed VitaShell staging and verified a Wi-Fi module update. [Local checks](../../evidence/vita/trail-lab.md) covered automatic reconnect, app changes and recovery | The original Wi-Fi listener refused the connection. The owner has switched to USB for further testing |
-| [USB QA](companion/USB.md) | The owner verified the active card and both internal module files. The panel verified the pairing and six area file names and minimum sizes. A simulated cable carried ten launches across three signed jobs with two executable changes | No startup note or authenticated serial reply on hardware yet. Check module startup, then verify launches, signed replacement, capture and reconnect on the device |
-| [Stock VitaCompanion USB](companion/Stock-USB.md) | Offline Windows migration built for the existing QA app. The upstream USB handler passed ten launch simulations, a lost reply, two starter batches and a queued four-test batch | No physical link or unattended program change verified. Stock Wi-Fi services require keeping the Vita offline. Confirm the real serial interface and verify both startup batches before trusting the station |
+| [Paired USB QA](companion/USB.md) | The original pairing, active volume and six area filenames were checked. A simulated cable carried ten launches | No startup note or authenticated serial reply from the custom user module on the device. The stock edition supersedes it for hardware tests |
+| [Stock VitaCompanion USB](companion/Stock-USB.md) | [Physical verification](../../evidence/vita/trail-lab.md#physical-usb-results) passed ten tests in three signed batches, including a new submission via rclone, two program changes, three GXM images, all three physics areas and a scored Denerim walk | Only the QA title updates. Keep the serial link private and Vita Wi-Fi off for isolation. Recovery from disconnect, crash and low power still need hardware tests |
 | Real area physics | 180 physical cases per release, real terrain, controller groups, probes, props, triggers and pinned cloth. Four-controller mixed means were 2.39–2.83 ms on 1.01 | All 16-controller p99 results exceed 5 ms. Compare with the cost of simulation in a live encounter |
 | Renderer | Three areas, native HUD, BC mip chains, alpha discard, lighting, skinning, depth and nine one-minute walks on hardware | 29.97 FPS average with roughly 20 FPS 1% lows. Test presentation timing changes on the same panel |
 | Asset conversion | C++17 converter with authored player LODs, compact skin palettes, terrain baking, foliage billboards, spatial batching, saved companion and optional residents | Unsupported equipment, models, dynamic objects and advanced materials remain |
@@ -31,7 +33,17 @@ used generated scenes. Median walking cost was 51.820 µs per iteration.
 These figures exclude loading, the campaign, GXM and actual game collision.
 No clocks were recorded in that build.
 
-### Current physical baseline
+### USB station baseline
+
+The stock VitaCompanion 1.13 station exercised the installed party packs.
+In Denerim the player was alone. With a 720×408 world and a 960×544
+interface, the first recorded walk produced **29.970 FPS and a 29.919
+FPS 1% low** across 1,800 display intervals. The 30 Hz policy used
+exactly 3,600 panel refreshes. A single tour does not establish campaign
+performance. The current target is **one presentation per panel refresh**
+(roughly 59.94 Hz, 16.68 ms), with simulation and scripting time preserved.
+
+### Interactive physical baseline
 
 The [1.01 hardware report](../../evidence/vita/trail-101.md) covers
 17,280 isolated physics ticks, 4,860 short graphics intervals and
@@ -75,7 +87,7 @@ The separate mixed tests have no renderer. No timing includes campaign AI.
 See the [full aggregate](../../evidence/vita/trail-100-hardware.csv)
 for both kernels, all controller counts, three resolutions and memory.
 
-The intended steady-state budget is 33.33 ms per displayed frame,
+The original steady-state budget was 33.33 ms per displayed frame,
 including about 3–5 ms for representative physics. The 64-agent case
 is a scaling test. Check frame-time tails and repeat after sustained
 load with clock and battery sensor readings. A successful short route
@@ -85,8 +97,8 @@ separate. The battery sensor is not a processor temperature sensor.
 
 ## Development build 1.02
 
-These are software checks. There is no hardware FPS result for 1.02.
-The VitaSDK VPK uses the same title and contains no game assets.
+These development checks precede the separate QA station results above.
+The interactive VitaSDK VPK uses the same title and contains no game assets.
 
 * A [recording](bridge/README.md#optional-tours-and-photos-in-102)
   can change the route, camera, world size, solver, texture budget,
@@ -95,7 +107,8 @@ The VitaSDK VPK uses the same title and contains no game assets.
   defaults to the existing 1.01 presets. It refuses unsupported commands.
   It creates text inputs on the developer machine without connecting
   to the device. Reconnecting and changing native code still need an
-  owner present. Unattended operation across launches remains open.
+  owner present for the interactive title. The separate QA title
+  supports unattended relaunch and replacement.
 * The Denerim converter resolved 55 of 90 active records in a private
   market save to supported humanoids. The four-resident DAV occupies
   30,362,544 bytes and the twelve-resident DAV 33,778,084 bytes. The

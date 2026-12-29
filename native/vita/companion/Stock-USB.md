@@ -2,12 +2,14 @@
 
 [Owner instructions](Offline-USB.txt) · [Prior paired USB edition](USB.md) · [Evidence](../../../evidence/vita/trail-lab.md#stock-vitacompanion-113)
 
-**Physical USB startup is still unverified.** This Windows x64 client drives
+**[Verified on a physical Vita](../../../evidence/vita/trail-lab.md#physical-usb-results).**
+This Windows x64 client drives
 the released [VitaCompanion 1.13 user module](https://github.com/devnoname120/vitacompanion/releases/tag/1.13)
 through its [published serial protocol](https://github.com/devnoname120/vitacompanion/blob/1.13/docs/usb.md).
 The upstream release notes say USB serial was covered by host tests
 and SDK builds, and the authors did not repeat a hardware cable test
-for 1.13.
+for 1.13. Our separate test covered USB startup, two QA program changes
+and a new batch delivered through the Windows PC's private rclone mount.
 The original DAO USB client and DAO user module use a different, paired
 protocol. They matched each other. Moving to the released user module
 requires the new client as well. Never run both modules together.
@@ -17,6 +19,8 @@ requires the new client as well. Never run both modules together.
 The stock module has built-in FTP and command servers that start when the
 Vita connects to Wi-Fi. Anyone with access could use capabilities beyond
 the QA app. **Keep Vita Wi-Fi off while the stock plugin is enabled.**
+This isolates those services. The owner reported a successful USB run
+with Wi-Fi enabled. The Windows client has no network fallback to the Vita.
 Use a dedicated physical device, a trusted PC and a private cable. The
 PC can be online for the owner's private rclone mount. Closing the panel
 leaves the plugin active. Stock VitaCompanion can keep the device awake

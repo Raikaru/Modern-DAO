@@ -22,7 +22,9 @@ campaign, background file server or game assets.
 [Validation notes](../../../evidence/vita/trail-lab.md) distinguish physical
 runs, Linux tests, Wine and ARM emulation. A diagnostic module replacement
 and the USB drive check both returned owner-side readback receipts.
-The serial link and unattended QA executable switch still require physical results.
+The stock USB edition passed ten physical launches, including two
+executable changes and a subsequent signed batch delivered by rclone.
+The original paired USB user module remains unverified on hardware.
 
 The rest of this page describes the paired editions. The
 [stock edition](Stock-USB.md) uses different software, startup files,
