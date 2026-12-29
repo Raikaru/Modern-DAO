@@ -5,6 +5,13 @@
 #include <limits>
 #include <stdexcept>
 
+#if defined(DAO_POSE_REQUIRE_NEON) && !defined(DAO_POSE_NEON)
+#error The ARMv7 NEON test must use the vector backend.
+#endif
+
+using dao::port::PoseRow;
+using dao::port::poseRow;
+
 static void require(bool ok)
 {
     if (!ok)
@@ -37,10 +44,11 @@ static void poses()
                               a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
                               a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
                               a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
-        _mm_storeu_ps(got, dao::port::composeRotation(_mm_loadu_ps(a), _mm_loadu_ps(b)));
+        const auto rotation = dao::port::composeRotation(dao::port::loadPoseRow(a), dao::port::loadPoseRow(b));
+        dao::port::storePoseRow(got, rotation);
         require(!std::memcmp(got, want, sizeof(want)));
 
-        __m128 pose[4], expected[4], out[4];
+        PoseRow pose[4], expected[4], out[4];
         float v[16];
         for (int i = 0; i < 16; ++i)
             v[i] = (n % 2) ? sample() : edges[(n / 2 >> i) % 6];
@@ -50,11 +58,41 @@ static void poses()
         const float x = n % 3 ? 1.f : sample();
         const float y = n % 5 ? 1.f : sample();
         const float z = n % 7 ? 1.f : edges[n % 6];
-        const __m128 scale[] = {_mm_setr_ps(x, 0, 0, 0), _mm_setr_ps(0, y, 0, 0), _mm_setr_ps(0, 0, z, 0),
-                                _mm_setr_ps(0, 0, 0, 1)};
+        const PoseRow scale[] = {poseRow(x, 0, 0, 0), poseRow(0, y, 0, 0), poseRow(0, 0, z, 0),
+                                 poseRow(0, 0, 0, 1)};
         dao::port::multiplyRows(expected, pose, scale);
         dao::port::scalePose(out, pose, x, y, z);
         require(!std::memcmp(out, expected, sizeof(expected)));
+    }
+}
+
+static void matrices()
+{
+    unsigned seed = 93;
+    auto sample = [&] {
+        seed = seed * 1664525u + 1013904223u;
+        return float(int(seed >> 9) - 4194304) / 2097152.f;
+    };
+    for (int n = 0; n < 20000; ++n)
+    {
+        float a[4][4], b[4][4], expected[4][4];
+        PoseRow left[4], right[4], result[4];
+        for (int i = 0; i < 4; ++i)
+        {
+            for (int j = 0; j < 4; ++j)
+            {
+                a[i][j] = sample();
+                b[i][j] = sample();
+            }
+            left[i] = dao::port::loadPoseRow(a[i]);
+            right[i] = dao::port::loadPoseRow(b[i]);
+        }
+        for (int i = 0; i < 4; ++i)
+            for (int j = 0; j < 4; ++j)
+                expected[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] +
+                                 a[i][2] * b[2][j] + a[i][3] * b[3][j];
+        dao::port::multiplyRows(result, left, right);
+        require(!std::memcmp(expected, result, sizeof(expected)));
     }
 }
 
@@ -64,12 +102,12 @@ static void poses()
 static void palettes()
 {
     dao::port::SkinRows skin;
-    __m128 model[] = {_mm_setr_ps(1, 0, 0, 2), _mm_setr_ps(0, 1, 0, 3), _mm_setr_ps(0, 0, 1, 4),
-                      _mm_setr_ps(0, 0, 0, 1)};
-    __m128 bind[] = {_mm_setr_ps(-2, 0, 0, 1), _mm_setr_ps(0, 3, 0, -5), _mm_setr_ps(0, 0, 1, 6),
-                     _mm_setr_ps(0, 0, 0, 1)};
-    __m128 expected[4];
-    __m128 uploaded[3];
+    PoseRow model[] = {poseRow(1, 0, 0, 2), poseRow(0, 1, 0, 3), poseRow(0, 0, 1, 4),
+                       poseRow(0, 0, 0, 1)};
+    PoseRow bind[] = {poseRow(-2, 0, 0, 1), poseRow(0, 3, 0, -5), poseRow(0, 0, 1, 6),
+                      poseRow(0, 0, 0, 1)};
+    PoseRow expected[4];
+    PoseRow uploaded[3];
     skin.invalidate();
     require(skin.dirty());
     std::memcpy(uploaded, skin.resolve(model, bind), sizeof(uploaded));
@@ -77,11 +115,11 @@ static void palettes()
     dao::port::multiplyRows(expected, model, bind);
     require(!std::memcmp(uploaded, expected, sizeof(uploaded)));
 
-    bind[1] = _mm_setr_ps(1, 5, 0, 0);
+    bind[1] = poseRow(1, 5, 0, 0);
     require(!std::memcmp(uploaded, skin.resolve(model, bind), sizeof(uploaded)));
     for (int i = 0; i < 20; ++i)
     {
-        model[0] = _mm_setr_ps(1, 0, 0, float(i));
+        model[0] = poseRow(1, 0, 0, float(i));
         skin.invalidate();
     }
     require(skin.dirty());
@@ -95,6 +133,16 @@ static void palettes()
 int main()
 {
     poses();
+    matrices();
     palettes();
+#if defined(DAO_POSE_NEON)
+    std::puts("ARM NEON");
+#elif defined(DAO_POSE_SSE) && defined(__AVX__)
+    std::puts("x86 AVX");
+#elif defined(DAO_POSE_SSE)
+    std::puts("x86 SSE");
+#else
+    std::puts("Portable scalar");
+#endif
     std::puts("Pose comparisons and bone palette updates passed");
 }

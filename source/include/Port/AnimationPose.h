@@ -6,8 +6,9 @@ namespace dao::port
 // The Hamilton product runs in four lanes, keeping the original term order
 // w, x, y, z for each component. The sign masks encode the three subtractions
 // in the scalar part and the cross product in the vector part.
-inline __m128 composeRotation(__m128 a, __m128 b)
+inline PoseRow composeRotation(PoseRow a, PoseRow b)
 {
+#if defined(DAO_POSE_SSE)
     auto result = _mm_mul_ps(_mm_shuffle_ps(a, a, 0xff), b);
     auto x = _mm_mul_ps(_mm_shuffle_ps(a, a, 0x00), _mm_shuffle_ps(b, b, _MM_SHUFFLE(0, 1, 2, 3)));
     auto y = _mm_mul_ps(_mm_shuffle_ps(a, a, 0x55), _mm_shuffle_ps(b, b, _MM_SHUFFLE(1, 0, 3, 2)));
@@ -15,14 +16,38 @@ inline __m128 composeRotation(__m128 a, __m128 b)
     result = _mm_add_ps(result, _mm_xor_ps(x, _mm_setr_ps(0.f, -0.f, 0.f, -0.f)));
     result = _mm_add_ps(result, _mm_xor_ps(y, _mm_setr_ps(0.f, 0.f, -0.f, -0.f)));
     return _mm_add_ps(result, _mm_xor_ps(z, _mm_setr_ps(-0.f, 0.f, 0.f, -0.f)));
+#elif defined(DAO_POSE_NEON)
+    auto flip = [](PoseRow v, uint32x4_t signs) {
+        return vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(v), signs));
+    };
+    constexpr unsigned sign = 0x80000000u;
+    const auto low = vget_low_f32(a);
+    const auto high = vget_high_f32(a);
+    const auto swapped = vextq_f32(b, b, 2);
+    const auto x = vmulq_lane_f32(vrev64q_f32(swapped), low, 0);
+    const auto y = vmulq_lane_f32(swapped, low, 1);
+    const auto z = vmulq_lane_f32(vrev64q_f32(b), high, 0);
+    auto result = vmulq_lane_f32(b, high, 1);
+    result = vaddq_f32(result, flip(x, uint32x4_t{0, sign, 0, sign}));
+    result = vaddq_f32(result, flip(y, uint32x4_t{0, 0, sign, sign}));
+    return vaddq_f32(result, flip(z, uint32x4_t{sign, 0, 0, sign}));
+#else
+    const auto &l = a.values;
+    const auto &r = b.values;
+    return poseRow(l[3] * r[0] + l[0] * r[3] + l[1] * r[2] - l[2] * r[1],
+                   l[3] * r[1] - l[0] * r[2] + l[1] * r[3] + l[2] * r[0],
+                   l[3] * r[2] + l[0] * r[1] - l[1] * r[0] + l[2] * r[3],
+                   l[3] * r[3] - l[0] * r[0] - l[1] * r[1] - l[2] * r[2]);
+#endif
 }
 
 // The right factor has just four non-zero entries. Each omitted product
 // is a signed zero for finite inputs. Their sum is -0 only if the other
 // three source components are negative. Preserve that sign, including
 // reflected poses, and use the full product for non-finite inputs.
-inline void scalePose(__m128 *world, const __m128 *pose, float x, float y, float z)
+inline void scalePose(PoseRow *world, const PoseRow *pose, float x, float y, float z)
 {
+#if defined(DAO_POSE_SSE)
     const auto scale = _mm_setr_ps(x, y, z, 1.f);
     const auto sign = _mm_set1_ps(-0.f);
     const auto exponent = _mm_castsi128_ps(_mm_set1_epi32(0x7f800000));
@@ -31,7 +56,7 @@ inline void scalePose(__m128 *world, const __m128 *pose, float x, float y, float
         valid = _mm_and_ps(valid, _mm_cmplt_ps(_mm_andnot_ps(sign, pose[i]), exponent));
     if (_mm_movemask_ps(valid) != 15)
     {
-        const __m128 full[] = {_mm_setr_ps(x, 0, 0, 0), _mm_setr_ps(0, y, 0, 0),
+        const PoseRow full[] = {_mm_setr_ps(x, 0, 0, 0), _mm_setr_ps(0, y, 0, 0),
                                _mm_setr_ps(0, 0, z, 0), _mm_setr_ps(0, 0, 0, 1)};
         multiplyRows(world, pose, full);
         return;
@@ -43,5 +68,11 @@ inline void scalePose(__m128 *world, const __m128 *pose, float x, float y, float
         auto zero = _mm_and_ps(_mm_and_ps(other, _mm_shuffle_ps(v, v, 0x93)), sign);
         world[i] = _mm_add_ps(_mm_mul_ps(v, scale), zero);
     }
+#else
+    // Keep every product on the portable paths, including signed zero.
+    const PoseRow scale[] = {poseRow(x, 0, 0, 0), poseRow(0, y, 0, 0),
+                             poseRow(0, 0, z, 0), poseRow(0, 0, 0, 1)};
+    multiplyRows(world, pose, scale);
+#endif
 }
 } // namespace dao::port
