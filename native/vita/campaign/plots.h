@@ -20,6 +20,22 @@ struct Plot {
     std::map<unsigned, PlotFlag> flags;
 };
 using PlotSnapshot = std::map<std::string, PlotWords>;
+struct PlotChange {
+    std::string guid;
+    int flag;
+    unsigned owner;
+    bool previous, value;
+};
+// Only low flags persist. Computed flags still produce notifications
+// and script events, but never occupy bits in the four saved words.
+struct PlotState {
+    std::map<std::pair<std::string, int>, bool> values;
+    void apply(const std::vector<PlotChange> &changes)
+    {
+        for (const auto &op : changes)
+            if (unsigned(op.flag) < 128) values[{op.guid,op.flag}] = op.value;
+    }
+};
 
 // One shared table plus sparse overrides from local saves. Identity uses
 // exact GUID spelling with PlotManager's resource-name fallback.

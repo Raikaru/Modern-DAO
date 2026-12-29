@@ -26,6 +26,11 @@ void bindParty(AreaContext &context, const Snapshot &snapshot, std::function<Gro
         if (other) return other(id);
         throw UnsupportedScript("Missing creature group membership");
     };
+    context.hasAbility = [&snapshot](unsigned id, int ability) {
+        for (const auto &member : snapshot.party) if (member.id == id)
+            return std::find(member.abilities.begin(), member.abilities.end(), ability) != member.abilities.end();
+        throw UnsupportedScript("Missing saved actor abilities");
+    };
     context.modalActive = [&snapshot](unsigned id, int ability) {
         for (auto &member : snapshot.party) if (member.id == id && member.activeModals) {
             const auto &active = *member.activeModals;

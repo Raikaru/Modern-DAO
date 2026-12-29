@@ -1,0 +1,185 @@
+#include "replay_scene.h"
+#include "campaign/bank.h"
+#include "campaign/dialog.h"
+#include "campaign/interaction.h"
+#include "campaign/talk.h"
+#include "campaign/search.h"
+#include "campaign/worksheets.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace dao::vita::campaign::replay {
+namespace {
+struct Totals {
+    unsigned owners{}, active{}, missing{}, walks{}, ended{}, unavailable{}, bounded{}, lines{}, options{};
+    unsigned visible{}, instructions{}, scriptCount{}, plotReads{}, plotScripts{}, plotWrites{}, persistent{};
+    unsigned actorSwitches{}, signals{}, missingText{}, digest{2166136261u};
+    std::map<std::string, unsigned> blocked;
+    void mix(unsigned value) { digest = (digest ^ value) * 16777619u; }
+};
+
+void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaContext context,
+          Scene &scene, unsigned owner, std::shared_ptr<const Dialog> graph, bool last)
+{
+    ++total.walks;
+    static int lastCommand;
+    context.observe = [](int id, int) { lastCommand = id; };
+    context.owner = scene.registry.objects.at(owner);
+    context.gameMode = ScriptConst::GM_DIALOG;
+    PlotState state;
+    context.livePlots = &state;
+    Hostility groups;
+    if (context.hostility) groups = *context.hostility;
+    context.hostility = &groups;
+    std::set<unsigned> history;
+    DialogTurn turn;
+    turn.history = &history;
+    turn.hasText = [&](unsigned id) {
+        auto text = talk.find(id);
+        if (!text && id != ~0u && id != 0) ++total.missingText;
+        return text && !text->empty();
+    };
+    DialogNearest nearest = [&](unsigned origin, auto tag, bool includeInactive) {
+        return scene.nearest(origin, tag, includeInactive);
+    };
+    Conversation cursor(std::move(graph));
+    for (unsigned i = 0; i < 128; ++i) {
+        const auto previous = cursor.current();
+        AreaEffects effects;
+        try {
+            effects = scripts.converse(context, cursor, turn);
+        } catch (const UnsupportedScript &e) {
+            check(cursor.current() == previous, "Partially advanced conversation");
+            ++total.blocked[e.what()];
+            return;
+        } catch (const std::runtime_error &e) {
+            std::fprintf(stderr, "walk=%u turn=%u previous=%u last_command=%d\n",
+                         total.walks, i, previous, lastCommand);
+            throw;
+        }
+        total.instructions += effects.instructions;
+        total.scriptCount += effects.scripts;
+        total.plotReads += effects.plotReads;
+        total.plotScripts += effects.plotScripts;
+        total.plotWrites += unsigned(effects.plotChanges.size());
+        total.actorSwitches += unsigned(effects.actorSwitches.size());
+        total.signals += unsigned(effects.queued.size());
+        state.apply(effects.plotChanges);
+        for (auto [id, enabled] : effects.interactionChanges) scene.interactive[id] = enabled;
+        if (effects.floatSeed) context.floatSeed = *effects.floatSeed;
+        history.insert(effects.seenLines.begin(), effects.seenLines.end());
+        groups.apply(effects.groupChanges);
+        effects.applyLocals(context.owner.id, context.owner.locals);
+        effects.applyLocals(context.area.id, context.area.locals);
+        effects.applyLocals(context.module.id, context.module.locals);
+        for (auto &[id, actor] : scene.registry.objects) effects.applyLocals(id, actor.locals);
+        for (auto &change : effects.actorSwitches) {
+            const auto id = dialogActor(context, change.tag, true, nearest);
+            const auto entry = scene.registry.objects.find(id);
+            if (entry == scene.registry.objects.end() || entry->second.type != ScriptConst::OBJECT_TYPE_CREATURE)
+                continue;
+            entry->second.active = change.active;
+            if (owner == id) context.owner.active = change.active;
+        }
+        if (cursor.ended()) {
+            if (!i) ++total.unavailable;
+            else ++total.ended;
+            total.persistent += unsigned(history.size());
+            return;
+        }
+        const auto &row = cursor.line(cursor.current());
+        total.mix(cursor.current());
+        total.mix(row.text);
+        total.mix(dialogSpeaker(context, row, nearest));
+        total.mix(dialogListener(context, row, context.leader, nearest));
+        ++total.lines;
+        total.visible += turn.hasText(row.text);
+        check(!cursor.choices().empty(), "Conversation has no response");
+        for (auto reply : cursor.choices()) if (reply != Conversation::proceed) {
+            check(cursor.line(reply).reply && turn.hasText(cursor.line(reply).text), "Unusable visible response");
+            total.mix(reply);
+            ++total.options;
+        }
+        turn.kind = DialogTurn::Kind::choose;
+        turn.reply = last ? cursor.choices().back() : cursor.choices().front();
+    }
+    ++total.bounded; // scripted or player-choice loops
+}
+} // namespace
+
+int replayDialogs(int argc, char **argv)
+{
+    if (argc < 11 || argc > 12) {
+        std::fprintf(stderr, "usage: dao_dialog_replay PRIVATE.dvc PRIVATE.dvs PRIVATE.dvp PRIVATE.dvg "
+                     "PRIVATE.dvi PRIVATE.dvm PRIVATE.dva AREAS SINGLE.tlk CORE.tlk [AREA_RESOURCE]\n");
+        return 2;
+    }
+    DialogBank dialogs(argv[1]);
+    ScriptBank bank(argv[2]);
+    auto plots = Plots::decode(read(argv[3]));
+    Worksheets tables(argv[4]);
+    auto actors = Replay::decode(read(argv[5]));
+    auto module = Module::decode(read(argv[6]));
+    auto rules = Interactions::decode(read(argv[7]));
+    TalkTables talk;
+    talk.add(argv[9]);
+    talk.add(argv[10]);
+    Index index;
+    for (auto &name : rules.areas) index.add(world::Area::read(argv[8], name));
+    check(!actors.saves.empty(), "No saved actor table");
+    auto &save = actors.saves.front();
+    auto base = prepare(save, index);
+    base.module = module.instantiate(base.module.id);
+    base.worksheets = &tables;
+    base.plots = &plots;
+    base.bank = &bank;
+    base.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
+    base.readSetting = [](auto, auto) { return std::string{}; };
+    base.hasCutscene = [&](std::string_view name) { return module.cutscenes.count(key(name)) != 0; };
+    Totals total;
+    for (auto &name : rules.areas) {
+        if (argc == 12 && name != argv[11]) continue;
+        auto area = world::Area::read(argv[8], name);
+        for (auto &entry : area.behaviors) {
+            auto ref = area.text(entry.conversation);
+            if (ref.empty()) continue;
+            ++total.owners;
+            total.active += area.objects.at(entry.index).active != 0;
+            auto graph = dialogs.load(std::string(ref));
+            if (!graph) { ++total.missing; continue; }
+            for (unsigned snapshot : {~0u, 0u}) {
+                if (snapshot == 0 && plots.saves.empty()) continue;
+                for (bool last : {false, true}) {
+                    auto context = base;
+                    context.plotSnapshot = snapshot;
+                    Scene scene;
+                    scene.load(context, area, module, save);
+                    walk(total, rules.scripts, talk, context, scene, scene.ids.at(entry.index), graph, last);
+                }
+            }
+        }
+    }
+    std::printf("dialog_owners=%u active=%u missing=%u walks=%u ended=%u unavailable=%u bounded=%u "
+                "lines=%u with_text=%u responses=%u missing_text=%u check=%08x\n",
+                total.owners, total.active, total.missing, total.walks, total.ended, total.unavailable,
+                total.bounded, total.lines, total.visible, total.options, total.missingText, total.digest);
+    std::printf("instructions=%u scripts=%u plot_reads=%u plot_scripts=%u plot_writes=%u "
+                "seen=%u actor_switches=%u deferred_signals=%u\n", total.instructions, total.scriptCount,
+                total.plotReads, total.plotScripts, total.plotWrites, total.persistent, total.actorSwitches,
+                total.signals);
+    for (auto &[failure, count] : total.blocked) std::printf("blocked=%u %s\n", count, failure.c_str());
+    check(total.owners && total.walks, "No assigned dialogue graph found");
+    check(total.visible != 0, "No localized dialogue lines reached");
+    return 0;
+}
+} // namespace dao::vita::campaign::replay
+
+int main(int argc, char **argv) try
+{
+    return dao::vita::campaign::replay::replayDialogs(argc, argv);
+} catch (const std::exception &e) {
+    std::fprintf(stderr, "%s\n", e.what());
+    return 1;
+}

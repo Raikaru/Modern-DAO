@@ -1,4 +1,5 @@
 #include "binding.h"
+#include "utf.h"
 #include "CVirtualMachineScript.h"
 #include "CVirtualMachineCmdImplementer.h"
 #include "Clock.h"
@@ -81,11 +82,7 @@ ECString &ECString::operator=(const ECString &) = default;
 ECString::ECString(const wchar_t *text) : BaseString(text ? text : L"") {}
 ECString::ECString(const char *text)
 {
-    // Script resource names, item rule constants and object tags are ASCII.
-    if (text) for (; *text; ++text) {
-        if (static_cast<unsigned char>(*text) > 127) throw std::runtime_error("Non-ASCII script text");
-        push_back(*text);
-    }
+    if (text) dao::vita::campaign::detail::appendUtf8(*this, text);
 }
 bool ECString::EqualsNoCase(const ECString &other) const
 {

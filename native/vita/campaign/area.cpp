@@ -1,6 +1,8 @@
 #include "area.h"
 #include "bank.h"
 #include "commands.h"
+#include "dialog.h"
+#include "utf.h"
 #include "plots.h"
 #include "worksheets.h"
 #include "Clock.h"
@@ -32,20 +34,22 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     GetObjectByTag = 211, IsPlot = 217,
+    GetSingleNearestByTag = 360, GetNearestByTag = 435,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
-    LinkAreaMinimaps = 357,
+    DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
     GetPartyPool = 395, FollowerState = 399,
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
-    GetPartyPlotFlag = 660, GetPlotName = 665, TableInt = 667,
+    GetPartyPlotFlag = 660, SetPartyPlotFlag = 661, GetPlotName = 665, TableInt = 667,
     SetInteractive = 676, GetInteractive = 677, StartTravelling = 696, CompleteEncounter = 697,
     GetArraySize = 708, IsControlled = 714,
     IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
     ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
-    SetSharedStage = 858
+    SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
+    AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840
 };
 std::string key(std::string name)
 {
@@ -54,13 +58,13 @@ std::string key(std::string name)
 }
 std::string narrow(const ECBase::ECString &s)
 {
-    std::string out;
-    out.reserve(s.size());
+    detail::Text out;
+    out.result.reserve(s.size());
     for (auto c : s) {
-        if (!c || unsigned(c) > 127) throw std::runtime_error("Unsupported script string");
-        out += char(c);
+        if (!c || unsigned(c) > 0xffff) throw std::runtime_error("Unsupported script string");
+        out.push(unsigned(c));
     }
-    return out;
+    return out.take();
 }
 template<class T> T lookup(const std::map<std::string, T> &values, const std::string &name)
 {
@@ -68,13 +72,16 @@ template<class T> T lookup(const std::map<std::string, T> &values, const std::st
     return it == values.end() ? T{} : it->second;
 }
 
-class Commands final : public detail::ScriptCommands {
+class Commands final : public detail::ScriptCommands, private DialogHost {
     const Scripts &scripts;
     const AreaContext &context;
     const AreaEvent *current;
     std::deque<AreaEvent> events;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
+    const DialogTurn *turn{};
+    int parameter{};
+    bool ambient{};
 
     void invoke(std::string name, unsigned self)
     {
@@ -87,14 +94,24 @@ class Commands final : public detail::ScriptCommands {
         }
         const auto &programs = loaded ? *loaded : scripts;
         Resource binding(name, programs.find(name), vm.stack.sp);
+        const bool outermost = vm.nestingLevel == -1;
         ++out.scripts;
         if (!vm.RunScript(name.c_str(), int(self), 1, current->type) || failed) {
+            if (binding.rejectedOpcode == Scripting::VMOpcode::ReserveSpace &&
+                binding.rejectedSubtype >= Scripting::ScriptType::EngineStructureArray &&
+                binding.rejectedSubtype < Scripting::ScriptType::EngineStructureArray + 10)
+                throw UnsupportedScript("Missing engine structure array " +
+                                        std::to_string(binding.rejectedSubtype -
+                                                       Scripting::ScriptType::EngineStructureArray));
             if (binding.rejectedOpcode)
                 throw std::runtime_error("Unsupported area operand " + std::to_string(binding.rejectedOpcode) +
                                          "/" + std::to_string(binding.rejectedSubtype));
             throw std::runtime_error("Area script failed after " + std::to_string(vm.instructionCount) +
                                      " instructions");
         }
+        // A dialogue turn may run several independent programs. The VM
+        // resets its count on each top-level invocation, including callees.
+        if (outermost) out.instructions += unsigned(vm.instructionCount);
     }
     // The PC implementation deep-copies every engine event handle. Retain
     // immutable versions for this dispatch, copying only on script writes.
@@ -235,7 +252,8 @@ class Commands final : public detail::ScriptCommands {
             else pushText(flag ? flag->name.c_str() : "");
         }
     }
-    bool runPlotScript(const Plot &plot, int flag)
+    bool runPlotScript(const Plot &plot, int flag, unsigned source, bool setting = false,
+                       bool value = false, bool old = false)
     {
         // PlotManager::RunPlotScript keeps its default result of -1 when
         // there is no controlled creature, or the script has no int return.
@@ -243,9 +261,9 @@ class Commands final : public detail::ScriptCommands {
         if (!actor(context.controlled)) throw UnsupportedScript("Missing controlled plot actor");
         if (!context.bank && !scripts.resources().count(key(plot.script)))
             throw UnsupportedScript("Missing plot program bank");
-        AreaEvent event{ScriptConst::EVENT_TYPE_GET_PLOT, context.controlled,
-                        {0, flag, 0, 0, int(flag > 127), plot.entryType}, ~0u,
-                        {selfId}, {plot.guid, plot.resource}};
+        AreaEvent event{int(setting ? ScriptConst::EVENT_TYPE_SET_PLOT : ScriptConst::EVENT_TYPE_GET_PLOT),
+                        context.controlled, {0, flag, int(value), int(old), int(flag > 127), plot.entryType},
+                        ~0u, {source}, {plot.guid, plot.resource}};
         const auto *previous = current;
         current = &event;
         ++out.plotScripts;
@@ -255,20 +273,86 @@ class Commands final : public detail::ScriptCommands {
         vm.GetReturnInteger(&type, &result);
         return result != 0;
     }
-    void readPlotFlag(int argc)
+    bool stored(const Plot &plot, int flag) const
     {
-        object(); // The active party owns its plot manager.
-        const auto key = text();
-        const auto *plot = plots().find(key);
-        const int flag = integer();
-        const bool run = argc == 4 && integer();
+        if (unsigned(flag) >= 128) return false;
+        for (auto it = out.plotChanges.rbegin(); it != out.plotChanges.rend(); ++it)
+            if (it->flag == flag && it->guid == plot.guid) return it->value;
+        if (context.livePlots) {
+            const auto &values = context.livePlots->values;
+            const auto it = values.find({plot.guid, flag});
+            if (it != values.end()) return it->second;
+        }
+        return plots().stored(plot, flag, context.plotSnapshot);
+    }
+    bool getFlag(const std::string &name, int flag, bool run, unsigned source)
+    {
         ++out.plotReads;
+        const auto *plot = plots().find(name);
+        if (!plot) return plots().savedOnly(name, flag, context.plotSnapshot);
         bool result = false;
-        if (plot) {
-            if (!plot->script.empty() && (flag > 127 || run)) result = runPlotScript(*plot, flag);
-            if (flag <= 127) result = plots().stored(*plot, flag, context.plotSnapshot);
-        } else result = plots().savedOnly(key, flag, context.plotSnapshot);
-        vm.StackPushInteger(result);
+        if (!plot->script.empty() && (flag > 127 || run))
+            result = runPlotScript(*plot, flag, source);
+        return flag > 127 ? result : stored(*plot, flag);
+    }
+    void setFlag(const std::string &name, int flag, bool value, bool run, unsigned source)
+    {
+        const auto *plot = plots().find(name);
+        if (!plot) return;
+        while (flag >= 0 && plot->flags.count(unsigned(flag))) {
+            const bool old = stored(*plot, flag);
+            if (!plot->script.empty() && (flag > 127 || run))
+                runPlotScript(*plot, flag, source, true, value, old);
+            if (out.plotChanges.size() >= 1024) throw std::runtime_error("Plot change limit");
+            out.plotChanges.push_back({plot->guid, flag, source, old, value});
+            // Tutorial flags chain to the next consecutive entry without
+            // invoking ordinary low-flag scripts (PlotManager::SetPlotFlag).
+            if (!value || old || !context.worksheets || flag == std::numeric_limits<int>::max()) return;
+            ++out.worksheetReads;
+            if (!context.worksheets->number(0x6c, plot->entryType, 0x12e4743c).value_or(0)) return;
+            ++flag;
+            run = false;
+            source = ~0u;
+        }
+    }
+    bool hasText(unsigned id) const override
+    {
+        if (!turn->hasText) throw UnsupportedScript("Missing dialog text lookup");
+        return turn->hasText(id);
+    }
+    bool seen(unsigned id) const override
+    {
+        return (turn->history && turn->history->count(id)) ||
+               std::find(out.seenLines.begin(), out.seenLines.end(), id) != out.seenLines.end();
+    }
+    void markSeen(unsigned id) override
+    {
+        if (!seen(id)) out.seenLines.push_back(id);
+    }
+    bool condition(const DialogAction &gate, bool isAmbient) override
+    {
+        parameter = gate.parameter;
+        ambient = isAmbient;
+        bool script = true;
+        if (!gate.script.empty()) {
+            invoke(gate.script, context.owner.id);
+            int type{}, value{};
+            script = vm.GetReturnInteger(&type, &value) && value;
+        }
+        const bool plot = gate.plot.empty() ||
+                          getFlag(gate.plot, gate.flag, true, context.owner.id) == gate.value;
+        return script && plot;
+    }
+    void action(const DialogAction &op, bool isAmbient) override
+    {
+        parameter = op.parameter;
+        ambient = isAmbient;
+        if (!op.script.empty()) invoke(op.script, context.owner.id);
+        if (!op.plot.empty()) setFlag(op.plot, op.flag, op.value, true, context.owner.id);
+    }
+    void activate(std::string_view tag, bool enabled) override
+    {
+        out.actorSwitches.push_back({std::string(tag), enabled});
     }
     void transition()
     {
@@ -355,6 +439,25 @@ class Commands final : public detail::ScriptCommands {
         if (!context.worksheets) throw UnsupportedScript("Missing campaign worksheets");
         ++out.worksheetReads;
         return *context.worksheets;
+    }
+    int maxLevel()
+    {
+        // CCParty derives its cap from XP limits and progression rows.
+        const auto &data = worksheets();
+        const auto bits = data.number(0x62, 0x13, 0x61d4debf);
+        if (!bits || !data.contains(0xa4)) throw UnsupportedScript("Missing level cap tables");
+        float cap;
+        std::memcpy(&cap, &*bits, sizeof(cap));
+        if (!std::isfinite(cap) || double(cap) < std::numeric_limits<int>::min() ||
+            double(cap) > std::numeric_limits<int>::max()) invalid();
+        const auto &rows = data.rowIds(0xa4);
+        int level = 0;
+        for (auto row : rows) {
+            const auto threshold = data.number(0xa4, row, 0xa0f02e99);
+            if (!threshold || int(*threshold) > int(cap)) break;
+            ++level;
+        }
+        return std::max(0, level - 1);
     }
     void table(int command, int argc)
     {
@@ -457,7 +560,21 @@ public:
             actor(context.owner.id) || actor(context.module.id)) invalid();
         invoke(context.handler, context.owner.id);
         out.commands = count;
-        out.instructions = unsigned(vm.instructionCount);
+        return std::move(out);
+    }
+
+    AreaEffects converse(Conversation &state, const DialogTurn &input)
+    {
+        if (context.owner.id == ~0u) invalid();
+        turn = &input;
+        auto next = state;
+        switch (input.kind) {
+        case DialogTurn::Kind::begin: next.begin(*this, input.startString); break;
+        case DialogTurn::Kind::choose: next.choose(*this, input.reply); break;
+        case DialogTurn::Kind::finish: next.finish(*this); break;
+        }
+        out.commands = count;
+        state = std::move(next);
         return std::move(out);
     }
 
@@ -528,8 +645,27 @@ public:
             break;
         case StringLeft: {
             arity(2);
-            const auto value = text();
-            pushText(value.substr(0, unsigned(integer())).c_str());
+            ECString value;
+            if (!vm.StackPopString(&value)) invalid();
+            const auto length = unsigned(integer());
+            if (length < value.size()) value.resize(length);
+            pushText(value);
+            break;
+        }
+        case FindSubstring: {
+            arity(3);
+            ECString source, target;
+            if (!vm.StackPopString(&source) || !vm.StackPopString(&target)) invalid();
+            const std::wstring_view haystack(source.c_str(), source.size());
+            const std::wstring_view needle(target.c_str(), target.size());
+            vm.StackPushInteger(int(haystack.find(needle, unsigned(integer()))));
+            break;
+        }
+        case GetStringByStrId: {
+            arity(1);
+            const auto line = unsigned(integer());
+            if (!context.localized) throw UnsupportedScript("Missing talk tables");
+            pushText(context.localized(line).c_str());
             break;
         }
         case ReadIniEntry: {
@@ -585,6 +721,33 @@ public:
             vm.StackPushInteger(state);
             break;
         }
+        case GetMaxLevel: arity(0); vm.StackPushInteger(maxLevel()); break;
+        case AddGold: case SetGold: {
+            arity(3);
+            const int amount = integer();
+            const auto obj = object();
+            const bool notify = integer() != 0;
+            if (creature(obj)) {
+                const bool active = std::any_of(context.party.begin(), context.party.end(),
+                                                [obj](const Object &v) { return obj == v.id; });
+                out.moneyChanges.push_back({obj, amount, actor(obj) != nullptr, id == SetGold, active && notify});
+            }
+            break;
+        }
+        case GetGold: {
+            arity(1);
+            const auto obj = object();
+            int balance = 0;
+            if (creature(obj)) {
+                if (!context.money) throw UnsupportedScript("Missing inventory balance");
+                balance = context.money(obj);
+                const bool shared = actor(obj) != nullptr;
+                for (auto &op : out.moneyChanges)
+                    if (op.actor == obj || (shared && op.shared)) balance = op.apply(balance);
+            }
+            vm.StackPushInteger(balance);
+            break;
+        }
         case GetArraySize: {
             arity(1);
             ScriptStackValue value;
@@ -599,6 +762,16 @@ public:
         case GetHero: arity(0); vm.StackPushObject(int(context.hero)); break;
         case IsHero: arity(1); vm.StackPushInteger(object() == context.hero); break;
         case IsFollower: arity(1); vm.StackPushInteger(actor(object()) != nullptr); break;
+        case HasAbility: {
+            if (argc != 2 && argc != 3) invalid();
+            const auto obj = object();
+            const auto ability = integer();
+            if (argc == 3) integer();
+            const bool check = ability > 0 && creature(obj);
+            if (check && !context.hasAbility) throw UnsupportedScript("Missing actor abilities");
+            vm.StackPushInteger(check && context.hasAbility(obj, ability));
+            break;
+        }
         case IsModalActive: {
             arity(2);
             const auto obj = object();
@@ -633,6 +806,31 @@ public:
             if (obj != ~0u && !known && !context.lookupObject)
                 throw UnsupportedScript("Missing live object directory");
             vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
+            break;
+        }
+        case GetSingleNearestByTag: case GetNearestByTag: {
+            const bool single=id==GetSingleNearestByTag;
+            if (single ? argc!=3 : (argc!=6 && argc!=7)) invalid();
+            if (!context.nearest) throw UnsupportedScript("Missing area search");
+            NearestQuery query;
+            query.source=object();
+            query.tag=text();
+            if (!single) {
+                query.types=unsigned(integer());
+                query.count=unsigned(std::max(1,integer()));
+                query.living=integer()!=0;
+                query.perceived=integer()!=0;
+            }
+            if (single || argc==7) query.includeSource=integer()!=0;
+            const auto hits=context.nearest(query);
+            if (hits.size()>query.count) invalid();
+            if (single) vm.StackPushObject(hits.empty() ? -1 : int(hits.front()));
+            else {
+                ScriptArray::ObjectArray ids;
+                for (auto value : hits) ids.push_back(value);
+                ScriptArray results(&ids);
+                if (!vm.StackPushArray(&results)) invalid();
+            }
             break;
         }
         case GetObjectByTag: {
@@ -682,8 +880,24 @@ public:
         case GetLocalInt: case GetLocalString: case GetLocalResource:
         case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: {
             arity(id == SetLocalInt || id == SetLocalString ? 3 : 2);
-            const auto &obj = owner(object());
+            const auto target = object();
             auto name = key(text());
+            if (target == ~0u) {
+                // Missing object means no ScriptVariableTable. The command
+                // still consumes all arguments and returns its default.
+                if (id == GetLocalInt) vm.StackPushInteger(0);
+                if (id == GetLocalFloat) vm.StackPushFloat(0);
+                if (id == GetLocalString) pushText("");
+                if (id == GetLocalObject) vm.StackPushObject(-1);
+                if (id == GetLocalResource) {
+                    ECString empty;
+                    vm.StackPushResource(&empty);
+                }
+                if (id == SetLocalInt) integer();
+                if (id == SetLocalString) text();
+                break;
+            }
+            const auto &obj = owner(target);
             if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
             if (id == GetLocalString) pushText(localString(obj.id, name).c_str());
             if (id == GetLocalFloat) vm.StackPushFloat(lookup(obj.locals.reals, name));
@@ -707,8 +921,33 @@ public:
         case GetPlaceableAction: arity(1); placeable(); vm.StackPushInteger(out.action ? 0 : p.action); break;
         case GetPlaceableState: arity(1); placeable(); vm.StackPushInteger(out.state.value_or(p.state)); break;
         case SetPlaceableState: arity(2); placeable(); setState(integer()); break;
-        case SetInteractive: arity(2); placeable(); out.interactive = integer() != 0; break;
-        case GetInteractive: arity(1); placeable(); vm.StackPushInteger(out.interactive.value_or(p.interactive)); break;
+        case SetInteractive: {
+            arity(2);
+            const auto obj = object();
+            const bool enabled = integer() != 0;
+            if (obj == ~0u) break;
+            if (!actor(obj)) owner(obj);
+            if (obj == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                out.interactive = enabled;
+            else out.interactionChanges.emplace_back(obj, enabled);
+            break;
+        }
+        case GetInteractive: {
+            arity(1);
+            const auto obj = object();
+            bool enabled = false;
+            if (obj == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                enabled = out.interactive.value_or(p.interactive);
+            else if (obj != ~0u) {
+                auto it = std::find_if(out.interactionChanges.rbegin(), out.interactionChanges.rend(),
+                                       [obj](auto &op) { return op.first == obj; });
+                if (it != out.interactionChanges.rend()) enabled = it->second;
+                else if (context.interactive) enabled = context.interactive(obj);
+                else throw UnsupportedScript("Missing object interaction state");
+            }
+            vm.StackPushInteger(enabled);
+            break;
+        }
         case IsPlot: arity(1); placeable(); vm.StackPushInteger(p.plot); break;
         case SetActionResult:
             arity(4);
@@ -717,10 +956,20 @@ public:
             break;
         case GetPlotResRef: case GetPlotName: case GetPlotGuid: arity(1); plotInfo(id); break;
         case GetPlotReward: case GetPlotFlagName: arity(2); plotInfo(id); break;
-        case GetPartyPlotFlag:
-            if (argc != 3 && argc != 4) invalid();
-            readPlotFlag(argc);
+        case DialogParameter: arity(0); vm.StackPushInteger(parameter); break;
+        case DialogIsAmbient: arity(0); vm.StackPushInteger(ambient); break;
+        case GetPartyPlotFlag: case SetPartyPlotFlag: {
+            const int args = id == GetPartyPlotFlag ? 3 : 4;
+            if (argc != args && argc != args+1) invalid();
+            object(); // The active party owns its plot manager.
+            const auto name = text();
+            const int flag = integer();
+            const bool value = id == SetPartyPlotFlag && integer();
+            const bool run = argc > args && integer();
+            if (id == GetPartyPlotFlag) vm.StackPushInteger(getFlag(name, flag, run, selfId));
+            else setFlag(name, flag, value, run, selfId);
             break;
+        }
         case AreaTransition: arity(2); transition(); break;
         case LoadCutscene: arity(6); loadCutscene(); break;
         case PreloadCharacterCreation: arity(0); out.preloadCharacterCreation = true; break;
@@ -766,6 +1015,13 @@ public:
             popup(argc);
             break;
         case Random: arity(1); random(); break;
+        case RandomFloat: {
+            arity(0);
+            const auto seed = out.floatSeed.value_or(context.floatSeed) * 0x343fdu + 0x269ec3u;
+            out.floatSeed = seed;
+            vm.StackPushFloat(float((seed >> 16) & 0x7fff) * (1.f / 32767.f));
+            break;
+        }
         // Diagnostics consume arguments but never write to disk or a service.
         case LogTrace: arity(3); integer(); text(); object(); break;
         case SendRunText: arity(1); text(); break; // ScriptCommand.cpp registers IgnoreString.
@@ -807,5 +1063,11 @@ const std::vector<std::uint8_t> &Scripts::find(std::string name) const
 AreaEffects Scripts::dispatch(const AreaContext &context, const AreaEvent &event) const
 {
     return std::make_unique<Commands>(*this, context, event)->run();
+}
+AreaEffects Scripts::converse(const AreaContext &context, Conversation &state, const DialogTurn &turn) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this, context, empty)->converse(state, turn);
 }
 } // namespace dao::vita::campaign

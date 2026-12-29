@@ -1,3 +1,4 @@
+#include "replay_scene.h"
 #include "campaign/interaction.h"
 #include "campaign/catalog.h"
 #include "campaign/module.h"
@@ -7,6 +8,7 @@
 #include "campaign/startup.h"
 #include "campaign/party.h"
 #include "campaign/stage.h"
+#include "campaign/talk.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -18,136 +20,7 @@
 
 namespace dao::vita::campaign {
 namespace {
-void check(bool value, const char *why)
-{
-    if (!value) throw std::runtime_error(why);
-}
-world::Bytes read(const char *path)
-{
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
-    const auto size = input.tellg();
-    check(size > 0 && size <= (8 << 20), "Invalid pack size");
-    world::Bytes bytes(static_cast<std::size_t>(size));
-    check(bool(input.seekg(0).read(reinterpret_cast<char *>(bytes.data()), size)), "Incomplete pack");
-    return bytes;
-}
-std::string key(std::string_view value)
-{
-    std::string text(value);
-    for (char &c : text) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
-    return text;
-}
-
-struct Index {
-    std::map<std::string, std::string> names;
-    std::map<std::string, std::set<std::string>> waypoints;
-
-    void add(const world::Area &area)
-    {
-        const auto &root = area.objects.front();
-        const auto name = key(area.text(root.resource));
-        auto alias = [&](const std::string &s) {
-            if (s.empty()) return;
-            auto [it, inserted] = names.emplace(s, name);
-            if (!inserted && it->second != name) it->second.clear();
-        };
-        alias(name);
-        alias(key(area.text(root.tag)));
-        auto &points = waypoints[name];
-        std::set<std::string> seen;
-        for (const auto &object : area.objects) if (object.type == world::Type::waypoint) {
-            auto tag = key(area.text(object.tag));
-            if (seen.insert(tag).second) points.insert(tag);
-            else points.erase(tag);
-        }
-    }
-    std::string find(std::string_view tag) const
-    {
-        auto it = names.find(key(tag));
-        return it == names.end() ? std::string{} : it->second;
-    }
-    bool resolves(const Transition &target) const
-    {
-        const auto name = find(target.area);
-        return !name.empty() && !target.waypoint.empty() && waypoints.at(name).count(key(target.waypoint));
-    }
-};
-
-AreaContext prepare(const Snapshot &save, const Index &index)
-{
-    AreaContext context;
-    std::set<unsigned> used;
-    bindParty(context, save);
-    for (auto &member : context.party) used.insert(member.id);
-    if (context.pool) for (auto &member : *context.pool) used.insert(member.id);
-    unsigned next = 0;
-    auto freeId = [&] {
-        while (used.count(next)) ++next;
-        return next++;
-    };
-    context.owner.id = freeId();
-    context.area.id = freeId();
-    context.module.id = freeId();
-    context.module.type = ScriptConst::OBJECT_TYPE_MODULE;
-    context.module.active = true;
-    // CCModule checks area membership. Separately test waypoint resolution
-    // before a caller would be allowed to move the player.
-    context.canEnter = [&index](const Transition &t) { return !index.find(t.area).empty(); };
-    context.random = {0}; // deterministic input, separate from the user's saved RNG state
-    context.milliseconds = 0;
-    return context;
-}
-
-// Registration order is deterministic. These live IDs are deliberately
-// independent of ARE record indices and the actor IDs from the save.
-struct ReplayScene {
-    NamedObjects names;
-    TravelState travel;
-    std::set<unsigned> reserved;
-    std::map<unsigned, ScriptObject> objects;
-    unsigned next{};
-
-    unsigned add(std::string_view tag, int type, bool active)
-    {
-        while (reserved.count(next)) ++next;
-        const auto id = next++;
-        auto &ref = objects[id];
-        ref.id = id;
-        ref.type = type;
-        ref.active = active;
-        ref.tag = tag;
-        names.add(tag, id);
-        return id;
-    }
-    void bind(const Module &module, AreaContext &context)
-    {
-        reserved = {context.area.id, context.module.id};
-        for (auto &member : context.party) reserved.insert(member.id);
-        if (context.pool) for (auto &member : *context.pool) reserved.insert(member.id);
-        for (auto &map : module.maps) {
-            const auto id = add(map.tag, ScriptConst::OBJECT_TYPE_MAP, true);
-            std::vector<unsigned> pins;
-            for (auto &pin : map.pins) pins.push_back(add(pin.tag, ScriptConst::OBJECT_TYPE_MAPPATCH, true));
-            travel.add(map, id, pins);
-        }
-        if (context.area.id != ~0u) names.add(context.area.tag, context.area.id);
-        if (context.pool) {
-            for (auto &member : *context.pool) {
-                names.add(member.tag, member.id);
-                auto &entry = objects[member.id];
-                entry.id = member.id;
-                entry.tag = member.tag;
-                entry.type = ScriptConst::OBJECT_TYPE_CREATURE;
-                entry.active = member.active;
-            }
-        } else for (auto &member : context.party) names.add(member.tag, member.id);
-        context.byTag = [this](std::string_view tag, int i) { return names.find(tag, i); };
-        context.lookupObject = [this](unsigned id) -> const ScriptObject * {
-            const auto it = objects.find(id);
-            return it != objects.end() ? &it->second : nullptr;
-        };
-    }
-};
+using namespace replay;
 
 struct Totals {
     unsigned links{}, unavailable{}, executed{}, scripted{}, passed{}, resolved{}, custom{}, attacks{}, queued{};
@@ -341,10 +214,16 @@ int replayAreas(int argc, char **argv)
         tablePath = argv[arg+1];
         arg += 2;
     }
+    TalkTables talk;
+    if (arg + 2 < argc && std::string_view(argv[arg]) == "--talk") {
+        talk.add(argv[arg+1]);
+        talk.add(argv[arg+2]);
+        arg += 3;
+    }
     if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-')) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
-                     "[--tables PRIVATE.dvg] [AREA_RESOURCE]\n");
+                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [AREA_RESOURCE]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -354,6 +233,7 @@ int replayAreas(int argc, char **argv)
     Index index;
     for (const auto &name : rules.areas) index.add(world::Area::read(argv[2], name));
     auto context = prepare(actors.saves.front(), index);
+    if (talk.count()) context.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
     Totals total;
     std::optional<Module> module;
     std::optional<Plots> plots;
@@ -465,27 +345,11 @@ int replayAreas(int argc, char **argv)
             continue;
         }
         auto current = context;
-        current.area.tag = area.text(area.objects.front().tag);
-        current.area.type = ScriptConst::OBJECT_TYPE_AREA;
-        current.area.active = true;
-        ReplayScene scene;
-        scene.bind(*module, current);
-        std::vector<unsigned> ids(area.objects.size(), ~0u);
+        Scene scene;
+        scene.load(current, area, *module, actors.saves.front());
         for (size_t i = 1; i < area.objects.size(); ++i) {
-            auto &obj = area.objects[i];
-            using world::Type;
-            if (obj.type != Type::waypoint && obj.type != Type::trigger && obj.type != Type::placeable &&
-                obj.type != Type::creature && obj.type != Type::store) continue;
-            int type = obj.type == Type::waypoint ? ScriptConst::OBJECT_TYPE_WAYPOINT :
-                       obj.type == Type::trigger ? ScriptConst::OBJECT_TYPE_TRIGGER :
-                       obj.type == Type::placeable ? ScriptConst::OBJECT_TYPE_PLACEABLE :
-                       obj.type == Type::creature ? ScriptConst::OBJECT_TYPE_CREATURE :
-                       ScriptConst::OBJECT_TYPE_STORE;
-            ids[i] = scene.add(area.text(obj.tag), type, obj.active != 0);
-        }
-        for (size_t i = 1; i < area.objects.size(); ++i) {
-            current.owner.id = ids[i];
-            test(rules, area, area.objects[i], current, index, total, &scene.travel);
+            current.owner.id = scene.ids[i];
+            test(rules, area, area.objects[i], current, index, total, &scene.registry.travel);
         }
     }
     total.report();

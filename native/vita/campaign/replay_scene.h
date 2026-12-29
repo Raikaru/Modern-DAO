@@ -1,0 +1,223 @@
+#pragma once
+
+#include "campaign/module.h"
+#include "campaign/interaction.h"
+#include "campaign/search.h"
+#include "campaign/party.h"
+#include "Game/ScriptConstants.h"
+
+#include <cmath>
+#include <fstream>
+#include <set>
+
+namespace dao::vita::campaign::replay {
+inline void check(bool value, const char *why)
+{
+    if (!value) throw std::runtime_error(why);
+}
+inline world::Bytes read(const char *path)
+{
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    const auto size = input.tellg();
+    check(size > 0 && size <= (8 << 20), "Invalid pack size");
+    world::Bytes bytes(static_cast<std::size_t>(size));
+    check(bool(input.seekg(0).read(reinterpret_cast<char *>(bytes.data()), size)), "Incomplete pack");
+    return bytes;
+}
+inline std::string key(std::string_view value)
+{
+    std::string text(value);
+    for (char &c : text) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+    return text;
+}
+
+struct Index {
+    std::map<std::string, std::string> names;
+    std::map<std::string, std::set<std::string>> waypoints;
+
+    void add(const world::Area &area)
+    {
+        const auto &root = area.objects.front();
+        const auto name = key(area.text(root.resource));
+        auto alias = [&](const std::string &s) {
+            if (s.empty()) return;
+            auto [it, inserted] = names.emplace(s, name);
+            if (!inserted && it->second != name) it->second.clear();
+        };
+        alias(name);
+        alias(key(area.text(root.tag)));
+        auto &points = waypoints[name];
+        std::set<std::string> seen;
+        for (const auto &object : area.objects) if (object.type == world::Type::waypoint) {
+            auto tag = key(area.text(object.tag));
+            if (seen.insert(tag).second) points.insert(tag);
+            else points.erase(tag);
+        }
+    }
+    std::string find(std::string_view tag) const
+    {
+        auto it = names.find(key(tag));
+        return it == names.end() ? std::string{} : it->second;
+    }
+    bool resolves(const Transition &target) const
+    {
+        const auto name = find(target.area);
+        return !name.empty() && !target.waypoint.empty() && waypoints.at(name).count(key(target.waypoint));
+    }
+};
+
+inline AreaContext prepare(const Snapshot &save, const Index &index)
+{
+    AreaContext context;
+    std::set<unsigned> used;
+    bindParty(context, save);
+    for (auto &member : context.party) used.insert(member.id);
+    if (context.pool) for (auto &member : *context.pool) used.insert(member.id);
+    unsigned next = 0;
+    auto freeId = [&] {
+        while (used.count(next)) ++next;
+        return next++;
+    };
+    context.owner.id = freeId();
+    context.area.id = freeId();
+    context.module.id = freeId();
+    context.module.type = ScriptConst::OBJECT_TYPE_MODULE;
+    context.module.active = true;
+    // CCModule checks area membership. Separately test waypoint resolution
+    // before a caller would be allowed to move the player.
+    context.canEnter = [&index](const Transition &t) { return !index.find(t.area).empty(); };
+    context.random = {0}; // deterministic input, separate from the user's saved RNG state
+    context.milliseconds = 0;
+    return context;
+}
+
+// Registration order is deterministic. These live IDs are deliberately
+// independent of ARE record indices and the actor IDs from the save.
+struct ReplayScene {
+    NamedObjects names;
+    TravelState travel;
+    std::set<unsigned> reserved;
+    std::map<unsigned, ScriptObject> objects;
+    unsigned next{};
+
+    unsigned add(std::string_view tag, int type, bool active)
+    {
+        while (reserved.count(next)) ++next;
+        const auto id = next++;
+        auto &ref = objects[id];
+        ref.id = id;
+        ref.type = type;
+        ref.active = active;
+        ref.tag = tag;
+        names.add(tag, id);
+        return id;
+    }
+    void bind(const Module &module, AreaContext &context)
+    {
+        reserved = {context.area.id, context.module.id};
+        for (auto &member : context.party) reserved.insert(member.id);
+        if (context.pool) for (auto &member : *context.pool) reserved.insert(member.id);
+        for (auto &map : module.maps) {
+            const auto id = add(map.tag, ScriptConst::OBJECT_TYPE_MAP, true);
+            std::vector<unsigned> pins;
+            for (auto &pin : map.pins) pins.push_back(add(pin.tag, ScriptConst::OBJECT_TYPE_MAPPATCH, true));
+            travel.add(map, id, pins);
+        }
+        if (context.area.id != ~0u) names.add(context.area.tag, context.area.id);
+        if (context.pool) {
+            for (auto &member : *context.pool) {
+                names.add(member.tag, member.id);
+                auto &entry = objects[member.id];
+                entry.id = member.id;
+                entry.tag = member.tag;
+                entry.type = ScriptConst::OBJECT_TYPE_CREATURE;
+                entry.active = member.active;
+            }
+        } else for (auto &member : context.party) names.add(member.tag, member.id);
+        context.byTag = [this](std::string_view tag, int i) { return names.find(tag, i); };
+        context.lookupObject = [this](unsigned id) -> const ScriptObject * {
+            const auto it = objects.find(id);
+            return it != objects.end() ? &it->second : nullptr;
+        };
+    }
+};
+
+struct Scene {
+    ReplayScene registry;
+    std::map<unsigned, world::Point> positions;
+    std::map<unsigned, GroupMember> groups;
+    std::map<unsigned, bool> interactive;
+    std::vector<unsigned> ids;
+
+    void load(AreaContext &context, const world::Area &area, const Module &module, const Snapshot &save)
+    {
+        bindInstance(context.area, area, area.objects.front());
+        registry.bind(module, context);
+        ids.resize(area.objects.size(), ~0u);
+        for (std::size_t i = 1; i < area.objects.size(); ++i) {
+            const auto &row = area.objects[i];
+            ScriptObject object;
+            bindInstance(object, area, row);
+            if (object.type == ScriptConst::OBJECT_TYPE_INVALID) continue;
+            const auto id = registry.add(object.tag, object.type, object.active);
+            ids[i] = id;
+            object.id = id;
+            registry.objects[id] = std::move(object);
+            positions.emplace(id, row.feet);
+            if (row.interactive != world::unknown) interactive[id] = row.interactive != 0;
+            const auto *entry = area.behavior(unsigned(i));
+            if (entry && entry->group != world::unknown)
+                groups[id] = {entry->group, entry->overrideSet != 0, entry->overrideValue != 0};
+        }
+        bindParty(context, save, [&](unsigned id) {
+            const auto it = groups.find(id);
+            if (it == groups.end()) throw UnsupportedScript("Missing object group");
+            return it->second;
+        });
+        context.interactive = [this](unsigned id) {
+            const auto it = interactive.find(id);
+            if (it == interactive.end()) throw UnsupportedScript("Missing object interaction state");
+            return it->second;
+        };
+        context.nearest = [this](const NearestQuery &q) {
+            std::vector<SearchObject> candidates;
+            for (auto &[id, p] : positions) {
+                const auto &object = registry.objects.at(id);
+                candidates.push_back({id, unsigned(object.type), object.tag, p, object.active});
+            }
+            if (positions.count(q.source) || q.source == ~0u)
+                return areaSearch(std::move(candidates), q);
+            // Cross-area pool actors lack a placement. A uniquely tagged
+            // ARE object is independent of source distance. Ambiguous
+            // queries must wait for the live scene's coordinates.
+            std::vector<unsigned> matches;
+            for (auto &obj : candidates) {
+                if (!(obj.types & q.types) || !world::equal(obj.tag, q.tag)) continue;
+                if (q.tag.empty() || q.living || q.perceived || !matches.empty())
+                    throw UnsupportedScript("Missing party location for ordered search");
+                matches.push_back(obj.id);
+            }
+            return matches;
+        };
+    }
+
+    // Only the ARE placements have positions in this replay. The script
+    // actor table has no spawn coordinates for a party from another area.
+    unsigned nearest(unsigned origin, std::string_view tag, bool includeInactive) const
+    {
+        const auto source = positions.find(origin);
+        if (source == positions.end()) return ~0u;
+        const auto &p = source->second;
+        unsigned result = ~0u;
+        float best{};
+        for (auto &[id, point] : positions) {
+            const auto &object = registry.objects.at(id);
+            if ((!includeInactive && !object.active) || object.tag != tag) continue;
+            const float x = point.x-p.x, y = point.y-p.y, z = point.z-p.z;
+            const float d = std::sqrt(x*x + y*y + z*z);
+            if (result == ~0u || d <= best) { result = id; best = d; }
+        }
+        return result;
+    }
+};
+} // namespace dao::vita::campaign::replay

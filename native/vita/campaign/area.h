@@ -3,6 +3,7 @@
 #include "item.h"
 #include "hostility.h"
 #include "maps.h"
+#include "plots.h"
 
 #include <array>
 #include <functional>
@@ -14,7 +15,8 @@
 namespace dao::vita::campaign {
 class ScriptBank;
 class Worksheets;
-struct Plots;
+class Conversation;
+struct DialogTurn;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
 struct UnsupportedScript : std::runtime_error {
@@ -74,6 +76,11 @@ struct ActionResult {
     int action;
     bool updateState, variation;
 };
+struct NearestQuery {
+    unsigned source{~0u}, types{~0u}, count{1};
+    std::string tag;
+    bool living{}, perceived{}, includeSource{};
+};
 struct AreaContext {
     ScriptObject owner, area, module;
     std::string handler;        // Compiled script resource without extension
@@ -94,6 +101,7 @@ struct AreaContext {
     // CCModule's live, case-sensitive tag index, including inactive
     // objects. Returning ~0u means the named slot really is absent.
     std::function<unsigned(std::string_view, int)> byTag;
+    std::function<std::vector<unsigned>(const NearestQuery &)> nearest;
     std::function<const ScriptObject *(unsigned)> lookupObject;
     // Externally supplied settings only. No script receives a file path.
     std::function<std::string(std::string_view, std::string_view)> readSetting;
@@ -109,6 +117,12 @@ struct AreaContext {
     const Hostility *hostility{};
     std::function<GroupMember(unsigned)> groupMember;
     const std::vector<PoolMember> *pool{};
+    const PlotState *livePlots{};
+    std::function<std::string(unsigned)> localized;
+    std::function<bool(unsigned actor, int ability)> hasAbility;
+    unsigned floatSeed{}; // RANDOMFLOAT has its own stream beginning with zero.
+    std::function<int(unsigned actor)> money;
+    std::function<bool(unsigned)> interactive;
 };
 struct LocalWrite {
     unsigned object;
@@ -142,6 +156,16 @@ struct Journey {
 struct MinimapLink {
     std::string first, second;
 };
+struct ActorSwitch {
+    std::string tag;
+    bool active;
+};
+struct MoneyChange {
+    unsigned actor;
+    int amount;
+    bool shared, assign, notify;
+    int apply(int prior) const { return assign ? amount : int(unsigned(prior) + unsigned(amount)); }
+};
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
     std::vector<LocalWrite> locals;
@@ -164,6 +188,12 @@ struct AreaEffects {
     std::vector<GroupChange> groupChanges;
     std::vector<MinimapLink> minimapLinks;
     std::optional<StageSelection> stage;
+    std::vector<PlotChange> plotChanges;
+    std::vector<ActorSwitch> actorSwitches;
+    std::vector<unsigned> seenLines;
+    std::optional<unsigned> floatSeed;
+    std::vector<MoneyChange> moneyChanges;
+    std::vector<std::pair<unsigned, bool>> interactionChanges;
     void applyLocals(unsigned object, Locals &target) const;
 };
 
@@ -179,5 +209,8 @@ public:
     // Resource constants only. Runtime-computed references are not inferred.
     std::vector<std::string> references(std::string name) const;
     AreaEffects dispatch(const AreaContext &context, const AreaEvent &event) const;
+    // Run one complete dialogue turn, sharing uncommitted script state
+    // across all gates and actions. A failed turn leaves the cursor intact.
+    AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;
 };
 } // namespace dao::vita::campaign

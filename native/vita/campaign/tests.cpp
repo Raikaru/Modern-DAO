@@ -156,6 +156,22 @@ void areaScripts()
     check(detour.journey && detour.journey->hasEncounter() && detour.journey->encounter=="a" &&
           detour.journey->waypoint=="w" && detour.journey->startPin==context.owner.id);
     reject([&] { run(script({op::Const,tag::String,0,0,op::Action,0,2,184,1,op::Return,0})); });
+    auto single = script({op::Const,tag::Int,0,0,0,1,op::Const,tag::String,0,1,'a',
+                          op::Const,tag::Object,0,0,0,0,op::Action,0,1,104,3,op::Return,0});
+    reject([&] { run(single); });
+    unsigned searches=0;
+    context.nearest=[&](const NearestQuery &q) {
+        check(q.source==context.owner.id && q.tag=="a" && q.count==1);
+        if (!searches++) check(q.includeSource && !q.living && q.types==~0u);
+        else check(!q.includeSource && q.living && q.types==32 && !q.perceived);
+        return std::vector<unsigned>{context.owner.id};
+    };
+    run(single);
+    run(script({op::Const,tag::Int,0,0,0,0,op::Const,tag::Int,0,0,0,1,
+                op::Const,tag::Int,0,0,0,0,op::Const,tag::Int,0,0,0,32,
+                op::Const,tag::String,0,1,'a',op::Const,tag::Object,0,0,0,0,
+                op::Action,0,1,179,6,op::Return,0}));
+    check(searches==2);
     // Complete syntax with a jump into an operand, truncated data, a stack
     // underflow, an invalid cell range and an unknown command all fail.
     reject([&] { run(script({op::Jump,0,0,0,0,2,op::Return,0})); });

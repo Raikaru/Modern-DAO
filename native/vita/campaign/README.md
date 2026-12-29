@@ -1,5 +1,8 @@
 # Campaign scripts on ARM
 
+The [dialogue guide](DIALOG.md) covers local graph conversion,
+conversation turns, script and plot effects, and recorded walkthroughs.
+
 This library compiles [the campaign's CVirtualMachine](../../../source/src/Scripting/CVirtualMachine.cpp)
 directly. The normal desktop targets retain their original compile path. The
 standalone build uses the game’s stack, control flow, event call convention,

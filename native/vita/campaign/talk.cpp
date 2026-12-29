@@ -1,4 +1,5 @@
 #include "talk.h"
+#include "utf.h"
 #include "pages.h"
 #include "Gff4/FieldIds.h"
 
@@ -22,45 +23,7 @@ void check(bool valid)
 
 using detail::Pages;
 
-// Both the direct and Huffman encodings contain UTF-16 code units.
-struct Text {
-    std::string result;
-    Word high{};
-    void append(Word cp)
-    {
-        if (cp <= 0x7f) result += char(cp);
-        else {
-            if (cp <= 0x7ff) result += char(0xc0 | (cp >> 6));
-            else {
-                if (cp <= 0xffff) result += char(0xe0 | (cp >> 12));
-                else {
-                    result += char(0xf0 | (cp >> 18));
-                    result += char(0x80 | ((cp >> 12) & 63));
-                }
-                result += char(0x80 | ((cp >> 6) & 63));
-            }
-            result += char(0x80 | (cp & 63));
-        }
-    }
-    void push(Word unit)
-    {
-        if (high) {
-            const Word start = std::exchange(high, 0);
-            if (unit >= 0xdc00 && unit <= 0xdfff) {
-                append(0x10000 + ((start-0xd800) << 10) + unit-0xdc00);
-                return;
-            }
-            append(0xfffd);
-        }
-        if (unit >= 0xd800 && unit <= 0xdbff) high = unit;
-        else append(unit >= 0xdc00 && unit <= 0xdfff ? 0xfffd : unit);
-    }
-    std::string take()
-    {
-        if (high) append(0xfffd);
-        return std::move(result);
-    }
-};
+using detail::Text;
 
 struct Field { Word kind{none}, offset{}; };
 struct List { Word start{}, count{}, width{}; };
