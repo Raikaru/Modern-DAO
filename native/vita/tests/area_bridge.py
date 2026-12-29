@@ -12,6 +12,7 @@ import secrets
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -65,7 +66,7 @@ def exercise(args, root):
     thread.start()
     proc = app = None
     try:
-        tests = ["status"] + [a+"-"+p for a in areas for p in ("physics", "render", "shot")]
+        tests = ["status"] + [a+"-"+p for a in areas for p in ("physics", "render", "shot", "walk", "pace")]
         requests = []
         for index, preset in enumerate(tests):
             token = f"{index:02x}"+secrets.token_hex(15)
@@ -91,7 +92,8 @@ def exercise(args, root):
         # The helper reads back the pairing before the app consumes it.
         time.sleep(.25)
         app = subprocess.Popen([args.host, target, "--listen"])
-        for _ in range(900):
+        # Each of the three paced runs lasts at least 62 seconds.
+        for _ in range(3600):
             if len(list(drive.glob("area-result-*"))) == len(tests) or proc.poll() is not None:
                 break
             time.sleep(.1)
@@ -104,7 +106,7 @@ def exercise(args, root):
             file = files[0]
             if preset == "status":
                 require(file.read_text().startswith(f"DAOV1 {token} host status "), "status")
-            elif preset.endswith("-shot"):
+            elif preset.endswith(("-shot", "-walk")):
                 header = file.read_bytes()[:33]
                 require(header[:8] == b"\x89PNG\r\n\x1a\n" and
                         struct.unpack(">II", header[16:24]) == (960,544) and
@@ -112,16 +114,33 @@ def exercise(args, root):
             else:
                 with file.open() as report:
                     rows = list(csv.DictReader(report))
-                require(len(rows) == (10 if preset.endswith("-physics") else 3), "row count")
+                expected = {"physics": 10, "render": 3, "pace": 12}
+                require(len(rows) == expected[preset.split("-")[1]], "row count")
                 require(all(r["run_id"] == token and r["platform"] == "host" and
                             r["status"] == "PASS" for r in rows), "simulation checks")
             print(preset, "OK")
+        # Exercise the real CSV reader against the entire linked session.
+        # A simulated host cannot stand in for a physical presentation.
+        scorer = Path(__file__).resolve().parents[1] / "area" / "pace" / "report.py"
+        series = sorted(drive.glob("area-result-*-pace.csv"))
+        require(len(series) == 3, "incomplete pacing session")
+        validate = [sys.executable, "-B", scorer, "--packs", args.packs, "--source"]
+        subprocess.run([*validate, "desktop", *series], check=True)
+        for source, paths in (("vita", series), ("desktop", [series[0], series[0]])):
+            invalid = subprocess.run([*validate, source, *paths], capture_output=True)
+            require(invalid.returncode != 0 and b"Cannot score" in invalid.stderr,
+                    "accepted incorrect platform or duplicate")
+        incomplete = root / "incomplete.csv"
+        incomplete.write_bytes(series[0].read_bytes().split(b"\n", 2)[0] + b"\n")
+        invalid = subprocess.run([*validate, "desktop", incomplete], capture_output=True)
+        require(invalid.returncode != 0 and b"partial series" in invalid.stderr,
+                "accepted incomplete report")
         app.terminate()
         app.wait(timeout=5)
         log = proc.communicate(timeout=30)[0]
-        require(proc.returncode == 0 and "Finished 10 requests" in log, "helper exit")
+        require(proc.returncode == 0 and f"Finished {len(tests)} requests" in log, "helper exit")
         require(len(list(drive.glob("area-closed-*"))) == 1, "close event")
-        print("Loopback verified with six private files, ten requests and three mock PNGs")
+        print("Loopback verified with six private files, sixteen requests and six mock PNGs")
     finally:
         for child in (proc, app):
             if child and child.poll() is None:
