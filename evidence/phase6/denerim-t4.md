@@ -1,5 +1,7 @@
 # Denerim frame times on a Tesla T4
 
+The [follow-up investigation](denerim-stutter.md) covers model changes, persistent spikes and a tracer that links game updates to presented frames. The results below describe the earlier builds.
+
 On the market route, the median 1% low moved from **51.9 to 71.4 FPS** and p99 frame time moved from **17.70 to 12.81 ms**. The optimized build had a higher 1% low in all four market pairs.
 
 Typical market frames took 11.54 ms before and 6.84 ms after. The gap between a typical frame and p99 went from 6.17 to 5.63 ms. This spread measures how far the slower frames lag behind the usual pace.

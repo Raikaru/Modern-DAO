@@ -67,7 +67,9 @@ The native Vulkan backend can test depth before running a fragment shader. It us
 
 The Linux campaign keeps visibility, clip updates and event callbacks in their original order. It indexes enabled objects by cell and skips dormant animation nodes. Pose composition uses SSE on x86-64 and the matrix product can process two rows at once when compiled with AVX. The render worker consumes a copy of the three rows each bone contributes to the palette. The game thread can submit independent animation and emitter tasks to the existing pool and completes any remaining work before returning from a batch. On two logical CPUs or fewer, these batches run inline.
 
-See the [Denerim campaign measurements](../evidence/phase6/denerim-t4.md) for crowded scenes and battles. An ordinary Release build requires no recorded game sessions. See [optional Clang profile training](benchmarks/campaign/README.md#optional-clang-profile-training) for a two-stage build using your own saves.
+The [Denerim campaign measurements](../evidence/phase6/denerim-t4.md) cover crowded scenes and battles. The [follow-up investigation](../evidence/phase6/denerim-stutter.md) tracks costs during character model changes. You can [trace a slow frame](benchmarks/campaign/README.md#trace-a-slow-denerim-update) in a diagnostic build.
+
+An ordinary Release build requires no recorded game sessions. See [optional Clang profile training](benchmarks/campaign/README.md#optional-clang-profile-training) for a two-stage build using your own saves.
 
 ```sh
 python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
