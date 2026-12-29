@@ -67,9 +67,21 @@ class GraphicsCommandRing
     // The producer owns writeCursor and the render thread owns readCursor.
     // Publish payloads with release stores. The opposite acquire on retirement
     // lets the producer rewind both cursors only after the final read.
+    // Only the producer touches staged. A draw publishes all of its preceding
+    // state packets with one release. Always flush before a drain or reset,
+    // including a reserve that reaches the end of the command buffer.
+    void StageState() { ++staged; }
     void Publish()
     {
-        published.store(published.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        ++staged;
+        FlushState();
+    }
+    void FlushState()
+    {
+        if (!staged)
+            return;
+        published.store(published.load(std::memory_order_relaxed) + staged, std::memory_order_release);
+        staged = 0;
         if (waiting.load(std::memory_order_relaxed))
         {
             std::lock_guard<std::mutex> lock(wakeMutex);
@@ -77,7 +89,10 @@ class GraphicsCommandRing
             ready.notify_one();
         }
     }
-    void Retire() { retired.store(retired.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
+    void Retire(unsigned count = 1)
+    {
+        retired.store(retired.load(std::memory_order_relaxed) + count, std::memory_order_release);
+    }
     int Pending() const
     {
         const auto done = retired.load(std::memory_order_acquire);
@@ -114,6 +129,7 @@ class GraphicsCommandRing
     // finish reading that payload before retiring it. Keep the original
     // interlocked operations' sequentially consistent ordering.
     void Publish() { pendingCommands.fetch_add(1); }
+    void StageState() { Publish(); }
     void Retire() { pendingCommands.fetch_sub(1); }
     int Pending() const { return pendingCommands.load(); }
 #endif
@@ -173,6 +189,7 @@ class GraphicsCommandRing
     void *writeCursor;
     unsigned int *bufferEnd;
     int freeBytes;
+    unsigned staged = 0;
     std::atomic<std::uint64_t> published{0};
     std::atomic<bool> waiting{false};
     std::atomic<bool> draining{false};

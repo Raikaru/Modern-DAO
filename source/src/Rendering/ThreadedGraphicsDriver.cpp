@@ -201,6 +201,9 @@ void ::Renderer::ThreadedGraphicsDriver::GetClearColor(float *r, float *g, float
 // FUNCTION: 0x00A220A0
 bool ::Renderer::ThreadedGraphicsDriver::IsInScene()
 {
+#ifdef DAO_LINUX_ENGINE
+    commandRing->FlushState();
+#endif
     int n = commandRing->Pending();
     return (n > 0) ? (n > 0) : false;
 }
@@ -635,7 +638,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader
 {
     commandRing->Reserve(1, 1);
     commandRing->PushFields(CmdSetPixelShader, shader);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A22FF0
@@ -643,7 +646,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shade
 {
     commandRing->Reserve(1, 1);
     commandRing->PushFields(CmdSetVertexShader, shader);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A23060
@@ -652,7 +655,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int 
     commandRing->Reserve(2);
     unsigned int packed = static_cast<unsigned char>(state) | (static_cast<unsigned char>(value) << 8);
     commandRing->PushFields(CmdSetRenderState, packed);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A230E0
@@ -661,7 +664,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state,
     commandRing->Reserve(3);
     commandRing->PushFields(CmdSetSamplerState,
                             static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8), value);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A23170
@@ -765,7 +768,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *t
 {
     commandRing->Reserve(2, 1);
     commandRing->PushFields(CmdSetTexture, texture, stage);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A236C0
@@ -776,7 +779,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
     commandRing->Reserve(2, 2, size);
     commandRing->PushFields(CmdSetShaderParameterData, shader, parameter, size);
     commandRing->PushBytes(data, size);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 #ifdef DAO_LINUX_ENGINE
@@ -790,7 +793,7 @@ void Renderer::ThreadedGraphicsDriver::SetShaderConstantRanges(Graphics::Materia
     commandRing->Reserve(2, 1, bytes);
     commandRing->PushFields(CmdSetShaderConstantRanges, count, data);
     commandRing->PushBytes(block.ranges.Begin(), bytes);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 #endif
 
@@ -800,7 +803,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, c
 {
     commandRing->Reserve(5, 1);
     commandRing->PushFields(CmdSetShaderConstants, startRegister, data, count, vertex ? 1 : 0, isFloat ? 1 : 0);
-    commandRing->Publish();
+    commandRing->StageState();
 }
 
 // FUNCTION: 0x00A23850

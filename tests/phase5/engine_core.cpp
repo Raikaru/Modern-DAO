@@ -120,8 +120,9 @@ static void commandQueue()
                 EXPECT(ring->ReadValue<unsigned>() == received);
                 EXPECT(ring->ReadValue<unsigned>() == ~received);
                 ++received;
-                ring->Retire();
             }
+            if (pending)
+                ring->Retire(pending);
             ring->NotifyDrained();
         }
     });
@@ -133,8 +134,14 @@ static void commandQueue()
             auto value = batch * batchSize + j;
             ring->PushInt(value);
             ring->PushInt(~value);
-            ring->Publish();
+            if (j % 7 == 6)
+                ring->Publish();
+            else
+                ring->StageState();
         }
+        // The final partial group must be visible even without a draw.
+        ring->FlushState();
+        ring->FlushState();
         while (ring->Pending())
             ring->WaitForDrain();
         EXPECT(ring->readCursor == ring->writeCursor);

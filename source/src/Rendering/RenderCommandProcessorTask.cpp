@@ -27,6 +27,9 @@ void Renderer::GraphicsCommandRing::SkipBytes(unsigned int byteCount)
 void Renderer::RenderCommandProcessorTask::DrainAndReset()
 {
     Renderer::GraphicsCommandRing *ring = this->threadedDriver->commandRing;
+#ifdef DAO_LINUX_ENGINE
+    ring->FlushState();
+#endif
     while (ring->Pending() > 0)
     {
         Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
@@ -388,7 +391,9 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
         break;
     }
     }
+#ifndef DAO_LINUX_ENGINE
     ring->Retire();
+#endif
 }
 
 // FUNCTION: 0x00A1F980
@@ -406,8 +411,13 @@ int Renderer::RenderCommandProcessorTask::Execute(float unused)
     // Read the producer's progress once per batch. Every packet counted
     // by this acquire has already been published in full.
     for (int pending = ring->Pending(); pending > 0; pending = ring->Pending())
+    {
         for (int i = 0; i < pending; ++i)
             this->PlayCommand(ring);
+#ifdef DAO_LINUX_ENGINE
+        ring->Retire(pending);
+#endif
+    }
 #ifdef DAO_LINUX_ENGINE
     ring->NotifyDrained();
 #endif
