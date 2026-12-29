@@ -1,6 +1,7 @@
 #pragma once
 #include "item.h"
 #include <map>
+#include <set>
 
 namespace dao::vita::campaign {
 struct Equipment {
@@ -15,6 +16,11 @@ struct Snapshot {
     std::optional<std::vector<PoolMember>> pool;
     unsigned leader{~0u}, controlled{~0u};
     Hostility hostility;
+    std::optional<std::set<unsigned>> seenLines;
+    std::vector<Actor> reserve;
+    std::optional<int> money;
+    std::string area;
+    const Actor *findActor(unsigned id) const;
 };
 struct Catalog {
     std::map<unsigned, ItemScript> scripts;

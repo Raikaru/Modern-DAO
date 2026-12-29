@@ -49,7 +49,8 @@ enum AreaCommand {
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
     ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
     SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
-    AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840
+    AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
+    GetCreatureGender = 263, GetStealthEnabled = 759
 };
 std::string key(std::string name)
 {
@@ -762,6 +763,22 @@ public:
         case GetHero: arity(0); vm.StackPushObject(int(context.hero)); break;
         case IsHero: arity(1); vm.StackPushInteger(object() == context.hero); break;
         case IsFollower: arity(1); vm.StackPushInteger(actor(object()) != nullptr); break;
+        case GetCreatureGender: case GetRace: case GetStealthEnabled: {
+            arity(1);
+            const auto obj = object();
+            int value = id == GetStealthEnabled ? 0 : -1;
+            if (creature(obj)) {
+                const Actor *saved = context.savedActor ? context.savedActor(obj) : nullptr;
+                if (!saved) throw UnsupportedScript("Missing creature traits");
+                if (id == GetCreatureGender) value = saved->gender;
+                else if (id == GetRace) value = saved->race;
+                else if (saved->stealth) value = *saved->stealth;
+                else throw UnsupportedScript("Missing creature stealth state");
+                if (value < 0) throw UnsupportedScript("Missing saved creature trait");
+            }
+            vm.StackPushInteger(value);
+            break;
+        }
         case HasAbility: {
             if (argc != 2 && argc != 3) invalid();
             const auto obj = object();

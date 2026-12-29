@@ -1,5 +1,6 @@
 #pragma once
 #include "hostility.h"
+#include <array>
 
 #include <cstdint>
 #include <optional>
@@ -22,6 +23,18 @@ struct PoolMember : Object {
     int followerState{};
     bool active{}, summoned{};
     GroupMember membership{};
+    unsigned charType{~0u};
+    int substate{};
+    bool locked{}, followLeader{true}, nonPartyFollower{};
+};
+// Saved fields are inputs to CreatureProperties, not computed totals.
+// An absent base/modifier/current is distinct from an authored zero.
+struct SavedStat {
+    enum class List : unsigned { ordinary, heroic, party };
+    List list{};
+    unsigned id{};
+    std::optional<float> base, modifier, current;
+    int regen{}, combatRegen{};
 };
 struct Actor : Object {
     int race{-1};
@@ -30,6 +43,10 @@ struct Actor : Object {
     std::vector<int> abilities;
     std::vector<Property> properties;
     std::optional<std::vector<int>> activeModals;
+    std::vector<SavedStat> saved;
+    std::optional<std::array<float, 3>> position;
+    int gender{-1};
+    std::optional<int> stealth;
 };
 struct UseEvent {
     const Actor &actor;

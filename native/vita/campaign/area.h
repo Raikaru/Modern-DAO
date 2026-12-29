@@ -123,6 +123,7 @@ struct AreaContext {
     unsigned floatSeed{}; // RANDOMFLOAT has its own stream beginning with zero.
     std::function<int(unsigned actor)> money;
     std::function<bool(unsigned)> interactive;
+    std::function<const Actor *(unsigned)> savedActor;
 };
 struct LocalWrite {
     unsigned object;

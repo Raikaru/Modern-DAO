@@ -4,6 +4,13 @@
 #include <stdexcept>
 
 namespace dao::vita::campaign {
+const Actor *Snapshot::findActor(unsigned id) const
+{
+    for (auto &member : party) if (member.id == id) return &member;
+    for (auto &member : reserve) if (member.id == id) return &member;
+    return nullptr;
+}
+
 Decision Catalog::test(const Equipment &item, unsigned itemId, const Actor &actor, const Actor &hero) const
 {
     const Object instance{itemId, item.tag};
@@ -25,6 +32,43 @@ using namespace binary;
 constexpr unsigned magic = 0x31495644; // DVI1
 constexpr unsigned withModals = 0x32495644; // DVI2
 constexpr unsigned withPool = 0x33495644; // DVI3
+constexpr unsigned withStats = 0x34495644; // DVI4
+
+void putStats(Writer &out, const std::vector<SavedStat> &entries)
+{
+    out.count(entries);
+    for (auto &p : entries) {
+        out.number(unsigned(p.list));
+        out.number(p.id);
+        out.number(unsigned(bool(p.base)) | (unsigned(bool(p.modifier)) << 1) |
+                   (unsigned(bool(p.current)) << 2));
+        if (p.base) out.scalar(*p.base);
+        if (p.modifier) out.scalar(*p.modifier);
+        if (p.current) {
+            out.scalar(*p.current);
+            out.number(p.regen);
+            out.number(p.combatRegen);
+        }
+    }
+}
+
+void getStats(Reader &in, std::vector<SavedStat> &entries)
+{
+    for (auto n = in.count(65536); n; --n) {
+        SavedStat p;
+        p.list = SavedStat::List(in.count(2));
+        p.id = in.count(65535);
+        const unsigned fields = in.count(7);
+        if (fields & 1) p.base = in.scalar();
+        if (fields & 2) p.modifier = in.scalar();
+        if (fields & 4) {
+            p.current = in.scalar();
+            p.regen = int(in.number());
+            p.combatRegen = int(in.number());
+        }
+        entries.push_back(p);
+    }
+}
 } // namespace
 
 std::vector<std::uint8_t> Replay::encode() const
@@ -33,8 +77,10 @@ std::vector<std::uint8_t> Replay::encode() const
     const bool modals = !saves.empty() && !saves.front().party.empty() &&
                         saves.front().party.front().activeModals.has_value();
     const bool pool = !saves.empty() && saves.front().pool.has_value();
+    const bool stats = !saves.empty() && saves.front().seenLines.has_value();
     require(!pool || modals);
-    out.number(pool ? withPool : modals ? withModals : magic);
+    require(!stats || pool);
+    out.number(stats ? withStats : pool ? withPool : modals ? withModals : magic);
     out.count(catalog.scripts);
     for (const auto &[id, rule] : catalog.scripts) {
         out.number(id);
@@ -50,8 +96,8 @@ std::vector<std::uint8_t> Replay::encode() const
     }
     out.count(saves);
     for (const auto &save : saves) {
-        out.count(save.party);
-        for (const auto &actor : save.party) {
+        require(save.seenLines.has_value() == stats && (stats || save.reserve.empty()));
+        auto putActor = [&](const Actor &actor) {
             out.number(actor.id);
             out.write(actor.tag);
             out.number(actor.race);
@@ -72,6 +118,25 @@ std::vector<std::uint8_t> Replay::encode() const
                 out.scalar(p.current);
                 out.scalar(p.total);
             }
+            if (stats) {
+                putStats(out, actor.saved);
+                out.number(bool(actor.position));
+                if (actor.position) for (auto value : *actor.position) out.scalar(value);
+                out.number(actor.gender);
+                out.number(bool(actor.stealth));
+                if (actor.stealth) out.number(*actor.stealth);
+            }
+        };
+        out.count(save.party);
+        for (auto &actor : save.party) putActor(actor);
+        if (stats) {
+            out.write(save.area);
+            out.number(bool(save.money));
+            if (save.money) out.number(*save.money);
+            out.count(save.reserve);
+            for (auto &actor : save.reserve) putActor(actor);
+            out.count(*save.seenLines);
+            for (auto line : *save.seenLines) out.number(line);
         }
         require(save.pool.has_value() == pool);
         if (pool) {
@@ -87,6 +152,13 @@ std::vector<std::uint8_t> Replay::encode() const
                 out.number(member.membership.group);
                 out.number(member.membership.overrideSet);
                 out.number(member.membership.overrideValue);
+                if (stats) {
+                    out.number(member.charType);
+                    out.number(member.substate);
+                    out.number(member.locked);
+                    out.number(member.followLeader);
+                    out.number(member.nonPartyFollower);
+                }
             }
             out.count(save.hostility.entries());
             for (auto [a,b] : save.hostility.entries()) {
@@ -103,7 +175,8 @@ Replay Replay::decode(const Bytes &data)
 {
     Reader in{data};
     const auto format = in.number();
-    require(data.size() <= maximumSize && (format == magic || format == withModals || format == withPool));
+    require(data.size() <= maximumSize && (format == magic || format == withModals ||
+                                          format == withPool || format == withStats));
     Replay pack;
     auto &catalog = pack.catalog;
     for (auto n = in.count(4096, 1); n; --n) {
@@ -123,7 +196,7 @@ Replay Replay::decode(const Bytes &data)
     for (auto n = in.count(256, 1); n; --n) {
         Snapshot save;
         std::set<unsigned> seen;
-        for (auto k = in.count(64, 1); k; --k) {
+        auto getActor = [&] {
             Actor actor;
             actor.id = in.number();
             require(actor.id != ~0u && seen.insert(actor.id).second);
@@ -138,9 +211,28 @@ Replay Replay::decode(const Bytes &data)
             }
             for (auto j = in.count(4096); j; --j)
                 actor.properties.push_back({int(in.number()), in.scalar(), in.scalar(), in.scalar(), in.scalar()});
-            save.party.push_back(std::move(actor));
+            if (format == withStats) {
+                getStats(in, actor.saved);
+                if (in.count(1)) {
+                    auto &p = actor.position.emplace();
+                    for (auto &value : p) value = in.scalar();
+                }
+                actor.gender = int(in.number());
+                require(actor.gender >= -1 && actor.gender <= 255);
+                if (in.count(1)) actor.stealth = int(in.count(255));
+            }
+            return actor;
+        };
+        for (auto k = in.count(64, 1); k; --k) save.party.push_back(getActor());
+        const auto active = seen;
+        if (format == withStats) {
+            save.area = in.text();
+            if (in.count(1)) save.money = int(in.number());
+            for (auto k = in.count(255); k; --k) save.reserve.push_back(getActor());
+            auto &history = save.seenLines.emplace();
+            for (auto k = in.count(262144); k; --k) require(history.insert(in.number()).second);
         }
-        if (format == withPool) {
+        if (format == withPool || format == withStats) {
             save.leader = in.number();
             save.controlled = in.number();
             auto &pool = save.pool.emplace();
@@ -149,13 +241,22 @@ Replay Replay::decode(const Bytes &data)
                 PoolMember member{{in.number(), in.text()}, int(in.count(255)), in.count(1) != 0};
                 member.summoned = in.count(1) != 0;
                 member.membership = {in.number(), in.count(1) != 0, in.count(1) != 0};
+                if (format == withStats) {
+                    member.charType = in.number();
+                    require(member.charType == ~0u || member.charType < 256);
+                    member.substate = int(in.number());
+                    member.locked = in.count(1);
+                    member.followLeader = in.count(1);
+                    member.nonPartyFollower = in.count(1);
+                }
                 require(member.id != ~0u && ids.insert(member.id).second);
                 pool.push_back(std::move(member));
             }
             require(pool.front().id == save.party.front().id);
             for (auto id : seen) require(ids.count(id));
-            require(save.leader == ~0u || seen.count(save.leader));
-            require(save.controlled == ~0u || seen.count(save.controlled));
+            require(format != withStats || ids == seen);
+            require(save.leader == ~0u || active.count(save.leader));
+            require(save.controlled == ~0u || active.count(save.controlled));
             for (auto k = in.count(65536); k; --k) {
                 const unsigned a = in.number(), b = in.number();
                 require(a > b && save.hostility.set(a, b, 1));

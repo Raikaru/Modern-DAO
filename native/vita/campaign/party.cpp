@@ -26,21 +26,26 @@ void bindParty(AreaContext &context, const Snapshot &snapshot, std::function<Gro
         if (other) return other(id);
         throw UnsupportedScript("Missing creature group membership");
     };
+    context.savedActor = [&snapshot](unsigned id) { return snapshot.findActor(id); };
+    if (!context.money && snapshot.money) context.money = [&snapshot](unsigned id) {
+        if (!snapshot.findActor(id)) throw UnsupportedScript("Missing non-party balance");
+        return *snapshot.money;
+    };
     context.hasAbility = [&snapshot](unsigned id, int ability) {
-        for (const auto &member : snapshot.party) if (member.id == id)
-            return std::find(member.abilities.begin(), member.abilities.end(), ability) != member.abilities.end();
+        if (const auto *member = snapshot.findActor(id))
+            return std::find(member->abilities.begin(), member->abilities.end(), ability) != member->abilities.end();
         throw UnsupportedScript("Missing saved actor abilities");
     };
     context.modalActive = [&snapshot](unsigned id, int ability) {
-        for (auto &member : snapshot.party) if (member.id == id && member.activeModals) {
-            const auto &active = *member.activeModals;
+        if (const auto *member = snapshot.findActor(id); member && member->activeModals) {
+            const auto &active = *member->activeModals;
             return std::find(active.begin(), active.end(), ability) != active.end();
         }
         throw UnsupportedScript("Missing active abilities in actor snapshot");
     };
     context.property = [&snapshot](unsigned actor, int id, int mode) -> float {
-        for (auto &member : snapshot.party) if (member.id == actor)
-            for (auto &prop : member.properties) if (prop.id == id) {
+        if (const auto *member = snapshot.findActor(actor)) {
+            for (auto &prop : member->properties) if (prop.id == id) {
                 switch (mode) {
                 case ScriptConst::PROPERTY_VALUE_TOTAL: return prop.total;
                 case ScriptConst::PROPERTY_VALUE_BASE: return prop.base;
@@ -48,7 +53,15 @@ void bindParty(AreaContext &context, const Snapshot &snapshot, std::function<Gro
                 case ScriptConst::PROPERTY_VALUE_CURRENT: return prop.current;
                 }
             }
-        throw UnsupportedScript("Missing property in actor snapshot");
+            // Reading a stored input requires no derived calculation.
+            for (const auto &row : member->saved)
+                if (row.list == SavedStat::List::ordinary && row.id == unsigned(id)) {
+                    if (mode == ScriptConst::PROPERTY_VALUE_BASE && row.base) return *row.base;
+                    if (mode == ScriptConst::PROPERTY_VALUE_MODIFIER && row.modifier) return *row.modifier;
+                    if (mode == ScriptConst::PROPERTY_VALUE_CURRENT && row.current) return *row.current;
+                }
+        }
+        throw UnsupportedScript("Missing property " + std::to_string(id) + "/" + std::to_string(mode));
     };
 }
 } // namespace dao::vita::campaign

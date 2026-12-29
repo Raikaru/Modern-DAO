@@ -687,6 +687,46 @@ void scripts()
     check(result.locals.at(0).value == 2 && result.locals.at(1).value == 1);
     for (size_t size = bytes.size(); size < v3.size(); ++size)
         reject([&] { Replay::decode(Bytes(v3.begin(), v3.begin() + size)); });
+    sample.money = 123;
+    sample.area = "test";
+    sample.seenLines.emplace().insert(44);
+    sample.party.front().gender = 1;
+    sample.party.front().stealth = 2;
+    sample.party.front().position = {3.f,4.f,5.f};
+    pool.back().charType = 5;
+    pool.back().locked = true;
+    pool.back().substate = 12;
+    auto &away = sample.reserve.emplace_back();
+    away.id = 27;
+    away.race = 2;
+    away.tag = "away";
+    away.followerState = 2;
+    away.abilities = {93};
+    away.activeModals.emplace().push_back(77);
+    away.saved.push_back({SavedStat::List::ordinary, 7, 100.f, 2.f, 80.f, 5, 6});
+    const auto v4 = data.encode();
+    const auto restored = Replay::decode(v4);
+    const auto &slot = restored.saves.at(0);
+    check(restored.encode() == v4 && slot.area == "test" && slot.seenLines->count(44));
+    check(slot.pool->at(1).charType == 5 && slot.pool->at(1).locked && slot.pool->at(1).substate == 12);
+    check(slot.party.front().position->at(2) == 5.f && slot.reserve.front().saved.front().combatRegen == 6);
+    bindParty(ctx, slot);
+    check(ctx.savedActor(27) && ctx.hasAbility(27,93) && ctx.modalActive(27,77) && ctx.money(27) == 123);
+    check(ctx.property(27,7,ScriptConst::PROPERTY_VALUE_CURRENT) == 80.f);
+    reject([&] { ctx.property(27,7,ScriptConst::PROPERTY_VALUE_TOTAL); });
+    query.add("traits", script({
+        op::Action,0,1,246,0,op::Action,0,2,247,1,
+        op::Const,tag::String,0,1,'s',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Action,0,1,246,0,op::Action,0,1,7,1,
+        op::Const,tag::String,0,1,'g',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Return,0}));
+    ctx.handler = "traits";
+    result = query.dispatch(ctx, {14,9});
+    check(result.locals.at(0).value == 2 && result.locals.at(1).value == 1);
+    for (size_t size = 0; size < v4.size(); ++size)
+        reject([&] { Replay::decode(Bytes(v4.begin(), v4.begin() + size)); });
+    sample.reserve.clear();
+    reject([&] { Replay::decode(data.encode()); });
     pool.back().id = actor.id;
     reject([&] { Replay::decode(data.encode()); });
 }

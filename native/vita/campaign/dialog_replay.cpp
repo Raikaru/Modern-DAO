@@ -21,7 +21,8 @@ struct Totals {
 };
 
 void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaContext context,
-          Scene &scene, unsigned owner, std::shared_ptr<const Dialog> graph, bool last)
+          Scene &scene, unsigned owner, std::shared_ptr<const Dialog> graph, bool last,
+          const Snapshot &snapshot)
 {
     ++total.walks;
     static int lastCommand;
@@ -34,6 +35,13 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
     if (context.hostility) groups = *context.hostility;
     context.hostility = &groups;
     std::set<unsigned> history;
+    if (context.plotSnapshot != ~0u && snapshot.seenLines) history = *snapshot.seenLines;
+    const auto initialHistory = history.size();
+    auto wallet = snapshot.money;
+    if (wallet) context.money = [&](unsigned id) {
+        if (!snapshot.findActor(id)) throw UnsupportedScript("Missing non-party balance");
+        return *wallet;
+    };
     DialogTurn turn;
     turn.history = &history;
     turn.hasText = [&](unsigned id) {
@@ -67,6 +75,7 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         total.actorSwitches += unsigned(effects.actorSwitches.size());
         total.signals += unsigned(effects.queued.size());
         state.apply(effects.plotChanges);
+        for (const auto &op : effects.moneyChanges) if (op.shared && wallet) *wallet = op.apply(*wallet);
         for (auto [id, enabled] : effects.interactionChanges) scene.interactive[id] = enabled;
         if (effects.floatSeed) context.floatSeed = *effects.floatSeed;
         history.insert(effects.seenLines.begin(), effects.seenLines.end());
@@ -86,7 +95,7 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         if (cursor.ended()) {
             if (!i) ++total.unavailable;
             else ++total.ended;
-            total.persistent += unsigned(history.size());
+            total.persistent += unsigned(history.size() - initialHistory);
             return;
         }
         const auto &row = cursor.line(cursor.current());
@@ -156,7 +165,7 @@ int replayDialogs(int argc, char **argv)
                     context.plotSnapshot = snapshot;
                     Scene scene;
                     scene.load(context, area, module, save);
-                    walk(total, rules.scripts, talk, context, scene, scene.ids.at(entry.index), graph, last);
+                    walk(total, rules.scripts, talk, context, scene, scene.ids.at(entry.index), graph, last, save);
                 }
             }
         }

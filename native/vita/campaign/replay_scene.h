@@ -147,12 +147,23 @@ struct Scene {
     std::map<unsigned, world::Point> positions;
     std::map<unsigned, GroupMember> groups;
     std::map<unsigned, bool> interactive;
+    std::map<unsigned, bool> alive;
+    std::map<unsigned, Actor> traits;
     std::vector<unsigned> ids;
 
     void load(AreaContext &context, const world::Area &area, const Module &module, const Snapshot &save)
     {
         bindInstance(context.area, area, area.objects.front());
         registry.bind(module, context);
+        if (save.pool && !save.area.empty() && world::equal(save.area, context.area.tag))
+            for (const auto &actor : save.party) if (actor.position) {
+                const auto &p = *actor.position;
+                positions[actor.id] = {p[0],p[1],p[2]};
+                for (const auto &field : actor.saved)
+                    if (field.list == SavedStat::List::ordinary &&
+                        field.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH && field.current)
+                        alive[actor.id] = *field.current >= 1.f;
+            }
         ids.resize(area.objects.size(), ~0u);
         for (std::size_t i = 1; i < area.objects.size(); ++i) {
             const auto &row = area.objects[i];
@@ -166,6 +177,10 @@ struct Scene {
             positions.emplace(id, row.feet);
             if (row.interactive != world::unknown) interactive[id] = row.interactive != 0;
             const auto *entry = area.behavior(unsigned(i));
+            if (entry && entry->race != world::unknown) {
+                traits[id].id = id;
+                traits[id].race = int(entry->race);
+            }
             if (entry && entry->group != world::unknown)
                 groups[id] = {entry->group, entry->overrideSet != 0, entry->overrideValue != 0};
         }
@@ -174,6 +189,11 @@ struct Scene {
             if (it == groups.end()) throw UnsupportedScript("Missing object group");
             return it->second;
         });
+        context.savedActor = [this, &save](unsigned id) -> const Actor * {
+            if (const auto *found = save.findActor(id)) return found;
+            const auto it = traits.find(id);
+            return it == traits.end() ? nullptr : &it->second;
+        };
         context.interactive = [this](unsigned id) {
             const auto it = interactive.find(id);
             if (it == interactive.end()) throw UnsupportedScript("Missing object interaction state");
@@ -183,7 +203,9 @@ struct Scene {
             std::vector<SearchObject> candidates;
             for (auto &[id, p] : positions) {
                 const auto &object = registry.objects.at(id);
-                candidates.push_back({id, unsigned(object.type), object.tag, p, object.active});
+                std::optional<bool> living;
+                if (alive.count(id)) living = alive.at(id);
+                candidates.push_back({id, unsigned(object.type), object.tag, p, object.active, living});
             }
             if (positions.count(q.source) || q.source == ~0u)
                 return areaSearch(std::move(candidates), q);
