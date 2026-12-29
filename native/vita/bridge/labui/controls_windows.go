@@ -76,7 +76,7 @@ func (p *panel) build(s Settings) {
 		action, note = "Prepare USB drive", "Select the Vita drive containing data and app. Keep it connected."
 	}
 	if s.Stock {
-		name, headingText = "DAO Trail / VC 1.13", "Use the official USB connection"
+		name, headingText = "DAO Trail Campaign", "Use VitaCompanion 1.13 over USB"
 		subtext = "Keep Vita Wi-Fi off. Online, this plugin opens FTP and command ports."
 		action, note = "Stage two files", "Use the same card you verified in DAO Trail USB 2."
 	}
@@ -166,8 +166,8 @@ func (p *panel) showHelp() {
 			p.help.text("1. Eject in Windows. End USB drive mode. Keep Vita Wi-Fi off.\n2. Follow Offline-USB.txt for the two files in dao-trail-qa.\n3. Use one user module. Keep the current kernel driver.\n4. Restart once. Unlock and leave the home screen open.\n5. Leave the cable connected. The panel checks stock USB.")
 			p.steps.text("Everyday use")
 		} else {
-			p.heading.text("Offline Vita   /   USB serial")
-			p.help.text("Keep Vita Wi-Fi off. Stock VitaCompanion opens FTP and\ncommand ports when online. Use a trusted USB cable and PC.\nClose other apps and leave this panel and rclone running.\nThe QA app pauses below 50% without external power.\nSee Offline-USB.txt to release USB and restore normal use.")
+			p.heading.text("VitaCompanion 1.13   /   USB serial")
+			p.help.text("Keep Vita Wi-Fi off. The plugin opens FTP and command ports\nwhen online. Use a trusted cable and keep rclone running.\nSigned campaign data goes to the separate QA cache.\nKeep the Vita charged. Pause stops tests and transfers.\nSee Offline-USB.txt for the cache and restore instructions.")
 			p.steps.text("Setup steps")
 		}
 		return

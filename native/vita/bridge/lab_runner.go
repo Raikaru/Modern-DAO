@@ -370,6 +370,9 @@ func (m *labMachine) step(ctx context.Context) (time.Duration, error) {
 			return idlePoll, err
 		}
 		if job == nil {
+			if staged, err := m.nextContent(ctx, s); staged || err != nil {
+				return idlePoll, err
+			}
 			m.progress(strings.TrimSpace(s.Last + " Ready for signed DAO Trail tests."))
 			return idlePoll, nil
 		}

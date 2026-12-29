@@ -1,6 +1,34 @@
 DAO Trail Offline USB | VitaCompanion 1.13 | Windows x64
 ========================================================
 
+Already running DAO Trail over the official 1.13 USB link?
+--------------------------------------------------------
+Close the old PC panel after the current test. Extract the new ZIP
+locally into a fresh folder. Open DAO Trail Offline USB.exe there
+under the same Windows account. The new window says DAO Trail
+Campaign. Keep rclone running and leave the cable connected.
+
+That completes the PC update. Skip all first-time setup below.
+No Vita install, drive mode, restart or configuration edit is needed.
+If you see a setup prompt, stop and check the Windows account.
+
+The panel can now copy signed data converted from your own game
+installation. Keep at least 600 MiB free on the Vita for a full
+batch and 600 MiB on the PC for temporary verification. The first
+transfer can take several minutes. Data goes only to
+ux0:data/dao-area/qa-cache/ and is separate from the six original
+files. The PC verifies every byte before committing an index.
+Pause interrupts transfers. Resume reuses complete verified files.
+Tests and files can include material from your game and saves.
+Keep the rclone folder private. Keep the Vita charged.
+
+The cache retains old versions. Never remove its files during tests
+or while a campaign build is in use. To retire the station, close the
+panel and the QA app, back up the cache if needed, then remove only
+that cache folder. The saved local profile remembers completed copies.
+
+First-time migration from DAO Trail USB 2 only
+---------------------------------------------
 Use this only on your dedicated development Vita with Wi-Fi OFF.
 
 The official plugin starts an FTP server and a command service when the

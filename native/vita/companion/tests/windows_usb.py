@@ -6,10 +6,13 @@ import os
 from pathlib import Path
 import pty
 import select
+from shutil import copyfile
+import struct
 import subprocess
 import threading
 import time
 import tty
+from zlib import crc32
 
 from windows_arm import background, prepare, require, run, wait
 
@@ -75,6 +78,32 @@ def usb_cable(out, arm):
         os.close(master)
 
 
+def synthetic_content(root, out, mount):
+    """Ship fake resources through the same private issuer as a live conversion."""
+    src = out/"synthetic"
+    (src/"areas").mkdir(parents=True)
+    (src/"scenes").mkdir()
+    (src/"start.txt").write_bytes(b"DAO-START-1 field gate 0 1 2 3 4 placed-actors\n")
+    for file, magic in (("core.tlk", b"GFF V4.0"), ("campaign.tlk", b"GFF V4.0"),
+                        ("rules.dvi", b"DVI5"), ("rules.dvs", b"DVS1"), ("rules.dvp", b"DVP1"),
+                        ("rules.dvm", b"DVM1"), ("rules.dva", b"DVA1"), ("rules.dvg", b"DVG1"),
+                        ("rules.dvc", b"DVC1"), ("rules.dvo", b"DVO1")):
+        (src/file).write_bytes(magic + bytes(60))
+    world = bytearray(b"DAOWORLD\x03"+bytes(75))
+    struct.pack_into("<I", world, 36, crc32(world))
+    collision = b"DCPK\x01"+bytes(507)
+    mesh = bytearray(b"DAOVITA\x00\x05"+bytes(1048576))
+    struct.pack_into("<II", mesh, 124, len(collision), crc32(collision))
+    (src/"areas/field.daw").write_bytes(world)
+    (src/"scenes/field.bin").write_bytes(collision)
+    (src/"scenes/field.dav").write_bytes(mesh)
+    run(root/"trail-release", "content", "-key", root/"fixtures/debug.seed", "-root", src,
+        "-out", out/"content", "-ttl", "1h")
+    manifest, = (out/"content").glob("*.dqi")
+    run("rclone", "--config", os.devnull, "copy", out/"content", mount)
+    return manifest.stem.split("-")[-1], src
+
+
 def exercise(root, out, packs, jobs, images, pub, children, cable, lengths, *, stock=False):
     mailbox = out / "ux0:data/dao-trail-qa"
     mount = out / "mount"
@@ -97,6 +126,7 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths, *, s
     if stock:
         (mailbox/"vitacompanion_usb.txt").write_bytes(label)
         (out/"drop-launch-reply").touch()
+        release, src = synthetic_content(root, out, mount)
     else:
         (mailbox/"pair.bin").write_bytes(label)
         (mailbox/"usb-enabled.txt").write_bytes(b"DAO Trail USB 1\n")
@@ -132,6 +162,25 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths, *, s
         wait(lambda: not any((out/"profile/out").iterdir()), children, 15)
         require(not (out/"launch").exists(), "duplicated test after reconnect")
         print(f"USB batch {n+1} completed {count} launches.", flush=True)
+    if stock:
+        receipt = mount/f"qa-{release}-content.json"
+        wait(receipt.exists, children, 100)
+        meta = json.loads(receipt.read_text())
+        cache = out/"ux0:data/dao-area/qa-cache"
+        index = (cache/(release+".idx")).read_text().splitlines()
+        require(index[0]=="DAO-CACHE-1" and meta["release"]==release and
+                meta["platform"]=="host", "campaign receipt")
+        groups = dict(line.split(" ") for line in index[1:])
+        total = count = 0
+        for path in src.rglob("*"):
+            if not path.is_file():
+                continue
+            label = path.name if path.parent==src else "areas" if path.suffix==".daw" else "scene-field"
+            require((cache/groups[label]/path.name).read_bytes()==path.read_bytes(), "wrong data")
+            count += 1
+            total += path.stat().st_size
+        require(count==meta["files"]==meta["written"] and total==meta["bytes"], "data counts")
+        print(f"Verified {count} campaign resources and their index over the simulated USB link.", flush=True)
     reports = out/"verified-copy"
     run("rclone", "--config", os.devnull, "copy", mount, reports)
     common = ["-pub", pub, "-platform", "host", "-reports", reports]
@@ -152,7 +201,11 @@ def run_session(root, out, packs, wine, prepared, lengths, *, stock=False):
     jobs, images, pub = prepared
     mailbox = out / "ux0:data/dao-trail-qa"
     mailbox.mkdir(parents=True)
-    (out/"ux0:data/dao-area").symlink_to(packs, target_is_directory=True)
+    area = out/"ux0:data/dao-area"
+    area.mkdir()
+    for name in ("forest","ruins","denerim"):
+        for suffix in (".bin",".dav"):
+            copyfile(packs/(name+suffix), area/(name+suffix))
     (out/"loopback-only").write_text("DAO Trail isolated USB test\n")
     server = root / ("harness/start" if stock else "vc-host/trailcompanion")
     with background([server], out, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as arm:

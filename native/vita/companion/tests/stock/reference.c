@@ -27,6 +27,35 @@ static int mark(const char *name)
 #define BOX "ux0:data/dao-trail-qa/"
 #define APP "ux0:app/DAOQA0001/"
 #define WORLD "ux0:data/dao-area/"
+#define CACHE WORLD "qa-cache"
+
+// No access outside the temporary fixture. Match only a single digest
+// directory containing a flat resource, or the final index at its root.
+static bool data_dir(const char *name)
+{
+    if (!strcmp(name,CACHE)) return true;
+    if (strncmp(name,CACHE "/",sizeof(CACHE))) return false;
+    name += sizeof(CACHE);
+    return strlen(name)==64 && strspn(name,"0123456789abcdef")==64;
+}
+static bool data_file(const char *name, bool part)
+{
+    if (strncmp(name,CACHE "/",sizeof(CACHE))) return false;
+    name += sizeof(CACHE);
+    size_t digits = strspn(name,"0123456789abcdef");
+    if (digits == 32)
+        return !strcmp(name+32,part ? ".idx.incoming.part" : ".idx.incoming") ||
+               (!part && !strcmp(name+32,".idx"));
+    if (digits != 64 || name[64] != '/') return false;
+    const char *leaf = name+65;
+    size_t n = strspn(leaf,"abcdefghijklmnopqrstuvwxyz0123456789_-");
+    if (!n || n > 64 || leaf[n] != '.') return false;
+    const char *extension = leaf+n+1;
+    n = strspn(extension,"abcdefghijklmnopqrstuvwxyz");
+    if (n != 3) return false;
+    return !strcmp(extension+n,part ? ".incoming.part" : ".incoming") ||
+           (!part && extension[n]==0);
+}
 
 static bool one(const char *name, const char *const *set)
 {
@@ -39,7 +68,7 @@ static bool writable(const char *name)
         BOX "request.txt", BOX "current.bin", BOX "done.txt", BOX "stage.bin", BOX "paused.txt",
         APP "qa-incoming.bin", APP "qa-previous.bin", APP "eboot.bin", NULL
     };
-    return one(name,files);
+    return one(name,files) || data_file(name,false);
 }
 
 static bool readable(const char *name)
@@ -49,14 +78,14 @@ static bool readable(const char *name)
         WORLD "forest.bin", WORLD "forest.dav", WORLD "ruins.bin", WORLD "ruins.dav",
         WORLD "denerim.bin", WORLD "denerim.dav", NULL
     };
-    return writable(name) || one(name,files);
+    return writable(name) || one(name,files) || data_dir(name);
 }
 static bool staging(const char *name)
 {
     static const char *const files[] = {
         BOX "request.txt.part", BOX "current.bin.part", APP "qa-incoming.bin.part", NULL
     };
-    return one(name,files);
+    return one(name,files) || data_file(name,true);
 }
 int sceIoGetstat(const char *name, SceIoStat *out)
 {
@@ -64,6 +93,11 @@ int sceIoGetstat(const char *name, SceIoStat *out)
     if (!readable(name)) abort();
     struct stat sb;
     if (lstat(name,&sb) < 0) return errno == ENOENT ? missing : -1;
+    if (data_dir(name) && S_ISDIR(sb.st_mode)) {
+        out->st_mode = SCE_S_IFDIR;
+        out->st_size = 0;
+        return 0;
+    }
     if (!S_ISREG(sb.st_mode)) return -1;
     out->st_mode = SCE_S_IFREG;
     out->st_size = sb.st_size;
@@ -93,7 +127,11 @@ int sceIoRename(const char *from,const char *to)
     if (!strcmp(from,APP "qa-incoming.bin") && marker("reject-swap")) return -1;
     return rename(from,to);
 }
-int sceIoMkdir(const char *name,SceMode m) { (void)name; (void)m; abort(); }
+int sceIoMkdir(const char *name,SceMode m)
+{
+    if (!data_dir(name) || m!=0777) abort();
+    return mkdir(name,0700);
+}
 int sceIoRmdir(const char *name) { (void)name; abort(); }
 SceUID sceIoDopen(const char *name) { (void)name; abort(); }
 int sceIoDread(SceUID id,SceIoDirent *e) { (void)id; (void)e; abort(); }

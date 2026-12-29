@@ -11,13 +11,14 @@ const trialLineLimit = 1536 // exclusive, including the final LF
 // Only the original request line contains the movement sequence. Keep the
 // exact numeric fields needed to check every row of a returned tour.
 type trialPlan struct {
+	release                string
 	width, height, budget  string
 	kernel, cadence, limit string
 	crc                    string
 }
 
 func requiresPlan(preset string) bool {
-	return strings.HasSuffix(preset, "-tour") || strings.HasSuffix(preset, "-photo")
+	return preset == "campaign-check" || strings.HasSuffix(preset, "-tour") || strings.HasSuffix(preset, "-photo")
 }
 
 func decimal(s string, low, high int) (int, bool) {
@@ -90,6 +91,21 @@ func trailCommand(id, command string) (string, *trialPlan, bool) {
 	}
 	if !requiresPlan(preset) {
 		return preset, nil, !extra
+	}
+	if strings.HasPrefix(preset, "campaign-") {
+		release, tail, hasPlan := strings.Cut(raw, " ")
+		if !validID.MatchString(release) {
+			return "", nil, false
+		}
+		if preset == "campaign-check" {
+			return preset, &trialPlan{release: release}, !hasPlan
+		}
+		plan, ok := parseTrial(tail)
+		if !ok {
+			return "", nil, false
+		}
+		plan.release = release
+		return preset, plan, true
 	}
 	plan, ok := parseTrial(raw)
 	return preset, plan, ok

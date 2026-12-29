@@ -35,6 +35,53 @@ limits apply to the panel. They do not restrict the services included
 in the upstream plugin. Use the [paired edition](USB.md) for development
 of a narrower, network-free module.
 
+## Campaign data on an existing station
+
+After the six startup checks, the Campaign panel reuses the original
+Windows profile, two signed startup jobs, card marker and installed plugin.
+Close the older panel and launch the extracted update under the same
+account. No changes on the handheld are required. Keep the account,
+mount, converted files and results private.
+
+The publisher takes the output of the offline campaign converter. Run
+the following outside version control with the existing private signing
+key. The output directory must be new.
+
+```sh
+trail-release content -root "$CONVERTED" -out "$PRIVATE_BATCH" -key "$PUBLISHER" -ttl 48h
+```
+
+Publish the `.dqb` parts first and the signed `.dqi` descriptor last.
+The release ID is the first 32 hex digits of the SHA-256 of the generated
+index. Descriptors sign the resource and part sizes and hashes, issuance
+and expiry using a separate signing domain. The panel checks the signature,
+reassembles a bounded local copy and validates the file types and collision
+pairs before any USB write. The maximum uncompressed batch is 512 MiB.
+Reserve space for the batch on both devices before starting. There is
+no free-space query on the stock serial interface.
+
+Only an idle, identified QA station can receive a batch. Every converted
+resource goes under `ux0:data/dao-area/qa-cache/` in a digest directory.
+The six original scene files are outside this cache. The panel reads
+back staged files before renaming them and refuses a conflicting file.
+An interrupted batch can reuse verified files. The index commits last.
+The PC saves a receipt with the release ID, platform, byte and file counts,
+newly written count and timestamp. Receipt creation proves the transfer.
+Running the actual campaign requires a separate signed QA job.
+
+Campaign jobs wait for their own release receipt. Use `campaign-check ID`,
+`campaign-tour ID PLAN` or `campaign-photo ID PLAN`. The plan uses the
+same numeric fields and bounds as a scene tour. The check returns
+sequence-numbered numeric observations. A photo contains private game
+imagery. The tour includes the existing display interval distribution.
+The panel never accepts a path or a Windows program from any of these
+fields. The catalog is authenticated by the PC at transfer time. Local
+files still depend on trusted physical storage and a private cable.
+
+The cache keeps old groups for reuse and rollback. Pause the panel to
+interrupt a copy. Retiring the station is described in
+[the owner guide](Offline-USB.txt). Do not remove data in use.
+
 ## One-time migration
 
 This kit is for a station that already passed the USB 2 area check.

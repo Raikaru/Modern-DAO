@@ -25,7 +25,7 @@ var (
 	syncOffline   = errors.New("Waiting for the DAO Vita Bench folder. Check the cloud drive.")
 	pendingReport = errors.New("Reports saved on the PC. Waiting for the cloud folder to accept them.")
 	inboxName     = regexp.MustCompile(`^qa-([0-9a-f]{32})\.daq$`)
-	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|accepted|usb-(?:staged|linked|area-checked)|(?:usb|wifi|vcusb)-waiting-(?:device|multiple|driver|busy|framing|lost|refused|timeout|unreachable|unverified|closed|no-response|version|card|title|files))\.json|result-[a-f0-9]{32}-(status|(?:forest|ruins|denerim)-(?:physics|render|pace|tour|photo|shot|walk))\.(?:txt|csv|png))$`)
+	reportName    = regexp.MustCompile(`^qa-([a-f0-9]{32}-(staged|linked|summary|content|accepted|usb-(?:staged|linked|area-checked)|(?:usb|wifi|vcusb)-waiting-(?:device|multiple|driver|busy|framing|lost|refused|timeout|unreachable|unverified|closed|no-response|version|card|title|files))\.json|result-[a-f0-9]{32}-` + presetPattern + `\.(?:txt|csv|png))$`)
 )
 
 func hexDigest(data []byte) string {
@@ -229,7 +229,7 @@ func (m *labMachine) nextJob(ctx context.Context, s *labState) (*qapack.Job, err
 		if _, stock := m.dev.(*vcDevice); stock && !vcCompatible(j) {
 			continue
 		}
-		if err == nil && j.Name() == name && validJob(j) &&
+		if err == nil && j.Name() == name && validJob(j) && s.hasContent(j) &&
 			(next == nil || j.Issued < next.Issued) {
 			next, raw = j, data
 		}
@@ -258,6 +258,7 @@ type labState struct {
 	Waiting        map[string]bool
 	Last           string
 	Completed      map[string]string
+	Content        map[string]bool `json:",omitempty"`
 	Current        *flight
 }
 
@@ -312,4 +313,16 @@ func (m *labMachine) prune(s *labState) {
 			os.Remove(filepath.Join(dir, name))
 		}
 	}
+}
+
+// A newly signed campaign test can arrive before its private content.
+// Wait for a verified receipt, including after Windows restarts.
+func (s *labState) hasContent(j *qapack.Job) bool {
+	for i, command := range j.Commands {
+		_, plan, ok := trailCommand(j.RunID(i), command)
+		if !ok || (plan != nil && plan.release != "" && !s.Content[plan.release]) {
+			return false
+		}
+	}
+	return true
 }

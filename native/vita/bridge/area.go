@@ -26,7 +26,10 @@ const (
 )
 
 var areaNames = []string{"forest", "ruins", "denerim"}
-var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-(status|(?:forest|ruins|denerim)-(?:physics|render|shot|walk|pace|tour|photo))\\.txt$")
+
+const presetPattern = "(status|(?:forest|ruins|denerim)-(?:physics|render|shot|walk|pace|tour|photo)|campaign-(?:check|tour|photo))"
+
+var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-" + presetPattern + "\\.txt$")
 
 func trailImage(preset string) bool {
 	return strings.HasSuffix(preset, "-shot") || strings.HasSuffix(preset, "-walk") ||

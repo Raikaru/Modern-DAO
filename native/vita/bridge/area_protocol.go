@@ -190,6 +190,9 @@ func areaResponse(data []byte, id, command, platform string) ([]byte, bool, erro
 		return nil, false, bad
 	}
 	area, action, _ := strings.Cut(preset, "-")
+	if preset == "campaign-check" && checkCSV(data, id, plan.release, platform) {
+		return data, false, nil
+	}
 	if (action == "pace" || action == "tour") && paceCSV(data, id, area, platform, plan) {
 		return data, false, nil
 	}
@@ -197,4 +200,34 @@ func areaResponse(data []byte, id, command, platform string) ([]byte, bool, erro
 		return data, false, nil
 	}
 	return nil, false, bad
+}
+
+// Campaign diagnostics carry numeric observations only. Reject free-form
+// strings, save contents, duplicate rows, and another release's report.
+const checkHeader = "run_id,platform,release,sequence,kind,code,value,status"
+
+func checkCSV(data []byte, id, release, platform string) bool {
+	if len(data) > maxResponse || !bytes.HasSuffix(data, []byte{'\n'}) {
+		return false
+	}
+	rows := strings.Split(string(data[:len(data)-1]), "\n")
+	if len(rows) < 2 || len(rows) > 513 || rows[0] != checkHeader {
+		return false
+	}
+	for i, row := range rows[1:] {
+		f := strings.Split(row, ",")
+		if len(f) != 8 || f[0] != id || f[1] != platform || f[2] != release || f[3] != strconv.Itoa(i) ||
+			!trailNumber.MatchString(f[6]) || (f[7] != "PASS" && f[7] != "FAIL") {
+			return false
+		}
+		switch f[4] {
+		case "world", "party", "script", "dialog", "motion", "render", "memory", "clock", "timing", "error":
+		default:
+			return false
+		}
+		if _, ok := decimal(f[5], 0, 65535); !ok {
+			return false
+		}
+	}
+	return true
 }

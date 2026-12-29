@@ -24,6 +24,9 @@ func (m *labMachine) check(ctx context.Context) (deviceFlags, error) {
 }
 
 func (m *labMachine) message(err error) string {
+	if err == contentInvalid || err == contentPending || err == contentConflict {
+		return err.Error()
+	}
 	if _, stock := m.dev.(*vcDevice); stock {
 		return vcMessage(err)
 	}

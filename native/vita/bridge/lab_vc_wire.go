@@ -20,6 +20,7 @@ const (
 	vcGet     uint32 = 2
 	vcPut     uint32 = 3
 	vcStat    uint32 = 5
+	vcMkdir   uint32 = 6
 	vcRemove  uint32 = 7
 	vcRename  uint32 = 8
 
@@ -36,6 +37,7 @@ var (
 	errVCVersion = errors.New("The stock VitaCompanion 1.13 USB version and status checks did not pass.")
 	errVCStation = errors.New("The stock driver answered. The test card marker did not match this PC. No test started.")
 	errVCMissing = errors.New("missing QA file")
+	errVCFolder  = errors.New("QA directory")
 	errVCFile    = errors.New("The Vita could not access a required QA file.")
 	errVCBlocked = errors.New("The installed QA title could not be verified. The panel left it unchanged.")
 )
@@ -136,6 +138,11 @@ func (w *vcWire) response(op uint32) (uint64, error) {
 	n := le.Uint64(data[16:])
 	switch result := le.Uint32(data[8:]); result {
 	case 0:
+	case 1:
+		if op == vcStat && n == 0 {
+			return 0, errVCFolder
+		}
+		return 0, errVCFile
 	case vcNoEntry:
 		if n == 0 && (op == vcGet || op == vcStat || op == vcRemove) {
 			return 0, errVCMissing
@@ -151,7 +158,6 @@ func (w *vcWire) response(op uint32) (uint64, error) {
 }
 
 func (w *vcWire) request(op uint32, first, second byte, size uint64) (uint64, error) {
-	var b [usbBlock]byte
 	var text string
 	f, g := vcFile(first), vcFile(second)
 	switch op {
@@ -190,6 +196,16 @@ func (w *vcWire) request(op uint32, first, second byte, size uint64) (uint64, er
 		return 0, badPacket
 	}
 	if size != 0 && op != vcPut && op != vcGet {
+		return 0, badPacket
+	}
+	return w.header(op, text, size)
+}
+
+// Only request and contentRequest construct the text of a USB packet.
+// Neither accepts paths or executable commands from an incoming job.
+func (w *vcWire) header(op uint32, text string, size uint64) (uint64, error) {
+	var b [usbBlock]byte
+	if len(text) >= len(b)-32 {
 		return 0, badPacket
 	}
 	budget := 20 * time.Second
@@ -286,6 +302,20 @@ func (w *vcWire) put(f vcFile, data []byte) error {
 	if _, err := w.request(vcPut, byte(f), 0, uint64(len(data))); err != nil {
 		return err
 	}
+	if err := w.putBytes(data); err != nil {
+		return err
+	}
+	found, err := w.read(f)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(found, data) {
+		return errVCFile
+	}
+	return nil
+}
+
+func (w *vcWire) putBytes(data []byte) error {
 	for left := data; len(left) > 0; {
 		count := min(len(left), vcChunk)
 		part := left[:count]
@@ -303,13 +333,6 @@ func (w *vcWire) put(f vcFile, data []byte) error {
 	}
 	if _, err := w.response(vcPut); err != nil {
 		return err
-	}
-	found, err := w.read(f)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(found, data) {
-		return errVCFile
 	}
 	return nil
 }

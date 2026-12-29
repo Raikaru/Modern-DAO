@@ -19,6 +19,7 @@ import (
 const usage = `Usage:
   trail-release keygen -key /private/path/publisher.key
   trail-release sign -key /private/path/publisher.key -vpk dao-qa.vpk -commands batch.txt -out DIRECTORY [-ttl 48h]
+  trail-release content -key /private/path/publisher.key -root CAMPAIGN -out NEW_PRIVATE_DIRECTORY [-ttl 48h]
   trail-release verify -pub HEX -job qa-ID.daq`
 
 func main() {
@@ -35,6 +36,15 @@ func run(args []string, out io.Writer) error {
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	switch args[0] {
+	case "content":
+		key := f.String("key", "", "")
+		root := f.String("root", "", "")
+		dir := f.String("out", "", "")
+		ttl := f.Duration("ttl", 48*time.Hour, "")
+		if f.Parse(args[1:]) != nil || f.NArg() != 0 || *key == "" || *root == "" || *dir == "" {
+			return errors.New(usage)
+		}
+		return content(*key, *root, *dir, *ttl, out)
 	case "keygen":
 		path := f.String("key", "", "")
 		if f.Parse(args[1:]) != nil || f.NArg() != 0 || *path == "" {
