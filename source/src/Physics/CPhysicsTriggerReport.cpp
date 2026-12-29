@@ -7,7 +7,6 @@
 #include "CCPlaceable.h"
 #include "CCObject.h"
 #include "CClientExoApp.h"
-#include "Physics/PhysicsUserRecord.h"
 
 // FUNCTION: 0x007E96B0
 void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned int flags,
@@ -22,11 +21,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
             a->ReadShape();
             b->ReadShape();
             CClientExoApp *app = g_clientExoApp;
-            unsigned int oid = Physics::GetActorObjectId(b->actor);
+            unsigned int oid = b->ObjectId();
             CCPlaceable *pl = app->GetPlaceableById(oid);
             if (pl != 0)
             {
-                CCObject *pv = Physics::GetControllerUser(a->actor);
+                CCObject *pv = a->ControllerUser();
                 if (pv != 0)
                 {
                     pl->RaiseTrapTriggeredEvent(pv->CGameObject_data.Get(), &b->linearVelocity.xyzw);
@@ -38,11 +37,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
         {
             a->ReadShape();
             b->ReadShape();
-            CCObject *pv = Physics::GetControllerUser(a->actor);
+            CCObject *pv = a->ControllerUser();
             if (pv != 0)
             {
                 CClientExoApp *app = g_clientExoApp;
-                CCPlaceable *pl = app->GetPlaceableById(Physics::GetActorObjectId(b->actor));
+                CCPlaceable *pl = app->GetPlaceableById(b->ObjectId());
                 if (pl != 0 && pl->baseType == 1 && pl->doorMoving == 0)
                 {
                     pv->OnPositionChanged(&pv->position, 1);
@@ -63,12 +62,10 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
         a->ReadShape();
         b->ReadShape();
         CClientExoApp *app = g_clientExoApp;
-        CCPlaceable *pl = app->GetPlaceableById(Physics::GetActorObjectId(a->actor));
+        CCPlaceable *pl = app->GetPlaceableById(a->ObjectId());
         if (pl == 0)
             return;
-        if (b->actor == 0)
-            return;
-        CCObject *pv = Physics::GetControllerUser(b->actor);
+        CCObject *pv = b->ControllerUser();
         if (pv == 0)
             return;
         unsigned int id = pv->CGameObject_data.Get();

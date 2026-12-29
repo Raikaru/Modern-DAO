@@ -16,6 +16,7 @@ class NxShapeDesc;
 class NxConvexMesh;
 class NxTriangleMesh;
 class Quaternion;
+class NxActor;
 namespace Physics
 {
 class RigidBodyPrototype;
@@ -81,7 +82,11 @@ class PhysicsActor : public IPhysicsActor
     virtual int GetActorGroup();                                               // 26 folded getter of +0x48 (0x0081F0F0)
     virtual Vector3f *GetRandomPointInside(Vector3f *out);                     // 27 0x0081E970
     void ConfigureSelection(unsigned int objectId, unsigned int groupsMask);
-    virtual NxActor *GetNxActor(unsigned int index);                           // 28 0x0081E920
+  private:
+    virtual void *SceneActorForRelease(unsigned int index) { return GetNxActor(index); }
+
+  public:
+    NxActor *GetNxActor(unsigned int index);                           // 28 0x0081E920
     virtual void ReleaseOwner();                                               // 29 0x0081CD70
     virtual void RemoveFromScene();                                            // 30 0x0081CD90
     virtual void SetRoomId(int roomId);                                        // 31 0x0081EA30
@@ -91,6 +96,7 @@ class PhysicsActor : public IPhysicsActor
     PhysicsActor(PhysicsObject *object, PhysicsScene *scene); // 0x0081EFC0
     bool Create(RigidBodyPrototype *prototype, ISimulatableNode *owner, int group,
                 bool makeStatic);                     // 0x00820470
+    void DisableCollisionWith(PhysicsActor &other);
     void CreateJoints();                              // 0x0081FDF0
     void CreateTriggerShapes(float margin);           // 0x00820120
     ShapeRef FindShapeByName(ECBase::ECString *name); // 0x0081EBB0

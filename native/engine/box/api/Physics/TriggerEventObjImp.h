@@ -10,6 +10,8 @@ struct TriggerEventObjImp final : TriggerEventObj {
                        IPhysicsActor *owner, CCObject *controllerUser);
     void ReadShape() override;
     void *GetActorUserData() override;
+    unsigned int ObjectId() const { return GetActorObjectId(actor); }
+    CCObject *ControllerUser() const { return GetControllerUser(actor); }
 
     TriggerActor *actor = nullptr;
     Vector3f linearVelocity, globalPosition;

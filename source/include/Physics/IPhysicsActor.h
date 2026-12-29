@@ -3,9 +3,6 @@
 #include "ECBase/ECDynArray.h"
 #include <vector>
 
-#ifndef DAO_ENGINE_BOX3D
-class NxActor;
-#endif
 struct Vector3f;
 namespace Math
 {
@@ -51,9 +48,14 @@ class IPhysicsActor : public Graphics::IMemoryFootprint
     virtual unsigned int GetGroupsMask() = 0;                                                            // 25
     virtual int GetActorGroup() = 0;                                                                     // 26
     virtual Vector3f *GetRandomPointInside(Vector3f *out) = 0;                                           // 27
-#ifndef DAO_ENGINE_BOX3D
-    virtual NxActor *GetNxActor(unsigned int index) = 0;                                                 // 28
-#endif
+  private:
+    // Slot 28 in the original ABI is reserved for scene teardown.
+    // Only the owning scene may borrow this handle. Value-based providers
+    // manage their own release queues and do not export a native pointer.
+    friend class PhysicsScene;
+    virtual void *SceneActorForRelease(unsigned int) { return 0; }
+
+  public:
     virtual void ReleaseOwner() = 0;                                                                     // 29
     virtual void RemoveFromScene() = 0;                                                                  // 30
     virtual void SetRoomId(int roomId) = 0;                                                              // 31

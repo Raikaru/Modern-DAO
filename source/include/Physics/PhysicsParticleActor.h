@@ -15,6 +15,7 @@ namespace GraphicsStructures
 {
 class PhysicsSpriteParticle;
 } // namespace GraphicsStructures
+class NxActor;
 namespace Physics
 {
 class PhysicsScene;
@@ -57,7 +58,11 @@ class PhysicsParticleActor : public IPhysicsActor
     virtual unsigned int GetGroupsMask();                                            // 25 0x00819B30
     virtual int GetActorGroup();                           // 26 0x0041F050 (Stub::GetDword_0x10)
     virtual Vector3f *GetRandomPointInside(Vector3f *out); // 27 0x0081A850
-    virtual NxActor *GetNxActor(unsigned int index);       // 28 0x008197B0
+  private:
+    virtual void *SceneActorForRelease(unsigned int index) { return GetNxActor(index); }
+
+  public:
+    NxActor *GetNxActor(unsigned int index);       // 28 0x008197B0
     virtual void ReleaseOwner();                           // 29 0x005BDCF0 (Stub::NoOp)
     virtual void RemoveFromScene();                        // 30 0x005BDCF0 (Stub::NoOp)
     virtual void SetRoomId(int roomId);                    // 31 0x008197E0

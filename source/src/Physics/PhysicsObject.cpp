@@ -2,12 +2,8 @@
 // (tools/tu_restore.py).
 
 #include "PCH/PhysicsPCH.h"
-#include "Physics/TriggerEventObjImp.h"
 #if defined(_WIN32) && !defined(WIN32)
 #define WIN32
-#endif
-#ifndef DAO_ENGINE_BOX3D
-#include <NxPhysics.h>
 #endif
 
 #include "Physics/PhysicsObject.h"
@@ -21,9 +17,6 @@
 #include "Physics/PhysicsCloth.h"
 #include "Physics/PhysicsScene.h"
 #include "CClientExoApp.h"
-#ifndef DAO_ENGINE_BOX3D
-#include "Physics/NxConversions.h"
-#endif
 
 #include <ctype.h>
 
@@ -312,27 +305,9 @@ void Physics::PhysicsObject::DisableCollisionsBetweenActors()
 {
     if (!scene)
         return;
-#ifdef DAO_ENGINE_BOX3D
     for (unsigned i = 0; i < actors.size(); ++i)
         for (unsigned j = 0; j < i; ++j)
             actors[i]->DisableCollisionWith(*actors[j]);
-#else
-    NxScene *nx = scene->nxScene;
-    if (!nx)
-        return;
-    for (ECBase::ECDynArray<PhysicsActor *>::iterator i = actors.begin(); i != actors.end(); ++i)
-    {
-        for (ECBase::ECDynArray<PhysicsActor *>::iterator j = actors.begin(); j != actors.end(); ++j)
-        {
-            if (i != j)
-            {
-                NxActor *a = (*i)->GetNxActor(0);
-                NxActor *b = (*j)->GetNxActor(0);
-                nx->setActorPairFlags(*a, *b, 1);
-            }
-        }
-    }
-#endif
 }
 
 // FUNCTION: 0x00839BD0

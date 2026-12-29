@@ -622,6 +622,16 @@ void Physics::PhysicsActor::SetGlobalPose(const float *pose)
     }
 }
 
+void Physics::PhysicsActor::DisableCollisionWith(PhysicsActor &other)
+{
+    if (!scene || !scene->nxScene || other.scene != scene || this == &other)
+        return;
+    NxActor *a = GetNxActor(0);
+    NxActor *b = other.GetNxActor(0);
+    if (a && b)
+        scene->nxScene->setActorPairFlags(*a, *b, NX_IGNORE_PAIR);
+}
+
 // FUNCTION: 0x0081E920
 NxActor *Physics::PhysicsActor::GetNxActor(unsigned int index)
 {

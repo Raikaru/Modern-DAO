@@ -1,9 +1,6 @@
 #pragma once
 #include "Graphics/IMemoryFootprint.h"
 
-#ifndef DAO_ENGINE_BOX3D
-class NxController;
-#endif
 namespace Math
 {
 class Vector4f;
@@ -50,8 +47,11 @@ class IPhysicsController : public Graphics::IMemoryFootprint
     virtual void SetActorGroup(int group) = 0;
     virtual void SetShapesGroup(int arg) = 0;
     virtual void SetGroupsMask(unsigned int mask) = 0;
-#ifndef DAO_ENGINE_BOX3D
-    virtual ::NxController *GetNxController() = 0; // slot 24, used by ProcessQueuedControllerReleases
-#endif
+  private:
+    // Slot 24 in the original ABI is reserved for scene teardown.
+    // Only the owning scene may borrow this handle. Value-based providers
+    // manage their own release queues and do not export a native pointer.
+    friend class PhysicsScene;
+    virtual void *SceneControllerForRelease() { return 0; }
 };
 } // namespace Physics

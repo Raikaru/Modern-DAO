@@ -3,6 +3,7 @@
 #include "Physics/IPhysicsController.h"
 #include <Multithreading/Mutex.h>
 class NxCapsuleController;
+class NxController;
 namespace Physics
 {
 class PhysicsScene;
@@ -40,7 +41,11 @@ class PhysicsControllerCapsule : public Physics::IPhysicsControllerCapsule
     virtual void SetActorGroup(int group);                         // slot 21, matched, 0x008380C0
     virtual void SetShapesGroup(int arg);                          // slot 22, matched, 0x00838650
     virtual void SetGroupsMask(unsigned int mask);                 // slot 23, matched, 0x00838120
-    virtual ::NxController *GetNxController();                     // slot 24, 0x007B51E0
+  private:
+    virtual void *SceneControllerForRelease() { return GetNxController(); }
+
+  public:
+    ::NxController *GetNxController();                     // slot 24, 0x007B51E0
     virtual float GetRadius();                                     // slot 25, matched, 0x00837E50
     virtual bool SetRadius(float r);                               // slot 26, matched, 0x00837EA0
     virtual float GetHeight();                                     // slot 27, matched, 0x00837F00

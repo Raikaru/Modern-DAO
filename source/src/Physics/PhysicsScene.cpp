@@ -1300,24 +1300,16 @@ void Physics::PhysicsScene::ReleaseMaterialAndPrototype(ECBase::ECString *name)
 // FUNCTION: 0x00829C30
 void Physics::PhysicsScene::QueueObjectRelease(IPhysicsActor *obj)
 {
-    NxShape *const *shapes = 0;
-    Multithreading::ScopedLock lock(&mutex, false);
-    lock.Lock(-1);
-    unsigned int i = 0;
-    if (obj->GetNxActor(0) != 0)
+    Multithreading::ScopedLock lock(&mutex, true);
+    for (unsigned int i = 0; ; ++i)
     {
-        do
-        {
-            NxActor *actor = obj->GetNxActor(i);
-            unsigned int count = actor->getNbShapes();
-            shapes = actor->getShapes();
-            for (unsigned int k = 0; k < count; ++k)
-            {
-                DestroyShapeUserRecord(shapes[k]);
-            }
-            DestroyActorUserRecord(actor);
-            ++i;
-        } while (obj->GetNxActor(i) != 0);
+        NxActor *actor = static_cast<NxActor *>(obj->SceneActorForRelease(i));
+        if (!actor)
+            break;
+        NxShape *const *shapes = actor->getShapes();
+        for (unsigned int k = 0; k < actor->getNbShapes(); ++k)
+            DestroyShapeUserRecord(shapes[k]);
+        DestroyActorUserRecord(actor);
     }
     obj->ReleaseOwner();
     obj->RemoveFromScene();
@@ -1346,8 +1338,13 @@ void Physics::PhysicsScene::ProcessQueuedObjectReleases()
     IPhysicsActor **cur = objectReleaseQueue.Begin();
     while (cur != objectReleaseQueue.End())
     {
-        for (unsigned int i = 0; (*cur)->GetNxActor(i); ++i)
-            RemoveVariableSetsOfActor((*cur)->GetNxActor(i));
+        for (unsigned int i = 0; ; ++i)
+        {
+            NxActor *actor = static_cast<NxActor *>((*cur)->SceneActorForRelease(i));
+            if (!actor)
+                break;
+            RemoveVariableSetsOfActor(actor);
+        }
         ++cur;
     }
     objectReleaseQueue.DeleteAll(false);
@@ -1386,7 +1383,7 @@ void Physics::PhysicsScene::ProcessQueuedControllerReleases()
         IPhysicsController **end = controllerReleaseQueue.End();
         if (cur == end)
             break;
-        ::NxController *c = (*cur)->GetNxController();
+        ::NxController *c = static_cast<::NxController *>((*cur)->SceneControllerForRelease());
         if (c != 0)
         {
             ControllerHitReportBlock *p = static_cast<ControllerHitReportBlock *>(c->getUserData());

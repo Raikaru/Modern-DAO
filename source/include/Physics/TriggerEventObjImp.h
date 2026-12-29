@@ -1,5 +1,6 @@
 #pragma once
 #include "Physics/TriggerEventObj.h"
+#include "Physics/PhysicsUserRecord.h"
 #include "Math/Vector3f.h"
 
 class NxActor;
@@ -12,6 +13,8 @@ struct TriggerEventObjImp : public Physics::TriggerEventObj
   public:
     virtual void ReadShape();         // override slot 1, matched, 0x00838CF0
     virtual void *GetActorUserData(); // override slot 2, matched, 0x00838E80
+    unsigned int ObjectId() const { return GetActorObjectId(actor); }
+    CCObject *ControllerUser() const { return GetControllerUser(actor); }
 
     int unk04;               // +0x04
     int unk08;               // +0x08

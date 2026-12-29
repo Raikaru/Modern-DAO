@@ -5,6 +5,7 @@
 class NxBoxController;
 class NxVec3;
 
+class NxController;
 namespace Physics
 {
 class PhysicsScene;
@@ -49,7 +50,11 @@ class PhysicsControllerBox : public Physics::IPhysicsControllerBox
     virtual void SetActorGroup(int group);                         // slot 21, matched, 0x008380C0
     virtual void SetShapesGroup(int arg);                          // slot 22, matched, 0x00838650
     virtual void SetGroupsMask(unsigned int mask);                 // slot 23, matched, 0x00838120
-    virtual ::NxController *GetNxController();                     // slot 24, 0x007B51E0
+  private:
+    virtual void *SceneControllerForRelease() { return GetNxController(); }
+
+  public:
+    ::NxController *GetNxController();                     // slot 24, 0x007B51E0
     virtual NxVec3 GetExtents();                                   // slot 25, matched, 0x00838500
     virtual bool SetExtents(float *extents);                       // slot 26, matched, 0x00838580
     PhysicsControllerBox(PhysicsScene *scene,
