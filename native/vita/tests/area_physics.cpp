@@ -140,6 +140,29 @@ void follow()
     try { ally.reset(world,member,.35f,0); }
     catch (const std::runtime_error &) { rejected = true; }
     check(rejected, "no unsupported placement");
+
+    // Moving through a waypoint can rotate the formation across a wall.
+    // A saved start stays exact, while an arrival tries reachable ground.
+    check(world.snap({0,.6f,0}), "arrival leader");
+    member.spawn[0]=0;
+    member.spawn[1]=-.7f;
+    ally.reset(world,member,.35f,0,true);
+    const auto beside = ally.feet();
+    check(beside.y>.5f && std::hypot(beside.x,beside.y-.6f)>.7f, "arrival crossed wall");
+    ally.reset(world,member,.35f,0,true);
+    check(near(beside.x,ally.feet().x) && near(beside.y,ally.feet().y), "arrival drift");
+    check(world.snap({0,11.9f,0}), "ledge leader");
+    member.spawn[1]=13;
+    ally.reset(world,member,.35f,0,true);
+    check(ally.feet().y<12 && world.terrain(ally.feet()) && near(world.feet().y,11.9f), "ledge arrival");
+    auto small = floor();
+    small.actors.front().shapes.front().extents = {.3f,.3f,.5f};
+    Engine isolated(small);
+    check(isolated.spawn({0,0,0}), "isolated leader");
+    rejected=false;
+    try { ally.reset(isolated,member,.35f,0,true); }
+    catch (const std::runtime_error &) { rejected=true; }
+    check(rejected,"unsupported arrival did not stop transition");
 }
 
 void synthetic()

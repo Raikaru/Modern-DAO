@@ -10,16 +10,56 @@ bool close(Vec3 a, Vec3 b, float range)
 {
     return std::abs(a.z-b.z) <= port::physics::stepOffset && planar(a,b) <= range;
 }
+
+// A transition rotates the saved formation into a different room. Test
+// the preferred side first, then alternate around it. A clear floor behind
+// a wall is not a valid spawn. Sweep the same capsule that will walk there.
+std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
+                            const port::physics::Capsule &cap, float separation)
+{
+    namespace settings = port::physics;
+    const auto leader = world.feet();
+    const auto origin = world.standAt(leader,cap);
+    if (!origin || !close(*origin,leader,settings::controllerSkin)) return {};
+    const auto start = std::atan2(preferred.y-leader.y,preferred.x-leader.x);
+    const auto minimum = separation + 2*settings::controllerSkin;
+    const auto distance = std::clamp(planar(preferred,leader),minimum,separation+.65f);
+    constexpr int samples = 16;
+    for (int i=0; i<samples; ++i) {
+        const int turn = ((i+1)/2) * (i%2 ? 1 : -1);
+        const auto angle = start + turn*(6.28318530718f/samples);
+        const auto x = std::cos(angle), y = std::sin(angle);
+        const int steps = int(std::ceil(distance/(cap.radius+settings::controllerSkin)));
+        auto foot = *origin;
+        std::optional<Vec3> clear;
+        for (int j=1; j<=steps; ++j) {
+            const float radius = distance*j/steps;
+            const Vec3 goal{leader.x+x*radius,leader.y+y*radius,foot.z};
+            const auto step = world.stepFrom(foot,cap,goal.x-foot.x,goal.y-foot.y);
+            if (!step.accepted || !close(step.feet,goal,settings::controllerSkin) ||
+                std::abs(step.feet.z-leader.z)>settings::stepOffset) break;
+            foot = step.feet;
+            if (planar(foot,leader)<separation+settings::controllerSkin) continue;
+            const auto settled = world.standAt(foot,cap);
+            if (settled && close(*settled,foot,settings::controllerSkin) &&
+                planar(*settled,leader)>=separation) clear = settled;
+        }
+        if (clear) return clear;
+    }
+    return {};
+}
 } // namespace
 
-void Follower::reset(const Physics &world, const PartyMember &record, float leaderRadius, float leaderYaw)
+void Follower::reset(const Physics &world, const PartyMember &record, float leaderRadius,
+                     float leaderYaw, bool waypointArrival)
 {
     namespace settings = port::physics;
     capsule = settings::creatureCapsule(record.height,record.radius,true);
     separation = std::max(leaderRadius,settings::partyMinRadius) +
                  std::max(record.radius,settings::partyMinRadius);
     const Vec3 saved{record.spawn[0],record.spawn[1],record.spawn[2]};
-    const auto settled = world.standAt(saved,capsule);
+    const auto settled = waypointArrival ? arrival(world,saved,capsule,separation) :
+                                           world.standAt(saved,capsule);
     if (!settled) throw std::runtime_error("NO SUPPORT AT PARTY START");
     position = *settled;
     facing = record.yaw;

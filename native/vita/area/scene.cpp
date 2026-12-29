@@ -196,7 +196,7 @@ void Scene::reset()
     facing = yaw;
     animate(leaderCycle,false);
     if (hasCompanion()) {
-        ally.reset(*world,assets.member,assets.header.radius,yaw);
+        ally.reset(*world,assets.member,assets.header.radius,yaw,assets.waypointArrival);
         companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
         animate(memberCycle,true);
     }

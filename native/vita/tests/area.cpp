@@ -220,11 +220,12 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         const auto originalRoster = pack.population;
         pack.arrive({1,2,3},.5f);
         const auto gap = std::hypot(pack.member.spawn[0]-1,pack.member.spawn[1]-2);
-        expect(gap > pack.header.radius+pack.member.radius && pack.member.spawn[2] == 3 &&
+        expect(pack.waypointArrival && gap > pack.header.radius+pack.member.radius && pack.member.spawn[2] == 3 &&
                !std::memcmp(&pack.population,&originalRoster,sizeof(originalRoster)),
                "arrival changed resident positions or overlapped the moving party");
         pack.header = originalHeader;
         pack.member = originalMember;
+        pack.waypointArrival = false;
         const auto split = pack.member.firstBone;
         pack.member.firstBone = pack.header.bones;
         invalid([&] { pack.validate(); });

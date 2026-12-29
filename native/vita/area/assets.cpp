@@ -170,6 +170,7 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
 
 void AssetPack::arrive(Vec3 feet, float yaw)
 {
+    waypointArrival = true;
     const auto old = header;
     header.spawn[0] = feet.x;
     header.spawn[1] = feet.y;

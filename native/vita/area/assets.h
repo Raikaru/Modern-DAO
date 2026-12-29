@@ -30,6 +30,7 @@ struct AssetPack {
     // actor-local so a large scene can keep one-byte skinning weights.
     BoneRange bonesFor(unsigned mesh) const;
     void arrive(Vec3 feet, float yaw);
+    bool waypointArrival = false; // runtime only, never part of the saved roster
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

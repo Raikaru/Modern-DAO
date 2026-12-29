@@ -12,7 +12,8 @@ public:
         float travelled = 0;
         unsigned moves = 0, blocked = 0;
     };
-    void reset(const Physics &world, const PartyMember &record, float leaderRadius, float leaderYaw);
+    void reset(const Physics &world, const PartyMember &record, float leaderRadius, float leaderYaw,
+               bool waypointArrival = false);
     Update tick(const Physics &world);
     void toggle() { hold = !hold; }
     bool waiting() const { return hold; }
