@@ -126,14 +126,16 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
                                   bool graphics, std::uint32_t textureBudget)
 {
     require(world::resourceName(resource),"INVALID AREA NAME");
-    AssetPack data;
-    data.campaignArea = resource;
     const std::string base = directory + "/" + resource;
     File archive(base + ".dav");
-    auto &h = data.header;
-    archive.read(&h, sizeof(h));
-    data.fileSize = archive.size;
-    checkHeader(h, data.fileSize);
+    // Validate the complete disk header before constructing the pack.
+    // A short read must never combine file data with format defaults.
+    std::array<std::uint8_t,sizeof(Header)> bytes;
+    archive.read(bytes.data(),bytes.size());
+    Header h;
+    std::memcpy(&h,bytes.data(),sizeof(h));
+    checkHeader(h,archive.size);
+    AssetPack data(resource,h,archive.size);
     File world(base + ".bin");
     require(world.size == h.collisionBytes, "COLLISION SIZE MISMATCH");
     world.read(data.collision, world.size);

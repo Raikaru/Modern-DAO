@@ -10,6 +10,7 @@ const char *areaTitle(AreaId area);
 std::uint32_t crc32(const void *data, std::size_t length);
 
 struct AssetPack {
+    AssetPack() = default;
     AreaId area = AreaId::forest;
     std::string campaignArea;
     const char *title() const { return campaignArea.empty() ? areaTitle(area) : campaignArea.c_str(); }
@@ -47,6 +48,8 @@ struct AssetPack {
     // Call after uploading static data and copying the avatar's bind vertices.
     void discardStaging();
 private:
+    AssetPack(const std::string &resource, const Header &h, std::uint32_t size)
+        : campaignArea(resource), header(h), fileSize(size) {}
     void validateTables() const;
 };
 } // namespace dao::vita
