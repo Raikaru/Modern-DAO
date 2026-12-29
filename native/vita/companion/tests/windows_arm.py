@@ -23,7 +23,7 @@ def run(*argv, cwd=None, env=None, timeout=120):
                           stdout=subprocess.PIPE, text=True).stdout
 
 
-def prepare(root, out, *, usb=False):
+def prepare(root, out, *, usb=False, stock=False):
     key = root / "fixtures/debug.seed"
     pub = (root / "fixtures/debug.pub").read_text().strip()
     issuer = root / "trail-release"
@@ -52,11 +52,18 @@ def prepare(root, out, *, usb=False):
                 (title / "eboot.bin").write_bytes(images[variant])
                 (title / "sce_sys/param.sfo").write_bytes(package.read("sce_sys/param.sfo"))
     require(images["a"] != images["b"], "expected distinct builds")
-    module = (root / "vc-vita/trailcompanion.suprx").read_bytes()
-    (kit / "trailcompanion.suprx").write_bytes(module)
+    module_name = "vitacompanion.suprx" if stock else "trailcompanion.suprx"
+    module = (root / "vc-vita" / module_name).read_bytes()
+    (kit / module_name).write_bytes(module)
     pins = {"publisherHex": pub, "baseID": jobs[0].stem[3:], "probeID": jobs[1].stem[3:],
             "companionSHA": sha256(module).hexdigest()}
     tags = "lab,labusb" if usb else "lab"
+    if stock:
+        original = (root / "original/eboot.bin").read_bytes()
+        require(original not in images.values(), "use a distinct previous QA program")
+        pins["vcInitialSelfSHA"] = sha256(original).hexdigest()
+        (out / "ux0:app/DAOQA0001/eboot.bin").write_bytes(original)
+        tags = "lab,vcusb"
     flags = ["-modfile=lab.mod", f"-tags={tags}", "-mod=readonly", "-trimpath", "-buildvcs=false"]
     ld = " ".join(f"-X dao.local/vita/bridge.{k}={v}" for k, v in pins.items())
     run("go", "test", "-c", *flags, "-ldflags", ld, "-o", out / "worker.exe", ".", cwd=bridge,

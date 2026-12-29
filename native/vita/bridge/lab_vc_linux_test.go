@@ -193,3 +193,37 @@ func TestStockFrames(t *testing.T) {
 	})
 	mustLab(t, err)
 }
+
+// Exercise an otherwise valid host scheduling gap after the provider
+// has accepted the transfer. Its data timeout is five seconds.
+type delayedVCWrite struct {
+	usbPort
+	delayed bool
+}
+
+func (p *delayedVCWrite) Write(data []byte) (int, error) {
+	if !p.delayed && bytes.HasPrefix(data, []byte("delayed-test-data")) {
+		p.delayed = true
+		time.Sleep(200 * time.Millisecond)
+	}
+	return p.usbPort.Write(data)
+}
+
+func TestStockDelayedTransfer(t *testing.T) {
+	if os.Getenv("TRAIL_LAB_STOCK") != "1" {
+		t.Skip("needs reference fixture")
+	}
+	l := newFixture(t)
+	d := l.m.dev.(*vcDevice)
+	mustLab(t, d.session(t.Context(), func(w *vcWire) error {
+		slow := &delayedVCWrite{usbPort: w.port}
+		w.port = slow
+		if err := w.put(vcCandidate, []byte("delayed-test-data")); err != nil {
+			return err
+		}
+		if !slow.delayed {
+			t.Fatal("missing scheduling gap")
+		}
+		return w.remove(vcCandidate)
+	}))
+}

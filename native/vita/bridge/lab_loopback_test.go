@@ -622,7 +622,37 @@ func TestLoopbackSetupEvidence(t *testing.T) {
 	link := filepath.Join(l.m.mount, "qa-"+first.ID+"-linked.json")
 	raw := getLab(t, link)
 	usb := append(append([]string(nil), host...), "-usb")
-	if l.m.usb {
+	stock := append(append([]string(nil), host...), "-vcusb")
+	mustFail(append(usb, "-vcusb"))
+	_, usingStock := l.m.dev.(*vcDevice)
+	if !usingStock {
+		mustFail(stock)
+	}
+	if usingStock {
+		mustFail(usb)
+		mustLab(t, checkFiles(io.Discard, stock))
+		for field, wrong := range map[string]any{
+			"version": "1.12", "station": false, "transport": "usb",
+			"external_power": true, "battery_reserve": true, "power_policy": "unknown",
+		} {
+			var receipt map[string]any
+			mustLab(t, json.Unmarshal(raw, &receipt))
+			receipt[field] = wrong
+			modified, err := json.Marshal(receipt)
+			mustLab(t, err)
+			putLab(t, link, modified)
+			mustFail(stock)
+		}
+		putLab(t, link, raw)
+		for _, kind := range []string{"usb-staged", "usb-area-checked"} {
+			name := filepath.Join(l.m.mount, "qa-"+first.ID+"-"+kind+".json")
+			data := getLab(t, name)
+			mustLab(t, os.Remove(name))
+			mustFail(stock)
+			putLab(t, name, data)
+		}
+		mustLab(t, checkFiles(io.Discard, stock))
+	} else if l.m.usb {
 		mustLab(t, checkFiles(io.Discard, usb))
 		for _, kind := range []string{"usb-staged", "usb-linked"} {
 			name := filepath.Join(l.m.mount, "qa-"+first.ID+"-"+kind+".json")

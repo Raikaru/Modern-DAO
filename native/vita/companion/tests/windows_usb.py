@@ -75,23 +75,32 @@ def usb_cable(out, arm):
         os.close(master)
 
 
-def exercise(root, out, packs, jobs, images, pub, children, cable, lengths):
+def exercise(root, out, packs, jobs, images, pub, children, cable, lengths, *, stock=False):
     mailbox = out / "ux0:data/dao-trail-qa"
     mount = out / "mount"
     first = jobs[0].stem
     unplug, dropped = cable
     wait(lambda: (out/"observed-absence").exists(), children, 35)
-    wait(lambda: (mount/(first+"-usb-waiting-device.json")).exists(), children, 10)
-    pending = json.loads((mount/(first+"-usb-waiting-device.json")).read_text())
-    require(pending == dict(platform="host", step="waiting", reason="device", transport="usb"),
-            "unexpected pending receipt")
+    transport = "vcusb" if stock else "usb"
+    receipt = mount / f"{first}-{transport}-waiting-device.json"
+    wait(receipt.exists, children, 10)
+    pending = json.loads(receipt.read_text())
+    expected = dict(platform="host", step="waiting", reason="device", transport=transport)
+    if stock:
+        expected["card_config"] = "absent"
+    require(pending == expected, "unexpected pending receipt")
     area = json.loads((mount / (first + "-usb-area-checked.json")).read_text())
     require(area == dict(platform="host", step="area-checked", transport="usb"),
             "missing area check from the prepared test profile")
     require(not (mount/(first+"-linked.json")).exists(), "absence counted as a paired link")
-    (mailbox/"pair.bin").write_bytes((out/"test-key.bin").read_bytes())
-    (mailbox/"usb-enabled.txt").write_bytes(b"DAO Trail USB 1\n")
-    wait(lambda: (out/"usb-started").exists(), children, 6)
+    label = (out/"test-label.bin").read_bytes()
+    if stock:
+        (mailbox/"vitacompanion_usb.txt").write_bytes(label)
+        (out/"drop-launch-reply").touch()
+    else:
+        (mailbox/"pair.bin").write_bytes(label)
+        (mailbox/"usb-enabled.txt").write_bytes(b"DAO Trail USB 1\n")
+        wait(lambda: (out/"usb-started").exists(), children, 6)
     run("rclone", "--config", os.devnull, "copyto", jobs[2], mount/jobs[2].name)
     (out/"port-attached").touch()
     print("Admitted simulated USB serial port with signed follow-up waiting.", flush=True)
@@ -103,7 +112,7 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths):
             require(not summary.exists() and (out/"in-use").exists(), "unexpected launch")
             require((out/"ux0:app/DAOQA0001/eboot.bin").read_bytes() == images[variant],
                     "unexpected installed build")
-            if not launches:
+            if not launches and not stock:
                 # The simulated shell committed the first launch. Its next
                 # serial reply will not reach the Windows worker.
                 unplug.set()
@@ -112,7 +121,10 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths):
             (out/"launch").unlink()
             (out/"in-use").unlink()
             if not launches:
-                wait(lambda: dropped.is_set() and (out/"observed-interruption").exists(), children, 24)
+                def interrupted():
+                    lost = not (out/"drop-launch-reply").exists() if stock else dropped.is_set()
+                    return lost and (out/"observed-interruption").exists()
+                wait(interrupted, children, 32)
                 unplug.clear()
                 print("Dropped a reply and let the worker reopen the simulated cable.", flush=True)
             launches += 1
@@ -124,27 +136,32 @@ def exercise(root, out, packs, jobs, images, pub, children, cable, lengths):
     run("rclone", "--config", os.devnull, "copy", mount, reports)
     common = ["-pub", pub, "-platform", "host", "-reports", reports]
     verifier = out/"results"
-    run(verifier, "setup", "-usb", "-baseline", jobs[0], "-update", jobs[1], *common)
+    run(verifier, "setup", "-"+transport, "-baseline", jobs[0], "-update", jobs[1], *common)
     run(verifier, "-job", jobs[2], "-id", jobs[2].stem[3:], "-plans", out/"plans", *common)
     require(launches == sum(lengths), "unexpected launch count")
-    require(json.loads((reports/(first+"-usb-linked.json")).read_text())["transport"] == "usb",
+    link = reports/(first+("-linked.json" if stock else "-usb-linked.json"))
+    require(json.loads(link.read_text())["transport"] == transport,
             "missing USB contact receipt")
+    if stock:
+        require(not (reports/(first+"-usb-linked.json")).exists(), "false pairing claim")
+        require(not (mailbox/"pair.bin").exists(), "unexpected key")
     (out/"verified-results").touch()
 
 
-def run_session(root, out, packs, wine, prepared, lengths):
+def run_session(root, out, packs, wine, prepared, lengths, *, stock=False):
     jobs, images, pub = prepared
     mailbox = out / "ux0:data/dao-trail-qa"
     mailbox.mkdir(parents=True)
     (out/"ux0:data/dao-area").symlink_to(packs, target_is_directory=True)
     (out/"loopback-only").write_text("DAO Trail isolated USB test\n")
-    with background([root/"vc-host/trailcompanion"], out, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as arm:
+    server = root / ("harness/start" if stock else "vc-host/trailcompanion")
+    with background([server], out, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as arm:
         with usb_cable(out, arm) as cable:
             env = dict(os.environ, TRAIL_LAB_WINDOWS_USB="Z:"+str(out).replace("/", "\\"),
                        TRAIL_LAB_WINE_PTY="simulated COM71")
             with background([wine, out/"worker.exe", "-test.v", "-test.timeout=8m",
                              "-test.run=^TestLabWindowsUSB$"], out, env=env) as worker:
-                exercise(root, out, packs, jobs, images, pub, [worker,arm], cable, lengths)
+                exercise(root, out, packs, jobs, images, pub, [worker,arm], cable, lengths, stock=stock)
                 require(worker.wait(timeout=15) == 0, "test worker failed")
         (out/"stop-worker").touch()
         require(arm.wait(timeout=8)==0 and not (out/"usb-started").exists(), "release on shutdown")
@@ -153,6 +170,7 @@ def run_session(root, out, packs, wine, prepared, lengths):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stock", action="store_true", help="use an isolated stock 1.13 USB fixture")
     for arg in ("root","packs","wine","out"):
         parser.add_argument("--"+arg,type=Path,required=True)
     opt=parser.parse_args()
@@ -160,12 +178,17 @@ def main():
     require(os.environ.get("WINEPREFIX"), "set an isolated Wine prefix")
     require(not out.exists() and not any((p/".git").is_file() or (p/".git/HEAD").is_file() for p in out.parents),
             "use a new private output outside git")
-    require((root/"fixtures/debug.seed").is_file() and (root/"shell/trailcompanion").is_file()
-            and (root/"shell/CMakeCache.txt").read_text().find("TRAIL_USB:BOOL=ON") >= 0,
-            "use a local USB rehearsal and disposable fixtures")
+    require((root/"fixtures/debug.seed").is_file(), "use disposable fixtures")
+    if opt.stock:
+        require((root/"harness/start").is_file(), "use the simulated stock USB fixture")
+    else:
+        require((root/"shell/trailcompanion").is_file()
+                and (root/"shell/CMakeCache.txt").read_text().find("TRAIL_USB:BOOL=ON") >= 0,
+                "use a local USB rehearsal")
     os.umask(0o077)
     out.mkdir(parents=True)
-    run_session(root, out, packs, opt.wine.resolve(), prepare(root, out, usb=True), [3, 3, 2])
+    run_session(root, out, packs, opt.wine.resolve(), prepare(root, out, usb=True, stock=opt.stock),
+                [3, 3, 2], stock=opt.stock)
 
 
 if __name__ == "__main__":
