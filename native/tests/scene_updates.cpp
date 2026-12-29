@@ -1,0 +1,151 @@
+#include "Port/ActiveSlots.h"
+#include "Port/SceneBatch.h"
+#include <array>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include <vector>
+
+#define CHECK(condition) do { if (!(condition)) { \
+    std::fprintf(stderr, "line %d failed %s\n", __LINE__, #condition); std::abort(); } } while (false)
+
+using dao::port::ActiveSlots;
+using dao::port::SceneBatch;
+
+static void activity()
+{
+    ActiveSlots slots;
+    constexpr size_t n = 1025;
+    slots.reserve(n);
+    std::array<bool, n> live{};
+    unsigned seed = 98;
+    for (unsigned r = 0; r < 1200; ++r)
+    {
+        for (unsigned j = 0; j < 37; ++j)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            const auto k = seed % n;
+            live[k] = (seed >> 8) & 1;
+            slots.set(k, live[k]);
+        }
+        std::vector<size_t> readOnly;
+        slots.each([&](size_t i) { readOnly.push_back(i); });
+        std::size_t index = 0;
+        for (auto i = slots.next(); i < n; i = slots.next(i + 1))
+        {
+            CHECK(live[i] && index < readOnly.size() && readOnly[index++] == i);
+            if ((i + r) % 8 == 0)
+            {
+                slots.set(i, false);
+                live[i] = false;
+            }
+        }
+        CHECK(index == readOnly.size());
+        for (std::size_t i = 0; i < n; ++i)
+            CHECK((slots.next(i) == i) == live[i]);
+    }
+    ActiveSlots events;
+    events.set(63);
+    events.set(90);
+    std::vector<std::size_t> visited;
+    for (auto i = events.next(); i < n; i = events.next(i + 1))
+    {
+        visited.push_back(i);
+        if (i == 63)
+        {
+            events.set(2);   // Earlier clips wait until the next pass.
+            events.set(64);  // Later clips are still eligible on this pass.
+            events.set(90, false);
+            events.set(999);
+        }
+    }
+    CHECK(visited == (std::vector<std::size_t>{63, 64, 999}));
+    CHECK(events.next() == 2);
+}
+
+static void batches()
+{
+    CHECK(SceneBatch::helpers(1024, 0) == 0);
+    CHECK(SceneBatch::helpers(1024, 2) == 0);
+    CHECK(SceneBatch::helpers(23, 32) == 0);
+    CHECK(SceneBatch::helpers(24, 3) == 1);
+    CHECK(SceneBatch::helpers(96, 8) == 4);
+    SceneBatch batch;
+    for (unsigned r = 0; r < 40; ++r)
+    {
+        for (unsigned length : {0u, 1u, 23u, 24u, 25u, 47u, 97u, 332u, 1025u})
+        {
+            const unsigned processors = r % 10;
+            std::array<std::atomic<unsigned>, 1025> calls;
+            for (auto &x : calls) x.store(0);
+            std::array<unsigned, 1025> values{};
+            unsigned tickets = 0;
+            unsigned queued = 0;
+            std::vector<std::thread> pool;
+            auto run = [&](unsigned i) {
+                CHECK(i < length && calls[i].fetch_add(1) == 0);
+                if (i % 7 == 0) std::this_thread::yield();
+                values[i] = i + 37;
+            };
+            auto launch = [&] {
+                ++tickets;
+                switch ((tickets + r) % 3)
+                {
+                case 0: ++queued; break;                    // Busy pool
+                case 1: batch.help(run); break;             // Disabled queue
+                case 2: pool.emplace_back([&] { batch.help(run); }); break;
+                }
+            };
+            batch.submit(length, processors, run, launch);
+            CHECK(tickets == SceneBatch::helpers(length, processors));
+            auto withdraw = [&] {
+                if (!queued) return false;
+                --queued;
+                return true;
+            };
+            batch.join(run, withdraw);
+            batch.join(run, withdraw);
+            CHECK(queued == 0);
+            for (unsigned i = 0; i < length; ++i)
+                CHECK(calls[i].load() == 1 && values[i] == i + 37);
+            for (auto &t : pool) t.join();
+        }
+    }
+}
+
+// A claimed helper can be delayed between dequeue and execution. Joining
+// must wait for its ticket even after the submitter has run every item.
+static void lateHelper()
+{
+    SceneBatch batch;
+    std::thread worker;
+    std::atomic<bool> release{false};
+    unsigned calls = 0;
+    bool started = false;
+    auto post = [&] {
+        CHECK(!started);
+        started = true;
+        worker = std::thread([&] {
+            while (!release.load()) std::this_thread::yield();
+            batch.help([](unsigned) { CHECK(false); });
+        });
+    };
+    auto run = [&](unsigned) { ++calls; };
+    batch.submit(24, 3, run, post);
+    batch.join(run, [&] {
+        CHECK(calls == 24);
+        release = true;
+        return false;
+    });
+    CHECK(release && started);
+    worker.join();
+}
+
+int main()
+{
+    activity();
+    batches();
+    lateHelper();
+    std::puts("Active slot ordering and scene batch completion passed");
+}

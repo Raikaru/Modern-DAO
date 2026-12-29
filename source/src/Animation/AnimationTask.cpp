@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "PCH/AnimationPCH.h"
+#ifdef DAO_LINUX_ENGINE
+#include <atomic>
+#endif
 #include "Animation/AnimationManager.h"
 #include "Animation/AnimationTask.h"
 #include "Animation/RandomWaveController.h"
@@ -40,12 +43,24 @@ int Animation::AnimationTask::Execute(float unused)
 
 namespace Animation
 {
-static unsigned int g_randomWaveSeed;
-
 static inline float RandomWaveSample()
 {
+#ifdef DAO_LINUX_ENGINE
+    // Light controllers may run on different scene workers. Keep the original
+    // sequence and advance it once per sample, even on a simultaneous update.
+    static std::atomic<unsigned> seed{0};
+    auto previous = seed.load(std::memory_order_relaxed);
+    unsigned next;
+    do
+    {
+        next = previous * 0x343fd + 0x269ec3;
+    } while (!seed.compare_exchange_weak(previous, next, std::memory_order_relaxed));
+    const int sample = (next >> 16) & 0x7fff;
+#else
+    static unsigned int g_randomWaveSeed;
     g_randomWaveSeed = g_randomWaveSeed * 0x343fd + 0x269ec3;
     const int sample = (g_randomWaveSeed >> 16) & 0x7fff;
+#endif
     return sample * (2.0f / 32767.0f) - 1.0f;
 }
 

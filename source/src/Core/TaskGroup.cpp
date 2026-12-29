@@ -6,6 +6,54 @@
 #include "Port/Time.h"
 #include "Port/Threads.h"
 
+// FUNCTION: 0x004D7E30
+inline const wchar_t *Multithreading::TaskGroup::GetName()
+{
+    return L"TaskGroup";
+}
+
+#ifdef DAO_LINUX_ENGINE
+// Animation and emitter groups are joined by the submitting scene thread.
+// Each queued copy uses the normal one-stage Task::RemoveFromQueue. Helpers
+// claim work from the batch, without a queue round trip for each object.
+Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
+{
+}
+
+Multithreading::TaskGroup::~TaskGroup()
+{
+    Wait();
+}
+
+void Multithreading::TaskGroup::Submit()
+{
+    auto *manager = ThreadManager::Get();
+    if (manager->IsShuttingDown())
+        return;
+    static const unsigned processors = ::dao::port::threads::availableProcessors();
+    batch.submit(tasks.size(), processors, [this](unsigned i) { tasks[i]->Execute(1.0f); },
+                 [this, manager] { manager->QueueTask(this, nullptr); });
+}
+
+void Multithreading::TaskGroup::Wait()
+{
+    batch.join([this](unsigned i) { tasks[i]->Execute(1.0f); }, [this] {
+        auto *manager = ThreadManager::Get();
+        return manager && manager->RemoveTask(this);
+    });
+}
+
+int Multithreading::TaskGroup::Execute(float)
+{
+    batch.help([this](unsigned i) { tasks[i]->Execute(1.0f); });
+    return 3;
+}
+
+void Multithreading::TaskGroup::RunInline()
+{
+    Execute(0.0f);
+}
+#else
 extern Multithreading::ThreadManager *g_threadManager;
 
 // FUNCTION: 0x004D7C40
@@ -84,17 +132,6 @@ void Multithreading::TaskGroup::Submit()
     Begin();
     if (GetStageCount() <= 0)
         return;
-#ifdef DAO_LINUX_ENGINE
-    // TickScene immediately waits for these animation and emitter groups.
-    // On a two-CPU host the render and update threads already occupy both
-    // CPUs. Run every task on the waiting thread instead of waking a third.
-    static const bool inlineGroups = ::dao::port::threads::availableProcessors() <= 2;
-    if (inlineGroups)
-    {
-        RunInline();
-        return;
-    }
-#endif
     removedFromQueue = false;
     queueRemovalAcknowledged = false;
     ThreadManager::Get()->QueueTask(this, 0);
@@ -105,12 +142,6 @@ Multithreading::TaskGroup::~TaskGroup()
 {
     if (g_threadManager != 0)
         ThreadManager::Get()->RemoveTask(this);
-}
-
-// FUNCTION: 0x004D7E30
-inline const wchar_t *Multithreading::TaskGroup::GetName()
-{
-    return L"TaskGroup";
 }
 
 // Folded with Renderer::FrameBufferEffect::GetStageCount (0x0045F4E0).
@@ -145,3 +176,4 @@ Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
     removedFromQueue = true;
     queueRemovalAcknowledged = true;
 }
+#endif
