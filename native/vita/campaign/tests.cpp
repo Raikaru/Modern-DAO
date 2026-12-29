@@ -4,6 +4,7 @@
 #include "campaign/plots.h"
 #include "campaign/bank.h"
 #include "campaign/worksheet_writer.h"
+#include "campaign/startup.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
@@ -347,6 +348,63 @@ void bankIO(const char *directory)
     check(first->find("one") == test);
 }
 
+void startup()
+{
+    Hostility pairs;
+    check(!pairs.set(5, 5, 1) && !pairs.get(5, 5));
+    check(pairs.set(4, 5, 1) && !pairs.set(5, 4, 1) && pairs.get(5, 4));
+    check(pairs.hostile({5}, {4}) && !pairs.hostile({5}, {4, true, false}));
+    check(!pairs.hostile({5}, {5, true, true}) && pairs.hostile({5}, {7, true, true}));
+    check(pairs.set(5, 4, 0) && pairs.count() == 0);
+    check(pairs.set(1, 3, 1));
+
+    Module module;
+    module.handler = "module";
+    module.defaults.integers["n"] = -1;
+    // Each event observes the previous event's local, consumes a word of
+    // randomness, sets hostility and checks it in the opposite direction.
+    module.scripts.add(module.handler, script({
+        op::Const,tag::String,0,1,'n',op::Const,tag::Object,0,0,0,0,op::Action,0,0,63,2,
+        op::Const,tag::String,0,1,'p',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Const,tag::Int,0,0,0,10,op::Action,0,0,25,1,
+        op::Const,tag::String,0,1,'n',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Const,tag::Int,0,0,0,1,op::Const,tag::Int,0,0,0,5,
+        op::Const,tag::Int,0,0,0,2,op::Action,0,1,211,3,
+        op::Const,tag::Int,0,0,0,2,op::Const,tag::Int,0,0,0,5,op::Action,0,1,210,2,
+        op::Const,tag::String,0,1,'g',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Const,tag::String,0,1,'b',op::Const,tag::String,0,1,'a',op::Action,0,1,101,2,
+        op::Const,tag::String,0,1,'m',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+        op::Const,tag::String,0,4,'b','o','o','k',op::Const,tag::String,0,3,'S','E','T',
+        op::Action,0,3,90,2,op::Return,0}));
+    AreaContext ctx;
+    ctx.module.id = 4;
+    ctx.hostility = &pairs;
+    ctx.random = {5, 12};
+    reject([&] { startNewGame(module, ctx); });
+    check(ctx.module.locals.integers.empty() && pairs.count() == 1 && ctx.random.size() == 2);
+    ctx.random.push_back(27);
+    auto started = startNewGame(module, ctx);
+    check(started.events.size() == 3 && started.randomConsumed == 3);
+    check(started.module.locals.integers.at("n") == 7 && started.module.locals.integers.at("p") == 2);
+    check(started.module.locals.integers.at("m") == 1 && started.module.locals.integers.at("g") == 1);
+    check(started.stage.area == "set" && started.stage.picker == "book");
+    check(started.hostility.get(2, 5) && started.hostility.count() == 2 && pairs.count() == 1);
+    check(started.events[0].effects.groupChanges.size() == 1);
+    check(started.events[1].effects.groupChanges.empty() && started.events[2].effects.groupChanges.empty());
+    check(started.minimapLinks.size() == 3 && started.minimapLinks.front().first == "a" &&
+          started.minimapLinks.front().second == "b");
+    ctx.hero = 1;
+    reject([&] { startNewGame(module, ctx); });
+    const auto bits = exploredMap("A", 2, {{"a","b"},{"c","A"},{"b","d"},{"A","e"}}, [](auto name) {
+        if (name == "A") return Bytes{2, 4};
+        if (name == "b") return Bytes{1, 4};
+        if (name == "c") return Bytes{0, 8};
+        if (name == "d") return Bytes{8, 1};
+        return Bytes{255};
+    });
+    check(bits == Bytes({3, 12}));
+}
+
 void worksheetIO(const char *directory)
 {
     check(worksheetHash(" \tID\t ") == 0x66fbc936u);
@@ -609,6 +667,7 @@ int main(int argc, char **argv) try
     moduleScripts();
     worldMap();
     plotScripts();
+    startup();
     if (argc > 1) bankIO(argv[1]);
     if (argc > 1) worksheetIO(argv[1]);
     return 0;

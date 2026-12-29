@@ -13,7 +13,7 @@ adapter, installation-derived action tables, event handlers and replay
 of configured campaign links. The [module](MODULE.md) extends this
 with map and startup events. Separate guides cover [plot queries and
 script streaming](PLOTS.md), [campaign worksheets](WORKSHEETS.md)
-and [talk table lookup](TALK.md).
+[talk table lookup](TALK.md) and [new-game startup](STARTUP.md).
 
 ## Scripted equipment gate
 

@@ -34,6 +34,8 @@ enum AreaCommand {
     GetObjectByTag = 211, IsPlot = 217,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
+    LinkAreaMinimaps = 357,
+    GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
     GetPartyPlotFlag = 660, GetPlotName = 665, TableInt = 667,
     SetInteractive = 676, GetInteractive = 677, CompleteEncounter = 697,
@@ -41,7 +43,8 @@ enum AreaCommand {
     IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
-    ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856
+    ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
+    SetSharedStage = 858
 };
 std::string key(std::string name)
 {
@@ -70,6 +73,7 @@ class Commands final : public detail::ScriptCommands {
     const AreaEvent *current;
     std::deque<AreaEvent> events;
     AreaEffects out;
+    std::optional<Hostility> modifiedGroups;
 
     void invoke(std::string name, unsigned self)
     {
@@ -311,6 +315,34 @@ class Commands final : public detail::ScriptCommands {
             else if (id == context.module.id) pushText(L"OBJECT_INVALID");
             else pushText(owner(id).tag.c_str());
         } else invalid();
+    }
+    const Hostility &groups() const
+    {
+        if (modifiedGroups) return *modifiedGroups;
+        if (!context.hostility) throw UnsupportedScript("Missing group hostility");
+        return *context.hostility;
+    }
+    void changeGroups(unsigned first, unsigned second, int value)
+    {
+        if (!modifiedGroups) modifiedGroups = groups();
+        if (modifiedGroups->set(first, second, value))
+            out.groupChanges.push_back({first, second, value == 1});
+    }
+    bool creature(unsigned id) const
+    {
+        if (id == ~0u) return false;
+        if (actor(id)) return true;
+        if (id == context.owner.id || id == context.module.id || id == context.area.id)
+            return owner(id).type == ScriptConst::OBJECT_TYPE_CREATURE;
+        if (!context.lookupObject) throw UnsupportedScript("Missing live object directory");
+        const auto *value = context.lookupObject(id);
+        return value && value->type == ScriptConst::OBJECT_TYPE_CREATURE;
+    }
+    bool hostile(unsigned first, unsigned second) const
+    {
+        if (!creature(first) || !creature(second)) return false;
+        if (!context.groupMember) throw UnsupportedScript("Missing creature group membership");
+        return groups().hostile(context.groupMember(first), context.groupMember(second));
     }
     const Worksheets &worksheets()
     {
@@ -587,6 +619,19 @@ public:
             vm.StackPushObject(int(context.byTag(std::string_view(tag).substr(0, 64), index)));
             break;
         }
+        case GetGroupHostility: case SetGroupHostility: {
+            arity(id == GetGroupHostility ? 2 : 3);
+            const unsigned first = unsigned(integer()), second = unsigned(integer());
+            if (id == SetGroupHostility) changeGroups(first, second, integer());
+            else vm.StackPushInteger(groups().get(first, second));
+            break;
+        }
+        case IsHostile: {
+            arity(2);
+            const auto first = object(), second = object();
+            vm.StackPushInteger(hostile(first, second));
+            break;
+        }
         case GetObjectType: {
             arity(1);
             auto obj = object();
@@ -651,6 +696,12 @@ public:
         case PreloadCharacterCreation: arity(0); out.preloadCharacterCreation = true; break;
         case SetPartyPicker: arity(1); out.partyPickerStatus = integer(); break;
         case ShowPartyPicker: arity(0); out.showPartyPicker = true; break;
+        case LinkAreaMinimaps:
+            arity(2);
+            out.minimapLinks.push_back({text(), text()});
+            vm.StackPushInteger(1);
+            break;
+        case SetSharedStage: arity(2); out.stage = StageSelection{text(), text()}; break;
         case CompleteEncounter: arity(0); out.map.push_back({MapChange::Kind::completeEncounter}); break;
         case MapGui: arity(1); out.map.push_back({MapChange::Kind::gui, ~0u, ~0u, integer()}); break;
         case MapStatus:

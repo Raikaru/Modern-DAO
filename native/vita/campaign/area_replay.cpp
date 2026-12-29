@@ -4,6 +4,7 @@
 #include "campaign/plots.h"
 #include "campaign/bank.h"
 #include "campaign/worksheets.h"
+#include "campaign/startup.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -168,6 +169,7 @@ struct Totals {
     unsigned moduleTargets{}, mapRequests{}, visible{}, partyPickers{}, encounterReturns{}, activatedPins{};
     unsigned cutscenes{}, preloads{}, plotReads{}, plotScripts{};
     unsigned worksheetReads{}, popups{};
+    unsigned hostilityChanges{}, minimapLinks{};
     std::map<std::string, unsigned> moduleErrors;
     void receive(const AreaContext &context, const Signal &signal, const TravelState *initial = nullptr)
     {
@@ -183,6 +185,8 @@ struct Totals {
             plotScripts += effects.plotScripts;
             worksheetReads += effects.worksheetReads;
             popups += unsigned(effects.popups.size());
+            hostilityChanges += unsigned(effects.groupChanges.size());
+            minimapLinks += unsigned(effects.minimapLinks.size());
             if (effects.cutscene) {
                 ++cutscenes;
                 check(module->cutscenes.count(key(effects.cutscene->resource)), "Unknown cutscene request");
@@ -222,6 +226,7 @@ struct Totals {
                 std::printf("pending=%u event=%s\n", count, reason.c_str());
             std::printf("plot_reads=%u plot_scripts=%u\n", plotReads, plotScripts);
             std::printf("worksheet_reads=%u popups=%u\n", worksheetReads, popups);
+            std::printf("hostility_changes=%u minimap_links=%u\n", hostilityChanges, minimapLinks);
         }
     }
 };
@@ -274,6 +279,8 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
     total.plotScripts += result.plotScripts;
     total.worksheetReads += result.worksheetReads;
     total.popups += unsigned(result.popups.size());
+    total.hostilityChanges += unsigned(result.groupChanges.size());
+    total.minimapLinks += unsigned(result.minimapLinks.size());
     total.multiple += result.scripts > 1;
     if (result.hint) {
         ++total.hints;
@@ -399,6 +406,8 @@ int replayAreas(int argc, char **argv)
         // Isolated startup probes. The campaign does not yet have an
         // active area or party while selecting a shared character stage.
         AreaContext initial;
+        Hostility groups;
+        initial.hostility = &groups;
         initial.module = context.module;
         initial.plots = context.plots;
         initial.bank = context.bank;
@@ -412,6 +421,34 @@ int replayAreas(int argc, char **argv)
         scene.bind(*module, initial);
         total.receive(initial, module->charStage(initial.module.id));
         for (auto &signal : module->initialEvents(initial.module.id, false)) total.receive(initial, signal);
+        if (plots && tables) {
+            // Also run all three as a single transaction with state carried
+            // across handlers. Keep these counts separate from isolated probes.
+            auto live = startNewGame(*module, initial);
+            check(live.events.size() == 3 &&
+                  live.events[0].type == ScriptConst::EVENT_TYPE_MODULE_GETCHARSTAGE &&
+                  live.events[1].type == ScriptConst::EVENT_TYPE_MODULE_LOAD &&
+                  live.events[2].type == ScriptConst::EVENT_TYPE_MODULE_START, "Bad startup order");
+            const auto stage = world::Area::read(argv[2], live.stage.area);
+            check(tables->named(live.stage.picker) >= 0, "Unknown party table");
+            std::printf("startup_events=%zu groups=%zu minimaps=%zu stage_objects=%zu picker_rows=%zu\n",
+                        live.events.size(), live.hostility.count(), live.minimapLinks.size(), stage.objects.size(),
+                        tables->rowIds(tables->named(live.stage.picker)).size());
+            for (auto &event : live.events) {
+                auto &result = event.effects;
+                scene.travel.apply(result.map, {});
+                if (result.cutscene)
+                    check(module->cutscenes.count(key(result.cutscene->resource)), "Missing startup cutscene");
+                std::printf("startup_event=%d instructions=%u commands=%u locals=%zu groups=%zu maps=%zu "
+                            "minimaps=%zu signals=%zu cutscene=%d preload=%d\n",
+                            event.type, result.instructions, result.commands,
+                            result.locals.size()+result.strings.size(), result.groupChanges.size(),
+                            result.map.size(), result.minimapLinks.size(), result.queued.size(),
+                            int(bool(result.cutscene)), int(result.preloadCharacterCreation));
+            }
+            std::printf("startup_primary=%d secondary=%d map_visible=%d\n",
+                        scene.travel.primary != ~0u, scene.travel.secondary != ~0u, scene.travel.visible);
+        }
     }
     const auto areaFilter = arg == argc ? nullptr : argv[arg];
     for (const auto &name : rules.areas) {

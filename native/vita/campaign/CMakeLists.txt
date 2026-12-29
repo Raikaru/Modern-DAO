@@ -23,7 +23,7 @@ target_include_directories(dao_campaign_script PUBLIC ..
 if(NOT TARGET dao_area_world)
     add_subdirectory(../world world)
 endif()
-add_library(dao_campaign_world STATIC interaction.cpp interaction_smoke.cpp module.cpp maps.cpp)
+add_library(dao_campaign_world STATIC interaction.cpp interaction_smoke.cpp module.cpp maps.cpp startup.cpp)
 target_include_directories(dao_campaign_world PRIVATE "${dao_root}/source/include")
 target_link_libraries(dao_campaign_world PUBLIC dao_campaign_script dao_area_world)
 # Only these translation units include the desktop engine headers. Keep

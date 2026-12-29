@@ -48,8 +48,13 @@ signed row IDs. A repeated row ID keeps the first entry. Lookups use
 the first part's column hashes and the corresponding field position
 in later parts. Empty declarations with names keep a zero-row table.
 The collector uses the shared installation reader's ordered part names.
-The desktop resource manager uses its own enumeration order. Differing
-rows in overlapping parts may need an explicit priority source.
+The desktop resource manager uses its own enumeration order. A local
+diagnostic in the Linux campaign's `GdaStore::BuildTable` verified the
+part sequence on all three multipart worksheets, IDs 0, 205 and 283.
+The 126 merged rows of table 283 produced the same 32-bit FNV-style
+check value `92a3500e` in the live desktop load and an independent
+reader. Reversing its two parts produced `6bd55cbe`. Other installations
+may have different priorities.
 Environment-specific tables, DLC and loose user overrides are outside
 the base conversion.
 
@@ -63,5 +68,6 @@ overhead and file-library buffers.
 With this pack, both CPU replays completed 330 of 422 configured
 interaction probes. They recorded 641 table operations and one popup
 request in completed probes. The load event reached the initial
-group hostility setup. These are isolated script checks. They give no
+group hostility setup. The [startup replay](STARTUP.md) builds on
+this result. These are isolated script checks. They give no
 physical-device frame rate or complete gameplay result.

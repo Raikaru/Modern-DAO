@@ -85,7 +85,9 @@ The startup load and start handlers both reached plot lookup. The VM
 discarded partial effects in each case, including the start handler's
 cutscene and preload requests. Neither is counted as a successful
 startup. The [plot replay](PLOTS.md) adds that dependency and records
-the additional results. The VitaSDK cross-build verifies compilation only.
+the additional results. With worksheets and group state available,
+[the startup replay](STARTUP.md) executes the handlers in sequence.
+The VitaSDK cross-build verifies compilation only.
 
 ## Limits
 

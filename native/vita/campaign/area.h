@@ -1,6 +1,7 @@
 #pragma once
 
 #include "item.h"
+#include "hostility.h"
 #include "maps.h"
 
 #include <array>
@@ -105,6 +106,8 @@ struct AreaContext {
     // the portable monotonic clock.
     std::optional<unsigned> milliseconds;
     const Worksheets *worksheets{};
+    const Hostility *hostility{};
+    std::function<GroupMember(unsigned)> groupMember;
 };
 struct LocalWrite {
     unsigned object;
@@ -127,6 +130,12 @@ struct PopupRequest {
     std::array<int, 4> buttons{};
     bool showInputBox{}, hasCallbacks{};
 };
+struct StageSelection {
+    std::string area, picker;
+};
+struct MinimapLink {
+    std::string first, second;
+};
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
     std::vector<LocalWrite> locals;
@@ -145,6 +154,9 @@ struct AreaEffects {
     unsigned plotReads{}, plotScripts{};
     unsigned worksheetReads{};
     std::vector<PopupRequest> popups;
+    std::vector<GroupChange> groupChanges;
+    std::vector<MinimapLink> minimapLinks;
+    std::optional<StageSelection> stage;
     void applyLocals(unsigned object, Locals &target) const;
 };
 
