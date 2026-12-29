@@ -7,6 +7,9 @@ The [USB edition](../companion/USB.md) uses VitaShell storage during
 setup and the console's dedicated serial interface for all test traffic.
 Use the panel's **Check drive** option if the selected VitaShell volume
 does not match the storage containing the DAO files.
+An existing USB 2 station can also test the [stock VitaCompanion
+client](../companion/Stock-USB.md) on a dedicated offline Vita. Keep
+Vita Wi-Fi off while the stock user module is active.
 The instructions below cover the older interactive console helpers.
 
 This small console application uses only the Go standard library. It runs

@@ -5,6 +5,7 @@ dedicated Vita. The owner chooses one transport for the console.
 
 | Edition | One-time setup | During testing |
 | --- | --- | --- |
+| [Stock VitaCompanion USB](Stock-USB.md) | [Offline migration](Offline-USB.txt) for the existing USB 2 station. Keep the installed QA title and stock driver | Plaintext USB, with signed jobs verified on Windows. Keep Vita Wi-Fi off while the stock plugin is active |
 | [USB](USB.md) | [VitaShell USB drive](USB-Start.txt), DAO user module and a separately enabled stock VitaCompanion 1.13 kernel driver | Single USB serial cable. The Vita can stay off Wi-Fi |
 | [Wi-Fi](Start-Here.txt) | VitaShell FTP and the DAO Wi-Fi user module | Trusted private LAN and external power |
 
@@ -23,7 +24,13 @@ runs, Linux tests, Wine and ARM emulation. A diagnostic module replacement
 and the USB drive check both returned owner-side readback receipts.
 The serial link and unattended QA executable switch still require physical results.
 
-## How an update runs
+The rest of this page describes the paired editions. The
+[stock edition](Stock-USB.md) uses different software, startup files,
+trust boundaries and power checks. Stock VitaCompanion opens FTP and
+command ports when Wi-Fi connects. Use it only on a dedicated offline
+Vita. Keep the Windows PC online for rclone.
+
+## How a paired update runs
 
 1. At setup the panel verifies the QA VPK, `trailcompanion.suprx` and a
    local pairing in `ux0:data/dao-trail-qa/`. The USB edition also checks
@@ -147,7 +154,9 @@ the rehearsal contacts a real Vita, publishes a job or logs into a drive.
 
 For USB, follow the publisher and two QA app builds here. Use the
 [USB module and packaging commands](USB.md#build-the-usb-kit) in place
-of the Wi-Fi module and ZIP commands below.
+of the Wi-Fi module and ZIP commands below. For stock VitaCompanion use
+the [offline migration instructions](Stock-USB.md#package-and-verify)
+and preserve the existing publisher.
 
 Use reviewed builds and a separate owner publisher. Reuse the existing
 private publisher for all subsequent jobs. The first command group below

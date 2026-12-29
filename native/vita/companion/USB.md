@@ -2,6 +2,10 @@
 
 [Windows and Vita setup](USB-Start.txt) · [Hardware status](../PROGRESS.md) · [Validation](../../../evidence/vita/trail-lab.md)
 
+This page covers the paired DAO user module. The [stock VitaCompanion
+client](Stock-USB.md) uses the official user module, a separate Windows
+profile and different USB messages. Use just one edition at a time.
+
 The cable carries setup files, authenticated tests, compatible signed
 updates and results between a dedicated homebrew Vita and a Windows
 10/11 x64 PC. The PC needs the owner's existing rclone mount to exchange
@@ -25,7 +29,7 @@ A local rehearsal uses private directories in place of remote storage.
    if the local enable marker and pairing exist. Windows binds its built-in
    serial driver. The panel finds the present dedicated interface, connects
    exclusively and checks a protected status reply. Tests reuse the
-   [normal signed job workflow](README.md#how-an-update-runs).
+   [normal signed job workflow](README.md#how-a-paired-update-runs).
    The Vita needs no FTP, Sony Content Manager, assigned address or Wi-Fi.
 
 The two modes cannot run together. Never expose a mounted card to Windows

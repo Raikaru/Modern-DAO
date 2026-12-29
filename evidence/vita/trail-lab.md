@@ -69,6 +69,39 @@ File presence alone cannot establish whether either module was loaded.
 In kits 1 and 2 a stalled first provider call could also leave no note.
 The new checkpoints distinguish those stages when the worker can write.
 
+## Stock VitaCompanion 1.13
+
+The [offline station](../../native/vita/companion/Stock-USB.md) uses
+the upstream user module and a separate Windows client. All results in
+this section are development checks. No physical USB result has been
+received. The earlier FTP check saw only the internal configuration.
+The name of a configuration on a mounted card cannot establish which
+configuration the console actually loaded.
+
+| Environment | Observation | Remaining gap |
+| --- | --- | --- |
+| VitaSDK and Linux | Built both signed QA programs with the in-app power policy. Each corresponding host configuration passed 17 CTests. Fresh fixtures with the optional checks enabled passed 18 of 18 each | Battery readings and shell scheduling are unmeasured |
+| ARM Linux under QEMU, anonymous pipes | Upstream USB loop with the original Python client and the Go client. Both passed ten transfer lengths in each direction, including 512, 5120, 61440 and 65536 bytes. The harness also uses the upstream dispatcher, parser and version formatter | USB controller, serial driver, version fields and application services are simulated |
+| Windows x64 under Wine | All 20 tests of card selection, name-only checks, staging, DPAPI, USB interfaces, framing, partial I/O, deadlines and cancellation passed. Two builds of the owner ZIP with the same inputs were byte-identical | The package is private and has no automatic activation path |
+| Windows x64 UI under Wine | Rejected the wrong volume, verified two files on the selected test volume and preserved the original pairing, driver and user module. A second configuration triggered an advisory without reading the contents. Pausing and reopening worked | Windows DPAPI and USB storage on real hardware still require confirmation |
+| Windows worker under Wine and ARM USB loop | Started from the previous signed QA image, installed the first build, changed builds twice more, dropped the first launch reply and reopened a simulated COM port. Ten distinct tests across three batches returned three verified summaries. The Denerim recording passed the desktop scorer | The local runner executed host programs compiled separately. It did not boot a Vita, enumerate a real port or execute received ARM code |
+| Go race detector, ARM USB loop and rclone local backend | Tested crash recovery, a hang, failed rollback, invalid jobs, owner stop, detached backup verification, exact metadata, refused rename and mid-swap recovery. The timed polling run returned eight tests and three summaries | No real cloud mount or cable was involved |
+| Offline verifier | Rejected missing setup evidence, an altered capture, unsupported versions, inconsistent battery or station flags, swapped protocols and host reports presented for a physical run. Retested the original paired USB 2 workflow under Wine with all ten launches | Trust still depends on the owner's PC and private mount |
+
+A clean rehearsal exposed an early timeout in the simulated provider.
+Its 60 ms shutdown poll could end a transfer even though the upstream
+worker allowed five seconds. A 200 ms gap reproduced the defect. The
+fixture now uses a monotonic deadline from the caller. Four consecutive
+delayed-transfer tests and six queue recovery runs passed. This correction
+does not explain the missing serial response on physical hardware.
+
+Stock USB is plaintext. Use a trusted cable and keep Vita Wi-Fi off.
+The first physical check needs a matching card and fresh stock USB
+receipt followed by six verified `vita` results across two signed builds.
+The linked report cannot attest to power. Check low-battery behavior on
+the device, then verify an unattended follow-up job and capture. A
+missing `link-state.txt` is expected with the stock user module.
+
 ## Fault handling
 
 The integration tests used an ephemeral IPv4 loopback listener for Wi-Fi
@@ -125,8 +158,8 @@ captures, Denerim timing rows and power behavior. A host or emulator
 report cannot satisfy this gate. A paired machine must still be trusted
 to provide genuine results.
 
-The user module depends on shell access to the test title, installed
-metadata matching the VPK, a working link and adequate power. USB uses
+The paired user module depends on shell access to the test title, installed
+metadata matching the VPK, a working link and adequate power. Paired USB uses
 the stock VitaCompanion 1.13 provider and the separate DAO user module.
 Firmware-specific behavior for shell launch, app exit,
 suspend, storage permissions and crash dialogs remains unmeasured.
