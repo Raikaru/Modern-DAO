@@ -147,6 +147,7 @@ struct Scene {
     std::map<unsigned, world::Point> positions;
     std::map<unsigned, GroupMember> groups;
     std::map<unsigned, bool> interactive;
+    std::map<unsigned, unsigned> appearances;
     std::map<unsigned, bool> alive;
     std::map<unsigned, Actor> traits;
     std::vector<unsigned> ids;
@@ -175,6 +176,7 @@ struct Scene {
             object.id = id;
             registry.objects[id] = std::move(object);
             positions.emplace(id, row.feet);
+            if (row.appearance != world::unknown) appearances[id] = row.appearance;
             if (row.interactive != world::unknown) interactive[id] = row.interactive != 0;
             const auto *entry = area.behavior(unsigned(i));
             if (entry && entry->race != world::unknown) {
@@ -193,6 +195,11 @@ struct Scene {
             if (const auto *found = save.findActor(id)) return found;
             const auto it = traits.find(id);
             return it == traits.end() ? nullptr : &it->second;
+        };
+        context.appearance = [this](unsigned id) {
+            auto it = appearances.find(id);
+            if (it == appearances.end()) throw UnsupportedScript("Missing actor appearance");
+            return it->second;
         };
         context.interactive = [this](unsigned id) {
             const auto it = interactive.find(id);

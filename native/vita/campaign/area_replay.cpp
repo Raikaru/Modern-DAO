@@ -94,6 +94,35 @@ struct Totals {
     }
 };
 
+struct TriggerTotals {
+    unsigned attempted{}, delivered{}, instructions{}, signals{}, writes{};
+    std::map<std::string, unsigned> blocked;
+    void test(const Interactions &rules, const world::Area &area, const world::Object &row,
+              const AreaContext &context)
+    {
+        if (row.type != world::Type::trigger || !row.script || !row.active || row.points < 3) return;
+        for (bool entering : {true, false}) {
+            ++attempted;
+            try {
+                auto effects = rules.crossing(area, row, context, context.hero, entering);
+                ++delivered;
+                instructions += effects.instructions;
+                signals += unsigned(effects.queued.size());
+                writes += unsigned(effects.plotChanges.size());
+            } catch (const UnsupportedScript &e) {
+                ++blocked[e.what()];
+            }
+        }
+    }
+    void report() const
+    {
+        std::printf("trigger_probes=%u completed=%u instructions=%u queued=%u plot_writes=%u\n",
+                    attempted, delivered, instructions, signals, writes);
+        for (const auto &[reason, count] : blocked)
+            std::printf("trigger_blocked=%u %s\n", count, reason.c_str());
+    }
+};
+
 void test(const Interactions &rules, const world::Area &area, const world::Object &object,
           const AreaContext &context, const Index &index, Totals &total, const TravelState *travel = nullptr)
 {
@@ -220,10 +249,13 @@ int replayAreas(int argc, char **argv)
         talk.add(argv[arg+2]);
         arg += 3;
     }
-    if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-')) {
+    const bool crossings = arg < argc && std::string_view(argv[arg]) == "--triggers";
+    if (crossings) ++arg;
+    if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-') ||
+        (crossings && (!modulePath || !plotPath))) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
-                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [AREA_RESOURCE]\n");
+                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--triggers] [AREA_RESOURCE]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -235,6 +267,7 @@ int replayAreas(int argc, char **argv)
     auto context = prepare(actors.saves.front(), index);
     if (talk.count()) context.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
     Totals total;
+    TriggerTotals triggers;
     std::optional<Module> module;
     std::optional<Plots> plots;
     std::optional<ScriptBank> bank;
@@ -349,8 +382,14 @@ int replayAreas(int argc, char **argv)
         scene.load(current, area, *module, actors.saves.front());
         for (size_t i = 1; i < area.objects.size(); ++i) {
             current.owner.id = scene.ids[i];
-            test(rules, area, area.objects[i], current, index, total, &scene.registry.travel);
+            if (crossings) triggers.test(rules, area, area.objects[i], current);
+            else test(rules, area, area.objects[i], current, index, total, &scene.registry.travel);
         }
+    }
+    if (crossings) {
+        triggers.report();
+        check(triggers.attempted != 0, "No active trigger scripts");
+        return 0;
     }
     total.report();
     if (tables) std::printf("worksheet_page_reads=%llu\n", (unsigned long long)tables->pageReads());

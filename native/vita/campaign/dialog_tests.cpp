@@ -246,6 +246,75 @@ void scriptedTurn()
     check(dialogSpeaker(context, lines[1], {}) == 97 && dialogListener(context, lines[1], 7, {}) == 7);
 }
 
+void mixedText()
+{
+    namespace op = Scripting::VMOpcode;
+    namespace tag = Scripting::ScriptType;
+    namespace aux = Scripting::VMAuxCode;
+    auto run = [&](unsigned first, unsigned second, unsigned compare) {
+        std::vector<std::uint8_t> code{'N','C','S',' ','V','1','.','0','B',0,0,0,0,
+            op::Const,std::uint8_t(first),0,2,'T','a',
+            op::Const,std::uint8_t(second),0,2,'t','A',
+            std::uint8_t(compare),aux::StringString,
+            op::Const,tag::String,0,1,'a',op::Const,tag::Object,0,0,0,0,
+            op::Action,0,0,64,3,op::Return,0};
+        code[12] = std::uint8_t(code.size());
+        Scripts scripts;
+        scripts.add("compare", std::move(code));
+        AreaContext context;
+        context.owner.id = 80;
+        context.handler = "compare";
+        return scripts.dispatch(context, {}).locals.at(0).value;
+    };
+    check(!run(tag::Resource, tag::String, op::NotEqual));
+    check(run(tag::String, tag::Resource, op::Equal));
+    rejected([&] { run(tag::Resource, tag::Int, op::NotEqual); });
+    rejected([&] { run(tag::Int, tag::String, op::Equal); });
+}
+
+void storyFeedback()
+{
+    namespace op = Scripting::VMOpcode;
+    namespace tag = Scripting::ScriptType;
+    std::vector<std::uint8_t> code{'N','C','S',' ','V','1','.','0','B',0,0,0,0,
+        op::Const,tag::String,0,1,'x', op::Action,0,3,60,1,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,2,239,2,
+        op::Const,tag::Int,0,0,0,7, op::Action,0,0,48,1,
+        op::Const,tag::Int,0,0,0,4, op::Const,tag::Int,0,0,0,3,
+        op::Const,tag::Int,0,0,0,2, op::Const,tag::Int,0,0,0,1,
+        op::Const,tag::Int,0,0,0,9, op::Action,0,0,179,1, op::Action,0,0,102,3,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,2,232,5,
+        op::Const,tag::String,0,1,'v', op::Const,tag::Int,0,0,0,3,
+        op::Const,tag::Int,0,0,0,2, op::Const,tag::Int,0,0,0,1,
+        op::Const,tag::Int,0,0,0,1, op::Action,0,2,87,5, op::Return,0};
+    code[12] = std::uint8_t(code.size());
+    Scripts scripts;
+    scripts.add("feedback", std::move(code));
+    AreaContext context;
+    context.owner.id = 17;
+    context.handler = "feedback";
+    context.localized = [](unsigned id) { check(id == 9); return "x\xf0\x9f\x8c\x81z"; };
+    auto result = scripts.dispatch(context, {});
+    check(result.captures.empty() && result.plotGivers.size() == 1 &&
+          result.plotGivers.front().first == 17 && !result.plotGivers.front().second);
+    check(result.floating.size() == 1);
+    const auto &message = result.floating.front();
+    check(message.text == "\xf0\x9f\x8c\x81" && message.object == 17 &&
+          message.duration == 7 && message.style == 3 && message.color == 4);
+    context.autoScreenshots = true;
+    AddInStatus record{true,true,false,true,true};
+    context.addIn = [&](std::string_view key) { check(key == "x"); return record; };
+    result = scripts.dispatch(context, {});
+    check(!result.plotGivers.front().second && result.captures.size() == 1);
+    const auto &capture = result.captures.front();
+    check(capture.hideInterface && capture.event == "v" && capture.title == 1 &&
+          capture.description == 2 && capture.category == 3);
+    record.authorized = true;
+    check(scripts.dispatch(context, {}).plotGivers.front().second);
+    record.moduleMounted = false;
+    check(!scripts.dispatch(context, {}).plotGivers.front().second);
+}
+
 void localizedInventory()
 {
     namespace op = Scripting::VMOpcode;
@@ -293,6 +362,8 @@ int main() try
     fallback(true);
     silentLoop();
     scriptedTurn();
+    mixedText();
+    storyFeedback();
     localizedInventory();
     return 0;
 } catch (const std::exception &e) {

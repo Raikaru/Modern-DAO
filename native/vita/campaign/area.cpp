@@ -50,7 +50,9 @@ enum AreaCommand {
     ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
     SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
     AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
-    GetCreatureGender = 263, GetStealthEnabled = 759
+    GetCreatureGender = 263, GetStealthEnabled = 759, Substring = 102,
+    TakeScreenshot = 599, DisplayFloatyMessage = 744, SetPlotGiver = 751, GetPrcEnabled = 828,
+    IntToFloat = 48, AppearanceType = 150
 };
 std::string key(std::string name)
 {
@@ -653,6 +655,16 @@ public:
             pushText(value);
             break;
         }
+        case Substring: {
+            arity(3);
+            ECString source, destination;
+            if (!vm.StackPopString(&source)) invalid();
+            const auto offset = unsigned(integer()), length = unsigned(integer());
+            if (offset < source.size())
+                destination.assign(source.c_str() + offset, std::min<std::size_t>(length, source.size()-offset));
+            pushText(destination);
+            break;
+        }
         case FindSubstring: {
             arity(3);
             ECString source, target;
@@ -660,6 +672,41 @@ public:
             const std::wstring_view haystack(source.c_str(), source.size());
             const std::wstring_view needle(target.c_str(), target.size());
             vm.StackPushInteger(int(haystack.find(needle, unsigned(integer()))));
+            break;
+        }
+        case GetPrcEnabled: {
+            arity(1);
+            const auto uid = text();
+            vm.StackPushInteger(context.addIn && context.addIn(uid).available());
+            break;
+        }
+        case TakeScreenshot: {
+            if (argc != 0 && argc != 5) invalid();
+            StoryCapture request;
+            if (argc) {
+                request.hideInterface = integer() != 0;
+                request.title = unsigned(integer());
+                request.description = unsigned(integer());
+                request.category = unsigned(integer());
+                request.event = text();
+            }
+            if (context.autoScreenshots) out.captures.push_back(std::move(request));
+            break;
+        }
+        case DisplayFloatyMessage: {
+            if (argc != 4 && argc != 5) invalid();
+            FloatingText request{object(), text(), integer(), integer(), 0};
+            if (argc == 5 && (!vm.StackPopFloat(&request.duration) || !std::isfinite(request.duration)))
+                invalid();
+            // The UI accepts this request only for objects near camera focus.
+            if (request.object != ~0u) out.floating.push_back(std::move(request));
+            break;
+        }
+        case SetPlotGiver: {
+            arity(2);
+            const auto obj = object();
+            const bool enabled = integer() != 0;
+            if (obj != ~0u) out.plotGivers.emplace_back(obj, enabled);
             break;
         }
         case GetStringByStrId: {
@@ -680,6 +727,18 @@ public:
             break;
         }
         case ToString: arity(1); toString(); break;
+        case IntToFloat: arity(1); vm.StackPushFloat(float(integer())); break;
+        case AppearanceType: {
+            arity(1);
+            const auto obj = object();
+            unsigned type = ~0u;
+            if (obj != ~0u && (creature(obj) || owner(obj).type == ScriptConst::OBJECT_TYPE_PLACEABLE)) {
+                if (!context.appearance) throw UnsupportedScript("Missing appearance lookup");
+                type = context.appearance(obj);
+            }
+            vm.StackPushInteger(int(type));
+            break;
+        }
         case FloatToInt: {
             arity(1);
             float value;

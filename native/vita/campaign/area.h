@@ -76,6 +76,13 @@ struct ActionResult {
     int action;
     bool updateState, variation;
 };
+struct AddInStatus {
+    bool enabled{}, requiresAuthorization{}, authorized{}, coreMounted{}, moduleMounted{};
+    bool available() const
+    {
+        return enabled && (!requiresAuthorization || authorized) && coreMounted && moduleMounted;
+    }
+};
 struct NearestQuery {
     unsigned source{~0u}, types{~0u}, count{1};
     std::string tag;
@@ -124,6 +131,11 @@ struct AreaContext {
     std::function<int(unsigned actor)> money;
     std::function<bool(unsigned)> interactive;
     std::function<const Actor *(unsigned)> savedActor;
+    // Only the host's active add-in manager supplies these records.
+    // A base campaign with no mounted add-ins has no enabled entries.
+    std::function<AddInStatus(std::string_view)> addIn;
+    bool autoScreenshots{};
+    std::function<unsigned(unsigned)> appearance;
 };
 struct LocalWrite {
     unsigned object;
@@ -167,6 +179,17 @@ struct MoneyChange {
     bool shared, assign, notify;
     int apply(int prior) const { return assign ? amount : int(unsigned(prior) + unsigned(amount)); }
 };
+struct StoryCapture {
+    bool hideInterface{};
+    unsigned title{}, description{}, category{};
+    std::string event;
+};
+struct FloatingText {
+    unsigned object;
+    std::string text;
+    int style, color;
+    float duration;
+};
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
     std::vector<LocalWrite> locals;
@@ -195,6 +218,9 @@ struct AreaEffects {
     std::optional<unsigned> floatSeed;
     std::vector<MoneyChange> moneyChanges;
     std::vector<std::pair<unsigned, bool>> interactionChanges;
+    std::vector<std::pair<unsigned, bool>> plotGivers;
+    std::vector<StoryCapture> captures;
+    std::vector<FloatingText> floating;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

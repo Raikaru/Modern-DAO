@@ -7,6 +7,16 @@ with an area destination. The scripts decide whether to travel, signal the
 campaign module or do nothing. A destination string alone never moves a
 character.
 
+## Trigger replay
+
+Use `--triggers` immediately before the optional area resource when
+running with `--module` and `--plots`. This replaces the placeable
+probe with independent enter and exit events for the first saved hero
+on each initially active scripted trigger polygon. This checks event
+dispatch and reports every unsupported branch. It does not establish
+whether a player can reach the polygon or commit effects between
+events. Use the live Session for movement, occupancy and persistence.
+
 ## Private inputs
 
 Keep the installation, saved games, generated worlds, compiled scripts and

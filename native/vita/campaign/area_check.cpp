@@ -140,8 +140,16 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
     }
     case op::JumpZero: case op::JumpNonZero: case op::LogNot: case op::Neg: case op::BitNot:
         return available >= 1;
-    case op::Equal: case op::NotEqual:
-        return available >= 2 && type != aux::StructStruct && stack.tags[top-1] == stack.tags[top-2];
+    case op::Equal: case op::NotEqual: {
+        if (available < 2 || type == aux::StructStruct) return false;
+        const auto a = stack.tags[top-1], b = stack.tags[top-2];
+        // The original VM compares both string and resource cells as
+        // ECString pointers. Neither may alias a non-text operand.
+        if (type == aux::StringString)
+            return (a == tag::String || a == tag::Resource) &&
+                   (b == tag::String || b == tag::Resource);
+        return a == b;
+    }
     case op::Add:
         if (type == aux::StringString) {
             return available >= 2 && stack.tags[top-1] == tag::String && stack.tags[top-2] == tag::String &&

@@ -58,6 +58,13 @@ also accepts `--talk SINGLE.tlk CORE.tlk` after `--tables`.
 6. Submit the offered reply ID with `DialogTurn::Kind::choose`. The
    `finish` operation runs the end action once if the caller exits early.
 
+The host applies `plotGivers` to live objects and filters `floating` text
+by object existence and camera proximity. Optional `autoScreenshots`
+queues story capture requests for the host. Dispatch never writes to
+disk. Supply `appearance` from the current actor or placeable. The
+`addIn` lookup uses the host's enabled, authorization and mount states.
+Without this binding scripts see a base campaign with no active add-ins.
+
 ## Validation boundary
 
 The host replay probes every assigned graph in the requested area,
