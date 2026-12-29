@@ -367,6 +367,9 @@ void Graphics::MaterialObjectInstance::GetMemoryFootprint(int *systemBytes, int 
     *systemBytes = 0;
     *otherBytes = 0;
     *systemBytes += sizeof(MaterialObjectInstance);
+#ifdef DAO_LINUX_ENGINE
+    *systemBytes += bindings.bytes();
+#endif
     for (TextureMap::Iterator i = textureParameters.Begin(); i.valid; textureParameters.Next(i))
         *systemBytes += 4;
     for (Map<unsigned int, Vector4Provider *>::Iterator i = vector4Providers.Begin(); i.valid; vector4Providers.Next(i))
@@ -497,6 +500,66 @@ void Graphics::MaterialStateOverride::ApplyToPass(MaterialPassStateArray::PassBi
 
 // FUNCTION: 0x004F3330 Graphics::MaterialPassStateArray::PassBinding::~PassBinding
 
+#ifdef DAO_LINUX_ENGINE
+namespace
+{
+// Follow providers on every draw. They may borrow values, and empty
+// overrides fall back to the material's current defaults.
+template<unsigned Kind, class Providers, class Defaults>
+bool applyValue(MaterialInstance &object, Graphics::ParameterRequest *request, Graphics::MaterialParameterBlock *block,
+                Providers &providers, Defaults &defaults)
+{
+    const auto [local, fallback] = object.bindings.find<Kind>(request->nameId, providers.entries, defaults.entries);
+    const auto value = local ? (*local)->Get() : fallback;
+    if (!value)
+        return false;
+    request->SetValue(value, sizeof(*value), block);
+    return true;
+}
+
+bool applyBinding(MaterialInstance &object, Graphics::MaterialObject &material,
+                  Graphics::ParameterRequest *request, Graphics::MaterialParameterBlock *block)
+{
+    switch (request->GetType())
+    {
+    case 0: {
+        const auto [local, fallback] = object.bindings.find<0>(request->nameId, object.textureParameters.entries,
+                                                              material.textureDefaults.entries);
+        if (!local && !fallback)
+            return false;
+        // Preserve the original two texture binding widths.
+        request->SetValue(local ? local : fallback, local ? sizeof(*local) : 8u, block);
+        return true;
+    }
+    case 1:
+        return applyValue<1>(object, request, block, object.floatProviders, material.floatDefaults);
+    case 2:
+        return applyValue<2>(object, request, block, object.vector4Providers, material.vector4Defaults);
+    case 3: {
+        const auto [local, fallback] = object.bindings.find<3>(request->nameId, object.vector4ArrayProviders.entries,
+                                                              material.vector4ArrayDefaults.entries);
+        auto *array = local ? (*local)->Get() : fallback;
+        if (!array || (local && !array->DataOrNull()))
+            return false;
+        request->SetValue(array->DataOrNull(), array->InlineSize() * sizeof(Math::VectorUA4f), block);
+        return true;
+    }
+    case 5: {
+        const auto [local, fallback] = object.bindings.find<5>(request->nameId, object.matrixProviders.entries,
+                                                              material.matrixDefaults.entries);
+        const auto *matrix = local ? (*local)->Get() : fallback ? *fallback : nullptr;
+        if (!matrix)
+            return false;
+        request->SetValue(matrix, sizeof(*matrix), block);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+} // namespace
+#endif
+
 // FUNCTION: 0x004F3340
 void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, unsigned int index)
 {
@@ -506,9 +569,18 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
         ParameterRequest **cur;
         ParameterRequest **end;
         pass->parameterRequests.GetRange(&cur, &end);
+#ifdef DAO_LINUX_ENGINE
+        MaterialObject *defaults = materialObject.Get();
+        if (cur != end && defaults)
+            bindings.start(defaults, defaults->parameterRevision);
+#endif
         for (; cur < end; ++cur)
         {
             ParameterRequest *request = *cur;
+#ifdef DAO_LINUX_ENGINE
+            if (defaults && applyBinding(*this, *defaults, request, block))
+                continue;
+#endif
             if (!ProvideParameter(request, block))
                 materialObject.Get()->ProvideParameter(request, block);
         }
@@ -569,6 +641,9 @@ void Graphics::MaterialObjectInstance::RemoveFloatParameter(const ECBase::ECStri
     Map<unsigned int, FloatProvider *>::Tree &m = floatProviders.entries;
     if (m.find(id) != m.end())
     {
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         delete m[id];
         m.erase(id);
     }
@@ -582,6 +657,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4Parameter(const ECBase::ECSt
     Map<unsigned int, Vector4Provider *>::Tree &m = vector4Providers.entries;
     if (m.find(id) != m.end())
     {
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         delete m[id];
         m.erase(id);
     }
@@ -595,6 +673,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4ArrayParameter(const ECBase:
     Map<unsigned int, Vector4ArrayProvider *>::Tree &m = vector4ArrayProviders.entries;
     if (m.find(id) != m.end())
     {
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         delete m[id];
         m.erase(id);
     }
@@ -608,6 +689,9 @@ void Graphics::MaterialObjectInstance::RemoveMatrixParameter(const ECBase::ECStr
     Map<unsigned int, MatrixProvider *>::Tree &m = matrixProviders.entries;
     if (m.find(id) != m.end())
     {
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         delete m[id];
         m.erase(id);
     }
@@ -626,6 +710,9 @@ void Graphics::MaterialObjectInstance::SetParameter(const ECBase::ECString &name
         return;
     }
     Vector4Provider *provider = CreateVector4Provider(&value, byReference);
+#ifdef DAO_LINUX_ENGINE
+    bindings.forget(id);
+#endif
     m[id] = provider;
 }
 
@@ -645,6 +732,9 @@ void Graphics::MaterialObjectInstance::SetFloatParameter(const ECBase::ECString 
         p = new ParameterValueProvider<float, ParameterAccessByReference<float> >(value);
     else
         p = new ParameterValueProvider<float, ParameterAccessByValue<float> >(value);
+#ifdef DAO_LINUX_ENGINE
+    bindings.forget(id);
+#endif
     m[id] = p;
 }
 
@@ -662,6 +752,9 @@ void Graphics::MaterialObjectInstance::SetMatrixParameter(const ECBase::ECString
         return;
     }
     MatrixProvider *provider = CreateMatrixProvider(matrix, byReference);
+#ifdef DAO_LINUX_ENGINE
+    bindings.forget(id);
+#endif
     m[id] = provider;
 }
 
@@ -819,6 +912,9 @@ void Graphics::MaterialObjectInstance::SetVector4ArrayParameter(const ECBase::EC
             }
         }
     }
+#ifdef DAO_LINUX_ENGINE
+    bindings.forget(id);
+#endif
     providers[id] = provider;
 }
 
@@ -838,6 +934,9 @@ bool Graphics::MaterialStateOverride::SetMaterialOpacity(int id, float opacity)
 // FUNCTION: 0x004F49B0
 void Graphics::MaterialObjectInstance::SetMaterialObject(Multithreading::SynchSafePointer<MaterialObject> *handle)
 {
+#ifdef DAO_LINUX_ENGINE
+    bindings.clear();
+#endif
     if (!handle->Get()->IsValid())
     {
         MaterialObjectManager *m = MaterialObjectManager::Get();
@@ -853,6 +952,9 @@ void Graphics::MaterialObjectInstance::SetMaterialObject(Multithreading::SynchSa
 // FUNCTION: 0x004F4A60
 void Graphics::MaterialObjectInstance::ClearParameters()
 {
+#ifdef DAO_LINUX_ENGINE
+    bindings.clear();
+#endif
     textureParameters.entries.clear();
     vector4Providers.DeleteValues();
     vector4ArrayProviders.DeleteValues();
@@ -906,7 +1008,12 @@ void Graphics::MaterialObjectInstance::RemoveTextureParameter(const ECBase::ECSt
     Graphics::MaterialParameterNames *names = Graphics::MaterialParameterNames::Get();
     unsigned int id = names->FindId(name);
     if (textureParameters.entries.find(id) != textureParameters.entries.end())
+    {
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         textureParameters.entries.erase(id);
+    }
 }
 
 // FUNCTION: 0x004F4D20
@@ -1103,6 +1210,9 @@ void Graphics::MaterialObjectInstance::SetTextureParameter(const ECBase::ECStrin
     unsigned int id = names->GetOrAddId(name);
     TexManager::TextureManager *tm = TexManager::TextureManager::Get();
     TexManager::TextureManager::TexturePtr texture = tm->Load(resourceName, 0, 1);
+#ifdef DAO_LINUX_ENGINE
+    bindings.forget(id);
+#endif
     Multithreading::SynchSafePointer<Graphics::Texture> &slot = textureParameters.entries[id];
     slot = texture;
 }
@@ -1116,6 +1226,9 @@ void Graphics::MaterialObjectInstance::SetTextureParameterFromHandle(
     {
         MaterialParameterNames *names = MaterialParameterNames::Get();
         unsigned int id = names->GetOrAddId(*name);
+#ifdef DAO_LINUX_ENGINE
+        bindings.forget(id);
+#endif
         Multithreading::SynchSafePointer<Graphics::Texture> &slot = textureParameters.entries[id];
         slot = *texture;
     }

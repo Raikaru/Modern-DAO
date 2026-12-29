@@ -227,6 +227,68 @@ void palette(Fixture &f)
     expect(f.pixel(25) == red && f.pixel(75) == red && f.pixel(50) == background, "Palette was overwritten");
 }
 
+void imageChanges(Fixture &f)
+{
+    auto *d = f.d;
+    IDirect3DTexture9 *second{};
+    ok(d->CreateTexture(1, 1, 1, 0, D3DFMT_A4R4G4B4, D3DPOOL_MANAGED, &second, nullptr), "Second tint");
+    Ref<IDirect3DTexture9> green;
+    green.attach(second);
+    D3DLOCKED_RECT data{};
+    ok(second->LockRect(0, &data, nullptr, 0), "Lock second tint");
+    constexpr WORD value = 0xf0f0;
+    std::memcpy(data.pBits, &value, sizeof(value));
+    ok(second->UnlockRect(0), "Unlock second tint");
+
+    // Each texture uses the same sampler. The first upload of the green
+    // image also interrupts the current rendering pass.
+    f.clear();
+    for (int i = 0; i < 3; ++i) {
+        ok(d->SetTexture(0, i == 1 ? second : f.texture.get()), "Switch tint");
+        f.pose(float(i - 1));
+        f.draw();
+    }
+    f.read();
+    expect(f.pixel(25) == red && f.pixel(50) == 0xff00ff00 && f.pixel(75) == red,
+           "Image change with unchanged sampler");
+}
+
+void indexSlices(Fixture &f)
+{
+    auto *d = f.d;
+    auto bind = [&](const auto &indices, D3DFORMAT type, DWORD usage) {
+        IDirect3DIndexBuffer9 *buffer{};
+        ok(d->CreateIndexBuffer(sizeof(indices), usage, type, D3DPOOL_DEFAULT, &buffer, nullptr), "Index slices");
+        void *dst{};
+        ok(buffer->Lock(0, 0, &dst, 0), "Lock index slices");
+        std::memcpy(dst, indices, sizeof(indices));
+        ok(buffer->Unlock(), "Unlock index slices");
+        ok(d->SetIndices(buffer), "Bind index slices");
+        buffer->Release();
+    };
+    // Draw two quads from nonzero starts, with degenerate triangles
+    // before and after each. A stale offset fills the middle or leaves a gap.
+    auto draw = [&](unsigned start, float position) {
+        f.pose(position);
+        ok(d->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, 4, start, 2), "Draw index slice");
+    };
+    constexpr WORD narrow[]{0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 3, 0, 0, 0, 0, 0, 0};
+    constexpr DWORD wide[]{0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 3, 0, 0, 0, 0, 0, 0};
+    for (DWORD usage : {DWORD(D3DUSAGE_WRITEONLY), DWORD(D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY)}) {
+        f.clear();
+        bind(narrow, D3DFMT_INDEX16, usage);
+        draw(0, 0);
+        draw(6, -1);
+        draw(12, 0);
+        bind(wide, D3DFMT_INDEX32, usage);
+        draw(7, 1);
+        draw(13, 0);
+        f.read();
+        expect(f.pixel(25) == red && f.pixel(75) == red && f.pixel(50) == background, "Rebased index slice");
+    }
+    ok(d->SetIndices(f.indices.get()), "Restore indices");
+}
+
 void separateStreams(Fixture &f)
 {
     // One extra stream at a non-dense index supplies only positions.
@@ -455,6 +517,8 @@ try {
     Fixture f;
     previewDepth(f);
     palette(f);
+    indexSlices(f);
+    imageChanges(f);
     separateStreams(f);
     materials(f);
     constantRanges(f);

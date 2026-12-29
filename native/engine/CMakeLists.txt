@@ -199,6 +199,10 @@ set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
 
 
 if(BUILD_TESTING)
+    target_sources(dao_game PRIVATE ../tests/material_ranges.cpp)
+    set_property(SOURCE linuxmain.cpp APPEND PROPERTY COMPILE_DEFINITIONS DAO_MATERIAL_RANGE_TEST)
+    add_test(NAME campaign_material_ranges COMMAND dao_game --material-range-check)
+
     if(DAO_CAMPAIGN_SCENARIOS)
         add_test(NAME campaign_denerim COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/../benchmarks/campaign/test_denerim.py")
@@ -237,6 +241,8 @@ if(BUILD_TESTING)
     set_tests_properties(engine_scene_updates PROPERTIES TIMEOUT 30)
     host_check(engine_asset_lookup ../tests/asset_lookup.cpp)
     add_test(NAME engine_asset_lookup COMMAND engine_asset_lookup)
+    host_check(engine_material_bindings ../tests/material_bindings.cpp)
+    add_test(NAME engine_material_bindings COMMAND engine_material_bindings)
     host_check(engine_poses ../tests/game_poses.cpp)
     target_compile_options(engine_poses PRIVATE -ffp-contract=off)
     add_test(NAME engine_poses COMMAND engine_poses)

@@ -122,6 +122,12 @@ struct Campaign::Impl {
     PFN_vkCmdPushDescriptorSetKHR push = nullptr;
     VkPipelineCache cache{};
     VkPipeline bound{};
+    // All campaign graphics pipelines share one layout. These bindings
+    // survive render-pass changes, but never a new command buffer.
+    std::array<VkDescriptorImageInfo, textureSlots> pushedImages{};
+    VkBuffer indexBuffer{};
+    Size indexBase = 0;
+    VkIndexType indexType{};
     VkViewport viewport{};
     VkRect2D scissor{};
     DWORD stencilReference = 0, blendFactor = 0;

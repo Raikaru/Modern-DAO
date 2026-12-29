@@ -18,6 +18,9 @@
 #ifdef DAO_CAMPAIGN_SCENARIOS
 namespace dao::bench { void updateScenario(); }
 #endif
+#ifdef DAO_MATERIAL_RANGE_TEST
+namespace dao::bench { int materialRangeCheck(); }
+#endif
 #ifdef DAO_PHYSICS_BINDING_TEST
 namespace dao::bench { int physicsBindingCheck(); }
 #endif
@@ -464,6 +467,10 @@ try
 {
     std::setlocale(LC_CTYPE, "");
     std::setvbuf(stderr, nullptr, _IONBF, 0);
+#ifdef DAO_MATERIAL_RANGE_TEST
+    if (argc == 2 && std::strcmp(argv[1], "--material-range-check") == 0)
+        return dao::bench::materialRangeCheck();
+#endif
 #ifdef DAO_PHYSICS_BINDING_TEST
     if (argc == 2 && std::strcmp(argv[1], "--physics-binding-check") == 0)
         return dao::bench::physicsBindingCheck();

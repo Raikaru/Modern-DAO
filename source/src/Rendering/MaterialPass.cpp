@@ -376,20 +376,27 @@ void Graphics::MaterialPass::AssignParameterRegisters(ECBase::ECDynArray<Materia
 // FUNCTION: 0x00504470
 void Graphics::MaterialParameterBlock::UploadConstantRanges(GraphicsDriver *device)
 {
-    const unsigned int count = ranges.InlineSize();
 #ifdef DAO_LINUX_ENGINE
+    auto &layout = owner ? owner->uploadLayout : *this;
+    const auto count = layout.ranges.InlineSize();
     if (count > 1 && device == g_graphics->threadedDriver)
     {
-        g_graphics->threadedDriver->SetShaderConstantRanges(*this, MaterialPass::s_parameterPoolBlock + parameterOffset);
+        g_graphics->threadedDriver->SetShaderConstantRanges(layout, MaterialPass::s_parameterPoolBlock + parameterOffset);
         return;
     }
+#else
+    const unsigned int count = ranges.InlineSize();
 #endif
     unsigned int i = 0;
     if (count > i)
     {
         do
         {
+#ifdef DAO_LINUX_ENGINE
+            Range *range = &layout.ranges[i];
+#else
             Range *range = &ranges[i];
+#endif
             device->SetShaderConstants(range->startRegister,
                                        MaterialPass::s_parameterPoolBlock + range->slotOffset * 16 + parameterOffset,
                                        range->count, range->vertexStage, range->floatFlag);
@@ -542,6 +549,11 @@ bool Graphics::MaterialEffectPass::AddStage(const ECBase::ECString &name)
 // FUNCTION: 0x00504F10
 void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialParam *> *parameters, bool vertex)
 {
+#ifdef DAO_LINUX_ENGINE
+    // A pass can be resolved again after a shader reload. Rebuild just
+    // this stage, including when its new parameter list is empty.
+    (vertex ? vertexRanges : pixelRanges).Clear(false);
+#endif
     // HACK(0x00504F10): the cursor layout is inferred. The stage reference keeps the vertex test in memory.
     struct ParameterCursor
     {
@@ -666,6 +678,11 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
             {
                 // The executable leaves slotOffset unwritten for a split on the final parameter.
                 ParamRange finalRange;
+#ifdef DAO_LINUX_ENGINE
+                // The native pass retains this descriptor across draws.
+                // Never cache an indeterminate offset.
+                finalRange.slotOffset = offset;
+#endif
                 finalRange.startRegister = start;
                 finalRange.count = count;
                 finalRange.floatFlag = floatFlag;
@@ -676,6 +693,15 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
             }
         }
     }
+#ifdef DAO_LINUX_ENGINE
+    // Both direct and threaded drivers consume vertex ranges before
+    // pixel ranges. Pack the descriptors once, outside the draw loop.
+    uploadLayout.Reset();
+    for (const auto &range : vertexRanges)
+        uploadLayout.AddRange(range.slotOffset, range.startRegister, range.count, range.floatFlag, true);
+    for (const auto &range : pixelRanges)
+        uploadLayout.AddRange(range.slotOffset, range.startRegister, range.count, range.floatFlag, false);
+#endif
 }
 
 static inline unsigned short ResolveSamplerStage(Graphics::GraphicsDriver *driver, Graphics::MaterialPass *pass,
@@ -1146,6 +1172,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
     block->Allocate(registers);
     block->owner = this;
 
+#ifndef DAO_LINUX_ENGINE
     unsigned n = vertexRanges.InlineSize();
     for (unsigned i = 0; i < n; ++i)
     {
@@ -1158,6 +1185,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
         const ParamRange &range = pixelRanges[i];
         block->AddRange(range.slotOffset, range.startRegister, range.count, range.floatFlag, false);
     }
+#endif
 }
 
 // FUNCTION: 0x005064B0

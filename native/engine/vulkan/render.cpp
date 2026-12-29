@@ -112,6 +112,8 @@ void Campaign::Impl::start()
     ++recording;
     cmd = next.commands;
     bound = VK_NULL_HANDLE;
+    indexBuffer = VK_NULL_HANDLE;
+    pushedImages = {};
 }
 
 void Campaign::Impl::endPass()
@@ -307,6 +309,7 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     }
     if (s.fragment) uniforms(*s.fragment, s.ps, 3);
 
+    const auto firstTexture = writeCount;
     std::uint32_t shadows = 0;
     for (unsigned i = 0; i < textureSlots; ++i) {
         auto kind = i >= pixelSlots ? vertex.textures[i - pixelSlots]
@@ -318,7 +321,10 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
         if (!t || t->type != kind || ts.depth.texture == t ||
             std::any_of(ts.colors.begin(), ts.colors.end(), [t](View v) { return v.texture == t; }))
             t = &fallback(kind);
-        upload(*t);
+        // Revisit storage after a CPU write or a new recording, even if the
+        // sampled view and sampler end up unchanged.
+        if (t->needsUpload || !t->resident || t->resident->recording != recording)
+            upload(*t);
         auto &image = *t->resident;
         if (!image.sampled) {
             for (unsigned layer = 0; layer < t->layers; ++layer)
@@ -333,8 +339,11 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
         const bool srgb = settings[D3DSAMP_SRGBTEXTURE] && t->pixel.srgb;
         auto &view = image.sampledViews[srgb];
         if (!view) view = imageView({t}, false, srgb);
-        images[i] = {sampler(i, settings, t->lod, compare), view,
-                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const auto handle = sampler(i, settings, t->lod, compare);
+        // A push updates just the named bindings. Allocated descriptor sets
+        // still need every binding that this draw can read.
+        if (push && pushedImages[i].imageView == view && pushedImages[i].sampler == handle) continue;
+        images[i] = {handle, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         write(textureBinding + i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo = &images[i];
     }
     if (!push && writeCount) vkUpdateDescriptorSets(device, writeCount, writes, 0, nullptr);
@@ -382,13 +391,27 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     }
     if (pipe.bindingCount)
         vkCmdBindVertexBuffers2(cmd, 0, pipe.bindingCount, buffers.data(), offsets.data(), lengths.data(), nullptr);
+    std::uint32_t firstIndex = 0;
     if (b.indexed) {
         const bool wide = (b.indicesUP ? b.formatUP : s.indexFormat) == D3DFMT_INDEX32;
         const unsigned size = wide ? 4 : 2;
         require(b.indicesUP || s.indices, "Missing index buffer");
         const auto data = b.indicesUP ? transient(Size(count) * size, 4, b.indicesUP)
                                       : mesh(*s.indices, Size(b.startIndex) * size, Size(count) * size);
-        vkCmdBindIndexBuffer(cmd, data.buffer, data.offset, wide ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+        // Neighbouring meshes frequently share a page. Select the slice
+        // with firstIndex so a new offset alone doesn't require a rebind.
+        // Retain the exact byte offset if the range cannot fit in 32 bits.
+        const auto type = wide ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
+        require(data.offset % size == 0, "Misaligned index slice");
+        const auto index = data.offset / size;
+        const Size base = index <= UINT32_MAX - count ? 0 : data.offset;
+        firstIndex = base ? 0 : static_cast<std::uint32_t>(index);
+        if (indexBuffer != data.buffer || indexType != type || indexBase != base) {
+            vkCmdBindIndexBuffer(cmd, data.buffer, base, type);
+            indexBuffer = data.buffer;
+            indexType = type;
+            indexBase = base;
+        }
     }
     beginPass(ts);
     const bool firstDraw = !bound;
@@ -417,10 +440,12 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     }
     if (push) {
         if (writeCount) push(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, writeCount, writes);
+        for (unsigned i = firstTexture; i < writeCount; ++i)
+            pushedImages[writes[i].dstBinding - textureBinding] = *writes[i].pImageInfo;
     } else {
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
     }
-    if (b.indexed) vkCmdDrawIndexed(cmd, count, instances, 0, -int(b.minimum), 0);
+    if (b.indexed) vkCmdDrawIndexed(cmd, count, instances, firstIndex, -int(b.minimum), 0);
     else vkCmdDraw(cmd, count, instances, 0, 0);
 
     if (trace) {

@@ -1,5 +1,8 @@
 #pragma once
 #include "Graphics/VertexStreamMask.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Graphics/MaterialParameterBlock.h"
+#endif
 #include "Graphics/IMemoryFootprint.h"
 #include <xutility>
 #include "ECBase/ECString.h"
@@ -128,5 +131,10 @@ class MaterialPass : public IMemoryFootprint
     unsigned int registers;
     ECBase::ECDynArray<ParamRange> vertexRanges; // +0xF4
     ECBase::ECDynArray<ParamRange> pixelRanges;  // +0x104
+#ifdef DAO_LINUX_ENGINE
+    // Range descriptors are immutable between shader resolutions. Per-draw
+    // state, including the offset into the parameter pool, stays separate.
+    MaterialParameterBlock uploadLayout;
+#endif
 };
 } // namespace Graphics

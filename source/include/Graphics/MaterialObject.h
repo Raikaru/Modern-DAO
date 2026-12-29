@@ -111,5 +111,8 @@ class MaterialObject : public Multithreading::SynchSafePointerList<MaterialObjec
     Map<unsigned int, Math::Matrix4x4f *> matrixDefaults;                          // +0xF8
     ECBase::ECDynArray<MaterialTextureDeclaration> declaredTextures;               // +0x10C
     unsigned int serial;                                                           // +0x11C
+#ifdef DAO_LINUX_ENGINE
+    unsigned long long parameterRevision = 0;
+#endif
 };
 } // namespace Graphics

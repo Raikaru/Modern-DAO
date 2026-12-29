@@ -441,6 +441,10 @@ void Graphics::MaterialObject::SetVector4Parameter(const ECBase::ECString *name,
 // FUNCTION: 0x00501A50
 void Graphics::MaterialObject::ClearParameters()
 {
+#ifdef DAO_LINUX_ENGINE
+    // All default-map erases and replacements pass through here.
+    ++parameterRevision;
+#endif
     {
         Map<unsigned int, Math::Matrix4x4f *>::Iterator it;
         matrixDefaults.Begin(it);
