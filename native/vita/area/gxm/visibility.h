@@ -8,6 +8,24 @@
 #include <vector>
 
 namespace dao::vita::gxm {
+// On the tile renderer, populate opaque depth before running any fragment
+// shader that may discard a pixel. Two scans preserve material order within
+// either pass without a scratch allocation. Never cross a blended draw.
+template<class Draw, class Submit>
+void opaqueFirst(const std::vector<Draw> &draws, Submit submit)
+{
+    for (std::size_t i = 0; i < draws.size();) {
+        const auto first = i;
+        while (i < draws.size() && !draws[i].blend) {
+            if (!draws[i].cut) submit(draws[i]);
+            ++i;
+        }
+        for (auto j = first; j < i; ++j)
+            if (draws[j].cut) submit(draws[j]);
+        if (i < draws.size()) submit(draws[i++]);
+    }
+}
+
 // A scene batch can cover several distant pieces of the same material.
 // Bound consecutive *index* runs so clipping can shorten either end of a
 // draw without copying geometry, changing triangle order or splitting it.

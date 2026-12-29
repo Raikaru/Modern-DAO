@@ -17,6 +17,17 @@ void require(bool condition, const char *message)
     if (!condition) throw std::runtime_error(message);
 }
 
+void order()
+{
+    struct Item { bool cut, blend; };
+    const std::vector<Item> input{{true,false}, {false,false}, {true,false}, {false,false},
+                                  {false,true}, {false,true}, {true,false}, {false,false}};
+    std::vector<unsigned> visited;
+    opaqueFirst(input, [&](const Item &item) { visited.push_back(unsigned(&item-input.data())); });
+    require(visited == std::vector<unsigned>({1,3,0,2,4,5,7,6}), "Incorrect opaque pass ordering");
+    opaqueFirst(std::vector<Item>{}, [](const Item &) { throw std::runtime_error("Empty draw list"); });
+}
+
 // Independently transform each indexed point and intersect its outcode
 // with the other points in the run. Every dropped run must lie entirely
 // outside at least one common side plane.
@@ -151,6 +162,7 @@ void replay(const char *directory, AreaId id)
 int main(int argc, char **argv)
 {
     try {
+        order();
         boundaries();
 #ifdef DAO_VISIBILITY_PACKS
         if (argc == 2) {

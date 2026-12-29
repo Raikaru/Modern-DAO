@@ -271,12 +271,13 @@ void RendererImpl::world(gfx::Timing &timing)
     const Draw *previous = nullptr;
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
-    for (const auto &d : draws) {
-        if (!d.count) continue;
+    auto submit = [&](const Draw &d) {
+        if (!d.count) return;
         if (pending && d.blend) {
             shadows(timing);
             pending = false;
             previous = nullptr; // flat shader and contact stream are current
+            bound = nullptr;
         }
         if (!previous || previous->blend != d.blend)
             sceGxmSetFrontDepthWriteEnable(ctx, d.blend ? SCE_GXM_DEPTH_WRITE_DISABLED : SCE_GXM_DEPTH_WRITE_ENABLED);
@@ -296,7 +297,12 @@ void RendererImpl::world(gfx::Timing &timing)
         drawIndices(ctx, d.indices, d.count, d.wide, timing);
         previous = &d;
         ++timing.instances;
-    }
+    };
+#ifdef DAO_GXM_OPAQUE_FIRST
+    opaqueFirst(draws, submit);
+#else
+    for (const auto &d : draws) submit(d);
+#endif
     if (pending) shadows(timing);
 }
 

@@ -22,8 +22,13 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   one pass. The `cutout` variant discards fragments whose combined alpha
   falls below 0.5. Opaque and cutout surfaces test and write depth. A
   translucent tint on a non-cutout mesh or an unmasked billboard selects
-  straight-alpha blending with depth writes disabled. Draw order comes
-  from the caller. Face culling is disabled.
+  straight-alpha blending with depth writes disabled. The renderer submits
+  solid draws before cutouts so terrain and other solid surfaces can hide
+  foliage before its fragment shader runs. It preserves the order within
+  each pass and never moves a draw across a blended surface. Exact depth
+  ties between solid and cutout pixels can favor the cutout. Use
+  `-DDAO_GXM_OPAQUE_FIRST=OFF` for the original submission order.
+  Face culling is disabled.
 * The input clip matrix is column-major with downward Y and depth in
   `[0,w]`. For `mul(mvp_matrix, float4(in_pos, 1))` the uniform contains
   matrix rows. Its Y row is negated and its Z row becomes `2 Z - W`.
