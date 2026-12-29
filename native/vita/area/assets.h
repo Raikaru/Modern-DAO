@@ -52,7 +52,7 @@ struct AssetPack {
     Upload upload() const;
     std::unique_ptr<Physics> makePhysics() const;
     void validate() const;
-    // Call after uploading static data and copying the avatar's bind vertices.
+    // Call after uploading static data and compiling bind vertices with their weights.
     void discardStaging();
 private:
     AssetPack(const std::string &resource, const Header &h, std::uint32_t size)

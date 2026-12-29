@@ -1,5 +1,6 @@
 #include "skinning.h"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <numeric>
@@ -43,35 +44,37 @@ void BindPose::assign(const Vertex *bind, const Skin *weights, unsigned count)
     }
 
     *this = {};
-    // Keep the direct kernel when a compact bind stream plus its local
-    // weights and expansion map would cost more than the original stream.
-    if (unique * (sizeof(Vertex) + sizeof(Skin)) + count * sizeof(std::uint16_t)
-        >= count * sizeof(Vertex)) {
-        vertices.assign(bind, bind+count);
-        return;
-    }
-
-    vertices.reserve(unique);
-    compact.reserve(unique);
-    source = std::move(remap);
+    // Avoid expanding near-unique meshes when the seam map would cost
+    // more than the repeated points. Weights live in each point either way.
+    const bool merge = unique * sizeof(detail::Point) + count * sizeof(std::uint16_t)
+                       < count * sizeof(detail::Point);
+    vertices.reserve(merge ? unique : count);
+    if (merge) source = std::move(remap);
+    std::array<bool,256> touched{};
     for (unsigned i = 0; i < count; ++i) {
-        const auto original = source[i];
-        if (original == i) {
+        if (merge) {
+            const auto original = source[i];
+            if (original != i) {
+                source[i] = source[original];
+                continue;
+            }
             source[i] = std::uint16_t(vertices.size());
-            vertices.push_back(bind[i]);
-            compact.push_back(weights[i]);
-        } else {
-            source[i] = source[original];
         }
+        const auto &v = bind[i];
+        const auto &skin = weights[i];
+        vertices.push_back({v.x,v.y,v.z,skin,v.nx,v.ny,v.nz,0});
+        for (unsigned j = 0; j < 4; ++j)
+            if (skin.weight[j]) touched[skin.bone[j]] = true;
     }
+    used.reserve(std::count(touched.begin(),touched.end(),true));
+    for (unsigned i = 0; i < touched.size(); ++i)
+        if (touched[i]) used.push_back(std::uint8_t(i));
 }
 
-void BindPose::update(const Skin *weights, Vertex *out, const Palette *pose,
-                      unsigned boneCount, bool neon) const
+void BindPose::update(Vertex *out, const Palette *pose, unsigned boneCount, bool neon) const
 {
-    if (!boneCount || boneCount > 256) return;
-    apply(vertices.data(), compact.empty() ? weights : compact.data(), out,
-          transforms(), pose, boneCount, neon);
+    if (vertices.empty() || !boneCount || boneCount > 256) return;
+    detail::applyCompiled(vertices.data(), out, transforms(), pose, boneCount, neon, used);
     // First occurrences stayed in draw order, so source[i] <= i. Read
     // the transformed prefix backwards, before later writes can overwrite
     // it. No extra output buffer or intermediate allocation is required.

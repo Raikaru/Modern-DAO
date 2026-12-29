@@ -73,7 +73,7 @@ struct Comparison {
         skinning::apply(bind, weights, requested.data(), count, pose, bones, true);
         if (plan) {
             mapped.assign(count+1, empty);
-            plan->update(weights, mapped.data(), pose, bones, true);
+            plan->update(mapped.data(), pose, bones, true);
             check(!std::memcmp(mapped.data(), requested.data(), (count+1) * sizeof(Vertex)),
                   "Compiled bind pose differed from the full vertex stream");
         }
@@ -121,9 +121,29 @@ void synthetic()
         {{255,255,255,2},{0,0,0,255}}
     };
     Comparison comparison;
-    for (unsigned count = 1; count <= 5; ++count) comparison.mesh(vertices, weights, count, bones.data(), 3);
+    skinning::BindPose plan;
+    for (unsigned count = 1; count <= 5; ++count) {
+        plan.assign(vertices, weights, count);
+        comparison.mesh(vertices, weights, count, bones.data(), 3, &plan);
+    }
+    check(plan.weightedBones() == 3, "Zero-weight bones entered the sparse palette");
     const Skin last{{255,0,1,2},{255,0,0,0}};
-    comparison.mesh(vertices, &last, 1, bones.data(), 256);
+    {
+        auto temporary = last;
+        plan.assign(vertices, &temporary, 1);
+    }
+    check(plan.weightedBones() == 1, "A rigid vertex used more than one bone");
+    comparison.mesh(vertices, &last, 1, bones.data(), 256, &plan);
+    std::array<Vertex,256> all;
+    std::array<Skin,256> allWeights{};
+    for (unsigned i = 0; i < allWeights.size(); ++i) {
+        all[i] = vertices[i%5];
+        allWeights[i].bone[i%4] = std::uint8_t(i);
+        allWeights[i].weight[i%4] = 255;
+    }
+    plan.assign(all.data(), allWeights.data(), 256);
+    check(plan.weightedBones() == 256, "Palette count overflow");
+    comparison.mesh(all.data(), allWeights.data(), 256, bones.data(), 256, &plan);
     auto inplace = vertices[1];
     auto expected = inplace;
     reference(inplace, last, bones.data(), expected);
@@ -209,7 +229,7 @@ void seams()
         result.push_back({});
         auto expected = result;
         for (unsigned i = 0; i < count; ++i) reference(bind[i], weights[i], pose, expected[i]);
-        plan.update(weights.data(), result.data(), pose, 2, neon);
+        plan.update(result.data(), pose, 2, neon);
         check(!std::memcmp(result.data(), expected.data(), result.size() * sizeof(Vertex)),
               "Changing a seam changed its static attributes or another vertex");
     }
@@ -239,7 +259,7 @@ void paired()
     std::vector<Pair::Part> parts;
     for (unsigned i = 0; i < results.size(); ++i) {
         results[i] = bind;
-        parts.push_back({&plan, weights.data(), results[i].data(), &revisions[i]});
+        parts.push_back({&plan, results[i].data(), &revisions[i]});
     }
     check(!Pair::create({parts.front()}), "Single part started a thread");
     Palette pose[] = {{{1,0,0,0, 0,1,0,0, 0,0,1,0}},
@@ -276,12 +296,16 @@ void animation(const char *directory, AreaId area)
     Comparison comparison;
     std::vector<Palette> blended(h.bones);
     std::vector<skinning::BindPose> plans(pack.meshes.size());
-    unsigned transforms = 0;
+    unsigned transforms = 0, used = 0, full = 0;
+    std::size_t bytes = 0;
     for (unsigned j = 0; j < pack.meshes.size(); ++j) {
         const auto &m = pack.meshes[j];
         if (m.firstSkin == noSkin) continue;
         plans[j].assign(pack.vertices.data() + m.firstVertex, pack.skins.data() + m.firstSkin, m.vertexCount);
         transforms += plans[j].transforms();
+        used += plans[j].weightedBones();
+        full += pack.bonesFor(j).count;
+        bytes += plans[j].storageBytes();
     }
     const auto *frames = pack.palettes.data();
     auto testPose = [&](const Palette *pose) {
@@ -310,7 +334,8 @@ void animation(const char *directory, AreaId area)
         }
     }
     comparison.finish(areaName(area));
-    std::printf("%s transforms_per_pose=%u\n", areaName(area), transforms);
+    std::printf("%s transforms_per_pose=%u active_bones=%u/%u bind_bytes=%zu\n",
+                areaName(area), transforms, used, full, bytes);
 }
 #endif
 } // namespace

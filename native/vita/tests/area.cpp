@@ -223,7 +223,8 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         Frame frame;
         scene.prepare(frame,960,544);
         r.render(frame);
-        expect(scene.pack().vertices.capacity() == 0 && scene.pack().texels.capacity() == 0,"staging retained");
+        expect(scene.pack().vertices.capacity() == 0 && scene.pack().skins.capacity() == 0 &&
+               scene.pack().texels.capacity() == 0,"staging retained");
         const auto rest = r.pose;
         const auto start = scene.physics().feet();
         const auto initial = scene.stats();

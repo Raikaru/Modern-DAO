@@ -328,6 +328,7 @@ std::unique_ptr<Physics> AssetPack::makePhysics() const
 void AssetPack::discardStaging()
 {
     release(vertices);
+    release(skins);
     release(indices);
     release(textures);
     release(texels);

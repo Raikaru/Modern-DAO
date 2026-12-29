@@ -10,6 +10,8 @@
 namespace dao::vita::skinning {
 #ifdef DAO_SKINNING_NEON
 void applyNeon(const Vertex *, const Skin *, Vertex *, unsigned, const Palette *, unsigned);
+void applyCompiledNeon(const detail::Point *, Vertex *, unsigned, const Palette *, unsigned,
+                       const std::vector<std::uint8_t> &);
 
 static bool available()
 {
@@ -21,7 +23,8 @@ static bool available()
 }
 #endif
 
-static void scalar(const Vertex &v, const Skin &s, Vertex &out, const Palette *pose, unsigned boneCount)
+template<class Point>
+static void scalar(const Point &v, const Skin &s, Vertex &out, const Palette *pose, unsigned boneCount)
 {
     float p[3]{}, n[3]{};
     for (unsigned w = 0; w < 4; ++w) {
@@ -57,5 +60,20 @@ void apply(const Vertex *bind, const Skin *weights, Vertex *result, unsigned cou
     (void)neon;
 #endif
     for (unsigned i = 0; i < count; ++i) scalar(bind[i], weights[i], result[i], pose, boneCount);
+}
+
+void detail::applyCompiled(const Point *bind, Vertex *out, unsigned count, const Palette *pose,
+                           unsigned boneCount, bool neon, const std::vector<std::uint8_t> &used)
+{
+#ifdef DAO_SKINNING_NEON
+    if (neon && available()) {
+        applyCompiledNeon(bind, out, count, pose, boneCount, used);
+        return;
+    }
+#else
+    (void)neon;
+    (void)used;
+#endif
+    for (unsigned i = 0; i < count; ++i) scalar(bind[i], bind[i].skin, out[i], pose, boneCount);
 }
 } // namespace dao::vita::skinning

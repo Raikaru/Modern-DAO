@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <type_traits>
 
 #if !defined(__arm__) || !defined(__ARM_NEON) || __ARM_ARCH != 7
 #error "The Vita skinning kernel requires ARMv7 NEON"
@@ -69,20 +70,33 @@ inline void accumulate(const Skin &s, const Columns *columns, unsigned count,
 }
 } // namespace
 
-void applyNeon(const Vertex *bind, const Skin *weights, Vertex *result, unsigned count,
-               const Palette *pose, unsigned boneCount)
+template<class Point>
+static void transform(const Point *bind, const Skin *weights, Vertex *result, unsigned count,
+                      const Palette *pose, unsigned boneCount, const std::uint8_t *ids, unsigned used)
 {
-    static_assert(offsetof(Vertex, rgba) == 12 && offsetof(Vertex, nx) == 20 && sizeof(Vertex) == 24);
+    static_assert(offsetof(Point, nx) == 20 && sizeof(Point) == 24);
     static_assert(offsetof(Skin, weight) == 4 && sizeof(Skin) == 8);
     alignas(16) Columns columns[256]; // one entry per possible byte bone ID
-    for (unsigned i = 0; i < boneCount; ++i) columns[i] = transpose(pose[i]);
+    if constexpr (std::is_same_v<Point, Vertex>) {
+        for (unsigned i = 0; i < boneCount; ++i) columns[i] = transpose(pose[i]);
+    } else {
+        // Assign recorded every nonzero influence before the original
+        // weights were released. Preserve the original byte index space.
+        for (unsigned i = 0; i < used; ++i) {
+            const auto id = ids[i];
+            if (id < boneCount) columns[id] = transpose(pose[id]);
+        }
+    }
 
     for (unsigned i = 0; i < count; ++i) {
         const auto *bytes = reinterpret_cast<const std::uint8_t *>(bind+i);
         const auto point = vreinterpretq_f32_u8(vld1q_u8(bytes));
         const auto packed = vreinterpret_s8_u8(vld1_u8(bytes+16));
         const auto normal = vcvtq_f32_s32(vmovl_s16(vget_high_s16(vmovl_s8(packed))));
-        const auto &s = weights[i];
+        const auto &s = [&]() -> const Skin & {
+            if constexpr (std::is_same_v<Point, Vertex>) return weights[i];
+            else return bind[i].skin;
+        }();
         const auto zero = vdupq_n_f32(0);
         auto p = zero, n = zero;
         if (s.weight[0] == 255 && s.bone[0] < boneCount) {
@@ -102,5 +116,17 @@ void applyNeon(const Vertex *bind, const Skin *weights, Vertex *result, unsigned
         }
         store(result[i], p, n);
     }
+}
+
+void applyNeon(const Vertex *bind, const Skin *weights, Vertex *result, unsigned count,
+               const Palette *pose, unsigned boneCount)
+{
+    transform(bind, weights, result, count, pose, boneCount, nullptr, 0);
+}
+
+void applyCompiledNeon(const detail::Point *bind, Vertex *result, unsigned count, const Palette *pose,
+                       unsigned boneCount, const std::vector<std::uint8_t> &used)
+{
+    transform(bind, nullptr, result, count, pose, boneCount, used.data(), unsigned(used.size()));
 }
 } // namespace dao::vita::skinning

@@ -40,7 +40,7 @@ struct Pair::Worker {
     {
         for (unsigned i = first; i < end; ++i) {
             const auto &part = parts[i];
-            part.bind->update(part.weights, part.output, pose, bones, neon);
+            part.bind->update(part.output, pose, bones, neon);
             if (!++*part.revision) ++*part.revision;
         }
     }

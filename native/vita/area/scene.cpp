@@ -122,8 +122,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors)
                 const auto i = assets.instances[index].mesh;
                 auto &anim = avatar[i];
                 if (anim.bind.empty()) continue;
-                parts.push_back({&anim.bind, assets.skins.data() + assets.meshes[i].firstSkin,
-                                 anim.result.data(), &anim.revision});
+                parts.push_back({&anim.bind, anim.result.data(), &anim.revision});
             }
         }
         partySkinning = skinning::Pair::create(std::move(parts));
@@ -394,9 +393,7 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
         const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
-        const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
-        anim.bind.update(weights, anim.result.data(), pose.data()+(local ? first : 0),
-                         boneCount, usingNeon());
+        anim.bind.update(anim.result.data(), pose.data()+(local ? first : 0), boneCount, usingNeon());
         if (!++anim.revision) ++anim.revision;
     }
 }

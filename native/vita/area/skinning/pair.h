@@ -10,7 +10,6 @@ class Pair {
 public:
     struct Part {
         const BindPose *bind;
-        const Skin *weights;
         Vertex *output;
         std::uint32_t *revision;
     };
