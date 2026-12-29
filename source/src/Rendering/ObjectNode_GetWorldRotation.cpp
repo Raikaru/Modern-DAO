@@ -13,6 +13,9 @@
 #include <string>
 #include "GraphicsStructures/ObjectNode.h"
 #include "Port/Visibility.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/AnimationPose.h"
+#endif
 #include "Renderer/UmbraBinding.h"
 #include "Math/Matrix4x4f.h"
 #include "Renderer/EclipseUmbraScene.h"
@@ -566,7 +569,7 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
 {
     float inverseScale = 1.0f;
     const int physicsMode = physicsActor != 0 ? physicsActor->GetMode() : -1;
-    Math::Matrix4x4f nodePose, temp, rotationTranslation;
+    Math::Matrix4x4f nodePose, rotationTranslation;
 
     if (physicsMode == 0)
     {
@@ -582,7 +585,21 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
     }
     else
     {
-        Math::Matrix4x4f scale;
+#ifdef DAO_LINUX_ENGINE
+        localTranslationSum.simd =
+            _mm_add_ps(_mm_add_ps(animationTranslation.simd, restTranslation.v), faceTranslation.simd);
+        const auto face = _mm_loadu_ps(&faceRotation.x);
+        const auto local = _mm_loadu_ps(&localRotation.x);
+        alignas(16) float rotation[4];
+        _mm_store_ps(rotation, ::dao::port::composeRotation(face, local));
+        Math::Matrix4x4f::FromQuaternionTranslation(rotationTranslation.m, rotation, &localTranslationSum.x);
+        ::dao::port::multiplyRows(nodePose.row, parentWorld->row, rotationTranslation.row);
+        ::dao::port::scalePose(worldMatrix.row, nodePose.row, localScale.x, localScale.y, localScale.z);
+        ::dao::port::multiplyRows(modelSpaceMatrix.row, inverseObjectWorld->row, worldMatrix.row);
+        if (physicsMode == 1)
+            inverseScale = 1.0f / owner->GetScale();
+#else
+        Math::Matrix4x4f scale, temp;
         inverseScale = 1.0f / owner->GetScale();
         localTranslationSum.simd =
             _mm_add_ps(_mm_add_ps(animationTranslation.simd, restTranslation.v), faceTranslation.simd);
@@ -594,6 +611,7 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
         nodePose = *Math::Matrix4x4f::Multiply(&temp, parentWorld, &rotationTranslation);
         worldMatrix = *Math::Matrix4x4f::Multiply(&temp, &nodePose, &scale);
         modelSpaceMatrix = *Math::Matrix4x4f::Multiply(&temp, inverseObjectWorld, &worldMatrix);
+#endif
     }
 
     objectWorldMatrix = *objectWorld;

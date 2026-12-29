@@ -7,6 +7,9 @@
 #include "GraphicsStructures/ObjectNode.h"
 #include "Math/Matrix4x4f.h"
 #include <xmmintrin.h>
+#ifdef DAO_LINUX_ENGINE
+#include "Port/SkinRows.h"
+#endif
 
 namespace GraphicsStructures
 {
@@ -25,7 +28,15 @@ class ObjectNodeBone : public ObjectNode
     // arguments and permits null (a custom convention; caller pops 12 bytes).
     static ObjectNodeBone *ConstructAt(void *where, Object *owner, ObjectNodeBlueprint *blueprint); // 0x005B0920
     Math::Matrix4x4f bindInverse;                                                                   // +0x180
+#ifdef DAO_LINUX_ENGINE
+    // A new world transform invalidates the palette. Changing either input
+    // outside that update must retain the previously published pose.
+    ::dao::port::SkinRows skin;
+    const __m128 *GetSkinRows() { return skin.resolve(modelSpaceMatrix.row, bindInverse.row); }
+    void CopyLocalTransformFrom(const ObjectNode *source) override;
+#else
     Math::Matrix4x4f skinMatrix; // +0x1C0 (the model-space matrix times bindInverse)
+#endif
 };
 
 // The bone's blueprint: its bone index at +0x130 (Instantiate 0x005B09A0

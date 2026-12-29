@@ -658,9 +658,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateBonePalette()
                 }
                 if (node != 0)
                 {
+#ifdef DAO_LINUX_ENGINE
+                    auto *bone = static_cast<ObjectNodeBone *>(node);
+                    memcpy(palette, bone->GetSkinRows(), 3 * sizeof(*palette));
+#else
                     const Math::Matrix4x4f &skinMatrix = static_cast<const ObjectNodeBone *>(node)->skinMatrix;
                     // The palette holds three Float4 rows per bone.
                     memcpy(palette, skinMatrix.row, 3 * sizeof(*palette));
+#endif
                 }
                 palette += 3;
             }

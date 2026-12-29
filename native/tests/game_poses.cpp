@@ -1,0 +1,100 @@
+#include "Port/AnimationPose.h"
+#include "Port/SkinRows.h"
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <stdexcept>
+
+static void require(bool ok)
+{
+    if (!ok)
+        throw std::runtime_error("Vectorized animation changed a component");
+}
+
+static void poses()
+{
+    unsigned seed = 71;
+    auto sample = [&] {
+        seed = seed * 1664525u + 1013904223u;
+        return float(int(seed >> 9) - 4194304) / 2097152.f;
+    };
+    const float edges[] = {0.f, -0.f, 1.f, -1.f, 0x1p-140f, -0x1p-140f};
+    for (unsigned n = 0; n < 200000; ++n)
+    {
+        // Include every combination of zero signs before random operands.
+        float a[4], b[4], got[4];
+        for (int j = 0; j < 4; ++j)
+        {
+            a[j] = n < 256 ? edges[(n >> j) & 1] : sample();
+            b[j] = n < 256 ? edges[(n >> (j + 4)) & 1] : sample();
+        }
+        if (n >= 256 && n % 11 == 0)
+        {
+            a[0] = a[1] = a[2] = 0.f;
+            a[3] = 1.f;
+        }
+        const float want[] = {a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+                              a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+                              a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+                              a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
+        _mm_storeu_ps(got, dao::port::composeRotation(_mm_loadu_ps(a), _mm_loadu_ps(b)));
+        require(!std::memcmp(got, want, sizeof(want)));
+
+        __m128 pose[4], expected[4], out[4];
+        float v[16];
+        for (int i = 0; i < 16; ++i)
+            v[i] = (n % 2) ? sample() : edges[(n / 2 >> i) % 6];
+        if (n % 517 == 0)
+            v[n % 16] = std::numeric_limits<float>::infinity();
+        std::memcpy(pose, v, sizeof(v));
+        const float x = n % 3 ? 1.f : sample();
+        const float y = n % 5 ? 1.f : sample();
+        const float z = n % 7 ? 1.f : edges[n % 6];
+        const __m128 scale[] = {_mm_setr_ps(x, 0, 0, 0), _mm_setr_ps(0, y, 0, 0), _mm_setr_ps(0, 0, z, 0),
+                                _mm_setr_ps(0, 0, 0, 1)};
+        dao::port::multiplyRows(expected, pose, scale);
+        dao::port::scalePose(out, pose, x, y, z);
+        require(!std::memcmp(out, expected, sizeof(expected)));
+    }
+}
+
+// Two visible meshes can share a bone. An unseen bone may also be updated
+// many times before a palette is needed. A new bind pose alone must not
+// change the rows published during the last world transform.
+static void palettes()
+{
+    dao::port::SkinRows skin;
+    __m128 model[] = {_mm_setr_ps(1, 0, 0, 2), _mm_setr_ps(0, 1, 0, 3), _mm_setr_ps(0, 0, 1, 4),
+                      _mm_setr_ps(0, 0, 0, 1)};
+    __m128 bind[] = {_mm_setr_ps(-2, 0, 0, 1), _mm_setr_ps(0, 3, 0, -5), _mm_setr_ps(0, 0, 1, 6),
+                     _mm_setr_ps(0, 0, 0, 1)};
+    __m128 expected[4];
+    __m128 uploaded[3];
+    skin.invalidate();
+    require(skin.dirty());
+    std::memcpy(uploaded, skin.resolve(model, bind), sizeof(uploaded));
+    require(!skin.dirty());
+    dao::port::multiplyRows(expected, model, bind);
+    require(!std::memcmp(uploaded, expected, sizeof(uploaded)));
+
+    bind[1] = _mm_setr_ps(1, 5, 0, 0);
+    require(!std::memcmp(uploaded, skin.resolve(model, bind), sizeof(uploaded)));
+    for (int i = 0; i < 20; ++i)
+    {
+        model[0] = _mm_setr_ps(1, 0, 0, float(i));
+        skin.invalidate();
+    }
+    require(skin.dirty());
+    dao::port::multiplyRows(expected, model, bind);
+    require(!std::memcmp(expected, skin.resolve(model, bind), sizeof(uploaded)));
+    require(!skin.dirty());
+    require(std::memcmp(expected, uploaded, sizeof(uploaded)) != 0);
+    require(!std::memcmp(expected, skin.resolve(model, bind), sizeof(uploaded)));
+}
+
+int main()
+{
+    poses();
+    palettes();
+    std::puts("Pose comparisons and bone palette updates passed");
+}
