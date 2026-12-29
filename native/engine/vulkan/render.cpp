@@ -259,7 +259,7 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
 
     // Stage only registers the two shaders read. A palette can be shared by
     // multiple material draws, but each new pose must get its own storage.
-    const auto set = allocateSet();
+    const auto set = push ? VK_NULL_HANDLE : allocateSet();
     VkDescriptorBufferInfo banks[textureBinding];
     VkDescriptorImageInfo images[textureSlots];
     VkWriteDescriptorSet writes[textureBinding + textureSlots];
@@ -337,7 +337,7 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         write(textureBinding + i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER).pImageInfo = &images[i];
     }
-    vkUpdateDescriptorSets(device, writeCount, writes, 0, nullptr);
+    if (!push && writeCount) vkUpdateDescriptorSets(device, writeCount, writes, 0, nullptr);
 
     const auto count = vertexCount(b);
     unsigned instances = 1;
@@ -415,7 +415,11 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
         blendFactor = s.rs[D3DRS_BLENDFACTOR];
         vkCmdSetBlendConstants(cmd, unpack(blendFactor).data());
     }
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+    if (push) {
+        if (writeCount) push(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, writeCount, writes);
+    } else {
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
+    }
     if (b.indexed) vkCmdDrawIndexed(cmd, count, instances, 0, -int(b.minimum), 0);
     else vkCmdDraw(cmd, count, instances, 0, 0);
 

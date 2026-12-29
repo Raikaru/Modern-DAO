@@ -16,6 +16,7 @@ public:
     VkPhysicalDevice physical() const;
     VkPhysicalDeviceProperties properties() const;
     VkPhysicalDeviceFeatures features() const;
+    PFN_vkCmdPushDescriptorSetKHR pushDescriptors() const;
     VkDeviceMemory allocate(VkMemoryRequirements requirements, VkMemoryPropertyFlags flags) const;
 
     // The previous submission for this index is complete after begin().

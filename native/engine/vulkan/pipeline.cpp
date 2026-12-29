@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "pipeline_store.h"
 #include <cmath>
 #include <cstring>
 #include <strings.h>
@@ -102,6 +103,17 @@ void Campaign::Impl::createLayouts()
                       1, vertex ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     }
     VkDescriptorSetLayoutCreateInfo info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    if (auto command = frames->pushDescriptors()) {
+        VkPhysicalDevicePushDescriptorPropertiesKHR caps{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR};
+        VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        properties.pNext = &caps;
+        vkGetPhysicalDeviceProperties2(physical, &properties);
+        if (caps.maxPushDescriptors >= entries.size()) {
+            push = command;
+            info.flags |= VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+        }
+    }
+    if (trace) std::fprintf(stderr, "dao-vk descriptors=%s\n", push ? "push" : "sets");
     info.bindingCount = entries.size();
     info.pBindings = entries.data();
     check(vkCreateDescriptorSetLayout(device, &info, nullptr, &descriptors), "Shader bindings");
@@ -110,6 +122,19 @@ void Campaign::Impl::createLayouts()
     pi.pSetLayouts = &descriptors;
     check(vkCreatePipelineLayout(device, &pi, nullptr, &layout), "Campaign pipeline layout");
     VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    const auto bytes = store::load(frames->properties());
+    if (!bytes.empty()) {
+        ci.initialDataSize = bytes.size();
+        ci.pInitialData = bytes.data();
+        if (vkCreatePipelineCache(device, &ci, nullptr, &cache) == VK_SUCCESS) {
+            if (trace) std::fprintf(stderr, "dao-vk pipeline cache loaded %zu bytes\n", bytes.size());
+            return;
+        }
+        // A valid header need not imply a usable driver-specific body.
+        cache = VK_NULL_HANDLE;
+        ci.initialDataSize = 0;
+        ci.pInitialData = nullptr;
+    }
     check(vkCreatePipelineCache(device, &ci, nullptr, &cache), "Campaign pipeline cache");
 }
 
@@ -118,6 +143,17 @@ void Campaign::Impl::releasePipelines()
     for (auto &it : pipelines) vkDestroyPipeline(device, it.second.handle, nullptr);
     for (auto &it : modules) vkDestroyShaderModule(device, it.second, nullptr);
     for (auto &it : samplers) vkDestroySampler(device, it.second, nullptr);
+    // No file operations or cache retrieval on a draw or present.
+    std::size_t size = 0;
+    if (cache && !pipelines.empty() && vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS &&
+        size > sizeof(VkPipelineCacheHeaderVersionOne) && size <= store::limit) {
+        try {
+            store::Blob bytes(size);
+            if (vkGetPipelineCacheData(device, cache, &size, bytes.data()) == VK_SUCCESS && size == bytes.size() &&
+                store::save(frames->properties(), bytes) && trace)
+                std::fprintf(stderr, "dao-vk pipeline cache saved %zu bytes\n", size);
+        } catch (const std::bad_alloc &) {} // Optional during teardown.
+    }
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyPipelineLayout(device, layout, nullptr);
     vkDestroyDescriptorSetLayout(device, descriptors, nullptr);

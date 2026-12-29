@@ -118,6 +118,7 @@ struct Campaign::Impl {
     std::array<std::unique_ptr<Texture>, 4> nullImages;
     VkDescriptorSetLayout descriptors{};
     VkPipelineLayout layout{};
+    PFN_vkCmdPushDescriptorSetKHR push = nullptr;
     VkPipelineCache cache{};
     VkPipeline bound{};
     VkViewport viewport{};

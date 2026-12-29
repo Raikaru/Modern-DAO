@@ -8,6 +8,7 @@
 #endif
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <chrono>
 #include <deque>
 #include <cstring>
@@ -126,6 +127,7 @@ struct Renderer::Impl {
     VkPhysicalDeviceProperties properties{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceFeatures enabled{};
+    PFN_vkCmdPushDescriptorSetKHR push = nullptr;
     bool programmable = false;
     std::uint32_t family{};
     VkDevice device{};
@@ -219,12 +221,27 @@ struct Renderer::Impl {
         queueInfo.queueFamilyIndex = family;
         queueInfo.queueCount = 1;
         queueInfo.pQueuePriorities = &priority;
-        const char *swap = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        const char *deviceExtensions[2]{};
+        unsigned extensionCount = 0;
+        if (window) deviceExtensions[extensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        bool pushSupported = false;
+        const char *option = std::getenv("DAO_VK_PUSH_DESCRIPTORS");
+        if (game && (!option || std::strcmp(option, "0"))) {
+            std::uint32_t count = 0;
+            if (vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr) == VK_SUCCESS) {
+                std::vector<VkExtensionProperties> extensions(count);
+                if (vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, extensions.data()) == VK_SUCCESS)
+                    for (const auto &extension : extensions)
+                        if (!std::strcmp(extension.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))
+                            pushSupported = true;
+            }
+        }
+        if (pushSupported) deviceExtensions[extensionCount++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         di.queueCreateInfoCount = 1;
         di.pQueueCreateInfos = &queueInfo;
-        di.enabledExtensionCount = window ? 1 : 0;
-        di.ppEnabledExtensionNames = &swap;
+        di.enabledExtensionCount = extensionCount;
+        di.ppEnabledExtensionNames = deviceExtensions;
         VkPhysicalDeviceFeatures avail{};
         vkGetPhysicalDeviceFeatures(physical, &avail);
         bc = avail.textureCompressionBC;
@@ -252,6 +269,8 @@ struct Renderer::Impl {
         }
         di.pEnabledFeatures = &enabled;
         check(vkCreateDevice(physical, &di, nullptr, &device), "vkCreateDevice");
+        if (pushSupported)
+            push = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device, "vkCmdPushDescriptorSetKHR"));
         vkGetDeviceQueue(device, family, 0, &queue);
         VkCommandPoolCreateInfo cp{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         cp.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -1046,6 +1065,7 @@ VkDevice VulkanFrames::device() const { return p->device; }
 VkPhysicalDevice VulkanFrames::physical() const { return p->physical; }
 VkPhysicalDeviceProperties VulkanFrames::properties() const { return p->properties; }
 VkPhysicalDeviceFeatures VulkanFrames::features() const { return p->enabled; }
+PFN_vkCmdPushDescriptorSetKHR VulkanFrames::pushDescriptors() const { return p->push; }
 VkDeviceMemory VulkanFrames::allocate(VkMemoryRequirements req, VkMemoryPropertyFlags flags) const {
     return p->allocate(req, flags);
 }
