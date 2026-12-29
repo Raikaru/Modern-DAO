@@ -87,6 +87,12 @@ int PropertyState::type(int id) const
     return definition ? definition->type : ScriptConst::PROPERTY_TYPE_INVALID;
 }
 
+void PropertyState::useTemplate(unsigned actor)
+{
+    if (actor == ~0u) throw std::invalid_argument("Invalid creature template ID");
+    templates.insert(actor);
+}
+
 PropertyValues PropertyState::inputs(const AreaContext &context, const std::vector<PropertyChange> &pending,
                                      unsigned owner, const PropertyDefinition &row) const
 {
@@ -106,6 +112,14 @@ PropertyValues PropertyState::inputs(const AreaContext &context, const std::vect
             if (field.modifier && modifier) values.modifier = checked(*field.modifier);
             if (field.current && depletable) values.current = checked(*field.current);
         }
+        return values;
+    }
+    if (row.id < 1000 && templates.count(owner)) {
+        // CCCreatureStats::LoadFromTemplate calls ResetToDefaultsFromTemplate.
+        // Ordinary properties get base and current set to zero clamped to
+        // the worksheet interval. Script writes and saves take priority.
+        values.base = std::clamp(0.f, row.lower, row.upper);
+        if (depletable) values.current = std::max(0.f, values.base);
         return values;
     }
     // Legacy snapshots and host-managed creatures may only expose inputs.
@@ -158,6 +172,7 @@ float PropertyState::get(const AreaContext &context, const std::vector<PropertyC
     // A partial host record can expose current HP for a placed creature
     // without claiming to know the whole set of attributes behind its cap.
     if (mode != ScriptConst::PROPERTY_VALUE_TOTAL && context.property &&
+        !(id < 1000 && templates.count(owner)) &&
         !live.count({owner, id}) &&
         std::none_of(pending.begin(), pending.end(), [=](const auto &change) {
             return change.owner == owner && change.id == id;

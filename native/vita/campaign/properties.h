@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace dao::vita::campaign {
@@ -27,6 +28,7 @@ struct PropertyChange {
 class PropertyState {
     std::shared_ptr<const std::vector<PropertyDefinition>> definitions;
     std::map<std::pair<unsigned, int>, PropertyValues> live;
+    std::set<unsigned> templates;
     const PropertyDefinition *rule(int id) const;
     PropertyValues inputs(const AreaContext &, const std::vector<PropertyChange> &,
                           unsigned owner, const PropertyDefinition &) const;
@@ -35,6 +37,9 @@ class PropertyState {
 public:
     explicit PropertyState(const Worksheets &);
     explicit PropertyState(std::vector<PropertyDefinition>);
+    // Register only known, template-backed creatures. The absence of a
+    // saved stat list alone cannot establish a new actor's starting values.
+    void useTemplate(unsigned actor);
     int type(int id) const;
     float get(const AreaContext &, const std::vector<PropertyChange> &, unsigned actor,
               int id, int mode) const;

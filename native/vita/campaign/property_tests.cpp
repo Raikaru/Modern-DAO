@@ -86,6 +86,38 @@ void propertyTest()
     check(get(7,3,62) == 35);
 }
 
+void templateTest()
+{
+    PropertyState properties(std::vector<PropertyDefinition>{
+        {1,1,0,-5,35}, {2,1,0,10,35}, {3,1,0,-20,-3}, {6,1,0,8,32},
+        {7,3,6,2,999}, {8,3,0,0,50}, {1001,2,0,0,20}, {2001,2,0,0,20}});
+    AreaContext c;
+    c.hero = 14;
+    std::vector<PropertyChange> pending;
+    auto get = [&](int id, int mode) { return properties.get(c,pending,14,id,mode); };
+    rejected([&] { properties.useTemplate(~0u); });
+    rejected([&] { get(7,PROPERTY_VALUE_CURRENT); });
+    properties.useTemplate(14);
+    check(get(1,PROPERTY_VALUE_BASE)==0 && get(2,PROPERTY_VALUE_BASE)==10 &&
+          get(3,PROPERTY_VALUE_BASE)==-3 && get(7,PROPERTY_VALUE_CURRENT)==2 &&
+          get(8,PROPERTY_VALUE_CURRENT)==0 && get(7,PROPERTY_VALUE_MODIFIER)==0);
+    rejected([&] { get(1001,PROPERTY_VALUE_BASE); });
+    rejected([&] { get(2001,PROPERTY_VALUE_BASE); });
+    Actor saved;
+    saved.id=14;
+    c.savedActor=[&](unsigned id) { return id==14 ? &saved : nullptr; };
+    c.property=[](unsigned,int,int) { return 91.f; };
+    check(get(7,PROPERTY_VALUE_CURRENT)==2);
+    saved.saved.push_back({SavedStat::List::ordinary,7,40,0,33});
+    check(get(7,PROPERTY_VALUE_CURRENT)==33);
+    properties.write(c,pending,14,7,PROPERTY_VALUE_CURRENT,25,false);
+    check(get(7,PROPERTY_VALUE_CURRENT)==25 && properties.get(c,{},14,7,PROPERTY_VALUE_CURRENT)==33);
+    properties.apply(pending);
+    pending.clear();
+    properties.useTemplate(14);
+    check(get(7,PROPERTY_VALUE_CURRENT)==25);
+}
+
 void teamTest()
 {
     Teams area;
@@ -206,6 +238,7 @@ void installed(const char *rules, const char *actors)
 int main(int argc, char **argv) try
 {
     propertyTest();
+    templateTest();
     teamTest();
     dispatchTest();
     if (argc == 3) installed(argv[1], argv[2]);
