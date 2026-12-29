@@ -2,7 +2,7 @@
 
 In four local market comparisons, the median p99 game update fell from **16.95 to 14.66 ms elapsed** and from **16.19 to 13.87 ms on CPU**. Three pairs improved and one regressed. The detail stage on updates that changed models was faster in every pair. Long stalls also occurred without movement or model changes. Some coincided with the host withholding time from the virtual CPUs.
 
-These CPU diagnostics do not measure displayed frame rate. Colab could not allocate a GPU for this comparison. The earlier nine-frame burst on the T4 needs a trace from the same launch to identify its cause.
+These CPU diagnostics do not measure displayed frame rate. The [subsequent T4 measurements](denerim-t4-trace.md) link updates to GPU completions and compare Box3D and PhysX. The earlier nine-frame burst did not recur in the four traced market passes. Its precise cause remains open.
 
 [Market CPU measurements](denerim-stutter-cpu.csv) · [How to capture a slow frame](../../native/benchmarks/campaign/README.md#trace-a-slow-denerim-update) · [Earlier T4 comparison](denerim-t4.md)
 

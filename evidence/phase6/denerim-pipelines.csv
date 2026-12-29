@@ -1,0 +1,6 @@
+tag,scene,intervals,median_ms,gap_gt_2x,pipe_calls,compile_calls,render_gaps_with_pipeline,slow_with_pipelines,slow_with_gt1ms_pipelines,max_pipeline_gap_cost_ms,worst_gpu_ms,worst_host_ms,worst_render_cpu_ms,worst_submit_ms,worst_pipeline_ms
+pg1,gates_stress,5991,3.78560,7,64,8,15,3,2,3.10651,17.09046,16.83623,5.92732,14.42071,1.49936
+pp1,palace_stress,4489,5.13549,7,41,1,5,1,0,0.95280,17.01680,16.71534,4.84889,15.87214,0.95280
+pm1,market,14121,3.99146,42,2,0,1,0,0,0.26449,11.01805,10.95431,4.49131,10.06797,0
+pg2,gates_stress,5844,3.87742,13,68,6,14,2,1,3.07769,15.88275,15.60984,3.67653,13.87320,0.89800
+pp2,palace_stress,4151,5.48112,9,42,1,6,1,0,0.90969,20.92768,20.92259,2.67529,21.06806,0

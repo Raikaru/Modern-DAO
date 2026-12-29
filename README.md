@@ -1,8 +1,15 @@
 # Modern DAO
 
+## PlayStation Vita
+
+* **[DAO Trail progress](native/vita/PROGRESS.md)** covers native GXM rendering, animated exploration and Box3D collision in three areas. [Physical results](evidence/vita/trail-101.md) include frame pacing and memory. This is an area explorer. The full campaign still requires a desktop.
+* The [VitaSDK build](native/vita/area/README.md), [PC converter](native/vita/convert/README.md) and [Windows companion](native/vita/bridge/README.md) use separately supplied game data. The installed build can repeat its tests during a linked session. Updating the native app and reconnecting still require the owner.
+
 ## Linux x86-64
 
-* **[Play the offline game](native/ENGINE.md)** with a private installation, SDKs and a separate save profile. New Linux builds use the project’s Vulkan renderer, SDL2 and Linux PhysX. [Direct Vulkan playtests](evidence/phase6/campaign-vulkan.md) cover character creation, animation, dialogue, combat, the HUD, an area transition and saving. [Earlier comparisons](evidence/phase6/linux-game.md) cover the Windows port and original PC game. Audio and online services are disabled.
+* **[Play the offline game](native/ENGINE.md)** with a private installation, build dependencies and a separate save profile. The Linux campaign defaults to Box3D with direct Vulkan and SDL2. No PhysX SDK or runtime is required. PhysX remains selectable for comparison. Audio and online services are disabled.
+* **[Track physics replacement](native/physics/REPLACEMENT.md)** across the campaign, CPU tests, [ARMv7 builds](native/physics/ARM.md) and [Vita hardware benchmark](native/vita/README.md). See the [Vulkan playtests](evidence/phase6/campaign-vulkan.md) and [earlier Windows comparisons](evidence/phase6/linux-game.md) for previous configurations.
+* **[Compare Box3D and PhysX in Denerim](evidence/phase6/denerim-t4-trace.md)** using the Linux campaign on a T4. Includes controller checks, frame-time spikes, physics CPU costs and memory use.
 * **[Check the 300 FPS target](evidence/phase6/vulkan-throughput.md)** on a Colab T4. The [campaign benchmark](native/benchmarks/campaign) measures frame times in actual gameplay, including movement and inventory. The tests compare earlier and optimized builds, direct Vulkan and DXVK Native, and the effect of Clang profile feedback. See also the [earlier resolution tests](evidence/phase6/campaign-t4.md).
 * **[Explore a saved area](native/SCENE.md)** with the direct Vulkan renderer and Box3D. This independent viewer draws static environments and moves a party member's collision capsule. See [renderer tests](native/README.md), [GPU measurements](native/benchmarks/RENDER.md) and [physics comparisons](native/PHYSICS.md).
 

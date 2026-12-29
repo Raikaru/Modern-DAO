@@ -1,11 +1,12 @@
 # Run the offline game on x86-64 Linux
 
-`dao_game` is a Linux executable built from the port's game sources. It runs the campaign code, menus, conversations, scripts, animation, combat, party AI and save system. Playtests cover the start of the Dalish origin and two playable areas. Keep independent backups of your saves.
+`dao_game` is a Linux executable built from the port's game sources. It runs the campaign code, menus, conversations, scripts, animation, combat, party AI and save system. [Box3D playtests](../evidence/phase6/box3d-campaign.md) cover saved areas and stationary quicksaves. [Staged Denerim tests](../evidence/phase6/denerim-t4-trace.md) cover movement and combat. Keep independent backups of your saves.
 
 | Executable | Rendering | Physics | Purpose |
 | --- | --- | --- | --- |
-| `dao_game` | Game driver → `dao_game_vulkan` → Vulkan | Linux PhysX 2.8.3.3 | Play the offline game |
-| `dao_game` (comparison) | DXVK Native → Vulkan | Linux PhysX 2.8.3.3 | Compare graphics backends |
+| `dao_game` | Game driver → `dao_game_vulkan` → Vulkan | Box3D | Play the offline game |
+| `dao_game` (physics reference) | Same Vulkan renderer | Linux PhysX 2.8.3.3 | Compare physics providers |
+| `dao_game` (graphics comparison) | DXVK Native → Vulkan | Either provider | Compare graphics backends |
 | [`dao_scene`](SCENE.md) | Direct Vulkan | Box3D | Inspect saved areas, test the renderer and walk static collision |
 | `DAOrigins64.exe` | Game D3D9 driver | Windows PhysX | Windows reference and save compatibility checks |
 
@@ -19,7 +20,7 @@ Provide these inputs outside the checkout. The repository contains no game distr
 
 * `GAME` is your PC installation with `modules/single player` and `packages/core`. Keep the original files and use trusted data only.
 * `SDK` points to the [port SDK layout](../BUILD-X86.md#sdk-layout). This target uses `eastl/EABase`, `eastl/EASTL`, the TinyXML sources under `tinyxml` and headers under `fmod`. The build generates the silent audio functions from local signatures.
-* `PX` points to the [unpacked Linux x86-64 PhysX kit](README.md#optional-linux-physics) containing `usr/include/PhysX/v2.8.3` and `usr/lib/PhysX/v2.8.3`, including NxuStream2 sources and `usr/lib/libPhysXLoader.so.1`.
+* `BOX3D` points to the [tested Box3D source checkout](PHYSICS.md#build-without-physx). Use CMake 3.22+ and a C17 compiler with this backend. Only the optional reference needs `PX`, the [unpacked Linux x86-64 PhysX kit](README.md#optional-linux-physics).
 * `D3D_HEADERS` points to the `include` directory of a Wine source tree (tested with [Wine 11.0](https://gitlab.winehq.org/wine/wine/-/tree/wine-11.0/include)). CMake copies just the public D3D9 and D3DX9 declarations into the build directory. The rest of the platform headers stay out of the engine.
 * Install `libvkd3d-shader` and its development files with shader API 1.18 (tested with standalone [vkd3d 2.1](https://gitlab.winehq.org/wine/vkd3d)). For a private installation, add `-DVKD3D_SHADER_INCLUDE=/path/to/include/vkd3d -DVKD3D_SHADER_LIBRARY=/path/to/lib/libvkd3d-shader.so` to CMake. Use matching headers and library. SPIRV-Tools adds independent bytecode validation to the tests.
 * `TREES` is a [local cache of converted tree models](SCENE.md#optional-tree-cache). The helper uses your original 32-bit runtime once. The game reads the resulting files directly. Retain the cache for subsequent launches.
@@ -30,7 +31,7 @@ Use matching development and runtime packages for FFmpeg. If you unpack packages
 
 ## Build and launch
 
-Start at the repository root. Set `GAME`, `SDK`, `PX`, `D3D_HEADERS` and `TREES` and choose a private profile outside the game, source and build directories. The commands use absolute paths for all inputs.
+Start at the repository root. Set `GAME`, `SDK`, `BOX3D`, `D3D_HEADERS` and `TREES` and choose a private profile outside the game, source and build directories. The commands use absolute paths for all inputs.
 
 ```sh
 BUILD="$PWD/../dao-linux"
@@ -40,12 +41,22 @@ cmake -G Ninja -S native -B "$BUILD" \
     -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld-19 \
     -DDAO_ENGINE=ON -DDAO_ENGINE_SDK="$SDK" \
-    -DDAO_PHYSX_ROOT="$PX" -DDAO_ENGINE_VULKAN=ON \
+    -DDAO_BOX3D_ROOT="$BOX3D" -DDAO_ENGINE_VULKAN=ON \
     -DDAO_D3D9_HEADERS="$D3D_HEADERS" \
     -DDAO_GAME_ROOT="$GAME"
 cmake --build "$BUILD" --parallel 4
 ctest --test-dir "$BUILD" --output-on-failure
+python3 -B native/tools/physics_audit.py --build "$BUILD" --standalone
 ```
+
+Box3D is the new-build default when its checkout is supplied. Leave
+`DAO_PHYSX_ROOT` empty in a standalone build. To run the reference use a
+fresh build directory and substitute `-DDAO_CAMPAIGN_PHYSICS=PHYSX
+-DDAO_PHYSX_ROOT="$PX"` for the Box3D option. Omit the standalone audit
+flag for that build. Existing CMake caches keep their provider. With both
+roots configured, specify the provider explicitly for reproducibility.
+Keep `engine/campaign-physics.txt` beside `engine/dao_game` when staging.
+See the [replacement tracker](physics/REPLACEMENT.md) for remaining limits.
 
 On the first launch, point `--import-saves` at a **copy** of the original `Characters` folder. Omit the option to start with no saves. Add `--prepare-only` to inspect the profile before the first launch.
 
@@ -76,7 +87,7 @@ python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
     --trees "$TREES" --profile "$PROFILE"
 ```
 
-The launcher creates links to game content and puts its settings and saves under `$PROFILE/UserData/BioWare/Dragon Age`. It preserves existing settings, refuses to merge characters and rejects redirected imports. The initial configuration is offline, windowed at 1280×800 and silent. The launcher sets `HOME` only for the child game process because the Linux PhysX loader looks for `.PhysX.conf` there. It leaves the invoking shell and the original installation's `bin_ship` alone.
+The launcher creates links to game content and puts its settings and saves under `$PROFILE/UserData/BioWare/Dragon Age`. It preserves existing settings, refuses to merge characters and rejects redirected imports. The initial configuration is offline, windowed at 1280×800 and silent. The child game uses this profile as `HOME` with Box3D. Only the reference uses a separate home containing `.PhysX.conf`. The invoking shell and the original installation's `bin_ship` stay unchanged.
 
 New profiles show dialogue and ambient subtitles. For an older profile, set `SubtitlesLevel=2` under `[GameOptions]` in `Settings/DragonAge.ini` while the game is closed.
 
@@ -118,7 +129,7 @@ The checker matches area, player, selection, active party IDs, base stat bits, q
 
 ## Coverage and limits
 
-* The engine target compiles 736 game translation units. Its platform layer supplies SDL2 input and presentation, filesystem and threading adapters, UTF-16 resource conversion, texture handling and bounded shader constant-table reads. Precompiled shader assets are required. Runtime effect compilation and .X mesh import remain unavailable.
+* The engine target compiles 720 original game translation units with Box3D and 736 with the reference. Its platform layer supplies SDL2 input and presentation, filesystem and threading adapters, UTF-16 resource conversion, texture handling and bounded shader constant-table reads. Precompiled shader assets are required. Runtime effect compilation and .X mesh import remain unavailable.
 * The offline configuration disables FMOD and the original network services. FFmpeg decodes local Bink video. Movie and game audio are silent. The startup logos, initial film, character editor and Dalish origin movie played. A longer campaign introduction was unavailable in the test installation. The Linux player advances past films it cannot open.
 * Cached tree geometry and conservative CPU frustum tests replace proprietary vegetation and visibility calls at runtime. Hardware occlusion queries, full vegetation animation and visual parity across areas remain open. Foreground geometry sometimes obscured the tactical camera near a cliff. The direct backend currently uses single-sample render targets. The game’s precompiled shaders, bone palettes and UI masks are supported. The device implements only the interfaces needed by this engine.
 * See the [campaign test record](../evidence/phase6/campaign-vulkan.md) for Linux playtests on Mesa software Vulkan and synthetic GPU tests. The [campaign timings](../evidence/phase6/vulkan-throughput.md) measure uncapped offscreen game frames. The [viewer benchmarks](benchmarks/RENDER.md) measure a separate synthetic workload.
