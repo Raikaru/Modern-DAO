@@ -440,6 +440,12 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
     }
         return;
     case 0xa0: {
+#ifdef DAO_LINUX_ENGINE
+        // Keep the depth clear, occluders, copy and final draw on the same
+        // queue. Offscreen scenes still use the direct driver.
+        if (g_finalScenePass)
+            Graphics::SelectRenderThreadDriver(true);
+#endif
         g_inUmbraDepthPass = true;
         if (g_rendererSceneEnabled)
         {
