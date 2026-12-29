@@ -2,6 +2,7 @@
 
 #include "item.h"
 
+#include <array>
 #include <functional>
 #include <map>
 #include <optional>
@@ -43,9 +44,19 @@ struct Signal {
     AreaEvent event;
     float delay{};
 };
+// As in the PC state table, each of two actions carries a normal and
+// alternate destination. A destination of 0xffff leaves the state alone.
+struct InteractionAction {
+    std::uint16_t id{}, normal{0xffff}, alternate{0xffff};
+};
+using InteractionState = std::array<InteractionAction, 2>;
 struct Placeable {
     int baseType{}, state{}, action{};
     bool interactive{}, plot{};
+    int pickLock{10};
+    bool keyRequired{}, autoRemoveKey{true};
+    std::string keyName;
+    const std::vector<InteractionState> *states{};
 };
 struct Transition {
     std::string area, waypoint;
@@ -89,6 +100,7 @@ struct AreaEffects {
     std::optional<LoadHint> hint;
     std::optional<ActionResult> action;
     std::optional<int> state;
+    std::optional<bool> interactive;
 };
 
 // Only trusted unmodified compiled scripts from the local game installation.

@@ -140,6 +140,7 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
     if (!action || object.interactive == 0) { ++total.unavailable; return; }
     const bool core = world::equal(area.text(object.script), "placeable_core");
     const auto actor = context.hero;
+    std::optional<UseOrder> pending;
     if (object.active) {
         const auto order = rules.order(object, context.owner.id, actor, 0);
         if (action == ScriptConst::PLACEABLE_ACTION_DESTROY) {
@@ -151,9 +152,20 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
         check(order.command == ScriptConst::COMMAND_TYPE_USE_OBJECT && order.actorClick &&
               order.actorClick->creator == actor && order.actorClick->target == context.owner.id &&
               order.actorClick->integers.at(0) == action, "Invalid use order");
+        pending = order;
     }
     AreaEffects result;
-    try { result = rules.use(area, object, context, actor, 0, false); }
+    try {
+        if (pending) {
+            auto arrival = rules.arrive(area, object, context, *pending, false);
+            check(arrival.has_value(), "Unchanged use order became stale");
+            result = std::move(*arrival);
+        } else {
+            // Isolate the handler's own inactive check. Such an object is
+            // never offered as an actionable order to the player.
+            result = rules.use(area, object, context, actor, 0, false);
+        }
+    }
     catch (const UnsupportedScript &e) {
         ++total.errors[e.what()];
         return;

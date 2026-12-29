@@ -1,18 +1,11 @@
 #pragma once
 #include "area.h"
 #include "world/area.h"
-#include <array>
 
 namespace dao::vita::campaign {
 // Two original in-memory event handlers, safe to run without game data.
 bool interactionSmokeTest() noexcept;
 
-// The first column is the action and the next two columns are the default
-// and alternate states. The original state table supports two actions.
-struct InteractionAction {
-    std::uint16_t id{}, normal{0xffff}, alternate{0xffff};
-};
-using InteractionState = std::array<InteractionAction, 2>;
 struct Appearance {
     int baseType{};
     std::string table;
@@ -34,6 +27,10 @@ struct Interactions {
     // object IDs, party, property reads, random stream and area lookup.
     int action(const world::Object &object, unsigned slot) const;
     UseOrder order(const world::Object &object, unsigned target, unsigned actor, unsigned slot) const;
+    // A queued action can become stale while walking. Recheck the action
+    // itself against both slots instead of reusing a stale slot number.
+    std::optional<AreaEffects> arrive(const world::Area &area, const world::Object &object,
+                                      AreaContext context, const UseOrder &order, bool side) const;
     AreaEffects use(const world::Area &area, const world::Object &object, AreaContext context,
                     unsigned creator, unsigned slot, bool side) const;
     AreaEffects crossing(const world::Area &area, const world::Object &object, AreaContext context,

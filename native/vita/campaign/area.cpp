@@ -22,9 +22,10 @@ enum AreaCommand {
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
     EventTarget = 126, DelayEvent = 128, GetActive = 141, LogTrace = 143,
     SetActionResult = 151, GetPlaceableAction = 152, GetBaseType = 153,
+    GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
     GetControlled = 168, SendRunEvent = 175, GetObjectType = 207, IsPlot = 217,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
-    GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, GetInteractive = 677,
+    GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, SetInteractive = 676, GetInteractive = 677,
     GetArraySize = 708, IsControlled = 714,
     IsModalActive = 726, GetLocalResource = 736, AreaTransition = 745, TableRowId = 856
 };
@@ -154,6 +155,35 @@ class Commands final : public detail::ScriptCommands {
             out.transition = std::move(request);
             vm.StackPushInteger(1);
         } else vm.StackPushInteger(0);
+    }
+    void setState(int requested)
+    {
+        const auto &object = context.placeable;
+        if (!object.states || object.states->empty()) return;
+        const auto index = std::uint16_t(requested);
+        if (out.state.value_or(object.state) == index) return;
+        const unsigned next = index < object.states->size() ? index : 0;
+        out.state = int(next);
+        const auto &row = object.states->at(next);
+        if (!row[0].id && !row[1].id) out.interactive = false;
+    }
+    void actionResult()
+    {
+        const auto &object = context.placeable;
+        const ActionResult result{integer(), integer() != 0, integer() != 0};
+        if (result.updateState && result.action && object.states) {
+            const auto currentState = unsigned(out.state.value_or(object.state));
+            if (currentState < object.states->size())
+                for (auto entry : object.states->at(currentState)) {
+                    if (entry.id != result.action) continue;
+                    const auto next = result.variation ? entry.alternate : entry.normal;
+                    if (next != 0xffff) setState(next);
+                    break;
+                }
+        }
+        // Clear the current action now. Further commands in this same
+        // script must observe the updated state and the invalid action.
+        out.action = result;
     }
     void toString()
     {
@@ -375,16 +405,20 @@ public:
             break;
         }
         case GetBaseType: arity(1); placeable(); vm.StackPushInteger(p.baseType); break;
+        case GetAutoRemoveKey: arity(1); placeable(); vm.StackPushInteger(p.autoRemoveKey); break;
+        case GetKeyRequired: arity(1); placeable(); vm.StackPushInteger(p.keyRequired); break;
+        case GetKeyTag: arity(1); placeable(); pushText(p.keyName.c_str()); break;
+        case GetPickLockLevel: arity(1); placeable(); vm.StackPushInteger(p.pickLock); break;
         case GetPlaceableAction: arity(1); placeable(); vm.StackPushInteger(out.action ? 0 : p.action); break;
         case GetPlaceableState: arity(1); placeable(); vm.StackPushInteger(out.state.value_or(p.state)); break;
-        case SetPlaceableState: arity(2); placeable(); out.state = integer(); break;
-        case GetInteractive: arity(1); placeable(); vm.StackPushInteger(p.interactive); break;
+        case SetPlaceableState: arity(2); placeable(); setState(integer()); break;
+        case SetInteractive: arity(2); placeable(); out.interactive = integer() != 0; break;
+        case GetInteractive: arity(1); placeable(); vm.StackPushInteger(out.interactive.value_or(p.interactive)); break;
         case IsPlot: arity(1); placeable(); vm.StackPushInteger(p.plot); break;
         case SetActionResult:
             arity(4);
             placeable();
-            if (out.action) invalid();
-            out.action = ActionResult{integer(), integer() != 0, integer() != 0};
+            actionResult();
             break;
         case AreaTransition: arity(2); transition(); break;
         case SetLoadHint:
@@ -399,8 +433,11 @@ public:
         // Diagnostics consume arguments but never write to disk or a service.
         case LogTrace: arity(3); integer(); text(); object(); break;
         case SendRunEvent:
-            arity(8);
-            integer(); object(); object(); integer(); integer(); text(); text(); text();
+            // The campaign command consumes its optional eighth string and
+            // returns success without recording a world or database effect.
+            if (argc != 7 && argc != 8) invalid();
+            integer(); object(); object(); integer(); integer(); text(); text();
+            if (argc == 8) text();
             break;
         default: throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
         }

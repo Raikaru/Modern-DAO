@@ -199,6 +199,63 @@ void scripts()
     setWord(altered, 4, 0xffffffff);
     reject([&] { Replay::decode(altered); });
 }
+
+void queuedUse()
+{
+    namespace world = dao::vita::world;
+    world::Area area;
+    auto intern = [&](std::string_view text) {
+        const auto offset = world::Text(area.strings.size());
+        area.strings.insert(area.strings.end(), text.begin(), text.end());
+        area.strings.push_back(0);
+        return offset;
+    };
+    area.layout = intern("courtyard");
+    area.objects.emplace_back().resource = intern("fixture");
+    auto &door = area.objects.emplace_back();
+    door.type = world::Type::placeable;
+    door.record = 1;
+    door.appearance = 5;
+    door.script = intern("door");
+    door.state = 0;
+    door.lock = 0;
+    area.locks.emplace_back().pickLock = 25;
+    area.validate();
+
+    // Save lock difficulty, finish the selected action and read back the
+    // updated state from the same event before the caller applies effects.
+    Interactions rules;
+    rules.scripts.add("door", script({
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,157,1,
+        op::Const,tag::String,0,1,'l', op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3,
+        op::Const,tag::Int,0,0,0,0, op::Const,tag::Int,0,0,0,1,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,152,1,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,151,4,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,1,30,1,
+        op::Const,tag::String,0,1,'s', op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3,
+        op::Return,0}));
+    rules.appearances[5] = {1, "gate"};
+    auto &states = rules.states["gate"];
+    states.resize(3);
+    states[0][0] = {ScriptConst::PLACEABLE_ACTION_UNLOCK, 2, 1};
+    states[1][1] = states[0][0];
+    AreaContext context;
+    context.owner.id = 5;
+    context.area.id = 6;
+    context.module.id = 7;
+    const auto order = rules.order(door, 5, 8, 0);
+    check(order.actorClick && order.actorClick->integers.front() == ScriptConst::PLACEABLE_ACTION_UNLOCK);
+    door.state = 1; // Same action moved to the secondary slot.
+    const auto result = rules.arrive(area, door, context, order, false);
+    check(result && result->state == 2 && result->interactive == false && result->locals.size() == 2);
+    check(result->locals[0].value == 25 && result->locals[1].value == 2);
+    check(door.state == 1 && context.owner.locals.integers.empty());
+    door.state = 2; // The action disappeared entirely while approaching.
+    check(!rules.arrive(area, door, context, order, true));
+    door.state = 0;
+    context.owner.id = 9;
+    check(!rules.arrive(area, door, context, order, false));
+}
 } // namespace
 
 int main() try
@@ -206,6 +263,7 @@ int main() try
     lists();
     scripts();
     areaScripts();
+    queuedUse();
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

@@ -54,7 +54,11 @@ emulator. Pass `DAO_ITEM_REPLAY`, `DAO_INTERACTION_REPLAY` and
 3. Navigation, trap detection, disabled events and availability checks
    belong to the calling game system. At the use point pass the current
    object, actor, action slot and the sign of the actor-to-object side test
-   to `Interactions::use`. The placeable receives a USE event as in
+   to `Interactions::arrive` along with the order. The original action
+   must still appear in either slot at the time of arrival. A changed
+   target or no longer available action returns no event.
+   `Interactions::use` also accepts direct events for engine replays.
+   The placeable receives a USE event as in
    [CSSubActionHandler](../../../source/src/Game/CSSubActionHandler.cpp).
    `crossing` is the corresponding entry point for trigger enter/exit.
 4. The caller supplies `AreaContext` with live owner, area and module IDs,
@@ -64,12 +68,18 @@ emulator. Pass `DAO_ITEM_REPLAY`, `DAO_INTERACTION_REPLAY` and
    query. The desktop module checks whether an area is registered. A
    portable loader can also require a resolvable arrival before acceptance.
 5. Commit only after the complete dispatch returns successfully. Apply
-   returned local writes and state changes, advance the RNG by
+   returned local writes, state and interactivity changes, advance the RNG by
    `randomConsumed`, schedule returned events, display the selected hint
    and hand any direct request to the loader. Validate a unique arrival
    against the destination world and prepare its assets before unloading
    the current scene. A queued event is work for the target game object.
    An empty transition field grants no permission to move.
+
+Lock level, required-key flag, automatic key removal and key name come
+from the private UTP/ARE lock record. The current action comes from the
+state table. A state change is visible to commands later in the same
+script. A state with no actions disables interaction. Character inventory
+and plot checks can still block a locked interaction.
 
 ## Validation and limits
 

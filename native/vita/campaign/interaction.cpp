@@ -89,6 +89,20 @@ UseOrder Interactions::order(const world::Object &object, unsigned target, unsig
     return {ScriptConst::COMMAND_TYPE_USE_OBJECT, 0, id, actor, target, std::move(click)};
 }
 
+std::optional<AreaEffects> Interactions::arrive(const world::Area &area, const world::Object &object,
+                                               AreaContext context, const UseOrder &order, bool side) const
+{
+    if (order.command != ScriptConst::COMMAND_TYPE_USE_OBJECT || !object.active ||
+        object.interactive == 0 || order.actor == ~0u || order.actor == order.target ||
+        order.target != context.owner.id || order.action == ScriptConst::PLACEABLE_ACTION_INVALID)
+        return {};
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        if (action(object, slot) == order.action)
+            return use(area, object, std::move(context), order.actor, slot, side);
+    }
+    return {};
+}
+
 AreaEffects Interactions::use(const world::Area &area, const world::Object &object, AreaContext context,
                                unsigned creator, unsigned slot, bool side) const
 {
@@ -98,21 +112,25 @@ AreaEffects Interactions::use(const world::Area &area, const world::Object &obje
         throw std::runtime_error("Placeable action unavailable");
     bind(area, object, context);
     const int initial = object.state == world::unknown ? 0 : int(object.state);
-    context.placeable = {appearances.at(object.appearance).baseType, initial, id,
-                         object.interactive != 0, object.plot != world::unknown && object.plot != 0};
+    const auto &appearance = appearances.at(object.appearance);
+    auto &instance = context.placeable;
+    instance = Placeable{};
+    instance.baseType = appearance.baseType;
+    instance.state = initial;
+    instance.action = id;
+    instance.interactive = object.interactive != 0;
+    instance.plot = object.plot != world::unknown && object.plot != 0;
+    instance.states = &states.at(appearance.table);
+    if (object.lock != world::unknown) {
+        const auto &lock = area.locks.at(object.lock);
+        instance.pickLock = lock.pickLock;
+        instance.keyRequired = lock.keyRequired != 0;
+        instance.autoRemoveKey = lock.autoRemoveKey != 0;
+        instance.keyName = area.text(lock.keyName);
+    }
     // CSSubActionHandler sends USE to the placeable. The actor's earlier
     // PLACEABLE_ONCLICK event and navigation are separate gameplay steps.
-    auto effects = scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
-    if (effects.action && effects.action->updateState) {
-        if (effects.state) throw std::runtime_error("Multiple state updates need live ordering");
-        for (const auto entry : *state(object)) {
-            if (!entry.id || entry.id != effects.action->action) continue;
-            const auto next = effects.action->variation ? entry.alternate : entry.normal;
-            if (next != 0xffff) effects.state = next;
-            break;
-        }
-    }
-    return effects;
+    return scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
 }
 
 AreaEffects Interactions::crossing(const world::Area &area, const world::Object &object, AreaContext context,
