@@ -1,10 +1,12 @@
 #include "character.h"
 #include "gff3.h"
+#include "headgear.h"
 #include "party.h"
 #include "data/save_area.h"
 #include "scene/internal.h"
 #include <cmath>
 #include <cstdio>
+#include <set>
 
 namespace dao::vita::convert {
 namespace {
@@ -128,10 +130,20 @@ Tint loadTint(const Installation &game, const std::string &name)
     return result;
 }
 
+// Record only the surfaces hidden by the helmet. A missing position stream
+// on any part still being drawn remains a conversion error.
+void hiddenSurfaces(Gff::Record row, std::set<std::string> &names, unsigned depth = 0)
+{
+    require(depth<64,"Invalid head hierarchy");
+    if (row.tag()=="mshh") names.insert(data::lower(row.text(MMHName)));
+    if (row.has(MMHChildren))
+        for (auto child : row.children(MMHChildren)) hiddenSurfaces(child,names,depth+1);
+}
+
 // A compiled MORP stores the final absolute model-space float4 positions.
 // Preserve the exported vertex order and pair each replacement stream with
 // its original full-resolution MMH node. The body can use a lower LOD.
-Tint head(const Installation &game, Bytes bytes, Outfit &outfit)
+Tint head(const Installation &game, Bytes bytes, Outfit &outfit, HeadCover cover)
 {
     const View file{bytes.data(),bytes.size()};
     const auto start = file.word(24);
@@ -143,17 +155,25 @@ Tint head(const Installation &game, Bytes bytes, Outfit &outfit)
     require(models.size() == 6 && !models.front().empty() && !tints.empty(),
             "Expected a compiled humanoid head");
     auto skin = loadTint(game,tints.front());
+    std::set<std::string> omitted;
     for (size_t i = 0; i < models.size(); ++i) {
         if (models[i].empty()) continue;
         Part part;
+        const auto source = resource(models[i],".mmh");
+        part.model = headPartModel(source,unsigned(i),cover);
+        if (part.model.empty()) {
+            const Gff hierarchy(game.read(source),"MMH ");
+            hiddenSurfaces(hierarchy.root(),omitted);
+            continue;
+        }
         part.head = true;
         part.lashes = i == 5;
-        part.model = resource(models[i],".mmh");
         part.tint = skin;
         outfit.parts.push_back(part);
     }
     for (auto node : root.children(MorphNodes)) {
         const auto key = data::lower(node.text(Name));
+        if (omitted.count(key)) continue;
         const Word count = node.number(MeshStreamVertexCount);
         auto &surface = outfit.morph[key];
         if (count) {
@@ -192,13 +212,35 @@ enum Slot : Word { mainHand = 0, offHand = 1, chest = 4, helmet = 5, boots = 6, 
 
 using Equipment = std::map<Word,Item>;
 
+HeadCover headCover(const Installation &game, const Equipment &items)
+{
+    const auto it = items.find(helmet);
+    if (it==items.end()) return HeadCover::none;
+    const auto &item = it->second;
+    const Table rules(game,"m2da_base"), base(game,"bitm_base");
+    const Table table(game,rules.text(base.number(item.base,0x43b54707),0xabd5a48d));
+    return table.number(item.variation,0xea1105a5) ? HeadCover::full : HeadCover::open;
+}
+
+bool visibleSlot(Word slot)
+{
+    return slot<=offHand || slot==chest || slot==helmet || slot==boots || slot==gloves;
+}
+
 Equipment clothing(Equipment items)
 {
     require(items.count(chest),"Missing chest equipment");
+    if (const auto it = items.find(helmet); it!=items.end() &&
+        (it->second.base==0xffff || it->second.variation==0xff))
+        items.erase(it); // Empty appearance slot in CAppearance::HeadModels.
     if (items.at(chest).base==38) {
         // CAppearance::IsChestClothing selects one full body model.
         items.erase(boots);
         items.erase(gloves);
+    } else if (items.at(chest).base==22) {
+        // CAppearance::IsChestMassiveNoBoots includes footwear in the armor.
+        require(items.count(gloves),"Missing gloves");
+        items.erase(boots);
     } else require(items.count(boots) && items.count(gloves),"Missing boots or gloves");
     return items;
 }
@@ -214,8 +256,7 @@ Equipment inventory(const Installation &game, Gff::Record member)
         require(pos.x>=0 && pos.x<20 && std::floor(pos.x)==pos.x,"Invalid equipment slot");
         const auto slot = Word(pos.x);
         if (slot<=offHand && pos.y!=float(activeSet)) continue;
-        if (slot==helmet) throw std::runtime_error("Equipped helmets are unsupported");
-        if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
+        if (!visibleSlot(slot)) continue;
         const auto bytes = game.read(resource(item.text(TemplateResRef),".uti"));
         const Gff3 file(bytes,"UTI V3.2");
         const auto root = file.record();
@@ -248,8 +289,7 @@ Equipment templateInventory(const Installation &game, const Gff3 &file, const Gf
         const auto row = file.record(id);
         const auto slot = file.records.word(std::size_t(id)*12);
         if (weaponsOnly && slot>offHand) continue;
-        if (slot==helmet) throw std::runtime_error("Equipped helmets are unsupported");
-        if (slot>offHand && slot!=chest && slot!=boots && slot!=gloves) continue;
+        if (!visibleSlot(slot)) continue;
         const auto set = row.find("SetNumber");
         if (slot<=offHand && set!=row.end() && set->second.word(8)==1) continue;
         const auto ref = row.at("TemplateResRef");
@@ -289,7 +329,7 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     if (sex.empty()) sex = gender==2 ? "f" : "m";
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
     std::vector<Part> body;
-    for (Slot slot : {chest,gloves,boots,mainHand,offHand}) {
+    for (Slot slot : {chest,gloves,boots,helmet,mainHand,offHand}) {
         if (!equipped.count(slot)) continue;
         const auto &item = equipped.at(slot);
         const Table variation(game,rules.text(items.number(item.base,0x43b54707),0xabd5a48d));
@@ -328,7 +368,8 @@ Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, 
     require(appearance.text(visual.type,0x5d092182)=="p","Expected a humanoid character");
     Outfit result;
     const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
-                                             game.read(resource(visual.head,".mor")),result);
+                                             game.read(resource(visual.head,".mor")),
+                           result,headCover(game,equipped));
     return dressed(game,equipped,lod,visual,std::move(result),skin);
 }
 

@@ -1,6 +1,7 @@
 #include "pack.h"
 #include "party.h"
 #include "character.h"
+#include "headgear.h"
 #include "data/dds.h"
 
 #include <algorithm>
@@ -15,6 +16,23 @@ namespace {
 void check(bool ok, const char *why)
 {
     if (!ok) throw std::runtime_error(why);
+}
+
+void headgear()
+{
+    const std::string model = "xx_eye_basa_0.mmh";
+    for (unsigned slot=0; slot<6; ++slot) {
+        check(headPartModel(model,slot,HeadCover::none)==model,"Uncovered head changed");
+        check(headPartModel(model,slot,HeadCover::open)==(slot==2 ? "" : model),
+              "Open helmet changed a non-hair part");
+        const std::string expected = slot==1 ? "xx_eye_bas2a_0.mmh" : slot==4 ? model : "";
+        check(headPartModel(model,slot,HeadCover::full)==expected,
+              "Wrong visor eye model or visible face slot");
+    }
+    bool rejected = false;
+    try { headPartModel("bad.mmh",1,HeadCover::full); }
+    catch (const std::runtime_error &) { rejected=true; }
+    check(rejected,"Malformed visor eye model was accepted");
 }
 
 void localIndices()
@@ -361,6 +379,7 @@ int main()
 {
     try {
         using namespace dao::vita::convert;
+        headgear();
         localIndices();
         textureLevels();
         spatialBatches();
