@@ -20,13 +20,15 @@ import (
 )
 
 // Mock only the small subset of VitaShell used in this one-time repair.
-// Every session binds an ephemeral loopback port. Any access to another
-// folder or to the pairing or VPK fails the test.
+// Every session binds an ephemeral loopback port. The optional config
+// check accepts SIZE only. Reading either file, the pairing or the VPK
+// fails the test.
 type labShellMock struct {
 	t      *testing.T
 	files  map[string][]byte
 	fail   string
 	stores int
+	config map[string]string
 }
 
 func (v *labShellMock) session(fn func(ftpSession) error) error {
@@ -68,6 +70,10 @@ func (v *labShellMock) serve(l *net.TCPListener) error {
 		if line == "QUIT" {
 			return nil
 		}
+		if reply, ok := v.config[line]; ok {
+			send(reply)
+			continue
+		}
 		if line == "PASV" {
 			data, err = net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 			if err != nil {
@@ -86,7 +92,9 @@ func (v *labShellMock) serve(l *net.TCPListener) error {
 		b, present := v.files[name]
 		switch verb {
 		case "SIZE":
-			if present {
+			if v.fail == "stat" {
+				send("502 unavailable")
+			} else if present {
 				send("213 " + strconv.Itoa(len(b)))
 			} else {
 				send("550 missing")
@@ -103,7 +111,8 @@ func (v *labShellMock) serve(l *net.TCPListener) error {
 			}
 			defer d.Close()
 			d.SetDeadline(time.Now().Add(5 * time.Second))
-			if verb == "RETR" && !present {
+			if verb == "RETR" && (!present || name == tempModuleName && v.fail == "unreadable") ||
+				verb == "STOR" && v.fail == "denied" {
 				d.Close()
 				send("550 missing")
 				continue
@@ -167,11 +176,12 @@ func TestLabCheckRepair(t *testing.T) {
 	prev, current := priorCompanionSHA, companionSHA
 	priorCompanionSHA, companionSHA = hexDigest(a), hexDigest(b)
 	defer func() { priorCompanionSHA, companionSHA = prev, current }()
-	for _, reason := range []string{"success", "standard", "corrupt", "rename", "lost", "interrupted", "foreign", "existing", "changed", "unverified"} {
+	for _, reason := range []string{"success", "standard", "corrupt", "rename", "lost", "interrupted",
+		"foreign", "existing", "changed", "unverified", "stat", "denied", "unreadable"} {
 		t.Run(reason, func(t *testing.T) {
 			v := labShellMock{t: t, files: map[string][]byte{moduleName: a}, fail: reason}
 			var r linkReport
-			if err := r.inspect(v.session); err != nil || r.Module != "first" || v.stores != 0 {
+			if err := r.inspect(v.session, false); err != nil || r.Module != "first" || v.stores != 0 || r.Visible != "" {
 				t.Fatal("expected read-only inspection", err)
 			}
 			next := b
@@ -189,16 +199,26 @@ func TestLabCheckRepair(t *testing.T) {
 			}
 			original := v.files[moduleName]
 			err := replaceModule(v.session, next)
+			outcome := map[string]string{
+				"success": "verified", "standard": "verified", "lost": "verified",
+				"corrupt": "mismatch", "rename": "restored", "interrupted": "restored",
+				"foreign": "unexpected-module", "existing": "backup-exists", "changed": "unexpected-module",
+				"unverified": "unexpected-module", "stat": "backup-check", "denied": "upload",
+				"unreadable": "readback",
+			}
+			if r.recordUpdate(err) == "" || r.Action != outcome[reason] {
+				t.Fatal("wrong update diagnosis", r.Action)
+			}
 			switch reason {
 			case "success", "standard", "lost":
 				if err != nil || !bytes.Equal(v.files[moduleName], b) || !bytes.Equal(v.files[oldModuleName], a) || v.stores != 1 {
 					t.Fatal("expected a verified switch", err)
 				}
-				if r.inspect(v.session) == nil || r.Module != "diagnostic" {
+				if r.inspect(v.session, false) == nil || r.Module != "diagnostic" {
 					t.Fatal("expected missing startup note")
 				}
 				v.files["link-state.txt"] = []byte("DAO-LINK-02 NETCTL 80412102\n")
-				if r.inspect(v.session) != nil || r.Step != "NETCTL" || r.Result != "80412102" {
+				if r.inspect(v.session, false) != nil || r.Step != "NETCTL" || r.Result != "80412102" {
 					t.Fatal("expected allowlisted status")
 				}
 				if replaceModule(v.session, b) == nil || v.stores != 1 {
@@ -209,7 +229,8 @@ func TestLabCheckRepair(t *testing.T) {
 					t.Fatal("expected rollback", err)
 				}
 			default:
-				if err == nil || !bytes.Equal(original, v.files[moduleName]) || reason != "corrupt" && v.stores != 0 {
+				if err == nil || !bytes.Equal(original, v.files[moduleName]) ||
+					reason != "corrupt" && reason != "unreadable" && v.stores != 0 {
 					t.Fatal("unexpected change", err)
 				}
 			}
@@ -217,7 +238,37 @@ func TestLabCheckRepair(t *testing.T) {
 	}
 }
 
+func TestLabCheckLocations(t *testing.T) {
+	module := bytes.Repeat([]byte("first"), 1024)
+	previous := priorCompanionSHA
+	priorCompanionSHA = hexDigest(module)
+	defer func() { priorCompanionSHA = previous }()
+	for _, sample := range []struct{ ux, ur, want string }{
+		{"213 405", "213 902", "both"},
+		{"550 missing", "213 902", "ur0"},
+		{"213 405", "550 missing", "ux0"},
+		{"550 missing", "550 unavailable", "neither"},
+		{"502 not supported", "213 902", "unknown"},
+		{"213 invalid", "213 902", "unknown"},
+	} {
+		v := labShellMock{t: t, files: map[string][]byte{moduleName: module}, config: map[string]string{
+			"SIZE /ux0:/tai/config.txt": sample.ux,
+			"SIZE /ur0:/tai/config.txt": sample.ur,
+		}}
+		var r linkReport
+		if err := r.inspect(v.session, true); err != nil || r.Visible != sample.want || r.visibilityMessage() == "" || v.stores != 0 {
+			t.Fatal("unexpected file visibility or write", r.Visible, sample.want, err)
+		}
+	}
+}
+
 func TestLabCheckReport(t *testing.T) {
+	for err, want := range map[error]string{uncertainSwap: "unconfirmed", recheckFailed: "recheck", io.EOF: "ftp-reconnect"} {
+		var r linkReport
+		if r.recordUpdate(err) == "" || r.Action != want {
+			t.Fatal("wrong update action", r.Action)
+		}
+	}
 	for _, line := range []string{"", "DAO-LINK-02 IP 00000000\n", "DAO-LINK-02 WIFI address\n", "DAO-LINK-02 WIFI 00000000\nextra", "DAO-LINK-02 WIFI 00000000\n\n"} {
 		var r linkReport
 		if r.setNote([]byte(line)) {

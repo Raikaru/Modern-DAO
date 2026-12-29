@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+// Only the release packager supplies this file. A development build can
+// still inspect a link but cannot offer a change to the handheld.
+var diagnosticModule []byte
 
 func dialog(text string, options uint32) bool {
 	id, err := windows.MessageBox(0, windows.StringToUTF16Ptr(text), windows.StringToUTF16Ptr("DAO Trail Link Check"), options|windows.MB_SETFOREGROUND)
@@ -60,7 +63,7 @@ func main() {
 		return
 	}
 	r := linkReport{Issue: classifyLink(err)}
-	if !approve(r.Issue.message() + "\n\nOn your trusted private Wi-Fi, start FTP in VitaShell with SELECT. Check that it shows " + cfg.Address.String() + ":1337. If it differs, choose No.\n\nCheck the DAO module and its startup note over FTP? This check only reads those files. It will ask again before changing anything.") {
+	if !approve(r.Issue.message() + "\n\nOn your trusted private Wi-Fi, start FTP in VitaShell with SELECT. Check that it shows " + cfg.Address.String() + ":1337. If it differs, choose No.\n\nRead the DAO module and startup note and check whether ux0:tai/config.txt and ur0:tai/config.txt are visible? No configuration contents will be read. Changes require a separate confirmation.") {
 		return
 	}
 	open := pairedShell(cfg.Address)
@@ -68,7 +71,10 @@ func main() {
 	if r.Step != "" {
 		result += "\n\nLast startup status: " + r.Step + " " + r.Result
 	}
-	if approve(result + "\n\nShare this status in your private DAO Vita Bench folder? Only the connection result, module version and startup codes are included.") {
+	if r.Visible != "" {
+		result += "\n\n" + r.visibilityMessage()
+	}
+	if approve(result + "\n\nShare this status in DAO Vita Bench? It includes the connection, module, update outcome, visible configuration locations and startup codes. No address or file contents.") {
 		if err := r.save(cfg.Folder); err != nil {
 			show("I couldn't confirm the report on the rclone mount. Keep this message for reference.\n\n" + result)
 		}
@@ -77,7 +83,7 @@ func main() {
 
 func inspectForOwner(r *linkReport, cfg labPair, open shellSession) string {
 	const stop = "\n\nStop FTP in VitaShell."
-	err := r.inspect(open)
+	err := r.inspect(open, true)
 	switch {
 	case errors.Is(err, unknownModule):
 		r.Module = "unrecognized"
@@ -90,32 +96,29 @@ func inspectForOwner(r *linkReport, cfg labPair, open shellSession) string {
 	case r.Module == "diagnostic":
 		return "The diagnostic module is present. The last recorded startup status is below. Nothing changed." + stop
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return "Windows could not find this program. Nothing changed." + stop
-	}
-	next, err := readSmall(filepath.Join(filepath.Dir(exe), moduleName), maxModule)
-	if err != nil || moduleVersion(next) != "diagnostic" {
-		return "Extract the entire Link Check ZIP to a local folder. Keep the matching trailcompanion.suprx beside this program. Nothing changed." + stop
+	if moduleVersion(diagnosticModule) != "diagnostic" {
+		r.Action = "missing-candidate"
+		return "This checker does not contain the expected module. Nothing changed." + stop
 	}
 	if _, err = testPaired(cfg); err == nil {
 		r.Issue = linkOK
+		r.Action = "already-linked"
 		return "The link is working now. No update is needed." + stop + " Close VitaShell and leave the panel open."
 	}
-	if !approve("VitaShell answered and the first DAO module matches. The link is still down.\n\nReplace only trailcompanion.suprx with the checked diagnostic build? It keeps a backup and records startup status in link-state.txt. It leaves your game, pairing and configuration untouched.\n\nChoose Yes only if this is your Vita and setup is still waiting. Keep FTP open until verification finishes.") {
+	if !approve("VitaShell answered and the first DAO module matches. The link is still down.\n\n" + r.visibilityMessage() + "\n\nReplace only trailcompanion.suprx with the checked diagnostic build? It keeps a backup and records startup status in link-state.txt. It leaves your game, pairing and configuration untouched.\n\nChoose Yes only if this is your Vita and setup is still waiting. Keep FTP open until verification finishes.") {
+		r.Action = "check-only"
 		return "The first module matched. Nothing changed." + stop
 	}
-	switch replaceModule(open, next) {
+	err = replaceModule(open, diagnosticModule)
+	result := r.recordUpdate(err)
+	switch err {
 	case nil:
-		r.Module = "updated"
-		return "Verified the updated module and kept the first copy as trail-link-v1.bak." + stop + " Restart the Vita once to load it, unlock and leave it on the home screen with power. Keep the original Lab panel open. If it still waits after a minute, run Link Check again."
+		return result + " The first copy is saved as trail-link-v1.bak." + stop + " Restart the Vita once to load it, unlock and leave it on the home screen with power. Keep the original Lab panel open. If it still waits after a minute, run Link Check again."
 	case restoredModule:
-		r.Module = "original-confirmed"
-		return "The change did not finish. The original module is in place. No restart needed." + stop
+		return result + " No restart needed." + stop
 	case uncertainSwap:
-		r.Module = "unconfirmed"
-		return "The final filename could not be verified. Do not restart. In ux0:data/dao-trail-qa, check for trailcompanion.suprx and trail-link-v1.bak. Preserve both files." + stop
+		return result + " Do not restart. In ux0:data/dao-trail-qa, check for trailcompanion.suprx and trail-link-v1.bak. Preserve both files." + stop
 	default:
-		return "The checks stopped before changing the installed module. No restart needed." + stop
+		return result + " The installed file is unchanged. No restart needed." + stop
 	}
 }

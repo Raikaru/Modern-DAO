@@ -1,6 +1,7 @@
 """Build a fixed-scope Windows x64 kit from two previously signed local QA jobs."""
 import argparse
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
@@ -53,11 +54,20 @@ def build(args, tmp):
         require(not args.baseline and not args.update, "Do not include apps with the link checker")
         previous = check_module(args.link_check_from, pub)
         require(previous != module and b"DAO-LINK-02 " in module, "A diagnostic update is required")
-        pieces = {"trailcompanion.suprx": module}
+        pieces = {}
         pins = f"-X main.priorCompanionSHA={sha(previous)} -X main.companionSHA={sha(module)}"
         flags = ("-tags=lab,linkcheck", "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
         go("test", *flags, "-count=1", "-run=^TestLabCheck", ".")
-        windows(tmp, "DAO Trail Link Check", flags, pins, (sha(previous), sha(module)), pieces)
+        # Make the complete checker usable from one EXE. Verify the
+        # embedded bytes too, independent of paths used by the toolchain.
+        candidate = tmp / "candidate.suprx"
+        candidate.write_bytes(module)
+        overlay = tmp / "link-overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(bridge / "checked-module.suprx"): str(candidate)}}))
+        flags = ("-tags=lab,linkcheck,linkbundle", f"-overlay={overlay}", *flags[1:])
+        title = "DAO Trail Link Check"
+        windows(tmp, title, flags, pins, (sha(previous), sha(module)), pieces)
+        require(pieces[title+".exe"].count(module) == 1, "Missing embedded diagnostic module")
         return finish(args, pieces, "Link-Check.txt")
     require(args.baseline and args.update, "Both signed startup jobs are required")
     a, first = read_job(args.baseline)

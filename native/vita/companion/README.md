@@ -253,7 +253,11 @@ address returns the expected module through VitaShell, check the active
 When the link fails the checker can ask the owner to enable VitaShell
 FTP temporarily on the saved private address and port 1337. The first
 step reads the installed DAO module and, when applicable, a short local
-note. An unknown module stops the check. A separate owner confirmation
+note. An unknown module stops the check. With the owner's consent it
+also asks whether VitaShell can see `ux0:tai/config.txt` and
+`ur0:tai/config.txt` using FTP `SIZE`. No configuration contents or
+file lengths are saved. A result only describes FTP visibility.
+A separate owner confirmation
 is required before replacing the specific first release. No configuration,
 game data, pairing, VPK or other application is read or written over FTP.
 The checker copies the candidate to `trail-link.tmp`, verifies its bytes,
@@ -279,12 +283,17 @@ absence of a note alone does not prove a particular cause.
 | `VERIFIED` | A paired request was received. Check the panel for the reply and any launch prerequisites. |
 
 With the owner's permission the checker writes a small `qa-link-*.json`
-to the existing private folder. It has no address, file paths, identities
-or credential fields. A diagnostic report is separate from a linked
+to the existing private folder. The current version distinguishes an
+inspection from an attempted update, describes the stage where an
+update stopped and can name the visible volumes. It has no address,
+file contents, identities or credential fields. The first checker only
+reported `first` in several of these cases. A diagnostic report is separate from a linked
 receipt and can never count as a test result.
 
 For a first-release installation, package the owner tool only from the
-reviewed old and new modules with the same pinned publisher. Keep the
+reviewed old and new modules with the same pinned publisher. The Windows
+binary embeds the checked replacement through a temporary build overlay.
+The packager checks the exact embedded bytes. Keep the
 original ZIP available. Ordinary app changes do not use this tool.
 
 ```sh
