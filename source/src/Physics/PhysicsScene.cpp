@@ -1944,17 +1944,18 @@ void Physics::PhysicsScene::MoveActorGlobalPose(NxActor *actor, const NxMat34 &p
 {
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
-    PhysicsNxActorVariableSet<NxMat34> *v = s_nxMat34VariableSetPool.AcquireAndInit();
-    InitializeActorChange(v, actor, pose, muteActorPoseErrors, true);
-    if (resultsPending == false)
+    // Only queued moves outlive this call. Keep the same Apply path, scene
+    // lock and call order without taking the shared pool lock twice per pose.
+    if (!resultsPending)
     {
-        v->Apply();
-        s_nxMat34VariableSetPool.Release(&v);
+        PhysicsNxActorVariableSet<NxMat34> immediate;
+        InitializeActorChange(&immediate, actor, pose, muteActorPoseErrors, true);
+        immediate.Apply();
+        return;
     }
-    else
-    {
-        variableSets.push_back(v);
-    }
+    PhysicsNxActorVariableSet<NxMat34> *queued = s_nxMat34VariableSetPool.AcquireAndInit();
+    InitializeActorChange(queued, actor, pose, muteActorPoseErrors, true);
+    variableSets.push_back(queued);
 }
 
 // FUNCTION: 0x0082C580
