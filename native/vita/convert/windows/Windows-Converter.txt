@@ -1,4 +1,4 @@
-DAO Vita local area converter for Windows, release 1.01
+DAO Vita local area converter for Windows, release 1.02
 ======================================================
 
 Use a 64-bit Windows 10 or 11 PC with your own working Dragon Age Origins
@@ -25,10 +25,10 @@ these executables.
    installed game folder onto Build-Areas.cmd.
 2. If prompted, paste the path to the folder containing bin_ship, packages
    and modules. For example, enter D:\Games\Dragon Age Origins. Press Enter.
-   The next two prompts ask for optional PC saves. Press Enter at both for
+   The next three prompts ask for optional PC saves. Press Enter at all for
    the original solo player and campaign waypoints. Dragging just the game
    folder onto the command file skips all prompts and uses these defaults.
-   To add a follower with the 1.01 viewer, see the next section.
+   For a follower or Market residents, see the optional choices below.
 3. Wait for "Complete" and check the three summary lines. Forest Clearing
    and Denerim should both show a positive tree count on the tested build.
 4. The private output belongs in the data subfolder next to Vita-Link.exe.
@@ -42,43 +42,72 @@ these executables.
    put only the six files directly inside ux0:data/dao-area/ on the Vita.
    Keep the DLL, cache, PC executables and save files on the PC.
 
-Optional party member for viewer 1.01
---------------------------------------
+Optional saves
+--------------
 
-Use copies of PC savegame.das files. In the PC game, save once with an
-active companion in Forest Clearing and again inside Elven Ruins. When
-you double-click Build-Areas.cmd, give the matching file path at each
-prompt. Either may be left empty. Keep the saves on the PC. Denerim
-Market starts at its usual waypoint.
+Use copies of PC savegame.das files. For a follower, save with an active
+companion in Forest Clearing or inside Elven Ruins. For Market residents,
+save inside Denerim Market. Double-click Build-Areas.cmd and enter the
+matching file path at each prompt. Press Enter to skip any choice and
+use that area's solo waypoint. Keep the saves on the PC.
 
 For unattended use, open Command Prompt in this kit's folder. Replace
-all three example paths with your own. The two save paths must appear
-in forest, ruins order. Use "" to skip a save.
+the example paths with your own. The three optional save paths must
+appear in forest, ruins, market order. Use "" to skip a save.
 
-    Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das"
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das" "D:\Market\savegame.das"
 
-Each supplied save selects the saved positions and headings of the
+To use only a Market save, keep both earlier arguments empty.
+
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "" "" "D:\Market\savegame.das"
+
+Forest and ruins saves select the saved positions and headings of the
 player and first active party member. The player still uses the viewer's
 fixed equipment. The follower uses the original compiled face morph,
 hair, armor, gloves, boots and sheathed active weapon set. The tool was
 tested with an early campaign party. It requires a humanoid with a
-compiled head, no helmet and separate armor, gloves and boots. Other
+compiled head, no helmet and clothing or armor with gloves and boots. Other
 equipment, modified installs or a different party may be unsupported.
 Tint and hair shading are approximate. Minor intersections between
 sheathed weapons and armor are possible. Quests, combat and inventory
 gameplay are outside this viewer.
+
+The Market choice uses the selected player's saved position and adds
+up to four nearby supported residents with their saved positions,
+headings, clothes and idle animations. These are non-party characters.
+They can be outside the initial view or behind scenery. Check the
+residents count in the command window. A Market file with residents
+requires viewer 1.02.
 
 If you receive an error about a missing companion or a different area,
 check the selected files. You can leave an unsupported area blank for
 a solo start. The helper prepares all six files before replacing any
 earlier set. A rejected save leaves existing files unchanged.
 
+Optional Market stress test
+---------------------------
+
+To try up to twelve residents, open Command Prompt in the kit folder.
+Use a NEW private cache directory. This separate conversion writes only
+the Market pair to a test directory. It can cost more memory and frame
+time than the four-resident default. Keep a backup of the original pair.
+
+    set "GAME=D:\Games\Dragon Age Origins"
+    set "DAO_TREE_CACHE=D:\DAO-private\trees-102"
+    dao_tree_cache.exe --game "%GAME%" --out "%DAO_TREE_CACHE%"
+    dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\market-12 --bc --simplify --max-texture 512 --player-lod 2 --area denerim --save "D:\Market\savegame.das" --residents 12
+
+After success, replace both denerim.dav and denerim.bin together in a
+copy of the six-file set. Use the same cache for repeated manual tests.
+The cache contains private game data. Keep it off the handheld.
+
 Compatibility and replacing earlier data
 -----------------------------------------
 
-Use the DAO area viewer 1.01 (dao-area.vpk) for party areas. These use
-DAV version 3. Solo areas retain DAV version 2, compatible with viewer
-1.00. Both use the original PC collision files. Build-Areas.cmd leaves
+Use DAO area viewer 1.02 (dao-area.vpk) for all three choices. Market
+residents use DAV version 4. Party areas retain DAV version 3, supported
+from viewer 1.01. Solo areas retain DAV version 2, compatible with viewer
+1.00. All use the original PC collision files. Build-Areas.cmd leaves
 --packed-collision off. The older standalone physics test does not read
 area files.
 

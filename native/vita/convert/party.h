@@ -7,19 +7,31 @@
 namespace dao::vita::convert {
 // Compose in memory, before serializing. The loader, texture streaming
 // path and companion can still process a single file per area.
-inline void attachCompanion(Pack &area, const Pack &guest)
+enum class Role { follower, resident };
+inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
 {
     auto &a = area.header;
     const auto &g = guest.header;
+    const bool resident = role==Role::resident;
+    const Word limit = resident ? 2048 : 256;
+    if (resident) {
+        if ((a.version!=areaVersion && a.version!=crowdAreaVersion) ||
+            area.population.count>=Population::capacity || !std::isfinite(seconds) || seconds<=0 ||
+            std::abs(g.fps*seconds-float(g.frames-1))>.001f)
+            throw std::invalid_argument("Invalid resident animation or roster");
+    } else if (a.version!=areaVersion || a.fps!=g.fps) {
+        throw std::invalid_argument("Incompatible companion animation");
+    }
     const auto validActor = [](const Header &h) {
         return std::isfinite(h.spawn[0]) && std::isfinite(h.spawn[1]) && std::isfinite(h.spawn[2]) &&
                std::isfinite(h.yaw) && std::isfinite(h.height) && h.height>0 &&
                std::isfinite(h.radius) && h.radius>0 && std::isfinite(h.fps) && h.fps>0;
     };
-    if (a.version != areaVersion || g.version != areaVersion || !a.bones || !g.bones ||
-        !validActor(a) || !validActor(g) || a.bones > 255 || g.bones > 256 - a.bones ||
+    if (g.version != areaVersion || !a.bones || !g.bones || g.bones>256 ||
+        !validActor(a) || !validActor(g) || a.bones > limit - g.bones ||
+        (a.version==areaVersion && a.bones>256) ||
         a.frames < 2 || a.frames > 600 || g.collisionBytes || g.collisionCrc32 ||
-        a.frames != g.frames || a.fps != g.fps ||
+        a.frames != g.frames ||
         area.palettes.size() != a.bones * a.frames || guest.palettes.size() != g.bones * g.frames ||
         area.skins.empty() || guest.skins.empty() || area.meshes.empty() || guest.meshes.empty() ||
         guest.meshes.size() != guest.instances.size() || !guest.rooms.empty())
@@ -79,7 +91,9 @@ inline void attachCompanion(Pack &area, const Pack &guest)
         poses.insert(poses.end(),u,u+a.bones);
         poses.insert(poses.end(),v,v+g.bones);
     }
-    area.member = {meshBase,a.bones,{g.spawn[0],g.spawn[1],g.spawn[2]},g.yaw,g.height,g.radius};
+    const PartyMember actor{meshBase,a.bones,{g.spawn[0],g.spawn[1],g.spawn[2]},g.yaw,g.height,g.radius};
+    if (resident) area.population.residents[area.population.count++] = {actor,seconds};
+    else area.member = actor;
     for (auto m : guest.meshes) {
         m.firstVertex += vertexBase;
         m.firstIndex += indexBase;
@@ -95,8 +109,10 @@ inline void attachCompanion(Pack &area, const Pack &guest)
         t.offset += byteBase;
         area.textures.push_back(t);
     }
+    // DAV 3 addresses a shared palette. DAV 4 restarts at bone zero for
+    // each resident, so the frame can contain more than 256 bones.
     for (auto s : guest.skins) {
-        for (unsigned j = 0; j < 4; ++j)
+        if (!resident) for (unsigned j = 0; j < 4; ++j)
             s.bone[j] = s.weight[j] ? std::uint8_t(a.bones + s.bone[j]) : 0;
         area.skins.push_back(s);
     }
@@ -105,6 +121,16 @@ inline void attachCompanion(Pack &area, const Pack &guest)
     area.pixels.insert(area.pixels.end(),guest.pixels.begin(),guest.pixels.end());
     area.palettes = std::move(poses);
     a.bones += g.bones;
-    a.version = partyAreaVersion;
+    a.version = resident ? crowdAreaVersion : partyAreaVersion;
+}
+
+inline void attachCompanion(Pack &area, const Pack &guest)
+{
+    attachActor(area,guest,Role::follower,0);
+}
+
+inline void attachResident(Pack &area, const Pack &guest, float seconds)
+{
+    attachActor(area,guest,Role::resident,seconds);
 }
 } // namespace dao::vita::convert

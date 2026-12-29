@@ -1,7 +1,10 @@
 #include "character.h"
 #include "gff3.h"
+#include "party.h"
+#include "data/save_area.h"
 #include "scene/internal.h"
 #include <cmath>
+#include <cstdio>
 
 namespace dao::vita::convert {
 namespace {
@@ -44,6 +47,15 @@ struct Table {
     }
     Word number(Word id, Word hash) const { return row(id).number(columns.at(hash)); }
     std::string text(Word id, Word hash) const { return data::lower(row(id).text(columns.at(hash))); }
+    float dimension(Word id, Word hash) const
+    {
+        const auto key = columns.at(hash);
+        const auto record = row(id);
+        require(record.kind(key)==8,"Invalid appearance dimension");
+        const float value = record.get<float>(key);
+        require(value>0 && value<100,"Missing character dimension");
+        return value;
+    }
     float offset(Word id) const
     {
         const auto key = columns.at(0x15a045b8);
@@ -53,19 +65,30 @@ struct Table {
     }
 };
 
-std::string headReference(const Installation &game, Gff::Record member)
+struct Appearance {
+    Word type, gender;
+    std::string head;
+};
+
+Appearance resolveAppearance(const Installation &game, Gff::Record member)
 {
     const auto visual = member.child(SavegameAppearance);
-    if (visual.has(SavegameAppearanceMorphName)) {
-        auto name = visual.text(SavegameAppearanceMorphName);
-        if (!name.empty()) return name;
+    Appearance result{};
+    if (visual.has(SavegameAppearanceType)) result.type = visual.number(SavegameAppearanceType);
+    if (visual.has(SavegameAppearanceGender)) result.gender = visual.number(SavegameAppearanceGender);
+    if (visual.has(SavegameAppearanceMorphName)) result.head = visual.text(SavegameAppearanceMorphName);
+    // Area creatures usually inherit all three fields from their template.
+    if (!result.type || !result.gender || result.head.empty()) {
+        const auto bytes = game.read(resource(member.text(TemplateResRef),".utc"));
+        const Gff3 file(bytes,"UTC V3.2");
+        const auto appearance = file.record().at("Appearance Data");
+        require(appearance.word(0)==14,"Missing template appearance");
+        const auto fields = file.record(appearance.word(8));
+        if (!result.type) result.type = fields.at("Appearance_Type").word(8);
+        if (!result.gender) result.gender = fields.at("Gender").word(8);
+        if (result.head.empty()) result.head = file.text(fields.at("HeadMorph"));
     }
-    // Unchanged appearances inherit the head from the creature template.
-    const auto bytes = game.read(resource(member.text(TemplateResRef),".utc"));
-    const Gff3 file(bytes,"UTC V3.2");
-    const auto appearance = file.record().at("Appearance Data");
-    require(appearance.word(0)==14,"Missing template appearance");
-    return file.text(file.record(appearance.word(8)).at("HeadMorph"));
+    return result;
 }
 
 View list(Gff::Record node, View body, Word key, Word type, size_t stride)
@@ -191,17 +214,20 @@ std::map<Word,Item> inventory(const Installation &game, Gff::Record member)
                          item.number(SavegameItemMaterialType)};
         require(items.emplace(slot,value).second,"Duplicate active equipment slot");
     }
-    require(items.count(chest) && items.count(boots) && items.count(gloves),
-            "A companion needs separate armor, boots and gloves");
+    require(items.count(chest),"Missing chest equipment");
+    if (items.at(chest).base==38) {
+        // CAppearance::IsChestClothing selects one full body model.
+        items.erase(boots);
+        items.erase(gloves);
+    } else require(items.count(boots) && items.count(gloves),"Missing boots or gloves");
     return items;
 }
 
-Outfit outfitFor(const Installation &game, Gff::Record member, Word lod)
+Outfit outfitFor(const Installation &game, Gff::Record member, Word lod, const Appearance &visual)
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
     const Table appearance(game,"apr_base"), materials(game,"materialtypes");
-    const auto visual = member.child(SavegameAppearance);
-    const Word type = visual.number(SavegameAppearanceType), gender = visual.number(SavegameAppearanceGender);
+    const Word type = visual.type, gender = visual.gender;
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
     require(!race.empty() && appearance.text(type,0x5d092182)=="p" && (gender==1 || gender==2),
@@ -210,7 +236,7 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod)
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
     const auto equipped = inventory(game,member);
     Outfit result;
-    const auto skin = head(game,headReference(game,member),result);
+    const auto skin = head(game,visual.head,result);
     std::vector<Part> body;
     for (Slot slot : {chest,gloves,boots,mainHand,offHand}) {
         if (!equipped.count(slot)) continue;
@@ -219,7 +245,7 @@ Outfit outfitFor(const Installation &game, Gff::Record member, Word lod)
         const auto model = variation.text(item.variation,0x5d092182)+"_"+
                            variation.text(item.variation,0xab6204fb)+variation.text(item.variation,0x1cc6f842);
         Part part;
-        part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
+        if (item.material) part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
         if (slot>=chest) {
             part.model = prefix+model+"_"+std::to_string(lod)+".mmh";
             part.tint.opacity.w = skin.opacity.w;
@@ -261,9 +287,86 @@ void companion(Pack &pack, const Installation &game, const data::fs::path &save,
         h.yaw = -actor.yaw;
         h.height = actor.height;
         h.radius = actor.radius;
-        skinCharacter(pack,game,outfitFor(game,member,lod),maxSize);
+        skinCharacter(pack,game,outfitFor(game,member,lod,resolveAppearance(game,member)),maxSize);
         return;
     }
     throw std::runtime_error("Missing active companion record");
+}
+
+void residents(Pack &pack, const Installation &game, const data::fs::path &save,
+               const data::Party &party, Word count, Word lod, Word maxSize)
+{
+    require(count && count<=Population::capacity,"Invalid resident count");
+    const Gff file(data::readFile(save),"SAVE");
+    const auto tag = data::activeArea(file.root());
+    const Table appearance(game,"apr_base"), animations(game,"anim_base");
+    const vec3 origin(pack.header.spawn[0],pack.header.spawn[1],pack.header.spawn[2]);
+    for (auto level : file.root().children(SavegameAreaList)) {
+        if (data::lower(level.text(Tag))!=tag) continue;
+        const auto actors = level.children(SavegameAreaCreatures);
+        std::vector<std::pair<float,size_t>> ordered;
+        for (size_t i = 0; i < actors.size(); ++i) {
+            const auto actor = actors[i];
+            const auto flag = [&](Word key){ return actor.has(key) && actor.number(key); };
+            if (!flag(SavegameObjectActive) || flag(SavegameCreatureStealth) || flag(SavegameCreatureIsGhost) ||
+                flag(SavegameCreaturePoolAvailable) || flag(SavegameCreatureIsStatue) ||
+                !actor.has(SavegameObjectLoopingAnimation) || actor.kind(Position)!=10 ||
+                actor.kind(Orientation)!=13) continue;
+            if (std::any_of(party.characters.begin(),party.characters.end(),[&](const data::Character &p){
+                    return p.id==actor.number(ObjectID);
+                })) continue;
+            const auto visual = actor.child(SavegameAppearance);
+            if (visual.has(SavegameAppearanceDecapitated) && visual.number(SavegameAppearanceDecapitated)) continue;
+            if (actor.has(SavegameCreatureTimeSinceDeath) &&
+                actor.get<std::int32_t>(SavegameCreatureTimeSinceDeath)>0) continue;
+            const auto delta = actor.get<vec3>(Position)-origin;
+            const float distance = glm::dot(delta,delta);
+            if (std::isfinite(distance)) ordered.emplace_back(distance,i);
+        }
+        // Break equal-distance ties by the original record order. Unsupported
+        // appearance families, props or animation trees never get substitutes.
+        std::sort(ordered.begin(),ordered.end());
+        Word skipped = 0;
+        for (const auto &candidate : ordered) {
+            if (pack.population.count==count) break;
+            const auto actor = actors[candidate.second];
+            Pack guest;
+            guest.compressed = true;
+            float seconds = 0;
+            try {
+                const auto loop = animations.text(actor.number(SavegameObjectLoopingAnimation),0x7a398af9);
+                if (loop!="pause") { ++skipped; continue; }
+                const auto visual = resolveAppearance(game,actor);
+                const auto type = visual.type;
+                if (appearance.text(type,0x5d092182)!="p") { ++skipped; continue; }
+                const auto treeName = appearance.text(type,0x500976ec);
+                const Gff tree(game.read(resource(treeName,".anb")),"ANBT");
+                std::string animation;
+                for (auto track : tree.root().children(AnimationTree)) {
+                    if (data::lower(track.text(AnimationTreeNodeName))==loop) {
+                        animation = resource(track.text(AnimationTreeNodeFile),".ani");
+                        break;
+                    }
+                }
+                require(!animation.empty(),"Missing idle animation");
+                const auto position = actor.get<vec3>(Position);
+                const auto q = actor.get<glm::quat>(Orientation);
+                require(glm::dot(q,q)>.5f && glm::dot(q,q)<1.5f,"Invalid resident orientation");
+                auto &h = guest.header;
+                std::copy_n(glm::value_ptr(position),3,h.spawn);
+                h.yaw = -2*std::atan2(q.z,q.w);
+                h.height = appearance.dimension(type,visual.gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
+                h.radius = appearance.dimension(type,0xb04db298);
+                seconds = skinIdle(guest,game,outfitFor(game,actor,lod,visual),maxSize,
+                                   animation,pack.header.frames);
+            } catch (const std::runtime_error &) { ++skipped; continue; }
+            catch (const std::out_of_range &) { ++skipped; continue; }
+            attachResident(pack,guest,seconds);
+        }
+        require(pack.population.count>0,"No supported active residents with idle clips in the saved area");
+        std::printf("residents=%u requested=%u skipped=%u\n",pack.population.count,count,skipped);
+        return;
+    }
+    throw std::runtime_error("Missing area resident list");
 }
 } // namespace dao::vita::convert

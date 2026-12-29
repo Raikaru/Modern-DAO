@@ -7,7 +7,7 @@ Run the converter on a 64-bit host. It reads your installed base campaign and cr
 Use 64-bit Windows 10 or 11 with a working installation of the PC base game. Extract the tools into a writable folder alongside `Vita-Link.exe` and `dao-area.vpk`. Keep `Build-Areas.cmd`, `dao_vita_convert.exe`, `dao_tree_cache.exe`, `dao-speedtree-x86.exe` and the accompanying notices together. No compiler, Python or separate download is required to run the tools.
 
 1. Back up any existing `data` directory. Double-click `Build-Areas.cmd` and paste the path to the game folder containing `bin_ship`, `packages` and `modules`.
-2. Kit 1.01 asks for optional Forest Clearing and Elven Ruins saves. Press Enter at both prompts for the original solo areas, or supply the corresponding `savegame.das` paths for [an active companion](#optional-party-member). Dragging only the game folder onto the command file skips the prompts and uses solo defaults.
+2. Kit 1.02 asks for optional Forest Clearing, Elven Ruins and Denerim Market saves. Press Enter at all three prompts for the original solo areas, or supply matching `savegame.das` paths to add [an active companion](#optional-party-member) in the forest or ruins and [up to four residents](#optional-saved-residents) in Denerim. Dragging only the game folder onto the command file skips the prompts and uses solo defaults.
 3. Wait for the three area summaries and the completion message. The command prepares all six private files before replacing the set under `data` beside the tools. The tested settings are `--bc --simplify --max-texture 512 --player-lod 2`. A rejected save leaves the previous set in place.
 4. Follow Vita-Link's installation instructions. For manual transfer, copy the six generated files directly into `ux0:data/dao-area/`.
 
@@ -34,7 +34,7 @@ In an **x64 Native Tools Command Prompt**, run the following with `--glm` pointi
 
 Create an owner-only ZIP at a new output path with the following command. The [packager](windows/package.py) selects only three executables, the command file, instructions, notices and GPL text. It checks the target architectures and reads the archive back. The companion, VPK, game DLL, tree cache and area data are excluded.
 
-    python -B native\vita\convert\windows\package.py D:\DAO-private\kit D:\DAO-private\DAO-Vita-Windows-Converter-101.zip
+    python -B native\vita\convert\windows\package.py D:\DAO-private\kit D:\DAO-private\DAO-Vita-Windows-Converter-102.zip
 
 On Linux, the same script can use an existing Wine environment and matching MSVC installation. For each invocation, set `INCLUDE` and `LIB` to the Windows paths for the selected target and pass `--compiler` with the local directory containing that architecture's `cl.exe` and `link.exe`. The Windows executables and command file were exercised under Wine 11.0. Native Windows hardware was not tested.
 
@@ -99,7 +99,7 @@ Vita-Link expects a `data` subdirectory next to `Vita-Link.exe` and `dao-area.vp
 
 ## Optional party member
 
-Use the 1.01 converter and a viewer supporting **DAV v3** for this feature. The original 1.00 Windows kit produces single-player DAV v2 areas. Keep your working six files together as a backup. On Windows the quick start accepts both saves. For unattended use, specify the game folder followed by the forest and ruins saves in order. Use `""` in place of either file to skip that area and use the solo waypoint.
+Use converter and viewer 1.01 or newer for **DAV v3**. The original 1.00 Windows kit produces single-player DAV v2 areas. Keep your working six files together as a backup. On Windows the quick start accepts both saves. For unattended use, specify the game folder followed by the forest and ruins saves in order. Use `""` in place of either file to skip that area and use the solo waypoint.
 
     Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das"
 
@@ -111,13 +111,36 @@ Repeat for `--area ruins` using a save from inside the ruins. Each command repla
 
 The converter reads the first active party member after the player. It follows the creature template to the compiled face morph when the save has no override. It uses the original face, eye and eyelash position streams, authored hair, equipped armor, gloves, boots and the selected weapon set in its sheathed position. It bakes diffuse tint and tattoo masks into BC1 textures, with BC3 cutouts for hair and lashes. These layers approximate the full PC material effects. The companion shares the player's standing and walk clip timings. Only the body equipment LOD changes with `--player-lod`. The head stays at the detail required by the morph. Companion textures in combined areas are capped at 256 pixels or the requested smaller limit.
 
-This path was tested on two early campaign saves with the same companion. It requires a compiled humanoid head, separate armor, gloves and boots, and no helmet. Unsupported equipment, missing models or incompatible rigs can prevent conversion. It does not reproduce gameplay inventory, quest state, combat or additional party members. Small intersections where the sheathed weapon meets the back armor can occur at the original attachment point.
+This path was tested on two early campaign saves with the same companion. It requires a compiled humanoid head, separate armor with gloves and boots or a one-piece outfit, and no helmet. Unsupported equipment, missing models or incompatible rigs can prevent conversion. It does not reproduce gameplay inventory, quest state, combat or additional party members. Small intersections where the sheathed weapon meets the back armor can occur at the original attachment point.
 
 For a character-only inspection, use a separate directory and run the following command.
 
     dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\actor --companion --save "D:\DAO-private\forest\savegame.das"
 
 This writes only `companion.dav`, a v2 character asset with no scene, collision file or room table. It defaults to LOD 2 and 256-pixel BC textures. It needs no tree cache. Keep it off the handheld. The combined command above reads the PC save directly and needs no intermediate files.
+
+## Optional saved residents
+
+Converter and viewer 1.02 support **DAV v4** areas with up to 12 active non-party characters. The 1.01 kit and viewer support the earlier solo and party formats. Keep a separate test directory for v4.
+
+The Windows helper adds up to four residents when you supply a Market save as the fourth argument. It accepts all three saves together, or you can leave the forest and ruins paths empty for solo areas.
+
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "D:\Forest\savegame.das" "D:\Ruins\savegame.das" "D:\Market\savegame.das"
+    Build-Areas.cmd "D:\Games\Dragon Age Origins" "" "" "D:\Market\savegame.das"
+
+To stress-test twelve residents on Windows, prepare a reusable private cache as shown in the quick start and run this command. It writes only the Denerim pair to a separate test directory. Keep both files together when replacing that pair in a copy of your working data set.
+
+    dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\market-12 --bc --simplify --max-texture 512 --player-lod 2 --area denerim --save "D:\Market\savegame.das" --residents 12
+
+For Denerim Market, use a copy of a save made inside the market. Prepare the same tree cache as for the solo area. On Linux, with the game and cache paths set as above, run the following command.
+
+    "$HOME/dao-converter-build/dao_vita_convert" --game "$GAME" --out "$HOME/dao-market-test" --bc --simplify --max-texture 512 --player-lod 2 --area denerim --save "$HOME/market/savegame.das" --residents 4
+
+`--residents` takes a limit from 1 through 12. It requires `--area` and `--save` and cannot be combined with `--static`, `--companion` or `--with-companion`. The command produces the selected area pair with its usual collision file. The player starts at the selected party member's saved position. The converter takes residents from the active area's creature list in order of distance to the player. It skips inactive, hidden, pooled, dead and unsupported entries. The summary reports the number converted. If no supported residents are present, conversion stops before replacing either output file.
+
+Residents retain the positions and headings in the save. The converter resolves each creature's template, compiled head, clothing or separate armor set, and the pause loop identified by the animation table and tree. It samples 35 loop poses plus a resting pose and stores the clip's original duration. Skin indices start at zero for each actor. The full frame can contain up to 2,048 bones. Resident materials are capped at 128 pixels in BC1 or BC3. The viewer derives a stationary collision capsule from the saved dimensions for each valid placement. Their animations are ambient only. This feature omits conversation, combat, pathfinding and scripts. A character selected by proximity may be outside the opening camera view.
+
+On the tested Market save, 55 of 90 active non-party records resolved to supported humanoids. Four added 25 draws and 1,935,608 bytes of stored data at LOD 2. Twelve added 71 draws and 5,351,148 bytes. These are stored mesh counts before view culling. The tested forest and ruins saves contained no supported living, idle humanoids in their area creature lists.
 
 ## Detail and compatibility
 
@@ -127,6 +150,6 @@ This writes only `companion.dav`, a v2 character asset with no scene, collision 
 - `--simplify` batches small static parts by material and spatial cell, moves authored tree billboard transitions closer, and builds a lower-detail version of suitable dense surfaces for distant views. Near and distant draws share a switching distance. Texture seams retain distinct attributes and open boundaries stay fixed. These changes trade some extra storage for fewer visible draws and triangles. They can change foliage blending, shading and distant silhouettes. Collision stays identical.
 - Indoor rooms use the campaign's visibility lists, including each room itself. The collision room ID selects the visibility mask at runtime. Outdoor chunks use distance and view culling.
 
-The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, NPCs, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The player uses a fixed elf armor set with a full helmet. This avoids requiring player-specific head morph data.
+The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. The default build omits non-party characters. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The player uses a fixed elf armor set with a full helmet. This avoids requiring player-specific head morph data.
 
 On the tested installation, the reader loaded 43 rooms and 1,212 vegetation placements in Forest Clearing, 7 rooms in Elven Ruins and 111 rooms with 468 vegetation placements in Denerim Market. It skipped 8, 160 and 55 entries respectively with missing or unsupported drawable parts. A partial tree cache can raise the skipped count. For example, the earlier 47-model cache omitted all 468 Denerim vegetation placements. The full cache from the tested installation contains 70 models. The summary's mesh and triangle counts describe stored geometry, including any alternative detail levels. Visible frame counts depend on the camera and room.

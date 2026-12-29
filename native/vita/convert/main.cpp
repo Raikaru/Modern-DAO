@@ -27,7 +27,7 @@ struct AreaName {
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false;
-    Word maxTexture = 0, playerLod = 0;
+    Word maxTexture = 0, playerLod = 0, residentCount = 0;
 };
 constexpr AreaName areas[] = {
     {"forest", "bed100ar_forest_clearing", "bed100wp_start"},
@@ -108,6 +108,9 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         companion(guest,game,save,party,options.playerLod,guestLimit);
         attachCompanion(pack,guest);
     }
+    if (options.residentCount)
+        residents(pack,game,save,party,options.residentCount,options.playerLod,
+                  options.maxTexture ? std::min(options.maxTexture,128u) : 128);
     if (options.packedCollision) {
         const auto bytes = packCollision(bodies);
         pack.write(folder/area.name,{bytes.data(),bytes.size()});
@@ -130,7 +133,8 @@ int run(int argc, char **argv)
     Options options;
     bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
-                           "[--save FILE [--with-companion]]] [--static] [--bc] [--max-texture 64..2048] "
+                           "[--save FILE [--with-companion | --residents 1..12]]] "
+                           "[--static] [--bc] [--max-texture 64..2048] "
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
@@ -149,12 +153,15 @@ int run(int argc, char **argv)
         else if (key == "--out") folder = value;
         else if (key == "--area") selected = value;
         else if (key == "--save") save = value;
-        else if (key == "--max-texture" || key == "--player-lod") {
+        else if (key == "--max-texture" || key == "--player-lod" || key == "--residents") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--player-lod") {
+            if (key=="--residents") {
+                require(number>=1 && number<=Population::capacity,"Expected 1 through 12 residents");
+                options.residentCount = number;
+            } else if (key=="--player-lod") {
                 require(number==0 || number==2 || number==3,"Expected player LOD 0, 2 or 3");
                 options.playerLod = number;
                 explicitLod = true;
@@ -169,7 +176,9 @@ int run(int argc, char **argv)
     const bool invalidCompanion = save.empty() || selected!="all" || !options.character ||
                                   options.simplify || options.packedCollision;
     if (gamePath.empty() || folder.empty() ||
-        (options.withCompanion && (save.empty() || selected=="all" || !options.character || companionOnly)) ||
+        (options.withCompanion && options.residentCount) ||
+        ((options.withCompanion || options.residentCount) &&
+         (save.empty() || selected=="all" || !options.character || companionOnly)) ||
         (companionOnly ? invalidCompanion : !save.empty() && selected=="all"))
         throw std::invalid_argument(usage);
     fs::create_directories(folder);

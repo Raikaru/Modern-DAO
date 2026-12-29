@@ -1,5 +1,6 @@
 #include "pack.h"
 #include "party.h"
+#include "character.h"
 #include "data/dds.h"
 
 #include <algorithm>
@@ -213,6 +214,77 @@ void party()
     reject([](Pack &p){ p.skins[1].weight[0] = 63; });
 }
 
+void rotations()
+{
+    // Encode independent analytic test rotations in each packed layout.
+    for (unsigned width : {32u,64u}) for (unsigned missing = 0; missing < 4; ++missing) {
+        const double components[3] = {-.21,.36,.08};
+        std::uint64_t bits = 0;
+        double remaining = 1;
+        for (unsigned j = 0; j < 3; ++j) {
+            const auto n = width==32 ? 10u : (j==2 ? 20u : 21u);
+            const double unit = .5+components[j]/std::sqrt(2.);
+            const auto value = std::uint64_t(std::llround(unit*((1u<<n)-1)));
+            bits = (bits<<n)|value;
+            remaining -= components[j]*components[j];
+        }
+        const auto q = decodeRotation((bits<<2)|missing,width);
+        unsigned next = 0;
+        for (unsigned j = 0; j < 4; ++j) {
+            const double expected = j==missing ? std::sqrt(remaining) : components[next++];
+            check(std::abs(expected-q[j])<(width==32 ? .002 : .000002),"Quaternion field mismatch");
+        }
+    }
+}
+
+void residentPalettes()
+{
+    Pack area = animated(255,0);
+    auto first = animated(256,1000);
+    first.header.fps = .2f;
+    attachResident(area,first,10);
+    auto second = animated(2,2000);
+    second.header.fps = .4f;
+    attachResident(area,second,5);
+    const auto &roster = area.population;
+    check(area.header.version==crowdAreaVersion && area.header.bones==513 && roster.count==2 &&
+          roster.residents[0].actor.firstBone==255 && roster.residents[0].actor.firstMesh==1 &&
+          roster.residents[1].actor.firstBone==511 && roster.residents[1].actor.firstMesh==2 &&
+          roster.residents[0].seconds==10 && roster.residents[1].seconds==5,
+          "Incorrect resident palette ranges or independent timing");
+    check(area.skins[3].bone[0]==0 && area.skins[3].bone[1]==255 &&
+          area.skins[6].bone[0]==0 && area.skins[6].bone[1]==1,
+          "Resident indices must stay local to each actor");
+    for (Word frame = 0; frame < 3; ++frame) {
+        const auto offset = frame*area.header.bones;
+        check(area.palettes[offset].m[3]==float(frame*255) &&
+              area.palettes[offset+510].m[3]==float(1000+frame*256+255) &&
+              area.palettes[offset+511].m[3]==float(2000+frame*2),"Interleaved resident frame mismatch");
+    }
+    const auto reject = [](Pack &target, const Pack &guest, float duration) {
+        const auto previous = target.population.count;
+        try {
+            attachResident(target,guest,duration);
+        } catch (const std::invalid_argument &) {
+            check(target.population.count==previous,"Rejected character changed population");
+            return;
+        }
+        throw std::runtime_error("Invalid resident input accepted");
+    };
+    reject(area,second,0);
+    reject(area,second,std::numeric_limits<float>::infinity());
+    reject(area,second,2);
+    while (area.population.count<Population::capacity) attachResident(area,second,5);
+    reject(area,second,5);
+    Pack full = animated(256,0);
+    for (int i = 0; i < 7; ++i) attachResident(full,first,10);
+    check(full.header.bones==2048,"Failed to reach legal palette limit");
+    reject(full,second,5);
+    auto partyArea = animated(1,0);
+    attachCompanion(partyArea,animated(1,0));
+    reject(partyArea,second,5);
+}
+
 void distantMesh()
 {
     Pack out;
@@ -255,6 +327,8 @@ int main()
         textureLevels();
         spatialBatches();
         party();
+        rotations();
+        residentPalettes();
         distantMesh();
         return 0;
     } catch (const std::exception &e) {

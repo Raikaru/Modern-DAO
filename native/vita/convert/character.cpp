@@ -17,23 +17,30 @@ using glm::vec4;
 using glm::mat4;
 using glm::quat;
 
+} // namespace
+
 // The game omits the largest component. Reconstruct it with a positive
-// sign, as in Animation::DecodeRotation32, before interpolating rotations.
-quat rotation(Word packed)
+// sign before interpolating rotations. Walking uses three 10-bit fields,
+// while the 64-bit idle stores 21, 21 and 20 bits respectively.
+quat decodeRotation(std::uint64_t packed, unsigned width)
 {
+    require(width==32 || width==64,"Unsupported rotation width");
     float q[4]{};
-    const unsigned missing = packed & 3;
+    const unsigned missing = unsigned(packed & 3);
     float remaining = 1;
-    unsigned shift = 22;
+    unsigned shift = width;
     for (unsigned i = 0; i < 4; ++i) if (i != missing) {
-        q[i] = (float((packed >> shift) & 1023) - 511.5f) * (std::sqrt(2.f)/1023);
+        const unsigned bits = width==32 ? 10 : shift==22 ? 20 : 21;
+        const Word mask = (1u<<bits)-1;
+        shift -= bits;
+        q[i] = (float((packed >> shift) & mask) - .5f*mask) * (std::sqrt(2.f)/mask);
         remaining -= q[i]*q[i];
-        shift -= 10;
     }
     q[missing] = std::sqrt(std::max(0.f,remaining));
     return glm::normalize(quat(q[3],q[0],q[1],q[2]));
 }
 
+namespace {
 struct Key {
     Word time;
     vec3 position{};
@@ -50,7 +57,7 @@ struct Clip {
         require(duration > 0 && duration < 15,"Unsupported movement clip length");
         for (auto node : file.root().children(AnimationNodeList)) {
             const auto target = node.number(AnimationTarget);
-            if (target != 2 && target != 6) continue;
+            if (target != 2 && target != 4 && target != 6) continue;
             require(node.kind(AnimationNodeData) == 0x2000ffffu,"Expected animation data reference");
             const auto ref = node.get<std::array<Word,2>>(AnimationNodeData);
             require((ref[0]>>16) == 0x4000,"Invalid movement track reference");
@@ -58,14 +65,18 @@ struct Clip {
             auto &track = tracks[data::lower(node.text(AnimationNodeName))];
             for (auto item : list.children(AnimationNodeData)) {
                 Key key{item.number(AnimationKeyTime)};
-                if (target == 2) key.orientation = rotation(item.number(AnimationKeyData0));
+                if (target == 2) key.orientation = decodeRotation(item.number(AnimationKeyData0),32);
+                else if (target == 4) {
+                    require(item.kind(AnimationKeyData0)==6,"Expected a packed 64-bit quaternion");
+                    key.orientation = decodeRotation(item.get<std::uint64_t>(AnimationKeyData0),64);
+                }
                 else key.position = {item.get<float>(AnimationKeyData0),item.get<float>(AnimationKeyData1),
                                      item.get<float>(AnimationKeyData2)};
                 require(track.empty() || key.time >= track.back().time,"Unsorted movement keyframes");
                 track.push_back(key);
             }
         }
-        require(tracks.count("root_rotation") && tracks.count("root_translation"),"Missing walking tracks");
+        require(tracks.count("root_rotation") && tracks.count("root_translation"),"Missing animation root tracks");
     }
 
     Key sample(const std::string &name, Word time, Key fallback = {}) const
@@ -343,18 +354,18 @@ struct Bounds {
 };
 
 void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palette,
-          const Clip &rest, const Clip &walk)
+          const Clip &rest, const Clip &loop, Word samples)
 {
     auto &h = pack.header;
-    const Word frames = Word(std::lround(walk.duration*30));
+    const Word frames = samples ? samples : Word(std::lround(loop.duration*30));
     require(frames >= 2 && !palette.empty(),"Missing player animation");
     h.frames = 1 + frames;
-    h.fps = frames / walk.duration;
+    h.fps = frames / loop.duration;
     h.bones = Word(palette.size());
     std::vector<Bounds> bounds(pack.meshes.size()-first);
     for (Word frame = 0; frame < h.frames; ++frame) {
         auto pose = !frame ? rig.pose(rest,0,palette) :
-                            rig.pose(walk,Word(std::lround(65535.*(frame-1)/frames)),palette);
+                            rig.pose(loop,Word(std::lround(65535.*(frame-1)/frames)),palette);
         // Bring the lowest sole to the feet origin. Compute each draw's
         // bounds over both clips using the final quantized blend weights.
         std::vector<Bounds> current(bounds.size());
@@ -410,12 +421,12 @@ void Pack::character(const data::Installation &game, Word lod, Word maxSize)
     skinCharacter(*this,game,outfit,maxSize);
 }
 
-void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize)
+static void skin(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
+                 const Clip &rest, const Clip &loop, Word samples)
 {
     const Word first = Word(pack.meshes.size());
     Rig base;
     std::vector<Word> palette;
-    const Clip rest(game.read("mov.pausewalkf.ani")), walk(game.read("mov.walkf.ani"));
     const MorphNode unchanged;
     std::set<std::string> applied;
     for (const auto &model : outfit.parts) {
@@ -441,7 +452,7 @@ void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &out
                 surface.bones.push_back(paletteIndex(palette,id));
                 surface.attachment = base.nodes[id].bind*transform;
                 surface.attachment[3].y += model.displacement;
-            } else surface.bones = remap(part,body,rig,base,palette,model.head,rest,walk);
+            } else surface.bones = remap(part,body,rig,base,palette,model.head,rest,loop);
             const auto key = data::lower(part.text(MMHName));
             const auto node = model.head ? outfit.morph.find(key) : outfit.morph.end();
             const auto &morph = node==outfit.morph.end() ? unchanged : node->second;
@@ -460,6 +471,20 @@ void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &out
     }
     for (const auto &[name,node] : outfit.morph)
         require(node.positions.empty() || applied.count(name),"Unused face morph stream");
-    bake(pack,first,base,palette,rest,walk);
+    bake(pack,first,base,palette,rest,loop,samples);
+}
+
+void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize)
+{
+    skin(pack,game,outfit,maxSize,Clip(game.read("mov.pausewalkf.ani")),Clip(game.read("mov.walkf.ani")),0);
+}
+
+float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
+               const std::string &animation, Word totalFrames)
+{
+    require(totalFrames>=3 && totalFrames<=600,"Invalid resident frame count");
+    const Clip idle(game.read(animation));
+    skin(pack,game,outfit,maxSize,idle,idle,totalFrames-1);
+    return idle.duration;
 }
 } // namespace dao::vita::convert

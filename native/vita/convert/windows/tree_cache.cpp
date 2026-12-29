@@ -230,13 +230,13 @@ void publish(Staging &stage, const fs::path &destination)
 }
 
 void prepare(const fs::path &game, const fs::path &destination,
-             const fs::path &forest = {}, const fs::path &ruins = {})
+             const fs::path &forest = {}, const fs::path &ruins = {}, const fs::path &market = {})
 {
     const auto tools = folder();
     const auto source = game/"bin_ship"/library;
     Require(fs::is_directory(game/"packages"/"core") && fs::is_directory(game/"modules"/"single player"),
             "Select the installed game root containing packages, modules and bin_ship.");
-    for (const auto &save : {forest,ruins})
+    for (const auto &save : {forest,ruins,market})
         Require(save.empty() || fs::is_regular_file(save),"Expected a copy of the area's savegame.das.");
     verifyLibrary(source);
     Staging stage;
@@ -249,18 +249,21 @@ void prepare(const fs::path &game, const fs::path &destination,
     Staging output(tools,"dao-data-");
     const std::vector<std::wstring> defaults{L"--game",game.wstring(),L"--out",output.path.wstring(),
         L"--bc",L"--simplify",L"--max-texture",L"512",L"--player-lod",L"2"};
-    if (forest.empty() && ruins.empty()) run(tools/converter,defaults);
+    if (forest.empty() && ruins.empty() && market.empty()) run(tools/converter,defaults);
     else {
-        const auto build = [&](const wchar_t *name, const fs::path &save) {
+        const auto build = [&](const wchar_t *name, const fs::path &save, bool residents) {
             auto arguments = defaults;
             arguments.insert(arguments.end(),{L"--area",name});
-            if (!save.empty())
-                arguments.insert(arguments.end(),{L"--save",fs::absolute(save).wstring(),L"--with-companion"});
+            if (!save.empty()) {
+                arguments.insert(arguments.end(),{L"--save",fs::absolute(save).wstring()});
+                if (residents) arguments.insert(arguments.end(),{L"--residents",L"4"});
+                else arguments.push_back(L"--with-companion");
+            }
             run(tools/converter,arguments);
         };
-        build(L"forest",forest);
-        build(L"ruins",ruins);
-        build(L"denerim",{});
+        build(L"forest",forest,false);
+        build(L"ruins",ruins,false);
+        build(L"denerim",market,true);
     }
     publish(output,tools/L"data");
     std::puts("Complete. The six private area files are in data next to the tools.");
@@ -284,21 +287,23 @@ int wmain(int argc, wchar_t **argv)
         if (option==L"--local" && argc==4) generate(argv[2],argv[3]);
         else if (option==L"--game" && argc==5 && std::wstring(argv[3])==L"--out")
             prepare(fs::absolute(argv[2]),argv[4]);
-        else if (option==L"--build" && argc<=5) {
+        else if (option==L"--build" && argc<=6) {
             std::wstring root = argc>=3 ? argv[2] : L"";
             std::wstring forest = argc>=4 ? argv[3] : L"";
             std::wstring ruins = argc>=5 ? argv[4] : L"";
+            std::wstring market = argc>=6 ? argv[5] : L"";
             if (root.empty()) {
                 root = prompt(L"Enter the installed game folder containing bin_ship and packages.");
                 Require(!root.empty(),"Missing game directory");
-                std::wcout << L"Optional party saves require the 1.01 viewer. For the original waypoint "
-                              L"and solo player, press Enter at each prompt.\n";
+                std::wcout << L"Optional party saves require viewer 1.01 or newer. Market residents require "
+                              L"1.02. For the original solo areas, press Enter at all three prompts.\n";
                 forest = prompt(L"Forest Clearing savegame.das path, or Enter to skip");
                 ruins = prompt(L"Elven Ruins savegame.das path, or Enter to skip");
+                market = prompt(L"Denerim Market savegame.das for four residents, or Enter to skip");
             }
-            prepare(fs::absolute(root),{},forest,ruins);
+            prepare(fs::absolute(root),{},forest,ruins,market);
         } else {
-            std::puts("dao_tree_cache --build [INSTALL [FOREST_SAVE [RUINS_SAVE]]]\n"
+            std::puts("dao_tree_cache --build [INSTALL [FOREST_SAVE [RUINS_SAVE [MARKET_SAVE]]]]\n"
                       "dao_tree_cache --game INSTALL --out NEW_CACHE");
             return option==L"--help" ? 0 : 1;
         }

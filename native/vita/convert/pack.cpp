@@ -172,6 +172,22 @@ void Pack::write(const fs::path &file, View physics)
     require(*reinterpret_cast<const unsigned char *>(&endian) == 1, "Converter requires a little-endian host");
     auto &h = header;
     const bool characterOnly = !physics.p && !physics.size;
+    const bool crowd = h.version==crowdAreaVersion;
+    if (crowd) {
+        require(!characterOnly && population.count && population.count<=Population::capacity,
+                "Invalid resident count");
+        Word first = 0, bone = 0;
+        for (Word i = 0; i < population.count; ++i) {
+            const auto &entry = population.residents[i];
+            const auto &actor = entry.actor;
+            require(actor.firstMesh>first && actor.firstMesh<meshes.size() &&
+                    actor.firstBone>bone && actor.firstBone<=bone+256 && actor.firstBone<h.bones &&
+                    entry.seconds>0 && std::isfinite(entry.seconds),"Invalid resident bounds");
+            first = actor.firstMesh;
+            bone = actor.firstBone;
+        }
+        require(h.bones-bone<=256,"Resident exceeds byte bone range");
+    }
     require(supportedAreaVersion(h.version) &&
             (h.version != partyAreaVersion ||
              (!characterOnly && member.firstMesh && member.firstMesh < meshes.size() &&
@@ -185,7 +201,7 @@ void Pack::write(const fs::path &file, View physics)
     require(pixels.size()<=56*1024*1024,"Texture payload exceeds 56 MiB, use --bc or reduce --max-texture");
     require(!meshes.empty() && meshes.size() <= 8192 && instances.size() <= 32768 &&
             vertices.size() <= 1500000 && indices.size() <= 6000000 && textures.size() <= 2048 &&
-            rooms.size() <= 32 && h.bones <= 256 && h.frames <= 600 &&
+            rooms.size() <= 32 && h.bones <= (crowd ? 2048u : 256u) && h.frames <= 600 &&
             (characterOnly || (physics.p && physics.size >= 16 && physics.size <= 16*1024*1024)),
             "Area exceeds handheld limits");
     h.rooms = Word(rooms.size());
@@ -230,6 +246,7 @@ void Pack::write(const fs::path &file, View physics)
     writeVector(out,rooms);
     if (h.version == partyAreaVersion)
         out.write(reinterpret_cast<const char *>(&member),sizeof(member));
+    if (crowd) out.write(reinterpret_cast<const char *>(&population),sizeof(population));
     writeVector(out,pixels);
     require(out.tellp() <= std::streamoff(80*1024*1024),"Area exceeds 80 MiB file limit");
     out.close();

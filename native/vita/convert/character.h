@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pack.h"
+#include <glm/gtc/quaternion.hpp>
 
 namespace dao::vita::convert {
 // Diffuse channels and their opacities as stored in the material tint file.
@@ -32,6 +33,11 @@ struct Outfit {
 gfx::Image characterTexture(const data::Installation &game, const Textures &maps, const Part &part,
                             const MorphNode &node, Word maxSize);
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
+glm::quat decodeRotation(std::uint64_t packed, unsigned width);
+float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
+               const std::string &animation, Word totalFrames);
+void residents(Pack &pack, const data::Installation &game, const data::fs::path &save,
+               const data::Party &party, Word count, Word lod, Word maxSize);
 void companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
                const data::Party &party, Word lod, Word maxSize);
 } // namespace dao::vita::convert

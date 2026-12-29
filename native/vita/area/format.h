@@ -8,7 +8,10 @@
 namespace dao::vita {
 constexpr std::uint32_t areaVersion = 2;
 constexpr std::uint32_t partyAreaVersion = 3;
-constexpr bool supportedAreaVersion(std::uint32_t v) { return v == areaVersion || v == partyAreaVersion; }
+constexpr std::uint32_t crowdAreaVersion = 4;
+constexpr bool supportedAreaVersion(std::uint32_t v) {
+    return v == areaVersion || v == partyAreaVersion || v == crowdAreaVersion;
+}
 constexpr std::uint32_t noSkin = 0xffffffffu;
 enum MeshFlag : std::uint32_t {
     cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16
@@ -55,6 +58,21 @@ struct PartyMember {
     float spawn[3] = {}, yaw = 0, height = 0, radius = 0;
 };
 static_assert(sizeof(PartyMember) == 32);
+
+// DAV v4 stores a fixed-size roster after rooms instead of the v3 follower.
+// Each actor occupies the mesh and bone ranges up to the next actor or
+// end of the table. Skin indices are local to that actor's bone range.
+// Pose zero is the resting pose. Frames [1,frames) loop over 'seconds'.
+struct Resident {
+    PartyMember actor;
+    float seconds = 0;
+};
+struct Population {
+    static constexpr unsigned capacity = 12;
+    std::uint32_t count = 0;
+    Resident residents[capacity]{};
+};
+static_assert(sizeof(Population) == 436);
 
 struct Texture {
     std::uint32_t width, height, format, levels, offset, bytes;
