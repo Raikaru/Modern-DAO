@@ -13,6 +13,9 @@
 #include "Multithreading/Mutex.h"
 #include "ChunkPool.h"
 #include "Renderer/LightState.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/AssetNames.h"
+#endif
 #include <stddef.h>
 #include <iosfwd>
 
@@ -217,6 +220,9 @@ class GraphicsStructuresManager : public Graphics::IGraphicsStructuresManager
     // +0xB0, 0x44 bytes: ChunkPool<Renderer::LightStateOwner>, built `push 500 (0x1F4); call
     // 0x005793F0` (two vectors, a count at +0x20, a Mutex at +0x24).
     ChunkPool<Renderer::LightStateOwner> lightStatePool;
+#ifdef DAO_LINUX_ENGINE
+    ::dao::port::AssetNames meshNames, blueprintNames;
+#endif
 };
 
 // The three free entry points of the manager (0x005557F0, 0x00555800, 0x00555810): each jumps to the static

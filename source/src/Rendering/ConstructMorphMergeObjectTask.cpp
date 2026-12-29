@@ -1144,6 +1144,17 @@ Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::G
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     unsigned int count = meshes.InlineSize();
+#ifdef DAO_LINUX_ENGINE
+    const unsigned i = meshNames.first(*name, count, [&](unsigned slot) {
+        return meshes[slot].target && meshes[slot].Get()->GetName()->EqualsNoCase(*name);
+    });
+    if (i < count)
+    {
+        Multithreading::SynchSafePointer<Mesh> local(meshes[i]);
+        local.MakeStrong();
+        return local;
+    }
+#else
     unsigned int i = 0;
     if (i < count)
     {
@@ -1164,6 +1175,7 @@ Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::G
             ++i;
         } while (i < count);
     }
+#endif
     return Multithreading::SynchSafePointer<Mesh>(0);
 }
 
@@ -1231,6 +1243,17 @@ Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsSt
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     unsigned int count = objectBlueprints.InlineSize();
+#ifdef DAO_LINUX_ENGINE
+    const unsigned i = blueprintNames.first(*name, count, [&](unsigned slot) {
+        return objectBlueprints[slot].target && objectBlueprints[slot].Get()->name.EqualsNoCase(*name);
+    });
+    if (i < count)
+    {
+        Multithreading::SynchSafePointer<ObjectBlueprint> local(objectBlueprints[i]);
+        local.MakeStrong();
+        return local;
+    }
+#else
     unsigned int i = 0;
     if (i < count)
     {
@@ -1252,6 +1275,7 @@ Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsSt
             ++i;
         } while (i < count);
     }
+#endif
     return Multithreading::SynchSafePointer<ObjectBlueprint>(0);
 }
 
@@ -1458,6 +1482,9 @@ void GraphicsStructures::GraphicsStructuresManager::PurgeExpired()
         else
         {
             meshes.VectorEraseAt(i);
+#ifdef DAO_LINUX_ENGINE
+            meshNames.erase(i);
+#endif
         }
     }
 
@@ -1471,6 +1498,9 @@ void GraphicsStructures::GraphicsStructuresManager::PurgeExpired()
         else
         {
             objectBlueprints.VectorEraseAt(i);
+#ifdef DAO_LINUX_ENGINE
+            blueprintNames.erase(i);
+#endif
         }
     }
 
@@ -1496,6 +1526,9 @@ void GraphicsStructures::GraphicsStructuresManager::AddMesh(Multithreading::Sync
     Multithreading::ScopedLock lock(&mutex, false);
     lock.Lock(-1);
     meshes.push_back(*handle);
+#ifdef DAO_LINUX_ENGINE
+    meshNames.append(handle->target ? handle->Get()->GetName() : nullptr);
+#endif
     meshes.Back().MakeWeak();
 }
 
@@ -1599,6 +1632,9 @@ void GraphicsStructures::GraphicsStructuresManager::AddObjectBlueprint(
         Multithreading::ScopedLock lock(&mutex, false);
         lock.Lock(-1);
         objectBlueprints.push_back(*handle);
+#ifdef DAO_LINUX_ENGINE
+        blueprintNames.append(&handle->Get()->name);
+#endif
         objectBlueprints.Back().MakeWeak();
     }
 }

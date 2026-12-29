@@ -4,6 +4,9 @@
 #include "ECResMan/ResourceSource.h"
 #include "ECFileAccess/FileAccess.h"
 #include "Resource.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/ArchiveIndex.h"
+#endif
 namespace ECBase
 {
 class ECString;
@@ -51,5 +54,9 @@ class ErfSource : public ResourceSource
     ECBase::ECDynArray<Resource> resources; // +0xBC
     bool flag;                              // +0xCC
     char padCD[3];
+#ifdef DAO_LINUX_ENGINE
+    Resource *Find(ECBase::ECString *name) override;
+    ::dao::port::ArchiveIndex directory;
+#endif
 };
 } // namespace ECResMan

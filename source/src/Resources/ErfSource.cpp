@@ -282,6 +282,9 @@ bool ECResMan::ErfSource::Empty(bool a, bool b)
 void ECResMan::ErfSource::Close()
 {
     closed = true;
+#ifdef DAO_LINUX_ENGINE
+    directory.clear();
+#endif
     bool all = true;
 
     ResourceMap::Cursor it;
@@ -345,6 +348,10 @@ static inline void WriteOffset(Resource *resource, unsigned int value)
 // FUNCTION: 0x004D1040
 bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *entries)
 {
+#ifdef DAO_LINUX_ENGINE
+    directory.clear();
+    const bool fresh = map.empty();
+#endif
     bool ok = false;
     ResMan *manager = Manager();
     switch (formatVersion)
@@ -412,8 +419,26 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
         break;
     }
     }
+#ifdef DAO_LINUX_ENGINE
+    // Duplicate names or a partial load can leave rows out of the map.
+    // Keep using that map whenever there is no one-to-one correspondence.
+    if (fresh && ok && map.size() == count)
+        directory.build(resources);
+#endif
     return ok;
 }
+
+#ifdef DAO_LINUX_ENGINE
+Resource *ECResMan::ErfSource::Find(ECBase::ECString *name)
+{
+    if (closed || !open)
+        return nullptr;
+    if (directory.empty() || map.size() != resources.size())
+        return ResourceSource::Find(name);
+    Resource *result = directory.find(resources, *name);
+    return result && result->length ? result : nullptr;
+}
+#endif
 
 // FUNCTION: 0x004D16B0
 bool ECResMan::ErfSource::LoadDirectory()
@@ -457,6 +482,9 @@ bool ECResMan::ErfSource::Add(ECBase::ECString *inputName, unsigned int size)
             Resource *resource = Manager()->FindResourceInSource(inputName, &name, kReadPriorityLow, 0);
             if (resource != 0)
             {
+#ifdef DAO_LINUX_ENGINE
+                directory.clear();
+#endif
                 result = true;
                 ECBase::ECString lowered = inputName->ToLowerAscii();
                 Resource *found = *map.Find(&lowered);
