@@ -70,3 +70,21 @@ inputs. Compare simulation time, displayed frame intervals, missed
 refreshes, and all movement and contact counters. The solo area provides
 a control. The enabled host test also exercises repeated startup,
 shutdown, changing poses, revision wraparound and alternating kernels.
+
+## Display-rate party motion
+
+`-DDAO_AREA_INTERPOLATED_POSES=ON` makes scene preparation sample the
+moving party's original animation clip at the same fraction used by the
+camera and actor transforms. The 30 Hz controller still advances the walk
+phase only by accepted movement. The display fraction interpolates that
+phase through loop boundaries and the existing stand-to-walk blend. It
+never advances AI, movement, collision or resident clocks. Repeating a
+view reuses the last pose, and a full-fraction view uses the exact end
+of the simulation tick. A stationary pose needs no extra update.
+
+The option defaults off. It moves party skinning work from simulation into
+scene preparation, so compare the sum of those counters. While walking at
+60 Hz it can require two pose samples per 30 Hz tick. No additional
+full-size pose arrays are allocated. The same optional two-thread split
+handles both members when both are moving. A populated DAV v5 uses the
+two moving members' shared palette and keeps resident clips separate.

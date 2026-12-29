@@ -171,6 +171,9 @@ void Scene::reset()
     pitch = -.21f;
     distance = playerParts.empty() ? 0.f : 3.35f;
     leaderCycle = memberCycle = {};
+#ifdef DAO_AREA_INTERPOLATED_POSES
+    previousLeader = previousMember = displayedLeader = displayedMember = {};
+#endif
     counts = {};
     ticks = lastIdleUpdate = 0;
     messageTime = 0;
@@ -233,22 +236,64 @@ void Scene::tick(Input input, Physics::Clock clock)
     updateCamera();
     if (input.inspect) inspect();
     if (clock) lastPhysics = clock() - start;
+#ifdef DAO_AREA_INTERPOLATED_POSES
+    // Gameplay owns only the two endpoint clocks. Defer skinning until
+    // prepare(), avoiding two full pose evaluations on a simulation frame.
+    previousLeader = leaderCycle;
+    previousMember = memberCycle;
+    leaderCycle.advance(stride,assets.header);
+    if (hasCompanion()) memberCycle.advance(member.travelled,assets.header);
+#else
     const bool leaderMoved = leaderCycle.advance(stride,assets.header);
     const bool memberMoved = hasCompanion() && memberCycle.advance(member.travelled,assets.header);
+    updatePartyPose(leaderCycle,memberCycle,leaderMoved,memberMoved);
+#endif
+}
+
+void Scene::updatePartyPose(const Cycle &leader, const Cycle &member, bool leaderMoved, bool memberMoved)
+{
 #ifdef DAO_AREA_PARALLEL_SKINNING
     if (leaderMoved && memberMoved && partySkinning) {
         // The NEON kernel transposes the shared moving-party palette.
         // Finish both playheads before either thread starts reading it.
         const unsigned bones = assets.partyBones();
-        samplePalette(leaderCycle, 0, assets.member.firstBone);
-        samplePalette(memberCycle, assets.member.firstBone, bones);
+        samplePalette(leader, 0, assets.member.firstBone);
+        samplePalette(member, assets.member.firstBone, bones);
         partySkinning->update(pose.data(), bones, usingNeon());
         return;
     }
 #endif
-    if (leaderMoved) animate(leaderCycle,false);
-    if (memberMoved) animate(memberCycle,true);
+    if (leaderMoved) animate(leader,false);
+    if (memberMoved) animate(member,true);
 }
+
+#ifdef DAO_AREA_INTERPOLATED_POSES
+void Scene::renderPartyPose(float fraction)
+{
+    if (!assets.header.bones) return;
+    const auto sample = [&](Cycle start, Cycle end) {
+        if (fraction <= 0) return start;
+        if (fraction >= 1) return end;
+        // Walk clocks always advance with accepted planar distance, even
+        // while the controller turns. Interpolate through a loop boundary.
+        const float period = float(assets.header.frames-1);
+        float delta = end.walk-start.walk;
+        if (delta < 0) delta += period;
+        float phase = start.walk + fraction*delta;
+        if (phase >= period) phase -= period;
+        return Cycle{phase,start.blend+fraction*(end.blend-start.blend)};
+    };
+    const auto changed = [](Cycle a, Cycle b) {
+        return a.blend != b.blend || (b.blend > 0 && a.walk != b.walk);
+    };
+    const auto leader = sample(previousLeader,leaderCycle);
+    const auto member = sample(previousMember,memberCycle);
+    updatePartyPose(leader,member,changed(displayedLeader,leader),
+                    hasCompanion() && changed(displayedMember,member));
+    displayedLeader = leader;
+    displayedMember = member;
+}
+#endif
 
 void Scene::updateCamera(bool findClearView)
 {
@@ -438,6 +483,9 @@ Scene::View Scene::renderView(float fraction) const
 
 void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fraction)
 {
+#ifdef DAO_AREA_INTERPOLATED_POSES
+    renderPartyPose(fraction);
+#endif
     const auto view = renderView(fraction);
     const auto &eye = view.eye, &ahead = view.ahead;
     const auto right = Vec3{std::cos(view.yaw),-std::sin(view.yaw),0};

@@ -67,6 +67,11 @@ private:
         float walk = 0, blend = 0;
         bool advance(float stride, const Header &h);
     };
+    void updatePartyPose(const Cycle &leader, const Cycle &member, bool playerMoved, bool memberMoved);
+#ifdef DAO_AREA_INTERPOLATED_POSES
+    void renderPartyPose(float fraction);
+    Cycle previousLeader, previousMember, displayedLeader, displayedMember;
+#endif
     void animate(const Cycle &cycle, bool guest);
     void samplePalette(const Cycle &cycle, unsigned first, unsigned end);
     void poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,

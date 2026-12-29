@@ -250,6 +250,30 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
             expect(sampled && r.pose != rest && !scene.stats().moves,"stationary scene idle loop");
             scene.reset();
         }
+#ifdef DAO_AREA_INTERPOLATED_POSES
+        // Sample a midpoint twice and then revisit the two endpoints.
+        // Only the display pose can change. Input, collision and the
+        // animation clocks must remain untouched by redraws.
+        scene.tick({0,.6f});
+        const auto travelled = scene.stats().travelled;
+        const auto motion = scene.physics().feet();
+        const auto readPose = [&](float fraction) {
+            scene.prepare(frame,960,544,fraction);
+            r.render(frame);
+            return r.pose;
+        };
+        expect(readPose(0) == rest,"interpolation lost starting pose");
+        const auto mid = readPose(.5f);
+        expect(readPose(.5f) == mid,"midpoint is not repeatable");
+        const auto full = readPose(1);
+        if (travelled > .001f)
+            expect(mid != rest && mid != full && full != rest,"missing intermediate pose");
+        expect(readPose(.5f) == mid && readPose(1) == full,"out-of-order redraw moved playhead");
+        const auto after = scene.physics().feet();
+        expect(motion.x == after.x && motion.y == after.y && motion.z == after.z &&
+               scene.stats().travelled == travelled,"interpolation advanced gameplay");
+        scene.reset();
+#endif
         for (unsigned i = 0; i < 25; ++i) scene.tick({0,.6f});
         for (unsigned m = 0; m < 4; ++m) {
             scene.prepare(frame,720,408);
