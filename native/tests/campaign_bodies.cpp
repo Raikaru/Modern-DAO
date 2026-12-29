@@ -462,6 +462,28 @@ void triggerMotion()
     close(leave.motionB.velocity.x, 1.15f / step, .0001f, "trigger leave velocity");
 }
 
+void shapeResponseFlags()
+{
+    for (const unsigned flags : {1u << 5, 1u << 12}) {
+        World world({});
+        world.configure(dt, 1, false);
+        auto floor = box({2, 2, .25f}, 5);
+        floor.flags = flags;
+        const auto surface = world.createBody(at({0, 0, -.25f}, floor));
+        auto moving = movable();
+        moving.velocity.z = -3;
+        const auto id = world.createBody(at({0, 0, .6f}, box({.2f, .2f, .2f}, 1)), moving);
+        tick(world, 25);
+        const auto z = world.state(id).position.z;
+        if (flags == (1u << 5))
+            check(z > .1f, "feature indices preserve contact response");
+        else
+            check(z < -.5f, "disabled response permits passage");
+        const auto hit = world.ray({1, 0, 1}, {0, 0, -2});
+        check(hit && hit->info.body == surface, "response flags leave surface queries enabled");
+    }
+}
+
 void compoundMaterials()
 {
     auto left = box({.75f, .75f, .5f}, 5), right = left;
@@ -823,6 +845,7 @@ int main()
         triggers();
         triggerOwnership();
         triggerMotion();
+        shapeResponseFlags();
         compoundMaterials();
         contacts();
         movingContacts();

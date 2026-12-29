@@ -10,7 +10,8 @@ namespace settings = port::physics;
 namespace {
 // Shape flags in the static stream and game shape descriptors.
 constexpr uint32_t disableContact = 1 << 4;
-constexpr uint32_t disableResponse = 1 << 5;
+// Bit 5 requests triangle feature indices. Bit 12 suppresses impulses.
+constexpr uint32_t disableResponse = 1 << 12;
 constexpr uint32_t disableRaycast = 1 << 6;
 constexpr uint32_t disableSceneQuery = 1 << 14;
 constexpr uint32_t actorDisableContact = 1, actorDisableResponse = 2;
