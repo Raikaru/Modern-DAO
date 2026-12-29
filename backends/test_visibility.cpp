@@ -3,6 +3,7 @@
 #if defined(DAO_LINUX_ENGINE)
 #include "visibility.hpp"
 #include <stdexcept>
+#include <vector>
 namespace visibility {
 using namespace Umbra;
 using Byte = unsigned char;
@@ -108,6 +109,93 @@ Matrix4x4 Translate(float x, float y, float z)
     return m;
 }
 
+#if defined(DAO_LINUX_ENGINE)
+// Exercise cell changes, disabled objects, payload changes and swap-removal
+// across several membership words. The reference walks every live object in
+// slot order. Use simple boxes fully inside or outside an orthographic view.
+void CheckMembership()
+{
+    struct Recorder final : Commander {
+        std::vector<void *> depth, color;
+        void command(unsigned id) override
+        {
+            if (id == 0x90) depth.push_back(getInstance()->getUserPointer());
+            if (id == 0x30) color.push_back(getInstance()->getUserPointer());
+        }
+    };
+    struct Slot {
+        Object *object;
+        unsigned *payload;
+        Cell *cell;
+        bool enabled, outside, unbounded, occluder;
+    };
+    Frustum f;
+    f.left = f.bottom = -5;
+    f.right = f.top = 5;
+    f.nearPlane = 1;
+    f.farPlane = 10;
+    f.ortho = 1;
+    auto *camera = Camera::create();
+    camera->setCameraToCellMatrix(Translate(0, 0, 0));
+    camera->setFrustum(f);
+    Cell *cells[] = {Cell::create(), Cell::create(), Cell::create()};
+    auto *model = OBBModel::create({-1, -1, -1}, {1, 1, 1});
+    std::array<unsigned, 321> ids{};
+    std::vector<Slot> slots;
+    auto apply = [](const Slot &s) {
+        s.object->setUserPointer(s.payload);
+        s.object->setCell(s.cell);
+        s.object->set(Object::Enabled, s.enabled);
+        s.object->set(Object::Unbounded, s.unbounded);
+        s.object->set(Object::Occluder, s.occluder);
+        s.object->setObjectToCellMatrix(Translate(s.outside ? 20.f : 0.f, 0, 4));
+    };
+    auto check = [&](Cell *cell, unsigned flags, unsigned mask) {
+        Recorder expected, actual;
+        camera->setCell(cell);
+        camera->setBitMask(mask);
+        camera->setParameters(1280, 720, flags, 1.f, 1.f);
+        camera->resolveVisibility(&actual, 1, 0);
+        for (const auto &s : slots) {
+            if (!cell || !mask || s.cell != cell || !s.enabled || !s.payload) continue;
+            if ((flags & 1) && s.outside && !s.unbounded) continue;
+            expected.color.push_back(s.payload);
+            if ((flags & 2) && s.occluder) expected.depth.push_back(s.payload);
+        }
+        Check(expected.color == actual.color && expected.depth == actual.depth,
+              "Cell membership, culling or draw order changed");
+    };
+    for (unsigned i = 0; i < ids.size(); ++i) {
+        ids[i] = i;
+        slots.push_back({Object::create(model), &ids[i], cells[i % 3], i % 5 != 0,
+                         i % 4 == 0, i % 6 == 0, i % 7 == 0});
+        apply(slots.back());
+    }
+    Check(!model->release(), "Object lost shared model");
+    check(nullptr, 3, 1);
+    check(cells[1], 3, 0);
+    for (unsigned n = 0; !slots.empty(); ++n) {
+        const auto index = (n * 67 + 63) % slots.size();
+        auto &slot = slots[index];
+        slot.cell = n % 7 ? cells[(n + 1) % 3] : nullptr;
+        slot.enabled = !slot.enabled;
+        slot.outside = !slot.outside;
+        slot.unbounded = !slot.unbounded;
+        slot.occluder = !slot.occluder;
+        if (n % 4 == 0) slot.payload = nullptr;
+        apply(slot);
+        for (auto *cell : cells) check(cell, 3, 1);
+        const auto hole = (n * 13 + 64) % slots.size();
+        Check(slots[hole].object->release(), "Object retained after removal");
+        slots[hole] = slots.back();
+        slots.pop_back();
+        for (auto *cell : cells) check(cell, n % 4, 1);
+    }
+    camera->release();
+    for (auto *cell : cells) Check(cell->release(), "Cell retained after removal");
+}
+#endif
+
 void Test(FILE *f)
 {
     Services services;
@@ -206,6 +294,9 @@ void Test(FILE *f)
         cell->release();
         other->release();
     }
+#if defined(DAO_LINUX_ENGINE)
+    CheckMembership();
+#endif
     Library::exit();
     fprintf(stderr, "Created %u destroyed %u live %zu errors %u\n",
             services.creates,services.destroys,services.queries.size(),services.errors);

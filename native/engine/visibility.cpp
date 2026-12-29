@@ -1,11 +1,13 @@
 // Single-cell CPU visibility. No occlusion queries are issued. A plane
 // can reject a volume only if every point is outside that plane.
 #include "visibility.hpp"
+#include "Port/ActiveSlots.h"
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <chrono>
-#include <mutex>
 #include <memory>
+#include <mutex>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -24,25 +26,75 @@ mat4 readMatrix(const Matrix4x4 &m)
     memcpy(&a, &m, sizeof(a));
     return a;
 }
+// Keep the broad phase independent of the handle map and shared model
+// ownership. Model bounds are immutable. Movement updates the transform
+// in place, and flags and cell changes update the corresponding slot.
+struct Proxy
+{
+    mat4 transform{1.f};
+    vec3 center, extent;
+    bool unbounded = false;
+};
+// Cameras and cells are few. Keep their state out of every object and
+// model record. A cell remembers active slots in their original order.
+struct Space
+{
+    mat4 transform{1.f};
+    Frustum lens;
+    unsigned mask = ~0u;
+    ::dao::port::ActiveSlots members;
+};
 struct Entry
 {
     std::shared_ptr<ReferenceCount> handle;
     std::shared_ptr<Entry> cell, model;
     void *user = nullptr;
-    mat4 transform{1.f};
-    Frustum lens;
+    std::unique_ptr<Space> space;
     vec3 center{0}, extent{0};
-    unsigned flags = 1, mask = ~0u;
+    unsigned flags = 1;
+    size_t slot = 0; // Objects only
+
+    void mark(bool active)
+    {
+        if (cell)
+            cell->space->members.set(slot, active);
+    }
+    void refresh()
+    {
+        if (model)
+            mark(user && (flags & (1u << Object::Enabled)));
+    }
 };
 struct Visibility
 {
     std::recursive_mutex lock;
     std::unordered_map<const ReferenceCount *, std::shared_ptr<Entry>> handles;
     std::vector<Entry *> objects;
+    std::vector<Proxy> bounds;
+
+    // Swap the same last object into the hole as the original linear
+    // search. Preserve slot order for the depth and final callbacks.
+    void erase(Entry &removed)
+    {
+        removed.mark(false);
+        auto &last = *objects.back();
+        if (&removed != &last)
+        {
+            last.mark(false);
+            last.slot = removed.slot;
+            objects[last.slot] = &last;
+            bounds[last.slot] = bounds.back();
+            last.refresh();
+        }
+        objects.pop_back();
+        bounds.pop_back();
+    }
     template <class T> T *add()
     {
         auto e = std::make_shared<Entry>();
         auto h = std::make_shared<T>();
+        if constexpr (std::is_same_v<T, Camera> || std::is_same_v<T, Cell>)
+            e->space = std::make_unique<Space>();
         e->handle = h;
         handles.emplace(h.get(), e);
         return h.get();
@@ -93,12 +145,11 @@ struct Scope
     }
 };
 
-bool intersects(const Entry &object, const mat4 &clip)
+bool intersects(const Proxy &bounds, const mat4 &clip)
 {
-    if ((object.flags & (1u << Object::Unbounded)) || !object.model)
+    if (bounds.unbounded)
         return true;
-    const auto &bounds = *object.model;
-    const auto m = glm::transpose(clip * object.transform);
+    const auto m = glm::transpose(clip * bounds.transform);
     const vec4 planes[] = {m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[2], m[3] - m[2]};
     for (const auto &plane : planes)
     {
@@ -120,6 +171,7 @@ void Library::exit()
 {
     Access r;
     r->objects.clear();
+    r->bounds.clear();
     r->handles.clear();
 }
 LibraryDefs::Services::Services() = default;
@@ -217,15 +269,7 @@ bool ReferenceCount::release() const
         return false;
     const bool last = it->second.use_count() == 1;
     if (it->second->model)
-    {
-        auto &v = r->objects;
-        auto pos = std::find(v.begin(), v.end(), it->second.get());
-        if (pos != v.end())
-        {
-            *pos = v.back();
-            v.pop_back();
-        }
-    }
+        r->erase(*it->second);
     r->handles.erase(it);
     return last;
 }
@@ -235,7 +279,13 @@ void *ReferenceCount::getUserPointer() const
 }
 void ReferenceCount::setUserPointer(void *user)
 {
-    Access()->at(this).user = user;
+    Access r;
+    auto &e = r->at(this);
+    if (e.user != user)
+    {
+        e.user = user;
+        e.refresh();
+    }
 }
 Camera *Camera::create()
 {
@@ -272,32 +322,44 @@ Object *Object::create(Model *model)
     auto *p = r->add<Object>();
     auto &e = r->at(p);
     e.model = r->get(model);
+    e.slot = r->objects.size();
+    r->bounds.push_back({mat4(1.f), e.model->center, e.model->extent});
     r->objects.push_back(&e);
     return p;
 }
 void Cell::setCellToWorldMatrix(const Matrix4x4 &m)
 {
-    Access()->at(this).transform = readMatrix(m);
+    Access()->at(this).space->transform = readMatrix(m);
 }
 void Object::setObjectToCellMatrix(const Matrix4x4 &m)
 {
-    Access()->at(this).transform = readMatrix(m);
+    Access r;
+    r->bounds[r->at(this).slot].transform = readMatrix(m);
 }
 void Object::setCell(Cell *c)
 {
     Access r;
-    r->at(this).cell = r->get(c);
+    auto &e = r->at(this);
+    if ((e.cell ? e.cell->handle.get() : nullptr) == c)
+        return;
+    e.mark(false);
+    e.cell = r->get(c);
+    e.refresh();
 }
 void Object::set(Property prop, bool value)
 {
     Access r;
     if (unsigned(prop) >= 32)
         return;
-    auto &flags = r->at(this).flags;
-    if (value)
-        flags |= 1u << prop;
-    else
-        flags &= ~(1u << prop);
+    auto &e = r->at(this);
+    const auto bit = 1u << prop;
+    if (bool(e.flags & bit) == value)
+        return;
+    e.flags ^= bit;
+    if (prop == Enabled)
+        e.refresh();
+    else if (prop == Unbounded)
+        r->bounds[e.slot].unbounded = value;
 }
 bool Object::test(Property prop) const
 {
@@ -310,15 +372,15 @@ void Camera::setCell(Cell *cell)
 }
 void Camera::setBitMask(unsigned mask)
 {
-    Access()->at(this).mask = mask;
+    Access()->at(this).space->mask = mask;
 }
 void Camera::setFrustum(const Frustum &f)
 {
-    Access()->at(this).lens = f;
+    Access()->at(this).space->lens = f;
 }
 void Camera::setCameraToCellMatrix(const Matrix4x4 &m)
 {
-    Access()->at(this).transform = readMatrix(m);
+    Access()->at(this).space->transform = readMatrix(m);
 }
 void Camera::setParameters(int, int, unsigned flags, float, float)
 {
@@ -330,7 +392,7 @@ void Camera::resolveVisibility(Commander *sink, int, float) const
         return;
     Access r;
     auto &camera = r->at(this);
-    auto &f = camera.lens;
+    auto &f = camera.space->lens;
     const bool valid =
         f.left != f.right && f.top != f.bottom && f.nearPlane != f.farPlane && (f.ortho || f.nearPlane > 0.f);
     mat4 projection(1.f);
@@ -341,24 +403,22 @@ void Camera::resolveVisibility(Commander *sink, int, float) const
         else
             projection = glm::frustumLH_ZO(f.left, f.right, f.bottom, f.top, f.nearPlane, f.farPlane);
     }
-    auto view = glm::inverse(camera.transform);
+    auto view = glm::inverse(camera.space->transform);
     const auto clip = projection * view;
     Event e;
     Scope scope(&e);
     memcpy(&e.view, &view, sizeof(view));
     memcpy(&e.projection, &projection, sizeof(projection));
     sink->command(0);
-    if (!camera.cell || !camera.mask)
+    if (!camera.cell || !camera.space->mask)
         return;
     std::vector<Entry *> visible;
-    for (auto *obj : r->objects)
-    {
-        if (!obj->user || obj->cell != camera.cell || !(obj->flags & 1))
-            continue;
-        if (valid && (camera.flags & 1) && !intersects(*obj, clip))
-            continue;
-        visible.push_back(obj);
-    }
+    const auto &members = camera.cell->space->members;
+    const bool cull = valid && (camera.flags & 1);
+    members.each([&](std::size_t i) {
+        if (!cull || intersects(r->bounds[i], clip))
+            visible.push_back(r->objects[i]);
+    });
     // The main camera needs a depth prepass even without hardware
     // occlusion queries. Its end callback copies depth and clears targets.
     if (camera.flags & 2)
