@@ -1,0 +1,88 @@
+DAO Vita local area converter for Windows, release 1.00
+======================================================
+
+Use a 64-bit Windows 10 or 11 PC with your own working Dragon Age Origins
+base campaign installation. These tools are unsigned. Run a trusted build
+from an ordinary, writable private folder. A game install with English
+folder names can live anywhere, including a path containing spaces.
+
+Keep the following files together next to Vita-Link.exe and dao-area.vpk.
+
+    Build-Areas.cmd
+    dao_vita_convert.exe
+    dao_tree_cache.exe
+    dao-speedtree-x86.exe
+    Windows-Converter.txt
+    Converter-Notices.txt
+    Converter-GPLv3.txt
+
+No Python, game SDK, Vita SDK, build tools or download is required to use
+these executables.
+
+1. Close the game and the handheld viewer. If you want to retain earlier
+   data, move its entire data folder to a separate backup directory before
+   converting. Double-click Build-Areas.cmd. You can also drag the
+   installed game folder onto Build-Areas.cmd.
+2. If prompted, paste the path to the folder containing bin_ship, packages
+   and modules. For example, enter D:\Games\Dragon Age Origins. Press Enter.
+   Existing files with the six generated names in data will be replaced.
+3. Wait for "Complete" and check the three summary lines. Forest Clearing
+   and Denerim should both show a positive tree count on the tested build.
+4. The private output belongs in the data subfolder next to Vita-Link.exe.
+   Leave the following six files together.
+
+       data\forest.dav      data\forest.bin
+       data\ruins.dav       data\ruins.bin
+       data\denerim.dav     data\denerim.bin
+
+5. Follow the companion's transfer instructions. For a manual transfer,
+   put only the six files directly inside ux0:data/dao-area/ on the Vita.
+   Keep the DLL, cache, PC executables and save files on the PC.
+
+Compatibility and replacing earlier data
+-----------------------------------------
+
+Use these files with the DAO area viewer 1.00 (dao-area.vpk). The older
+standalone physics test does not read area files. Build-Areas.cmd writes
+version 2 DAV files with the original PC collision envelopes. Leave
+--packed-collision off for 1.00.
+
+Replace all six files as a set while the viewer is closed. If you already
+have an installed area viewer, update the six files in ux0:data/dao-area/
+using the companion or a manual transfer. Verify the transfer before
+launching. To restore a backup, transfer the complete older set together
+with a compatible version of the viewer.
+
+The command reads your game archives and leaves the installation and
+profile unchanged. It checks the PC 4.1 SpeedTree DLL before using it.
+A separate 32-bit process runs the verified library in temporary staging.
+The cache and staging are removed on normal exit. If the process was
+interrupted, temporary game data may remain under %TEMP%\dao-trees-*.
+Keep all generated files private.
+
+Troubleshooting
+---------------
+
+* The correct folder is the installation root, one level above bin_ship.
+  Avoid directories whose names cannot be represented in your Windows
+  system code page. Extract the kit first. Do not run from inside a ZIP.
+* For an unavailable tree worker, check that the three executables above
+  are present, the game's bin_ship\speedtreert.dll is the supported PC
+  4.1 version, and the game's Microsoft Visual C++ 2005 SP1 x86 runtime
+  is installed. Use your game's official prerequisites or repair option.
+  Do not download a standalone copy of the DLL.
+* For a deliberately treeless test, open Command Prompt in the kit folder
+  and run the two lines below, replacing the example path. The converter
+  itself runs without the game's tree DLL.
+
+    set "DAO_TREE_CACHE="
+    dao_vita_convert.exe --game "D:\Games\Dragon Age Origins" --out data --bc --simplify --max-texture 512 --player-lod 2
+
+* If generation fails, correct the issue and repeat it before transfer.
+  Always copy both files for an area together. The viewer checks each
+  collision file's size and CRC.
+
+This is an area viewer with a fixed animated elf, static scenery and
+collision. It does not import party state, quests, NPCs or combat. The
+default starting positions use the PC campaign waypoints. For alternate
+starts or reusable caches, see native/vita/convert/README.md in the source.

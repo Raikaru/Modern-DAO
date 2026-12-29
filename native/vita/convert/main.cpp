@@ -1,4 +1,5 @@
 #include "pack.h"
+#include "../area/collision_pack.h"
 
 #include <Gff4/FieldIds.h>
 #include <algorithm>
@@ -23,7 +24,7 @@ struct AreaName {
     const char *name, *resource, *arrival;
 };
 struct Options {
-    bool character = true, compressed = false, simplify = false;
+    bool character = true, compressed = false, simplify = false, packedCollision = false;
     Word maxTexture = 0, playerLod = 0;
 };
 constexpr AreaName areas[] = {
@@ -115,7 +116,12 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     pack.scenery(scene,limit);
     if (options.simplify) pack.simplify();
     if (options.character) pack.character(game,options.playerLod,options.maxTexture ? options.maxTexture : 256);
-    pack.write(folder/area.name,physics);
+    if (options.packedCollision) {
+        const auto bytes = packCollision(bodies);
+        pack.write(folder/area.name,{bytes.data(),bytes.size()});
+    } else {
+        pack.write(folder/area.name,physics);
+    }
     std::printf("%s %s rooms=%u models=%u trees=%u skipped=%u actors=%zu meshes=%u instances=%u "
                 "vertices=%u triangles=%u textures=%u pixels=%u bones=%u frames=%u bytes=%llu\n",
                 area.name,layout.c_str(),scene.rooms,scene.models,scene.trees,scene.skipped,bodies.actors.size(),
@@ -132,13 +138,14 @@ int run(int argc, char **argv)
     Options options;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
                            "[--save FILE]] [--static] [--bc] [--max-texture 64..2048] "
-                           "[--player-lod 0|2|3] [--simplify]";
+                           "[--player-lod 0|2|3] [--simplify] [--packed-collision]";
     for (int i = 1; i < argc; ++i) {
         const std::string key = argv[i];
         if (key == "--help") { std::puts(usage); return 0; }
         if (key == "--static") { options.character = false; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
+        if (key == "--packed-collision") { options.packedCollision = true; continue; }
         if (i+1 == argc) throw std::invalid_argument("Option requires a value");
         const char *value = argv[++i];
         if (key == "--game") gamePath = value;

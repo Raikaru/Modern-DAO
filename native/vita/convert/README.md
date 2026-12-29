@@ -2,9 +2,44 @@
 
 Run the converter on a 64-bit host. It reads your installed base campaign and creates private area files. Keep the game, saves, cache and generated data outside the source checkout. Use only local game data you are authorized to process. The converter leaves the installation and profiles unchanged.
 
-## Prepare the tree cache on Windows
+## Windows owner quick start
 
-Forest Clearing uses SpeedTree vegetation. The optional cache is the only step that runs the game's 32-bit tree library. If you already prepared a compatible cache for the [native scene viewer](../../SCENE.md#optional-tree-cache), set `DAO_TREE_CACHE` to that directory and skip generation. With no cache, the converter skips tree placements and reports a lower `trees` count.
+Use 64-bit Windows 10 or 11 with a working installation of the PC base game. Extract the tools into a writable folder alongside `Vita-Link.exe` and `dao-area.vpk`. Keep `Build-Areas.cmd`, `dao_vita_convert.exe`, `dao_tree_cache.exe`, `dao-speedtree-x86.exe` and the accompanying notices together. No compiler, Python or separate download is required to run the tools.
+
+1. Double-click `Build-Areas.cmd`. Paste the path to the game folder containing `bin_ship`, `packages` and `modules`. You can also drag that folder onto the command file.
+2. Wait for the three area summaries and the completion message. The command creates or replaces the six private files under `data` beside the tools. The tested settings are `--bc --simplify --max-texture 512 --player-lod 2`.
+3. Follow the companion's installation instructions. For manual transfer, copy the six generated files directly into `ux0:data/dao-area/`.
+
+The helper verifies the installed PC 4.1 `bin_ship\speedtreert.dll` by SHA-256, copies it to fresh temporary staging and uses a 32-bit worker there. It removes the staging and generated cache on normal exit. No DLL is installed. The game's Microsoft Visual C++ 2005 SP1 x86 runtime must be available for this library. See [the Windows kit guide](windows/Windows-Converter.txt) for troubleshooting and a treeless fallback.
+
+For a reusable private cache, run these commands in the kit folder. Use a new directory for the cache. Keep the command window open to use the environment setting for subsequent manual conversions.
+
+    set "GAME=D:\Games\Dragon Age Origins"
+    set "DAO_TREE_CACHE=D:\DAO-private\trees"
+    dao_tree_cache.exe --game "%GAME%" --out "%DAO_TREE_CACHE%"
+    dao_vita_convert.exe --game "%GAME%" --out data --bc --simplify --max-texture 512 --player-lod 2
+
+## Rebuild the Windows kit from source
+
+The [MSVC build script](windows/build.py) uses the project sources, Microsoft C++ tools and SDK, Python 3.11 for the build, and the header-only GLM library. The tested versions are MSVC 19.44.35230, Windows SDK 10.0.22621.0 and GLM 0.9.9.8. The 64-bit converter links the C++ runtime statically and uses Windows XmlLite plus a local CRC-32 implementation. Only the 32-bit worker imports the game DLL. The build generates its import library from the project's SpeedTree import list and needs no game installation.
+
+In a Visual Studio 2022 **x86 Native Tools Command Prompt**, from the checkout root, run the following.
+
+    python -B native\vita\convert\windows\build.py --arch x86 --build D:\DAO-private\obj --out D:\DAO-private\kit
+
+In an **x64 Native Tools Command Prompt**, run the following with `--glm` pointing at the parent of `glm\glm.hpp`. The x64 step runs the synthetic converter and adapter tests. Use separate output and intermediate paths outside the checkout.
+
+    python -B native\vita\convert\windows\build.py --arch x64 --build D:\DAO-private\obj --out D:\DAO-private\kit --glm D:\deps\glm-0.9.9.8
+
+Create an owner-only ZIP at a new output path with the following command. The [packager](windows/package.py) selects only three executables, the command file, instructions, notices and GPL text. It checks the target architectures and reads the archive back. The companion, VPK, game DLL, tree cache and area data are excluded.
+
+    python -B native\vita\convert\windows\package.py D:\DAO-private\kit D:\DAO-private\DAO-Vita-Windows-Converter-100.zip
+
+On Linux, the same script can use an existing Wine environment and matching MSVC installation. For each invocation, set `INCLUDE` and `LIB` to the Windows paths for the selected target and pass `--compiler` with the local directory containing that architecture's `cl.exe` and `link.exe`. The Windows executables and command file were exercised under Wine 11.0. Native Windows hardware was not tested.
+
+## Alternative Python tree cache preparation
+
+Forest Clearing and Denerim Market use SpeedTree vegetation. The optional cache is the only step that runs the game's 32-bit tree library. If you already prepared a compatible cache for the [native scene viewer](../../SCENE.md#optional-tree-cache), set `DAO_TREE_CACHE` to that directory and skip generation. With no cache, the converter skips tree placements and reports a lower `trees` count.
 
 Use a Visual Studio 2022 **x86 Native Tools Command Prompt** in the repository root with Python 3.11 or newer. Install the C++ desktop tools, Windows SDK, and the Microsoft Visual C++ 2005 SP1 x86 runtime for the PC 4.1 DLL. See the [provider guide](../../../PROVIDERS.md#build-the-tools-from-source) for details. Replace `D:\Games\Dragon Age Origins` with the directory containing `bin_ship`, `packages\core` and `modules\single player`. Use a fresh output directory for the worker and another for the cache.
 
@@ -15,11 +50,11 @@ Use a Visual Studio 2022 **x86 Native Tools Command Prompt** in the repository r
 
 The cache script checks the supported DLL before starting the helper. The converter checks cached models against the exact input bytes. The DLL, helper and cache stay on the PC.
 
-## Build and convert
+## Build the standalone CMake converter
 
 Use a little-endian 64-bit C++17 toolchain, CMake 3.18 or newer, GLM, Expat and zlib. This host build does not require VitaSDK, Vulkan, the game SDK or a physics provider. Run the commands from the repository root.
 
-### Native Windows
+### Windows with external library dependencies
 
 In a VS 2022 **x64 Native Tools Command Prompt**, with `VCPKG_ROOT` pointing to your vcpkg installation, run the following. These commands assume a classic vcpkg installation.
 
@@ -47,7 +82,7 @@ The tests use synthetic meshes and textures. They cover 64,000-vertex draw split
 
 ## Select areas and start positions
 
-The default command builds all three pairs at campaign waypoints. Each `.dav` contains the scene, player animation and starting pose. Its `.bin` contains the original PC static collision data. The loader checks the size and CRC-32 of the pair. Keep matching files together.
+The default command builds all three pairs at campaign waypoints. Each `.dav` contains the scene, player animation and starting pose. Its `.bin` contains the original PC static collision data by default. The optional `--packed-collision` flag writes the portable DCPK format for a viewer explicitly supporting it. The owner quick start uses the original format. The loader checks the size and CRC-32 of the pair. Keep matching files together.
 
 | Option | Scene | Default start | Files |
 | --- | --- | --- | --- |
@@ -55,7 +90,7 @@ The default command builds all three pairs at campaign waypoints. Each `.dav` co
 | `--area ruins` | Elven Ruins | Entrance from Forest Clearing | `ruins.dav`, `ruins.bin` |
 | `--area denerim` | Denerim Market | Market center | `denerim.dav`, `denerim.bin` |
 
-Add `--area` and `--save` to one conversion to start at the selected party member's saved position and facing. Use a copy of a matching `savegame.das`. This overrides only the selected pair in an existing output directory. The saved appearance, party, inventory, active quests and combat state are outside this viewer. For example, after building all three pairs, update the forest start with this command.
+Add `--area` and `--save` to one conversion to start at the selected party member's saved position and facing. Use a copy of a matching `savegame.das`. This overrides only the selected pair in an existing output directory. The saved appearance, party, inventory, active quests and combat state are outside this viewer. For the Windows kit use the reusable cache command above and replace the executable path below with `dao_vita_convert.exe`. For example, after building all three pairs, update the forest start with this command.
 
     D:\DAO-private\build\Release\dao_vita_convert.exe --game "%GAME%" --out D:\DAO-private\kit\data --bc --simplify --max-texture 512 --player-lod 2 --area forest --save "D:\DAO-private\forest\savegame.das"
 
@@ -71,4 +106,4 @@ The companion expects a `data` subdirectory next to `Vita-Link.exe` and `dao-are
 
 The converter uses the current portable scene reader. It processes base campaign archives and official patches. DLC, user overrides, scripts, NPCs, dynamic placeables, full material effects, particles, wind animation, ambient audio and cinematics are outside this conversion. Terrain layers share one repeat rate and a baked texture. Other supported light maps contribute an average per-placement tint. The player uses a fixed elf armor set with a full helmet. This avoids requiring player-specific head morph data.
 
-On the tested installation, the reader loaded 43 rooms and 1,212 vegetation placements in Forest Clearing, 7 rooms in Elven Ruins and 111 rooms in Denerim Market. It skipped 8, 160 and 523 entries respectively with missing or unsupported drawable parts. The summary's mesh and triangle counts describe stored geometry, including any alternative detail levels. Visible frame counts depend on the camera and room.
+On the tested installation, the reader loaded 43 rooms and 1,212 vegetation placements in Forest Clearing, 7 rooms in Elven Ruins and 111 rooms with 468 vegetation placements in Denerim Market. It skipped 8, 160 and 55 entries respectively with missing or unsupported drawable parts. A partial tree cache can raise the skipped count. For example, the earlier 47-model cache omitted all 468 Denerim vegetation placements. The full cache from the tested installation contains 70 models. The summary's mesh and triangle counts describe stored geometry, including any alternative detail levels. Visible frame counts depend on the camera and room.

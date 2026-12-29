@@ -1,0 +1,42 @@
+DAO Vita Windows converter notices
+=================================
+
+These host tools are built from this project's native scene and area
+converter sources, tree bridge and worker, and reconstructed declarations.
+GFF4 field identifiers credit xoreos aurora/gff4fields.h, GPL version 3.
+The project's source/LICENSE is reproduced as Converter-GPLv3.txt.
+See native/vita/convert/windows/build.py in the corresponding project
+source for the build procedure. Keep the source and notices together
+with your build and observe the license when sharing software.
+
+The Windows executables use the Microsoft C/C++ runtime and Windows
+system libraries. Material parsing uses Windows XmlLite. The converter
+implements CRC-32 locally. The toolset does not contain an Expat or zlib
+binary, a game DLL, a game archive, a save or a tree cache.
+
+Dragon Age and SpeedTree belong to their respective owners. These tools
+are unofficial. No rights to any installed game or middleware content
+are granted by these notices. Use only authorized data.
+
+OpenGL Mathematics (GLM) 0.9.9.8
+---------------------------------
+https://github.com/g-truc/glm
+Copyright (c) 2005-2015 G-Truc Creation <https://www.g-truc.net>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
