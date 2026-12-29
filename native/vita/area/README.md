@@ -150,6 +150,64 @@ Use `build/trail-vita/dao-area.vpk` with a matching
 SELF, LiveArea metadata, generated icons and notices. No installed game
 DLL, PhysX SDK, Vulkan loader or Windows runtime is required on the Vita.
 
+## Offline QA title
+
+In a **separate build directory**, add `-DDAO_AREA_QA_BUILD="$BUILD_ID"`
+to the VitaSDK configuration above or to the Linux host configuration.
+The ID must contain 32 lowercase hexadecimal digits with at least one
+nonzero digit. The public marker `DAOQA1-BUILD-<build>` appears once
+in the uncompressed SELF. The QA package is `dao-qa.vpk`, title
+`DAO Trail QA` (`DAOQA0001`, version 01.00). It omits the link transport,
+pairing and interactive play. Without that build option the ordinary
+title and its link workflow remain in place.
+
+The QA title reads its six area files from `ux0:data/dao-area` and uses
+**only** `ux0:data/dao-trail-qa` for jobs, stage information and replies.
+On Linux, run `dao_area_host PACKS --qa QAFOLDER` with two distinct
+directories. The Linux renderer exercises the protocol using a mock
+readback. Its `host` timing rows cannot measure Vita display performance.
+
+Create the mailbox directory before launch. Supply a single ASCII line
+of at most 1,535 bytes including the final LF, published by renaming a
+closed temporary file to `request.txt`. Each job gets a fresh nonzero
+32-digit lowercase hexadecimal ID. Use the compiled build ID and a
+single normal area preset or bounded input recording.
+
+```text
+DAOQA1 <job> <build> <command>
+```
+
+The command is `status` or one of `forest`, `ruins`, `denerim` followed
+by `-physics`, `-render`, `-shot`, `-walk`, `-pace`, `-tour <plan>` or
+`-photo <plan>`. The [recording limits](../bridge/README.md#optional-tours-and-photos-in-102)
+are identical to the normal title. Each launch claims one request and
+exits. A malformed request or a build mismatch produces no receipt.
+An interrupted job is never resumed. A launch without a new request
+leaves the last completed reply available. Collect that reply before
+submitting another request. The title reserves `qa-*.tmp` for its own use.
+
+Read `result.bin` only after validating `done.txt` against the job,
+build, platform and exact byte count. The receipt has a single final LF.
+
+```text
+DAOQA1 <job> <build> <vita|host> <bytes>
+```
+
+The result is the ordinary DAOV1 status or failure line, a complete
+CSV, or a capture header followed by 960 × 544 × 4 RGBA bytes. Check
+for `failed 7`, `failed 8`, `failed 9` and CSV rows ending in `FAIL`.
+Delivery and test success are distinct. The QA `stage.bin` checkpoint
+records failures and interruptions for a subsequent status request.
+Circle (Ctrl+C on Linux) stops the test and publishes `PAUSED` plus LF
+in `paused.txt`. Launches remain paused while this file exists. Clear any
+pending request before removing the marker to resume. On external power
+the title refreshes the idle timer every ten seconds during a job.
+
+The Linux QA build adds the `area_qa_mailbox` CTest. Configure
+`DAO_AREA_PACKS` to include a local stop, captures and benchmark results.
+For both full-length paced runs, use the same inputs with
+`python3 native/vita/tests/area_qa.py --host "$HOST" --build "$BUILD_ID" --packs "$PACKS" --paced`.
+
 ## Version 1.01 options
 
 * The loader accepts the converter's optional `--packed-collision`

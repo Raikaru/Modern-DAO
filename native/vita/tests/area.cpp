@@ -1,4 +1,8 @@
 #include "../area/link.h"
+#ifdef DAO_AREA_QA_BUILD
+#include "../area/qa.h"
+#include <csignal>
+#endif
 #include "../area/trial.h"
 #include "../area/stream.h"
 #include "../area/simd/simd.h"
@@ -13,6 +17,10 @@
 namespace {
 using namespace dao::vita;
 namespace gfx = dao::gfx;
+
+#ifdef DAO_AREA_QA_BUILD
+volatile std::sig_atomic_t interrupted = 0;
+#endif
 
 void expect(bool ok, const char *what)
 {
@@ -269,6 +277,16 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
 
 int main(int argc, char **argv) try
 {
+#ifdef DAO_AREA_QA_BUILD
+    if (argc == 4 && std::strcmp(argv[2],"--qa") == 0) {
+        std::signal(SIGINT,[](int) { interrupted = 1; });
+        return qaMailbox(argv[1],argv[3],[]() -> std::unique_ptr<Renderer> {
+            auto renderer = std::make_unique<DryRun>();
+            renderer->verify = false;
+            return renderer;
+        },[](bool) { return interrupted != 0; });
+    }
+#endif
     small();
     if (argc == 1) return 0;
     DryRun renderer;
@@ -287,6 +305,9 @@ int main(int argc, char **argv) try
         }
         return 0;
     }
+#if defined(DAO_AREA_QA_BUILD)
+    expect(argc == 2,"usage: dao_area_host PACKS [--qa DIRECTORY | --write-physics OUTPUT]");
+#else
 #ifndef _WIN32
     if (argc == 3 && std::strcmp(argv[2],"--listen") == 0) {
         const auto error = linked(directory,renderer,previousCheckpoint(directory));
@@ -295,6 +316,7 @@ int main(int argc, char **argv) try
     }
 #endif
     expect(argc == 2,"usage: dao_area_host PACKS [--listen | --write-physics OUTPUT]");
+#endif
     for (auto a : {AreaId::forest,AreaId::ruins,AreaId::denerim}) exercise(renderer,directory,a);
     return 0;
 } catch (const std::exception &e) {
