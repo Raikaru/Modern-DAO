@@ -38,11 +38,20 @@ bool reply(Channel *c, const void *data, unsigned n)
 static void exchange(Channel *c)
 {
     if (!read_exact(pairing, c->key, sizeof c->key) ||
-        !crypto_verify32(c->key, (const uint8_t[32]){0})) return;
+        !crypto_verify32(c->key, (const uint8_t[32]){0})) {
+        link_state("PAIR-READ", 0);
+        return;
+    }
     if (!transfer(c->fd, c->header, 32, false) || memcmp(c->header, magic, 8)) return;
-    if (!random_data(c->header+32, 24) || !transfer(c->fd, c->header+32, 24, true)) return;
+    if (!random_data(c->header+32, 24)) { link_state("RANDOM", 0); return; }
+    if (!transfer(c->fd, c->header+32, 24, true)) { link_state("GREETING", 0); return; }
     const unsigned size = receive_frame(c);
-    if (size) process_request(c, size);
+    if (size) {
+        link_state("VERIFIED", 0);
+        process_request(c, size);
+    } else {
+        link_state("RECORD", 0);
+    }
 }
 
 void accept_session(Channel *c, int fd)

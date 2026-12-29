@@ -48,6 +48,11 @@ area-failed-*.txt
 *.daq
 **/dao-trail-qa/
 **/DAO Trail Lab/
+**/DAO Trail Link Check/
+link-state.txt
+trail-link-v1.bak
+trail-link.tmp
+qa-link-*.json
 pair.bin
 qa-*-staged.json
 qa-*-linked.json

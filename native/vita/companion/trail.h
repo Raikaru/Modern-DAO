@@ -26,7 +26,8 @@
 typedef enum {
     pairing, installed, metadata, new_binary, old_binary,
     incoming, request, active, active_write, done, report, stage, paused,
-    forest_mesh, forest_collision, ruins_mesh, ruins_collision, city_mesh, city_collision
+    forest_mesh, forest_collision, ruins_mesh, ruins_collision, city_mesh, city_collision,
+    link_status
 } Item;
 
 enum Operation { check = 1, ensure, play, collect, cancel_run, unpause };
@@ -59,6 +60,7 @@ bool launch_qa(void);
 void quit_qa(void);
 void keep_awake(void);
 bool random_data(uint8_t *out, unsigned count);
+void link_state(const char *stage, int result);
 bool transfer(int fd, uint8_t *data, unsigned size, bool writing);
 
 extern const uint8_t trail_publisher[32];

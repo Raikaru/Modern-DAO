@@ -199,10 +199,16 @@ func TestLoopbackTransfer(t *testing.T) {
 	if flags != hasTitle|hasPacks|hasPower {
 		t.Fatal("bad initial status", flags)
 	}
+	if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 VERIFIED 00000000\n" {
+		t.Fatal("missing local link confirmation")
+	}
 	wrong := l.d
 	wrong.key[15] ^= 1
 	if _, err := wrong.check(ctx); err == nil {
 		t.Fatal("wrong pairing accepted")
+	}
+	if string(l.get(box+"/link-state.txt")) != "DAO-LINK-02 RECORD 00000000\n" {
+		t.Fatal("missing local record error")
 	}
 	for name, code := range map[string]responseCode{"on-battery": powerRequired, "in-use": occupied, box + "/paused.txt": ownerPaused} {
 		l.put(name, nil)

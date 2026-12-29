@@ -386,10 +386,10 @@ func labMessage(err error) string {
 		return code.Error()
 	}
 	switch err {
-	case badPacket, badPair, badLabState, localDisk, holdTests, syncOffline, pendingReport:
+	case badLabState, localDisk, holdTests, syncOffline, pendingReport:
 		return err.Error()
 	default:
-		return "Waiting for VitaCompanion on private Wi-Fi. Check Setup steps, the Vita address and power. Retrying automatically."
+		return classifyLink(err).message() + " Retrying automatically."
 	}
 }
 

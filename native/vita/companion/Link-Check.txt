@@ -1,0 +1,45 @@
+DAO Trail Link Check  |  First setup only
+==========================================
+
+Use this if the original Lab panel keeps waiting after the first restart.
+Keep the original panel running. No VPK install or pairing reset is needed.
+
+1. Extract this entire ZIP into a new local Windows folder. Leave the
+   original Lab folder as it is. Run DAO Trail Link Check.exe from the
+   same Windows account that paired your Vita. It is an unsigned
+   development build. It may take a few seconds to check the link.
+
+2. If the encrypted link already works, follow the status on the panel.
+   Otherwise the checker asks you to start VitaShell FTP with SELECT.
+   Use trusted private Wi-Fi only. Compare the address and port. If
+   they are different, choose No and stop FTP. Never forward ports.
+
+3. Choose Yes to inspect the module. This step only reads the DAO
+   module and, where available, its short startup note. If the first
+   module matches and the link is still down, a second dialog offers
+   the diagnostic update. Choose Yes only on your own Vita and only
+   while the original panel is still waiting. Keep FTP open until the
+   check finishes. The checker never edits your tai configuration.
+
+4. After a verified update, stop FTP and restart the Vita once to
+   activate that change. Unlock it, reconnect Wi-Fi and leave it on
+   external power on the home screen. Do not reopen the QA bubble.
+   If no update occurred, you do not need to restart.
+
+5. If the panel still waits after a minute, run Link Check again.
+   It will read the latest status and will not reinstall the module.
+   You may share the short status through your private bench folder.
+   The report contains no network address, device name or pairing.
+   You can also view ux0:data/dao-trail-qa/link-state.txt in VitaShell.
+
+If a file could not be verified, preserve the files and follow the
+dialog. An interrupted switch may leave the first copy under the name
+trail-link-v1.bak and a new file named trail-link.tmp. Neither backup
+nor temporary file is loaded by the setup line. Do not add more lines.
+If the module is missing, the original copy is also in the Lab 1 ZIP.
+
+The optional change is limited to the user module in ux0:data/dao-trail-qa.
+The checker does not install a service, edit system files or read the Vita
+pairing over FTP. It only contacts the saved device. The PC's existing
+user-protected pairing is used for the normal encrypted status request.
+Do not send either pairing file to anyone. See Notices for licenses.

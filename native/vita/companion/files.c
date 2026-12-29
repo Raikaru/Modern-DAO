@@ -43,6 +43,7 @@ static const char *const names[] = {
     [ruins_collision] = DATA_DIR "ruins.bin",
     [city_mesh] = DATA_DIR "denerim.dav",
     [city_collision] = DATA_DIR "denerim.bin",
+    [link_status] = JOB_DIR "link-state.txt",
 };
 
 int64_t size_of(Item item)
@@ -61,7 +62,7 @@ int64_t size_of(Item item)
 int open_item(Item item, bool writing)
 {
     if (writing) {
-        if (item != new_binary && item != incoming && item != active_write) return -1;
+        if (item != new_binary && item != incoming && item != active_write && item != link_status) return -1;
         return sceIoOpen(names[item], SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0600);
     }
     if (item != pairing && item != installed && item != metadata && item != new_binary &&
@@ -94,4 +95,31 @@ bool move_item(Item old_name, Item new_name)
           (old_name == incoming && new_name == request) ||
           (old_name == active_write && new_name == active))) return false;
     return sceIoRename(names[old_name], names[new_name]) >= 0;
+}
+
+// One bounded local startup note. Literal stages and numeric SDK results only.
+// No addresses, game data, packet bytes, paths, keys or identities. Never
+// depend on a successful write to proceed with connecting. The main thread
+// hands over to exactly one worker when sceKernelStartThread succeeds.
+void link_state(const char *stage, int result)
+{
+    static const char *last;
+    static int previous;
+    static unsigned writes;
+    if ((last == stage && previous == result) || writes >= 40) return;
+    char line[64] = "DAO-LINK-02 ";
+    unsigned n = sizeof("DAO-LINK-02 ") - 1;
+    for (const char *p = stage; *p && n < sizeof line - 10; ++p) line[n++] = *p;
+    line[n++] = ' ';
+    for (int shift = 28; shift >= 0; shift -= 4)
+        line[n++] = "0123456789abcdef"[((uint32_t)result >> shift) & 15u];
+    line[n++] = '\n';
+    int fd = open_item(link_status, true);
+    if (fd < 0) return;
+    int saved = write_part(fd, (const uint8_t *)line, n);
+    if (close_item(fd, false) >= 0 && saved == (int)n) {
+        last = stage;
+        previous = result;
+        ++writes;
+    }
 }

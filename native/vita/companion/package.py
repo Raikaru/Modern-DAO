@@ -36,16 +36,32 @@ def read_job(path):
     return match.group(1), path.read_bytes()
 
 
+def check_module(path, pub):
+    module = path.read_bytes()
+    require(4096 < len(module) <= 1 << 20 and module[:4] == b"SCE\0" and
+            int.from_bytes(module[128:136], "little") == 0x2f00000000000002 and
+            module.count(bytes.fromhex(pub)) == 1, "Unexpected module or publisher")
+    return module
+
+
 def build(args, tmp):
     require(args.public.stat().st_size in (64, 65, 66), "Expected the public hex key")
     pub = args.public.read_text(encoding="ascii").strip()
     require(re.fullmatch(r"[0-9a-f]{64}", pub) and int(pub, 16), "Expected the public hex key")
+    module = check_module(args.module, pub)
+    if args.link_check_from:
+        require(not args.baseline and not args.update, "Do not include apps with the link checker")
+        previous = check_module(args.link_check_from, pub)
+        require(previous != module and b"DAO-LINK-02 " in module, "A diagnostic update is required")
+        pieces = {"trailcompanion.suprx": module}
+        pins = f"-X main.priorCompanionSHA={sha(previous)} -X main.companionSHA={sha(module)}"
+        flags = ("-tags=lab,linkcheck", "-modfile=lab.mod", "-mod=readonly", "-buildvcs=false", "-trimpath")
+        go("test", *flags, "-count=1", "-run=^TestLabCheck", ".")
+        windows(tmp, "DAO Trail Link Check", flags, pins, (sha(previous), sha(module)), pieces)
+        return finish(args, pieces, "Link-Check.txt")
+    require(args.baseline and args.update, "Both signed startup jobs are required")
     a, first = read_job(args.baseline)
     b, second = read_job(args.update)
-    module = args.module.read_bytes()
-    require(4096 < len(module) <= 1 << 20 and module[:4] == b"SCE\0" and
-            int.from_bytes(module[128:136], "little") == 0x2f00000000000002 and
-            module.count(bytes.fromhex(pub)) == 1, "Unexpected module or publisher")
     pieces = {"baseline.daq": first, "update-test.daq": second, "trailcompanion.suprx": module}
     for name, data in pieces.items():
         (tmp / name).write_bytes(data)
@@ -56,17 +72,25 @@ def build(args, tmp):
     env = dict(os.environ, TRAIL_LAB_KIT=str(tmp), CGO_ENABLED="0")
     test_pins = pins.replace("main.", "dao.local/vita/bridge.")
     go("test", *flags, "-count=1", "-run=^TestLabReleaseKit$", "-ldflags", test_pins, ".", env=env)
-    exe = tmp / "DAO Trail Lab.exe"
-    env.update(GOOS="windows", GOARCH="amd64", GOAMD64="v1")
+    windows(tmp, "DAO Trail Lab", flags, pins, (pub, a, b, sha(module)), pieces)
+    return finish(args, pieces, "Start-Here.txt")
+
+
+def windows(tmp, title, flags, pins, values, pieces):
+    exe = tmp / (title + ".exe")
+    env = dict(os.environ, CGO_ENABLED="0", GOOS="windows", GOARCH="amd64", GOAMD64="v1")
     go("build", *flags, "-ldflags", "-s -w -H windowsgui " + pins,
        "-o", str(exe), ".", env=env)
     data = exe.read_bytes()
     off = int.from_bytes(data[60:64], "little")
     require(data[:2] == b"MZ" and data[off:off+6] == b"PE\0\0d\x86" and
-            all(value.encode("ascii") in data for value in (pub, a, b, sha(module))),
+            all(value.encode("ascii") in data for value in values),
             "Missing Windows x64 engine or release pins")
     pieces[exe.name] = data
-    pieces["Start-Here.txt"] = (source / "Start-Here.txt").read_text(encoding="utf-8").replace(
+
+
+def finish(args, pieces, guide):
+    pieces[guide] = (source / guide).read_text(encoding="utf-8").replace(
         "\n", "\r\n").encode("utf-8")
     licenses = {
         "Go.txt": Path(go("env", "GOROOT")) / "LICENSE",
@@ -89,22 +113,25 @@ def build(args, tmp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for item in ("public", "baseline", "update", "module", "monocypher", "output"):
+    for item in ("public", "module", "monocypher", "output"):
         parser.add_argument("--"+item, type=Path, required=True)
+    for item in ("baseline", "update", "link-check-from"):
+        parser.add_argument("--"+item, type=Path)
     args = parser.parse_args()
     require(args.output.suffix == ".zip", "Expected a new ZIP file")
     with tempfile.TemporaryDirectory() as temp:
         pieces = build(args, Path(temp).resolve())
+    folder = "DAO Trail Link Check/" if args.link_check_from else "DAO Trail Lab/"
     with ZipFile(args.output, "x") as archive:
         for name, data in sorted(pieces.items()):
-            info = ZipInfo("DAO Trail Lab/"+name, date_time=(2025, 1, 1, 0, 0, 0))
+            info = ZipInfo(folder+name, date_time=(2025, 1, 1, 0, 0, 0))
             info.compress_type = ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
             archive.writestr(info, data)
     with ZipFile(args.output) as archive:
         require(archive.testzip() is None and len(archive.namelist()) == len(pieces), "ZIP error")
         for name, data in pieces.items():
-            require(archive.read("DAO Trail Lab/"+name) == data, "ZIP mismatch")
+            require(archive.read(folder+name) == data, "ZIP mismatch")
     print(sha(args.output.read_bytes()), args.output.name)
 
 

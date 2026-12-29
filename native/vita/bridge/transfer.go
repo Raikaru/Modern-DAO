@@ -130,7 +130,8 @@ func (f ftpSession) transfer(name string, src []byte, limit int64) ([]byte, erro
 
 func (f ftpSession) transferTo(folder, name string, src []byte, limit int64) ([]byte, error) {
 	if !(folder == deviceFolder && (name == packageName || name == "link.txt")) &&
-		!(folder == labFolder && (name == "dao-qa.vpk" || name == "trailcompanion.suprx" || name == "pair.bin")) &&
+		!(folder == labFolder && (name == "dao-qa.vpk" || name == "trailcompanion.suprx" || name == "pair.bin" ||
+			(name == "link-state.txt" || name == "trail-link-v1.bak") && src == nil || name == "trail-link.tmp")) &&
 		!(folder == areaFolder && areaFile(name)) {
 		return nil, errors.New("unknown file")
 	}
@@ -190,15 +191,21 @@ func stageFiles(address netip.AddrPort, folder string, files []stageFile) error 
 	if folder != deviceFolder && folder != areaFolder && folder != labFolder {
 		return errors.New("invalid staging destination")
 	}
+	deadline := 2 * time.Minute
+	if folder == areaFolder {
+		deadline = 20 * time.Minute
+	}
+	return withVitaShell(address, deadline, func(f ftpSession) error {
+		return stageSession(f, folder, files)
+	})
+}
+
+func withVitaShell(address netip.AddrPort, deadline time.Duration, use func(ftpSession) error) error {
 	conn, err := net.DialTimeout("tcp4", address.String(), 5*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	deadline := 2 * time.Minute
-	if folder == areaFolder {
-		deadline = 20 * time.Minute
-	}
 	conn.SetDeadline(time.Now().Add(deadline))
 	f := ftpSession{textproto.NewConn(conn), address.Addr()}
 	defer f.ctrl.Close()
@@ -217,15 +224,23 @@ func stageFiles(address netip.AddrPort, folder string, files []stageFile) error 
 	if _, _, err = f.command("TYPE I", 200); err != nil {
 		return err
 	}
+	if err := use(f); err != nil {
+		return err
+	}
+	f.ctrl.PrintfLine("QUIT")
+	return nil
+}
+
+func stageSession(f ftpSession, folder string, files []stageFile) error {
 	// Some servers report an existing directory as 550. Verify the upload.
-	if _, _, err = f.command("MKD "+folder, 250, 257, 521, 550); err != nil {
+	if _, _, err := f.command("MKD "+folder, 226, 250, 257, 521, 550); err != nil {
 		return err
 	}
 	for i, item := range files {
 		if folder == areaFolder {
 			fmt.Printf("%d/%d  Sending and checking %s  (%.2f MiB)\n", i+1, len(files), item.name, float64(len(item.data))/(1<<20))
 		}
-		if _, err = f.transferTo(folder, item.name, item.data, 0); err != nil {
+		if _, err := f.transferTo(folder, item.name, item.data, 0); err != nil {
 			return fmt.Errorf("sending %s: %w", item.name, err)
 		}
 		got, err := f.transferTo(folder, item.name, nil, int64(len(item.data)))
@@ -236,6 +251,5 @@ func stageFiles(address netip.AddrPort, folder string, files []stageFile) error 
 			return fmt.Errorf("readback failed for %s", item.name)
 		}
 	}
-	f.ctrl.PrintfLine("QUIT")
 	return nil
 }

@@ -94,10 +94,18 @@ queue until you review the result and choose Pause then Resume.
 
 If it waits
 -----------
-* Waiting for VitaCompanion means the encrypted link is not up yet.
-  Check the setup line, restart, home screen, power and Wi-Fi address.
-  The PC connects to the paired Vita on TCP 32192. Never expose it to
-  the internet. Keep VitaShell FTP stopped after setup.
+* A staged receipt means the initial transfer passed. A linked receipt
+  requires a reply from the paired module on private TCP 32192. Never
+  forward the port. Keep FTP stopped after setup.
+* For a refused connection, check that the saved address is current.
+  The exact module path must appear once under the active *main.
+  If you already restarted, avoid adding a second line or reinstalling
+  the game. Check ux0:data/dao-trail-qa/link-state.txt in VitaShell.
+  The first release has no startup note. The separate DAO Trail Link
+  Check can confirm that version and offer a module-only update.
+* A timeout may mean the console is sleeping or the Wi-Fi address
+  changed. A closed connection can happen before pairing completes.
+  Don't share pair.bin or the Windows pairing to diagnose either.
 * If area data is missing, check the six existing files in ux0:data/dao-area
   named forest, ruins and denerim with .dav and .bin extensions.
 * For a folder warning, check that your rclone mount is running and the

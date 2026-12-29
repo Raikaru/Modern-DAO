@@ -31,12 +31,21 @@ static bool private_lan(uint32_t ip)
 static bool local_address(SceNetInAddr *ip)
 {
     int state = 0;
-    SceNetCtlInfo info;
-    if (sceNetCtlInetGetState(&state) < 0 || state != SCE_NETCTL_STATE_CONNECTED ||
-        sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) < 0) return false;
+    int rc = sceNetCtlInetGetState(&state);
+    if (rc < 0 || state != SCE_NETCTL_STATE_CONNECTED) {
+        link_state(rc < 0 ? "NETCTL" : "WIFI", rc < 0 ? rc : state);
+        return false;
+    }
+    SceNetCtlInfo info = {0};
+    rc = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info);
+    if (rc < 0) { link_state("IP-INFO", rc); return false; }
     info.ip_address[15] = 0;
-    return sceNetInetPton(SCE_NET_AF_INET, info.ip_address, ip) == 1 &&
-        private_lan(sceNetNtohl(ip->s_addr));
+    rc = sceNetInetPton(SCE_NET_AF_INET, info.ip_address, ip);
+    if (rc != 1 || !private_lan(sceNetNtohl(ip->s_addr))) {
+        link_state("PRIVATE-LAN", rc);
+        return false;
+    }
+    return true;
 }
 
 static bool would_block(int rc)
@@ -61,14 +70,19 @@ static int open_listener(SceNetInAddr address)
     local.sin_family = SCE_NET_AF_INET;
     local.sin_addr = address;
     local.sin_port = sceNetHtons(TRAIL_PORT);
-    int fd = sceNetSocket("VitaCompanionDAO", SCE_NET_AF_INET, SCE_NET_SOCK_STREAM, 0);
-    if (fd < 0) return -1;
+    int fd = sceNetSocket("dao-trail", SCE_NET_AF_INET, SCE_NET_SOCK_STREAM, 0);
+    if (fd < 0) { link_state("SOCKET", fd); return -1; }
     set_option(fd, SCE_NET_SO_REUSEADDR);
-    if (!set_option(fd, SCE_NET_SO_NBIO) ||
-        sceNetBind(fd, (SceNetSockaddr *)&local, sizeof local) < 0 || sceNetListen(fd, 1) < 0) {
+    if (!set_option(fd, SCE_NET_SO_NBIO)) {
+        link_state("NONBLOCK", 0);
         sceNetSocketClose(fd);
         return -1;
     }
+    int rc = sceNetBind(fd, (SceNetSockaddr *)&local, sizeof local);
+    if (rc < 0) { link_state("BIND", rc); sceNetSocketClose(fd); return -1; }
+    rc = sceNetListen(fd, 2);
+    if (rc < 0) { link_state("LISTEN", rc); sceNetSocketClose(fd); return -1; }
+    link_state("READY", 0);
     return fd;
 }
 
@@ -97,10 +111,13 @@ static int net_thread(unsigned int argc, void *argv)
     int listener = -1;
     SceNetInAddr bound = {0};
     // Allow the shell's own NetCtl initialization and memory-card mount.
-    for (int i=0; run && i<20; ++i) sceKernelDelayThread(250000);
+    for (int i=0; run && i<40; ++i) sceKernelDelayThread(250000);
+    link_state("THREAD", 0);
     while (run) {
         SceNetInAddr address;
-        bool paired = size_of(pairing) == 32 && local_address(&address);
+        bool paired = size_of(pairing) == 32;
+        if (!paired) link_state("PAIR-FILE", 0);
+        paired = paired && local_address(&address);
         if (listener >= 0 && (!paired || bound.s_addr != address.s_addr)) {
             sceNetSocketClose(listener);
             listener = -1;
@@ -115,6 +132,7 @@ static int net_thread(unsigned int argc, void *argv)
             int fd = sceNetAccept(listener, (SceNetSockaddr *)&client, &addrlen);
             if (fd < 0) {
                 if (!would_block(fd)) {
+                    link_state("ACCEPT", fd);
                     sceNetSocketClose(listener);
                     listener = -1;
                     break;
@@ -145,10 +163,12 @@ int module_start(SceSize argc, const void *args)
     (void)argc;
     (void)args;
     run = true;
-    worker = sceKernelCreateThread("VitaCompanionDAO", net_thread, 0x80, 0x10000, 0, 0, NULL);
-    if (worker < 0) return worker;
+    // Use the same worker priority as VitaCompanion in SceShell.
+    worker = sceKernelCreateThread("DAO Trail", net_thread, 0x40, 0x10000, 0, 0, NULL);
+    if (worker < 0) { link_state("THREAD-CREATE", worker); return worker; }
     int result = sceKernelStartThread(worker, 0, NULL);
     if (result < 0) {
+        link_state("THREAD-START", result);
         run = false;
         sceKernelDeleteThread(worker);
         worker = -1;
