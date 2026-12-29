@@ -66,12 +66,28 @@ void check()
     actors.behaviors.push_back({1,actors.objects[1].tag,27,1,0});
     actors.behaviors.push_back({2});
     const auto extended=actors.encode();
-    expect(extended[8]==2 && extended.size()==file.size()+2*sizeof(Behavior));
+    expect(extended[8]==2 && extended.size()==file.size()+2*44);
     const auto restored=Area::decode(extended.data(),extended.size());
     const auto *npc=restored.behavior(1);
     expect(npc && npc->group==27 && npc->overrideSet && !npc->overrideValue &&
            restored.text(npc->conversation)=="GateArrival" && restored.behavior(2)->group==unknown &&
            !restored.behavior(3) && restored.encode()==extended);
+    expect(npc->team==unknown && npc->charType==unknown && npc->stealth==unknown);
+    auto assigned=actors;
+    assigned.behaviors[0].charType=0;
+    assigned.behaviors[0].stealth=1;
+    assigned.behaviors[1].team=39;
+    const auto full=assigned.encode();
+    expect(full[8]==3 && full.size()==file.size()+2*sizeof(Behavior));
+    auto withTeam=Area::decode(full.data(),full.size());
+    expect(withTeam.behavior(1)->charType==0 && withTeam.behavior(1)->stealth==1 &&
+           withTeam.behavior(2)->team==39 && withTeam.encode()==full);
+    withTeam.behaviors[1].charType=1;
+    reject([&] { withTeam.validate(); });
+    assigned.behaviors[0].stealth=256;
+    reject([&] { assigned.validate(); });
+    for (std::size_t n=0; n<full.size(); ++n)
+        reject([&] { Area::decode(full.data(),n); });
     for (auto &row : actors.behaviors) {
         const auto good=row;
         row.index=0; reject([&] { actors.validate(); }); row=good;

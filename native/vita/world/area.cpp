@@ -13,7 +13,16 @@
 namespace dao::vita::world {
 namespace {
 constexpr Word fileLimit = 16u << 20;
-constexpr Word original = 1, withBehavior = 2;
+constexpr Word original = 1, withBehavior = 2, withTeam = 3;
+constexpr std::size_t legacyRow=offsetof(Behavior,team);
+static_assert(legacyRow==44 && std::is_trivially_copyable_v<Behavior>);
+
+std::size_t behaviorWidth(const std::vector<Behavior> &rows)
+{
+    for (const auto &b : rows)
+        if (b.team!=unknown || b.charType!=unknown || b.stealth!=unknown) return sizeof(Behavior);
+    return legacyRow;
+}
 constexpr char signature[8] = {'D','A','O','W','O','R','L','D'};
 struct Header {
     char magic[8];
@@ -185,7 +194,7 @@ std::size_t Area::bytes() const
 {
     return sizeof(Header)+objects.size()*sizeof(Object)+points.size()*sizeof(Point)+
            variables.size()*sizeof(Variable)+locks.size()*sizeof(Lock)+strings.size()+
-           behaviors.size()*sizeof(Behavior);
+           behaviors.size()*behaviorWidth(behaviors);
 }
 
 void Area::validate() const
@@ -202,6 +211,9 @@ void Area::validate() const
         const auto type=objects[row.index].type;
         require(type==Type::creature || type==Type::placeable || type==Type::trigger,
                 "Unexpected behavior owner");
+        if (row.charType!=unknown || row.stealth!=unknown)
+            require(type==Type::creature && (row.charType==unknown || row.charType<=255) &&
+                    (row.stealth==unknown || row.stealth<=255), "Invalid creature flags");
         text(row.conversation);
         previous=row.index;
     }
@@ -239,7 +251,9 @@ Bytes Area::encode() const
     validate();
     Header h{};
     std::memcpy(h.magic,signature,sizeof signature);
-    h.format=behaviors.empty() ? original : withBehavior; h.layout=layout;
+    const auto stride=behaviorWidth(behaviors);
+    h.format=behaviors.empty() ? original : (stride==legacyRow ? withBehavior : withTeam);
+    h.layout=layout;
     h.objects=Word(objects.size()); h.points=Word(points.size());
     h.variables=Word(variables.size()); h.locks=Word(locks.size()); h.strings=Word(strings.size());
     Bytes data(bytes());
@@ -249,7 +263,12 @@ Bytes Area::encode() const
         if (count) std::memcpy(data.data()+offset,list.data(),count);
         offset += count;
     };
-    append(objects); append(points); append(variables); append(locks); append(behaviors); append(strings);
+    append(objects); append(points); append(variables); append(locks);
+    for (const auto &row : behaviors) {
+        std::memcpy(data.data()+offset,&row,stride);
+        offset+=stride;
+    }
+    append(strings);
     std::memcpy(data.data(),&h,sizeof h);
     h.checksum = checksum(data.data(),data.size());
     std::memcpy(data.data(),&h,sizeof h);
@@ -262,14 +281,15 @@ Area Area::decode(const void *ptr, std::size_t size)
     Header h;
     std::memcpy(&h,ptr,sizeof h);
     require(!std::memcmp(h.magic,signature,sizeof signature) &&
-            (h.format==original || h.format==withBehavior) &&
+            (h.format==original || h.format==withBehavior || h.format==withTeam) &&
             length(h)<=size && h.objects<=65536 && h.points<=262144 &&
             h.variables<=524288 && h.locks<=h.objects && h.strings<=8u<<20, "Invalid world header");
-    // In version 2 the remaining whole rows are between locks and text.
+    // The sparse rows lie between locks and text in versions 2 and 3.
     // Derive the count only after bounding all of the base sections.
     const auto extra=size-length(h);
-    require((h.format==original) == (extra==0) && extra%sizeof(Behavior)==0 &&
-            extra/sizeof(Behavior)<=h.objects,"Invalid world behavior section");
+    const auto stride=h.format==withTeam ? sizeof(Behavior) : legacyRow;
+    require((h.format==original) == (extra==0) && extra%stride==0 &&
+            extra/stride<=h.objects,"Invalid world behavior section");
     const auto *data = static_cast<const std::uint8_t *>(ptr);
     require(checksum(data,size)==h.checksum, "World checksum mismatch");
     Area area;
@@ -285,7 +305,14 @@ Area Area::decode(const void *ptr, std::size_t size)
     };
     copy(area.objects,h.objects); copy(area.points,h.points);
     copy(area.variables,h.variables); copy(area.locks,h.locks);
-    copy(area.behaviors,Word(extra/sizeof(Behavior))); copy(area.strings,h.strings);
+    area.behaviors.resize(extra/stride);
+    for (auto &row : area.behaviors) {
+        // A v2 row initializes the common prefix only. Keep the normal
+        // default values for the three absent attributes.
+        std::memcpy(static_cast<void *>(&row),data+offset,stride);
+        offset+=stride;
+    }
+    copy(area.strings,h.strings);
     area.validate();
     return area;
 }

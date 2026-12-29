@@ -41,8 +41,10 @@ struct Behavior {
     Word group = unknown, overrideSet = 0, overrideValue = 0;
     Word plotGiver = unknown, race = unknown, rank = unknown;
     Word package = unknown, packageAI = unknown, combatant = unknown;
+    // Version 3 additions. Unknown differs from an explicitly saved zero.
+    Word team = unknown, charType = unknown, stealth = unknown;
 };
-static_assert(sizeof(Behavior) == 44);
+static_assert(sizeof(Behavior) == 56);
 struct Object {
     Word record = 0;
     Type type = Type::area;

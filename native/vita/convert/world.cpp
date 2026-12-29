@@ -113,6 +113,7 @@ class Builder {
             // CCObject::ReadFields runs before CCCreature::ReadFields
             // for each layer. A present empty resource clears a default.
             intField("GroupId",b.group);
+            intField("TeamId",b.team);
             intField("GroupOverridden",b.overrideSet);
             intField("GroupForceHsti",b.overrideValue);
             intField("PlotGiver",b.plotGiver);
@@ -125,6 +126,9 @@ class Builder {
                 intField("Package",b.package);
                 intField("PackageAI",b.packageAI);
                 intField("Combatant",b.combatant);
+                intField("CharType",b.charType);
+                intField("StealthMode",b.stealth);
+                intField("IsSelectable",o.interactive);
             }
         }
         if (o.type!=Type::placeable) return;
