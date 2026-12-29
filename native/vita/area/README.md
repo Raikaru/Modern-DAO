@@ -13,6 +13,8 @@ the actual display cadence. The [1.01 report](../../../evidence/vita/trail-101.m
 records all nine timed walks, including uneven presentation at a
 29.97 FPS average. The [USB QA station](../../../evidence/vita/trail-lab.md#physical-usb-results)
 has since tested the recorded walk and display pacing on a physical Vita.
+The [1.03 measurements](../../../evidence/vita/trail-103.md) cover 60 Hz
+presentation with fixed-step movement and include intermediate builds.
 The larger resident packs still need a hardware test.
 
 ## Try the area
@@ -190,7 +192,8 @@ submitting another request. The title reserves `qa-*.tmp` for its own use.
 
 With `-DDAO_AREA_QA_SCRIPTS=ON`, a status response also requires the
 [campaign VM](../campaign/README.md) to complete both branches of a small
-original test program. This uses the same interpreter as item restrictions.
+original test program and dispatch a separate area interaction. This uses
+the same interpreter as item restrictions.
 No save, private script or inventory data is packaged. The check runs
 outside measured work. Match the signed build to its build options
 before interpreting the normal status response as VM evidence.

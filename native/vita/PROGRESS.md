@@ -4,8 +4,9 @@
 
 [DAO Trail](area/README.md) builds a native 32-bit ARM VPK. Version 1.01
 is the most recent interactive release tested on a physical Vita.
-The separate [QA title](companion/Stock-USB.md) has run the 1.02 scene
-code on hardware. Both use a controlled area explorer.
+The separate [QA title](companion/Stock-USB.md) has run the 1.03 scene
+code at one presentation per refresh on hardware. Both use a controlled
+area explorer. The campaign has separate runtime and content requirements.
 The separate PC converter reads a private game
 installation. The initial kit uses Forest Clearing and Elven Ruins starts
 from two saved positions and the market arrival waypoint in Denerim. No
@@ -19,11 +20,11 @@ and [offline build instructions](area/README.md#build-the-vpk) are available.
 | [Paired USB QA](companion/USB.md) | The original pairing, active volume and six area filenames were checked. A simulated cable carried ten launches | No startup note or authenticated serial reply from the custom user module on the device. The stock edition supersedes it for hardware tests |
 | [Stock VitaCompanion USB](companion/Stock-USB.md) | [Physical verification](../../evidence/vita/trail-lab.md#physical-usb-results) passed ten tests in three signed batches, including a new submission via rclone, two program changes, three GXM images, all three physics areas and a scored Denerim walk | Only the QA title updates. Keep the serial link private and Vita Wi-Fi off for isolation. Recovery from disconnect, crash and low power still need hardware tests |
 | Real area physics | 180 physical cases per release, real terrain, controller groups, probes, props, triggers and pinned cloth. Four-controller mixed means were 2.39–2.83 ms on 1.01 | All 16-controller p99 results exceed 5 ms. Compare with the cost of simulation in a live encounter |
-| Renderer | Three areas, native HUD, BC mip chains, alpha discard, lighting, skinning, depth and nine one-minute walks on hardware | 29.97 FPS average with roughly 20 FPS 1% lows. Test presentation timing changes on the same panel |
+| Renderer | [Measured 1.03 tours](../../evidence/vita/trail-103.md) at 59.94 FPS in three areas. Independent simulation and rendering, native HUD, BC mip chains, alpha discard, lighting, skinning and depth | Test extended camera movement, crowds, transitions and combat |
 | Asset conversion | C++17 converter with authored player LODs, compact skin palettes, terrain baking, foliage billboards, spatial batching, saved companion and optional residents | Unsupported equipment, models, dynamic objects and advanced materials remain |
 | Memory | One live world, background area loading and an 8 MiB mip pool. 1.01 sampled heap peaked at 14.90 MiB in Denerim | Investigate 435 texture promotions per minute in the market. Test rapid changes and more actors on the device |
 | Exploration | Camera, analog movement, slope and step sweeps, walk animation, area changes, inspection, companion following and wait orders | The follower can overlap the player. No combat, dialogue, script execution, save restoration or native sound |
-| Campaign portability | Shared portable Box3D adapter, PC resource readers, game physics settings and renderer data types | Replace platform and x86-only assumptions in the full game, see [dependency map](../physics/DEPENDENCIES.md) |
+| Campaign portability | [Item restrictions and interactions](campaign/README.md) in portable bytecode. The hardware QA title can check interpreter startup. The PC converter collects authored area data | Full scripts, combat, world state, saves and UI remain. Replace platform and x86-only assumptions in the full game, see [dependency map](../physics/DEPENDENCIES.md) |
 
 ## Physical PlayStation Vita
 
@@ -32,6 +33,17 @@ used generated scenes. Median walking cost was 51.820 µs per iteration.
 32 active bodies took 1.199 ms per step and 32 sleeping bodies took 0.110 ms.
 These figures exclude loading, the campaign, GXM and actual game collision.
 No clocks were recorded in that build.
+
+### One view per refresh on hardware
+
+The [1.03 report](../../evidence/vita/trail-103.md) covers the initial
+recording, intermediate builds and a depth-order correction. At 960×544
+the P10 runs delivered 59.94 FPS with 1% lows of 59.710 in Forest,
+59.718 in Ruins and 59.689 in Market. The first two had a companion.
+Market was solo. Each run measured 1,800 display intervals with no
+missed refreshes. The same inputs also passed at 720×408 in both party
+areas. The controller and simulation ran at 30 Hz. A 60 Hz presentation
+rate for this workload does not establish full-game performance.
 
 ### USB station baseline
 
