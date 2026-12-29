@@ -3,6 +3,7 @@
 #include "campaign/module.h"
 #include "campaign/plots.h"
 #include "campaign/bank.h"
+#include "campaign/worksheet_writer.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
@@ -346,6 +347,87 @@ void bankIO(const char *directory)
     check(first->find("one") == test);
 }
 
+void worksheetIO(const char *directory)
+{
+    check(worksheetHash(" \tID\t ") == 0x66fbc936u);
+    check(worksheetHash("Worksheet") == 0xabd5a48du);
+    check(worksheetHash(" \t") == 0);
+    reject([] { worksheetHash(std::string("a\0b", 3)); });
+
+    worksheet::Book book;
+    auto &example = book[5];
+    example.name = "Book";
+    example.columns = {{worksheetHash("id"), false}, {worksheetHash("x"), false},
+                       {worksheetHash("title"), true}};
+    example.rows[8] = {8u, 10u, "test"};
+    example.rows[-3] = {Word(-3), 9u, std::string(4095, 'a')};
+    book[6].name = "Empty";
+    auto &labels = book[207];
+    labels.name = "Options";
+    labels.columns = {{worksheetHash("id"), false}, {0x335f4422, false}, {0x187217e1, false},
+                      {0x016926a0, false}, {0x4e28b067, false}};
+    labels.rows[1] = {1u, 8u, 7u, 6u, 5u};
+    const auto bytes = worksheet::encode(book);
+
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = (fs::path(directory) / ("sheet-test-" + suffix + ".dvg")).string();
+    auto write = [&](const Bytes &values) {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        check(bool(out.write(reinterpret_cast<const char *>(values.data()), std::streamsize(values.size()))));
+    };
+    struct Clean {
+        std::string owned;
+        ~Clean() { std::error_code ec; fs::remove(owned, ec); }
+    } clean{path};
+    write(bytes);
+    {
+        Worksheets data(path);
+        check(data.count() == 3 && data.named(" BOOK ") == 5 && data.named("unused") == -1);
+        check(data.contains(6) && !data.contains(7) && !data.columns(6) && data.columns(5) == 3);
+        check(data.rowIds(5) == std::vector<int>({-3, 8}) && data.rowIds(7).empty());
+        check(data.number(5, -3, worksheetHash("x")) == 9u);
+        check(data.text(5, -3, worksheetHash("title")) == std::string(4095, 'a'));
+        check(!data.number(5, 1, worksheetHash("x")) && !data.number(6, 8, 0));
+        reject([&] { data.text(5, -3, worksheetHash("x")); });
+        reject([&] { data.number(5, -3, worksheetHash("title")); });
+
+        Scripts scripts;
+        scripts.add("read", script({
+            op::Const,tag::String,0,4,'b','o','o','k',op::Const,tag::Int,0,0,0,8,
+            op::Const,tag::String,0,1,'X',op::Const,tag::Int,255,255,255,255,op::Action,0,2,155,4,
+            op::Const,tag::String,0,1,'x',op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,
+            op::Const,tag::Int,0,0,0,8,op::Const,tag::String,0,5,'t','i','t','l','e',
+            op::Const,tag::Int,0,0,0,5,op::Action,0,0,9,3,
+            op::Const,tag::String,0,1,'t',op::Const,tag::Object,0,0,0,0,op::Action,0,0,70,3,
+            op::Const,tag::Object,0,0,0,0,op::Const,tag::Int,0,0,0,1,op::Const,tag::Int,0,0,0,4,
+            op::Action,0,1,67,3,op::Return,0}));
+        AreaContext ctx;
+        ctx.handler = "read";
+        ctx.owner.id = 9;
+        reject([&] { scripts.dispatch(ctx, {14, 1}); });
+        ctx.worksheets = &data;
+        auto result = scripts.dispatch(ctx, {14, 1});
+        check(result.worksheetReads == 3 && result.locals.at(0).value == 10);
+        check(result.strings.at(0).value == "test" && result.popups.size() == 1);
+        auto &popup = result.popups.at(0);
+        check(popup.row == 1 && popup.message == 4 && popup.object == 9 && popup.hasCallbacks &&
+              popup.buttons == std::array<int, 4>{8, 7, 6, 5});
+    }
+    for (size_t pos : {0, 4, 8, 12, 16, 24, 28, 32, 36}) {
+        auto data = bytes;
+        setWord(data, pos, ~0u);
+        write(data);
+        reject([&] { Worksheets invalid(path); });
+    }
+    auto data = bytes;
+    const auto firstCell = View{data.data(), data.size()}.word(8);
+    setWord(data, firstCell+8, ~0u);
+    write(data);
+    reject([&] { Worksheets(path).text(5, -3, worksheetHash("title")); });
+    write(Bytes(bytes.begin(), bytes.end()-1));
+    reject([&] { Worksheets invalid(path); });
+}
+
 void plotScripts()
 {
     Plots data;
@@ -528,6 +610,7 @@ int main(int argc, char **argv) try
     worldMap();
     plotScripts();
     if (argc > 1) bankIO(argv[1]);
+    if (argc > 1) worksheetIO(argv[1]);
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

@@ -2,6 +2,7 @@
 #include "bank.h"
 #include "commands.h"
 #include "plots.h"
+#include "worksheets.h"
 #include "Clock.h"
 #include "Game/ScriptConstants.h"
 #include "ScriptStackValue.h"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <limits>
 #include <memory>
@@ -18,27 +20,28 @@ namespace dao::vita::campaign {
 namespace {
 // ScriptCommand.cpp, server-side campaign command table.
 enum AreaCommand {
-    TableRows = 11, Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
+    TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
+    Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
     GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
-    EventTarget = 126, DelayEvent = 128, GetActive = 141, LogTrace = 143,
+    EventTarget = 126, DelayEvent = 128, TableFloat = 138, GetActive = 141, LogTrace = 143,
     SetActionResult = 151, GetPlaceableAction = 152, GetBaseType = 153,
     GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     GetObjectByTag = 211, IsPlot = 217,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
-    SetPartyPicker = 311, CloseWorldMap = 387, PreloadCharacterCreation = 390,
+    SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
-    GetPartyPlotFlag = 660, GetPlotName = 665,
+    GetPartyPlotFlag = 660, GetPlotName = 665, TableInt = 667,
     SetInteractive = 676, GetInteractive = 677, CompleteEncounter = 697,
     GetArraySize = 708, IsControlled = 714,
     IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
-    ShowPartyPicker = 794, ReadIniEntry = 809, GetPlotGuid = 853, TableRowId = 856
+    ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856
 };
 std::string key(std::string name)
 {
@@ -309,16 +312,72 @@ class Commands final : public detail::ScriptCommands {
             else pushText(owner(id).tag.c_str());
         } else invalid();
     }
+    const Worksheets &worksheets()
+    {
+        if (!context.worksheets) throw UnsupportedScript("Missing campaign worksheets");
+        ++out.worksheetReads;
+        return *context.worksheets;
+    }
     void table(int command, int argc)
     {
-        if (!context.rowIds) throw std::runtime_error("Missing campaign table resolver");
+        if (!context.rowIds && !context.worksheets) throw UnsupportedScript("Missing campaign table resolver");
         const int table = integer();
         const int row = command == TableRowId ? integer() : -1;
         const int minimum = command == TableRowId ? 2 : 1;
         const auto name = argc > minimum ? text() : std::string{};
-        const auto &ids = context.rowIds(table, name);
+        const auto &ids = context.worksheets ?
+            worksheets().rowIds(table == -1 ? context.worksheets->named(name) : table) :
+            context.rowIds(table, name);
         if (command == TableRows) vm.StackPushInteger(int(ids.size()));
         else vm.StackPushInteger(std::size_t(row) < ids.size() ? ids[row] : -1);
+    }
+    void cell(int command, int argc)
+    {
+        const auto &data = worksheets();
+        int table = integer();
+        const auto hash = command == HashedTableInt ? unsigned(integer()) : worksheetHash(text());
+        const int row = integer();
+        if (argc == 4) {
+            const auto name = text();
+            if (table == -1) table = data.named(name);
+        }
+        if (command == TableString || command == TableResource) {
+            const ECString value(data.text(table, row, hash).c_str());
+            if (command == TableString) pushText(value);
+            else vm.StackPushResource(&value);
+        } else {
+            const auto bits = data.number(table, row, hash).value_or(0);
+            if (command == TableFloat) {
+                float value;
+                static_assert(sizeof(value) == sizeof(bits));
+                std::memcpy(&value, &bits, sizeof(bits));
+                vm.StackPushFloat(value);
+            } else vm.StackPushInteger(int(bits));
+        }
+    }
+    void popup(int argc)
+    {
+        PopupRequest request;
+        request.message = integer();
+        request.row = integer();
+        request.object = object();
+        if (argc >= 4) request.showInputBox = integer() != 0;
+        if (argc >= 5) request.inputText = integer();
+        if (!request.row) return;
+        const auto &data = worksheets();
+        if (!data.contains(0xcf)) return;
+        // SHOWPOPUP reuses its output word across calls and installs
+        // button callbacks only when all four cells exist.
+        constexpr unsigned buttons[]{0x335f4422, 0x187217e1, 0x016926a0, 0x4e28b067};
+        request.hasCallbacks = true;
+        int value = 0;
+        for (size_t i = 0; i < request.buttons.size(); ++i) {
+            auto label = data.number(0xcf, request.row, buttons[i]);
+            if (label) value = int(*label);
+            else request.hasCallbacks = false;
+            request.buttons[i] = value;
+        }
+        out.popups.push_back(request);
     }
     void random()
     {
@@ -610,6 +669,16 @@ public:
         case TableRows: case TableRowId:
             if (argc != (id == TableRowId ? 2 : 1) && argc != (id == TableRowId ? 3 : 2)) invalid();
             table(id, argc);
+            break;
+        case TableColumns: arity(1); vm.StackPushInteger(int(worksheets().columns(integer()))); break;
+        case HashedTableInt: arity(3); cell(id, argc); break;
+        case TableString: case TableResource: case TableFloat: case TableInt:
+            if (argc != 3 && argc != 4) invalid();
+            cell(id, argc);
+            break;
+        case ShowPopup:
+            if (argc < 3 || argc > 5) invalid();
+            popup(argc);
             break;
         case Random: arity(1); random(); break;
         // Diagnostics consume arguments but never write to disk or a service.

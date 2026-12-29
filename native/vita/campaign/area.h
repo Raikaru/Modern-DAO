@@ -12,6 +12,7 @@
 
 namespace dao::vita::campaign {
 class ScriptBank;
+class Worksheets;
 struct Plots;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
@@ -103,6 +104,7 @@ struct AreaContext {
     // A replay can supply a recorded tick count. Normal gameplay reads
     // the portable monotonic clock.
     std::optional<unsigned> milliseconds;
+    const Worksheets *worksheets{};
 };
 struct LocalWrite {
     unsigned object;
@@ -118,6 +120,12 @@ struct CutsceneRequest {
     unsigned object;
     int firstOption, lastOption;
     std::vector<Object> bindings;
+};
+struct PopupRequest {
+    int message{}, row{}, inputText{};
+    unsigned object{~0u};
+    std::array<int, 4> buttons{};
+    bool showInputBox{}, hasCallbacks{};
 };
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
@@ -135,6 +143,8 @@ struct AreaEffects {
     bool showPartyPicker{};
     bool preloadCharacterCreation{};
     unsigned plotReads{}, plotScripts{};
+    unsigned worksheetReads{};
+    std::vector<PopupRequest> popups;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

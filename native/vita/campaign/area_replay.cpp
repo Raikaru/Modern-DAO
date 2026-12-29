@@ -3,6 +3,7 @@
 #include "campaign/module.h"
 #include "campaign/plots.h"
 #include "campaign/bank.h"
+#include "campaign/worksheets.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -166,6 +167,7 @@ struct Totals {
     unsigned delivered{}, moduleInstructions{}, moduleCommands{}, moduleSignals{};
     unsigned moduleTargets{}, mapRequests{}, visible{}, partyPickers{}, encounterReturns{}, activatedPins{};
     unsigned cutscenes{}, preloads{}, plotReads{}, plotScripts{};
+    unsigned worksheetReads{}, popups{};
     std::map<std::string, unsigned> moduleErrors;
     void receive(const AreaContext &context, const Signal &signal, const TravelState *initial = nullptr)
     {
@@ -179,6 +181,8 @@ struct Totals {
             moduleSignals += unsigned(effects.queued.size());
             plotReads += effects.plotReads;
             plotScripts += effects.plotScripts;
+            worksheetReads += effects.worksheetReads;
+            popups += unsigned(effects.popups.size());
             if (effects.cutscene) {
                 ++cutscenes;
                 check(module->cutscenes.count(key(effects.cutscene->resource)), "Unknown cutscene request");
@@ -217,6 +221,7 @@ struct Totals {
             for (const auto &[reason,count] : moduleErrors)
                 std::printf("pending=%u event=%s\n", count, reason.c_str());
             std::printf("plot_reads=%u plot_scripts=%u\n", plotReads, plotScripts);
+            std::printf("worksheet_reads=%u popups=%u\n", worksheetReads, popups);
         }
     }
 };
@@ -267,6 +272,8 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
     total.instructions += result.instructions;
     total.plotReads += result.plotReads;
     total.plotScripts += result.plotScripts;
+    total.worksheetReads += result.worksheetReads;
+    total.popups += unsigned(result.popups.size());
     total.multiple += result.scripts > 1;
     if (result.hint) {
         ++total.hints;
@@ -323,7 +330,7 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
 int replayAreas(int argc, char **argv)
 {
     int arg = 4;
-    const char *modulePath = nullptr, *plotPath = nullptr, *bankPath = nullptr;
+    const char *modulePath = nullptr, *plotPath = nullptr, *bankPath = nullptr, *tablePath = nullptr;
     if (arg + 1 < argc && std::string_view(argv[arg]) == "--module") {
         modulePath = argv[arg+1];
         arg += 2;
@@ -333,9 +340,14 @@ int replayAreas(int argc, char **argv)
         bankPath = argv[arg+2];
         arg += 3;
     }
+    if (arg + 1 < argc && std::string_view(argv[arg]) == "--tables") {
+        tablePath = argv[arg+1];
+        arg += 2;
+    }
     if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-')) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
-                     "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] [AREA_RESOURCE]\n");
+                     "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
+                     "[--tables PRIVATE.dvg] [AREA_RESOURCE]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -349,6 +361,12 @@ int replayAreas(int argc, char **argv)
     std::optional<Module> module;
     std::optional<Plots> plots;
     std::optional<ScriptBank> bank;
+    std::optional<Worksheets> tables;
+    if (tablePath) {
+        tables.emplace(tablePath);
+        context.worksheets = &*tables;
+        std::printf("worksheets=%zu cached_bytes=%zu\n", tables->count(), tables->cachedBytes());
+    }
     if (plotPath) {
         plots = Plots::decode(read(plotPath));
         bank.emplace(bankPath);
@@ -384,6 +402,7 @@ int replayAreas(int argc, char **argv)
         initial.module = context.module;
         initial.plots = context.plots;
         initial.bank = context.bank;
+        initial.worksheets = context.worksheets;
         initial.rowIds = context.rowIds;
         initial.canEnter = context.canEnter;
         initial.random = context.random;
@@ -427,6 +446,7 @@ int replayAreas(int argc, char **argv)
         }
     }
     total.report();
+    if (tables) std::printf("worksheet_page_reads=%llu\n", (unsigned long long)tables->pageReads());
     if (module) {
         check(total.mapRequests == total.moduleTargets, "Incomplete module delivery");
         check(total.visible + total.partyPickers == total.mapRequests, "Missing or conflicting travel UI");

@@ -55,7 +55,8 @@ interaction probes completed, including 190 direct transitions with
 verified arrivals and 130 map signals. The first save drives these
 independent probes. The startup probes use a fresh module. The start
 event requested one cutscene and one character creation preload. The
-load event, which normally precedes start, still needs worksheet access.
+load event, which normally precedes start, still needs
+[worksheet access](WORKSHEETS.md) in this configuration.
 These were separate probes. Integrated new-game startup remains open.
 
 Completed probes made 16 plot reads. None needed a nested plot program
