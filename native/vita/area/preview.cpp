@@ -116,8 +116,10 @@ int main(int argc, char **argv) try
             if (!stbi_write_png(path.c_str(),960,544,4,image.rgba.data(),960*4))
                 throw std::runtime_error("Cannot save preview to destination directory");
             const auto &s = scene.stats();
-            std::printf("%s%s  %u draws  %u triangles  %u player parts  %.3f m  %u blocked\n",
-                        areaName(id),name,s.visible,s.triangles,s.playerDraws,s.travelled,s.blocked);
+            std::printf("%s%s  %u draws  %u triangles  %u player parts  %.3f m  %u blocked"
+                        "  %u party parts  %.3f m  %u blocked\n",
+                        areaName(id),name,s.visible,s.triangles,s.playerDraws,s.travelled,s.blocked,
+                        s.companionDraws,s.companionTravelled,s.companionBlocked);
             rendered = true;
         };
         shot("");

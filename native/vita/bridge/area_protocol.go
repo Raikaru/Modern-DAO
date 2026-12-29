@@ -50,7 +50,7 @@ func (d device) trail(id, preset string) ([]byte, error) {
 	}
 	wait := 6 * time.Minute
 	limit := int64(maxResponse)
-	if strings.HasSuffix(preset, "-shot") {
+	if trailImage(preset) {
 		limit = maxImage
 	}
 	if preset == "ping" {
@@ -157,7 +157,7 @@ func areaResponse(data []byte, id, preset, platform string) ([]byte, bool, error
 		if preset == "status" && trailStatus.Match(body) {
 			return data, false, nil
 		}
-		if strings.HasSuffix(preset, "-shot") {
+		if trailImage(preset) {
 			header := []byte(preset + " 960 544\n")
 			if !bytes.HasPrefix(body, header) || len(body) != len(header)+960*544*4 {
 				return nil, false, bad
@@ -176,6 +176,9 @@ func areaResponse(data []byte, id, preset, platform string) ([]byte, bool, error
 		return nil, false, bad
 	}
 	area, action, _ := strings.Cut(preset, "-")
+	if action == "pace" && paceCSV(data, id, area, platform) {
+		return data, false, nil
+	}
 	if (action == "render" || action == "physics") && areaCSV(data, id, area, platform, action == "render") {
 		return data, false, nil
 	}

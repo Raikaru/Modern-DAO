@@ -1,4 +1,5 @@
 #include "../area/physics.h"
+#include "../area/follower.h"
 
 #include <cmath>
 #include <cstdio>
@@ -117,9 +118,34 @@ void exercise(Engine &physics, unsigned frames, bool synthetic)
     }
 }
 
+void follow()
+{
+    auto area = floor();
+    // A full-height wall lies between the two start positions.
+    area.actors.front().shapes.push_back(box({0,0,1.5f},{4,.25f,1.5f}));
+    Engine world(area);
+    check(world.spawn({0,2,0}), "leader placement");
+    dao::vita::PartyMember member{1,1,{0,-1,0},0,1.6f,.35f};
+    dao::vita::Follower ally;
+    ally.reset(world,member,.35f,0);
+    unsigned blocked = 0;
+    for (unsigned i = 0; i < 120; ++i) {
+        const auto step = ally.tick(world);
+        blocked += step.blocked;
+        check(step.travelled <= .106f && ally.feet().y < -.49f, "party cannot cross a solid wall");
+    }
+    check(blocked && near(world.feet().y,2), "leader unaffected by blocked party");
+    member.spawn[0] = 20;
+    bool rejected = false;
+    try { ally.reset(world,member,.35f,0); }
+    catch (const std::runtime_error &) { rejected = true; }
+    check(rejected, "no unsupported placement");
+}
+
 void synthetic()
 {
     player();
+    follow();
     Engine physics(floor());
     check(physics.spawn({0, 0, 0}), "benchmark placement");
     exercise(physics, 36, true);

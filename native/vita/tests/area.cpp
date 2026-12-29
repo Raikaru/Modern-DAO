@@ -124,6 +124,18 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         pack.rooms[0].visibleMask = mask;
     }
     pack.validate();
+    if (pack.hasCompanion()) {
+        const auto split = pack.member.firstBone;
+        pack.member.firstBone = pack.header.bones;
+        invalid([&] { pack.validate(); });
+        pack.member.firstBone = split;
+        const auto pos = pack.meshes.at(pack.member.firstMesh).firstSkin;
+        const auto skin = pack.skins.at(pos);
+        pack.skins[pos] = {{0,0,0,0},{255,0,0,0}};
+        invalid([&] { pack.validate(); });
+        pack.skins[pos] = skin;
+        pack.validate();
+    }
     r.verify = true;
     {
         Scene scene(std::move(pack),r);
@@ -136,7 +148,8 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         const auto initial = scene.stats();
         expect(initial.culled && initial.visible && initial.visible + initial.culled == scene.pack().header.instances,
                "bad culling");
-        expect(rest && r.animated && scene.stats().playerDraws == r.animated,"player missing");
+        expect(rest && r.animated && initial.playerDraws &&
+               initial.playerDraws+initial.companionDraws == r.animated,"player missing");
         for (unsigned i = 0; i < 25; ++i) scene.tick({0,.6f});
         for (unsigned m = 0; m < 4; ++m) {
             scene.prepare(frame,720,408);
@@ -153,6 +166,24 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         const auto end = scene.physics().feet();
         expect(std::abs(end.x-start.x)+std::abs(end.y-start.y)+std::abs(end.z-start.z) < .001f &&
                rest == r.pose && !*scene.message(),"scene reset");
+        if (scene.hasCompanion()) {
+            const auto initialFeet = scene.companion().feet();
+            Input command;
+            command.order = true;
+            scene.tick(command);
+            expect(scene.companion().waiting() && *scene.message(),"wait order");
+            for (int i = 0; i < 50; ++i) scene.tick({0,.6f});
+            expect(!scene.stats().companionMoves && scene.stats().companionTravelled == 0,"waiting drift");
+            scene.tick(command);
+            for (int i = 0; i < 100; ++i) scene.tick({});
+            expect(!scene.companion().waiting() && scene.stats().companionTravelled > .5f,"follow order");
+            const auto last = scene.companion().feet();
+            expect(scene.physics().terrain(last).has_value(),"party unsupported");
+            scene.reset();
+            const auto back = scene.companion().feet();
+            expect(initialFeet.x == back.x && initialFeet.y == back.y && initialFeet.z == back.z &&
+                   scene.stats().companionMoves == 0 && !scene.companion().waiting(),"party reset");
+        }
         std::printf("%s %u visible %u culled %u triangles %zu shapes %u animated\n",
                     areaName(id),initial.visible,initial.culled,initial.triangles,scene.physics().shapeCount(),r.animated);
     }

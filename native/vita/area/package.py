@@ -57,7 +57,8 @@ def package(options):
         for name in ("forest", "ruins", "denerim"):
             dav = (options.private_data / (name + ".dav")).read_bytes()
             collision = (options.private_data / (name + ".bin")).read_bytes()
-            require(dav[:8] == b"DAOVITA\0" and struct.unpack_from("<I", dav, 8)[0] == 2, "area version")
+            version, = struct.unpack_from("<I", dav, 8)
+            require(dav[:8] == b"DAOVITA\0" and version in ((2,) if legacy else (2, 3)), "area version")
             require(not legacy or collision[:4] != b"DCPK", "packed collision needs a newer VPK")
             require(struct.unpack_from("<II", dav, 124) == (len(collision), zlib.crc32(collision)), "area CRC")
             kit[f"data/{name}.dav"] = dav

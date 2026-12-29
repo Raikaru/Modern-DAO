@@ -1,4 +1,5 @@
 #include "link.h"
+#include "pace/pace.h"
 #include "../transport.h"
 
 #include <array>
@@ -51,7 +52,7 @@ bool hexId(const char *data)
     return true;
 }
 
-enum class Command { ping, status, physics, render, shot };
+enum class Command { ping, status, physics, render, shot, walk, pace };
 struct Request {
     Command command{};
     AreaId area = AreaId::forest;
@@ -87,6 +88,8 @@ bool request(Session &session, const Key &key, Request &result)
     if (task == "physics") result.command = Command::physics;
     else if (task == "render") result.command = Command::render;
     else if (task == "shot") result.command = Command::shot;
+    else if (task == "walk") result.command = Command::walk;
+    else if (task == "pace") result.command = Command::pace;
     else return false;
     return true;
 }
@@ -117,8 +120,10 @@ void serve(Session &session, const Request &req, const std::string &directory,
              std::to_string(m.cdramFree) + " " + std::to_string(m.phycontFree) + "\n");
         return;
     }
-    const bool video = command == Command::render;
-    const auto phase = command == Command::shot ? Phase::capture : video ? Phase::render : Phase::physics;
+    const bool imageRequest = command == Command::shot || command == Command::walk;
+    const bool paced = command == Command::pace;
+    const bool video = command == Command::render || paced;
+    const auto phase = imageRequest ? Phase::capture : video ? Phase::render : Phase::physics;
     const Benchmark job{directory,req.id,req.area,[&] { return session.stopped(); },
         [&](const char *text, int percent) {
             checkpoint(directory,phase,req.area,unsigned(percent));
@@ -127,14 +132,16 @@ void serve(Session &session, const Request &req, const std::string &directory,
     bool ok = false;
     const char *outcome = "CONNECTION INTERRUPTED";
     try {
-        if (command == Command::shot) {
-            auto image = screenshot(job,renderer);
-            ok = send(session,prefix + areaName(req.area) + "-shot 960 544\n") &&
+        if (imageRequest) {
+            const bool walk = command == Command::walk;
+            auto image = screenshot(job,renderer,walk);
+            ok = send(session,prefix + areaName(req.area) + (walk ? "-walk" : "-shot") + " 960 544\n") &&
                  session.reply(reinterpret_cast<const char *>(image.rgba.data()),image.rgba.size());
             if (ok) outcome = "AREA SCREENSHOT SENT";
         } else {
-            const auto csv = video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
-            const bool saved = saveReport(directory,req.area,video,csv);
+            const auto csv = paced ? pace::benchmark(job,renderer) :
+                             video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
+            const bool saved = saveReport(directory,req.area,video,csv,paced);
             ok = send(session,csv);
             if (ok) outcome = !saved ? "SENT   LOCAL SAVE FAILED" :
                               csv.find(",FAIL\n") != std::string::npos ?
@@ -173,9 +180,10 @@ void checkpoint(const std::string &directory, Phase phase, AreaId area, unsigned
     writeFile(directory + "/stage.bin",v,sizeof v);
 }
 
-bool saveReport(const std::string &directory, AreaId area, bool graphics, const std::string &csv)
+bool saveReport(const std::string &directory, AreaId area, bool graphics, const std::string &csv, bool paced)
 {
-    const auto path = directory + "/" + areaName(area) + (graphics ? "-render.csv" : "-physics.csv");
+    const auto path = directory + "/" + areaName(area) +
+                      (paced ? "-pace.csv" : graphics ? "-render.csv" : "-physics.csv");
     return writeFile(path,csv.data(),csv.size());
 }
 

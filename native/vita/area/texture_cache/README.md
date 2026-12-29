@@ -2,7 +2,7 @@
 
 The standard loader keeps the complete texture set. Pass a nonzero
 `textureBudget` in bytes to `AssetPack::load` or the background area loader
-to use the cache with the same local v2 DAV file. The GXM renderer consumes
+to use the cache with a local v2 or v3 DAV file. The GXM renderer consumes
 `Upload::streamed` during upload. The source file must stay available until
 the next area upload or renderer destruction.
 

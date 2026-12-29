@@ -111,7 +111,7 @@ void Scene::partition()
     for (unsigned j = 0; j < assets.instances.size(); ++j) {
         const auto &obj = assets.instances[j];
         if (assets.meshes[obj.mesh].flags & player) {
-            playerParts.push_back(j);
+            (assets.companionMesh(obj.mesh) ? memberParts : playerParts).push_back(j);
             continue;
         }
         const auto p = vec(obj.center);
@@ -130,12 +130,16 @@ void Scene::reset()
     yaw = facing = assets.header.yaw;
     pitch = -.21f;
     distance = playerParts.empty() ? 0.f : 3.35f;
-    walk = blend = 0;
+    leaderCycle = memberCycle = {};
     counts = {};
     messageTime = 0;
     updateCamera(true);
     facing = yaw;
-    animate();
+    animate(leaderCycle,false);
+    if (hasCompanion()) {
+        ally.reset(*world,assets.member,assets.header.radius,yaw);
+        animate(memberCycle,true);
+    }
 }
 
 void Scene::tick(Input input, Physics::Clock clock)
@@ -165,16 +169,23 @@ void Scene::tick(Input input, Physics::Clock clock)
         }
     }
     counts.travelled += stride;
-    const unsigned frames = assets.header.frames;
-    // Advance by actual travel after collision. Planted feet in the walk
-    // clip travel backwards at about 1.4 metres per second at its source rate.
-    if (frames > 1) walk = std::fmod(walk + stride * assets.header.fps / 1.4f, float(frames-1));
-    const float previous = blend;
-    blend = unit(blend + (stride > .001f ? .25f : -.25f));
+    Follower::Update member;
+    if (hasCompanion()) {
+        if (input.order) {
+            ally.toggle();
+            std::snprintf(notice,sizeof(notice),"%s",ally.waiting() ? "PARTY  WAIT HERE" : "PARTY  FOLLOW");
+            messageTime = 75;
+        }
+        member = ally.tick(*world);
+        counts.companionMoves += member.moves;
+        counts.companionBlocked += member.blocked;
+        counts.companionTravelled += member.travelled;
+    }
     updateCamera();
     if (input.inspect) inspect();
     if (clock) lastPhysics = clock() - start;
-    if (previous > 0 || blend > 0) animate();
+    if (leaderCycle.advance(stride,assets.header)) animate(leaderCycle,false);
+    if (hasCompanion() && memberCycle.advance(member.travelled,assets.header)) animate(memberCycle,true);
 }
 
 void Scene::updateCamera(bool findClearView)
@@ -226,14 +237,26 @@ void Scene::inspect()
     messageTime = 100;
 }
 
-void Scene::animate()
+bool Scene::Cycle::advance(float stride, const Header &h)
+{
+    // Advance by accepted travel. At the clip's source rate, a planted foot
+    // moves backwards by about 1.4 metres per second.
+    if (h.frames > 1) walk = std::fmod(walk + stride*h.fps/1.4f,float(h.frames-1));
+    const float previous = blend;
+    blend = unit(blend + (stride > .001f ? .25f : -.25f));
+    return previous > 0 || blend > 0;
+}
+
+void Scene::animate(const Cycle &cycle, bool guest)
 {
     const auto &h = assets.header;
     if (!h.bones) return;
+    const auto walk = cycle.walk, blend = cycle.blend;
+    const unsigned split = hasCompanion() ? assets.member.firstBone : h.bones;
     const unsigned a = h.frames > 1 ? unsigned(walk) + 1 : 0;
     const unsigned b = a + 1 < h.frames ? a + 1 : a ? 1 : 0;
     const float t = walk - std::floor(walk);
-    for (unsigned k = 0; k < h.bones; ++k) {
+    for (unsigned k = guest ? split : 0; k < (guest ? h.bones : split); ++k) {
         const auto *pal = assets.palettes.data() + k;
         const auto *u = pal[a * h.bones].m, *v = pal[b * h.bones].m;
         for (int n = 0; n < 12; ++n) {
@@ -241,7 +264,8 @@ void Scene::animate()
             pose[k].m[n] = rest + blend * (u[n] + t*(v[n]-u[n]) - rest);
         }
     }
-    for (unsigned i = 0; i < avatar.size(); ++i) {
+    for (const auto index : (guest ? memberParts : playerParts)) {
+        const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
         const Skin *weights = assets.skins.data() + assets.meshes[i].firstSkin;
@@ -256,7 +280,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     const auto vp = cameraMatrix(eye, right, ahead, float(width)/height);
     const Frustum frustum(vp);
     const auto body = place(world->feet(), facing);
-    counts.visible = counts.visited = counts.playerDraws = counts.triangles = 0;
+    counts.visible = counts.visited = counts.playerDraws = counts.companionDraws = counts.triangles = 0;
     counts.cells = unsigned(cells.size());
     frame.clear = color(assets.header.sky);
     frame.batches.clear();
@@ -287,6 +311,23 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
     }
     if (!firstPerson)
         for (auto j : playerParts) show(j, distance*distance);
+    Matrix memberBody{};
+    if (hasCompanion()) {
+        memberBody = place(ally.feet(),ally.yaw());
+        const auto height = assets.member.height;
+        const auto center = add(ally.feet(),{0,0,height*.5f});
+        const auto relative = sub(center,eye);
+        const auto d2 = dot(relative,relative);
+        // Prevent the camera entering an ally's head. Use a sphere that
+        // covers the weapon and the full animation envelope for culling.
+        const float depth = dot(relative,ahead);
+        const float leaderDepth = dot(sub(world->feet(),eye),ahead);
+        const bool obstructs = !firstPerson && depth > 0 && depth < leaderDepth-.3f &&
+                               std::abs(dot(relative,right)) < assets.member.radius &&
+                               std::abs(ally.feet().z-world->feet().z) < height;
+        if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f))
+            for (auto j : memberParts) show(j,d2);
+    }
     // Adjacent opaque batches reuse geometry state and texture bindings.
     // GXM cutout materials write depth. Only blended materials need distance order.
     std::sort(opaque.begin(), opaque.end(), [&](Visible a, Visible b) {
@@ -307,8 +348,10 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height)
                 model[4] = -right.y*scale; model[5] = right.x*scale; model[6] = 0;
             }
             if (m.flags & player) {
-                model = multiply(body, model);
-                ++counts.playerDraws;
+                const bool guest = assets.companionMesh(v.mesh);
+                model = multiply(guest ? memberBody : body,model);
+                if (guest) ++counts.companionDraws;
+                else ++counts.playerDraws;
             }
             auto &draw = frame.batches.emplace_back();
             draw.mesh = v.mesh;

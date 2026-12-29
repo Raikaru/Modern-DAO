@@ -2,7 +2,7 @@
 namespace device::font {
 // Small bitmap alphabet for the handheld HUD and offline results screen. No fonts,
 // image assets or graphics libraries are required.
-constexpr char symbols[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/. -";
+constexpr char symbols[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/. -+";
 constexpr unsigned char glyphs[][7] = {
     {14,17,17,31,17,17,17}, {30,17,17,30,17,17,30}, {15,16,16,16,16,16,15},
     {30,17,17,17,17,17,30}, {31,16,16,30,16,16,31}, {31,16,16,30,16,16,16},
@@ -16,7 +16,8 @@ constexpr unsigned char glyphs[][7] = {
     {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31}, {30,1,1,14,1,1,30},
     {2,6,10,18,31,2,2}, {31,16,16,30,1,1,30}, {14,16,16,30,17,17,14},
     {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14},
-    {0,4,4,0,4,4,0}, {1,1,2,4,8,16,16}, {0,0,0,0,0,6,6}, {}, {0,0,0,31,0,0,0}
+    {0,4,4,0,4,4,0}, {1,1,2,4,8,16,16}, {0,0,0,0,0,6,6}, {}, {0,0,0,31,0,0,0},
+    {0,4,4,31,4,4,0}
 };
 static_assert(sizeof(glyphs) / sizeof(glyphs[0]) == sizeof(symbols)-1);
 } // namespace device::font

@@ -101,6 +101,10 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
     if (*scene.message()) ui.line(450,scene.message());
 
     if (data.mode == Overlay::Mode::controls) {
+        if (scene.hasCompanion()) {
+            ui.box(20,292,324,26,ink);
+            ui.text(36,299,scene.companion().waiting() ? "L + CROSS    FOLLOW" : "L + CROSS    WAIT HERE",mint);
+        }
         ui.box(20,318,324,161,ink);
         ui.box(20,318,324,2,gold);
         ui.text(36,336,"L STICK   WALK");

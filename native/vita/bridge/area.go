@@ -26,7 +26,11 @@ const (
 )
 
 var areaNames = []string{"forest", "ruins", "denerim"}
-var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-(status|(?:forest|ruins|denerim)-(?:physics|render|shot))\\.txt$")
+var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-(status|(?:forest|ruins|denerim)-(?:physics|render|shot|walk|pace))\\.txt$")
+
+func trailImage(preset string) bool {
+	return strings.HasSuffix(preset, "-shot") || strings.HasSuffix(preset, "-walk")
+}
 
 func areaFile(name string) bool {
 	if name == "link.txt" || name == areaPackage {
@@ -41,8 +45,11 @@ func areaFile(name string) bool {
 }
 
 func areaPair(dav, collision []byte) bool {
-	return len(dav) > 136 && bytes.Equal(dav[:8], []byte("DAOVITA\x00")) &&
-		binary.LittleEndian.Uint32(dav[8:]) == 2 && len(collision) >= 16 &&
+	if len(dav) <= 136 || !bytes.Equal(dav[:8], []byte("DAOVITA\x00")) {
+		return false
+	}
+	version := binary.LittleEndian.Uint32(dav[8:])
+	return (version == 2 || version == 3) && len(collision) >= 16 &&
 		int(binary.LittleEndian.Uint32(dav[124:])) == len(collision) &&
 		binary.LittleEndian.Uint32(dav[128:]) == crc32.ChecksumIEEE(collision)
 }
@@ -74,7 +81,7 @@ func kit() ([]stageFile, error) {
 
 func resultName(id, preset string) string {
 	ext := ".csv"
-	if strings.HasSuffix(preset, "-shot") {
+	if trailImage(preset) {
 		ext = ".png"
 	}
 	if preset == "status" {

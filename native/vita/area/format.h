@@ -7,6 +7,8 @@
 
 namespace dao::vita {
 constexpr std::uint32_t areaVersion = 2;
+constexpr std::uint32_t partyAreaVersion = 3;
+constexpr bool supportedAreaVersion(std::uint32_t v) { return v == areaVersion || v == partyAreaVersion; }
 constexpr std::uint32_t noSkin = 0xffffffffu;
 enum MeshFlag : std::uint32_t {
     cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16
@@ -44,6 +46,15 @@ struct Room {
     std::int32_t id; // Authored collision room ID at the player's feet
     std::uint32_t visibleMask; // Includes the current room
 };
+
+// DAV v3 only. One descriptor follows the room table, before texels.
+// Guest meshes and palette slots form contiguous suffixes of the tables.
+// All poses use the same sample count and rate, with separate playheads.
+struct PartyMember {
+    std::uint32_t firstMesh = 0, firstBone = 0;
+    float spawn[3] = {}, yaw = 0, height = 0, radius = 0;
+};
+static_assert(sizeof(PartyMember) == 32);
 
 struct Texture {
     std::uint32_t width, height, format, levels, offset, bytes;

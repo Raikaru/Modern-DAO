@@ -12,6 +12,9 @@ std::uint32_t crc32(const void *data, std::size_t length);
 struct AssetPack {
     AreaId area = AreaId::forest;
     Header header;
+    PartyMember member;
+    bool hasCompanion() const { return header.version == partyAreaVersion; }
+    bool companionMesh(unsigned mesh) const { return hasCompanion() && mesh >= member.firstMesh; }
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

@@ -71,6 +71,15 @@ other files or modify the game's saves. Keep the foreground app and PC
 helper open until finished, then press Circle. The session is limited to
 32 jobs or two hours.
 
+Version 1.01 keeps those requests and adds `-walk` and `-pace` for
+all three areas. Use a 1.01 helper and VPK together. The former captures
+the scene after 25 forward ticks. The latter collects [display timing,
+movement, streaming and clocks](../area/README.md#benchmark-definitions)
+for a one-minute walk. The helper keeps failed timing rows for inspection.
+It leaves any earlier completed requests in the folder alone. The area
+files remain on the PC and Vita. The helper never copies them to the
+shared request folder.
+
 For a Linux integration check, install pyftpdlib, build the
 [area host](../area/README.md#build-and-test-on-a-pc), set `HOST` to
 that executable and use the same VPK and digest as above.
@@ -80,5 +89,7 @@ go build -trimpath -buildvcs=false -ldflags "-X main.areaDigest=$digest" -o Vita
 python3 -B ../tests/area_bridge.py ./Vita-Link "$HOST" "$VPK" "$PACKS"
 ```
 
-The loopback test checks staging, readback, preset dispatch and mock
-images. Its reports are tagged `host` and contain no Vita timing data.
+The loopback test checks staging, readback, all sixteen presets, six
+mock images and paced CSV validation. Allow at least three minutes for
+the real-time walks. Reports are tagged `host` and contain no Vita timing
+data.

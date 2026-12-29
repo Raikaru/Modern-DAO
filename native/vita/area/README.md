@@ -7,7 +7,9 @@ the desktop campaign executable. The [Vita progress tracker](../PROGRESS.md)
 separates hardware observations, emulation, desktop checks and estimates.
 The [1.00 report](../../../evidence/vita/trail-100.md) includes three runs
 per area on a physical console. Its content and timing definitions are
-specific to that revision.
+specific to that revision. Version 1.01 adds a second animated character,
+optional streaming textures, movement captures and a one-minute test of
+the actual display cadence.
 
 ## Try the area
 
@@ -32,9 +34,11 @@ title, directory, pairing and protocol. Either app can run offline.
 | Right stick | Orbit and change pitch |
 | L / R | Zoom out / in |
 | Cross | Probe the collision surface, material and room ahead |
+| L + Cross | Ask a companion to wait here or follow |
 | Square | Toggle controls, timings, hidden HUD and minimal HUD |
 | Left / right | Change world resolution. UI stays at 960×544 |
 | Up / down | Run the local physics / rendering suite |
+| L + down | Run the one-minute paced walk at native resolution |
 | Start / Select | Reset this scene / load the next one |
 | Triangle | Enter linked mode. Also works while opening the app |
 | Circle | Cancel a test or return from link. Hold during play to quit |
@@ -51,7 +55,17 @@ The player uses the game's armor meshes, motion tracks and bone weights.
 The converter removes unused bones and bakes the final poses. The CPU
 interpolates these palettes and applies up to four influences per vertex.
 Travel distance drives the walk phase. The standing pose uses frame zero.
-This test has no party management, custom heads, combat or save writes.
+The viewer uses one fixed set of player equipment.
+
+The [optional companion](../convert/README.md#optional-party-member) uses
+their own starting point, equipment, face, skeleton and animation phase.
+The companion follows a bounded trail of accepted player positions, with
+a lateral offset where the terrain and available space allow. Each step
+uses a second capsule against the same world. The characters can overlap.
+A companion between the camera and the player can disappear temporarily
+to keep the player visible. There is no long-range pathfinding, combat,
+campaign script execution or writing back to saves. Resetting or changing
+areas also resets the follow order.
 
 ## Build and test on a PC
 
@@ -64,6 +78,7 @@ set `BOX3D` and `PACKS` to absolute paths outside the checkout. Omit
 ```sh
 cmake -G Ninja -S native/vita/area -B build/trail-host \
   -DCMAKE_BUILD_TYPE=Release -DDAO_BOX3D_ROOT="$BOX3D" \
+  -DDAO_AREA_TEXTURE_MIB=8 \
   -DDAO_AREA_SIMD_TESTS=ON -DDAO_AREA_PACKS="$PACKS"
 cmake --build build/trail-host
 ctest --test-dir build/trail-host --output-on-failure
@@ -98,6 +113,7 @@ digests](gxm/shaders/SOURCES.md) cover the included GXM programs.
 export PATH="$VITASDK/bin:$PATH"
 cmake -G Ninja -S native/vita/area -B build/trail-vita \
   -DCMAKE_BUILD_TYPE=Release -DDAO_BOX3D_ROOT="$BOX3D" \
+  -DDAO_AREA_TEXTURE_MIB=8 \
   -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
 cmake --build build/trail-vita
 ```
@@ -107,7 +123,7 @@ Use `build/trail-vita/dao-area.vpk` with a matching
 SELF, LiveArea metadata, generated icons and notices. No installed game
 DLL, PhysX SDK, Vulkan loader or Windows runtime is required on the Vita.
 
-## Options after 1.00
+## Version 1.01 options
 
 * The loader accepts the converter's optional `--packed-collision`
   output and the earlier raw collections. Use raw data with a 1.00 VPK.
@@ -115,8 +131,9 @@ DLL, PhysX SDK, Vulkan loader or Windows runtime is required on the Vita.
   order. The three initial collision files shrink from 2,286,779 bytes to
   1,203,187 bytes. This saves storage. The forest took longer to decode
   in a desktop test.
-* Use `-DDAO_AREA_TEXTURE_MIB=8` to test the [asynchronous mip
-  cache](texture_cache/README.md). Zero, the default, keeps all textures
+* The 1.01 handheld test kit uses `-DDAO_AREA_TEXTURE_MIB=8` for the
+  [asynchronous mip cache](texture_cache/README.md). Zero, the CMake
+  default when the option is omitted, keeps all textures
   resident. A nonzero value from 2 to 48 controls one pool. The existing
   area settings may require a larger pool to avoid visible texture changes.
   The timings overlay shows full-detail versus visible materials and
@@ -157,7 +174,48 @@ both ways. The interactive rate limit is absent here. The display queue
 still presents at vblank. Repeated runs can expose thermal or clock
 changes. Capture requests run separately from the frame measurements.
 
-**Read the results.** Use `report.py --source vita --packs "$PACKS"`
+**Display pacing.** The separate `-pace` test draws a native 960×544
+scene. There are 60 warm-up frames at rest, then ten blocks of 180
+frames each. Each block walks ahead for 72 ticks, reverses for 72 and
+pans for 18 ticks each way. It requests a frame every two display
+refreshes and advances one simulation tick per frame for reproducibility.
+Interactive play can catch up by up to four ticks after a stall. The
+test scores every measured callback interval, including the one from
+the last warm-up frame. The first warm-up callback has no predecessor.
+When a companion is loaded both characters must move and the companion
+must have been submitted for drawing. A passing row confirms the
+workload and recording were complete. Check frame times separately.
+
+Run the two scorers on separate file lists in the private results folder.
+
+```sh
+python3 -B "$TRAIL/report.py" --source vita --packs "$PACKS" --export short.csv \
+  area-result-*-physics.csv area-result-*-render.csv
+python3 -B "$TRAIL/pace/report.py" --source vita --packs "$PACKS" --export paced.csv \
+  area-result-*-pace.csv
+```
+
+Set `TRAIL` to the absolute path of `native/vita/area`. The pace export
+contains the warm-up, ten blocks and a total per request. Select only
+`block=total` to compare runs. For offline CSVs the run ID is zero.
+Score repeat offline runs of the same area separately. The companion
+stores each linked run with a distinct ID.
+
+| Additional paced fields | Interpretation |
+| --- | --- |
+| `presentations`, `intervals`, `missing`, `dropped` | Require 1,800 presentations and intervals in each total, with zero missing or dropped callbacks |
+| `display_us`, `vblanks`, `lost_vblanks` | Mean callback interval, total display refreshes and sum of refreshes over two per frame. A three-refresh frame followed by one refresh counts as one excess even if the mean is unchanged |
+| `ready_us`, `presented_us` | Time from ticket submission to display callback entry and to return from its vblank wait, including driver queues and scheduling |
+| `process_us`, `work_us`, `pace_us` | Main loop wall interval, timed work through render return including explicit graphics waits, and voluntary pacing wait. Instrumentation runs outside the work segment |
+| `full_pct`, `loads`, `evictions` | Full mip chains as a percentage of unique visible textures per frame summed across frames, plus completed read promotions and evictions. Every texture gets equal weight. The final worker transfer can still be pending |
+| `pool_bytes`, `worker_bytes` | Already included in `texture_bytes` and `staging_bytes` respectively. A zero worker allocation can mean the whole area fits |
+
+At 59.94 Hz two refreshes take about 33.37 ms. Use excess vblanks,
+1% lows and worst interval alongside the mean. A strict 33,333 μs
+threshold will flag normal two-refresh intervals. The callbacks are
+the app's view of presentation and include thread wake-up latency.
+
+**Read the short results.** Use `report.py --source vita --packs "$PACKS"`
 with the private hardware CSVs, and optionally `--export SUMMARY.csv`.
 Use `--source vita-emulator` for a Vita emulator. Use only one device,
 build, input and clock configuration per group. The validator requires

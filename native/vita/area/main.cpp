@@ -1,5 +1,6 @@
 #include "link.h"
 #include "stream.h"
+#include "pace/pace.h"
 #include "simd/simd.h"
 #include "../vita.h"
 
@@ -58,13 +59,15 @@ struct Pad {
         up = dy*scale;
     }
 
-    Input sample() const
+    Input sample(bool party) const
     {
         Input in;
         stick(pad.lx,pad.ly,in.right,in.forward);
         stick(pad.rx,pad.ry,in.lookX,in.lookY);
         in.zoom = float(bool(down & SCE_CTRL_LTRIGGER)) - float(bool(down & SCE_CTRL_RTRIGGER));
-        in.inspect = pressed & SCE_CTRL_CROSS;
+        in.order = party && (pressed & SCE_CTRL_CROSS) && (down & SCE_CTRL_LTRIGGER);
+        in.inspect = (pressed & SCE_CTRL_CROSS) && !in.order;
+        if (in.order) in.zoom = 0;
         in.reset = pressed & SCE_CTRL_START;
         return in;
     }
@@ -134,7 +137,8 @@ public:
                 if (!action) break;
                 if (action & linkButton) link();
                 else if (action & SCE_CTRL_SELECT) nextArea();
-                else localTest(bool(action & SCE_CTRL_DOWN));
+                else localTest(bool(action & SCE_CTRL_DOWN),
+                               (action & SCE_CTRL_DOWN) && (pad.down & SCE_CTRL_LTRIGGER));
             } catch (const std::exception &e) {
                 scene.reset();
                 checkpoint(storage,Phase::failure,area);
@@ -195,7 +199,7 @@ private:
         unsigned frames = 0;
         double accum = 1, simTime = 0, waitTime = 0;
         std::uint64_t hold = 0;
-        bool inspected = false, reset = false, first = true;
+        bool inspected = false, reset = false, order = false, first = true;
         auto lastVblank = unsigned(sceDisplayGetVcount());
         for (;;) {
             pad.read();
@@ -215,9 +219,10 @@ private:
             }
             overlay.width = sizes[resolution].width;
             overlay.height = sizes[resolution].height;
-            auto input = pad.sample();
+            auto input = pad.sample(scene->hasCompanion());
             inspected |= input.inspect;
             reset |= input.reset;
+            order |= input.order;
             // Game simulation is fixed at 30 Hz. Never replay an entire
             // suspension as a burst of movement on return from LiveArea.
             const auto elapsed = now - before;
@@ -227,8 +232,9 @@ private:
             while (accum >= 1) {
                 input.inspect = inspected;
                 input.reset = reset;
+                input.order = order;
                 scene->tick(input);
-                inspected = reset = false;
+                inspected = reset = order = false;
                 accum -= 1;
             }
             simTime += micros() - start;
@@ -260,7 +266,7 @@ private:
         }
     }
 
-    void localTest(bool video)
+    void localTest(bool video, bool paced)
     {
         const std::string directory(storage);
         const auto phase = video ? Phase::render : Phase::physics;
@@ -270,8 +276,9 @@ private:
                 draw(renderer,areaTitle(area),label,"LOCAL BENCHMARK IN PROGRESS","CIRCLE  CANCEL",percent);
             }};
         try {
-            const auto csv = video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
-            const bool saved = saveReport(directory,area,video,csv);
+            const auto csv = paced ? pace::benchmark(job,renderer) :
+                             video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
+            const bool saved = saveReport(directory,area,video,csv,paced);
             const auto *title = csv.find(",FAIL\n") == std::string::npos ? "CHECKS PASSED" : "CHECK FAILURES";
             draw(renderer,title,areaTitle(area),saved ? "CSV SAVED IN UX0:DATA/DAO-AREA" : "CSV SAVE FAILED",
                  "CROSS  RETURN TO AREA");

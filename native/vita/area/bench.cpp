@@ -63,10 +63,7 @@ constexpr const char *platform = "vita";
 constexpr const char *platform = "host";
 #endif
 
-struct Clocks {
-    int arm = -1, gpu = -1, bus = -1, crossbar = -1;
-    int batteryTemp = -1, batteryPercent = -1;
-};
+} // namespace
 
 Clocks clocks()
 {
@@ -90,6 +87,7 @@ std::int64_t threadTicks()
     return -1;
 }
 
+namespace {
 std::int64_t delta(std::int64_t begin, std::int64_t end)
 {
     return begin < 0 || end < begin ? -1 : end - begin;
@@ -340,12 +338,14 @@ std::string graphicsBenchmark(const Benchmark &job, Renderer &renderer)
     return csv.str();
 }
 
-gfx::Image screenshot(const Benchmark &job, Renderer &renderer)
+gfx::Image screenshot(const Benchmark &job, Renderer &renderer, bool walking)
 {
     progress(job,"CAPTURING AREA",0);
     selectNeon(neonAvailable());
     renderer.resize(960,544);
     Scene scene(AssetPack::load(job.directory,job.area,true,textureBudget),renderer);
+    if (walking)
+        for (unsigned i = 0; i < 25; ++i) scene.tick({0,.6f});
     Frame frame;
     scene.prepare(frame,960,544);
     drawHud(frame,scene,{Overlay::Mode::minimal,960,544});

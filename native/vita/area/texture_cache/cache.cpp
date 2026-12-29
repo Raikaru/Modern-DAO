@@ -40,7 +40,7 @@ struct Entry {
 Prepared prepare(const std::string &path, std::uint32_t offset, const Header &h,
                  const std::vector<Texture> &textures, std::uint32_t budget)
 {
-    if (path.empty() || h.version != areaVersion || !h.textures || h.textures > 2048 ||
+    if (path.empty() || !supportedAreaVersion(h.version) || !h.textures || h.textures > 2048 ||
         h.textures != textures.size() || offset > maxArchive || h.textureBytes > maxArchive - offset)
         throw std::runtime_error("Invalid texture archive");
     const unsigned limit = std::min(budget, maxArchive) / block * block;

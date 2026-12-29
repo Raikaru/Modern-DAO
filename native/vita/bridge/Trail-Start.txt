@@ -1,6 +1,9 @@
 DAO Trail | Native PS Vita area test | Windows x64
 
 This homebrew test opens Forest Clearing, Elven Ruins and Denerim Market.
+An area with a companion needs the 1.01 VPK. When updating from 1.00, use
+the full install, install the new VPK over the previous DAO Trail bubble,
+and use this ZIP's copy of Vita-Link.exe.
 It uses a separate bubble and data folder from DAO Physics 1.01. It cannot
 open or modify campaign saves. Leave the Vita at normal clocks for this run.
 
@@ -36,11 +39,13 @@ Left stick             Walk
 Right stick            Look
 L / R                  Zoom out / in
 Cross                  Inspect a nearby collision surface
+L + Cross              Tell the companion to wait or follow, if present
 Square                 Cycle help, timings, hidden HUD and area name
 Left / right D-pad     Cycle 960x544, 720x408 and 480x272
 Start                  Reset to the area start
 Select                 Load the next area
 Up / down D-pad        Local physics / rendering benchmark
+L + down D-pad         One-minute paced walk with presentation timing
 Triangle               Enter linked test mode
 Circle                 Leave link or cancel a test
 Hold Circle            Close the app during exploration
