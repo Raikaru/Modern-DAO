@@ -19,6 +19,32 @@ constexpr uint64_t meshBit = uint64_t{1} << 33;
 constexpr uint64_t meshInsetBit = uint64_t{1} << 34;
 constexpr uint64_t refreshBit = uint64_t{1} << 63; // reserved, never a shape category
 
+// Box3D's mixing callbacks receive only coefficients and 64-bit IDs. Keep
+// the game's 32-bit index intact and encode the two rules above it so a
+// solver worker never needs the scene's mutable material registry.
+constexpr unsigned frictionShift = 32, restitutionShift = 40;
+
+uint64_t solverMaterial(const Shape &shape)
+{
+    uint64_t id = shape.material;
+    if (shape.surface) {
+        id |= uint64_t(shape.surface->frictionMode) << frictionShift;
+        id |= uint64_t(shape.surface->restitutionMode) << restitutionShift;
+    }
+    return id;
+}
+
+float mix(float a, uint64_t idA, float b, uint64_t idB, unsigned shift)
+{
+    const auto mode = std::max(uint8_t(idA >> shift), uint8_t(idB >> shift));
+    switch (CombineMode(mode)) {
+    case CombineMode::minimum: return std::min(a, b);
+    case CombineMode::multiply: return a * b;
+    case CombineMode::maximum: return std::max(a, b);
+    default: return .5f * (a + b);
+    }
+}
+
 void checkVector(Vec3 v)
 {
     if (!b3IsValidVec3(toBox(v))) throw std::invalid_argument("invalid physics vector");
@@ -68,6 +94,7 @@ void validate(const Shape &shape, const Slots<MeshRecord> &meshes, size_t hullCo
 {
     checkGroup(shape.group);
     if (!std::isfinite(shape.skin)) throw std::invalid_argument("invalid shape skin");
+    if (shape.surface && !shape.surface->valid()) throw std::invalid_argument("invalid shape material");
     switch (shape.kind) {
     case Kind::box:
         checkVector(shape.extents);
@@ -309,6 +336,23 @@ b3CastOutput QueryAccess::raycast(b3ShapeId id, b3Vec3 origin, b3Vec3 displaceme
     return hit;
 }
 
+bool SurfaceMaterial::valid() const
+{
+    return std::isfinite(friction) && friction >= 0 && std::isfinite(restitution) &&
+           restitution >= 0 && restitution <= 1 &&
+           frictionMode <= CombineMode::maximum && restitutionMode <= CombineMode::maximum;
+}
+
+float detail::mixFriction(float a, uint64_t idA, float b, uint64_t idB)
+{
+    return mix(a, idA, b, idB, frictionShift);
+}
+
+float detail::mixRestitution(float a, uint64_t idA, float b, uint64_t idB)
+{
+    return mix(a, idA, b, idB, restitutionShift);
+}
+
 BodyRecord &World::Impl::get(BodyId id) const
 {
     auto *body = bodies.find(id);
@@ -361,9 +405,9 @@ void World::Impl::attach(BodyRecord &body, ShapeRecord &record)
 
     auto def = b3DefaultShapeDef();
     def.userData = &record;
-    def.baseMaterial.friction = body.options.friction;
-    def.baseMaterial.restitution = body.options.restitution;
-    def.baseMaterial.userMaterialId = shape.material;
+    def.baseMaterial.friction = shape.surface ? shape.surface->friction : body.options.friction;
+    def.baseMaterial.restitution = shape.surface ? shape.surface->restitution : body.options.restitution;
+    def.baseMaterial.userMaterialId = solverMaterial(shape);
     def.updateBodyMass = false;
     def.density = record.info.shape < body.baseShapes ? body.options.density : 0;
     def.isSensor = sensor(record.info);
@@ -855,7 +899,7 @@ void World::setShapeMetadata(BodyId id, size_t index, uint32_t material, float v
     for (auto surface : {part.exterior, part.inset, part.meshInset}) {
         if (B3_IS_NULL(surface)) continue;
         auto properties = b3Shape_GetSurfaceMaterial(surface);
-        properties.userMaterialId = material;
+        properties.userMaterialId = solverMaterial(source);
         b3Shape_SetSurfaceMaterial(surface, properties);
     }
 }

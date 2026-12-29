@@ -56,13 +56,15 @@ void reconcile(const BodyRecord &old, float seconds)
     const auto inertia = b3Body_GetLocalRotationalInertia(body);
     if (b3Dot(spin, b3MulMV(inertia, spin)) > .001f * b3Body_GetMass(body) * incoming * incoming)
         return;
-    const float rebound = -old.options.restitution * incoming;
-    const auto position = b3Body_GetPosition(body);
-    const float traveled = b3Dot(b3Sub(position, old.start.p), n);
-    const float correction = seconds * rebound - traveled;
     b3ContactData contacts[2]{};
     if (b3Body_GetContactData(body, contacts, 2) != 1 || contacts[0].manifoldCount != 1)
         return;
+    const auto a = b3Shape_GetSurfaceMaterial(contacts[0].shapeIdA);
+    const auto b = b3Shape_GetSurfaceMaterial(contacts[0].shapeIdB);
+    const float rebound = -mixRestitution(a.restitution, a.userMaterialId, b.restitution, b.userMaterialId) * incoming;
+    const auto position = b3Body_GetPosition(body);
+    const float traveled = b3Dot(b3Sub(position, old.start.p), n);
+    const float correction = seconds * rebound - traveled;
     const b3Manifold &patch = *contacts[0].manifolds;
     const bool isA = B3_ID_EQUALS(body, b3Shape_GetBody(contacts[0].shapeIdA));
     b3Vec3 centroid{};
@@ -92,6 +94,8 @@ World::Impl::Impl()
     def.gravity = {0, 0, settings::gravity};
     // The SDK reports -2 for the approach speed. Box3D takes a magnitude.
     def.restitutionThreshold = bounceSpeed;
+    def.frictionCallback = mixFriction;
+    def.restitutionCallback = mixRestitution;
     def.enableContinuous = false;
     def.hitEventThreshold = bounceSpeed;
     world = b3CreateWorld(&def);

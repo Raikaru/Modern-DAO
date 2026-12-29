@@ -9,7 +9,6 @@
 #include "Physics/ConvexShapePrototype.h"
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
-#include "Physics/MaterialPrototype.h"
 #include "Physics/MemoryStream.h"
 #include "Physics/MemoryStreamAdapters.h"
 #include "Physics/MeshShapePrototype.h"
@@ -89,6 +88,7 @@ std::optional<Shape> shapeFrom(PhysicsScene &scene, ShapePrototype &proto, int g
     shape.group = group == 3 || group == 5 || group == 8 ? unsigned(group) : proto.collisionGroup;
     shape.mask = proto.collisionMask;
     shape.material = proto.hasMaterialName ? scene.materialIndex(proto.materialName) : 0;
+    if (const auto *surface = scene.material(shape.material)) shape.surface = *surface;
     shape.volume = proto.volume;
     shape.emitter = proto.allowEmitterSpawn;
     return shape;
@@ -115,10 +115,6 @@ bool PhysicsActor::build(RigidBodyPrototype &desc, const Pose &pose, BodyOptions
         record.shapes.push_back(*shape);
     }
     if (record.shapes.empty()) return false;
-    if (auto *mat = scene->material(record.shapes.front().material)) {
-        options.friction = mat->dynamicFriction;
-        options.restitution = mat->restitution;
-    }
     body = scene->simulation.createBody(record, options);
     scene->Register(body, {this, nullptr});
     for (auto &shape : shapeData) {

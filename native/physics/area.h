@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,15 @@ struct Mesh {
 // Numeric values are also used in the PhysX control CSV.
 enum class Kind : int { sphere = 1, box = 2, capsule = 3, convex = 5, mesh = 6 };
 
+// The campaign chooses the higher-priority rule for each coefficient.
+enum class CombineMode : std::uint8_t { average, minimum, multiply, maximum };
+
+struct SurfaceMaterial {
+    float friction = 0, restitution = 0;
+    CombineMode frictionMode = CombineMode::average, restitutionMode = CombineMode::average;
+    bool valid() const;
+};
+
 struct Shape {
     Kind kind = Kind::box;
     Pose local;
@@ -39,6 +49,9 @@ struct Shape {
     float volume = 0;
     bool emitter = false;
     bool hasUserData = true; // some campaign reports require a linked shape record
+    // Named materials are copied at creation. A missing surface inherits
+    // the body's defaults, including on shapes from a static collection.
+    std::optional<SurfaceMaterial> surface;
 };
 
 struct Actor {

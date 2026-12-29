@@ -428,6 +428,62 @@ void triggerMotion()
     close(leave.motionB.velocity.x, 1.15f / step, .0001f, "trigger leave velocity");
 }
 
+void compoundMaterials()
+{
+    auto left = box({.75f, .75f, .5f}, 5), right = left;
+    left.local.position = {-1, 0, -.5f};
+    right.local.position = {1, 0, -.5f};
+    left.material = 1;
+    right.material = 2;
+    Shape ball;
+    ball.kind = Kind::sphere;
+    ball.radius = .25f;
+    ball.group = 1;
+    auto options = movable();
+    options.velocity = {0, 0, -6};
+    // Reference impacts at 6 m/s, with a ball restitution of .5 on
+    // adjacent surfaces with coefficients .2 and .8.
+    struct Sample { CombineMode mode; float low, high; };
+    const Sample samples[] = {{CombineMode::average, 2.1f, 3.9f}, {CombineMode::minimum, 1.2f, 3.f},
+                              {CombineMode::multiply, .6f, 2.4f}, {CombineMode::maximum, 3.f, 4.8f}};
+    for (const auto &sample : samples) {
+        World world({});
+        world.configure(dt, 1, false);
+        left.surface = SurfaceMaterial{.5f, .2f, CombineMode::average, sample.mode};
+        right.surface = SurfaceMaterial{.5f, .8f, CombineMode::average, sample.mode};
+        auto floor = at({}, left);
+        floor.shapes.push_back(right);
+        const auto id = world.createBody(floor);
+        world.setShapeMetadata(id, 1, UINT32_MAX, 1, false);
+        auto resized = box({.7f, .75f, .5f}, 5);
+        resized.local = left.local;
+        world.setShapeGeometry(id, 0, resized);
+        const auto a = world.createBody(at({-1, 0, .75f}, ball), options);
+        const auto b = world.createBody(at({1, 0, .75f}, ball), options);
+        tick(world, 10);
+        close(world.state(a).velocity.z, sample.low, .001f, "first child restitution");
+        close(world.state(b).velocity.z, sample.high, .001f, "second child restitution");
+        check(world.shapeInfo(id, 1).material == UINT32_MAX, "material index uses all 32 bits");
+    }
+
+    World world({});
+    world.configure(dt, 1, false);
+    left.surface = SurfaceMaterial{0, 0, CombineMode::minimum};
+    right.surface = SurfaceMaterial{1, 0, CombineMode::maximum};
+    left.skin = right.skin = ball.skin = 0;
+    auto floor = at({}, left);
+    floor.shapes.push_back(right);
+    world.createBody(floor);
+    options.gravityScale = 1;
+    options.velocity = {0, 1, 0};
+    options.fixedRotation = true;
+    const auto smooth = world.createBody(at({-1, 0, .25f}, ball), options);
+    const auto rough = world.createBody(at({1, 0, .25f}, ball), options);
+    tick(world, 20);
+    close(world.state(smooth).velocity.y, 1, .001f, "smooth child allows sliding");
+    close(world.state(rough).velocity.y, 0, .001f, "rough child stops motion");
+}
+
 void contacts()
 {
     World world({});
@@ -732,6 +788,7 @@ int main()
         triggers();
         triggerOwnership();
         triggerMotion();
+        compoundMaterials();
         contacts();
         movingContacts();
         joints();

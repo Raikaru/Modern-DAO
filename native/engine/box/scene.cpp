@@ -244,44 +244,75 @@ bool PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *, void **out, int *size,
 
 unsigned PhysicsScene::materialIndex(const ECBase::ECString &name) const
 {
-    for (size_t i = materials.size(); i; --i)
-        if (materials[i - 1] && materials[i - 1]->name == name) return static_cast<unsigned>(i);
-    return 0;
+    const auto it = materialNames.find(name);
+    return it == materialNames.end() ? 0 : it->second.back();
 }
 
-MaterialPrototype *PhysicsScene::material(unsigned index) const
+const SurfaceMaterial *PhysicsScene::material(unsigned index) const
 {
-    return index && index <= materials.size() ? materials[index - 1] : nullptr;
+    if (!index || index > materials.size() || !materials[index - 1].prototype) return nullptr;
+    return &materials[index - 1].surface;
 }
 
 unsigned PhysicsScene::CreateMaterial(MaterialPrototype *prototype)
 {
     ScopedLock lock(&mutex, true);
     if (!prototype || prototype->name.EqualsNoCase(L"BADNAME")) return 0;
-    materials.push_back(prototype);
-    return static_cast<unsigned>(materials.size());
+    if (unsigned(prototype->frictionCombineMode) > unsigned(CombineMode::maximum) ||
+        unsigned(prototype->restitutionCombineMode) > unsigned(CombineMode::maximum)) return 0;
+    // Box3D provides one isotropic Coulomb coefficient. The campaign's
+    // particle emitters author the sliding coefficient independently.
+    const SurfaceMaterial surface{prototype->dynamicFriction, prototype->restitution,
+                                  CombineMode(prototype->frictionCombineMode),
+                                  CombineMode(prototype->restitutionCombineMode)};
+    if (!surface.valid()) return 0;
+    unsigned id;
+    if (freeMaterials.empty()) {
+        materials.push_back({prototype, surface});
+        id = static_cast<unsigned>(materials.size());
+    } else {
+        id = freeMaterials.back();
+        freeMaterials.pop_back();
+        materials[id - 1] = {prototype, surface};
+    }
+    // The last registration wins even when it reuses a lower index.
+    materialNames[prototype->name].push_back(id);
+    return id;
+}
+
+MaterialPrototype *PhysicsScene::unregisterMaterial(const ECBase::ECString &name)
+{
+    const auto it = materialNames.find(name);
+    if (it == materialNames.end()) return nullptr;
+    auto &ids = it->second;
+    const unsigned id = ids.back();
+    freeMaterials.push_back(id);
+    ids.pop_back();
+    if (ids.empty()) materialNames.erase(it);
+    auto *prototype = materials[id - 1].prototype;
+    materials[id - 1] = {};
+    return prototype;
 }
 
 void PhysicsScene::ReleaseMaterial(ECBase::ECString *name)
 {
     ScopedLock lock(&mutex, true);
-    if (auto id = materialIndex(*name)) materials[id - 1] = nullptr;
+    if (name) unregisterMaterial(*name);
 }
 
 void PhysicsScene::ReleaseMaterialAndPrototype(ECBase::ECString *name)
 {
     ScopedLock lock(&mutex, true);
-    if (auto id = materialIndex(*name)) {
-        auto *p = materials[id - 1];
-        materials[id - 1] = nullptr;
-        if (p != defaultTest.get()) delete p;
-    }
+    auto *p = name ? unregisterMaterial(*name) : nullptr;
+    if (p != defaultTest.get()) delete p;
 }
 
 void PhysicsScene::ReleaseAllMaterials()
 {
     ScopedLock lock(&mutex, true);
     materials.clear();
+    freeMaterials.clear();
+    materialNames.clear();
 }
 
 void PhysicsScene::AddImpulseToAllActors(float *impulse, float *at)

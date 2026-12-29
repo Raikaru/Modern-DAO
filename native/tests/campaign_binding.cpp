@@ -12,6 +12,7 @@
 #include "Physics/IPhysicsTriggerReport.h"
 #include "Physics/ISimulatable.h"
 #include "Physics/ISimulatableNode.h"
+#include "Physics/MaterialPrototype.h"
 #include "Physics/PhysicsControllerHitReport.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/PhysicsObject.h"
@@ -20,6 +21,7 @@
 #include "Physics/SCtrlCapsuleDesc.h"
 #include "Physics/TriggerEventObjImp.h"
 #include "Port/PhysicsSettings.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -287,6 +289,62 @@ void contacts()
     test.step();
 }
 
+void materials()
+{
+    MaterialPrototype low, high;
+    low.name.Assign(L"low_bounce");
+    high.name.Assign(L"high_bounce");
+    low.restitution = .2f;
+    high.restitution = .8f;
+    low.dynamicFriction = high.dynamicFriction = low.staticFriction = high.staticFriction = .5f;
+    Scene test;
+    const auto first = test.scene->CreateMaterial(&low);
+    const auto second = test.scene->CreateMaterial(&high);
+    check(first && second && first != second, "distinct material registrations");
+    test.scene->ReleaseMaterial(&low.name);
+    // Sprite emitters create and then release both the registration and
+    // its prototype. A still-live higher slot must retain its identity.
+    for (int i = 0; i < 32; ++i) {
+        auto *temporary = new MaterialPrototype;
+        temporary->name = low.name;
+        const auto id = test.scene->CreateMaterial(temporary);
+        test.scene->ReleaseMaterialAndPrototype(&low.name);
+        check(id == first, "released material slot reused");
+    }
+    check(test.scene->CreateMaterial(&low) == first, "material registration after emitter releases");
+
+    Model model(46);
+    auto &floor = model.box(L"floor", staticBody, 5, 0x20, {0, 0, -.5f}, {.75f, .75f, .5f});
+    auto *left = floor.body.shapes[0];
+    auto *right = left->Clone();
+    floor.body.AddShape(right);
+    left->position.x = -1;
+    right->position.x = 1;
+    right->name8.Assign(L"other");
+    right->volume = left->volume;
+    right->allowEmitterSpawn = left->allowEmitterSpawn;
+    left->hasMaterialName = right->hasMaterialName = true;
+    left->materialName = low.name;
+    right->materialName = high.name;
+    auto &a = model.box(L"low", dynamicBody, 6, 0x40, {-1, 0, 2}, {.25f, .25f, .25f});
+    auto &b = model.box(L"high", dynamicBody, 6, 0x40, {1, 0, 2}, {.25f, .25f, .25f});
+    check(model.AttachToPhysicsScene(test.scene), "material fixture attach");
+    test.step(18);
+    float peakA = 0, peakB = 0;
+    for (int i = 0; i < 22; ++i) {
+        test.step();
+        peakA = std::max(peakA, a.actor->GetGlobalPose().m23);
+        peakB = std::max(peakB, b.actor->GetGlobalPose().m23);
+    }
+    std::fprintf(stderr, "binding materials rebound heights %.5f and %.5f\n", peakA, peakB);
+    close(peakA, .416f, .005f, "first material rebound");
+    close(peakB, 1.037f, .005f, "second material rebound");
+    check(model.DetachFromPhysicsScene(test.scene), "material fixture teardown");
+    test.step();
+    test.scene->ReleaseMaterial(&low.name);
+    test.scene->ReleaseMaterial(&high.name);
+}
+
 struct Reports final : IPhysicsTriggerReport, IControllerHitHandler {
     unsigned phases = 0, wallHits = 0, controllerHits = 0;
     IPhysicsController *other = nullptr;
@@ -476,6 +534,7 @@ int physicsBindingCheck()
         actorBinding();
         ragdoll();
         contacts();
+        materials();
         controller();
         placeableTriggers(false);
         placeableTriggers(true);

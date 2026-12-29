@@ -27,6 +27,8 @@ constexpr uint32_t triggerFlags = triggerEnter | triggerLeave | triggerStay;
 
 b3Transform transform(const Pose &pose);
 Pose toGame(b3Transform pose);
+float mixFriction(float a, uint64_t idA, float b, uint64_t idB);
+float mixRestitution(float a, uint64_t idA, float b, uint64_t idB);
 
 // One record per game shape. All of its solver surfaces point back here.
 // Moving the record would invalidate Box3D's user data.

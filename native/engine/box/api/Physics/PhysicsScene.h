@@ -5,6 +5,7 @@
 #include "Multithreading/Mutex.h"
 #include "physics/world.h"
 #include "ECBase/ECString.h"
+#include <map>
 #include <memory>
 #include <vector>
 #include <unordered_map>
@@ -78,7 +79,7 @@ class PhysicsScene final : public IPhysicsScene {
     void Remove(dao::collision::BodyId id);
     BodyOwner Owner(dao::collision::BodyId id) const;
     unsigned materialIndex(const ECBase::ECString &) const;
-    MaterialPrototype *material(unsigned index) const;
+    const dao::collision::SurfaceMaterial *material(unsigned index) const;
     const auto &environment() const { return staticBodies; }
     size_t meshIndex(const unsigned char *data, size_t size, bool convex);
 
@@ -91,6 +92,7 @@ class PhysicsScene final : public IPhysicsScene {
 
   private:
     void collectReleases();
+    MaterialPrototype *unregisterMaterial(const ECBase::ECString &);
     void reportEvents();
     void clearStatic();
     bool simulationEnabled, paused = false, staticLoaded = false, suppressEvents = false;
@@ -106,7 +108,13 @@ class PhysicsScene final : public IPhysicsScene {
         bool convex;
     };
     std::unordered_multimap<size_t, GeometryCache> geometry;
-    std::vector<MaterialPrototype *> materials;
+    struct SceneMaterial {
+        MaterialPrototype *prototype = nullptr;
+        dao::collision::SurfaceMaterial surface;
+    };
+    std::vector<SceneMaterial> materials;
+    std::vector<unsigned> freeMaterials;
+    std::map<ECBase::ECString, std::vector<unsigned>> materialNames;
     std::unique_ptr<MaterialPrototype> defaultTest;
     std::vector<Contact> contacts;
     std::vector<IPhysicsActor *> releasedActors;
