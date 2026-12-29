@@ -40,6 +40,7 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
+    SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
@@ -588,6 +589,49 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!context.groupMember) throw UnsupportedScript("Missing creature group membership");
         return groups().hostile(context.groupMember(first), context.groupMember(second));
     }
+    bool activeObject(unsigned id) const
+    {
+        if (id == ~0u) return false;
+        for (auto it = out.activeChanges.rbegin(); it != out.activeChanges.rend(); ++it)
+            if (it->first == id) return it->second;
+        if (auto member = poolMember(id)) return member->active;
+        return owner(id).active;
+    }
+    std::string defaultDialog(unsigned id) const
+    {
+        if (id == ~0u) return {};
+        if (!context.defaultDialog) throw UnsupportedScript("Missing object dialogue lookup");
+        return context.defaultDialog(id);
+    }
+    bool beginConversation(int argc)
+    {
+        if (argc == 0) return false;
+        if (argc != 3) invalid();
+        auto target = object();
+        const auto speaker = object();
+        auto name = text(true);
+        if (speaker == ~0u) return false;
+        if (speaker == target) target = context.controlled;
+        if (!activeObject(speaker)) return false;
+        if (!creature(speaker)) {
+            if (owner(speaker).type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                throw UnsupportedScript("Missing placeable health");
+            return false;
+        }
+        const auto hp = property(speaker, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                                 ScriptConst::PROPERTY_VALUE_CURRENT);
+        if (!std::isfinite(hp)) invalid();
+        if (hp < 1.f) return false;
+        if (const auto pos = name.find('.'); pos != std::string::npos) name.resize(pos);
+        if (name.empty()) name = defaultDialog(speaker);
+        if (name.empty()) return false;
+        if (!context.dialog) throw UnsupportedScript("Missing dialogue bank");
+        auto graph = context.dialog(name);
+        if (!graph) return false;
+        if (out.beginDialog) throw UnsupportedScript("Overlapping dialogue requests");
+        out.beginDialog = DialogRequest{speaker, target, std::move(graph)};
+        return true;
+    }
     const Worksheets &worksheets()
     {
         if (!context.worksheets) throw UnsupportedScript("Missing campaign worksheets");
@@ -914,6 +958,10 @@ public:
         }
         case ClearAmbientDialogs:
             arity(1); out.clearAmbient.push_back(object()); vm.StackPushInteger(1); break;
+        case HasConversation:
+            arity(1); vm.StackPushInteger(!defaultDialog(object()).empty()); break;
+        case BeginConversation:
+            vm.StackPushInteger(beginConversation(argc)); break;
         case IsDead: {
             arity(1);
             const auto target = object();
@@ -1187,11 +1235,20 @@ public:
                                 obj == ~0u ? 0 : owner(obj).type);
             break;
         }
-        case GetActive: {
-            arity(1);
+        case GetActive: arity(1); vm.StackPushInteger(activeObject(object())); break;
+        case SetActive: {
+            if (argc < 2 || argc > 4) invalid();
             const auto obj = object();
-            if (auto member = poolMember(obj)) vm.StackPushInteger(member->active);
-            else vm.StackPushInteger(obj != ~0u && owner(obj).active);
+            const auto enabled = integer() != 0;
+            const int animation = argc >= 3 ? integer() : 0;
+            if (argc >= 4) integer(); // VFX for animated activation
+            if (obj == ~0u || activeObject(obj) == enabled) break;
+            if (animation) throw UnsupportedScript("Missing activation animation");
+            // CCCreature::SetActive protects members of the active party.
+            if (!enabled && std::any_of(context.party.begin(),context.party.end(),
+                [=](const auto &member) { return member.id == obj; })) break;
+            if (out.activeChanges.size() >= 1024) throw std::runtime_error("Activation limit");
+            out.activeChanges.emplace_back(obj,enabled);
             break;
         }
         case GetArea: {

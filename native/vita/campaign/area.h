@@ -11,6 +11,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -19,6 +20,7 @@ namespace dao::vita::campaign {
 class ScriptBank;
 class Worksheets;
 class Conversation;
+struct Dialog;
 struct DialogTurn;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
@@ -143,6 +145,8 @@ struct AreaContext {
     std::function<std::optional<bool>(unsigned)> immortal;
     const Teams *teams{};
     unsigned nextEffectId{1};
+    std::function<std::string(unsigned)> defaultDialog;
+    std::function<std::shared_ptr<const Dialog>(const std::string &)> dialog;
 };
 struct LocalWrite {
     unsigned object;
@@ -197,6 +201,10 @@ struct FloatingText {
     int style, color;
     float duration;
 };
+struct DialogRequest {
+    unsigned speaker, target;
+    std::shared_ptr<const Dialog> graph;
+};
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
     std::vector<LocalWrite> locals;
@@ -233,6 +241,8 @@ struct AreaEffects {
     std::optional<unsigned> nextEffectId;
     std::vector<EffectApplication> applications;
     std::vector<unsigned> clearAmbient;
+    std::optional<DialogRequest> beginDialog;
+    std::vector<std::pair<unsigned,bool>> activeChanges;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

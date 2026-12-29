@@ -3,6 +3,7 @@
 #include "campaign/module.h"
 #include "campaign/plots.h"
 #include "campaign/bank.h"
+#include "campaign/dialog.h"
 #include "campaign/worksheet_writer.h"
 #include "campaign/startup.h"
 #include "campaign/party.h"
@@ -383,6 +384,30 @@ void effectScripts()
           dead.clearAmbient==std::vector<unsigned>({18}));
     hp=1;
     check(run(life).locals.at(0).value==0);
+    ctx.controlled=56;
+    ctx.owner.active=true;
+    ctx.dialog=[](const std::string &name) -> std::shared_ptr<const Dialog> {
+        return name=="abc" ? std::make_shared<Dialog>() : nullptr;
+    };
+    const auto begin=script({
+        op::Const,tag::Resource,0,7,'a','b','c','.','d','l','g',
+        op::Const,tag::Object,0,0,0,0, op::Const,tag::Object,0,0,0,0, op::Action,0,1,184,3,
+        op::Const,tag::String,0,1,'b', op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3,
+        op::Return,0});
+    auto opened=run(begin);
+    check(opened.beginDialog && opened.beginDialog->speaker==18 && opened.beginDialog->target==56 &&
+          opened.locals.at(0).value==1);
+    hp=0;
+    check(!run(begin).beginDialog);
+    hp=2;
+    ctx.owner.active=false;
+    check(run(begin).locals.at(0).value==0);
+    const auto visible=run(script({
+        op::Const,tag::Int,0,0,0,1, op::Const,tag::Object,0,0,0,0, op::Action,0,0,140,2,
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,141,1, op::Const,tag::String,0,1,'s',
+        op::Const,tag::Object,0,0,0,0, op::Action,0,0,64,3, op::Return,0}));
+    check(visible.activeChanges.size()==1 && visible.activeChanges[0]==std::make_pair(18u,true) &&
+          visible.locals.at(0).value==1 && !ctx.owner.active);
     reject([&] { run(script({
         op::Const,tag::Int,0,0,0,1, op::Const,tag::Int,0,0,0,128,
         op::Const,tag::Int,0,0,0,4, op::Action,0,0,19,1,
