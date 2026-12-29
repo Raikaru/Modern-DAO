@@ -6,7 +6,7 @@
 #include <NxPhysics.h>
 #include <NxCooking.h>
 #include "Physics/MemoryStreamAdapters.h"
-#include <cmath>
+#include "Physics/ClothGeometry.h"
 #include <cstring>
 #include <vector>
 
@@ -14,52 +14,25 @@ namespace Physics
 {
 namespace LegacyCloth
 {
-inline unsigned Word(const unsigned char *bytes)
-{
-    unsigned value;
-    std::memcpy(&value, bytes, 4);
-    return value;
-}
-
-inline bool IsVersion3(const unsigned char *src, size_t bytes)
-{
-    return src && bytes >= 12 && std::memcmp(src, "NXS\001CLTH", 8) == 0 && Word(src + 8) == 3;
-}
-
 inline bool Cook(const unsigned char *src, size_t bytes, NxStream &output)
 {
     static_assert(sizeof(NxReal) == 4 && sizeof(NxU32) == 4 && sizeof(NxVec3) == 12);
-    // Only the little-endian, unweighted, unflagged format verified against
-    // the original Win32 SDK is supported. Other formats need their own reader.
-    if (!IsVersion3(src, bytes) || bytes < 32 || Word(src + 12) != 1 || Word(src + 16) != 0)
+    Geometry geometry;
+    if (!IsVersion3(src, bytes) || !ReadGeometry(src, bytes, geometry))
         return false;
     NxClothMeshDesc desc;
-    std::memcpy(&desc.weldingDistance, src + 20, 4);
-    if (!std::isfinite(desc.weldingDistance) || desc.weldingDistance < 0)
-        return false;
-
-    desc.numVertices = Word(src + 24);
-    if (desc.numVertices < 3 || desc.numVertices > (bytes - 32) / 12)
-        return false;
-    const size_t triangleOffset = 32 + size_t(desc.numVertices) * 12;
-    desc.numTriangles = Word(src + triangleOffset - 4);
-    if (!desc.numTriangles || desc.numTriangles > (bytes - triangleOffset) / 12)
-        return false;
-
-    std::vector<NxVec3> vertices(desc.numVertices);
+    desc.weldingDistance = geometry.weldingDistance;
+    desc.numVertices = geometry.vertices;
+    desc.numTriangles = geometry.triangles;
+    std::vector<NxVec3> vertices(geometry.vertices);
     for (size_t i = 0; i < vertices.size(); ++i)
     {
         float xyz[3];
-        std::memcpy(xyz, src + 28 + 12 * i, 12);
-        if (!std::isfinite(xyz[0]) || !std::isfinite(xyz[1]) || !std::isfinite(xyz[2]))
-            return false;
+        std::memcpy(xyz, geometry.points + 12 * i, 12);
         vertices[i].set(xyz[0], xyz[1], xyz[2]);
     }
-    std::vector<NxU32> indices(size_t(desc.numTriangles) * 3);
-    std::memcpy(indices.data(), src + triangleOffset, 4 * indices.size());
-    for (NxU32 index : indices)
-        if (index >= desc.numVertices)
-            return false;
+    std::vector<NxU32> indices(size_t(geometry.triangles) * 3);
+    std::memcpy(indices.data(), geometry.indices, 4 * indices.size());
 
     desc.points = vertices.data();
     desc.triangles = indices.data();
