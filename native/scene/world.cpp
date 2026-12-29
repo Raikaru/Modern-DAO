@@ -69,7 +69,8 @@ void Builder::place(const Part &part, mat4 world, vec3 color, Word light)
     draw.maps[2] = light;
     draw.transform.surface(part.tiling, result.fogDensity, light ? 0.9f : 0.f);
     draw.transform.tint = {color.x, color.y, color.z, 1};
-    result.objects.push_back({model, center, radius, draw, part.nearDistance, part.farDistance, part.billboard});
+    result.objects.push_back({model, center, radius, draw, part.nearDistance, part.farDistance,
+                              part.billboard, result.rooms});
 }
 
 void Builder::room(const std::string &name)

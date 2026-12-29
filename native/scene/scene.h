@@ -14,6 +14,7 @@ struct Instance {
     float nearDistance = 0;
     float farDistance = 400;
     bool billboard = false;
+    std::uint32_t room = 0; // One-based index in the sorted room resource list. Zero is global.
 };
 
 struct Scene {

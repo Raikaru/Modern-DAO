@@ -1,0 +1,374 @@
+#include "pack.h"
+
+#include "data/dds.h"
+#include "scene/internal.h"
+#include <expat.h>
+#include <glm/gtc/packing.hpp>
+#include <memory>
+
+namespace dao::vita::convert {
+namespace {
+using namespace Gff4::FieldId;
+using data::Gff;
+using data::View;
+using scene::require;
+using glm::vec2;
+using glm::vec3;
+using glm::vec4;
+using glm::mat4;
+using glm::quat;
+
+// The game omits the largest component. Reconstruct it with a positive
+// sign, as in Animation::DecodeRotation32, before interpolating rotations.
+quat rotation(Word packed)
+{
+    float q[4]{};
+    const unsigned missing = packed & 3;
+    float remaining = 1;
+    unsigned shift = 22;
+    for (unsigned i = 0; i < 4; ++i) if (i != missing) {
+        q[i] = (float((packed >> shift) & 1023) - 511.5f) * (std::sqrt(2.f)/1023);
+        remaining -= q[i]*q[i];
+        shift -= 10;
+    }
+    q[missing] = std::sqrt(std::max(0.f,remaining));
+    return glm::normalize(quat(q[3],q[0],q[1],q[2]));
+}
+
+struct Key {
+    Word time;
+    vec3 position{};
+    quat orientation{1,0,0,0};
+};
+struct Clip {
+    float duration;
+    std::map<std::string,std::vector<Key>> tracks;
+
+    explicit Clip(Bytes bytes)
+    {
+        Gff file(std::move(bytes),"ANI ");
+        duration = file.root().get<float>(AnimationAnimLength);
+        require(duration > 0 && duration < 15,"Unsupported movement clip length");
+        for (auto node : file.root().children(AnimationNodeList)) {
+            const auto target = node.number(AnimationTarget);
+            if (target != 2 && target != 6) continue;
+            require(node.kind(AnimationNodeData) == 0x2000ffffu,"Expected animation data reference");
+            const auto ref = node.get<std::array<Word,2>>(AnimationNodeData);
+            require((ref[0]>>16) == 0x4000,"Invalid movement track reference");
+            Gff::Record list(file,ref[0]&65535,ref[1]);
+            auto &track = tracks[data::lower(node.text(AnimationNodeName))];
+            for (auto item : list.children(AnimationNodeData)) {
+                Key key{item.number(AnimationKeyTime)};
+                if (target == 2) key.orientation = rotation(item.number(AnimationKeyData0));
+                else key.position = {item.get<float>(AnimationKeyData0),item.get<float>(AnimationKeyData1),
+                                     item.get<float>(AnimationKeyData2)};
+                require(track.empty() || key.time >= track.back().time,"Unsorted movement keyframes");
+                track.push_back(key);
+            }
+        }
+        require(tracks.count("root_rotation") && tracks.count("root_translation"),"Missing walking tracks");
+    }
+
+    Key sample(const std::string &name, Word time, Key fallback = {}) const
+    {
+        const auto it = tracks.find(name);
+        if (it == tracks.end() || it->second.empty()) return fallback;
+        const auto &keys = it->second;
+        const auto right = std::lower_bound(keys.begin(),keys.end(),time,
+                                            [](const Key &k, Word t){ return k.time < t; });
+        if (right == keys.end()) return keys.back();
+        if (right == keys.begin() || right->time == time) return *right;
+        const auto &left = *(right-1);
+        const float t = float(time-left.time)/(right->time-left.time);
+        return {time,glm::mix(left.position,right->position,t),
+                glm::slerp(left.orientation,right->orientation,t)};
+    }
+};
+
+struct Bone {
+    Word parent;
+    std::string name;
+    vec3 position{};
+    quat orientation{1,0,0,0};
+    float scale = 1;
+    mat4 bind{1}, inverseBind{1};
+};
+
+struct Rig {
+    std::vector<Bone> nodes;
+    std::map<Word,Word> byBone;
+    std::vector<Gff::Record> parts;
+
+    void visit(Gff::Record node, Word parent = data::nullRef, unsigned depth = 0)
+    {
+        require(depth < 64 && nodes.size()+parts.size() < 4096,"Invalid skeletal hierarchy");
+        if (node.tag() == "mshh") {
+            parts.push_back(node);
+            return;
+        }
+        if (!node.has(MMHChildren)) return;
+        const auto list = node.children(MMHChildren);
+        if (node.tag()=="node") {
+            Bone bone{parent,data::lower(node.text(MMHName))};
+            for (auto child : list) {
+                if (child.tag()=="trsl") bone.position = child.get<vec3>(MMHTranslation);
+                if (child.tag()=="rota") bone.orientation = child.get<quat>(MMHRotation);
+                if (child.tag()=="scal") bone.scale = child.get<float>(MMHScale);
+            }
+            const auto bind = parent == data::nullRef ? mat4(1) : nodes[parent].bind;
+            bone.bind = bind * scene::placement(bone.position,bone.orientation,bone.scale);
+            bone.inverseBind = glm::inverse(bone.bind);
+            parent = Word(nodes.size());
+            nodes.push_back(bone);
+            const Word index = node.number(MMHBoneIndex);
+            if (index != data::nullRef)
+                require(byBone.emplace(index,parent).second,"Repeated model bone");
+        }
+        for (auto child : list)
+            if (child.tag()=="node" || child.tag()=="mshh") visit(child,parent,depth+1);
+    }
+
+    std::vector<mat4> pose(const Clip &clip, Word time, const std::vector<Word> &palette) const
+    {
+        std::vector<mat4> world;
+        for (const auto &bone : nodes) {
+            // The controller applies GOB locomotion. The human animation's
+            // Root translation is relative to each race's standing height.
+            vec3 position = bone.position;
+            quat orientation = bone.orientation;
+            if (bone.name != "gob") {
+                orientation = clip.sample(bone.name+"_rotation",time,{0,{},orientation}).orientation;
+                position += clip.sample(bone.name+"_translation",time).position;
+            }
+            const auto parent = bone.parent == data::nullRef ? mat4(1) : world.at(bone.parent);
+            world.push_back(parent * scene::placement(position,orientation,bone.scale));
+        }
+        std::vector<mat4> result;
+        for (Word i : palette) result.push_back(world.at(i)*nodes[i].inverseBind);
+        return result;
+    }
+};
+
+struct Diffuse {
+    std::string name;
+    bool failed = false;
+};
+
+void XMLCALL element(void *context, const XML_Char *tag, const XML_Char **attributes)
+{
+    auto &diffuse = *static_cast<Diffuse *>(context);
+    try {
+        if (data::lower(tag) != "texture") return;
+        std::string name, resource;
+        for (auto attr = attributes; *attr; attr+=2) {
+            const auto key = data::lower(attr[0]);
+            if (key == "name") name = data::lower(attr[1]);
+            if (key == "resname") resource = data::lower(attr[1]);
+        }
+        if (name == "mml_tdiffuse") diffuse.name = resource;
+    } catch (...) { diffuse.failed = true; }
+}
+
+gfx::Image diffuse(const data::Installation &game, std::string name, Word maxSize)
+{
+    if (name.find('.') == std::string::npos) name += ".mao";
+    auto xml = game.read(name);
+    while (!xml.empty() && !xml.back()) xml.pop_back();
+    using Parser = std::unique_ptr<XML_ParserStruct,decltype(&XML_ParserFree)>;
+    Parser parser(XML_ParserCreate(nullptr),XML_ParserFree);
+    require(parser && xml.size() < (1<<20),"Invalid player material");
+    Diffuse texture;
+    XML_SetUserData(parser.get(),&texture);
+    XML_SetStartElementHandler(parser.get(),element);
+    require(XML_Parse(parser.get(),reinterpret_cast<const char *>(xml.data()),int(xml.size()),true)
+            == XML_STATUS_OK && !texture.failed && !texture.name.empty(),"Missing player material texture");
+    if (texture.name.find('.') == std::string::npos) texture.name += ".dds";
+    const auto bytes = game.read(texture.name);
+    return data::textureDds({bytes.data(),bytes.size()},false,false,maxSize);
+}
+
+// Each equipped model has its own local bone table. Reuse a single
+// palette across pieces, checking that every referenced bone agrees.
+std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
+                        const Rig &base, std::vector<Word> &palette)
+{
+    require(part.kind(MMHMeshBonesUsed)==0x80000004u,"Expected a bone list");
+    const size_t offset = part.get<Word>(MMHMeshBonesUsed);
+    const Word count = body.word(offset);
+    require(count && count <= 256,"Invalid local bone list");
+    const auto table = body.sub(offset+4,count*4);
+    std::vector<Word> map;
+    for (Word i = 0; i < count; ++i) {
+        const auto index = table.word(4*i);
+        const auto &bone = rig.nodes.at(rig.byBone.at(index));
+        const Word id = base.byBone.at(index);
+        require(base.nodes[id].name == bone.name,"Equipment skeleton mismatch");
+        const auto found = std::find(palette.begin(),palette.end(),id);
+        map.push_back(Word(found-palette.begin()));
+        if (found == palette.end()) palette.push_back(id);
+    }
+    require(palette.size() <= 256,"Equipment exceeds byte bone indices");
+    return map;
+}
+
+Skin influence(View vertex, Word weights, Word indices, const std::vector<Word> &map)
+{
+    const vec4 w(glm::unpackHalf2x16(vertex.word(weights)),glm::unpackHalf2x16(vertex.word(weights+4)));
+    const float sum = glm::dot(w,vec4(1));
+    require(sum > .9f && sum < 1.1f,"Invalid blend weight sum");
+    Skin result{};
+    int previous = 0;
+    float total = 0;
+    for (int j = 0; j < 4; ++j) {
+        require(w[j]>=0,"Negative blend weight");
+        total += w[j];
+        const int next = j==3 ? 255 : int(std::lround(total*255/sum));
+        result.weight[j] = std::uint8_t(next-previous);
+        if (next > previous)
+            result.bone[j] = std::uint8_t(map.at(vertex.get<std::uint16_t>(indices+2*j)));
+        previous = next;
+    }
+    return result;
+}
+
+void equipment(Pack &pack, Gff::Record mesh, Gff::Record chunk, const std::vector<Word> &map, Word texture)
+{
+    const Word nv = chunk.number(MeshChunkVertexCount), ni = chunk.number(MeshChunkIndexCount);
+    const size_t stride = chunk.number(MeshChunkVertexSize), offset = chunk.number(MeshChunkVertexOffset);
+    const size_t first = chunk.number(MeshChunkStartIndex);
+    const size_t indexSize = chunk.number(MeshChunkIndexFormat)==0 ? 2 : 4;
+    require(nv && nv < 1000000 && ni && ni < 3000000 && stride && stride <= 1024 &&
+            chunk.number(MeshChunkPrimitiveType)==0 && !chunk.number(MeshChunkBaseVertexIndex),
+            "Unsupported player mesh layout");
+    const auto vb = mesh.blob(MeshVertexData).sub(offset,nv*stride);
+    const auto ib = mesh.blob(MeshIndexData).sub(first*indexSize,ni*indexSize);
+    std::map<Word,std::pair<Word,Word>> attributes;
+    for (auto decl : chunk.children(MeshChunkVertexDeclarator)) {
+        if (decl.number(MeshVertexDeclaratorStream) || decl.number(MeshVertexDeclaratorUsageIndex)) continue;
+        attributes[decl.number(MeshVertexDeclaratorUsage)] =
+            {decl.number(MeshVertexDeclaratorDatatype),decl.number(MeshVertexDeclaratorOffset)};
+    }
+    auto field = [&](Word usage, Word type) {
+        const auto [format,byte] = attributes.at(usage);
+        require(format==type && byte<stride,"Unsupported skinned mesh attribute");
+        return byte;
+    };
+    const Word p = field(0,16), w = field(1,16), b = field(2,7), n = field(3,16), t = field(5,15);
+    gfx::Geometry geometry;
+    std::vector<Skin> skin;
+    for (Word i = 0; i < nv; ++i) {
+        const auto v = vb.sub(stride*i,stride);
+        const auto vec = [&](Word at) {
+            return vec3(glm::unpackHalf2x16(v.word(at)),glm::unpackHalf2x16(v.word(at+4)).x);
+        };
+        const vec3 pos = vec(p), normal = vec(n);
+        const vec2 uv = glm::unpackHalf2x16(v.word(t));
+        require(scene::finite(pos) && scene::finite(normal),"Invalid player vertex");
+        geometry.vertices.push_back({pos.x,pos.y,pos.z,uv.x,uv.y,normal.x,normal.y,normal.z});
+        skin.push_back(influence(v,w,b,map));
+    }
+    for (Word i = 0; i < ni; ++i)
+        geometry.indices.push_back(indexSize==2 ? ib.get<std::uint16_t>(2*i) : ib.word(4*i));
+    std::vector<Word> local(nv,data::nullRef);
+    pack.geometry(geometry,0,ni,texture,player|twoSided,local,&skin);
+}
+
+struct Bounds {
+    vec3 lo{1e9f}, hi{-1e9f};
+    void include(vec3 p)
+    {
+        require(scene::finite(p),"Invalid animated bounds");
+        lo = glm::min(lo,p);
+        hi = glm::max(hi,p);
+    }
+};
+
+void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palette,
+          const Clip &rest, const Clip &walk)
+{
+    auto &h = pack.header;
+    const Word frames = Word(std::lround(walk.duration*30));
+    require(frames >= 2 && !palette.empty(),"Missing player animation");
+    h.frames = 1 + frames;
+    h.fps = frames / walk.duration;
+    h.bones = Word(palette.size());
+    std::vector<Bounds> bounds(pack.meshes.size()-first);
+    for (Word frame = 0; frame < h.frames; ++frame) {
+        auto pose = !frame ? rig.pose(rest,0,palette) :
+                            rig.pose(walk,Word(std::lround(65535.*(frame-1)/frames)),palette);
+        // Bring the lowest sole to the feet origin. Compute each draw's
+        // bounds over both clips using the final quantized blend weights.
+        std::vector<Bounds> current(bounds.size());
+        float floor = 1.e9f;
+        for (size_t i = 0; i < current.size(); ++i) {
+            const auto &m = pack.meshes[first+i];
+            for (Word j = 0; j < m.vertexCount; ++j) {
+                const auto &v = pack.vertices.at(m.firstVertex+j);
+                const auto &s = pack.skins.at(m.firstSkin+j);
+                vec3 position(0);
+                for (int k = 0; k < 4; ++k) if (s.weight[k])
+                    position += (s.weight[k]/255.f) * vec3(pose.at(s.bone[k])*vec4(v.x,v.y,v.z,1));
+                current[i].include(position);
+            }
+            floor = std::min(floor,current[i].lo.z);
+        }
+        for (size_t i = 0; i < current.size(); ++i) {
+            bounds[i].include(current[i].lo - vec3(0,0,floor));
+            bounds[i].include(current[i].hi - vec3(0,0,floor));
+        }
+        for (auto transform : pose) {
+            transform[3].z -= floor;
+            Palette matrix{};
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c)
+                matrix.m[4*r+c] = transform[c][r];
+            pack.palettes.push_back(matrix);
+        }
+    }
+    for (size_t i = 0; i < bounds.size(); ++i) {
+        const auto &b = bounds[i];
+        Instance instance{};
+        instance.mesh = first+Word(i);
+        const mat4 identity(1);
+        const auto center = (b.hi+b.lo)*.5f;
+        std::copy_n(glm::value_ptr(identity),16,instance.model);
+        std::copy_n(glm::value_ptr(center),3,instance.center);
+        instance.radius = glm::length(b.hi-b.lo)*.5f;
+        pack.instances.push_back(instance);
+    }
+}
+} // namespace
+
+void Pack::character(const data::Installation &game, Word lod, Word maxSize)
+{
+    const Word first = Word(meshes.size());
+    Rig base;
+    std::vector<Word> palette;
+    // One elf equipment set independent of save-game inventory. The full
+    // helmet avoids requiring custom head morphs or facial material layers.
+    for (auto model : {"em_arm_lgta","em_glv_lgta","em_boo_lgta","em_hlf_s02a"}) {
+        auto bytes = game.read(std::string(model)+"_"+std::to_string(lod)+".mmh");
+        const View file{bytes.data(),bytes.size()};
+        const auto offset = file.word(24);
+        const auto body = file.sub(offset,file.size-offset);
+        Gff hierarchy(std::move(bytes),"MMH ");
+        Gff mesh(game.read(hierarchy.root().text(MMHModelHierarchyModelDataName)),"MESH");
+        Rig rig;
+        rig.visit(hierarchy.root());
+        if (base.nodes.empty()) {
+            base.nodes = rig.nodes;
+            base.byBone = rig.byBone;
+        }
+        require(!rig.parts.empty(),"Missing skinned model parts");
+        for (auto part : rig.parts) {
+            const auto map = remap(part,body,rig,base,palette);
+            const auto group = data::lower(part.text(MMHMeshGroupName));
+            const auto material = texture(diffuse(game,part.text(MMHMaterialObject),maxSize),maxSize,false);
+            const auto before = meshes.size();
+            for (auto chunk : mesh.root().children(MeshChunks))
+                if (data::lower(chunk.text(Name)) == group) equipment(*this,mesh.root(),chunk,map,material);
+            require(meshes.size()>before,"Unmatched equipment group");
+        }
+    }
+    bake(*this,first,base,palette,Clip(game.read("mov.pausewalkf.ani")),Clip(game.read("mov.walkf.ani")));
+}
+} // namespace dao::vita::convert

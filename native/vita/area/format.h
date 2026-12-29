@@ -1,0 +1,73 @@
+#pragma once
+
+// Little-endian .dav. All arrays are tightly packed after Header in the
+// order of their counts. The last section holds the texture bytes.
+// Keep the original collision envelope in a separate, matching .bin.
+#include <cstdint>
+
+namespace dao::vita {
+constexpr std::uint32_t areaVersion = 2;
+constexpr std::uint32_t noSkin = 0xffffffffu;
+enum MeshFlag : std::uint32_t {
+    cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16
+};
+enum TextureFormat : std::uint32_t { rgba8 = 0, bc1 = 1, bc3 = 3 };
+
+struct Header {
+    char magic[8] = {'D','A','O','V','I','T','A',0};
+    std::uint32_t version = areaVersion;
+    std::uint32_t meshes = 0, instances = 0, textures = 0, vertices = 0, indices = 0;
+    std::uint32_t skins = 0, bones = 0, frames = 0, textureBytes = 0;
+    float spawn[3] = {}, yaw = 0; // feet, radians. Zero faces +Y, positive toward +X.
+    float height = 1.8f, radius = .35f, fps = 24;
+    float sky[3] = {.53f,.63f,.72f}, sun[3] = {-.48f,-.36f,.8f};
+    float ambient[3] = {.46f,.49f,.53f}, direct[3] = {.71f,.63f,.50f};
+    std::uint32_t collisionBytes = 0, collisionCrc32 = 0; // standard zlib CRC-32
+    std::uint32_t rooms = 0; // Room array immediately after palettes, before texels
+};
+
+struct Mesh {
+    std::uint32_t firstVertex, vertexCount, firstIndex, indexCount;
+    std::uint32_t texture, flags, firstSkin = noSkin;
+};
+
+struct Instance {
+    std::uint32_t mesh;
+    float model[16]; // column-major, local to world or to the player's frame
+    float center[3], radius; // sphere in world space, local to the player for player meshes
+    float nearDistance = 0, farDistance = 400;
+    std::uint32_t tint = 0xffffffffu; // R in low byte
+    std::uint32_t roomMask = 0; // Zero for outdoor, global or unresolved objects
+};
+
+struct Room {
+    std::int32_t id; // Authored collision room ID at the player's feet
+    std::uint32_t visibleMask; // Includes the current room
+};
+
+struct Texture {
+    std::uint32_t width, height, format, levels, offset, bytes;
+    // Level 0 first, tight rows or BC blocks, little-endian RGBA or DDS order.
+    // Offset is relative to the texture bytes section.
+};
+
+struct Vertex {
+    float x, y, z;
+    std::uint32_t rgba;
+    std::uint16_t u, v; // IEEE binary16
+    std::int8_t nx, ny, nz, nw; // signed normalized
+};
+// Each index is relative to Mesh::firstVertex. If the count is odd, a
+// zero uint16 padding word follows the entire index array.
+struct Skin {
+    std::uint8_t bone[4], weight[4]; // weights sum to 255
+};
+// frames * bones, frame-major. Final skin matrices include inverse bind.
+// Frame 0 is the resting pose. Frames 1..N-1 are a looping walk clip.
+struct Palette {
+    float m[12]; // three rows of four, applied to column positions
+};
+
+static_assert(sizeof(Header) == 136 && sizeof(Mesh) == 28 && sizeof(Instance) == 100 && sizeof(Room) == 8);
+static_assert(sizeof(Texture) == 24 && sizeof(Vertex) == 24 && sizeof(Skin) == 8 && sizeof(Palette) == 48);
+} // namespace dao::vita
