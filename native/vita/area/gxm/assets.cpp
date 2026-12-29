@@ -1,0 +1,200 @@
+#include "assets.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace dao::vita::gxm {
+namespace {
+void requireSpan(unsigned start, unsigned count, unsigned total)
+{
+    if (start > total || count > total - start) throw std::runtime_error("Invalid area buffer range");
+}
+
+SceGxmTextureFormat gpuFormat(unsigned format)
+{
+    if (format == bc1) return SCE_GXM_TEXTURE_FORMAT_UBC1_ABGR;
+    if (format == bc3) return SCE_GXM_TEXTURE_FORMAT_UBC3_ABGR;
+    return SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
+}
+
+} // namespace
+
+Assets::Assets(const Upload &data) : header(data.header)
+{
+    if ((header.meshes && !data.meshes) || (header.instances && !data.instances) ||
+        (header.vertices && !data.vertices) || (header.indices && !data.indices) ||
+        (header.textures && (!data.textures || !data.texels)))
+        throw std::runtime_error("Incomplete area upload");
+    loadTextures(data);
+    loadGeometry(data);
+    loadLighting(data);
+}
+
+void Assets::loadTextures(const Upload &data)
+{
+    std::uint64_t total = 0;
+    for (unsigned i = 0; i < header.textures; ++i) {
+        const Texture &t = data.textures[i];
+        requireSpan(t.offset, t.bytes, header.textureBytes);
+        total += rounded(textureBytes(t), SCE_GXM_TEXTURE_ALIGNMENT);
+    }
+    texels.allocate("DAO textures", total, Block::Kind::asset);
+    textures.resize(header.textures);
+    std::uint8_t *dst = texels.data();
+    for (unsigned i = 0; i < header.textures; ++i) {
+        const Texture &t = data.textures[i];
+        auto *tex = &textures[i];
+        swizzle(t, data.texels + t.offset, dst);
+        check(sceGxmTextureInitSwizzled(tex, dst, gpuFormat(t.format), t.width, t.height, t.levels),
+              "GXM texture");
+        check(sceGxmTextureSetMinFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM min filter");
+        check(sceGxmTextureSetMagFilter(tex, SCE_GXM_TEXTURE_FILTER_LINEAR), "GXM mag filter");
+        check(sceGxmTextureSetMipFilter(tex, t.levels > 1 ? SCE_GXM_TEXTURE_MIP_FILTER_ENABLED :
+                                                            SCE_GXM_TEXTURE_MIP_FILTER_DISABLED), "GXM mip filter");
+        check(sceGxmTextureSetUAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat U");
+        check(sceGxmTextureSetVAddrMode(tex, SCE_GXM_TEXTURE_ADDR_REPEAT), "GXM repeat V");
+        mipLevels += t.levels;
+        compressed += t.format != rgba8;
+        dst += rounded(t.bytes, SCE_GXM_TEXTURE_ALIGNMENT);
+    }
+}
+
+void Assets::loadGeometry(const Upload &data)
+{
+    std::uint64_t indexBytes = 0, animatedCount = 0;
+    geometry.reserve(header.meshes);
+    for (unsigned i = 0; i < header.meshes; ++i) {
+        const Mesh &m = data.meshes[i];
+        requireSpan(m.firstVertex, m.vertexCount, header.vertices);
+        requireSpan(m.firstIndex, m.indexCount, header.indices);
+        if (m.texture >= header.textures || !m.vertexCount || m.vertexCount > 65536 ||
+            !m.indexCount || m.indexCount % 3)
+            throw std::runtime_error("Invalid GXM mesh");
+        const auto *src = data.indices + m.firstIndex;
+        const auto largest = *std::max_element(src, src + m.indexCount);
+        if (largest >= m.vertexCount) throw std::runtime_error("Invalid mesh-local index");
+
+        // Use the narrow stream whenever possible. SceGxm reserves the
+        // highest 16-bit values even though the DAV file format allows them.
+        const bool wide = largest >= indexLimit;
+        geometry.push_back({m, checkedSize(indexBytes), wide});
+        indexBytes += rounded(std::uint64_t(m.indexCount) * (wide ? 4 : 2), 4);
+        if (m.flags & player) animatedCount += m.vertexCount;
+    }
+    const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(Vertex));
+    vertices.allocate("DAO vertices", bytes, Block::Kind::asset);
+    if (bytes) std::memcpy(vertices.data(), data.vertices, bytes);
+    indices.allocate("DAO indices", indexBytes, Block::Kind::asset);
+    for (const auto &g : geometry) {
+        const auto *src = data.indices + g.mesh.firstIndex;
+        auto *dst = indices.data() + g.indexOffset;
+        if (g.wide) std::copy_n(src, g.mesh.indexCount, reinterpret_cast<std::uint32_t *>(dst));
+        else std::memcpy(dst, src, g.mesh.indexCount * sizeof(*src));
+    }
+    animatedCapacity = checkedSize(animatedCount);
+}
+
+void Assets::loadLighting(const Upload &data)
+{
+    std::uint64_t capacity = 0, moving = animatedCapacity;
+    for (unsigned i = 0; i < header.instances; ++i) {
+        const auto index = data.instances[i].mesh;
+        if (index >= geometry.size()) throw std::runtime_error("Unknown instance mesh");
+        const auto &m = geometry[index].mesh;
+        if (m.flags & player) continue;
+        if (m.flags & billboard) moving += m.vertexCount;
+        else capacity += m.vertexCount;
+    }
+    for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, moving);
+    colors.allocate("DAO baked colors", capacity * sizeof(std::uint32_t));
+    auto *dst = colors.data<std::uint32_t>();
+    lighting.reserve(header.instances);
+    for (unsigned i = 0; i < header.instances; ++i) {
+        const auto &instance = data.instances[i];
+        const auto &m = geometry[instance.mesh].mesh;
+        Light light{instance.mesh, instance.tint};
+        if (!(m.flags & (player | billboard))) {
+            illuminate(header, instance.model, data.vertices + m.firstVertex, m, instance.tint, dst);
+            light.stream = dst;
+            dst += m.vertexCount;
+        }
+        lighting.push_back(light);
+    }
+}
+
+void Assets::reserveFrame(unsigned slot, std::uint64_t colorCount)
+{
+    const auto bytes = std::uint64_t(animatedCapacity) * sizeof(Vertex) + colorCount * sizeof(std::uint32_t);
+    auto &block = animation[slot];
+    if (block && bytes <= block->size()) return;
+    auto fresh = std::make_unique<Block>();
+    fresh->allocate("DAO animation", bytes);
+    block.swap(fresh);
+}
+
+void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
+{
+    // Reserve space for camera-facing billboards and players at upload.
+    // Recoloring a static instance or adding a procedural draw can increase
+    // the requirement for this slot. Count it before resolving any pointers.
+    std::uint64_t dynamicColors = 0;
+    out.resize(frame.batches.size());
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const auto &batch = frame.batches[i];
+        if (batch.mesh >= geometry.size()) throw std::runtime_error("Invalid draw mesh");
+        const auto &g = geometry[batch.mesh];
+        const auto &m = g.mesh;
+        if (batch.animated && !(m.flags & player))
+            throw std::runtime_error("Unexpected animation on a static mesh");
+        Draw &draw = out[i];
+        draw.colors = nullptr;
+        if (batch.instance != 0xffffffffu) {
+            if (batch.instance >= lighting.size() || lighting[batch.instance].mesh != batch.mesh)
+                throw std::runtime_error("Invalid cached lighting reference");
+            const auto &light = lighting[batch.instance];
+            if (light.tint == batch.tint) draw.colors = light.stream;
+        }
+        if (!draw.colors) dynamicColors += m.vertexCount;
+        draw.vertices = vertices.data<Vertex>() + m.firstVertex;
+        draw.indices = indices.data() + g.indexOffset;
+        draw.texture = &textures[m.texture];
+        draw.count = m.indexCount;
+        draw.wide = g.wide;
+        draw.cut = m.flags & cutout;
+        draw.blend = !draw.cut && ((m.flags & billboard) || (batch.tint >> 24) != 255);
+        draw.clip = projection(batch.clip);
+    }
+    if (!dynamicColors) return;
+
+    reserveFrame(slot, dynamicColors);
+    auto *skinned = animation[slot]->data<Vertex>();
+    auto *dst = reinterpret_cast<std::uint32_t *>(skinned + animatedCapacity);
+    unsigned cursor = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        auto &draw = out[i];
+        if (draw.colors) continue;
+        const auto &batch = frame.batches[i];
+        const auto &m = geometry[batch.mesh].mesh;
+        const auto *posed = batch.animated ? batch.animated : draw.vertices;
+        illuminate(header, batch.model.data(), posed, m, batch.tint, dst);
+        draw.colors = dst;
+        dst += m.vertexCount;
+        if (batch.animated) {
+            requireSpan(cursor, m.vertexCount, animatedCapacity);
+            draw.vertices = skinned + cursor;
+            std::memcpy(skinned + cursor, posed, m.vertexCount * sizeof(Vertex));
+            cursor += m.vertexCount;
+        }
+    }
+}
+
+void Assets::measure(gfx::Usage &out) const
+{
+    out.geometryBytes = vertices.size() + indices.size();
+    out.textureBytes = texels.size();
+    out.instanceBytes = colors.size();
+    out.stagingBytes += animation[0]->size() + animation[1]->size();
+    out.compressedTextures = compressed;
+    out.mipLevels = mipLevels;
+}
+} // namespace dao::vita::gxm

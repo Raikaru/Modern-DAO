@@ -1,0 +1,312 @@
+#include "link.h"
+#include "stream.h"
+#include "simd/simd.h"
+#include "../vita.h"
+
+#include <psp2/ctrl.h>
+#include <psp2/display.h>
+#include <psp2/io/stat.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/threadmgr.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+
+extern "C" {
+unsigned int _newlib_heap_size_user = 128u << 20;
+unsigned int _newlib_stack_size = 1u << 20;
+}
+
+namespace device {
+std::uint64_t micros() { return dao::vita::micros(); }
+
+bool exitPressed()
+{
+    SceCtrlData pad{};
+    return sceCtrlPeekBufferPositive(0,&pad,1) > 0 && (pad.buttons & SCE_CTRL_CIRCLE);
+}
+} // namespace device
+
+namespace dao::vita {
+namespace {
+constexpr char storage[] = "ux0:data/dao-area";
+constexpr unsigned linkButton = SCE_CTRL_TRIANGLE;
+
+struct Pad {
+    SceCtrlData pad{};
+    unsigned down = 0, pressed = 0;
+
+    void read()
+    {
+        if (sceCtrlPeekBufferPositive(0,&pad,1) <= 0 || (pad.buttons & SCE_CTRL_INTERCEPTED)) {
+            pad = {};
+            pad.lx = pad.ly = pad.rx = pad.ry = 128;
+        }
+        pressed = pad.buttons & ~down;
+        down = pad.buttons;
+    }
+
+    static void stick(int x, int y, float &right, float &up)
+    {
+        const float dx = x-127.5f, dy = 127.5f-y;
+        const float radius = std::hypot(dx,dy);
+        const float scale = std::clamp((radius-23.f)/104.5f,0.f,1.f)/std::max(1.f,radius);
+        right = dx*scale;
+        up = dy*scale;
+    }
+
+    Input sample() const
+    {
+        Input in;
+        stick(pad.lx,pad.ly,in.right,in.forward);
+        stick(pad.rx,pad.ry,in.lookX,in.lookY);
+        in.zoom = float(bool(down & SCE_CTRL_LTRIGGER)) - float(bool(down & SCE_CTRL_RTRIGGER));
+        in.inspect = pressed & SCE_CTRL_CROSS;
+        in.reset = pressed & SCE_CTRL_START;
+        return in;
+    }
+};
+
+void draw(Renderer &renderer, const char *title, const char *line,
+          const char *hint, const char *footer, int percent = -1)
+{
+    Frame frame;
+    drawPage(frame,title,line,hint,footer,percent);
+    renderer.render(frame);
+}
+
+void dismiss(Pad &pad)
+{
+    pad.read();
+    do {
+        sceDisplayWaitVblankStart();
+        pad.read();
+    } while (!(pad.pressed & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)));
+}
+
+// Independent framebuffer for a startup failure, including GXM context
+// creation failures. No GPU resource may still own the screen here.
+void fatal(const char *message)
+{
+    Frame frame;
+    drawPage(frame,"STARTUP STOPPED",message,"CHECK THE INSTALLATION AND DATA FILES","CIRCLE  CLOSE");
+    int block = sceKernelAllocMemBlock("DAO error",SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,2*1024*1024,nullptr);
+    void *base = nullptr;
+    if (block < 0 || sceKernelGetMemBlockBase(block,&base) < 0) return;
+    auto *pixels = static_cast<std::uint32_t *>(base);
+    std::fill_n(pixels,960*544,frame.clear);
+    for (const auto r : frame.ui)
+        for (unsigned i = 0; i < r.h; ++i)
+            std::fill_n(pixels+(r.y+i)*960+r.x,r.w,r.rgba);
+    SceDisplayFrameBuf fb{};
+    fb.size = sizeof(fb);
+    fb.base = base;
+    fb.pitch = 960;
+    fb.width = 960;
+    fb.height = 544;
+    fb.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
+    if (sceDisplaySetFrameBuf(&fb,SCE_DISPLAY_SETBUF_NEXTFRAME) >= 0)
+        while (!device::exitPressed()) sceDisplayWaitVblankStart();
+}
+
+class App {
+public:
+    explicit App(Renderer &r, Checkpoint p) : renderer(r), previous(p) {}
+
+    void run()
+    {
+        pad.read();
+        // Holding Triangle while opening the app also works if an asset is missing.
+        bool startLink = pad.down & linkButton;
+        while (true) {
+            try {
+                if (startLink) {
+                    startLink = false;
+                    link();
+                    continue;
+                }
+                load();
+                const auto action = play();
+                scene.reset();
+                if (!action) break;
+                if (action & linkButton) link();
+                else if (action & SCE_CTRL_SELECT) nextArea();
+                else localTest(bool(action & SCE_CTRL_DOWN));
+            } catch (const std::exception &e) {
+                scene.reset();
+                checkpoint(storage,Phase::failure,area);
+                draw(renderer,"AREA UNAVAILABLE",e.what(),"CROSS  RETRY     SELECT  NEXT AREA",
+                     "TRIANGLE  LINK     CIRCLE  CLOSE");
+                pad.read();
+                while (true) {
+                    sceDisplayWaitVblankStart();
+                    pad.read();
+                    if (pad.pressed & SCE_CTRL_CIRCLE) return;
+                    if (pad.pressed & SCE_CTRL_CROSS) break;
+                    if (pad.pressed & SCE_CTRL_SELECT) { nextArea(); break; }
+                    if (pad.pressed & linkButton) { startLink = true; break; }
+                }
+            }
+        }
+    }
+
+private:
+    void nextArea() { area = AreaId((unsigned(area)+1)%3); }
+
+    void link()
+    {
+        const auto *reason = linked(storage,renderer,previous);
+        if (reason) {
+            draw(renderer,"LINK CLOSED",reason,"REOPEN THE WINDOWS HELPER TO PAIR","CROSS  CONTINUE");
+            dismiss(pad);
+        }
+        while (device::exitPressed()) sceDisplayWaitVblankStart();
+    }
+
+    void load()
+    {
+        scene.reset();
+        selectNeon(neonAvailable());
+        checkpoint(storage,Phase::loading,area);
+        const auto size = sizes[resolution];
+        renderer.resize(size.width,size.height);
+        draw(renderer,areaTitle(area),"READING AREA DATA","LEFT STICK  WALK     RIGHT STICK  LOOK",
+             "SQUARE  CONTROLS     TRIANGLE  LINK");
+        AreaLoader files(storage,area);
+        while (!files.ready()) sceDisplayWaitVblankStart();
+        auto pack = files.take();
+        checkpoint(storage,Phase::upload,area);
+        draw(renderer,areaTitle(area),"BUILDING COLLISION AND GRAPHICS","CROSS  INSPECT     SELECT  CHANGE AREA",
+             "SQUARE  CONTROLS     TRIANGLE  LINK");
+        scene = std::make_unique<Scene>(std::move(pack),renderer);
+        checkpoint(storage,Phase::firstFrame,area);
+    }
+
+    unsigned play()
+    {
+        Frame frame;
+        Overlay overlay;
+        pad.read();
+        auto before = micros();
+        auto sampleStart = before;
+        unsigned frames = 0;
+        double accum = 1, simTime = 0, waitTime = 0;
+        std::uint64_t hold = 0;
+        bool inspected = false, reset = false, first = true;
+        auto lastVblank = unsigned(sceDisplayGetVcount());
+        for (;;) {
+            pad.read();
+            const auto action = pad.pressed & (SCE_CTRL_SELECT | linkButton | SCE_CTRL_UP | SCE_CTRL_DOWN);
+            if (action) return action;
+            const auto now = micros();
+            if (pad.down & SCE_CTRL_CIRCLE) {
+                if (!hold) hold = now;
+                if (now - hold >= 900000) return 0;
+            } else hold = 0;
+            if (pad.pressed & SCE_CTRL_SQUARE)
+                overlay.mode = Overlay::Mode((unsigned(overlay.mode)+1)%4);
+            if (pad.pressed & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT)) {
+                resolution = (resolution + ((pad.pressed & SCE_CTRL_RIGHT) ? 1 : 2))%3;
+                renderer.resize(sizes[resolution].width,sizes[resolution].height);
+                overlay.mode = Overlay::Mode::timings;
+            }
+            overlay.width = sizes[resolution].width;
+            overlay.height = sizes[resolution].height;
+            auto input = pad.sample();
+            inspected |= input.inspect;
+            reset |= input.reset;
+            // Game simulation is fixed at 30 Hz. Never replay an entire
+            // suspension as a burst of movement on return from LiveArea.
+            const auto elapsed = now - before;
+            before = now;
+            accum = elapsed > 250000 ? 1. : std::min(4.,accum + elapsed * 30.e-6);
+            const auto start = micros();
+            while (accum >= 1) {
+                input.inspect = inspected;
+                input.reset = reset;
+                scene->tick(input);
+                inspected = reset = false;
+                accum -= 1;
+            }
+            simTime += micros() - start;
+            scene->prepare(frame,overlay.width,overlay.height);
+            overlay.run = hold ? "HOLD CIRCLE TO CLOSE" : nullptr;
+            drawHud(frame,*scene,overlay);
+            const auto timing = renderer.render(frame);
+            waitTime += timing.waitMs;
+            if (first) {
+                checkpoint(storage,Phase::playing,area);
+                first = false;
+            }
+            // Two vblanks on a 60 Hz panel. Do not wait another two when
+            // submission or a frame fence already used one or both.
+            while (unsigned(sceDisplayGetVcount())-lastVblank < 2) sceDisplayWaitVblankStart();
+            lastVblank = unsigned(sceDisplayGetVcount());
+            ++frames;
+            const auto end = micros();
+            if (end - sampleStart >= 500000) {
+                overlay.fps = float(frames * 1.e6 / (end-sampleStart));
+                overlay.frameMs = float((end-sampleStart)*.001 / frames);
+                overlay.waitMs = float(waitTime/frames);
+                overlay.tickMs = float(simTime*.001/frames);
+                frames = 0;
+                simTime = waitTime = 0;
+                sampleStart = end;
+            }
+        }
+    }
+
+    void localTest(bool video)
+    {
+        const std::string directory(storage);
+        const auto phase = video ? Phase::render : Phase::physics;
+        const Benchmark job{directory,std::string(32,'0'),area,device::exitPressed,
+            [&](const char *label, int percent) {
+                checkpoint(storage,phase,area,unsigned(percent));
+                draw(renderer,areaTitle(area),label,"LOCAL BENCHMARK IN PROGRESS","CIRCLE  CANCEL",percent);
+            }};
+        try {
+            const auto csv = video ? graphicsBenchmark(job,renderer) : physicsBenchmark(job);
+            const bool saved = saveReport(directory,area,video,csv);
+            const auto *title = csv.find(",FAIL\n") == std::string::npos ? "CHECKS PASSED" : "CHECK FAILURES";
+            draw(renderer,title,areaTitle(area),saved ? "CSV SAVED IN UX0:DATA/DAO-AREA" : "CSV SAVE FAILED",
+                 "CROSS  RETURN TO AREA");
+            dismiss(pad);
+        } catch (...) {
+            if (!device::exitPressed()) throw;
+            while (device::exitPressed()) sceDisplayWaitVblankStart();
+        }
+    }
+
+    Renderer &renderer;
+    Checkpoint previous;
+    AreaId area = AreaId::forest;
+    unsigned resolution = 0;
+    Pad pad;
+    std::unique_ptr<Scene> scene;
+};
+} // namespace
+} // namespace dao::vita
+
+int main()
+{
+    using namespace dao::vita;
+    sceIoMkdir("ux0:data",0777);
+    sceIoMkdir(storage,0777);
+    sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);
+    const auto previous = previousCheckpoint(storage);
+    checkpoint(storage,Phase::startup,AreaId::forest);
+    try {
+        auto renderer = makeGxmRenderer(960,544);
+        App app(*renderer,previous);
+        app.run();
+        checkpoint(storage,Phase::clean,AreaId::forest);
+    } catch (const std::exception &e) {
+        fatal(e.what());
+    }
+    sceKernelExitProcess(0);
+    return 0;
+}

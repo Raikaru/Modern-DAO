@@ -1,0 +1,223 @@
+#include "assets.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
+
+namespace dao::vita {
+namespace {
+constexpr unsigned MiB = 1u << 20;
+void require(bool value, const char *message)
+{
+    if (!value) throw std::runtime_error(message);
+}
+
+struct File {
+    explicit File(const std::string &path)
+        : file(std::fopen(path.c_str(), "rb"), &std::fclose)
+    {
+        require(bool(file), "AREA FILE MISSING");
+        require(!std::fseek(file.get(), 0, SEEK_END), "AREA SEEK FAILED");
+        const long length = std::ftell(file.get());
+        require(length > 0 && length <= 80 * long(MiB), "AREA SIZE INVALID");
+        size = std::uint32_t(length);
+        require(!std::fseek(file.get(), 0, SEEK_SET), "AREA SEEK FAILED");
+    }
+    void read(void *dst, std::size_t n)
+    {
+        if (n) require(std::fread(dst, 1, n, file.get()) == n, "SHORT AREA READ");
+    }
+    template<class T> void read(std::vector<T> &v, std::size_t n)
+    {
+        v.resize(n);
+        read(v.data(), n * sizeof(T));
+    }
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> file;
+    std::uint32_t size = 0;
+};
+
+bool coord(float v) { return std::isfinite(v) && std::abs(v) <= 1.e6f; }
+template<std::size_t N> bool valid(const float (&p)[N])
+{
+    return std::all_of(p, p + N, coord);
+}
+
+void checkHeader(const Header &h, std::uint32_t size)
+{
+    require(std::memcmp(h.magic, Header{}.magic, 8) == 0 && h.version == areaVersion,
+            "INCOMPATIBLE AREA");
+    require(h.meshes && h.meshes <= 8192 && h.instances && h.instances <= 32768 &&
+            h.vertices && h.vertices <= 1500000 && h.indices && h.indices <= 6000000 &&
+            h.textures && h.textures <= 2048 && h.textureBytes <= 56 * MiB &&
+            h.skins <= h.vertices && h.bones <= 256 && h.frames <= 600 && h.rooms <= 32 &&
+            (h.skins ? (h.bones && h.frames) : !h.bones && !h.frames) &&
+            h.collisionBytes >= 16 && h.collisionBytes <= 16 * MiB,
+            "AREA LIMIT EXCEEDED");
+    const auto bytes = sizeof(Header) + h.meshes * sizeof(Mesh) + h.instances * sizeof(Instance) +
+        h.textures * sizeof(Texture) + h.vertices * sizeof(Vertex) + (h.indices + h.indices % 2) * 2 +
+        h.skins * sizeof(Skin) + h.frames * h.bones * sizeof(Palette) + h.rooms * sizeof(Room) +
+        h.textureBytes;
+    require(bytes == size, "AREA SIZE MISMATCH");
+    require(valid(h.spawn) && coord(h.yaw) && h.height > 0 && h.height <= 6 &&
+            h.radius > 0 && h.radius <= 3 && h.fps > 0 && h.fps <= 240 &&
+            valid(h.sky) && valid(h.sun) && valid(h.ambient) && valid(h.direct), "INVALID AREA METADATA");
+}
+
+bool range(std::uint32_t first, std::uint32_t count, std::uint32_t size)
+{
+    return count && first <= size && count <= size - first;
+}
+
+template<typename T>
+void release(std::vector<T> &buffer) { std::vector<T>().swap(buffer); }
+} // namespace
+
+const char *areaName(AreaId area)
+{
+    switch (area) {
+    case AreaId::forest: return "forest";
+    case AreaId::ruins: return "ruins";
+    case AreaId::denerim: return "denerim";
+    }
+    throw std::invalid_argument("UNKNOWN AREA");
+}
+const char *areaTitle(AreaId area)
+{
+    switch (area) {
+    case AreaId::forest: return "FOREST CLEARING";
+    case AreaId::ruins: return "ELVEN RUINS";
+    case AreaId::denerim: return "DENERIM MARKET";
+    }
+    return "AREA";
+}
+
+std::uint32_t crc32(const void *data, std::size_t length)
+{
+    static constexpr auto table = [] {
+        std::array<std::uint32_t, 256> lut{};
+        for (std::uint32_t i = 0; i < lut.size(); ++i) {
+            auto x = i;
+            for (unsigned j = 0; j < 8; ++j) x = (x >> 1) ^ ((x & 1) ? 0xedb88320u : 0u);
+            lut[i] = x;
+        }
+        return lut;
+    }();
+    const auto *src = static_cast<const std::uint8_t *>(data);
+    std::uint32_t value = ~0u;
+    for (std::size_t i = 0; i < length; ++i) value = table[(src[i] ^ value) & 255] ^ (value >> 8);
+    return ~value;
+}
+
+AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics)
+{
+    AssetPack data;
+    data.area = id;
+    const std::string base = directory + "/" + areaName(id);
+    File archive(base + ".dav");
+    auto &h = data.header;
+    archive.read(&h, sizeof(h));
+    data.fileSize = archive.size;
+    checkHeader(h, data.fileSize);
+    File world(base + ".bin");
+    require(world.size == h.collisionBytes, "COLLISION SIZE MISMATCH");
+    world.read(data.collision, world.size);
+    require(crc32(data.collision.data(), world.size) == h.collisionCrc32, "COLLISION CHECK FAILED");
+    if (!graphics) return data;
+    archive.read(data.meshes, h.meshes);
+    archive.read(data.instances, h.instances);
+    archive.read(data.textures, h.textures);
+    archive.read(data.vertices, h.vertices);
+    archive.read(data.indices, h.indices);
+    if (h.indices % 2) {
+        std::uint16_t pad;
+        archive.read(&pad, sizeof(pad));
+        require(!pad, "INVALID AREA PADDING");
+    }
+    archive.read(data.skins, h.skins);
+    archive.read(data.palettes, h.frames * h.bones);
+    archive.read(data.rooms, h.rooms);
+    archive.read(data.texels, h.textureBytes);
+    data.validate();
+    return data;
+}
+
+void AssetPack::validate() const
+{
+    const auto &h = header;
+    checkHeader(h, fileSize);
+    require(meshes.size() == h.meshes && instances.size() == h.instances && textures.size() == h.textures &&
+            vertices.size() == h.vertices && indices.size() == h.indices && skins.size() == h.skins &&
+            palettes.size() == h.bones * h.frames && rooms.size() == h.rooms &&
+            texels.size() == h.textureBytes, "INCOMPLETE AREA");
+    const std::uint32_t validRooms = h.rooms == 32 ? ~0u : (1u << h.rooms) - 1;
+    for (unsigned i = 0; i < rooms.size(); ++i) {
+        const auto mask = rooms[i].visibleMask;
+        require((mask & (1u << i)) && !(mask & ~validRooms), "INVALID ROOM VISIBILITY");
+        for (unsigned j = 0; j < i; ++j)
+            require(rooms[i].id != rooms[j].id, "DUPLICATE ROOM ID");
+    }
+    for (const auto &m : meshes) {
+        require(m.texture < h.textures && !(m.flags & ~(cutout | player | billboard | unlit | twoSided)) &&
+                range(m.firstVertex, m.vertexCount, h.vertices) && m.vertexCount <= 64000 &&
+                range(m.firstIndex, m.indexCount, h.indices) && !(m.indexCount % 3), "INVALID MESH");
+        require(m.firstSkin == noSkin || ((m.flags & player) && range(m.firstSkin, m.vertexCount, h.skins)),
+                "INVALID SKIN RANGE");
+        for (std::size_t i = m.firstIndex; i < m.firstIndex + m.indexCount; ++i)
+            require(indices[i] < m.vertexCount, "INVALID MESH INDEX");
+    }
+    for (const auto &i : instances)
+        require(i.mesh < meshes.size() && valid(i.model) && valid(i.center) &&
+                !(i.roomMask & ~validRooms) && coord(i.radius) && i.radius >= 0 && coord(i.nearDistance) &&
+                coord(i.farDistance) && i.farDistance >= i.nearDistance, "INVALID INSTANCE");
+    for (const auto &v : vertices)
+        require(coord(v.x) && coord(v.y) && coord(v.z) && (v.u & 0x7c00) != 0x7c00 &&
+                (v.v & 0x7c00) != 0x7c00, "INVALID VERTEX");
+    for (const auto &t : textures) {
+        const auto legal = [](unsigned n) { return n && n <= 2048 && !(n & (n - 1)); };
+        require(legal(t.width) && legal(t.height) && t.levels && t.levels <= 12 &&
+                (t.format == rgba8 || t.format == bc1 || t.format == bc3) &&
+                range(t.offset, t.bytes, h.textureBytes), "INVALID TEXTURE");
+        unsigned w = t.width, y = t.height, size = 0;
+        for (unsigned i = 0; i < t.levels; ++i) {
+            size += t.format == rgba8 ? w * y * 4 : ((w + 3) / 4) * ((y + 3) / 4) * (t.format == bc1 ? 8 : 16);
+            require(w > 1 || y > 1 || i + 1 == t.levels, "INVALID MIP COUNT");
+            w = std::max(1u, w / 2);
+            y = std::max(1u, y / 2);
+        }
+        require(size == t.bytes, "TEXTURE SIZE MISMATCH");
+    }
+    for (const auto &s : skins) {
+        unsigned sum = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            require(!s.weight[i] || s.bone[i] < h.bones, "INVALID BONE");
+            sum += s.weight[i];
+        }
+        require(sum == 255, "INVALID SKIN WEIGHTS");
+    }
+    for (const auto &p : palettes) require(valid(p.m), "INVALID ANIMATION");
+}
+
+Upload AssetPack::upload() const
+{
+    require(!vertices.empty() && !texels.empty(), "AREA ALREADY UPLOADED");
+    return {header, meshes.data(), vertices.data(), indices.data(), textures.data(), texels.data(), instances.data()};
+}
+
+std::unique_ptr<Physics> AssetPack::makePhysics() const
+{
+    auto world = std::make_unique<Physics>(collision.data(), collision.size());
+    const auto &s = header.spawn;
+    require(world->spawn({s[0], s[1], s[2]}, header.height, header.radius), "NO STANDING ROOM AT SPAWN");
+    return world;
+}
+
+void AssetPack::discardStaging()
+{
+    release(vertices);
+    release(indices);
+    release(textures);
+    release(texels);
+}
+} // namespace dao::vita

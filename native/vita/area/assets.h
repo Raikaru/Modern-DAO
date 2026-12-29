@@ -1,0 +1,34 @@
+#pragma once
+#include "renderer.h"
+#include "physics.h"
+#include <string>
+
+namespace dao::vita {
+enum class AreaId { forest, ruins, denerim };
+const char *areaName(AreaId area);
+const char *areaTitle(AreaId area);
+std::uint32_t crc32(const void *data, std::size_t length);
+
+struct AssetPack {
+    AreaId area = AreaId::forest;
+    Header header;
+    std::vector<Mesh> meshes;
+    std::vector<Instance> instances;
+    std::vector<Texture> textures;
+    std::vector<Vertex> vertices;
+    std::vector<std::uint16_t> indices;
+    std::vector<Skin> skins;
+    std::vector<Palette> palettes;
+    std::vector<Room> rooms;
+    std::vector<std::uint8_t> texels;
+    std::vector<std::uint8_t> collision;
+    std::uint32_t fileSize = 0;
+
+    static AssetPack load(const std::string &directory, AreaId id, bool graphics = true);
+    Upload upload() const;
+    std::unique_ptr<Physics> makePhysics() const;
+    void validate() const;
+    // Call after uploading static data and copying the avatar's bind vertices.
+    void discardStaging();
+};
+} // namespace dao::vita

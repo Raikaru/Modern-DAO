@@ -1,0 +1,321 @@
+#include "assets.h"
+#include "programs.h"
+#include "surfaces.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace dao::vita::gxm {
+namespace {
+// The same native-pixel quad coordinates clear the world viewport and
+// composite the lower resolution texture before the HUD is drawn.
+constexpr unsigned uiVertices = (maxRects + 1) * 4;
+constexpr std::uint16_t halfOne = 0x3c00;
+
+void rectangle(Flat *out, const Rect &r, float z)
+{
+    const float x = r.x, y = r.y, right = x + r.w, bottom = y + r.h;
+    out[0] = {x, y, z, r.rgba};
+    out[1] = {right, y, z, r.rgba};
+    out[2] = {x, bottom, z, r.rgba};
+    out[3] = {right, bottom, z, r.rgba};
+}
+
+void drawIndices(SceGxmContext *ctx, const std::uint8_t *indices, unsigned count, bool wide, gfx::Timing &timing)
+{
+    while (count) {
+        const auto n = std::min<unsigned>(count, maxIndexBatch);
+        check(sceGxmDraw(ctx, SCE_GXM_PRIMITIVE_TRIANGLES,
+              wide ? SCE_GXM_INDEX_FORMAT_U32 : SCE_GXM_INDEX_FORMAT_U16, indices, n), "GXM draw");
+        indices += n * (wide ? 4 : 2);
+        count -= n;
+        ++timing.draws;
+        timing.triangles += n / 3;
+    }
+}
+
+void flatState(SceGxmContext *ctx, bool clear)
+{
+    sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
+    sceGxmSetFrontDepthWriteEnable(ctx, clear ? SCE_GXM_DEPTH_WRITE_ENABLED : SCE_GXM_DEPTH_WRITE_DISABLED);
+}
+
+class RendererImpl final : public Renderer {
+public:
+    RendererImpl(unsigned w, unsigned h);
+    ~RendererImpl() override;
+    void upload(const Upload &) override;
+    void resize(unsigned w, unsigned h) override;
+    gfx::Usage usage() const override;
+    gfx::Timing render(const Frame &, gfx::Image *) override;
+
+private:
+    void initQuads();
+    void prepare(const Frame &);
+    void flat(bool clear, unsigned rects, gfx::Timing &);
+    void composite(gfx::Timing &);
+    void world(gfx::Timing &);
+    void finish();
+    void wait(std::uint64_t &micros);
+    void endFrame();
+
+    const std::uint64_t created = now();
+    Session session;
+    Context context;
+    Programs programs;
+    Target screen;
+    std::unique_ptr<Target> reduced;
+    std::unique_ptr<Assets> assets;
+    std::vector<Draw> draws;
+    Block quads, ui[2];
+    const Vertex *blit = nullptr;
+    const std::uint32_t *blitColors = nullptr;
+    unsigned slot = 1;
+    std::uint64_t serial = 0;
+    struct Fence {
+        SceGxmNotification done{};
+        bool pending = false;
+    } fences[2];
+    bool inScene = false;
+    double pipelineMs = 0;
+};
+
+RendererImpl::RendererImpl(unsigned w, unsigned h)
+{
+    context.init();
+    programs.init();
+    screen.init(width, height, true);
+    initQuads();
+    auto *region = sceGxmGetNotificationRegion();
+    if (region) {
+        for (unsigned i = 0; i < 2; ++i) {
+            fences[i].done.address = region + i;
+            fences[i].done.value = region[i];
+        }
+    }
+    resize(w, h);
+    pipelineMs = (now() - created) / 1000.;
+}
+
+RendererImpl::~RendererImpl()
+{
+    finish();
+    session.drain();
+}
+
+void RendererImpl::initQuads()
+{
+    constexpr unsigned indexBytes = maxRects * 6 * sizeof(std::uint16_t);
+    quads.allocate("DAO quads", indexBytes + (sizeof(Vertex) + sizeof(std::uint32_t)) * 4);
+    auto *dst = quads.data<std::uint16_t>();
+    for (unsigned i = 0; i < maxRects; ++i) {
+        for (unsigned index : {0, 1, 2, 2, 1, 3}) *dst++ = static_cast<std::uint16_t>(4 * i + index);
+    }
+    Vertex rectangle[4]{};
+    rectangle[1].x = rectangle[3].x = width;
+    rectangle[2].y = rectangle[3].y = height;
+    rectangle[1].u = rectangle[3].u = halfOne;
+    rectangle[2].v = rectangle[3].v = halfOne;
+    blit = reinterpret_cast<const Vertex *>(quads.data() + indexBytes);
+    std::memcpy(quads.data() + indexBytes, rectangle, sizeof(rectangle));
+    auto *white = reinterpret_cast<std::uint32_t *>(quads.data() + indexBytes + sizeof(rectangle));
+    std::fill_n(white, 4, 0xffffffffu);
+    blitColors = white;
+    for (auto &stream : ui) stream.allocate("DAO HUD", uiVertices * sizeof(Flat));
+}
+
+void RendererImpl::finish()
+{
+    if (inScene) {
+        sceGxmEndScene(context.get(), nullptr, nullptr);
+        inScene = false;
+    }
+    sceGxmFinish(context.get());
+    for (auto &fence : fences) fence.pending = false;
+}
+
+void RendererImpl::wait(std::uint64_t &micros)
+{
+    auto &fence = fences[slot];
+    if (!fence.pending) return;
+    const auto start = now();
+    if (fence.done.address) check(sceGxmNotificationWait(&fence.done), "GXM frame fence");
+    else sceGxmFinish(context.get());
+    fence.pending = false;
+    micros += now() - start;
+}
+
+void RendererImpl::endFrame()
+{
+    auto &fence = fences[slot];
+    ++fence.done.value;
+    check(sceGxmEndScene(context.get(), nullptr, fence.done.address ? &fence.done : nullptr), "GXM end");
+    inScene = false;
+    fence.pending = true;
+}
+
+void RendererImpl::resize(unsigned w, unsigned h)
+{
+    if (w == width && h == height) {
+        if (reduced) {
+            finish();
+            reduced.reset();
+        }
+        return;
+    }
+    if (!((w == 720 && h == 408) || (w == 480 && h == 272)))
+        throw std::runtime_error("Unsupported Vita world resolution");
+    if (reduced && reduced->w == w && reduced->h == h) return;
+    finish();
+    auto target = std::make_unique<Target>();
+    target->init(w, h, false);
+    reduced = std::move(target);
+}
+
+void RendererImpl::upload(const Upload &data)
+{
+    finish();
+    // Reclaim the previous level first. Large packs need the same CDRAM,
+    // and a failed upload must leave the independent HUD usable.
+    draws.clear();
+    assets.reset();
+    assets = std::make_unique<Assets>(data);
+}
+
+gfx::Usage RendererImpl::usage() const
+{
+    gfx::Usage result;
+    result.pipelineMs = pipelineMs;
+    result.targetBytes = screen.memory() + (reduced ? reduced->memory() : 0);
+    result.stagingBytes = SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE + context.memory() + programs.memory() +
+                          quads.size() + ui[0].size() + ui[1].size();
+    if (assets) assets->measure(result);
+    return result;
+}
+
+void RendererImpl::prepare(const Frame &frame)
+{
+    if (frame.ui.size() > maxRects) throw std::runtime_error("Too many HUD rectangles");
+    draws.clear();
+    if (!frame.batches.empty()) {
+        if (!assets) throw std::runtime_error("No area uploaded");
+        assets->prepare(frame, slot, draws);
+    }
+    auto *dst = ui[slot].data<Flat>();
+    rectangle(dst, {0, 0, width, height, frame.clear | 0xff000000u}, 1.f);
+    for (const Rect &r : frame.ui) {
+        dst += 4;
+        rectangle(dst, r, 0.f);
+    }
+}
+
+void RendererImpl::flat(bool clear, unsigned rects, gfx::Timing &timing)
+{
+    if (!rects) return;
+    auto *ctx = context.get();
+    flatState(ctx, clear);
+    programs.ui(ctx, !clear);
+    const auto *start = ui[slot].data<Flat>() + (clear ? 0 : 4);
+    check(sceGxmSetVertexStream(ctx, 0, start), "GXM HUD");
+    drawIndices(ctx, quads.data(), rects * 6, false, timing);
+}
+
+void RendererImpl::composite(gfx::Timing &timing)
+{
+    auto *ctx = context.get();
+    flatState(ctx, false);
+    programs.texture(ctx, pixels(), false, false, false);
+    check(sceGxmSetVertexStream(ctx, 0, blit), "GXM screen quad");
+    check(sceGxmSetVertexStream(ctx, 1, blitColors), "GXM screen colors");
+    check(sceGxmSetFragmentTexture(ctx, 0, &reduced->buffers[slot].sample), "GXM screen image");
+    ++timing.bindings;
+    drawIndices(ctx, quads.data(), 6, false, timing);
+}
+
+void RendererImpl::world(gfx::Timing &timing)
+{
+    auto *ctx = context.get();
+    const SceGxmTexture *bound = nullptr;
+    sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+    for (const auto &d : draws) {
+        sceGxmSetFrontDepthWriteEnable(ctx, d.blend ? SCE_GXM_DEPTH_WRITE_DISABLED : SCE_GXM_DEPTH_WRITE_ENABLED);
+        programs.texture(ctx, d.clip, d.cut, d.blend, d.wide);
+        check(sceGxmSetVertexStream(ctx, 0, d.vertices), "GXM geometry");
+        check(sceGxmSetVertexStream(ctx, 1, d.colors), "GXM lighting");
+        if (bound != d.texture) {
+            check(sceGxmSetFragmentTexture(ctx, 0, d.texture), "GXM material");
+            bound = d.texture;
+            ++timing.bindings;
+        }
+        drawIndices(ctx, d.indices, d.count, d.wide, timing);
+        ++timing.instances;
+    }
+}
+
+gfx::Timing RendererImpl::render(const Frame &frame, gfx::Image *readback)
+{
+    const auto start = now();
+    std::uint64_t waited = 0;
+    gfx::Timing timing;
+    // A GXM notification stores a value chosen at submission. It has no
+    // timestamp. CPU waits and queue delays cannot measure GPU execution.
+    timing.gpuMs = -1;
+    wait(waited); // the previous use of this slot's CPU-written streams
+    prepare(frame);
+    const bool upscale = reduced && !draws.empty();
+    auto begin = [&](Target &target) {
+        waited += target.begin(context.get(), slot);
+        inScene = true;
+    };
+    try {
+        begin(upscale ? *reduced : screen);
+        flat(true, 1, timing);
+        world(timing);
+        if (upscale) {
+            // The offscreen write and subsequent texture read are both
+            // fragment work in this immediate context. Only the display
+            // scene needs a notification for the CPU to reuse this slot.
+            check(sceGxmEndScene(context.get(), nullptr, nullptr), "GXM offscreen end");
+            inScene = false;
+            begin(screen);
+            composite(timing);
+        }
+        flat(false, frame.ui.size(), timing);
+        endFrame();
+
+        auto &buffer = screen.buffers[slot];
+        check(sceGxmPadHeartbeat(&buffer.surface, buffer.sync), "GXM heartbeat");
+        if (readback) {
+            wait(waited);
+            readback->width = width;
+            readback->height = height;
+            readback->format = gfx::Format::rgba8;
+            readback->levels = 1;
+            readback->opaque = true;
+            const auto *first = buffer.memory.data();
+            readback->rgba.assign(first, first + width * height * 4);
+            // The LCD ignores framebuffer alpha, including texture masks.
+            for (std::size_t i = 3; i < readback->rgba.size(); i += 4) readback->rgba[i] = 255;
+        }
+        const auto before = now();
+        session.enqueue(screen.buffers[slot ^ 1].sync, buffer.sync, buffer.memory.data());
+        waited += now() - before;
+        slot ^= 1;
+    } catch (...) {
+        finish();
+        throw;
+    }
+    timing.serial = ++serial;
+    timing.waitMs = waited / 1000.;
+    timing.cpuMs = (now() - start - waited) / 1000.;
+    return timing;
+}
+} // namespace
+} // namespace dao::vita::gxm
+
+namespace dao::vita {
+std::unique_ptr<Renderer> makeGxmRenderer(unsigned width, unsigned height)
+{
+    return std::make_unique<gxm::RendererImpl>(width, height);
+}
+} // namespace dao::vita

@@ -1,0 +1,15 @@
+if(NOT (VITA OR CMAKE_CXX_COMPILER MATCHES "arm-vita-eabi"))
+    if(BUILD_TESTING)
+        add_executable(dao_gxm_layout_test layout.cpp test_layout.cpp)
+        target_compile_features(dao_gxm_layout_test PRIVATE cxx_std_17)
+        add_test(NAME vita_gxm_layout COMMAND dao_gxm_layout_test)
+    endif()
+    return()
+endif()
+
+add_library(dao_area_gxm STATIC
+    assets.cpp layout.cpp programs.cpp renderer.cpp surfaces.cpp)
+target_compile_features(dao_area_gxm PUBLIC cxx_std_17)
+target_compile_definitions(dao_area_gxm PRIVATE DAO_VITA)
+target_compile_options(dao_area_gxm PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
+target_link_libraries(dao_area_gxm PRIVATE SceGxm_stub SceDisplay_stub SceProcessmgr_stub SceSysmem_stub m)

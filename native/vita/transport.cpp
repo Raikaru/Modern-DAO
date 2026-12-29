@@ -220,11 +220,14 @@ bool Session::readLine(char *data, size_t capacity, size_t &length)
 bool Session::reply(const char *data, size_t length)
 {
     const auto start = now();
-    while (!stopped() && now()-start < 5*second && length) {
+    const auto timeout = length > 65536 ? 60*second : 5*second;
+    while (!stopped() && now()-start < timeout && length) {
+        // A native RGBA readback is larger than the socket send buffer.
+        const size_t chunk = length > 16384 ? 16384 : length;
 #ifdef DAO_VITA
-        const int count = sceNetSend(client, data, length, 0);
+        const int count = sceNetSend(client, data, chunk, 0);
 #else
-        const int count = int(send(client, data, length, MSG_NOSIGNAL));
+        const int count = int(send(client, data, chunk, MSG_NOSIGNAL));
 #endif
         if (!count) return false;
         if (count < 0) {

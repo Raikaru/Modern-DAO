@@ -1,0 +1,18 @@
+// Exported entry points of Box3D's wide4.c. CMake uses the same list for
+// the alternate symbol prefix and the linker's --wrap options.
+DAO_SIZE(b3GetWideContactConstraintByteCountW4)
+DAO_SIZE(b3GetWideMeshConstraintByteCountW4)
+DAO_SIZE(b3GetWideMeshManifoldByteCountW4)
+DAO_CONTACT(b3PrepareContacts_ConvexW4)
+DAO_CONTACT(b3WarmStartContacts_ConvexW4)
+DAO_CONTACT(b3PushContacts_ConvexW4)
+DAO_CONTACT(b3SolveContacts_ConvexW4)
+DAO_CONTACT(b3ApplyRestitution_ConvexW4)
+DAO_STORE(b3StoreImpulses_ConvexW4)
+DAO_CONTACT(b3PrepareContacts_MeshWideW4)
+DAO_CONTACT(b3WarmStartContacts_MeshWideW4)
+DAO_CONTACT(b3PushContacts_MeshWideW4)
+DAO_CONTACT(b3SolveContacts_MeshWideW4)
+DAO_CONTACT(b3ApplyRestitution_MeshWideW4)
+DAO_STORE(b3StoreImpulses_MeshWideW4)
+DAO_AXIS(b3ComputeSeparatingAxisW4)
