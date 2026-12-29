@@ -2,6 +2,7 @@
 #include "gff3.h"
 #include "party.h"
 #include "../area/collision_pack.h"
+#include "../world/area.h"
 
 #include <Gff4/FieldIds.h>
 #include <algorithm>
@@ -44,6 +45,8 @@ data::Character arrival(const Bytes &bytes, std::string_view target)
     require(waypoints.word(0)==15, "Expected ARE waypoint list");
     const size_t start = waypoints.word(8), n = file.lists.word(start);
     const auto rows = file.lists.sub(start+4,n*4);
+    data::Character result{};
+    bool found = false;
     for (size_t i = 0; i < n; ++i) {
         const auto fields = file.record(rows.word(4*i));
         auto it = fields.find("Tag");
@@ -54,10 +57,13 @@ data::Character arrival(const Bytes &bytes, std::string_view target)
             require(f.word(0)==8 && std::isfinite(f.get<float>(8)), "Invalid waypoint coordinate");
             return f.get<float>(8);
         };
-        return {0, {read("XPosition"),read("YPosition"),read("ZPosition")},1.6f,.35f,
-                2*std::atan2(read("ZOrientation"), read("WOrientation"))};
+        require(!found,"Ambiguous campaign waypoint");
+        result = {0, {read("XPosition"),read("YPosition"),read("ZPosition")},1.6f,.35f,
+                  2*std::atan2(read("ZOrientation"), read("WOrientation"))};
+        found = true;
     }
-    throw std::runtime_error("Missing campaign arrival waypoint");
+    require(found,"Missing campaign arrival waypoint");
+    return result;
 }
 
 void convert(const data::Installation &game, AreaName area, const fs::path &folder,
@@ -129,13 +135,15 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
 int run(int argc, char **argv)
 {
     fs::path gamePath, folder, save;
-    std::string selected = "all";
+    std::string selected = "all", resource, waypoint;
     Options options;
     bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
                            "[--save FILE [--with-companion | --residents 1..12]]] "
                            "[--static] [--bc] [--max-texture 64..2048] "
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
+                           "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
+                           "(--waypoint TAG | --save FILE) [render options]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -152,6 +160,8 @@ int run(int argc, char **argv)
         if (key == "--game") gamePath = value;
         else if (key == "--out") folder = value;
         else if (key == "--area") selected = value;
+        else if (key == "--resource") resource = data::lower(value);
+        else if (key == "--waypoint") waypoint = data::lower(value);
         else if (key == "--save") save = value;
         else if (key == "--max-texture" || key == "--player-lod" || key == "--residents") {
             Word number;
@@ -173,6 +183,11 @@ int run(int argc, char **argv)
         }
         else throw std::invalid_argument("Unknown option "+key);
     }
+    if (!resource.empty()) {
+        require(world::resourceName(resource) && !companionOnly && selected=="all" &&
+                (save.empty() != waypoint.empty()),"Select a resource and exactly one waypoint or save");
+        selected = resource;
+    } else require(waypoint.empty(),"A waypoint requires --resource");
     const bool invalidCompanion = save.empty() || selected!="all" || !options.character ||
                                   options.simplify || options.packedCollision;
     if (gamePath.empty() || folder.empty() ||
@@ -183,6 +198,14 @@ int run(int argc, char **argv)
         throw std::invalid_argument(usage);
     fs::create_directories(folder);
     data::Installation game(gamePath);
+    if (!resource.empty()) {
+        if (!save.empty()) {
+            const auto who=data::readParty(game,save);
+            require(world::equal(who.area,resource),"Save from a different campaign area");
+        }
+        convert(game,{resource.c_str(),resource.c_str(),waypoint.c_str()},folder,save,options);
+        return 0;
+    }
     if (companionOnly) {
         Pack pack;
         pack.compressed = true;
