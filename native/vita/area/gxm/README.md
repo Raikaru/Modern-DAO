@@ -134,6 +134,14 @@ copy without waiting for both frames. A retried frame preserves any copy
 still used by the other slot. Duplicate draws of the same actor mesh,
 billboards and recolored scenery use separate per-frame scratch space.
 
+`-DDAO_GXM_PARALLEL_ACTORS=ON` stages the first pose and lighting streams
+of each actor mesh on a persistent worker while the render thread prepares
+texture bindings and static draws. Only CPU writes into retired streams
+run on that worker. The render thread owns all GXM operations and joins
+on every path, including failed prepares. Startup falls back to serial
+execution if the worker cannot start. This option is independent of the
+simulation-side `DAO_AREA_PARALLEL_SKINNING` switch and defaults off.
+
 ## Ground contact shadows
 
 `Frame::contacts` accepts up to 16 world-space floor hits and their shared

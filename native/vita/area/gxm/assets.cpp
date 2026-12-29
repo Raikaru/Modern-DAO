@@ -46,6 +46,17 @@ Assets::Assets(const Upload &data) : header(data.header)
     loadTextures(data);
     loadGeometry(data);
     loadLighting(data);
+#ifdef DAO_GXM_PARALLEL_ACTORS
+    if (!actors.empty()) {
+        auto worker = std::make_unique<AreaWorker>();
+        if (worker->launch("DAO pose upload",this,[](void *owner) {
+                static_cast<Assets *>(owner)->stageActors();
+            })) {
+            destinations.resize(actors.size());
+            actorWorker = std::move(worker);
+        }
+    }
+#endif
 }
 
 void Assets::loadTextures(const Upload &data)
@@ -253,6 +264,27 @@ void Assets::stageActor(Actor &actor, const Batch &batch, const Mesh &mesh, unsi
     draw.colors = lit;
 }
 
+#ifdef DAO_GXM_PARALLEL_ACTORS
+void Assets::stageActors()
+{
+    // Read immutable frame data only. Draw descriptors, textures and
+    // GXM API calls all stay on the render thread. Invalid mesh indices
+    // are rejected there. Unwinding waits for the worker to finish.
+    for (const auto &batch : actorFrame->batches) {
+        if (batch.mesh >= geometry.size()) continue;
+        const auto &g = geometry[batch.mesh];
+        if (g.actor == none) continue;
+        auto &actor = actors[g.actor];
+        if (actor.colorCopy[actorSlot] != none) continue;
+        Draw prepared{};
+        prepared.vertices = vertices.data<TexturedVertex>() + g.mesh.firstVertex;
+        stageActor(actor,batch,g.mesh,actorSlot,prepared);
+        actor.vertices = prepared.vertices;
+        actor.colors = prepared.colors;
+    }
+}
+#endif
+
 void Assets::reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_t colorCount)
 {
     const auto bytes = vertexCount * sizeof(TexturedVertex) + colorCount * sizeof(std::uint32_t);
@@ -271,6 +303,13 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         actor.colorCopy[slot] = none;
         actor.positions.retire(slot);
     }
+#ifdef DAO_GXM_PARALLEL_ACTORS
+    actorFrame = &frame;
+    actorSlot = slot;
+    const bool parallel = actorWorker && !frame.batches.empty();
+    if (parallel) std::fill(destinations.begin(),destinations.end(),nullptr);
+    AreaWorker::Run upload(parallel ? actorWorker.get() : nullptr);
+#endif
     if (cache) {
         // The renderer waited for this slot before calling prepare. The
         // other slot's descriptors and pinned pages cannot be modified.
@@ -304,9 +343,21 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             if (light.tint == batch.tint) draw.colors = light.stream;
         }
         draw.vertices = vertices.data<TexturedVertex>() + m.firstVertex;
-        if (g.actor != none && actors[g.actor].colorCopy[slot] == none)
-            stageActor(actors[g.actor], batch, m, slot, draw);
-        if (!draw.colors) {
+        bool pending = false;
+        if (g.actor != none) {
+#ifdef DAO_GXM_PARALLEL_ACTORS
+            if (parallel) {
+                auto &first = destinations[g.actor];
+                if (!first) {
+                    first = &draw;
+                    pending = true;
+                }
+            } else
+#endif
+            if (actors[g.actor].colorCopy[slot] == none)
+                stageActor(actors[g.actor], batch, m, slot, draw);
+        }
+        if (!pending && !draw.colors) {
             dynamicColors += m.vertexCount;
             if (batch.animated) dynamicVertices += m.vertexCount;
         }
@@ -351,6 +402,17 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         }
 #endif
     }
+#ifdef DAO_GXM_PARALLEL_ACTORS
+    if (parallel) {
+        upload.wait();
+        for (unsigned i = 0; i < destinations.size(); ++i) {
+            if (auto *draw = destinations[i]) {
+                draw->vertices = actors[i].vertices;
+                draw->colors = actors[i].colors;
+            }
+        }
+    }
+#endif
     if (!dynamicColors) return;
 
     reserveFrame(slot, dynamicVertices, dynamicColors);

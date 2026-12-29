@@ -4,6 +4,9 @@
 #include "layout.h"
 #include "pose_copies.h"
 #include "visibility.h"
+#ifdef DAO_GXM_PARALLEL_ACTORS
+#include "../worker.h"
+#endif
 #include <array>
 
 namespace dao::vita::gxm {
@@ -60,6 +63,10 @@ private:
         PoseCopies positions{};
         std::array<float,9> basis{};
         bool animated = false;
+#ifdef DAO_GXM_PARALLEL_ACTORS
+        const TexturedVertex *vertices = nullptr;
+        const std::uint32_t *colors = nullptr;
+#endif
     };
 
     void loadTextures(const Upload &);
@@ -82,5 +89,12 @@ private:
     Block poses[2];
     std::unique_ptr<Block> fallback[2];
     unsigned animatedCapacity = 0, mipLevels = 0, compressed = 0;
+#ifdef DAO_GXM_PARALLEL_ACTORS
+    void stageActors();
+    const Frame *actorFrame = nullptr;
+    unsigned actorSlot = 0;
+    std::vector<Draw *> destinations;
+    std::unique_ptr<AreaWorker> actorWorker;
+#endif
 };
 } // namespace dao::vita::gxm
