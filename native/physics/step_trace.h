@@ -9,13 +9,10 @@
 namespace dao::collision::diagnostic {
 
 class StepTrace {
-    static bool enabled()
+    static bool enabled(const char *name)
     {
-        static const bool on = [] {
-            const char *flag = std::getenv("DAO_TRACE_BOX3D");
-            return flag && flag[0] == '1' && !flag[1];
-        }();
-        return on;
+        const auto *flag = std::getenv(name);
+        return flag && flag[0] == '1' && !flag[1];
     }
 
     static long long now()
@@ -25,11 +22,29 @@ class StepTrace {
         return 1000000000LL * t.tv_sec + t.tv_nsec;
     }
 
-    long long last = enabled() ? now() : 0;
+    static long long begin()
+    {
+        static const bool on = enabled("DAO_TRACE_BOX3D");
+        return on ? now() : 0;
+    }
+
+    long long last = begin();
 
 public:
     const long long start = last;
     explicit operator bool() const { return start != 0; }
+    // Sampling the calling thread is independent of the monotonic game
+    // clock. Ordinary traces do not pay for the four additional readings.
+    long long threadTime() const
+    {
+        if (!start) return -1;
+        static const bool on = enabled("DAO_TRACE_BOX3D_CPU");
+        if (!on) return -1;
+        timespec t{};
+        if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)) return -1;
+        return 1000000000LL * t.tv_sec + t.tv_nsec;
+    }
+
     long long elapsed()
     {
         if (!start) return 0;

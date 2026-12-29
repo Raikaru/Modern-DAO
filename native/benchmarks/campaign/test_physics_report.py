@@ -166,6 +166,58 @@ class PhysicsReportTests(unittest.TestCase):
             self.assertEqual(float(row["one_step_median_ms"]), 3)
             self.assertEqual(float(row["one_step_p99_ms"]), 9)
 
+    def test_solver_cpu_complete_steps_and_old_trace(self):
+        folder = self.root / "box"
+        write_trace(folder, "BOX3D")
+        old = trace(folder)
+        self.assertEqual((old["solver_steps"], old["post_step_median_ms"]), (0, ""))
+        end = SCENES["gates"]
+        with (folder / "game.log").open("a") as log:
+            print(file=log)
+            # Exclude partial intervals at both boundaries. A step with
+            # zero movers still contributes to the whole-step distribution.
+            for begin, integration, finish, moving in ((-.5, 100, 100, 2), (0, 1, 2, 0),
+                                                        (1, 2, 4, 200), (2, 3, 5, 100),
+                                                        (end - .5, 100, 100, 1)):
+                at = START + int(begin * SECOND)
+                print("scene solver_cpu", at, at + SECOND, integration * 10**6, finish * 10**6, moving, file=log)
+        result = trace(folder)
+        self.assertEqual((result["solver_steps"], result["steps_with_moving_bodies"]), (3, 2))
+        self.assertEqual((result["integration_median_ms"], result["integration_p99_ms"]), (2, 3))
+        self.assertEqual((result["post_step_median_ms"], result["post_step_p99_ms"]), (4, 5))
+        self.assertEqual(result["post_step_per_body_median_ns"], 35000)
+        output, rows = self.export("--trace", folder)
+        self.assertIn("Box3D thread CPU", output)
+        self.assertEqual(float(rows[0]["post_step_per_body_p99_ns"]), 50000)
+
+    def test_solver_cpu_cannot_be_scored(self):
+        for trial in schedule():
+            write_scored(self.root / trial["tag"], trial)
+        with (self.root / "d1p1a/game.log").open("a") as log:
+            print(f"\nscene solver_cpu {START} {START+1} 1 2 3", file=log)
+        with self.assertRaisesRegex(ValueError, "cannot be scored"):
+            runs(self.root)
+
+    def test_solver_cpu_rejects_invalid_traces(self):
+        folder = self.root / "box"
+        write_trace(folder, "BOX3D")
+        meta = json.loads((folder / "trial.json").read_text())
+        meta["solver_cpu"] = True
+        (folder / "trial.json").write_text(json.dumps(meta))
+        log = folder / "game.log"
+        original = log.read_text()
+        for extra in ("", "1 2 0 1 0", "1 2 3", "1 2 3 4 X", "1 2 -2 4 5", "2 1 3 4 5",
+                      f"{START} {START+1} 1 2 3\nscene solver_cpu {START} {START+1} 1 2 3"):
+            log.write_text(original + ("\nscene solver_cpu " + extra if extra else ""))
+            with self.assertRaisesRegex(ValueError, "Box3D"):
+                trace(folder)
+        ref = self.root / "physx"
+        write_trace(ref, "PHYSX")
+        with (ref / "game.log").open("a") as log:
+            print(f"\nscene solver_cpu {START} {START+1} 1 2 3", file=log)
+        with self.assertRaisesRegex(ValueError, "reference trace"):
+            trace(ref)
+
     def test_trace_requires_valid_activity_and_verified_diagnostic(self):
         folder = self.root / "trial"
         write_trace(folder, "BOX3D")

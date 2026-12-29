@@ -193,6 +193,9 @@ class ScenarioTrial(Trial):
             self.meta["audit"] = True
             if options.get("check_physics") == "BOX3D":
                 self.env["DAO_TRACE_BOX3D"] = "1"
+                if options.get("solver_cpu"):
+                    self.env["DAO_TRACE_BOX3D_CPU"] = "1"
+                    self.meta["solver_cpu"] = True
             if options.get("record_moves"):
                 self.env["DAO_CONTROLLER_RECORD"] = str(dst / "moves.csv")
         if options.get("box3d"):
@@ -343,8 +346,9 @@ def row(folder, trial):
         require(move["held"] == ["w", "a"] and move["start"] <= stamps[1] and move["end"] >= stamps[2],
                 "Movement did not span both captures")
     log = (folder / "game.log").read_text(errors="replace")
-    require(not any(tag in log for tag in ("scene timing ", "scene solver ", "scene physics_fetch ")) and
-            not (folder / "moves.csv").exists(), "Traced updates cannot be scored")
+    tags = ("scene timing ", "scene solver ", "scene solver_cpu ", "scene physics_fetch ")
+    require(not any(tag in log for tag in tags) and not (folder / "moves.csv").exists(),
+            "Traced updates cannot be scored")
     return dict(pair=name[:-1], order=name[-1], area=area, resolution=RESOLUTION, backend=trial["backend"],
                 **motion_stats(frames, window), **telemetry(window), **activity(log, area, window),
                 **{k: meta.get("cpu_layout", {}).get(k, "") for k in ALLOCATION},
@@ -396,9 +400,13 @@ def main():
     parser.add_argument("--pair", help="Repeat one complete pair in a fresh output directory")
     parser.add_argument("--check-physics", action="store_true",
                         help="Check loaded modules, sample RSS and verify PhysX baseline versus Box3D direct")
+    parser.add_argument("--solver-cpu", action="store_true",
+                        help="Time Box3D integration and post-step work in an unscored update trace")
     parser.add_argument("--record-moves", action="store_true",
                         help="Record private controller inputs in a DAO_CONTROLLER_RECORD trace build")
     args = parser.parse_args()
+    if args.solver_cpu and not args.trace_updates:
+        parser.error("--solver-cpu requires an unscored --trace-updates run")
     if args.record_moves and not args.trace_updates:
         parser.error("--record-moves requires an unscored --trace-updates run")
     if args.check_physics and (args.box3d_audit or args.collect_profile):
@@ -437,13 +445,15 @@ def main():
                       compare_revisions=True, nvml=args.nvml,
                       build=str(getattr(args, test["backend"]).resolve()),
                       **{key: str(getattr(args, key).resolve()) for key in ("layer", "game", "trees", "saves")})
-        if args.check_physics or args.record_moves:
+        if args.check_physics or args.record_moves or args.solver_cpu:
             provider = (Path(config["build"]) / "engine/campaign-physics.txt").read_text().strip()
             require(provider in ("PHYSX", "BOX3D"), "Invalid physics marker")
             if args.baseline:
                 expected = "PHYSX" if test["backend"] == "baseline" else "BOX3D"
                 require(provider == expected, f"Expected {expected} for {test['backend']}")
-            config.update(check_physics=provider, record_moves=args.record_moves)
+            if args.solver_cpu:
+                require(provider == "BOX3D", "--solver-cpu requires a standalone Box3D campaign")
+            config.update(check_physics=provider, record_moves=args.record_moves, solver_cpu=args.solver_cpu)
         print(test["tag"], test["backend"], test["area"], flush=True)
         flags = f"-screen 0 {test['resolution']}x24 -nolisten tcp +extension XTEST -noreset"
         subprocess.run(["xvfb-run", "-a", "-s", flags, sys.executable, "-B", __file__, "--worker", str(dst)],
@@ -459,6 +469,8 @@ def main():
             log = (dst / "game.log").read_text(errors="replace")
             window = meta["windows"][args.trace_updates]
             activity(log, args.trace_updates, window)
+            if args.solver_cpu:
+                require("scene solver_cpu " in log, "Missing Box3D CPU timings. Rebuild with DAO_CAMPAIGN_TRACE=ON.")
             if args.record_moves:
                 require((dst / "moves.csv").is_file() and (dst / "moves.csv").stat().st_size > 256,
                         "Missing move capture. Rebuild the engine with DAO_CONTROLLER_RECORD=ON.")

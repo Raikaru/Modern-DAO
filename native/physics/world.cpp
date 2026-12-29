@@ -249,14 +249,17 @@ void World::Impl::stepBodies(float seconds)
     driveJoints(seconds);
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto prepare = trace.elapsed();
+    const auto preparedCpu = trace.threadTime();
 #endif
     b3World_Step(world, seconds, 1);
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto integrate = trace.elapsed();
+    const auto integratedCpu = trace.threadTime();
 #endif
     collectEvents(haveDynamics);
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto gather = trace.elapsed();
+    const auto gatheredCpu = trace.threadTime();
 #endif
     // Box3D publishes a contiguous list of poses changed by simulation.
     // A driven target is corrected below. Dynamic bodies can still rebound
@@ -306,6 +309,13 @@ void World::Impl::stepBodies(float seconds)
 #ifdef DAO_BOX3D_STEP_TRACE
     if (trace) {
         const auto finish = trace.elapsed();
+        const auto finishedCpu = trace.threadTime();
+        if (preparedCpu >= 0 && integratedCpu >= preparedCpu &&
+            gatheredCpu >= integratedCpu && finishedCpu >= gatheredCpu) {
+            std::fprintf(stderr, "scene solver_cpu %lld %lld %lld %lld %zu\n",
+                         trace.start, trace.start + prepare + integrate + gather + finish,
+                         integratedCpu - preparedCpu, finishedCpu - gatheredCpu, moving.size());
+        }
         const auto p = b3World_GetProfile(world);
         const auto c = b3World_GetCounters(world);
         // External stages in ns. Box3D returns nested timings in ms.

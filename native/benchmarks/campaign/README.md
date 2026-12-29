@@ -212,6 +212,49 @@ python3 -B "$TOOL/physics_report.py" --trace "$TRACE_OUT/runs/trace" \
 
 Repeat `--trace` with more trial directories for additional rows. The runner enables `DAO_TRACE_BOX3D` for a Box3D trace. The amortized CPU time includes updates with zero steps. The one-step distribution includes only updates with one completed step. For exact controller inputs, enable `-DDAO_CONTROLLER_RECORD=ON` in a separate build and add `--record-moves` to an unscored trace. Keep `runs/trace/moves.csv` private and follow the [replay instructions](../../tests/controller_replay.md). Timing comparisons alone cannot establish movement equivalence.
 
+### Measure the integration and post-step CPU cost in Box3D
+
+For an unscored standalone Box3D launch, add `--solver-cpu` to
+`--trace-updates`. The flag enables provider verification and the two
+Box3D probes. Use a new result directory for every trial.
+
+```bash
+TRACE_OUT="$PRIVATE/solver-cpu-market"
+python3 -B "$TOOL/denerim.py" --trace-updates market --solver-cpu --direct "$TRACE" \
+    "${inputs[@]}" --output "$TRACE_OUT"
+python3 -B "$TOOL/physics_report.py" --trace "$TRACE_OUT/runs/trace" \
+    --export "$TRACE_OUT/cost.csv"
+```
+
+* Integration measures CPU on the thread that calls `b3World_Step`.
+  Post-step work includes pose and velocity corrections, conversion of
+  movement events, remaining direct readbacks and joint checks. It excludes
+  preparation and gameplay contact collection.
+* The reporter includes steps wholly inside the measurement window.
+  The game update and solver clocks can span different boundaries. Their
+  sample counts can differ. Do not add the two costs to game update CPU.
+* The per-body metric divides each post-step duration by that step's
+  moving body count before taking the median and p99. A step with zero
+  moving bodies contributes only to whole-step timings.
+* The raw diagnostic writes `scene solver_cpu`, monotonic start and end in
+  nanoseconds, integration and post-step thread CPU in nanoseconds and
+  the moving body count. Older traces and PhysX runs leave the duration
+  columns blank. The existing `scene solver` timing fields are unchanged.
+
+The solver time includes the cost of reading the clocks. It cannot reveal
+work on other threads or predict rendered FPS. In a manually launched
+diagnostic game, both `DAO_TRACE_BOX3D=1` and `DAO_TRACE_BOX3D_CPU=1` must
+be set to read thread CPU clocks. These probes are compiled only for a
+Box3D campaign with `DAO_CAMPAIGN_TRACE=ON`.
+
+The [kinematic and trigger checks](KINEMATICS.md) used separate probes
+at these stages. A Linux City Gates trial with software Vulkan verified
+the CLI and CSV export with 13 full solver intervals and 12 steps in
+whole updates. An earlier attempt failed the one-second activity sample
+limit during concurrent builds. Keep this check enabled when replaying
+locally. The difference in interval counts comes from the independent
+window boundaries.
+
 ### Compare Box3D with live campaign queries
 
 Use the same private inputs, compiler and Linux PhysX installation as the Denerim run. Set `BOX_SOURCE` to the [pinned Box3D checkout](../../PHYSICS.md). Build a separate diagnostic executable.

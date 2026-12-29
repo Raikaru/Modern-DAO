@@ -78,6 +78,36 @@ def runs(root):
     return result
 
 
+def solver_cpu(log, window, meta):
+    """Measure completed Box3D steps independently of game update boundaries."""
+    integrated, finished, per_body = [], [], []
+    seen = set()
+    for line in log.splitlines():
+        if not line.startswith("scene solver_cpu "):
+            continue
+        require(meta["provider"] == "BOX3D", "Unexpected Box3D timings in a reference trace")
+        values = line.split()[2:]
+        require(len(values) == 5 and all(x.isascii() and x.isdecimal() for x in values),
+                "Malformed Box3D CPU timings")
+        start, end, step, finish, moving = map(int, values)
+        require(start < end and start not in seen, "Invalid or duplicate Box3D step")
+        seen.add(start)
+        if start < window["start"] or end > window["end"]:
+            continue
+        integrated.append(step / 1e6)
+        finished.append(finish / 1e6)
+        if moving:
+            per_body.append(finish / moving)
+    require(not meta.get("solver_cpu") or integrated, "Missing complete Box3D CPU timings")
+    result = dict(solver_steps=len(integrated), steps_with_moving_bodies=len(per_body))
+    for name, unit, samples in (("integration", "ms", integrated), ("post_step", "ms", finished),
+                                ("post_step_per_body", "ns", per_body)):
+        samples.sort()
+        result[f"{name}_median_{unit}"] = median(samples) if samples else ""
+        result[f"{name}_p99_{unit}"] = samples[math.ceil(.99 * len(samples)) - 1] if samples else ""
+    return result
+
+
 def trace(folder):
     """Use whole updates, including work performed on updates with zero steps."""
     require((folder / "verified").is_file(), "Unverified diagnostic launch")
@@ -100,7 +130,8 @@ def trace(folder):
                 cpu_ms_per_step=cost / steps, one_step_updates=len(single),
                 one_step_mean_ms=fmean(single) if single else "",
                 one_step_median_ms=median(single) if single else "",
-                one_step_p99_ms=single[math.ceil(.99 * len(single)) - 1] if single else "")
+                one_step_p99_ms=single[math.ceil(.99 * len(single)) - 1] if single else "",
+                **solver_cpu(log, window, meta))
 
 
 def print_runs(rows):
@@ -126,6 +157,17 @@ def print_traces(rows):
                           for k in ("one_step_mean_ms", "one_step_median_ms", "one_step_p99_ms"))
         print(f"{r['area']:16} {r['provider']:6} {r['resolution']:>12} {r['steps']:8} {r['cpu_ms_per_step']:8.5f}"
               f" {r['one_step_updates']:11} {single} {r['resident_mib']:8.1f} {r['peak_mib']:9.1f}")
+
+    if any(r["solver_steps"] for r in rows):
+        print("Box3D thread CPU per solver step, in ms. Last column uses only steps with moving bodies.")
+        print("Area             Steps  Integration median / p99   Post-step median / p99   Median ns/body")
+        for r in rows:
+            if r["solver_steps"]:
+                body = r["post_step_per_body_median_ns"]
+                per_body = f"{body:.2f}" if body != "" else "-"
+                print(f"{r['area']:16} {r['solver_steps']:5} {r['integration_median_ms']:11.5f}"
+                      f" {r['integration_p99_ms']:12.5f} {r['post_step_median_ms']:11.5f}"
+                      f" {r['post_step_p99_ms']:11.5f} {per_body:16}")
 
 
 def main(argv=None):
