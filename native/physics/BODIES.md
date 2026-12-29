@@ -44,7 +44,11 @@ ragdoll motion also requires the campaign and its authored assets.
   `setTriggers` replaces only the appended massless sensors.
 - `setPose` teleports a body. `setKinematicTarget` moves it over the next
   simulated step so contacts see its velocity. A fixed-step submission that
-  accumulates less than one step leaves the target queued.
+  accumulates less than one step leaves the target queued. Free kinematic
+  actors publish their pose from Box3D's movement events. A new body,
+  manual teleport or body type change forces a direct read if no event
+  arrives. Target corrections and dynamic bounce handling still take
+  precedence over movement events.
 - Shape groups select physical collision pairs using the 32-group table
   in [PhysicsSettings.h](../../source/include/Port/PhysicsSettings.h).
   `setPairCollision` can exclude a specific pair. Shape masks and actor
@@ -64,7 +68,10 @@ ragdoll motion also requires the campaign and its authored assets.
   requires a creature and a distinct placeable, so its scene omits
   same-owner trigger pairs before narrow-phase checks. Unassigned IDs,
   actors without shape user data, physical contacts and queries retain
-  their usual behavior.
+  their usual behavior. Box3D rejects a subset of these pairs using
+  negative group indices on triggers and fixed or kinematic solids with
+  positive owner IDs. Response-disabled overlaps still follow the game
+  filter. See the [campaign checks](../benchmarks/campaign/KINEMATICS.md).
 - Body and joint IDs remain unique for the world's lifetime. Removing either
   endpoint releases its constraints. Recycled body and area mesh slots
   carry a new generation so stale handles fail lookup. The creating game actor owns the

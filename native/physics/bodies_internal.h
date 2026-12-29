@@ -41,6 +41,10 @@ struct ShapeRecord {
     MeshPtr localMesh{nullptr, b3DestroyMesh};
 };
 
+// Bounce correction needs to distinguish an isolated impact from a
+// sequence of hits. The exact count beyond one has no effect on the solver.
+enum class Impacts : uint8_t { none, isolated, multiple };
+
 struct BodyRecord {
     Actor actor;
     BodyOptions options;
@@ -53,7 +57,11 @@ struct BodyRecord {
     // reconciliation of isolated bounces against static scenery.
     b3Transform start{};
     b3Vec3 velocity{}, spin{}, center{}, normal{};
-    int impacts = 0;
+    Impacts impacts = Impacts::none;
+
+    // A new or manually positioned body may never emit a movement event.
+    // Publish its canonical solver pose on the next step, even if disabled.
+    bool posePending = true;
 };
 
 struct JointRecord {

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 
 namespace {
@@ -315,6 +316,54 @@ void selfTriggerFilter()
     world.setActorMetadata(b, 42, 0, 0);
     tick(world);
     oneEvent(world, EventType::triggerStay);
+}
+
+void triggerFilterOwners()
+{
+    World world({});
+    world.configure(dt, 1, false);
+    world.setSelfTriggerEvents(false);
+    auto trigger = box({1, 1, 1}, 3);
+    trigger.flags = 7;
+    auto sensor = at({}, trigger);
+    sensor.objectId = 26;
+    const auto a = world.createBody(sensor);
+    auto solid = at({}, box({.2f, .2f, .2f}, 4));
+    solid.objectId = -26;
+    const auto b = world.createBody(solid, movable(BodyType::kinematic));
+    tick(world);
+    oneEvent(world, EventType::triggerEnter);
+    world.setActorMetadata(a, -26, 0, 0);
+    tick(world);
+    oneEvent(world, EventType::triggerLeave);
+    world.setActorMetadata(a, 26, 0, 0);
+    world.setActorMetadata(b, 26, 0, 0);
+    tick(world);
+    check(world.events().empty(), "same-owner trigger at positive ID");
+    world.setBodyType(b, BodyType::dynamic);
+    tick(world);
+    check(world.events().empty(), "same-owner dynamic visitor remains suppressed");
+    world.setBodyType(b, BodyType::kinematic);
+    world.setShapeFilter(a, 0, 3, 1u << 3, 1u << 12);
+    tick(world);
+    const auto &overlap = oneEvent(world, EventType::contactBegin);
+    check(overlap.impulse == 0, "disabled-response overlaps remain ordinary contacts");
+    world.setShapeFilter(a, 0, 3, 1u << 3, 0);
+    tick(world);
+    oneEvent(world, EventType::contactEnd);
+    world.setBodyType(b, BodyType::dynamic);
+    tick(world);
+    oneEvent(world, EventType::contactBegin);
+
+    World scenery({});
+    scenery.setSelfTriggerEvents(false);
+    sensor.shapes.front().hasUserData = false;
+    scenery.createBody(sensor);
+    solid.objectId = sensor.objectId;
+    scenery.createBody(solid, movable(BodyType::kinematic));
+    scenery.configure(dt, 1, false);
+    tick(scenery);
+    oneEvent(scenery, EventType::triggerEnter);
 }
 
 void triggers()
@@ -641,6 +690,59 @@ void kinematicSteps()
     close(world.actor(mover).pose.position.y, 1 + 3 * dt, .0001f, "free kinematic translation");
 }
 
+void motionReadback()
+{
+    World world({});
+    world.configure(dt, 1, false);
+    auto shape = box({.1f, .1f, .1f}, 2);
+    auto options = movable(BodyType::kinematic);
+    options.enabled = false;
+    // A slightly non-unit input survives validation but gets normalized
+    // when converted into a Box3D rotation.
+    auto actor = at({0, 0, 2}, shape);
+    actor.pose.right.x = 1.001f;
+    const auto a = world.createBody(actor, options);
+    auto exact = [&](BodyId id) {
+        const auto reference = world.state(id).pose;
+        static_assert(sizeof(Pose) == 12 * sizeof(float));
+        check(std::memcmp(&world.actor(id).pose, &reference, sizeof(Pose)) == 0, "stale kinematic pose");
+    };
+    tick(world);
+    exact(a);
+    auto moved = actor.pose;
+    moved.position = {3, 2, 1};
+    moved.forward.y = .999f;
+    world.setPose(a, moved);
+    tick(world, 2);
+    exact(a);
+    world.setEnabled(a, true);
+    world.setVelocity(a, {.5f, 0, .2f}, {0, 0, 1});
+    for (int i = 0; i < 10; ++i) {
+        tick(world);
+        exact(a);
+    }
+    world.setAsleep(a, true);
+    tick(world, 2);
+    exact(a);
+    world.setKinematicTarget(a, moved);
+    world.setVelocity(a, {-1, 0, 0});
+    tick(world);
+    exact(a);
+    world.setBodyType(a, BodyType::fixed);
+    world.setPose(a, actor.pose);
+    world.setBodyType(a, BodyType::kinematic);
+    tick(world);
+    exact(a);
+    const auto b = world.createBody(actor, options);
+    world.removeBody(a);
+    const auto c = world.createBody(at({0, 5, 4}, shape), movable(BodyType::kinematic));
+    world.setPose(b, moved);
+    world.setKinematicTarget(c, actor.pose);
+    tick(world);
+    exact(b);
+    exact(c);
+}
+
 void movingContacts()
 {
     World world({});
@@ -889,6 +991,7 @@ int main()
         hullsAndAttachedTriggers();
         compound();
         selfTriggerFilter();
+        triggerFilterOwners();
         triggers();
         triggerOwnership();
         triggerMotion();
@@ -896,6 +999,7 @@ int main()
         compoundMaterials();
         contacts();
         kinematicSteps();
+        motionReadback();
         movingContacts();
         joints();
         advancedJoints();

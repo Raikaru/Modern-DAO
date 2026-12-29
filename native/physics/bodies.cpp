@@ -65,9 +65,30 @@ bool collides(const ShapeInfo &info)
     return !(info.flags & disableContact) && !(info.actorFlags & actorDisableContact);
 }
 
-b3Filter exteriorFilter(const ShapeInfo &info, uint32_t contacts)
+// Box3D rejects pairs with equal negative group indices before consulting
+// the game filter. Two solids in this subset cannot collide because neither
+// is dynamic. Every other pair must include a trigger. A sensor representing
+// disabled response is still an ordinary contact and cannot join this set.
+int selfTriggerGroup(const ShapeInfo &info, bool reportSelf)
+{
+    if (reportSelf || !info.hasUserData || info.objectId <= 0) return 0;
+    if (info.flags & triggerFlags) return -info.objectId;
+    if (info.type == BodyType::dynamic || sensor(info)) return 0;
+    return -info.objectId;
+}
+
+void updateTriggerGroup(ShapeRecord &shape, bool reportSelf)
+{
+    auto filter = b3Shape_GetFilter(shape.exterior);
+    filter.groupIndex = selfTriggerGroup(shape.info, reportSelf);
+    // Only sensor eligibility changes. Preserve the proxy and any contacts.
+    b3Shape_SetFilter(shape.exterior, filter, false);
+}
+
+b3Filter exteriorFilter(const ShapeInfo &info, uint32_t contacts, bool reportSelf)
 {
     auto filter = b3DefaultFilter();
+    filter.groupIndex = selfTriggerGroup(info, reportSelf);
     filter.categoryBits = settings::groupBit(info.group);
     filter.maskBits = collides(info) ? contacts : 0;
     if (!(info.flags & disableSceneQuery)) {
@@ -423,7 +444,7 @@ void World::Impl::attach(BodyRecord &body, ShapeRecord &record)
     def.enablePreSolveEvents = !def.isSensor;
     def.enableHitEvents = !def.isSensor;
     def.enableSpeculativeContact = false;
-    def.filter = exteriorFilter(record.info, groups[shape.group]);
+    def.filter = exteriorFilter(record.info, groups[shape.group], selfTriggerEvents);
     record.exterior = geometry(body.body, shape, def, local, mesh, hull, 0);
     if (def.isSensor) {
         sensors.insert(&record);
@@ -436,6 +457,7 @@ void World::Impl::attach(BodyRecord &body, ShapeRecord &record)
     def.density = 0;
     def.enableHitEvents = false;
     def.enableSensorEvents = false;
+    def.filter.groupIndex = 0;
     def.filter.categoryBits = mesh ? meshBit : insetBit;
     def.filter.maskBits = mesh ? meshInsetBit : insetBit;
     const float skin = shape.skin < 0 ? settings::collisionSkin : shape.skin;
@@ -485,7 +507,7 @@ void World::Impl::refilter(BodyRecord &body, ShapeRecord &record, bool refresh)
         return;
     }
 
-    const auto exterior = exteriorFilter(record.info, groups[record.info.group]);
+    const auto exterior = exteriorFilter(record.info, groups[record.info.group], selfTriggerEvents);
     for (auto id : {record.exterior, record.inset, record.meshInset}) {
         if (B3_IS_NULL(id)) continue;
         auto filter = B3_ID_EQUALS(id, record.exterior) ? exterior : b3Shape_GetFilter(id);
@@ -680,6 +702,7 @@ void World::setPose(BodyId id, const Pose &pose)
     b3Body_SetTransform(record.body, xf.p, xf.q);
     if (record.options.type != BodyType::fixed) b3Body_SetAwake(record.body, true);
     record.actor.pose = pose;
+    record.posePending = true;
 }
 
 void World::setKinematicTarget(BodyId id, const Pose &pose)
@@ -741,6 +764,7 @@ void World::setBodyType(BodyId id, BodyType type)
     b3Body_SetType(record.body, bodyType(type));
     record.target.reset();
     record.options.type = type;
+    record.posePending = true;
     for (auto &part : record.shapes) {
         part.info.type = type;
         impl->refilter(record, part);
@@ -885,6 +909,7 @@ void World::setActorFilter(BodyId id, uint32_t group, uint32_t flags)
 void World::setActorMetadata(BodyId id, int32_t object, int32_t room, int32_t sound)
 {
     auto &record = impl->get(id);
+    const bool ownerChanged = record.actor.objectId != object;
     record.actor.objectId = object;
     record.actor.roomId = room;
     record.actor.soundMaterial = sound;
@@ -892,6 +917,7 @@ void World::setActorMetadata(BodyId id, int32_t object, int32_t room, int32_t so
         part.info.objectId = object;
         part.info.roomId = room;
         part.info.soundMaterial = sound;
+        if (ownerChanged && !impl->selfTriggerEvents) updateTriggerGroup(part, false);
     }
 }
 
@@ -926,9 +952,11 @@ void World::setGroupCollision(unsigned a, unsigned b, bool enabled)
 
 void World::setSelfTriggerEvents(bool enabled)
 {
-    // Sensor overlaps run the custom filter every step, including after
-    // reassignment of an object ID. The broad-phase masks are unchanged.
+    if (impl->selfTriggerEvents == enabled) return;
     impl->selfTriggerEvents = enabled;
+    impl->bodies.each([&](BodyRecord &body) {
+        for (auto &part : body.shapes) updateTriggerGroup(part, enabled);
+    });
 }
 
 void World::setPairCollision(BodyId a, BodyId b, bool enabled)

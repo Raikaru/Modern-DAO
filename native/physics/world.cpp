@@ -48,7 +48,7 @@ bool chooseContact(b3ShapeId a, b3ShapeId b, b3Pos point, b3Vec3 normal, void *)
 void reconcile(const BodyRecord &old, float seconds)
 {
     const auto body = old.body;
-    if (old.impacts != 1 || b3Body_GetJointCount(body)) return;
+    if (old.impacts != Impacts::isolated || b3Body_GetJointCount(body)) return;
     const auto n = old.normal;
     const float incoming = b3Dot(old.velocity, n) + seconds * old.options.gravityScale * settings::gravity * n.z;
     const auto velocity = b3Body_GetLinearVelocity(body);
@@ -239,7 +239,7 @@ void World::Impl::stepBodies(float seconds)
         record->start = b3Body_GetTransform(body);
         record->velocity = b3Body_GetLinearVelocity(body);
         record->spin = b3Body_GetAngularVelocity(body);
-        record->impacts = 0;
+        record->impacts = Impacts::none;
     }
     if (haveDynamics) {
         // The contact anchor can be on either body, including a
@@ -258,6 +258,18 @@ void World::Impl::stepBodies(float seconds)
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto gather = trace.elapsed();
 #endif
+    // Box3D publishes a contiguous list of poses changed by simulation.
+    // A driven target is corrected below. Dynamic bodies can still rebound
+    // after this snapshot and must retain the original readback order.
+    const auto movement = b3World_GetBodyEvents(world);
+    for (int i = 0; i < movement.moveCount; ++i) {
+        const auto &move = movement.moveEvents[i];
+        auto *record = static_cast<BodyRecord *>(move.userData);
+        if (record && record->options.type == BodyType::kinematic && !record->target) {
+            record->actor.pose = toGame(move.transform);
+            record->posePending = false;
+        }
+    }
     const auto contacts = b3World_GetContactEvents(world);
     for (int i = 0; i < contacts.hitCount; ++i) {
         const auto &hit = contacts.hitEvents[i];
@@ -267,7 +279,7 @@ void World::Impl::stepBodies(float seconds)
         const bool bStatic = b3Body_GetType(b) == b3_staticBody;
         if (aStatic == bStatic) continue;
         auto *record = static_cast<BodyRecord *>(b3Body_GetUserData(aStatic ? b : a));
-        ++record->impacts;
+        record->impacts = record->impacts == Impacts::none ? Impacts::isolated : Impacts::multiple;
         record->normal = aStatic ? hit.normal : b3Neg(hit.normal);
     }
     for (auto *record : moving) {
@@ -279,13 +291,16 @@ void World::Impl::stepBodies(float seconds)
             b3Body_SetLinearVelocity(body, b3Vec3_zero);
             b3Body_SetAngularVelocity(body, b3Vec3_zero);
             record->actor.pose = toGame(*record->target);
+            record->posePending = false;
             record->target.reset();
             continue;
         }
-        if (record->options.type == BodyType::dynamic && record->impacts) {
+        if (record->options.type == BodyType::kinematic && !record->posePending) continue;
+        if (record->options.type == BodyType::dynamic && record->impacts != Impacts::none) {
             reconcile(*record, seconds);
         }
         record->actor.pose = toGame(b3Body_GetTransform(body));
+        record->posePending = false;
     }
     checkJoints();
 #ifdef DAO_BOX3D_STEP_TRACE
