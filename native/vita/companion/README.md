@@ -210,8 +210,8 @@ application, so its flags record the initial state only. The timestamps
 are from the same Windows clock. An adjustment backward can leave their
 order uncertain and requires review.
 
-After commissioning, build another candidate using the same title and
-safe profile. A new Windows package is unnecessary for compatible changes.
+For subsequent candidates, use the same title and safe profile.
+A new Windows package is unnecessary for compatible changes.
 For a repeatable first remote test use [the acceptance batch](presets/acceptance.txt).
 It requests status, Elven Ruins physics, a Denerim photo and a one-minute
 Denerim walk at 720×408. The app uses the existing installed scenes.
@@ -227,7 +227,14 @@ Keep the original signed job locally. Record its printed `ID` and use
 `./trail-release verify -pub "$PUB" -job "$JOB"`. Put only that file in
 the existing private bench folder. The panel ignores old text requests,
 unknown names, incomplete syncs, invalid signatures and replayed job IDs.
-rclone directory caching and write-back can delay visibility. Local
+An initial acceptance job can be queued in advance. The panel prioritizes
+the local startup batches. Do not count the mere presence of a file as
+receipt, launch or proof that the update worked. A pending inbox job must
+still be valid when selected. If it expires, issue a fresh job after the
+underlying connection problem is resolved. Only count commissioning when
+the setup check passes separately.
+
+Directory caching and write-back in rclone can delay visibility. Local
 readback through a mount is distinct from remote receipt. Wait for all
 listed result files, since a summary may synchronize first.
 

@@ -536,8 +536,36 @@ func TestLoopbackReleaseKit(t *testing.T) {
 		t.Fatal("local builds and kit differ")
 	}
 	l.m.factory, l.m.probe, l.m.pub = kit.base, kit.probe, kit.pub
+	var queued *qapack.Job
+	if candidate := os.Getenv("TRAIL_LAB_ACCEPTANCE"); candidate != "" {
+		// Rehearse the precise submitted job without running any downloaded
+		// code. The fixture only has host binaries for these two builds.
+		raw, err := readSmall(candidate, qapack.MaxBytes)
+		mustLab(t, err)
+		queued, err = qapack.Open(raw, kit.pub, l.clock)
+		mustLab(t, err)
+		presets := getLab(t, "../companion/presets/acceptance.txt")
+		if queued.Name() != filepath.Base(candidate) || !bytes.Equal(queued.Self, kit.base.Self) ||
+			strings.Join(queued.Commands, "\n")+"\n" != string(presets) {
+			t.Fatal("expected the exact baseline acceptance job")
+		}
+		// An early arrival in the local inbox must wait for both startup
+		// batches. Check that the response remains tied to the submitted ID.
+		putLab(t, filepath.Join(l.m.mount, queued.Name()), raw)
+	}
 	l.complete(kit.base)
 	l.complete(kit.probe)
+	if queued != nil {
+		l.complete(queued)
+		l.step()
+		s := l.state()
+		if s.Current != nil || s.Good != queued.ID || s.Hold || !s.Ready || len(s.Completed) != 3 {
+			t.Fatal("unexpected state following the queued job")
+		}
+		mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", ""))
+		t.Log("two starter batches preceded the exact four-request inbox job, simulation only")
+		return
+	}
 	l.step()
 	if s := l.state(); s.Current != nil || s.Good != kit.probe.ID || s.Hold || !s.Ready {
 		t.Fatal("not ready after update")

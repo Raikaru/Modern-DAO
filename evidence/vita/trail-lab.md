@@ -30,6 +30,7 @@ same 15 non-executable package files.
 | QEMU user mode, Cortex-A9, simulated services and both ARM Linux QA applications | Two timed 1,800-frame walks, complete polling run, rclone round trip and restart recovery | Eight launches, two executable changes and three valid summaries during uninterrupted polling. Separately verified the Denerim acceptance preset with the pace scorer. The ARM Linux builds used dry rendering. Elapsed emulator time is unsuitable for hardware frame rate estimates |
 | Local rclone backends | Copy a signed job in, copy the summary, CSV and image out and verify hashes | Passed using private local directories. The owner's first setup receipt separately reached the private Drive folder through the actual Windows mount |
 | Linux timed runs | Execute a 1,800-frame Denerim recording and the acceptance preset list | Validation passed. The acceptance run reconstructed its signed inputs for the existing pace scorer |
+| Exact release jobs, Linux host simulator | Place the signed four-test follow-up in the simulated inbox before either startup batch | The two starter batches ran first. The four tests then passed with the reviewed baseline executable. The test uses only locally built host programs and cannot establish a hardware result |
 | Windows and Linux builds | Go tests and vet, Linux race detector, AddressSanitizer and UndefinedBehaviorSanitizer on the C adapter | Checked paths passed. The race and sanitizer checks cover local tests only |
 | Distribution | Rebuild the Windows bundle from the same approved inputs | Identical ZIP bytes. Both embedded job signatures and the module pin verified. No private keys or converted areas in the archive |
 
@@ -82,9 +83,11 @@ benchmark workflow. They do not validate the Lab.
 
 For the first physical run, require both startup reports with platform
 `vita`, the expected build IDs and digests, six validated results and
-distinct executable identities. Then submit a separate signed
+distinct executable identities. A separate signed
 [acceptance job](../../native/vita/companion/presets/acceptance.txt)
-through the private folder. Verify a second switch, actual on-device
+was queued through the private folder after rehearsal. The uploaded bytes
+matched the local file. Execution is still pending.
+Verify a second switch, actual on-device
 captures, Denerim timing rows and power behavior. A host or emulator
 report cannot satisfy this gate. A paired machine must still be trusted
 to provide genuine results.
