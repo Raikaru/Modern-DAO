@@ -73,7 +73,56 @@ node, scaled world and model-space transforms. All four outputs matched
 bit for bit in every sample on x86-64 SSE, AVX and scalar and on emulated
 ARMv7 NEON and scalar. No captured game data is distributed.
 
-This checks the shared math kernels on those inputs. It does not validate
-quaternion conversion to matrices, the full animation graph on ARM, or
-physical Vita performance. Subnormal handling can differ across targets.
-The desktop engine still has x86 vector types outside these portable kernels.
+## Local translation and rotation
+
+The Linux animated node path now uses the same inline translation and
+rotation conversion as these checks. The implementation retains the
+original mix of float and double operations and their rounding points.
+A three-coordinate vector occupies a four-lane register. Its final lane
+has no defined value in the original calculation. The new code writes
+zero there and consumes only XYZ. This does not change field layout or
+the save format.
+
+Another 28 s Market sample captured 2,158 transforms with 2,085 distinct
+inputs and outputs. This replay included the original source vectors,
+quaternions, scale, parent and inverse matrices. The composed quaternion,
+translation XYZ, rotation-translation matrix, node, scaled world and
+model-space matrices all matched bit for bit on the same five paths.
+The legacy padding held NaN for 29 records. The new padding was zero for
+every sample on every path.
+
+A separate Linux campaign check recomputed the previous translation and
+matrix calls immediately after each new transform. It checked all matrix
+elements and translation XYZ bitwise, and checked that the new fourth
+lane was zero. Counts include complete blocks of 32,768 transforms inside
+each measured window.
+
+| Route | Seconds | Live transforms checked | Mismatches |
+| --- | ---: | ---: | ---: |
+| Denerim Market | 20 | 4,259,840 | 0 |
+| City Gates | 5 | 1,048,576 | 0 |
+| Palace | 5 | 425,984 | 0 |
+
+These timed combat checks used unprotected parties. All three runs passed
+the HUD and activity checks. The sampled live transforms had unit local
+scale and identity facial rotation. The automated tests exercise other
+scales and rotations.
+
+An isolated Linux x86-64 replay compared the previous out-of-line conversion
+against this inline path, each including quaternion composition and all
+three matrix products. Clang 19 used `-O2` with FP contraction disabled.
+Each block repeated the 2,158 records 128 times. The table reports median
+thread CPU time across ten blocks per path after two warm-ups, alternating
+which path ran first. Complete outputs were compared after each pair.
+
+| Target | Previous ns per transform | Inline ns per transform |
+| --- | ---: | ---: |
+| SSE2 | 37.09 | 27.84 |
+| AVX | 33.87 | 25.04 |
+
+The isolated replay excludes scene traversal and cannot establish an
+FPS change. Profile-guided builds can already inline across translation
+units. ARM emulation checks correctness only. The full animation graph
+on ARM and physical Vita performance remain unverified. Subnormal handling
+can differ across targets. The desktop engine still has x86 vector types
+outside these portable kernels.

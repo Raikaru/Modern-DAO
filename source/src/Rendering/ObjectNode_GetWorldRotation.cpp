@@ -14,7 +14,7 @@
 #include "GraphicsStructures/ObjectNode.h"
 #include "Port/Visibility.h"
 #ifdef DAO_LINUX_ENGINE
-#include "Port/AnimationPose.h"
+#include "Port/NodePose.h"
 #endif
 #include "Renderer/UmbraBinding.h"
 #include "Math/Matrix4x4f.h"
@@ -586,13 +586,12 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
     else
     {
 #ifdef DAO_LINUX_ENGINE
-        localTranslationSum.simd =
-            _mm_add_ps(_mm_add_ps(animationTranslation.simd, restTranslation.v), faceTranslation.simd);
-        const auto face = _mm_loadu_ps(&faceRotation.x);
-        const auto local = _mm_loadu_ps(&localRotation.x);
-        alignas(16) float rotation[4];
-        _mm_store_ps(rotation, ::dao::port::composeRotation(face, local));
-        Math::Matrix4x4f::FromQuaternionTranslation(rotationTranslation.m, rotation, &localTranslationSum.x);
+        localTranslationSum.simd = ::dao::port::sumTranslations(
+            animationTranslation.simd, restTranslation.v, faceTranslation.simd);
+        const auto face = ::dao::port::loadPoseRow(&faceRotation.x);
+        const auto local = ::dao::port::loadPoseRow(&localRotation.x);
+        ::dao::port::rotationTranslation(rotationTranslation.row, ::dao::port::composeRotation(face, local),
+                                         localTranslationSum.simd);
         ::dao::port::multiplyRows(nodePose.row, parentWorld->row, rotationTranslation.row);
         ::dao::port::scalePose(worldMatrix.row, nodePose.row, localScale.x, localScale.y, localScale.z);
         ::dao::port::multiplyRows(modelSpaceMatrix.row, inverseObjectWorld->row, worldMatrix.row);

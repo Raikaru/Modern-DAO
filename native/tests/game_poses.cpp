@@ -1,4 +1,4 @@
-#include "Port/AnimationPose.h"
+#include "Port/NodePose.h"
 #include "Port/SkinRows.h"
 #include <cstdio>
 #include <cstring>
@@ -16,6 +16,26 @@ static void require(bool ok)
 {
     if (!ok)
         throw std::runtime_error("Vectorized animation changed a component");
+}
+
+// Scalar oracle in the order used by Matrix4x4f::FromQuaternionTranslation.
+// Exercise the complete rotation matrix before parent and scale products.
+static void localTransform(PoseRow rotation, const float *q, const float *a, const float *b)
+{
+    const auto rest = poseRow(0.75f, -0.0625f, 0.375f, -0.0f);
+    const auto translation = dao::port::sumTranslations(dao::port::loadPoseRow(a), rest, dao::port::loadPoseRow(b));
+    const float t[] = {(a[0] + 0.75f) + b[0], (a[1] - 0.0625f) + b[1], (a[2] + 0.375f) + b[2], 0.f};
+    require(!std::memcmp(t, &translation, sizeof(t)));
+    const float sx = q[0] * q[0], sy = q[1] * q[1], sz = q[2] * q[2], sw = q[3] * q[3];
+    const double w2 = q[3] * 2.0, wx = sw - sx;
+    const float expected[] = {
+        ((sx + sw) - sy) - sz, float(q[0] * 2.0 * q[1] - q[2] * w2), float(q[0] * 2.0 * q[2] + q[1] * w2), t[0],
+        float(q[2] * w2 + q[0] * 2.0 * q[1]), float(wx + sy - sz), float(q[1] * 2.f * q[2] - q[0] * w2), t[1],
+        float(q[0] * 2.0 * q[2] - q[1] * w2), float(q[0] * w2 + q[1] * 2.f * q[2]), float(wx - sy + sz), t[2],
+        0, 0, 0, 1};
+    PoseRow actual[4];
+    dao::port::rotationTranslation(actual, rotation, translation);
+    require(!std::memcmp(expected, actual, sizeof(expected)));
 }
 
 static void poses()
@@ -47,6 +67,7 @@ static void poses()
         const auto rotation = dao::port::composeRotation(dao::port::loadPoseRow(a), dao::port::loadPoseRow(b));
         dao::port::storePoseRow(got, rotation);
         require(!std::memcmp(got, want, sizeof(want)));
+        localTransform(rotation, want, a, b);
 
         PoseRow pose[4], expected[4], out[4];
         float v[16];
@@ -132,6 +153,10 @@ static void palettes()
 
 int main()
 {
+    const auto padded = poseRow(1, 2, 3, std::numeric_limits<float>::quiet_NaN());
+    const auto xyz = dao::port::sumTranslations(padded, padded, padded);
+    const float expected[]{3, 6, 9, 0};
+    require(!std::memcmp(&xyz, expected, sizeof(expected)));
     poses();
     matrices();
     palettes();
