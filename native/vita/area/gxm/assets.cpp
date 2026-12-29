@@ -1,4 +1,5 @@
 #include "assets.h"
+#include "light_streams.h"
 #ifdef DAO_GXM_STABLE_DEPTH
 #include "depth_order.h"
 #endif
@@ -190,24 +191,18 @@ void Assets::loadGeometry(const Upload &data)
 
 void Assets::loadLighting(const Upload &data)
 {
-    std::uint64_t capacity = 0, moving = 0;
-    for (unsigned i = 0; i < header.instances; ++i) {
-        const auto index = data.instances[i].mesh;
-        if (index >= geometry.size()) throw std::runtime_error("Unknown instance mesh");
-        const auto &m = geometry[index].mesh;
-        if (m.flags & player) continue;
-        if (m.flags & billboard) moving += m.vertexCount;
-        else capacity += m.vertexCount;
-    }
-    for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, moving);
-    colors.allocate("DAO baked colors", capacity * sizeof(std::uint32_t), Block::Kind::asset);
+    const LightStreams streams(data);
+    for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, streams.moving);
+    colors.allocate("DAO baked colors", streams.baked * sizeof(std::uint32_t), Block::Kind::asset);
     auto *dst = colors.data<std::uint32_t>();
     lighting.reserve(header.instances);
     for (unsigned i = 0; i < header.instances; ++i) {
         const auto &instance = data.instances[i];
         const auto &m = geometry[instance.mesh].mesh;
         Light light{instance.mesh, instance.tint};
-        if (!(m.flags & (player | billboard))) {
+        if (streams.source[i] != i) {
+            light.stream = lighting[streams.source[i]].stream;
+        } else if (!(m.flags & (player | billboard))) {
             illuminate(header, instance.model, data.vertices + m.firstVertex, m, instance.tint, dst);
             light.stream = dst;
             dst += m.vertexCount;

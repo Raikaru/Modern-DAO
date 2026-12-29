@@ -1,5 +1,6 @@
 // Compare the public upload path against the original scalar lighting math.
 #include "layout.h"
+#include "light_streams.h"
 #ifdef DAO_LIGHTING_PACKS
 #include "../assets.h"
 #include "../skinning/skinning.h"
@@ -102,6 +103,37 @@ struct Comparison {
     }
 };
 
+void streams()
+{
+    Header h;
+    h.meshes = 4;
+    h.instances = 12;
+    Mesh meshes[4]{};
+    for (auto &m : meshes) m.vertexCount = 8;
+    meshes[1].flags = unlit;
+    meshes[2].flags = billboard;
+    meshes[3].flags = player;
+    Instance objects[12]{};
+    for (unsigned i = 0; i < h.instances; ++i) {
+        auto &object = objects[i];
+        std::copy_n(dao::gfx::identity.data(),16,object.model);
+        object.model[12] = float(i);
+        object.mesh = i%4;
+    }
+    objects[4].model[4] = .25f; // shear
+    objects[5].model[0] = -1;  // ignored by unlit
+    objects[9].tint = 0xfeffffffu;
+    Upload data{h,meshes,nullptr,nullptr,nullptr,nullptr,objects};
+    const gxm::LightStreams plan(data);
+    check(plan.baked == 32 && plan.moving == 24, "Static light allocation size");
+    check(plan.source == std::vector<unsigned>({0,1,2,3,4,1,6,7,0,9,10,11}), "Unsafe light sharing");
+    objects[1].mesh = h.meshes;
+    bool rejected = false;
+    try { gxm::LightStreams invalid(data); }
+    catch (const std::runtime_error &) { rejected = true; }
+    check(rejected, "Unknown instance mesh accepted");
+}
+
 void synthetic()
 {
     Comparison comparison;
@@ -171,6 +203,9 @@ void area(const char *directory, AreaId id)
 {
     const auto assets = AssetPack::load(directory, id);
     const Header &h = assets.header;
+    const gxm::LightStreams streams(assets.upload());
+    std::uint64_t saved = 0;
+    std::vector<Color> shared;
     Comparison staticColors, movingColors;
     std::vector<Vertex> pose;
     for (const Instance &instance : assets.instances) {
@@ -178,6 +213,17 @@ void area(const char *directory, AreaId id)
         const auto *bind = assets.vertices.data() + m.firstVertex;
         if (m.firstSkin == noSkin) {
             staticColors.run(h, instance.model, bind, m, instance.tint);
+            const auto index = unsigned(&instance-assets.instances.data());
+            const auto owner = streams.source[index];
+            if (owner != index) {
+                check(owner < index && !(m.flags & (billboard | player)), "Invalid baked stream reference");
+                const auto &other = assets.instances[owner];
+                check(other.mesh == instance.mesh, "Different meshes share colors");
+                shared.resize(m.vertexCount);
+                gxm::illuminate(h, other.model, bind, m, other.tint, shared.data());
+                check(std::equal(shared.begin(),shared.end(),staticColors.output.begin()+1), "Changed baked colors");
+                saved += m.vertexCount;
+            }
             continue;
         }
         const auto bones = assets.bonesFor(instance.mesh);
@@ -198,7 +244,8 @@ void area(const char *directory, AreaId id)
             movingColors.run(h, model.data(), pose.data(), m, instance.tint);
         }
     }
-    std::printf("%s frames=%u\n", areaName(id), h.frames);
+    std::printf("%s frames=%u shared_vertices=%llu\n", areaName(id), h.frames,
+                static_cast<unsigned long long>(saved));
     staticColors.finish("instances");
     if (h.skins) movingColors.finish("animated");
 }
@@ -208,6 +255,7 @@ void area(const char *directory, AreaId id)
 int main(int argc, char **argv)
 {
     try {
+        streams();
         synthetic();
 #ifdef DAO_LIGHTING_PACKS
         if (argc == 2) {

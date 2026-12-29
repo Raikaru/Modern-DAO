@@ -13,7 +13,11 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   and normal per vertex for billboards and recoloring. It combines vertex
   color, instance tint and ambient plus
   directed light. The normal transform handles nonuniform and mirrored
-  models. Static instance colors are calculated at upload. Camera-facing
+  models. At upload, static instances share one baked color stream when
+  mesh, tint and the three linear columns of their model transforms match
+  byte for byte. Translation has no effect on directional light. Unlit
+  instances only require the mesh and tint to match. Grouping uses two
+  temporary arrays of 32-bit instance IDs at load time. Camera-facing
   billboards receive fresh colors per frame. Animated meshes can reuse
   their previous vertex and color streams.
   `unlit` retains vertex color and tint. Lighting is clamped to the range
