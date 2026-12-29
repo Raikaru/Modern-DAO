@@ -1,4 +1,7 @@
 #include "PCH/PhysicsPCH.h"
+#ifdef DAO_CONTROLLER_RECORD
+#include "controller_record.h"
+#endif
 #include "box/access.h"
 #include "box/cloth.h"
 #include "physics/queries.h"
@@ -222,6 +225,9 @@ bool PhysicsScene::LoadStaticPhysics(void *data, bool xml)
         staticData = std::move(bytes);
         staticBodies = std::move(incoming);
         staticLoaded = true;
+#ifdef DAO_CONTROLLER_RECORD
+        dao::bench::moves::loaded(this, staticData.data(), staticData.size());
+#endif
         return true;
     } catch (const std::exception &e) {
         std::fprintf(stderr, "Box3D static collection failed: %s\n", e.what());

@@ -1,4 +1,7 @@
 #include "PCH/PhysicsPCH.h"
+#ifdef DAO_CONTROLLER_RECORD
+#include "controller_record.h"
+#endif
 #include "Physics/PhysicsControllerCapsule.h"
 #include "Physics/PhysicsControllerHitReport.h"
 #include "Physics/PhysicsScene.h"
@@ -80,6 +83,9 @@ IPhysicsController *PhysicsScene::CreateController(SCtrlDesc *desc)
     auto controller = std::make_unique<PhysicsControllerCapsule>(this, cfg, center);
     Register(controller->body, {nullptr, controller.get()});
     controllers.push_back(controller.get());
+#ifdef DAO_CONTROLLER_RECORD
+    dao::bench::moves::created(this, controller.get(), cfg.upAxis, cfg.slopeLimit, cfg.skin, cfg.step);
+#endif
     return controller.release();
 }
 
@@ -96,6 +102,9 @@ PhysicsControllerCapsule::PhysicsControllerCapsule(PhysicsScene *owner, const Co
 
 PhysicsControllerCapsule::~PhysicsControllerCapsule()
 {
+#ifdef DAO_CONTROLLER_RECORD
+    dao::bench::moves::removed(this);
+#endif
     scene->Remove(body);
     auto &all = scene->controllers;
     all.erase(std::remove(all.begin(), all.end(), this), all.end());
@@ -145,6 +154,9 @@ void PhysicsControllerCapsule::SetStepOffset(float step)
 {
     Multithreading::ScopedLock lock(&scene->mutex, true);
     if (std::isfinite(step) && step >= 0) config.step = step;
+#ifdef DAO_CONTROLLER_RECORD
+    dao::bench::moves::stepOffset(this, config.step);
+#endif
 }
 
 bool PhysicsControllerCapsule::SetPosition(const float *p)
@@ -281,8 +293,25 @@ void PhysicsControllerCapsule::Move(const Math::Vector4f &delta, unsigned groups
         return active && !(info.flags & triggerFlags);
     };
 
+#ifdef DAO_CONTROLLER_RECORD
+    dao::bench::moves::Capture capture(this, scene->IsStaticPhysicsLoaded(), delta, groups, minimum,
+                                      sharpness, mask);
+    if (capture) {
+        if (config.kind == Kind::box) capture.box(position, config.extents);
+        else capture.capsule(position, config.radius, config.height);
+    }
+#endif
     const auto move = moveController(scene->simulation, config, position, requested, filter);
     collisionFlags = (move.side ? 1u : 0u) | (move.ceiling ? 2u : 0u) | (move.ground ? 4u : 0u);
+#ifdef DAO_CONTROLLER_RECORD
+    if (capture) {
+        for (const auto &hit : move.hits) {
+            if (scene->Owner(hit.info.body).controller) capture.controllerHit();
+            else if (hit.info.type != BodyType::fixed) capture.dynamicHit();
+        }
+        capture.finish(sharpness < 0 ? position : move.center, collisionFlags);
+    }
+#endif
     if (sharpness < 0) return; // collision test only
     flags = collisionFlags;
     Pose pose;

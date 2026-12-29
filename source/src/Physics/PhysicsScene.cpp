@@ -1,4 +1,7 @@
 #include "Port/Simd.h"
+#ifdef DAO_CONTROLLER_RECORD
+#include "controller_record.h"
+#endif
 #ifdef DAO_CAMPAIGN_TRACE
 #include "campaign_trace.h"
 #endif
@@ -433,6 +436,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
         cd.height = cap->height;
         cd.userData = hit;
         ::NxController *sh = controllerManager->createController(nxScene, cd);
+#ifdef DAO_CONTROLLER_RECORD
+        dao::bench::moves::created(this, sh, int(cd.upDirection), cd.slopeLimit, cd.skinWidth, cd.stepOffset);
+#endif
         return new PhysicsControllerCapsule(this, static_cast<NxCapsuleController *>(sh));
     }
     case 1: {
@@ -448,6 +454,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
         bd.callback = &hit->report;
         bd.userData = hit;
         ::NxController *sh = controllerManager->createController(nxScene, bd);
+#ifdef DAO_CONTROLLER_RECORD
+        dao::bench::moves::created(this, sh, int(bd.upDirection), bd.slopeLimit, bd.skinWidth, bd.stepOffset);
+#endif
         return new PhysicsControllerBox(this, static_cast<NxBoxController *>(sh));
     }
     }
@@ -1767,6 +1776,10 @@ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
 #ifdef DAO_CAMPAIGN_BOX3D_AUDIT
     else if (!flag)
         dao::collision::audit::attach(nxScene, data, StaticStream::Read(data), loadedActors.Begin(), loadedActors.size());
+#endif
+#ifdef DAO_CONTROLLER_RECORD
+    if (staticPhysicsLoaded && !flag)
+        dao::bench::moves::loaded(this, data, StaticStream::Read(data));
 #endif
     return staticPhysicsLoaded;
 #else
