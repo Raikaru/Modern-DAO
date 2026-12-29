@@ -599,6 +599,48 @@ void contacts()
     check(world.state(id).position.z > .35f, "restored physical surface");
 }
 
+void kinematicSteps()
+{
+    World world({});
+    world.configure(dt, 1, false);
+    const auto floor = world.createBody(at({0, 0, -.5f}, box({4, 4, .5f}, 5)));
+    const auto shape = box({.25f, .25f, .25f}, 1);
+    const auto start = at({0, 0, .15f}, shape);
+    const auto actor = world.createBody(start, movable(BodyType::kinematic));
+    tick(world);
+    check(world.events().empty(), "kinematic pair has no physical response");
+
+    // Exercise both ways the final dynamic body can leave the simulation.
+    for (bool remove : {false, true}) {
+        world.setPose(actor, start.pose);
+        world.setBodyType(actor, BodyType::dynamic);
+        tick(world);
+        const auto &begin = oneEvent(world, EventType::contactBegin);
+        check(begin.a.body == floor && begin.b.body == actor, "first dynamic contact");
+        if (remove) world.removeBody(actor);
+        else world.setBodyType(actor, BodyType::kinematic);
+        tick(world);
+        const auto &end = oneEvent(world, EventType::contactEnd);
+        check(end.a.body == floor && end.b.body == actor, "last dynamic contact ended");
+        tick(world);
+        check(world.events().empty(), "contact end emitted only once");
+    }
+
+    const auto mover = world.createBody(at({0, 0, 1}, shape), movable(BodyType::kinematic));
+    Pose target;
+    target.position = {1, 1, 1};
+    world.setEnabled(mover, false);
+    world.setKinematicTarget(mover, target);
+    tick(world);
+    close(world.actor(mover).pose.position.x, 0, .0001f, "disabled target held");
+    world.setEnabled(mover, true);
+    tick(world);
+    close(world.actor(mover).pose.position.x, 1, .0001f, "target resumed");
+    world.setVelocity(mover, {0, 3, 0});
+    tick(world);
+    close(world.actor(mover).pose.position.y, 1 + 3 * dt, .0001f, "free kinematic translation");
+}
+
 void movingContacts()
 {
     World world({});
@@ -853,6 +895,7 @@ int main()
         shapeResponseFlags();
         compoundMaterials();
         contacts();
+        kinematicSteps();
         movingContacts();
         joints();
         advancedJoints();

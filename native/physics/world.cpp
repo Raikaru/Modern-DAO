@@ -120,7 +120,7 @@ World::~World() = default;
 
 const std::vector<CollisionEvent> &World::events() const { return impl->events; }
 
-void World::Impl::collectEvents()
+void World::Impl::collectEvents(bool haveDynamics)
 {
     // Compare snapshots by logical shape ID. Box3D can switch from the
     // exterior to an inset shape during a single continuous contact.
@@ -140,31 +140,36 @@ void World::Impl::collectEvents()
         return current.try_emplace(key, CollisionEvent{type, a, b}).first->second;
     };
 
-    for (const auto *record : moving) {
-        const auto body = record->body;
-        const int capacity = b3Body_GetContactCapacity(body);
-        if (std::size_t(capacity) > contactBuffer.size()) contactBuffer.resize(capacity);
-        const int count = b3Body_GetContactData(body, contactBuffer.data(), capacity);
-        for (int i = 0; i < count; ++i) {
-            const auto &c = contactBuffer[i];
-            const auto &a = QueryAccess::metadata(c.shapeIdA);
-            const auto &b = QueryAccess::metadata(c.shapeIdB);
-            // Each dynamic pair appears on both bodies' contact lists.
-            const bool isA = B3_ID_EQUALS(body, b3Shape_GetBody(c.shapeIdA));
-            if (a.type != BodyType::fixed && b.type != BodyType::fixed && !isA) continue;
-            const bool flip = a.body > b.body;
-            auto &event = flip ? add(b, a, false) : add(a, b, false);
-            float strongest = -1;
-            for (int j = 0; j < c.manifoldCount; ++j) {
-                const auto &patch = c.manifolds[j];
-                for (int k = 0; k < patch.pointCount; ++k) {
-                    const auto &point = patch.points[k];
-                    if (point.totalNormalImpulse > strongest) {
-                        strongest = point.totalNormalImpulse;
-                        event.point = toGame(b3Add(record->center, isA ? point.anchorA : point.anchorB));
-                        event.normal = toGame(flip ? b3Neg(patch.normal) : patch.normal);
+    // Box3D only creates solver contacts for pairs with at least one
+    // dynamic body. Sensors, no-response overlaps and end events still
+    // need updating on steps driven entirely by animation.
+    if (haveDynamics) {
+        for (const auto *record : moving) {
+            const auto body = record->body;
+            const int capacity = b3Body_GetContactCapacity(body);
+            if (std::size_t(capacity) > contactBuffer.size()) contactBuffer.resize(capacity);
+            const int count = b3Body_GetContactData(body, contactBuffer.data(), capacity);
+            for (int i = 0; i < count; ++i) {
+                const auto &c = contactBuffer[i];
+                const auto &a = QueryAccess::metadata(c.shapeIdA);
+                const auto &b = QueryAccess::metadata(c.shapeIdB);
+                // Each dynamic pair appears on both bodies' contact lists.
+                const bool isA = B3_ID_EQUALS(body, b3Shape_GetBody(c.shapeIdA));
+                if (a.type != BodyType::fixed && b.type != BodyType::fixed && !isA) continue;
+                const bool flip = a.body > b.body;
+                auto &event = flip ? add(b, a, false) : add(a, b, false);
+                float strongest = -1;
+                for (int j = 0; j < c.manifoldCount; ++j) {
+                    const auto &patch = c.manifolds[j];
+                    for (int k = 0; k < patch.pointCount; ++k) {
+                        const auto &point = patch.points[k];
+                        if (point.totalNormalImpulse > strongest) {
+                            strongest = point.totalNormalImpulse;
+                            event.point = toGame(b3Add(record->center, isA ? point.anchorA : point.anchorB));
+                            event.normal = toGame(flip ? b3Neg(patch.normal) : patch.normal);
+                        }
+                        if (b3Body_IsAwake(body)) event.impulse += point.totalNormalImpulse;
                     }
-                    if (b3Body_IsAwake(body)) event.impulse += point.totalNormalImpulse;
                 }
             }
         }
@@ -224,14 +229,22 @@ void World::Impl::stepBodies(float seconds)
 #ifdef DAO_BOX3D_STEP_TRACE
     diagnostic::StepTrace trace;
 #endif
+    bool haveDynamics = false;
     for (auto *record : moving) {
         const auto body = record->body;
         if (record->target) b3Body_SetTargetTransform(body, *record->target, seconds, true);
+        if (record->options.type != BodyType::dynamic) continue;
+        haveDynamics = true;
+        // Only a dynamic body can rebound against static scenery.
         record->start = b3Body_GetTransform(body);
-        record->center = b3Body_GetWorldCenter(body);
         record->velocity = b3Body_GetLinearVelocity(body);
         record->spin = b3Body_GetAngularVelocity(body);
         record->impacts = 0;
+    }
+    if (haveDynamics) {
+        // The contact anchor can be on either body, including a
+        // kinematic partner. Capture the step's original world centres.
+        for (auto *record : moving) record->center = b3Body_GetWorldCenter(record->body);
     }
     driveJoints(seconds);
 #ifdef DAO_BOX3D_STEP_TRACE
@@ -241,7 +254,7 @@ void World::Impl::stepBodies(float seconds)
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto integrate = trace.elapsed();
 #endif
-    collectEvents();
+    collectEvents(haveDynamics);
 #ifdef DAO_BOX3D_STEP_TRACE
     const auto gather = trace.elapsed();
 #endif
@@ -265,8 +278,11 @@ void World::Impl::stepBodies(float seconds)
             b3Body_SetTransform(body, record->target->p, record->target->q);
             b3Body_SetLinearVelocity(body, b3Vec3_zero);
             b3Body_SetAngularVelocity(body, b3Vec3_zero);
+            record->actor.pose = toGame(*record->target);
             record->target.reset();
-        } else if (record->impacts) {
+            continue;
+        }
+        if (record->options.type == BodyType::dynamic && record->impacts) {
             reconcile(*record, seconds);
         }
         record->actor.pose = toGame(b3Body_GetTransform(body));

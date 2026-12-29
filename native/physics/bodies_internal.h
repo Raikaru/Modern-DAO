@@ -106,7 +106,7 @@ struct World::Impl {
     void refilter(detail::BodyRecord &body, detail::ShapeRecord &record, bool refresh = false);
     static bool filter(b3ShapeId a, b3ShapeId b, void *context);
     void stepBodies(float seconds);
-    void collectEvents();
+    void collectEvents(bool haveDynamics);
     void driveJoints(float seconds);
     void checkJoints();
     void removeJoint(JointId id);
