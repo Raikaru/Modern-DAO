@@ -1,11 +1,15 @@
 #include "campaign/catalog.h"
 #include "campaign/interaction.h"
 #include "campaign/module.h"
+#include "campaign/plots.h"
+#include "campaign/bank.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
 
+#include <chrono>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -293,6 +297,125 @@ void worldMap()
     check(!loaded.receive(input, loaded.charStage(13)).cutscene);
 }
 
+void bankIO(const char *directory)
+{
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = (fs::path(directory) / ("program-test-" + suffix + ".dvs")).string();
+    const auto test = script({op::Return, 0});
+    ScriptBank::Programs programs{{"one", test}, {"two", test}};
+    ScriptBank::write(path.c_str(), programs);
+    struct Clean {
+        std::string owned;
+        ~Clean() { std::error_code ec; fs::remove(owned, ec); }
+    } clean{path};
+    reject([&] { ScriptBank::write(path.c_str(), programs); });
+    const ScriptBank bank(path);
+    check(bank.count() == 2 && bank.bytes() == 2*test.size() && bank.largest() == test.size());
+    auto first = bank.load("ONE");
+    check(first && bank.load("two") && !bank.load("absent") && !bank.load("../path"));
+    check(first->find("one") == test);
+
+    // Resolve a nested invocation from disk while keeping the original
+    // owner and stack floor. The direct local script pack has no callee.
+    Scripts direct;
+    direct.add("enter", script({
+        op::Const,tag::Resource,0,7,'t','w','o','.','n','c','s',
+        op::Action,0,0,108,0,op::Action,0,0,121,2,op::Return,0}));
+    AreaContext context;
+    context.owner.id = 11;
+    context.handler = "enter";
+    context.bank = &bank;
+    check(direct.dispatch(context, {14, 1}).scripts == 2);
+
+    const auto bytes = readFile(path);
+    auto replace = [&](const Bytes &data) {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        check(bool(out.write(reinterpret_cast<const char *>(data.data()), std::streamsize(data.size()))));
+    };
+    for (size_t pos : {0, 4, 8, 12, 16, 23}) {
+        auto altered = bytes;
+        setWord(altered, pos, ~0u);
+        replace(altered);
+        reject([&] { ScriptBank invalid(path); });
+    }
+    auto altered = bytes;
+    altered.pop_back();
+    replace(altered);
+    reject([&] { ScriptBank invalid(path); });
+    reject([&] { bank.load("two"); });
+    check(first->find("one") == test);
+}
+
+void plotScripts()
+{
+    Plots data;
+    const std::string guid(32, '1');
+    auto &plot = data.definitions[guid];
+    plot.guid = guid;
+    plot.resource = "quest";
+    plot.script = "evaluate";
+    plot.name = 21;
+    plot.entryType = 2;
+    plot.initial = {1, 0x80000000u, 0, 0};
+    plot.flags[0] = {"one", 11};
+    plot.flags[128] = {"derived", 0};
+    data.saves.push_back({{guid, {0, 0, 1, 0x80000000u}}});
+    auto bytes = data.encode();
+    auto plots = Plots::decode(bytes);
+    check(plots.encode() == bytes);
+    for (size_t size = 0; size < bytes.size(); ++size)
+        reject([&] { Plots::decode(Bytes(bytes.begin(), bytes.begin()+size)); });
+    const auto *entry = plots.find(guid);
+    check(entry && entry == plots.find("quest") && !plots.find("unknown"));
+    check(plots.stored(*entry, 0) && plots.stored(*entry, 63) && !plots.stored(*entry, 64));
+    check(!plots.stored(*entry, 0, 0) && plots.stored(*entry, 64, 0) && plots.stored(*entry, 127, 0));
+    check(!plots.stored(*entry, -1) && !plots.stored(*entry, 128, 0));
+    reject([&] { plots.stored(*entry, 0, 2); });
+
+    AreaContext context;
+    context.owner.id = 9;
+    context.area.id = 10;
+    context.module.id = 11;
+    context.module.type = ScriptConst::OBJECT_TYPE_MODULE;
+    context.party = {{12,"player"}};
+    context.controlled = context.hero = 12;
+    context.handler = "door";
+    context.plots = &plots;
+    auto read = [&](std::uint8_t flag, std::uint8_t run) {
+        Scripts scripts;
+        // A nested plot handler records the incoming flag on the module.
+        // Its return tests that OBJECT_SELF switched to the controlled actor.
+        scripts.add("evaluate", script({
+            op::Const,tag::Int,0,0,0,1,
+            op::Action,0,0,108,0,op::Action,0,0,113,2,
+            op::Const,tag::String,0,1,'f',op::Action,0,0,224,0,
+            op::Action,0,0,64,3,
+            op::Const,tag::Int,0,0,0,0,op::Action,0,0,108,0,op::Action,0,0,117,2,
+            op::Const,tag::Object,0,0,0,0,op::NotEqual,0x22,op::Return,0}));
+        scripts.add("door", script({
+            op::Const,tag::Int,0,0,0,run,op::Const,tag::Int,0,0,0,flag,
+            op::Const,tag::String,0,5,'q','u','e','s','t',
+            op::Const,tag::Object,0,0,0,0,op::Action,0,2,148,4,
+            op::Const,tag::String,0,1,'r',op::Const,tag::Object,0,0,0,0,
+            op::Action,0,0,64,3,op::Return,0}));
+        return scripts.dispatch(context, {14, 12});
+    };
+    auto base = read(0, 0);
+    check(base.plotReads == 1 && base.plotScripts == 0 && base.locals.at(0).value == 1);
+    context.plotSnapshot = 0;
+    auto saved = read(0, 1);
+    check(saved.plotScripts == 1 && saved.locals.size() == 2);
+    check(saved.locals[0].object == 11 && saved.locals[1].object == 9 && saved.locals[1].value == 0);
+    auto derived = read(128, 0);
+    check(derived.plotScripts == 1 && derived.scripts == 2 && derived.locals.size() == 2);
+    check(derived.locals[0].value == 128 && derived.locals[1].value == 1);
+    check(context.module.locals.integers.empty());
+    derived.applyLocals(context.module.id, context.module.locals);
+    check(context.module.locals.integers.at("f") == 128 && context.module.locals.integers.size() == 1);
+    context.plots = nullptr;
+    reject([&] { read(128, 0); });
+}
+
 void scripts()
 {
     Actor actor;
@@ -395,7 +518,7 @@ void queuedUse()
 }
 } // namespace
 
-int main() try
+int main(int argc, char **argv) try
 {
     lists();
     scripts();
@@ -403,6 +526,8 @@ int main() try
     queuedUse();
     moduleScripts();
     worldMap();
+    plotScripts();
+    if (argc > 1) bankIO(argv[1]);
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

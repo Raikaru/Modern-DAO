@@ -11,6 +11,8 @@
 #include <string_view>
 
 namespace dao::vita::campaign {
+class ScriptBank;
+struct Plots;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
 struct UnsupportedScript : std::runtime_error {
@@ -95,6 +97,12 @@ struct AreaContext {
     std::function<std::string(std::string_view, std::string_view)> readSetting;
     bool startupCutsceneRequested{};
     std::function<bool(std::string_view)> hasCutscene;
+    const Plots *plots{};
+    unsigned plotSnapshot{~0u}; // New campaign unless a saved overlay is selected
+    const ScriptBank *bank{};
+    // A replay can supply a recorded tick count. Normal gameplay reads
+    // the portable monotonic clock.
+    std::optional<unsigned> milliseconds;
 };
 struct LocalWrite {
     unsigned object;
@@ -126,6 +134,7 @@ struct AreaEffects {
     std::optional<int> partyPickerStatus;
     bool showPartyPicker{};
     bool preloadCharacterCreation{};
+    unsigned plotReads{}, plotScripts{};
     void applyLocals(unsigned object, Locals &target) const;
 };
 

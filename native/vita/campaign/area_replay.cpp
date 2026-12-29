@@ -1,6 +1,8 @@
 #include "campaign/interaction.h"
 #include "campaign/catalog.h"
 #include "campaign/module.h"
+#include "campaign/plots.h"
+#include "campaign/bank.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -110,6 +112,7 @@ AreaContext prepare(const Snapshot &save, const Index &index)
     // before a caller would be allowed to move the player.
     context.canEnter = [&index](const Transition &t) { return !index.find(t.area).empty(); };
     context.random = {0}; // deterministic input, separate from the user's saved RNG state
+    context.milliseconds = 0;
     return context;
 }
 
@@ -162,7 +165,7 @@ struct Totals {
     const Module *module{};
     unsigned delivered{}, moduleInstructions{}, moduleCommands{}, moduleSignals{};
     unsigned moduleTargets{}, mapRequests{}, visible{}, partyPickers{}, encounterReturns{}, activatedPins{};
-    unsigned cutscenes{}, preloads{};
+    unsigned cutscenes{}, preloads{}, plotReads{}, plotScripts{};
     std::map<std::string, unsigned> moduleErrors;
     void receive(const AreaContext &context, const Signal &signal, const TravelState *initial = nullptr)
     {
@@ -174,6 +177,8 @@ struct Totals {
             moduleInstructions += effects.instructions;
             moduleCommands += effects.commands;
             moduleSignals += unsigned(effects.queued.size());
+            plotReads += effects.plotReads;
+            plotScripts += effects.plotScripts;
             if (effects.cutscene) {
                 ++cutscenes;
                 check(module->cutscenes.count(key(effects.cutscene->resource)), "Unknown cutscene request");
@@ -211,6 +216,7 @@ struct Totals {
                         encounterReturns, activatedPins, cutscenes, preloads);
             for (const auto &[reason,count] : moduleErrors)
                 std::printf("pending=%u event=%s\n", count, reason.c_str());
+            std::printf("plot_reads=%u plot_scripts=%u\n", plotReads, plotScripts);
         }
     }
 };
@@ -259,6 +265,8 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
     total.scripted += result.scripts;
     total.commands += result.commands;
     total.instructions += result.instructions;
+    total.plotReads += result.plotReads;
+    total.plotScripts += result.plotScripts;
     total.multiple += result.scripts > 1;
     if (result.hint) {
         ++total.hints;
@@ -314,9 +322,20 @@ void test(const Interactions &rules, const world::Area &area, const world::Objec
 
 int replayAreas(int argc, char **argv)
 {
-    if (argc < 4 || argc > 7 || (argc >= 6 && std::string_view(argv[4]) != "--module")) {
+    int arg = 4;
+    const char *modulePath = nullptr, *plotPath = nullptr, *bankPath = nullptr;
+    if (arg + 1 < argc && std::string_view(argv[arg]) == "--module") {
+        modulePath = argv[arg+1];
+        arg += 2;
+    }
+    if (modulePath && arg + 2 < argc && std::string_view(argv[arg]) == "--plots") {
+        plotPath = argv[arg+1];
+        bankPath = argv[arg+2];
+        arg += 3;
+    }
+    if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-')) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
-                     "[--module PRIVATE.dvm] [AREA_RESOURCE]\n");
+                     "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] [AREA_RESOURCE]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -328,8 +347,26 @@ int replayAreas(int argc, char **argv)
     auto context = prepare(actors.saves.front(), index);
     Totals total;
     std::optional<Module> module;
-    if (argc >= 6) {
-        module = Module::decode(read(argv[5]));
+    std::optional<Plots> plots;
+    std::optional<ScriptBank> bank;
+    if (plotPath) {
+        plots = Plots::decode(read(plotPath));
+        bank.emplace(bankPath);
+        check(plots->saves.empty() || plots->saves.size() == actors.saves.size(), "Plot snapshot count mismatch");
+        context.plots = &*plots;
+        context.bank = &*bank;
+        if (!plots->saves.empty()) context.plotSnapshot = 0;
+        std::printf("plots=%zu snapshots=%zu indexed=%zu largest=%u\n", plots->definitions.size(),
+                    plots->saves.size(), bank->count(), bank->largest());
+        for (unsigned i = 0; i <= plots->saves.size(); ++i) {
+            unsigned set = 0;
+            for (auto &[guid, plot] : plots->definitions)
+                for (unsigned flag = 0; flag < 128; ++flag) set += plots->stored(plot, flag, i - 1);
+            std::printf("plot_state=%u bits_set=%u\n", i, set);
+        }
+    }
+    if (modulePath) {
+        module = Module::decode(read(modulePath));
         total.module = &*module;
         check(index.find(module->arrival.area) == module->arrival.areaList, "Campaign entry mismatch");
         context.module = module->instantiate(context.module.id);
@@ -345,16 +382,19 @@ int replayAreas(int argc, char **argv)
         // active area or party while selecting a shared character stage.
         AreaContext initial;
         initial.module = context.module;
+        initial.plots = context.plots;
+        initial.bank = context.bank;
         initial.rowIds = context.rowIds;
         initial.canEnter = context.canEnter;
         initial.random = context.random;
+        initial.milliseconds = context.milliseconds;
         initial.readSetting = context.readSetting;
         ReplayScene scene;
         scene.bind(*module, initial);
         total.receive(initial, module->charStage(initial.module.id));
         for (auto &signal : module->initialEvents(initial.module.id, false)) total.receive(initial, signal);
     }
-    const auto areaFilter = argc == 5 ? argv[4] : argc == 7 ? argv[6] : nullptr;
+    const auto areaFilter = arg == argc ? nullptr : argv[arg];
     for (const auto &name : rules.areas) {
         if (areaFilter && name != areaFilter) continue;
         const auto area = world::Area::read(argv[2], name);

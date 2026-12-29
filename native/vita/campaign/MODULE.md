@@ -84,7 +84,8 @@ probes marked six pins newly available in aggregate.
 The startup load and start handlers both reached plot lookup. The VM
 discarded partial effects in each case, including the start handler's
 cutscene and preload requests. Neither is counted as a successful
-startup. The VitaSDK cross-build verifies compilation only.
+startup. The [plot replay](PLOTS.md) adds that dependency and records
+the additional results. The VitaSDK cross-build verifies compilation only.
 
 ## Limits
 
