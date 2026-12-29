@@ -1,6 +1,6 @@
 # Benchmark the Linux campaign
 
-[300 FPS tests on a Colab T4](../../../evidence/phase6/vulkan-throughput.md) · [Earlier resolution tests](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
+[Denerim and combat on a T4](../../../evidence/phase6/denerim-t4.md) · [300 FPS tests on a Colab T4](../../../evidence/phase6/vulkan-throughput.md) · [Earlier resolution tests](../../../evidence/phase6/campaign-t4.md) · [Build both game backends](../../ENGINE.md) · [Synthetic viewer test](../RENDER.md)
 
 Use this harness to compare two release builds of `dao_game` under the same Linux game loop. Compare direct Vulkan with DXVK Native or an earlier direct Vulkan revision. The main experiment loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. A separate experiment moves the player character. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
 
@@ -86,6 +86,87 @@ cmake --build "$PGO" --target dao_game --parallel 4
 ```
 
 Inspect the training captures and check the compiler output for mismatched profiles. The profile files contain local execution counts and symbol names. Keep them private. Use `--direct "$PGO" --baseline "$DIRECT"` to compare the two builds from the same source with fresh result directories. Check both the three-view schedule and `--movement`. Testing on other areas and saves helps identify regressions from workload-specific tuning.
+
+## Denerim and large encounters
+
+`denerim.py` compares two direct Vulkan builds using real campaign area transitions. This is a staged workload. Use one private copy of a `Characters` directory with an early Dalish forest save, in exploration with no dialogue, tutorial or pending transition. Scene files must include the Denerim market, City Gates and Palace District. Both builds must include the same opt-in [scenario hook](scenario.cpp). The [T4 comparison](../../../evidence/phase6/denerim-t4.md) uses the game at `801e1287c6` as its control. This commit contains the scenario hook, Linux entry point, CMake option and test harness before the performance work.
+
+| Area | Input | Warm-up | Measured | Party |
+| --- | --- | ---: | ---: | --- |
+| Denerim market | Hold W and A and circle the market | 7 s | 60 s | Normal |
+| City Gates and Palace District | Stationary, AI combat | 1 s | 5 s each | Normal |
+| City Gates and Palace District stress | Stationary, AI combat | 3 s | 24 s each | Test-only 1 HP minimum |
+
+The normal battles sample the opening seconds of combat before the early party is overwhelmed. The two longer runs call the game's immortality setter once on living party members at entry. They keep enemy and ally AI, effects and health updates running and change who can die. Evaluate the two workloads separately. The executable contains no scene hook unless built with `DAO_CAMPAIGN_SCENARIOS=ON`. Use a separate ordinary build for play.
+
+From the repo root, use the `common` Bash array and private directories from the Clang example. The optional x86-64-v3 flags require AVX2 and the rest of the v3 instruction set on the **target** CPU. Drop `-march=x86-64-v3` on older machines. Use the same Clang major version for the profiling runtime, compilation and `llvm-profdata`.
+
+To recreate the control, use the forest and indoor training procedure above from the control checkout. Set `TRAIN` to that output directory and use absolute paths for the game and dependencies. If you already have two scenario-enabled builds, supply their paths to the final command.
+
+```bash
+umask 077
+CONTROL="$PRIVATE/denerim-control"
+OLD_DIRECT="$PRIVATE/control-build"
+git worktree add --detach "$CONTROL" 801e1287c6
+# Run the forest and indoor training commands above in this checkout if needed.
+(
+    cd "$CONTROL"
+    cmake "${common[@]}" -B "$OLD_DIRECT" -DDAO_CAMPAIGN_SCENARIOS=ON \
+        -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fprofile-use=$TRAIN/game.profdata"
+    cmake --build "$OLD_DIRECT" --target dao_game --parallel 4
+)
+```
+
+Train the optimized build from the current checkout and run both versions on one machine.
+
+```bash
+umask 077
+SCOUT="$PRIVATE/city-training-build"
+CAPTURES="$PRIVATE/city-training"
+CITY="$PRIVATE/city-bench"
+OUT="$PRIVATE/city-runs"
+scenario=(-DDAO_CAMPAIGN_SCENARIOS=ON)
+cpu="-march=x86-64-v3 -ffp-contract=off -fno-semantic-interposition"
+cmake "${common[@]}" "${scenario[@]}" -B "$SCOUT" \
+    -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -fprofile-generate -fprofile-update=atomic $cpu"
+cmake --build "$SCOUT" --target dao_game --parallel 4
+inputs=(--layer "$LAYER" --game "$GAME" --trees "$TREES" --saves "$FOREST")
+python3 -B "$TOOL/denerim.py" --collect-profile --direct "$SCOUT" \
+    "${inputs[@]}" --output "$CAPTURES"
+llvm-profdata-19 merge -o "$CAPTURES/city.profdata" "$CAPTURES"/runs/*/profiles/*.profraw
+flags="-O3 -DNDEBUG -fprofile-use=$CAPTURES/city.profdata $cpu -flto=thin"
+cmake "${common[@]}" "${scenario[@]}" -B "$CITY" -DCMAKE_CXX_FLAGS_RELEASE="$flags"
+cmake --build "$CITY" --target dao_game --parallel 4
+python3 -B "$TOOL/denerim.py" --baseline "$OLD_DIRECT" --direct "$CITY" \
+    "${inputs[@]}" --output "$OUT" --nvml
+```
+
+Use `--nvml` only with a single NVIDIA GPU. For an unscored check, pass `--smoke` with a fresh output path. The training pass has three 11-second samples. Timings come exclusively from the paired release builds. The order of the five cases rotates and the first build alternates for each case. Keep the cache between launches. Timed windows have no image readback. After each run review the private before and after images, and after an invalid attempt repeat the entire pair using `--pair d1p1` (substitute the failed pair ID) in a new directory. Preserve the failed data.
+
+The aggregate CSV reports one row per timed launch. It includes measured distance in the market, party protection counts and nearby combat activity. The 1% low uses 1000 divided by the mean of the slowest 1% of GPU completion intervals in milliseconds, rounding the number of frames up. This includes idle time between frames. `host_low1_fps` measures the same tail at CPU presentation. `p99_ms` is the percentile cutoff.
+
+The launcher prints CPU allocation and saves it as `cpu_layout` in each private `trial.json`. The city CSV carries `logical_cpus`, `reported_cores` and `quota_cpus` so the report can reject mixed allocations even after export. Compare the number of logical CPUs allowed by affinity, the number of distinct cores reported by Linux and the most restrictive visible cgroup v2 CPU quota. A quota of 1.5 permits an average of 1.5 CPU seconds per second across all threads. `max` means no visible limit and a null value means unknown. A VM can report four cores without guaranteeing exclusive access to four physical cores. Keep the host and CPU allocation fixed within each comparison.
+
+Compare each build with the other launch in its pair on the same machine. The summary reports the median of the per-pair percentage changes. Higher 1% lows and lower p99 frame times indicate smoother pacing. `gaps_over_double_median` counts intervals longer than twice that launch's median. `longest_double_median_streak` counts the longest consecutive sequence of those intervals. A faster run can have more such gaps as its median falls, so check the actual times too. Keep logs, captures, raw profiles, saves and shader caches private.
+
+`python3 -B "$TOOL/city_report.py" --csv "$OUT/timings.csv"` checks the schedule and summarizes the exported values. To recompute them from private data, first assemble a directory with one complete pair per scheduled ID. Replace both folders of every failed pair with the corresponding repeat. Then run `python3 -B "$TOOL/city_report.py" --runs "$SELECTED" --export "$OUT/audited.csv"`. The raw audit also checks the build identities, device, settings, warm-up and gameplay evidence.
+
+Linux CPU pressure gives the percentage of the interval during which at least one runnable task on the host was waiting for CPU time. The busiest game thread is the one with the largest increase in CPU time across the interval. Its runnable wait percentage uses the scheduler's queue counter. When the kernel omits those counters the corresponding fields can be empty or zero. These diagnostic counters are sampled outside the timed window.
+
+### Compare Box3D with live campaign queries
+
+Use the same private inputs, compiler and Linux PhysX installation as the Denerim run. Set `BOX_SOURCE` to the [pinned Box3D checkout](../../PHYSICS.md). Build a separate diagnostic executable.
+
+```bash
+BOX="$PRIVATE/city-box3d-build"
+cmake "${common[@]}" "${scenario[@]}" -B "$BOX" \
+    -DDAO_BOX3D_ROOT="$BOX_SOURCE" -DDAO_CAMPAIGN_BOX3D_AUDIT=ON
+cmake --build "$BOX" --target dao_game --parallel 4
+python3 -B "$TOOL/denerim.py" --box3d-audit --direct "$BOX" \
+    "${inputs[@]}" --output "$PRIVATE/city-box3d"
+```
+
+The runner enables `DAO_BOX3D_AUDIT=1` for one traversal and each of the four combat cases. Check the same before and after images as for the timing runs. The output `static-rays.csv` contains four rows per workload. The observer records the Box3D result before and after the vertical box-edge correction, with and without the caller's collision filters. All four rows use identical inputs. Count those rays once. Only complete slices inside the measurement window contribute. The extra physics work makes these runs unsuitable for frame-time comparisons.
 
 ## How to interpret the data
 

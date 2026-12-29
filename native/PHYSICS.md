@@ -30,6 +30,18 @@ With both SDKs enabled the original character library generates five independent
 
 For continuous walking, pass -DDAO_WALK_INPUTS=/path/to/private/routes. A file named areaNNNN.walk applies only to the corresponding areaNNNN.bin. Each line holds six whitespace-separated numbers in the order foot X, Y, Z, controller height, appearance radius and yaw in radians. The two controllers each carry their own position around eight 240-frame square routes per character, turning 90 degrees every 60 frames. The walk test expects complete ground agreement, maximum error at most 0.05 and 95% of frames within 0.01. It does not run AI, animation, dynamic actors or the game's ground-cache update.
 
+## Live Linux campaign comparison
+
+The [Denerim diagnostic](benchmarks/campaign/README.md#compare-box3d-with-live-campaign-queries) needs both SDKs. Enabling `DAO_CAMPAIGN_BOX3D_AUDIT` builds [an observer](engine/box3d_audit.cpp) into the game. It is inactive unless `DAO_BOX3D_AUDIT=1`. The standard build omits the observer and its Box3D dependency.
+
+After PhysX loads a binary static collection, the observer decodes the same bytes into a separate Box3D world for that scene. The reference raycast considers only the static actors from that collection. Removing any of them invalidates the mirror. Unloading the scene releases it. All gameplay return values, event delivery, movement, save data and simulation remain under the original engine's control.
+
+Seven ray and segment entry points provide the live geometry. Both engines get the same finite replay, capped at 2,048 game units. `truncated` counts those caps. Bounds-only queries are excluded. The first comparison considers every eligible static shape. The second applies the caller's inclusion, exclusion and group bits. These checks do not cover dynamic blockers, custom gameplay callbacks, all-hit ordering or character sweeps.
+
+Vertical ground probes can graze a rotated box. The campaign query checks the box's exact world bounds first. For a static box with a face parallel to the ray, it can move the local start onto that face by at most 0.00001 world units. It keeps the original segment length, nearest-hit rule and layer filters. The scene viewer uses its regular raycast. This correction adds an overlap query for vertical rays. Its cost in a full replacement has yet to be measured.
+
+Distance, shape type and metadata are compared when both sides hit. Metadata includes the object, room, sound material and mask. Distance tolerance is 0.001 plus 0.000001 times the reference hit distance. Mismatch categories can overlap. The [Denerim results](../evidence/phase6/denerim-t4.md) describe when this changes the hit itself.
+
 ## What the adapter does
 
 - [PhysicsSettings.h](../source/include/Port/PhysicsSettings.h) shares scene gravity, fixed interval, material coefficients and the creature capsule calculation with the existing game code. The Z-up world accelerates at −9.8. Creature movement independently requests −9.81 units of vertical travel per update. The collision skin is 0.05 per shape. Controller clearance is 0.1 and the step offset is 0.5.

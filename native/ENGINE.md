@@ -59,7 +59,15 @@ Choose **New Game** or **Load Game** and select a slot. On subsequent launches, 
 
 The Linux campaign honors the game's VSync setting at device creation and reset. With VSync enabled, presentation waits for refresh using Vulkan FIFO mode. With VSync disabled, the game requests immediate presentation, which can tear. On a surface without that mode the game prefers mailbox, then FIFO. A compositor may still limit the visible rate. The standalone scene viewer keeps FIFO. To test the campaign window and its VSync switches, configure with `-DDAO_TEST_PRESENT=ON -DDAO_CAMPAIGN_BENCHMARK=ON` and run CTest under Xvfb or a desktop session.
 
-An ordinary Release build requires no recorded game sessions. See [optional Clang profile training](benchmarks/campaign/README.md#optional-clang-profile-training) for a two-stage build using your own saves.
+The Linux campaign saves a device-specific Vulkan pipeline cache under `$XDG_CACHE_HOME/modern-dao`, falling back to `$HOME/.cache/modern-dao`. Cache data is local to the driver and can be discarded. A corrupt, incompatible or oversized entry causes a cold start. Set `DAO_VK_PIPELINE_CACHE=0` to disable reads and writes. The driver can also keep a separate cache.
+
+The renderer uses `VK_KHR_push_descriptor` when the driver advertises it and has enough capacity for the complete layout. Set `DAO_VK_PUSH_DESCRIPTORS=0` to force the descriptor pool path. With `DAO_VK_TRACE=1`, startup reports the chosen path and any cache hit. Turn tracing off before collecting timings.
+
+The native Vulkan backend can test depth before running a fragment shader. It uses the current depth buffer, so camera movement never hides a mesh based on a previous frame. Passes with stencil, custom depth or an unrecognized shader layout keep the ordinary depth path. A shader that can discard fragments gets early tests only if depth writes are off. Set `DAO_VK_EARLY_DEPTH=0` to disable this change for comparison.
+
+The Linux campaign keeps visibility, clip updates and event callbacks in their original order. It indexes enabled objects by cell and skips dormant animation nodes. Pose composition uses SSE on x86-64 and the matrix product can process two rows at once when compiled with AVX. The render worker consumes a copy of the three rows each bone contributes to the palette. The game thread can submit independent animation and emitter tasks to the existing pool and completes any remaining work before returning from a batch. On two logical CPUs or fewer, these batches run inline.
+
+See the [Denerim campaign measurements](../evidence/phase6/denerim-t4.md) for crowded scenes and battles. An ordinary Release build requires no recorded game sessions. See [optional Clang profile training](benchmarks/campaign/README.md#optional-clang-profile-training) for a two-stage build using your own saves.
 
 ```sh
 python3 -B native/tools/play_linux.py --build "$BUILD" --game "$GAME" \
