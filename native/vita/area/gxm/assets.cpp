@@ -98,6 +98,9 @@ void Assets::loadGeometry(const Upload &data)
             geometry.back().actor = unsigned(actors.size());
             actors.push_back({checkedSize(animatedCount)});
             animatedCount += m.vertexCount;
+        } else if (useBounds(m)) {
+            geometry.back().firstBounds = unsigned(bounds.size());
+            appendBounds(bounds, data.vertices + m.firstVertex, src, m.indexCount);
         }
     }
     const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(Vertex));
@@ -249,6 +252,11 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.cut = m.flags & cutout;
         draw.blend = !draw.cut && ((m.flags & billboard) || (batch.tint >> 24) != 255);
         draw.clip = projection(batch.clip);
+        if (g.firstBounds != none) {
+            const auto span = visibleSpan(bounds.data() + g.firstBounds, draw.count, draw.clip);
+            draw.indices += span.first * (draw.wide ? 4 : 2);
+            draw.count = span.count;
+        }
     }
     if (!dynamicColors) return;
 

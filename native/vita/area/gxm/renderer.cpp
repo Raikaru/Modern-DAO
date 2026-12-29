@@ -272,6 +272,7 @@ void RendererImpl::world(gfx::Timing &timing)
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
     for (const auto &d : draws) {
+        if (!d.count) continue;
         if (pending && d.blend) {
             shadows(timing);
             pending = false;

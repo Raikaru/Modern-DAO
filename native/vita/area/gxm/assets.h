@@ -2,6 +2,7 @@
 
 #include "device.h"
 #include "layout.h"
+#include "visibility.h"
 #include <array>
 
 namespace dao::vita::gxm {
@@ -29,6 +30,7 @@ private:
         unsigned indexOffset;
         bool wide;
         unsigned actor = none;
+        unsigned firstBounds = none;
     };
     struct Light {
         unsigned mesh;
@@ -56,6 +58,7 @@ private:
     std::vector<SceGxmTexture> textures[2];
     std::vector<unsigned> offsets[2];
     std::vector<Geometry> geometry;
+    std::vector<Bounds> bounds;
     std::vector<Light> lighting;
     std::vector<Actor> actors;
     Block texels, vertices, indices, colors;

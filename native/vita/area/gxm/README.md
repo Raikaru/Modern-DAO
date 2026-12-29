@@ -41,6 +41,24 @@ shader data. [Shader sources and notices](shaders/SOURCES.md) are included.
   at native resolution even before area upload. Requesting readback
   returns the displayed RGB image with opaque alpha, including the HUD.
 
+### Static geometry visibility
+
+Scene preparation first rejects invisible rooms, cells and placements.
+For each remaining static mesh with at least 64 triangles, GXM tests
+local bounds built at upload over consecutive runs of 256 triangles.
+The current clip matrix includes the instance and any billboard rotation.
+A run can be dropped only if the entire box lies beyond one side plane
+with a margin for floating-point error. Characters always bypass this
+test because their bind positions cannot bound a live pose.
+
+Trimming just the prefix and suffix of the original index range preserves
+draw order, winding and word alignment without creating any more draws.
+The renderer retains interior runs between visible spans. This check
+supplements the scene culler and leaves texture requests unchanged.
+With `DAO_AREA_PACKS` set, `vita_gxm_visibility_packs` replays the
+three routes on the host and independently projects every omitted index
+to check that the complete run shares at least one outside plane.
+
 ## Actor streams
 
 Each actor mesh has two fixed ranges of 24-byte vertices and 4-byte colors.
