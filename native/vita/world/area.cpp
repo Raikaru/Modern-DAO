@@ -13,7 +13,7 @@
 namespace dao::vita::world {
 namespace {
 constexpr Word fileLimit = 16u << 20;
-constexpr Word version = 1;
+constexpr Word original = 1, withBehavior = 2;
 constexpr char signature[8] = {'D','A','O','W','O','R','L','D'};
 struct Header {
     char magic[8];
@@ -174,18 +174,37 @@ bool Area::containsXY(const Object &o, Point feet) const
     return crossings%2 != 0;
 }
 
+const Behavior *Area::behavior(unsigned index) const
+{
+    const auto it=std::lower_bound(behaviors.begin(),behaviors.end(),index,
+        [](const Behavior &row,unsigned key) { return row.index<key; });
+    return it!=behaviors.end() && it->index==index ? &*it : nullptr;
+}
+
 std::size_t Area::bytes() const
 {
     return sizeof(Header)+objects.size()*sizeof(Object)+points.size()*sizeof(Point)+
-           variables.size()*sizeof(Variable)+locks.size()*sizeof(Lock)+strings.size();
+           variables.size()*sizeof(Variable)+locks.size()*sizeof(Lock)+strings.size()+
+           behaviors.size()*sizeof(Behavior);
 }
 
 void Area::validate() const
 {
     require(!objects.empty() && objects.size()<=65536 && points.size()<=262144 &&
-            variables.size()<=524288 && !strings.empty() && strings.size()<=8u<<20 &&
+            variables.size()<=524288 && behaviors.size()<=objects.size() &&
+            !strings.empty() && strings.size()<=8u<<20 &&
             strings.front()==0 && strings.back()==0 && bytes()<=fileLimit, "World limits exceeded");
     require(resourceName(text(layout)) && resourceName(text(objects[0].resource)), "Invalid world name");
+    Word previous=0;
+    for (const auto &row : behaviors) {
+        require(row.index>previous && row.index<objects.size() &&
+                row.overrideSet<=1 && row.overrideValue<=1, "Invalid behavior record");
+        const auto type=objects[row.index].type;
+        require(type==Type::creature || type==Type::placeable || type==Type::trigger,
+                "Unexpected behavior owner");
+        text(row.conversation);
+        previous=row.index;
+    }
     Word pointCount = 0, varCount = 0, lockCount = 0;
     for (const auto &o : objects) {
         require(o.type<=Type::reverb && (o.type==Type::area)==(&o==objects.data()) &&
@@ -220,7 +239,7 @@ Bytes Area::encode() const
     validate();
     Header h{};
     std::memcpy(h.magic,signature,sizeof signature);
-    h.format=version; h.layout=layout;
+    h.format=behaviors.empty() ? original : withBehavior; h.layout=layout;
     h.objects=Word(objects.size()); h.points=Word(points.size());
     h.variables=Word(variables.size()); h.locks=Word(locks.size()); h.strings=Word(strings.size());
     Bytes data(bytes());
@@ -230,7 +249,7 @@ Bytes Area::encode() const
         if (count) std::memcpy(data.data()+offset,list.data(),count);
         offset += count;
     };
-    append(objects); append(points); append(variables); append(locks); append(strings);
+    append(objects); append(points); append(variables); append(locks); append(behaviors); append(strings);
     std::memcpy(data.data(),&h,sizeof h);
     h.checksum = checksum(data.data(),data.size());
     std::memcpy(data.data(),&h,sizeof h);
@@ -242,9 +261,15 @@ Area Area::decode(const void *ptr, std::size_t size)
     require(ptr && size>=sizeof(Header) && size<=fileLimit, "Invalid world size");
     Header h;
     std::memcpy(&h,ptr,sizeof h);
-    require(!std::memcmp(h.magic,signature,sizeof signature) && h.format==version &&
-            length(h)==size && h.objects<=65536 && h.points<=262144 &&
+    require(!std::memcmp(h.magic,signature,sizeof signature) &&
+            (h.format==original || h.format==withBehavior) &&
+            length(h)<=size && h.objects<=65536 && h.points<=262144 &&
             h.variables<=524288 && h.locks<=h.objects && h.strings<=8u<<20, "Invalid world header");
+    // In version 2 the remaining whole rows are between locks and text.
+    // Derive the count only after bounding all of the base sections.
+    const auto extra=size-length(h);
+    require((h.format==original) == (extra==0) && extra%sizeof(Behavior)==0 &&
+            extra/sizeof(Behavior)<=h.objects,"Invalid world behavior section");
     const auto *data = static_cast<const std::uint8_t *>(ptr);
     require(checksum(data,size)==h.checksum, "World checksum mismatch");
     Area area;
@@ -259,7 +284,8 @@ Area Area::decode(const void *ptr, std::size_t size)
         offset += bytes;
     };
     copy(area.objects,h.objects); copy(area.points,h.points);
-    copy(area.variables,h.variables); copy(area.locks,h.locks); copy(area.strings,h.strings);
+    copy(area.variables,h.variables); copy(area.locks,h.locks);
+    copy(area.behaviors,Word(extra/sizeof(Behavior))); copy(area.strings,h.strings);
     area.validate();
     return area;
 }

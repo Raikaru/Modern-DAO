@@ -33,6 +33,16 @@ struct Lock {
     // The legacy Locked field is usually absent and does not replace it.
     Word locked = unknown, isStatic = 0;
 };
+// Sparse extension for CCObject and CCCreature. Keep a separate table so
+// old worlds and noninteractive placements retain their small row size.
+struct Behavior {
+    Word index = 0;
+    Text conversation = 0;
+    Word group = unknown, overrideSet = 0, overrideValue = 0;
+    Word plotGiver = unknown, race = unknown, rank = unknown;
+    Word package = unknown, packageAI = unknown, combatant = unknown;
+};
+static_assert(sizeof(Behavior) == 44);
 struct Object {
     Word record = 0;
     Type type = Type::area;
@@ -60,9 +70,11 @@ public:
     std::vector<Point> points;
     std::vector<Variable> variables;
     std::vector<Lock> locks;
+    std::vector<Behavior> behaviors;
     std::vector<char> strings{0};
 
     std::string_view text(Text ref) const;
+    const Behavior *behavior(unsigned index) const;
     const Object *unique(Type type, std::string_view tag) const;
     const Variable *variable(const Object &owner, std::string_view name) const;
     std::string_view stringValue(const Object &owner, std::string_view name) const;

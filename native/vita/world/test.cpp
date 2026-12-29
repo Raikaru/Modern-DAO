@@ -60,6 +60,31 @@ void check()
     const auto file=fixture().encode();
     auto doc=Area::decode(file.data(),file.size());
     expect(doc.encode()==file);
+    expect(doc.behaviors.empty() && !doc.behavior(2) && file[8]==1);
+    auto actors=fixture();
+    actors.objects[1].type=Type::creature;
+    actors.behaviors.push_back({1,actors.objects[1].tag,27,1,0});
+    actors.behaviors.push_back({2});
+    const auto extended=actors.encode();
+    expect(extended[8]==2 && extended.size()==file.size()+2*sizeof(Behavior));
+    const auto restored=Area::decode(extended.data(),extended.size());
+    const auto *npc=restored.behavior(1);
+    expect(npc && npc->group==27 && npc->overrideSet && !npc->overrideValue &&
+           restored.text(npc->conversation)=="GateArrival" && restored.behavior(2)->group==unknown &&
+           !restored.behavior(3) && restored.encode()==extended);
+    for (auto &row : actors.behaviors) {
+        const auto good=row;
+        row.index=0; reject([&] { actors.validate(); }); row=good;
+        row.overrideSet=2; reject([&] { actors.validate(); }); row=good;
+        row.conversation=unknown; reject([&] { actors.validate(); }); row=good;
+    }
+    actors.behaviors.back().index=1;
+    reject([&] { actors.validate(); });
+    actors.behaviors.back().index=2;
+    actors.objects[1].type=Type::waypoint;
+    reject([&] { actors.validate(); });
+    for (std::size_t n=0; n<extended.size(); ++n)
+        reject([&] { Area::decode(extended.data(),n); });
     const auto &gate=doc.objects.back();
     expect(doc.unique(Type::trigger,"to_courtyard")==&gate);
     expect(doc.containsXY(gate,{-55,4,10}) && !doc.containsXY(gate,{-53,4,1}));

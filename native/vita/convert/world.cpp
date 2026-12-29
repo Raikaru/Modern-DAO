@@ -102,14 +102,33 @@ class Builder {
     void defaults(const Gff3 &src, const Record &r, Object &o)
     {
         attributes(o,r);
-        if (o.type!=Type::placeable) return;
-        auto &lock=area.locks.at(o.lock);
         auto intField=[&](const char *key,auto &value) {
             const auto it=r.find(key);
             if (it==r.end()) return;
-            check(it->second.word(0)<=5,"Expected placeable integer");
+            check(it->second.word(0)<=5,"Expected object integer");
             value=it->second.word(8);
         };
+        if (o.type==Type::placeable || o.type==Type::creature || o.type==Type::trigger) {
+            auto &b=area.behaviors.back();
+            // CCObject::ReadFields runs before CCCreature::ReadFields
+            // for each layer. A present empty resource clears a default.
+            intField("GroupId",b.group);
+            intField("GroupOverridden",b.overrideSet);
+            intField("GroupForceHsti",b.overrideValue);
+            intField("PlotGiver",b.plotGiver);
+            intField("IsPlotGiver",b.plotGiver);
+            if (r.count("Conversation")) b.conversation=intern(text(src,r,"Conversation"));
+            if (o.type==Type::creature) {
+                if (r.count("DialogResRef")) b.conversation=intern(text(src,r,"DialogResRef"));
+                intField("Race",b.race);
+                intField("Rank",b.rank);
+                intField("Package",b.package);
+                intField("PackageAI",b.packageAI);
+                intField("Combatant",b.combatant);
+            }
+        }
+        if (o.type!=Type::placeable) return;
+        auto &lock=area.locks.at(o.lock);
         intField("Static",lock.isStatic);
         intField("PickLock",lock.pickLock);
         intField("KeyRequired",lock.keyRequired);
@@ -165,6 +184,8 @@ class Builder {
         Object o;
         o.record=id;
         o.type=type;
+        if (type==Type::placeable || type==Type::creature || type==Type::trigger)
+            area.behaviors.push_back({Word(area.objects.size())});
         if (type==Type::placeable) {
             o.lock=Word(area.locks.size());
             area.locks.emplace_back();
