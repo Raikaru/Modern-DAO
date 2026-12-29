@@ -5238,8 +5238,8 @@ int CCArea::RemoveObject(unsigned int objectId)
 // FUNCTION: 0x0068B1B0
 int CCArea::Load()
 {
-    const char *areaResRef = GetResRef().ToCString();
-    ECBase::ECString areaName(areaResRef);
+    // Copy the name before the temporary resource reference expires.
+    ECBase::ECString areaName(GetResRef().ToCString());
     vf68();
 
     ECBase::ECString display;

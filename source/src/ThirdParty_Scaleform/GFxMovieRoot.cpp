@@ -1339,45 +1339,27 @@ UInt GFxMovieRoot::HandleEvent(const GFxEvent &event)
         return HE_Handled;
     }
 
-    const GFxMouseEvent &mouse = static_cast<const GFxMouseEvent &>(event);
-    GPointF pos;
-    pos.x = PixelsToTwips(ViewScaleX * mouse.x + ViewOffsetX);
-    pos.y = PixelsToTwips(ViewScaleY * mouse.y + ViewOffsetY);
-
     switch (type)
     {
-    case GFxEvent::MouseMove: {
-        if (mouse.MouseIndex < MouseCursorCount)
-        {
-            InputEventsQueue.PushMouseMove(mouse.MouseIndex, pos);
-            return HE_Completed;
-        }
-        break;
-    }
-    case GFxEvent::MouseUp: {
-        if (mouse.MouseIndex < MouseCursorCount)
-        {
-            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button,
-                                              GFxInputEventsQueue::Entry::MouseButtonUp);
-            return HE_Completed;
-        }
-        break;
-    }
-    case GFxEvent::MouseDown: {
-        if (mouse.MouseIndex < MouseCursorCount)
-        {
-            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button, 0);
-            return HE_Completed;
-        }
-        break;
-    }
+    case GFxEvent::MouseMove:
+    case GFxEvent::MouseUp:
+    case GFxEvent::MouseDown:
     case GFxEvent::MouseWheel: {
-        if (mouse.MouseIndex < MouseCursorCount)
-        {
+        const GFxMouseEvent &mouse = static_cast<const GFxMouseEvent &>(event);
+        if (mouse.MouseIndex >= MouseCursorCount)
+            break;
+
+        GPointF pos;
+        pos.x = PixelsToTwips(ViewScaleX * mouse.x + ViewOffsetX);
+        pos.y = PixelsToTwips(ViewScaleY * mouse.y + ViewOffsetY);
+        if (type == GFxEvent::MouseMove)
+            InputEventsQueue.PushMouseMove(mouse.MouseIndex, pos);
+        else if (type == GFxEvent::MouseWheel)
             InputEventsQueue.PushMouseWheel(mouse.MouseIndex, pos, SInt(mouse.ScrollDelta));
-            return HE_Completed;
-        }
-        break;
+        else
+            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button,
+                                              type == GFxEvent::MouseUp ? GFxInputEventsQueue::Entry::MouseButtonUp : 0);
+        return HE_Completed;
     }
     case GFxEvent::KeyDown: {
         const GFxKeyEvent &key = UpdateKeyboardState(event, pKeyboardState, true);
