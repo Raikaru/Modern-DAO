@@ -617,6 +617,12 @@ int D3DDriver::D3DTexture2D::GetWidth()
     return width;
 }
 
+// Folded with Physics::PhysicsActor::GetActorGroup (0x0081F0F0).
+int D3DDriver::D3DTexture2D::GetHeight()
+{
+    return height;
+}
+
 // folded in the exe with 0x0052AE60
 int D3DDriver::D3DTexture2D::GetBytesPerPixel()
 {

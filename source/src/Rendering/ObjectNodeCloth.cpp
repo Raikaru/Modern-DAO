@@ -74,6 +74,13 @@ static inline bool HasParentData(const Physics::PhysicsCloth *cloth)
 void GraphicsStructures::ObjectNodeCloth::ClearPhysicsActor()
 {
     physicsCloth = 0;
+#ifdef DAO_ENGINE_BOX3D
+    // Detaching a node invalidates its CPU mesh immediately. A new scene
+    // can re-use the node before the previous scene drains its queue.
+    workingVertices = 0;
+    simulationResultsPending = false;
+    hasUploadedSimulationResults = false;
+#endif
 }
 
 // FUNCTION: 0x00563510
@@ -98,14 +105,20 @@ bool GraphicsStructures::ObjectNodeCloth::SetRestMesh(Graphics::GraphicsDriver *
 // FUNCTION: 0x00563570
 void GraphicsStructures::ObjectNodeCloth::EnableSimulation()
 {
-    physicsCloth->ClearStatic();
+#ifdef DAO_ENGINE_BOX3D
+    if (physicsCloth)
+#endif
+        physicsCloth->ClearStatic();
     simulationEnabled = true;
 }
 
 // FUNCTION: 0x00563590
 void GraphicsStructures::ObjectNodeCloth::DisableSimulation()
 {
-    physicsCloth->SetStatic();
+#ifdef DAO_ENGINE_BOX3D
+    if (physicsCloth)
+#endif
+        physicsCloth->SetStatic();
     simulationEnabled = false;
 }
 
@@ -310,7 +323,10 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     }
 
     ObjectNode *node = this;
-    node->UpdateUmbraObjectBounds(umbraBlock->object);
+#ifdef DAO_ENGINE_BOX3D
+    if (umbraBlock)
+#endif
+        node->UpdateUmbraObjectBounds(umbraBlock->object);
     scale = clothBounds.radius;
     const Math::Vector4f scaleVector(scale, scale, scale);
     Math::Matrix4x4f::FromQuaternionTranslationScale(&windWorldMatrix, &Quaternion::UnitW()->x, &clothBounds.center.x,
@@ -356,7 +372,11 @@ void GraphicsStructures::ObjectNodeCloth::Update()
     {
         return;
     }
+#ifdef DAO_ENGINE_BOX3D
+    if (!windEnabled || !scene)
+#else
     if (!windEnabled)
+#endif
     {
         simulationResultsPending = true;
         return;
@@ -774,6 +794,20 @@ void GraphicsStructures::ObjectNodeCloth::CreatePhysicsActors(Physics::PhysicsOb
         }
         ObjectNodeClothBlueprint *clothBlueprint = blueprint->GetClothBlueprint();
         physicsCloth = physicsObject->CreateCloth(clothBlueprint->clothDesc, GetName(), meshData);
+#ifdef DAO_ENGINE_BOX3D
+        if (!physicsCloth)
+        {
+            // CreateCloth consumed meshData even on a decode failure.
+            ClearPhysicsActor();
+            ObjectNode::ReleaseDrawBatch();
+            ReleaseRenderBuffers();
+            return;
+        }
+        if (!simulationEnabled)
+            physicsCloth->SetStatic();
+        physicsCloth->GetBoundingSphere(&clothBounds);
+        simulationResultsPending = true;
+#endif
     }
 }
 

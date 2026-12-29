@@ -6,7 +6,9 @@
 #if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
+#ifndef DAO_ENGINE_BOX3D
 #include <NxPhysics.h>
+#endif
 
 #include "Physics/PhysicsObject.h"
 #include "GraphicsStructures/ClothDescription.h"
@@ -15,12 +17,45 @@
 #include "ECBase/ECString.h"
 #include "Quaternion.h"
 #include "Physics/ShapePrototype.h"
+#include "Physics/MaterialPrototype.h"
 #include "Physics/PhysicsCloth.h"
 #include "Physics/PhysicsScene.h"
 #include "CClientExoApp.h"
+#ifndef DAO_ENGINE_BOX3D
 #include "Physics/NxConversions.h"
+#endif
 
 #include <ctype.h>
+
+// FUNCTION: 0x0081CCE0
+int Physics::MaterialPrototype::IsAnisotropic()
+{
+    return materialFlags & 1;
+}
+
+// FUNCTION: 0x0081CCF0
+Physics::MaterialPrototype::MaterialPrototype()
+    : dynamicFriction(0.0f), staticFriction(0.0f), restitution(0.0f), dynamicFrictionV(0.0f), staticFrictionV(0.0f),
+      anisotropyDirection(1.0f, 0.0f, 0.0f), restitutionCombineMode(InitInts())
+{
+    name.Assign(L"BADNAME");
+}
+
+// FUNCTION: 0x0082B8D0
+Physics::PhysicsObject::PhysicsObject(PhysicsScene *scene, ISimulatable *owner)
+    : IPhysicsObject(), actors((this->scene = scene, 0)), cloths(0), owner(owner)
+{
+    buildState = 0;
+}
+
+// FUNCTION: 0x0082B950
+Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNodeName(const ECBase::ECString *name)
+{
+    ISimulatableNode *found = owner->FindSimulatableNodeByName(name);
+    return found ? found->GetPhysicsActor() : nullptr;
+}
+
+// FUNCTION: 0x0082B970 Physics::PhysicsObject::`scalar deleting destructor'
 
 // FUNCTION: 0x00838FF0
 int Physics::PhysicsObject::HasActorsOrCloths()
@@ -277,6 +312,11 @@ void Physics::PhysicsObject::DisableCollisionsBetweenActors()
 {
     if (!scene)
         return;
+#ifdef DAO_ENGINE_BOX3D
+    for (unsigned i = 0; i < actors.size(); ++i)
+        for (unsigned j = 0; j < i; ++j)
+            actors[i]->DisableCollisionWith(*actors[j]);
+#else
     NxScene *nx = scene->nxScene;
     if (!nx)
         return;
@@ -292,6 +332,7 @@ void Physics::PhysicsObject::DisableCollisionsBetweenActors()
             }
         }
     }
+#endif
 }
 
 // FUNCTION: 0x00839BD0
@@ -393,9 +434,17 @@ Physics::PhysicsCloth *Physics::PhysicsObject::CreateCloth(GraphicsStructures::C
                                                            const ECBase::ECString *nodeName,
                                                            Physics::MeshFootprint *meshData)
 {
-    ISimulatableNode *node = owner->FindSimulatableNodeByName(nodeName);
+    ISimulatableNode *node = owner ? owner->FindSimulatableNodeByName(nodeName) : nullptr;
     PhysicsCloth *c = new PhysicsCloth(desc, meshData, this, node);
+#ifdef DAO_ENGINE_BOX3D
+    if (!c->Create(desc ? desc->collisionGroup : 2))
+    {
+        delete c;
+        return nullptr;
+    }
+#else
     c->Create(desc->collisionGroup);
+#endif
     cloths.push_back(c);
     return c;
 }

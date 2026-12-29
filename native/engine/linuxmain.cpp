@@ -18,6 +18,9 @@
 #ifdef DAO_CAMPAIGN_SCENARIOS
 namespace dao::bench { void updateScenario(); }
 #endif
+#ifdef DAO_PHYSICS_BINDING_TEST
+namespace dao::bench { int physicsBindingCheck(); }
+#endif
 
 extern CClientOptions *g_ClientOptions;
 float DAT_00c1d3d8 = std::numeric_limits<float>::infinity();
@@ -461,6 +464,10 @@ try
 {
     std::setlocale(LC_CTYPE, "");
     std::setvbuf(stderr, nullptr, _IONBF, 0);
+#ifdef DAO_PHYSICS_BINDING_TEST
+    if (argc == 2 && std::strcmp(argv[1], "--physics-binding-check") == 0)
+        return dao::bench::physicsBindingCheck();
+#endif
     fprintf(stderr, "Modern DAO Linux engine starting\n");
 #ifndef DAO_ENGINE_VULKAN
     setenv("DXVK_WSI_DRIVER", "SDL2", 1);

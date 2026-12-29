@@ -628,33 +628,6 @@ void Physics::PhysicsScene::AddRadialImpulse(const float *position, float magnit
 
 // FUNCTION: 0x00822860 ECBase::ECDynArray<Physics::PhysicsNxClothVariableSet<float> *>::At
 
-// FUNCTION: 0x00822B10
-void Physics::PhysicsScene::LoadEnvStatPhys(Gff4::StructReader *in)
-{
-    if (g_ClientOptions->debugOptions.useOptimizedPhysics.Get())
-    {
-        Gff4::Field *gridField = FindField(*in, Gff4::FieldId::AreaGridArea);
-        if (!gridField)
-            return;
-        Gff4::StructReader gridArea = in->GetStructField(gridField);
-        Gff4::Field *physicsField = FindField(gridArea, Gff4::FieldId::EnvStatPhys);
-        if (!physicsField)
-            return;
-        Gff4::StructReader staticPhysics = gridArea.GetStructField(physicsField);
-        Gff4::StructReader::ListPointer list;
-        void *data = 0;
-        staticPhysics.GetListReaderById(&list, Gff4::FieldId::EnvStatPhysData);
-        unsigned int offset = list.offset;
-        if (list.data != 0 && offset != 0xffffffffu)
-            data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(list.data, offset);
-#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
-        if (!data || list.Count() < 16 || StaticStream::Read(data) != list.Count())
-            return;
-#endif
-        this->LoadStaticPhysics(data, false);
-    }
-}
-
 // FUNCTION: 0x00822E20
 void Physics::PhysicsScene::FetchResults()
 {
@@ -1747,22 +1720,6 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
     }
     return true;
 }
-
-// FUNCTION: 0x0082B8D0
-Physics::PhysicsObject::PhysicsObject(PhysicsScene *scene, ISimulatable *owner)
-    : IPhysicsObject(), actors((this->scene = scene, 0)), cloths(0), owner(owner)
-{
-    buildState = 0;
-}
-
-// FUNCTION: 0x0082B950
-Physics::PhysicsActor *Physics::PhysicsObject::FindActorBySimulatableNodeName(const ECBase::ECString *name)
-{
-    ISimulatableNode *found = owner->FindSimulatableNodeByName(name);
-    return found->GetPhysicsActor();
-}
-
-// FUNCTION: 0x0082B970 Physics::PhysicsObject::`scalar deleting destructor'
 
 // FUNCTION: 0x0082B990
 bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)

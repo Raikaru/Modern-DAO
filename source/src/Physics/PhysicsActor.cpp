@@ -71,20 +71,6 @@ static inline PhysicsScene *SceneOwner(PhysicsScene *scene)
 
 } // namespace Physics
 
-// FUNCTION: 0x0081CCE0
-int Physics::MaterialPrototype::IsAnisotropic()
-{
-    return materialFlags & 1;
-}
-
-// FUNCTION: 0x0081CCF0
-Physics::MaterialPrototype::MaterialPrototype()
-    : dynamicFriction(0.0f), staticFriction(0.0f), restitution(0.0f), dynamicFrictionV(0.0f), staticFrictionV(0.0f),
-      anisotropyDirection(1.0f, 0.0f, 0.0f), restitutionCombineMode(InitInts())
-{
-    name.Assign(L"BADNAME");
-}
-
 // FUNCTION: 0x0081CD70
 void Physics::PhysicsActor::ReleaseOwner()
 {
@@ -756,12 +742,6 @@ inline bool Physics::PhysicsActor::IsStatic()
 inline int Physics::PhysicsActor::GetActorGroup()
 {
     return actorGroup;
-}
-
-// Folded with Physics::PhysicsActor::GetActorGroup (0x0081F0F0).
-int D3DDriver::D3DTexture2D::GetHeight()
-{
-    return height;
 }
 
 // FUNCTION: 0x0081F100

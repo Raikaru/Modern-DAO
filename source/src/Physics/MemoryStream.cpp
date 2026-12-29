@@ -12,7 +12,7 @@ Physics::MemoryStream *Physics::MemoryStream::storeByte(unsigned char value)
 }
 
 // FUNCTION: 0x0082FF90
-Physics::MemoryStream *Physics::MemoryStream::storeWord(NxU16 value)
+Physics::MemoryStream *Physics::MemoryStream::storeWord(unsigned short value)
 {
     buffer->storeWord(value);
     return this;

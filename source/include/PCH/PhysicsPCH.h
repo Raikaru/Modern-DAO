@@ -21,7 +21,9 @@
 #include <list>
 #include <hash_map>
 
+#ifndef DAO_ENGINE_BOX3D
 #include <NxPhysics.h>
+#endif
 
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"

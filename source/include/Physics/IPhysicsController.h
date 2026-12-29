@@ -1,7 +1,9 @@
 #pragma once
 #include "Graphics/IMemoryFootprint.h"
 
+#ifndef DAO_ENGINE_BOX3D
 class NxController;
+#endif
 namespace Math
 {
 class Vector4f;
@@ -48,6 +50,8 @@ class IPhysicsController : public Graphics::IMemoryFootprint
     virtual void SetActorGroup(int group) = 0;
     virtual void SetShapesGroup(int arg) = 0;
     virtual void SetGroupsMask(unsigned int mask) = 0;
+#ifndef DAO_ENGINE_BOX3D
     virtual ::NxController *GetNxController() = 0; // slot 24, used by ProcessQueuedControllerReleases
+#endif
 };
 } // namespace Physics

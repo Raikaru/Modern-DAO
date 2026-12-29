@@ -658,7 +658,11 @@ bool GraphicsStructures::ModelHierarchyReader::ReadClothAttachment(Gff4::StructR
     ObjectNodeClothBlueprint *node = clothBlueprint;
     fieldIds.push_back(kNodeClothAttachment);
     ClothAttachment att;
-    memset(&att, 0, sizeof(att));
+    // shapeName is a constructed ECString. Preserve its allocator and
+    // empty-string storage when resetting the optional attachment fields.
+    att.flags = 0;
+    att.vertexId = 0;
+    att.localPos.Set(0.0f, 0.0f, 0.0f, 0.0f);
     att.type = ReadEntryDword(reader, Gff4::FieldId::MMHClothAttachmentType, 0);
     att.flags |= ReadEntryByte(reader, Gff4::FieldId::MMHClothAttachmentFlagTwoWayAttachment) != 0;
     att.flags |= ReadEntryByte(reader, Gff4::FieldId::MMHClothAttachmentFlagTearableAttachment) ? 2 : 0;

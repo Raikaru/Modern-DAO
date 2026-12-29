@@ -4,7 +4,6 @@
 #if defined(_WIN32) && !defined(WIN32)
 #define WIN32
 #endif
-#include <Nx.h>
 
 namespace Physics
 {
@@ -19,7 +18,7 @@ class MemoryStream : public Graphics::IMemoryFootprint
     virtual ~MemoryStream();                                       // 0x00830100
     virtual void GetMemoryFootprint(int *, int *);                 // 0x00830030
     virtual MemoryStream *storeByte(unsigned char);                // 0x0082FF70
-    virtual MemoryStream *storeWord(NxU16);                        // 0x0082FF90
+    virtual MemoryStream *storeWord(unsigned short);               // 0x0082FF90
     virtual MemoryStream *storeDword(int);                         // 0x0082FFB0
     virtual MemoryStream *storeFloat(float);                       // 0x0082FFD0
     virtual MemoryStream *storeDouble(double);                     // 0x0082FFF0

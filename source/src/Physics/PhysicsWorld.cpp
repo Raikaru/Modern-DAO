@@ -7,8 +7,16 @@
 #ifndef WIN32
 #define WIN32
 #endif
+#ifndef DAO_ENGINE_BOX3D
 #include <NxPhysics.h>
+#endif
 #include "Physics/PhysicsWorld.h"
+#include "CClientOptions.h"
+#include "Gff4/StructReader.h"
+#include "Gff4/FieldIds.h"
+#if defined(DAO_ENGINE_BOX3D) || defined(_WIN64)
+#include "Physics/StaticPhysicsStream.h"
+#endif
 #include "Physics/PhysicsScene.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/PhysicsObject.h"
@@ -17,6 +25,35 @@
 #include "EC/ITimer.h"
 #include "ECBase/ECDynArray.h"
 #include <limits>
+
+extern CClientOptions *g_ClientOptions;
+
+// FUNCTION: 0x00822B10
+void Physics::PhysicsScene::LoadEnvStatPhys(Gff4::StructReader *in)
+{
+    if (g_ClientOptions->debugOptions.useOptimizedPhysics.Get())
+    {
+        Gff4::Field *gridField = FindField(*in, Gff4::FieldId::AreaGridArea);
+        if (!gridField)
+            return;
+        Gff4::StructReader gridArea = in->GetStructField(gridField);
+        Gff4::Field *physicsField = FindField(gridArea, Gff4::FieldId::EnvStatPhys);
+        if (!physicsField)
+            return;
+        Gff4::StructReader staticPhysics = gridArea.GetStructField(physicsField);
+        Gff4::StructReader::ListPointer list;
+        void *data = 0;
+        staticPhysics.GetListReaderById(&list, Gff4::FieldId::EnvStatPhysData);
+        unsigned int offset = list.offset;
+        if (list.data != 0 && offset != 0xffffffffu)
+            data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(list.data, offset);
+#if defined(DAO_ENGINE_BOX3D) || (defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284))
+        if (!data || list.Count() < 16 || StaticStream::Read(data) != list.Count())
+            return;
+#endif
+        this->LoadStaticPhysics(data, false);
+    }
+}
 
 // FUNCTION: 0x00837090 Physics::IPhysicsWorld::~IPhysicsWorld
 
@@ -85,8 +122,8 @@ void Physics::PhysicsWorld::UpdateDebugLines(IPhysicsScene *scene)
             mgr->GetDebugRenderable(idx, &cnt, &a, &b);
             if (cnt > 0)
                 batch->AddLines(cnt, a, b);
-            mgr->Unlock();
         }
+        mgr->Unlock();
     }
 }
 
@@ -113,6 +150,7 @@ void Physics::PhysicsWorld::ReleaseScene(IPhysicsScene *scene)
 }
 
 // FUNCTION: 0x00837330
+#ifndef DAO_ENGINE_BOX3D
 Physics::PhysicsWorld::PhysicsWorld(NxPhysicsSDK *arg) : scenes(0)
 {
     physicsSdk = arg;
@@ -120,6 +158,7 @@ Physics::PhysicsWorld::PhysicsWorld(NxPhysicsSDK *arg) : scenes(0)
     unk18 = 0;
     updatePending = false;
 }
+#endif
 
 // FUNCTION: 0x008373A0
 Physics::PhysicsWorld::~PhysicsWorld()
@@ -130,6 +169,9 @@ Physics::PhysicsWorld::~PhysicsWorld()
 // FUNCTION: 0x00837410
 Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
 {
+#ifdef DAO_ENGINE_BOX3D
+    auto *scene = new PhysicsScene(this, flag);
+#else
     static const float s_maxTimestepSeconds = ::dao::port::physics::maxStep;
     NxScene *sdkScene;
     {
@@ -154,6 +196,7 @@ Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
 
     PhysicsScene *scene = new PhysicsScene(sdkScene, this, flag);
     sdkScene->userData = scene;
+#endif
     scenes.push_back(scene);
     return scene;
 }

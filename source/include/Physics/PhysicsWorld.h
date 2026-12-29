@@ -3,14 +3,20 @@
 #include "Physics/IPhysicsWorld.h"
 #include "ECBase/ECDynArray.h"
 
+#ifndef DAO_ENGINE_BOX3D
 class NxPhysicsSDK;
+#endif
 
 namespace Physics
 {
 class PhysicsWorld : public IPhysicsWorld
 {
   public:
+#ifdef DAO_ENGINE_BOX3D
+    PhysicsWorld() : scenes(0), unk14(0), unk18(0), updatePending(false) {}
+#else
     PhysicsWorld(NxPhysicsSDK *);
+#endif
     virtual ~PhysicsWorld();
     virtual void BeginUpdate();
     virtual void UpdateScene(IPhysicsScene *);
@@ -26,6 +32,8 @@ class PhysicsWorld : public IPhysicsWorld
     int unk14;
     int unk18;
     bool updatePending;
+#ifndef DAO_ENGINE_BOX3D
     NxPhysicsSDK *physicsSdk;
+#endif
 };
 } // namespace Physics
