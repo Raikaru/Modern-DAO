@@ -24,6 +24,7 @@ namespace {
 enum AreaCommand {
     TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
     NewEffect = 19, EffectValid = 595, ApplyEffect = 597,
+    GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     EffectType = 604, EffectFlags = 605, EffectAnimation = 607, EffectDurationType = 608,
     SetEffectFlags = 609, SetEffectAnimation = 611, EffectCreator = 612, SetEffectCreator = 613,
     EffectId = 614, EffectAbility = 620, SetEffectAbility = 621,
@@ -91,6 +92,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     const AreaEvent *current;
     std::deque<AreaEvent> events;
     std::deque<ScriptEffect> effects;
+    std::map<const ScriptEffect *,ScriptEffect> snapshots;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
@@ -185,6 +187,58 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             }
         }
         pushEffect(std::move(value));
+    }
+    void queryEffects(int command, int argc)
+    {
+        EffectQuery query;
+        std::vector<unsigned> owners;
+        if (command == EffectsByCreator) {
+            if (argc != 2 && argc != 3) invalid();
+            query.creator = object();
+            query.ability = integer();
+            if (argc == 3) query.type = integer();
+            if (query.creator != ~0u) {
+                if (!context.effectOwners) throw UnsupportedScript("Missing effect holder order");
+                owners = context.effectOwners(query.creator);
+            }
+        } else {
+            if (argc < 3 || argc > 6) invalid();
+            const auto target = object();
+            if (target != ~0u) owners.push_back(target);
+            query.type = integer();
+            query.ability = integer();
+            if (query.ability == -1) query.ability = 0;
+            if (argc > 3) query.creator = object();
+            if (argc > 4) query.durationType = integer();
+            if (argc > 5) query.id = unsigned(integer());
+        }
+        ScriptArray::StructureArray result;
+        for (const auto id : owners) {
+            if (!context.effects) throw UnsupportedScript("Missing active effects");
+            // ApplyEffect can consume, transform or invalidate an effect.
+            // Don't guess the result of a host handler still awaiting commit.
+            for (const auto &pending : out.applications) if (pending.target == id)
+                throw UnsupportedScript("Pending effect application on queried object");
+            const auto list = context.effects->byOwner.find(id);
+            if (list == context.effects->byOwner.end()) continue;
+            for (const auto &e : list->second) if (query.matches(e)) {
+                if (command == HasEffect) {
+                    vm.StackPushInteger(1);
+                    return;
+                }
+                // The VM stores mutable void pointers but all script setters
+                // produce fresh values. Keep one stable copy per source for
+                // the entire dispatch, even across nested script invocations.
+                auto &copy = snapshots.try_emplace(&e, e).first->second;
+                if (snapshots.size() > 4096) throw UnsupportedScript("Too many queried effects");
+                result.push_back(&copy);
+            }
+        }
+        if (command == HasEffect) vm.StackPushInteger(0);
+        else {
+            ScriptArray values(effectKind, &result);
+            if (!vm.StackPushArray(&values)) invalid();
+        }
     }
     void readEffect(int command)
     {
@@ -790,6 +844,7 @@ public:
         const auto &p = context.placeable;
         switch (id) {
         case NewEffect: arity(1); newEffect(integer()); break;
+        case GetEffects: case HasEffect: case EffectsByCreator: queryEffects(id, argc); break;
         case EffectType: case EffectValid: case EffectId: case EffectFlags: case EffectAnimation:
         case EffectCreator: case EffectAbility: case EffectDurationType:
             arity(1); readEffect(id); break;
@@ -1110,8 +1165,9 @@ public:
             arity(1);
             ScriptStackValue value;
             if (!vm.StackPopValue(&value)) invalid();
-            const bool array = value.tag >= Scripting::ScriptType::IntArray &&
-                               value.tag <= Scripting::ScriptType::ResourceArray;
+            const bool array = (value.tag >= Scripting::ScriptType::IntArray &&
+                                value.tag <= Scripting::ScriptType::ResourceArray) ||
+                               value.tag == Scripting::ScriptType::EngineStructureArray + effectKind;
             vm.StackPushInteger(array ? value.value.array->Size() : 0);
             break;
         }

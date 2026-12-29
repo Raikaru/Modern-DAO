@@ -3,6 +3,7 @@
 #include "Scripting/VMOpcodes.h"
 
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -171,6 +172,34 @@ void synthetic(const std::string &path)
     other.actors.clear();
     write(SavedObjects::encode({other}));
     reject([&] { SavedObjects::read(path,0); });
+
+    ActiveEffects effects;
+    effects.module = 2;
+    effects.area = 3;
+    effects.nextId = 56;
+    auto &e = effects.byOwner[7].emplace_back();
+    e.id = 54;
+    e.creator = 8;
+    e.type = 23;
+    e.integers = {-4,7};
+    e.objects = {0,8,~0u};
+    e.floats = {-0.25f,0.f};
+    e.strings = {"a\xc3\xa9",""};
+    auto effectPack = ActiveEffects::encode({effects});
+    write(effectPack);
+    const auto status = ActiveEffects::read(path,0);
+    check(ActiveEffects::encode({status}) == effectPack &&
+          status.byOwner.at(7).at(0).floats == e.floats &&
+          status.byOwner.at(7).at(0).strings == e.strings,
+          "Effect data round trip");
+    reject([&] { SavedObjects::read(path,0); });
+    e.floats[0] = std::numeric_limits<float>::infinity();
+    write(ActiveEffects::encode({effects}));
+    reject([&] { ActiveEffects::read(path,0); });
+    e.floats.clear();
+    e.strings = {std::string("a\0b",3)};
+    write(ActiveEffects::encode({effects}));
+    reject([&] { ActiveEffects::read(path,0); });
     check(std::remove(path.c_str()) == 0, "Object test cleanup");
 }
 

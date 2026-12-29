@@ -259,21 +259,27 @@ int replayAreas(int argc, char **argv)
     const bool crossings = arg < argc && std::string_view(argv[arg]) == "--triggers";
     if (crossings) ++arg;
     std::optional<SavedObjects> saved;
+    std::optional<ActiveEffects> effects;
     unsigned slot = 0;
-    if (crossings && arg+3 == argc && std::string_view(argv[arg]) == "--objects") {
+    if (crossings && arg+3 <= argc && std::string_view(argv[arg]) == "--objects") {
         const std::string_view value(argv[arg+2]);
         const auto end = value.data()+value.size();
         const auto parsed = std::from_chars(value.data(), end, slot);
         check(parsed.ec == std::errc{} && parsed.ptr == end, "Invalid snapshot index");
         saved = SavedObjects::read(argv[arg+1], slot);
         arg += 3;
+        if (arg+2 == argc && std::string_view(argv[arg]) == "--effects") {
+            effects = ActiveEffects::read(argv[arg+1], slot);
+            arg += 2;
+        }
+        check(arg == argc, "Unknown saved trigger replay option");
     }
     if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-') ||
         (crossings && (!modulePath || !plotPath))) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
                      "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--dialogs PRIVATE.dvc] [--triggers] "
-                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX]\n");
+                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX [--effects PRIVATE.dve]]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -406,7 +412,8 @@ int replayAreas(int argc, char **argv)
         }
         auto current = context;
         Scene scene;
-        scene.load(current, area, *module, actors.saves.at(slot), saved ? &*saved : nullptr);
+        scene.load(current, area, *module, actors.saves.at(slot), saved ? &*saved : nullptr,
+                   effects ? &*effects : nullptr);
         if (saved) saved->applyPlacements(area, saved->match(area));
         for (size_t i = 1; i < area.objects.size(); ++i) {
             current.owner.id = scene.ids[i];

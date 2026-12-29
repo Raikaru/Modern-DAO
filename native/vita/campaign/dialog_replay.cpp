@@ -128,11 +128,12 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
 
 int replayDialogs(int argc, char **argv)
 {
-    const bool restored = argc == 14 && std::string_view(argv[11]) == "--objects";
+    const bool hasEffects = argc == 16 && std::string_view(argv[14]) == "--effects";
+    const bool restored = (argc == 14 || hasEffects) && std::string_view(argv[11]) == "--objects";
     if (argc < 11 || (argc > 12 && !restored)) {
         std::fprintf(stderr, "usage: dao_dialog_replay PRIVATE.dvc PRIVATE.dvs PRIVATE.dvp PRIVATE.dvg "
                      "PRIVATE.dvi PRIVATE.dvm PRIVATE.dva AREAS SINGLE.tlk CORE.tlk "
-                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX]\n");
+                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX [--effects PRIVATE.dve]]\n");
         return 2;
     }
     DialogBank dialogs(argv[1]);
@@ -150,6 +151,7 @@ int replayDialogs(int argc, char **argv)
     check(!actors.saves.empty(), "No saved actor table");
     unsigned slot = 0;
     std::optional<SavedObjects> objects;
+    std::optional<ActiveEffects> effects;
     std::string restoredArea;
     if (restored) {
         const std::string_view argument(argv[13]);
@@ -158,6 +160,7 @@ int replayDialogs(int argc, char **argv)
         check(parsed.ec == std::errc{} && parsed.ptr == end &&
               slot < actors.saves.size() && slot < plots.saves.size(), "Invalid saved snapshot index");
         objects = SavedObjects::read(argv[12],slot);
+        if (hasEffects) effects = ActiveEffects::read(argv[15],slot);
         restoredArea = index.find(objects->areaTag);
         check(!restoredArea.empty(), "Unknown saved area");
     }
@@ -210,7 +213,8 @@ int replayDialogs(int argc, char **argv)
                     auto context = base;
                     context.plotSnapshot = snapshot;
                     Scene scene;
-                    scene.load(context, area, module, save, objects ? &*objects : nullptr);
+                    scene.load(context, area, module, save, objects ? &*objects : nullptr,
+                               effects ? &*effects : nullptr);
                     walk(total, rules.scripts, talk, context, scene, scene.ids.at(entry.index), graph, last, save);
                 }
             }

@@ -1,10 +1,9 @@
 #include "saved_objects.h"
 #include "actor_io.h"
-#include "pages.h"
+#include "indexed_pack.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
-#include <memory>
 #include <set>
 
 namespace dao::vita::campaign {
@@ -13,8 +12,7 @@ using binary::Writer;
 using binary::Reader;
 using binary::require;
 constexpr unsigned magic = 0x314f5644; // DVO1
-constexpr unsigned maxSnapshots = 256, maxObjects = 32768;
-constexpr unsigned maxSize = 256u << 20;
+constexpr unsigned maxObjects = 32768;
 
 void putLocals(Writer &out, const Locals &locals)
 {
@@ -284,42 +282,11 @@ SavedObjects get(const world::Bytes &bytes)
 
 world::Bytes SavedObjects::encode(const std::vector<SavedObjects> &saves)
 {
-    require(!saves.empty() && saves.size() <= maxSnapshots);
-    std::vector<world::Bytes> rows;
-    unsigned start = unsigned(12 + 4*saves.size());
-    Writer index;
-    index.number(magic);
-    index.count(saves);
-    index.number(start);
-    for (const auto &save : saves) {
-        auto &bytes = rows.emplace_back(put(save));
-        require(bytes.size() <= maxSize - start);
-        start += unsigned(bytes.size());
-        index.number(start);
-    }
-    index.bytes.reserve(start);
-    for (const auto &bytes : rows) index.bytes.insert(index.bytes.end(), bytes.begin(), bytes.end());
-    return std::move(index.bytes);
+    return binary::pack(magic, saves, put);
 }
 
 SavedObjects SavedObjects::read(const std::string &path, unsigned snapshot)
 {
-    auto file = std::make_unique<detail::Pages>(path);
-    const auto count = file->word(4);
-    require(file->word(0) == magic && count <= maxSnapshots && snapshot < count &&
-            file->size() <= maxSize && file->word(8) == 12 + 4*count);
-    unsigned offset = file->word(8);
-    world::Bytes bytes;
-    for (unsigned i = 0; i < count; ++i) {
-        const auto end = file->word(12 + 4*i);
-        require(end > offset && end <= file->size() && end-offset <= binary::maximumSize);
-        if (i == snapshot) {
-            bytes.resize(end-offset);
-            file->copy(offset, bytes.data(), unsigned(bytes.size()));
-        }
-        offset = end;
-    }
-    require(offset == file->size());
-    return get(bytes);
+    return get(binary::unpack(magic, path, snapshot));
 }
 } // namespace dao::vita::campaign

@@ -174,7 +174,7 @@ struct Scene {
     std::vector<unsigned> ids;
 
     void load(AreaContext &context, const world::Area &area, const Module &module, const Snapshot &save,
-              const SavedObjects *saved = nullptr)
+              const SavedObjects *saved = nullptr, const ActiveEffects *effects = nullptr)
     {
         bindInstance(context.area, area, area.objects.front());
         std::vector<unsigned> matches, partyIds;
@@ -255,6 +255,24 @@ struct Scene {
             return it->second;
         });
         context.teams = &teams;
+        if (effects) {
+            check(saved && saved->module == effects->module && saved->area == effects->area,
+                  "Mismatched object and effect saves");
+            context.effects = effects;
+            context.nextEffectId = effects->nextId;
+            context.effectOwners = [this, areaId = effects->area](unsigned creator) {
+                std::vector<unsigned> members;
+                if (creator != areaId && !positions.count(creator)) return members;
+                for (const auto &[id, p] : positions) members.push_back(id);
+                // CCArea maintains objectIds in X order. A replay keeps
+                // ID order on ties because the save omits insertion history.
+                std::stable_sort(members.begin(), members.end(), [this](unsigned a, unsigned b) {
+                    return positions.at(a).x < positions.at(b).x;
+                });
+                members.push_back(areaId);
+                return members;
+            };
+        }
         context.savedActor = [this, &save, saved](unsigned id) -> const Actor * {
             if (const auto *found = save.findActor(id)) return found;
             if (saved) if (const auto *found = saved->findActor(id)) return found;

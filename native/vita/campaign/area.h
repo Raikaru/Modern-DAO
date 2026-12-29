@@ -147,6 +147,10 @@ struct AreaContext {
     unsigned nextEffectId{1};
     std::function<std::string(unsigned)> defaultDialog;
     std::function<std::shared_ptr<const Dialog>(const std::string &)> dialog;
+    const ActiveEffects *effects{};
+    // For GetEffectsByCreator, enumerate the creator's area object IDs
+    // in live area order, followed by the area ID. Empty for no area.
+    std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
 };
 struct LocalWrite {
     unsigned object;

@@ -1,21 +1,22 @@
 # Restoring the current area from a PC save
 
-The DVI5 party pack and DVO1 object pack take **the same ordered list of
+The DVI5 party, DVO1 object and DVE1 effect packs take **the same ordered list of
 saves**. A slot is the zero-based position in that list. It is independent
 of the save name, time, game slot or character. DVI1–4 remain usable for
-the older replay modes. Run both collectors on private copies and keep
+the older replay modes. Run all collectors on private copies and keep
 the packs outside the repository and the distributed application.
 
 ```sh
 set -- "$SAVE_A" "$SAVE_B" "$SAVE_C"
 "$BIN/dao_item_collect" "$GAME" "$WORK/party.dvi" "$@"
 "$BIN/dao_objects_collect" "$GAME" "$WORK/rules.dvg" "$WORK/world.dvo" "$@"
+"$BIN/dao_effect_collect" "$WORK/effects.dve" "$@"
 "$BIN/dao_objects_tests" "$WORK/world.dvo" "$WORK/party.dvi" "$WORK/module.dvm" \
     "$WORK/area.dva" "$WORK/areas"
 ```
 
 Use [worksheet](WORKSHEETS.md), [module](MODULE.md) and
-[world](INTERACTIONS.md) packs from the same installation. Both collectors
+[world](INTERACTIONS.md) packs from the same installation. All collectors
 require a new output file. The object reader checks offsets and lengths,
 loads only the requested slot, and checks IDs, row keys and field ranges.
 Matching module ID, area ID and area tag are necessary but cannot prove the
@@ -56,6 +57,31 @@ after its table and talk arguments. This invokes enter and exit events
 independently on active trigger placements. Neither probe moves the
 player, modifies a source save or models a continuous playthrough.
 
+## Script-visible effects
+
+Append `--effects "$WORK/effects.dve"` after the slot in either replay.
+The indexed DVE1 reader retains the original effect order per holder and
+the engine's next effect ID. Use `-DDAO_EFFECT_REPLAY="$WORK/effects.dve"`
+alongside `DAO_ITEM_REPLAY` to check counts with the interpreter. Bind
+`AreaContext::effects` to a stable `ActiveEffects` instance and seed
+`nextEffectId` from `nextId`. Inspect `AreaEffects::nextEffectId` when
+committing a successful dispatch.
+
+`GetEffects` and `GetHasEffect` filter on type, ability, creator, duration
+type and ID. Both exclude invalid effects. A supplied ability of −1 is
+also a wildcard for these two commands. `GetEffectsByCreator` keeps the
+ability value as given. Its `effectOwners(creator)` callback returns
+the area's object IDs in current X order and then the area ID. The replay
+uses ID order for X ties where the original insertion history is unknown.
+An invalid creator or one outside an area produces an empty result.
+
+The VM exposes an immutable value for each match. A script can then
+index, copy, compare and update the value without changing its source.
+If the same handler needs to query an object with a pending effect
+application, it stops until the host can evaluate the application.
+Engine-private animation, expiry, synchronization and ability handlers
+still need simulation. This pack preserves script-visible parameters only.
+
 ## Checks on private data
 
 The Linux replay collected five saves into 42,476 bytes of DVI5 and
@@ -68,6 +94,13 @@ and 288 sets of local variables. Repeated saves can contain the same NPCs.
 Linux x86-64 and ARM Linux Cortex-A9 under QEMU produced identical
 counts and the same placement and map digest (`d3af0527`). The separate
 VitaSDK build linked successfully.
+
+The corresponding 18,346-byte DVE1 contains 216 effects across 321
+holders, including holders with empty lists. A separate direct GFF4
+extraction and both interpreter builds agreed on digest `f5caa2ee`.
+It includes owner IDs, next IDs, script query fields and the saved
+integer, float, object and string arrays. Restoring these effects cleared
+the outstanding `GetEffects` trigger in all three Forest snapshots.
 
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -20,5 +22,26 @@ struct ScriptEffect {
 struct EffectApplication {
     unsigned target;
     ScriptEffect effect;
+};
+// EffectList::CollectMatchingEffects preserves insertion order and always
+// skips invalid effects on script reads. An ability ID of zero is a wildcard.
+struct EffectQuery {
+    int type{}, ability{}, durationType{};
+    unsigned creator{~0u}, id{~0u};
+    bool matches(const ScriptEffect &value) const
+    {
+        return !value.invalid && (!type || value.type == type) &&
+               (creator == ~0u || value.creator == creator) &&
+               (!ability || value.ability == ability) && (id == ~0u || value.id == id) &&
+               (!durationType || value.durationType == durationType);
+    }
+};
+// The save collector records script-visible values, not the internal
+// effect-manager state needed to resume a visual effect or timed action.
+struct ActiveEffects {
+    unsigned module{~0u}, area{~0u}, nextId{1};
+    std::map<unsigned, std::vector<ScriptEffect>> byOwner;
+    static ActiveEffects read(const std::string &path, unsigned slot);
+    static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);
 };
 } // namespace dao::vita::campaign
