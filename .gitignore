@@ -27,6 +27,19 @@ UserData/
 *.o
 *.so
 *.dds
+*.dav
+*.vpk
+*.velf
+*.self
+**/dao-area/
+**/dao-physics/
+area-result-*.csv
+area-result-*.txt
+area-result-*.png
+area-request-*.txt
+area-online-*.txt
+area-closed-*.txt
+area-failed-*.txt
 
 # VS, CMake and the build folders used in the port documentation
 .vs/

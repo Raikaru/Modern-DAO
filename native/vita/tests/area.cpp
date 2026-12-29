@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
 
 namespace {
@@ -173,6 +174,20 @@ int main(int argc, char **argv) try
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];
+    if (argc == 4 && std::strcmp(argv[2],"--write-physics") == 0) {
+        // Host and QEMU reports remain tagged as host even on ARM.
+        for (auto id : {AreaId::forest,AreaId::ruins,AreaId::denerim}) {
+            const Benchmark job{directory,std::string(32,'0'),id,{},{}};
+            const auto csv = physicsBenchmark(job);
+            const auto path = std::string(argv[3]) + "/" + areaName(id) + "-physics.csv";
+            std::ofstream file(path,std::ios::binary);
+            file << csv;
+            file.close();
+            expect(bool(file),"writing physics CSV");
+            expect(csv.find(",FAIL\n") == std::string::npos,"failed host workload");
+        }
+        return 0;
+    }
 #ifndef _WIN32
     if (argc == 3 && std::strcmp(argv[2],"--listen") == 0) {
         const auto error = linked(directory,renderer,previousCheckpoint(directory));
@@ -180,6 +195,7 @@ int main(int argc, char **argv) try
         return 0;
     }
 #endif
+    expect(argc == 2,"usage: dao_area_host PACKS [--listen | --write-physics OUTPUT]");
     for (auto a : {AreaId::forest,AreaId::ruins,AreaId::denerim}) exercise(renderer,directory,a);
     return 0;
 } catch (const std::exception &e) {

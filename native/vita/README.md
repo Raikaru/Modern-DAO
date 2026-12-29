@@ -1,5 +1,9 @@
 # DAO Physics on Vita
 
+For actual area loading, animated walking and native GXM rendering, see
+[DAO Trail](area/README.md) and the [hardware progress tracker](PROGRESS.md).
+The original smoke benchmark below uses a separate package and title.
+
 This small benchmark runs the same six physics workloads on Vita and a
 development PC. Both builds link the game's `dao_collision` target from
 [`native/collision.cmake`](../collision.cmake). All geometry, motion and
