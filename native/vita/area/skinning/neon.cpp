@@ -18,13 +18,12 @@ struct Columns {
 
 Columns transpose(const Palette &bone)
 {
-    const auto xy = vtrnq_f32(vld1q_f32(bone.m), vld1q_f32(bone.m+4));
-    const auto last = vld1q_f32(bone.m+8);
-    const auto zz = vtrnq_f32(last, last);
-    return {vcombine_f32(vget_low_f32(xy.val[0]), vget_low_f32(zz.val[0])),
-            vcombine_f32(vget_low_f32(xy.val[1]), vget_low_f32(zz.val[1])),
-            vcombine_f32(vget_high_f32(xy.val[0]), vget_high_f32(zz.val[0])),
-            vcombine_f32(vget_high_f32(xy.val[1]), vget_high_f32(zz.val[1]))};
+    // Deinterleave the first two rows and duplicate the last. Both loads
+    // end within the 3x4 matrix, even at the end of a palette.
+    const auto xy = vld4_f32(bone.m);
+    const auto zz = vld4_dup_f32(bone.m+8);
+    return {vcombine_f32(xy.val[0], zz.val[0]), vcombine_f32(xy.val[1], zz.val[1]),
+            vcombine_f32(xy.val[2], zz.val[2]), vcombine_f32(xy.val[3], zz.val[3])};
 }
 
 inline float32x4_t rotate(const Columns &bone, float32x4_t v)
@@ -37,20 +36,36 @@ inline float32x4_t rotate(const Columns &bone, float32x4_t v)
 
 inline void store(Vertex &out, float32x4_t p, float32x4_t n)
 {
-    out.x = vgetq_lane_f32(p, 0);
-    out.y = vgetq_lane_f32(p, 1);
-    out.z = vgetq_lane_f32(p, 2);
+    vst1_u8(reinterpret_cast<std::uint8_t *>(&out), vreinterpret_u8_f32(vget_low_f32(p)));
+    vst1_lane_f32(&out.z, vget_high_f32(p), 0);
 
-    // Preserve the original order, exact VFP square root and divide,
-    // including the zero-normal guard and truncation towards zero.
+    // Reduce (x² + y²) + z² in registers. Keep the original order, VFP
+    // square root and divide, zero-normal guard and truncation toward zero.
     const auto sq = vmulq_f32(n, n);
-    const float length = std::sqrt(vgetq_lane_f32(sq, 0) + vgetq_lane_f32(sq, 1) + vgetq_lane_f32(sq, 2));
+    const auto xy = vpadd_f32(vget_low_f32(sq), vget_low_f32(sq));
+    const float length = std::sqrt(vget_lane_f32(vadd_f32(xy, vget_high_f32(sq)), 0));
     const auto scaled = vmulq_n_f32(n, 127.f / std::max(.001f, length));
     const auto clamped = vmaxq_f32(vdupq_n_f32(-127.f), vminq_f32(scaled, vdupq_n_f32(127.f)));
-    const auto normal = vcvtq_s32_f32(clamped);
-    out.nx = std::int8_t(vgetq_lane_s32(normal, 0));
-    out.ny = std::int8_t(vgetq_lane_s32(normal, 1));
-    out.nz = std::int8_t(vgetq_lane_s32(normal, 2));
+    const auto half = vmovn_s32(vcvtq_s32_f32(clamped));
+    const auto bytes = vmovn_s16(vcombine_s16(half, half));
+    vst1_lane_s8(&out.nx, bytes, 0);
+    vst1_lane_s8(&out.ny, bytes, 1);
+    vst1_lane_s8(&out.nz, bytes, 2);
+}
+
+template<unsigned lane>
+inline void accumulate(const Skin &s, const Columns *columns, unsigned count,
+                       float32x4_t factors, float32x4_t point, float32x4_t normal,
+                       float32x4_t &p, float32x4_t &n)
+{
+    if (!s.weight[lane] || s.bone[lane] >= count) return;
+    const auto &bone = columns[s.bone[lane]];
+    // ARMv7 lane indices are immediate operands. Keep all factors in one
+    // vector through the four ordered bone contributions.
+    const auto pair = lane < 2 ? vget_low_f32(factors) : vget_high_f32(factors);
+    const auto position = vaddq_f32(rotate(bone, point), bone.translation);
+    p = vaddq_f32(p, vmulq_lane_f32(position, pair, lane % 2));
+    n = vaddq_f32(n, vmulq_lane_f32(rotate(bone, normal), pair, lane % 2));
 }
 } // namespace
 
@@ -58,6 +73,7 @@ void applyNeon(const Vertex *bind, const Skin *weights, Vertex *result, unsigned
                const Palette *pose, unsigned boneCount)
 {
     static_assert(offsetof(Vertex, rgba) == 12 && offsetof(Vertex, nx) == 20 && sizeof(Vertex) == 24);
+    static_assert(offsetof(Skin, weight) == 4 && sizeof(Skin) == 8);
     alignas(16) Columns columns[256]; // one entry per possible byte bone ID
     for (unsigned i = 0; i < boneCount; ++i) columns[i] = transpose(pose[i]);
 
@@ -76,14 +92,13 @@ void applyNeon(const Vertex *bind, const Skin *weights, Vertex *result, unsigned
             p = vaddq_f32(zero, vaddq_f32(rotate(bone, point), bone.translation));
             n = vaddq_f32(zero, rotate(bone, normal));
         } else {
-            for (unsigned w = 0; w < 4; ++w) {
-                if (!s.weight[w] || s.bone[w] >= boneCount) continue;
-                const auto &bone = columns[s.bone[w]];
-                const float factor = s.weight[w] * (1.f / 255);
-                const auto position = vaddq_f32(rotate(bone, point), bone.translation);
-                p = vaddq_f32(p, vmulq_n_f32(position, factor));
-                n = vaddq_f32(n, vmulq_n_f32(rotate(bone, normal), factor));
-            }
+            const auto lanes = vmovl_u8(vld1_u8(reinterpret_cast<const std::uint8_t *>(&s)));
+            const auto raw = vcvtq_f32_u32(vmovl_u16(vget_high_u16(lanes)));
+            const auto factors = vmulq_n_f32(raw, 1.f/255);
+            accumulate<0>(s, columns, boneCount, factors, point, normal, p, n);
+            accumulate<1>(s, columns, boneCount, factors, point, normal, p, n);
+            accumulate<2>(s, columns, boneCount, factors, point, normal, p, n);
+            accumulate<3>(s, columns, boneCount, factors, point, normal, p, n);
         }
         store(result[i], p, n);
     }

@@ -123,6 +123,49 @@ void synthetic()
     comparison.finish("synthetic");
 }
 
+void weightLanes()
+{
+    // Exhaust every byte weight in every lane, including sparse and rigid
+    // influences. Nontrivial transforms exercise rounding and byte stores.
+    const std::array<Palette,4> bones{{
+        {{1,0,0,17, 0,.375f,0,-3, 0,0,1,4}},
+        {{.75f,.5f,.25f,3, 0,.125f,-1,9, 1,-1,-.625f,0}},
+        {{-.5f,1,0,1, 2,-.25f,1,0, 0,0,-1,5}},
+        {{0,.0625f,0,.5f, -1,0,0,-2, 0,-.9375f,0,2}}
+    }};
+    std::vector<Vertex> input;
+    std::vector<Skin> skins;
+    for (unsigned weight = 0; weight < 256; ++weight) {
+        for (unsigned lane = 0; lane < 4; ++lane) {
+            for (unsigned split : {1u, 3u}) {
+                const auto remainder = 255-weight;
+                Skin s{{0,1,2,3},{}};
+                s.weight[lane] = std::uint8_t(weight);
+                s.weight[(lane+1)%4] = std::uint8_t(remainder/split);
+                s.weight[(lane+2)%4] = std::uint8_t((remainder - remainder/split)/2);
+                s.weight[(lane+3)%4] = std::uint8_t(remainder - remainder/split - s.weight[(lane+2)%4]);
+                const auto x = int(weight)-127;
+                input.push_back({x*.13f, x*-.027f, lane*.25f, 0xafff5500u | weight,
+                                 std::uint16_t(weight), std::uint16_t(lane),
+                                 std::int8_t(x-1), std::int8_t(127-int(weight)), std::int8_t(lane*21), -3});
+                skins.push_back(s);
+            }
+        }
+    }
+    Comparison comparison;
+    comparison.mesh(input.data(), skins.data(), unsigned(input.size()), bones.data(), unsigned(bones.size()));
+    auto inplace = input;
+    skinning::apply(inplace.data(), skins.data(), inplace.data(), unsigned(input.size()),
+                    bones.data(), unsigned(bones.size()), true);
+    for (unsigned i = 0; i < input.size(); ++i) {
+        auto expected = input[i];
+        reference(input[i], skins[i], bones.data(), expected);
+        comparison.compare(inplace[i], expected);
+    }
+    comparison.poses = 1;
+    comparison.finish("weight lanes");
+}
+
 #ifdef DAO_SKINNING_PACKS
 void animation(const char *directory, AreaId area)
 {
@@ -169,6 +212,7 @@ int main(int argc, char **argv)
 {
     try {
         synthetic();
+        weightLanes();
 #ifdef DAO_SKINNING_PACKS
         if (argc == 2) {
             for (auto area : {AreaId::forest, AreaId::ruins, AreaId::denerim}) animation(argv[1], area);
