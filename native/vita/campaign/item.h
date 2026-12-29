@@ -47,6 +47,11 @@ struct Actor : Object {
     std::optional<std::array<float, 3>> position;
     int gender{-1};
     std::optional<int> stealth;
+    std::optional<int> team, autoLevel;
+    std::optional<bool> immortal, canLevelUp;
+    std::optional<unsigned> appearance;
+    std::string resource;
+    std::optional<std::string> conversation;
 };
 struct UseEvent {
     const Actor &actor;

@@ -7,6 +7,7 @@
 #include "campaign/worksheets.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 
@@ -127,9 +128,11 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
 
 int replayDialogs(int argc, char **argv)
 {
-    if (argc < 11 || argc > 12) {
+    const bool restored = argc == 14 && std::string_view(argv[11]) == "--objects";
+    if (argc < 11 || (argc > 12 && !restored)) {
         std::fprintf(stderr, "usage: dao_dialog_replay PRIVATE.dvc PRIVATE.dvs PRIVATE.dvp PRIVATE.dvg "
-                     "PRIVATE.dvi PRIVATE.dvm PRIVATE.dva AREAS SINGLE.tlk CORE.tlk [AREA_RESOURCE]\n");
+                     "PRIVATE.dvi PRIVATE.dvm PRIVATE.dva AREAS SINGLE.tlk CORE.tlk "
+                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX]\n");
         return 2;
     }
     DialogBank dialogs(argv[1]);
@@ -145,7 +148,20 @@ int replayDialogs(int argc, char **argv)
     Index index;
     for (auto &name : rules.areas) index.add(world::Area::read(argv[8], name));
     check(!actors.saves.empty(), "No saved actor table");
-    auto &save = actors.saves.front();
+    unsigned slot = 0;
+    std::optional<SavedObjects> objects;
+    std::string restoredArea;
+    if (restored) {
+        const std::string_view argument(argv[13]);
+        const auto end = argument.data()+argument.size();
+        const auto parsed = std::from_chars(argument.data(),end,slot);
+        check(parsed.ec == std::errc{} && parsed.ptr == end &&
+              slot < actors.saves.size() && slot < plots.saves.size(), "Invalid saved snapshot index");
+        objects = SavedObjects::read(argv[12],slot);
+        restoredArea = index.find(objects->areaTag);
+        check(!restoredArea.empty(), "Unknown saved area");
+    }
+    auto &save = actors.saves.at(slot);
     auto base = prepare(save, index);
     base.module = module.instantiate(base.module.id);
     base.worksheets = &tables;
@@ -153,27 +169,48 @@ int replayDialogs(int argc, char **argv)
     base.statistics = &statistics;
     base.plots = &plots;
     base.bank = &bank;
+    base.dialog = [&](const std::string &name) { return dialogs.load(name); };
     base.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
     base.readSetting = [](auto, auto) { return std::string{}; };
     base.hasCutscene = [&](std::string_view name) { return module.cutscenes.count(key(name)) != 0; };
     Totals total;
+    unsigned unassigned{}, inactive{}, dead{};
     for (auto &name : rules.areas) {
         if (argc == 12 && name != argv[11]) continue;
+        if (objects && name != restoredArea) continue;
         auto area = world::Area::read(argv[8], name);
+        const auto matches = objects ? objects->match(area) : std::vector<unsigned>{};
+        const auto partyIds = objects ? objects->partyPlacements(area, save, matches) : std::vector<unsigned>{};
         for (auto &entry : area.behaviors) {
             auto ref = area.text(entry.conversation);
             if (ref.empty()) continue;
+            if (objects && partyIds.at(entry.index) != ~0u) {
+                const auto *actor = save.findActor(partyIds[entry.index]);
+                check(actor, "Missing party dialogue owner");
+                if (!actor->active) { ++inactive; continue; }
+                const auto hp = statistics.get(base, {}, actor->id, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                                                ScriptConst::PROPERTY_VALUE_CURRENT);
+                if (hp < 1) { ++dead; continue; }
+            } else if (objects) {
+                if (matches.at(entry.index) == ~0u) { ++unassigned; continue; }
+                const auto &saved = objects->objects.at(matches.at(entry.index));
+                if (!saved.active.value_or(area.objects.at(entry.index).active != 0)) { ++inactive; continue; }
+                if (saved.type == ScriptConst::OBJECT_TYPE_CREATURE && saved.health && *saved.health < 1) {
+                    ++dead;
+                    continue;
+                }
+            }
             ++total.owners;
-            total.active += area.objects.at(entry.index).active != 0;
+            total.active += restored || area.objects.at(entry.index).active != 0;
             auto graph = dialogs.load(std::string(ref));
             if (!graph) { ++total.missing; continue; }
-            for (unsigned snapshot : {~0u, 0u}) {
-                if (snapshot == 0 && plots.saves.empty()) continue;
+            for (unsigned snapshot : {~0u, slot}) {
+                if ((snapshot == ~0u && restored) || (snapshot == 0 && plots.saves.empty())) continue;
                 for (bool last : {false, true}) {
                     auto context = base;
                     context.plotSnapshot = snapshot;
                     Scene scene;
-                    scene.load(context, area, module, save);
+                    scene.load(context, area, module, save, objects ? &*objects : nullptr);
                     walk(total, rules.scripts, talk, context, scene, scene.ids.at(entry.index), graph, last, save);
                 }
             }
@@ -188,8 +225,13 @@ int replayDialogs(int argc, char **argv)
                 total.plotReads, total.plotScripts, total.plotWrites, total.persistent, total.actorSwitches,
                 total.signals);
     for (auto &[failure, count] : total.blocked) std::printf("blocked=%u %s\n", count, failure.c_str());
-    check(total.owners && total.walks, "No assigned dialogue graph found");
-    check(total.visible != 0, "No localized dialogue lines reached");
+    if (restored) {
+        std::printf("snapshot=%u unmatched=%u inactive=%u dead=%u\n", slot,unassigned,inactive,dead);
+        check(total.owners + unassigned + inactive + dead > 0, "No dialogue assignments in saved area");
+    } else {
+        check(total.owners && total.walks, "No assigned dialogue graph found");
+        check(total.visible != 0, "No localized dialogue lines reached");
+    }
     return 0;
 }
 } // namespace dao::vita::campaign::replay

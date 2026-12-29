@@ -3,9 +3,11 @@
 #include "campaign/module.h"
 #include "campaign/interaction.h"
 #include "campaign/search.h"
+#include "campaign/saved_objects.h"
 #include "campaign/party.h"
 #include "Game/ScriptConstants.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <set>
@@ -112,12 +114,28 @@ struct ReplayScene {
         names.add(tag, id);
         return id;
     }
-    void bind(const Module &module, AreaContext &context)
+    void restore(const Object &row, int type, bool active, bool named)
+    {
+        check(reserved.insert(row.id).second, "Saved ID collision");
+        auto &entry = objects[row.id];
+        entry.id = row.id;
+        entry.tag = row.tag;
+        entry.type = type;
+        entry.active = active;
+        if (named) names.add(row.tag, row.id);
+    }
+    void bind(const Module &module, AreaContext &context, const SavedObjects *saved = nullptr)
     {
         reserved = {context.area.id, context.module.id};
         for (auto &member : context.party) reserved.insert(member.id);
         if (context.pool) for (auto &member : *context.pool) reserved.insert(member.id);
-        for (auto &map : module.maps) {
+        if (saved) {
+            travel = saved->restoreTravel(module, names);
+            for (auto &map : saved->maps) {
+                restore(map, ScriptConst::OBJECT_TYPE_MAP, true, false);
+                for (auto &pin : map.pins) restore(pin, ScriptConst::OBJECT_TYPE_MAPPATCH, true, false);
+            }
+        } else for (auto &map : module.maps) {
             const auto id = add(map.tag, ScriptConst::OBJECT_TYPE_MAP, true);
             std::vector<unsigned> pins;
             for (auto &pin : map.pins) pins.push_back(add(pin.tag, ScriptConst::OBJECT_TYPE_MAPPATCH, true));
@@ -132,6 +150,7 @@ struct ReplayScene {
                 entry.tag = member.tag;
                 entry.type = ScriptConst::OBJECT_TYPE_CREATURE;
                 entry.active = member.active;
+                if (saved) saved->overlayLocals(member.id, entry.locals);
             }
         } else for (auto &member : context.party) names.add(member.tag, member.id);
         context.byTag = [this](std::string_view tag, int i) { return names.find(tag, i); };
@@ -151,16 +170,39 @@ struct Scene {
     std::map<unsigned, unsigned> appearances;
     std::map<unsigned, bool> alive;
     std::map<unsigned, Actor> traits;
+    std::map<unsigned, std::string> conversations;
     std::vector<unsigned> ids;
 
-    void load(AreaContext &context, const world::Area &area, const Module &module, const Snapshot &save)
+    void load(AreaContext &context, const world::Area &area, const Module &module, const Snapshot &save,
+              const SavedObjects *saved = nullptr)
     {
         bindInstance(context.area, area, area.objects.front());
-        registry.bind(module, context);
+        std::vector<unsigned> matches, partyIds;
+        if (saved) {
+            check(save.areaId == saved->area && save.moduleId == saved->module &&
+                  world::equal(save.area, saved->areaTag), "Mismatched actor and area saves");
+            context.module.id = saved->module;
+            context.area.id = saved->area;
+            saved->overlayLocals(context.module.id, context.module.locals);
+            saved->overlayLocals(context.area.id, context.area.locals);
+            matches = saved->match(area);
+            partyIds = saved->partyPlacements(area, save, matches);
+        }
+        registry.bind(module, context, saved);
+        if (saved) for (const auto &row : saved->objects) {
+            registry.restore(row, row.type, row.active.value_or(true), true);
+            saved->overlayLocals(row.id, registry.objects.at(row.id).locals);
+            if (row.position) positions[row.id] = *row.position;
+            if (row.health) alive[row.id] = *row.health >= 1;
+            if (row.interactive) interactive[row.id] = *row.interactive;
+            if (row.group) groups[row.id].group = *row.group;
+            teams.add(row.id, unsigned(row.type), row.team.value_or(-1));
+        }
         if (save.pool && !save.area.empty() && world::equal(save.area, context.area.tag))
             for (const auto &actor : save.party) if (actor.position) {
                 const auto &p = *actor.position;
                 positions[actor.id] = {p[0],p[1],p[2]};
+                teams.add(actor.id, ScriptConst::OBJECT_TYPE_CREATURE, actor.team.value_or(-1));
                 for (const auto &field : actor.saved)
                     if (field.list == SavedStat::List::ordinary &&
                         field.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH && field.current)
@@ -168,19 +210,32 @@ struct Scene {
             }
         ids.resize(area.objects.size(), ~0u);
         for (std::size_t i = 1; i < area.objects.size(); ++i) {
+            const auto *entry = area.behavior(unsigned(i));
+            if (saved && matches[i] == ~0u) {
+                if (partyIds[i] != ~0u) {
+                    ids[i] = partyIds[i];
+                    if (entry) conversations[partyIds[i]] = area.text(entry->conversation);
+                }
+                continue;
+            }
+            const auto *original = saved ? &saved->objects.at(matches[i]) : nullptr;
             const auto &row = area.objects[i];
             ScriptObject object;
             bindInstance(object, area, row);
             if (object.type == ScriptConst::OBJECT_TYPE_INVALID) continue;
-            const auto id = registry.add(object.tag, object.type, object.active);
+            const auto id = original ? original->id : registry.add(object.tag, object.type, object.active);
+            if (original) {
+                object.active = original->active.value_or(object.active);
+                saved->overlayLocals(id, object.locals);
+            }
             ids[i] = id;
             object.id = id;
             registry.objects[id] = std::move(object);
             positions.emplace(id, row.feet);
             if (row.appearance != world::unknown) appearances[id] = row.appearance;
-            if (row.interactive != world::unknown) interactive[id] = row.interactive != 0;
-            const auto *entry = area.behavior(unsigned(i));
-            teams.add(id, unsigned(registry.objects.at(id).type), entry ? int(entry->team) : -1);
+            if (row.interactive != world::unknown) interactive.emplace(id, row.interactive != 0);
+            if (entry) conversations[id] = area.text(entry->conversation);
+            if (!saved) teams.add(id, unsigned(registry.objects.at(id).type), entry ? int(entry->team) : -1);
             if (entry && entry->stealth != world::unknown) {
                 traits[id].id = id;
                 traits[id].stealth = int(entry->stealth);
@@ -189,8 +244,10 @@ struct Scene {
                 traits[id].id = id;
                 traits[id].race = int(entry->race);
             }
-            if (entry && entry->group != world::unknown)
-                groups[id] = {entry->group, entry->overrideSet != 0, entry->overrideValue != 0};
+            if (entry && entry->group != world::unknown) {
+                const auto group = original ? original->group.value_or(entry->group) : entry->group;
+                groups[id] = {group, entry->overrideSet != 0, entry->overrideValue != 0};
+            }
         }
         bindParty(context, save, [&](unsigned id) {
             const auto it = groups.find(id);
@@ -198,16 +255,41 @@ struct Scene {
             return it->second;
         });
         context.teams = &teams;
-        context.savedActor = [this, &save](unsigned id) -> const Actor * {
+        context.savedActor = [this, &save, saved](unsigned id) -> const Actor * {
             if (const auto *found = save.findActor(id)) return found;
+            if (saved) if (const auto *found = saved->findActor(id)) return found;
             const auto it = traits.find(id);
             return it == traits.end() ? nullptr : &it->second;
         };
-        context.appearance = [this](unsigned id) {
+        context.immortal = [lookup = context.savedActor](unsigned id) -> std::optional<bool> {
+            if (auto *actor = lookup(id)) return actor->immortal;
+            return {};
+        };
+        context.defaultDialog = [this, lookup = context.savedActor](unsigned id) {
+            if (auto it = conversations.find(id); it != conversations.end()) return it->second;
+            if (auto *actor = lookup(id); actor && actor->conversation) return *actor->conversation;
+            throw UnsupportedScript("Missing object dialogue reference");
+        };
+        context.appearance = [this, lookup = context.savedActor](unsigned id) {
+            if (auto *actor = lookup(id); actor && actor->appearance) return *actor->appearance;
             auto it = appearances.find(id);
             if (it == appearances.end()) throw UnsupportedScript("Missing actor appearance");
             return it->second;
         };
+        if (saved) {
+            auto lookup = context.savedActor;
+            context.hasAbility = [lookup](unsigned id, int ability) {
+                auto *actor = lookup(id);
+                if (!actor || actor->saved.empty()) throw UnsupportedScript("Missing saved abilities");
+                return std::find(actor->abilities.begin(),actor->abilities.end(),ability) != actor->abilities.end();
+            };
+            context.modalActive = [lookup](unsigned id, int ability) {
+                auto *actor = lookup(id);
+                if (!actor || !actor->activeModals) throw UnsupportedScript("Missing saved modals");
+                auto &active = *actor->activeModals;
+                return std::find(active.begin(),active.end(),ability) != active.end();
+            };
+        }
         context.interactive = [this](unsigned id) {
             const auto it = interactive.find(id);
             if (it == interactive.end()) throw UnsupportedScript("Missing object interaction state");

@@ -20,6 +20,8 @@ struct Snapshot {
     std::vector<Actor> reserve;
     std::optional<int> money;
     std::string area;
+    unsigned moduleId{~0u}, areaId{~0u}, partyId{~0u};
+    std::optional<int> autoLevelDefault;
     const Actor *findActor(unsigned id) const;
 };
 struct Catalog {

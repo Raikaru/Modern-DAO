@@ -1,4 +1,5 @@
 #include "campaign/catalog.h"
+#include "save_actor.h"
 #include "tables.h"
 #include "convert/gff3.h"
 #include "data/resources.h"
@@ -93,64 +94,13 @@ void readEquipment(const Installation &game, Catalog &catalog)
     }
 }
 
-Actor readActor(Gff::Record row, const Rules &rules)
+Actor readActor(Gff::Record row, const Rules &rules, const Installation &game)
 {
-    Actor member;
-    member.id = row.number(ObjectID);
-    member.tag = row.text(SavegameObjectTag);
-    if (member.tag.empty()) member.tag = row.text(TemplateResRef);
-    member.race = int(row.number(SavegameCreatureRace));
-    if (row.has(Position) && row.kind(Position) == 10)
-        member.position = row.get<std::array<float, 3>>(Position);
-    if (row.has(SavegameAppearance)) {
-        const auto appearance = row.child(SavegameAppearance);
-        if (appearance.has(SavegameAppearanceGender))
-            member.gender = int(appearance.number(SavegameAppearanceGender));
-    }
-    if (row.has(SavegameCreatureStealth)) member.stealth = int(row.number(SavegameCreatureStealth));
-    member.followerState = int(row.number(SavegamePartyMembers));
-    member.active = member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
-                    member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE;
-
-    const auto stats = row.child(SavegameCreatureStats);
-    if (stats.has(SavegameCreatureModalAbilityList)) {
-        const auto list = stats.integers(SavegameCreatureModalAbilityList);
-        auto &modals = member.activeModals.emplace();
-        for (size_t i = 0; i < list.size; i += 4) modals.push_back(list.get<std::int32_t>(i));
-    }
-    // CCCreatureStats::Load assigns the three lists to ability types 1..3.
-    unsigned type = 0;
-    for (auto field : {SavegameTalentList, SavegameSpellList, SavegameSkillList}) {
-        ++type;
-        const auto list = stats.words(field);
-        for (size_t i = 0; i < list.size; i += 4) {
-            const auto ability = list.word(i);
-            const auto found = rules.abilityTypes.find(ability);
-            if (found != rules.abilityTypes.end() && found->second == type)
-                member.abilities.push_back(int(ability));
-        }
-    }
-    // Preserve sparse input fields, including the heroic and party lists.
-    // Calculated totals require the original derived rules and effects.
-    unsigned index = 0;
-    for (auto field : {SavegameStatList, SavegameHeroicStatList, SavegameHeroicPartyStatList}) {
-        const auto list = SavedStat::List(index++);
-        if (!stats.has(field)) continue;
-        for (auto row : stats.children(field)) {
-            SavedStat value;
-            value.list = list;
-            value.id = row.number(SavegameStatPropertyIndex);
-            if (row.has(SavegameStatPropertyBase)) value.base = row.get<float>(SavegameStatPropertyBase);
-            if (row.has(SavegameStatPropertyModifier))
-                value.modifier = row.get<float>(SavegameStatPropertyModifier);
-            if (row.has(SavegameStatPropertyCurrent)) {
-                value.current = row.get<float>(SavegameStatPropertyCurrent);
-                value.regen = int(row.number(SavegameStatPropertyRegen));
-                value.combatRegen = int(row.number(SavegameStatPropertyComRegen));
-            }
-            member.saved.push_back(value);
-        }
-    }
+    Actor member = saved::traits(row, game);
+    saved::attributes(member, row.child(SavegameCreatureStats), [&](unsigned ability, unsigned type) {
+        const auto found = rules.abilityTypes.find(ability);
+        return found != rules.abilityTypes.end() && found->second == type;
+    });
     // CreatureProperties starts with zeroed definitions, then restores
     // sparse values in order. A zero engine link has no derived component.
     for (auto &[id, definition] : rules.limits) {
@@ -174,10 +124,17 @@ Snapshot readParty(const char *path, const Rules &rules, const Installation &gam
     Snapshot result;
     const auto hero = root.child(SavegamePlayerchar).child(SavegamePlayerCharChar);
     const auto party = root.child(SavegamePartyList);
-    result.party.push_back(readActor(hero, rules));
+    result.party.push_back(readActor(hero, rules, game));
     result.leader = party.number(SavegamePartyLeader);
     result.controlled = party.number(SavegameSelectedCharacter);
     result.area = data::activeArea(root);
+    result.moduleId = root.child(SavegameCampaign).number(ObjectID);
+    result.partyId = party.number(ObjectID);
+    for (auto area : root.children(SavegameAreaList))
+        if (data::lower(area.text(Tag)) == result.area) result.areaId = area.number(ObjectID);
+    require(result.areaId != ~0u, "Missing saved area ID");
+    if (party.has(SavegamePartyAutoLevelDefault))
+        result.autoLevelDefault = int(party.number(SavegamePartyAutoLevelDefault));
     if (party.has(SavegameMoney)) result.money = int(party.number(SavegameMoney));
     auto &seen = result.seenLines.emplace();
     if (party.has(SavegamePartySeenLines)) {
@@ -233,8 +190,8 @@ Snapshot readParty(const char *path, const Rules &rules, const Installation &gam
         const auto &member = pool.back();
         if (member.active && (member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
                               member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE))
-            result.party.push_back(readActor(row, rules));
-        else result.reserve.push_back(readActor(row, rules));
+            result.party.push_back(readActor(row, rules, game));
+        else result.reserve.push_back(readActor(row, rules, game));
     }
     return result;
 }

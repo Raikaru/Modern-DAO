@@ -9,9 +9,11 @@
 #include "campaign/party.h"
 #include "campaign/stage.h"
 #include "campaign/talk.h"
+#include "campaign/dialog.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -249,13 +251,29 @@ int replayAreas(int argc, char **argv)
         talk.add(argv[arg+2]);
         arg += 3;
     }
+    std::optional<DialogBank> dialogs;
+    if (arg + 1 < argc && std::string_view(argv[arg]) == "--dialogs") {
+        dialogs.emplace(argv[arg+1]);
+        arg += 2;
+    }
     const bool crossings = arg < argc && std::string_view(argv[arg]) == "--triggers";
     if (crossings) ++arg;
+    std::optional<SavedObjects> saved;
+    unsigned slot = 0;
+    if (crossings && arg+3 == argc && std::string_view(argv[arg]) == "--objects") {
+        const std::string_view value(argv[arg+2]);
+        const auto end = value.data()+value.size();
+        const auto parsed = std::from_chars(value.data(), end, slot);
+        check(parsed.ec == std::errc{} && parsed.ptr == end, "Invalid snapshot index");
+        saved = SavedObjects::read(argv[arg+1], slot);
+        arg += 3;
+    }
     if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-') ||
         (crossings && (!modulePath || !plotPath))) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
-                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--triggers] [AREA_RESOURCE]\n");
+                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--dialogs PRIVATE.dvc] [--triggers] "
+                     "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX]\n");
         return 2;
     }
     const auto bytes = read(argv[1]);
@@ -264,7 +282,9 @@ int replayAreas(int argc, char **argv)
     const auto actors = Replay::decode(read(argv[3]));
     Index index;
     for (const auto &name : rules.areas) index.add(world::Area::read(argv[2], name));
-    auto context = prepare(actors.saves.front(), index);
+    check(slot < actors.saves.size(), "Missing actor snapshot");
+    auto context = prepare(actors.saves.at(slot), index);
+    if (dialogs) context.dialog = [&](const std::string &name) { return dialogs->load(name); };
     if (talk.count()) context.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
     Totals total;
     TriggerTotals triggers;
@@ -286,7 +306,8 @@ int replayAreas(int argc, char **argv)
         check(plots->saves.empty() || plots->saves.size() == actors.saves.size(), "Plot snapshot count mismatch");
         context.plots = &*plots;
         context.bank = &*bank;
-        if (!plots->saves.empty()) context.plotSnapshot = 0;
+        if (saved) check(slot < plots->saves.size(), "Missing plot snapshot");
+        if (!plots->saves.empty()) context.plotSnapshot = slot;
         std::printf("plots=%zu snapshots=%zu indexed=%zu largest=%u\n", plots->definitions.size(),
                     plots->saves.size(), bank->count(), bank->largest());
         for (unsigned i = 0; i <= plots->saves.size(); ++i) {
@@ -373,25 +394,34 @@ int replayAreas(int argc, char **argv)
         }
     }
     const auto areaFilter = arg == argc ? nullptr : argv[arg];
+    const auto restoredArea = saved ? index.find(saved->areaTag) : std::string{};
+    if (saved) check(!restoredArea.empty(), "Unknown saved area");
     for (const auto &name : rules.areas) {
         if (areaFilter && name != areaFilter) continue;
-        const auto area = world::Area::read(argv[2], name);
+        if (saved && name != restoredArea) continue;
+        auto area = world::Area::read(argv[2], name);
         if (!module) {
             for (auto &obj : area.objects) test(rules, area, obj, context, index, total);
             continue;
         }
         auto current = context;
         Scene scene;
-        scene.load(current, area, *module, actors.saves.front());
+        scene.load(current, area, *module, actors.saves.at(slot), saved ? &*saved : nullptr);
+        if (saved) saved->applyPlacements(area, saved->match(area));
         for (size_t i = 1; i < area.objects.size(); ++i) {
             current.owner.id = scene.ids[i];
+            if (saved) {
+                if (current.owner.id == ~0u) continue;
+                current.owner = scene.registry.objects.at(current.owner.id);
+            }
             if (crossings) triggers.test(rules, area, area.objects[i], current);
             else test(rules, area, area.objects[i], current, index, total, &scene.registry.travel);
         }
     }
     if (crossings) {
         triggers.report();
-        check(triggers.attempted != 0, "No active trigger scripts");
+        if (!saved) check(triggers.attempted != 0, "No active trigger scripts");
+        else std::printf("snapshot=%u\n", slot);
         return 0;
     }
     total.report();
