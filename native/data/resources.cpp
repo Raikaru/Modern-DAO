@@ -210,6 +210,25 @@ std::string Gff::Record::text(Word key) const
     return doc.body.utf16(at + 4, doc.body.word(at));
 }
 
+Gff::Localized Gff::Record::localized(Word key, size_t maxUnits) const
+{
+    // TlkString::ReadFromStruct stores the ID and an optional offset to a
+    // UTF-16 list. An explicit empty string is distinct from a missing list.
+    const auto &f = field(key);
+    require(f.type == 17, "Expected localized string field");
+    const auto value = raw().sub(f.offset, 8);
+    Localized result;
+    result.id = value.word(0);
+    const size_t at = value.word(4);
+    if (at != nullRef) {
+        const size_t units = doc.body.word(at);
+        require(units <= maxUnits, "Localized string exceeds limit");
+        result.literal = doc.body.utf16(at + 4, units);
+        result.hasLiteral = true;
+    }
+    return result;
+}
+
 Gff::Scalar Gff::Record::scalar(Word key) const
 {
     const auto &f = field(key);

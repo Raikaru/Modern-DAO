@@ -101,6 +101,27 @@ void lists()
     reject([&] { Gff(refs).root().strings(123,2,3); });
     refs.pop_back();
     reject([&] { Gff(refs).root().strings(123,2,4); });
+    // GFF4 TlkString keeps both the reference and any saved literal.
+    auto localized = [&] { return Gff(refs).root().localized(123); };
+    reject(localized);
+    setWord(refs,48,17);
+    reject(localized); // descriptor wider than the record
+    setWord(refs,40,8);
+    setWord(refs,56,73);
+    setWord(refs,60,nullRef);
+    check(localized().id == 73 && !localized().hasLiteral);
+    setWord(refs,60,16);
+    reject(localized); // child truncated by one byte
+    refs.resize(84);
+    setWord(refs,72,4);
+    setWord(refs,76,0xd83d00e9);
+    setWord(refs,80,0x0000de00);
+    check(localized().hasLiteral && localized().literal == "\xc3\xa9\xf0\x9f\x98\x80");
+    reject([&] { Gff(refs).root().localized(123,3); });
+    setWord(refs,76,0);
+    check(localized().hasLiteral && localized().literal.empty());
+    setWord(refs,60,0xfffffffe);
+    reject(localized);
     setWord(bytes, 60, 2);
     setWord(bytes, 48, 0x80000004);
     reject([&] { Gff(bytes).root().integers(123); });

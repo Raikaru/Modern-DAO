@@ -74,6 +74,11 @@ public:
         Word type = nullRef, bits = 0;
         std::string text;
     };
+    struct Localized {
+        Word id = nullRef;
+        std::string literal;  // Optional UTF-16 child converted to UTF-8.
+        bool hasLiteral{};
+    };
     class Record {
         const Gff &doc;
         size_t index, offset;
@@ -89,6 +94,7 @@ public:
         template<class T> T get(Word key) const { return raw().get<T>(field(key).offset); }
         Word number(Word key) const;
         std::string text(Word key) const;
+        Localized localized(Word key, size_t maxUnits = 65536) const;
         Scalar scalar(Word key) const;
         View blob(Word key) const;
         View words(Word key) const;
