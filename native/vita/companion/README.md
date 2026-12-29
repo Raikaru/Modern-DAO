@@ -188,6 +188,27 @@ python3 -B "$LAB/package.py" --public publisher.pub --baseline first/qa-*.daq \
 
 ## Submit changes and check results
 
+Before publishing the first inbox test, check both startup jobs together.
+Use the original local signed files in the `first` and `second` directories.
+`REPORTS` is a private local copy of the setup receipts, summaries and
+six result files from the bench folder.
+
+```sh
+./trail-results setup -pub "$PUB" -baseline first/qa-*.daq \
+  -update second/qa-*.daq -reports "$REPORTS"
+```
+
+The checker verifies the staging and link receipts, distinct signed
+executables, exact test lists, launch order and both sets of results.
+It stops on a partial transfer, missing link, mismatched platform,
+failed test or absent report. The default platform is `vita`. A Linux
+simulation must explicitly select `-platform host`. Pass the appropriate
+`-baseline-receipt` or `-update-receipt` if a local retry used a new ID.
+An early link receipt can precede connecting power or installing the
+application, so its flags record the initial state only. The timestamps
+are from the same Windows clock. An adjustment backward can leave their
+order uncertain and requires review.
+
 After commissioning, build another candidate using the same title and
 safe profile. A new Windows package is unnecessary for compatible changes.
 For a repeatable first remote test use [the acceptance batch](presets/acceptance.txt).

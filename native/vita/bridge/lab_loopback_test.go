@@ -542,7 +542,61 @@ func TestLoopbackReleaseKit(t *testing.T) {
 	if s := l.state(); s.Current != nil || s.Good != kit.probe.ID || s.Hold || !s.Ready {
 		t.Fatal("not ready after update")
 	}
+	mustLab(t, checkSetup(io.Discard, l.m.mount, "host", kit.base, kit.probe, "", ""))
 	t.Log("six startup tasks passed using the final signed jobs, simulation only")
+}
+
+func TestLoopbackSetupEvidence(t *testing.T) {
+	l := newFixture(t)
+	local := t.TempDir()
+	first, a := l.sign(l.a.VPK, l.clock, l.a.Commands...)
+	second, b := l.sign(l.b.VPK, l.clock, l.b.Commands...)
+	l.m.factory, l.m.probe = first, second
+	firstFile, secondFile := filepath.Join(local, first.Name()), filepath.Join(local, second.Name())
+	putLab(t, firstFile, a)
+	putLab(t, secondFile, b)
+	args := []string{"setup", "-pub", hex.EncodeToString(l.m.pub), "-baseline", firstFile, "-update", secondFile, "-reports", l.m.mount}
+	host := append(append([]string(nil), args...), "-platform", "host")
+	mustFail := func(args []string) {
+		t.Helper()
+		if err := checkFiles(io.Discard, args); err == nil {
+			t.Fatal("accepted incomplete or mismatched setup")
+		}
+	}
+	mustFail(host)
+	l.complete(first)
+	mustFail(host)
+	l.complete(second)
+	mustFail(args) // host results must never pass the hardware check
+	var buf bytes.Buffer
+	mustLab(t, checkFiles(&buf, host))
+	if !strings.Contains(buf.String(), "setup passed with two distinct signed builds") {
+		t.Fatal("missing setup summary")
+	}
+	if checkSetup(io.Discard, l.m.mount, "host", first, first, "", "") == nil ||
+		checkSetup(io.Discard, l.m.mount, "host", second, first, "", "") == nil {
+		t.Fatal("accepted an invalid pair")
+	}
+	mustFail(append(host, "-update-receipt", first.ID))
+	link := filepath.Join(l.m.mount, "qa-"+first.ID+"-linked.json")
+	raw := getLab(t, link)
+	mustLab(t, os.Remove(link))
+	putLab(t, filepath.Join(l.m.mount, "qa-link-0000000000000000.json"), []byte("{\"link\":\"refused\"}\n"))
+	mustFail(host)
+	putLab(t, link, []byte("{\"platform\":\"host\",\"step\":\"linked\"}\n"))
+	mustFail(host)
+	putLab(t, link, raw)
+	result := l.summary(second)
+	path := filepath.Join(l.m.mount, "qa-"+second.ID+"-summary.json")
+	original := getLab(t, path)
+	result.Runs[0].Started = result.Finished + 1
+	altered, err := json.Marshal(result)
+	mustLab(t, err)
+	putLab(t, path, altered)
+	mustFail(host)
+	putLab(t, path, original)
+	mustLab(t, os.Remove(filepath.Join(l.m.mount, result.Runs[2].File)))
+	mustFail(host)
 }
 
 func TestLoopbackEvidence(t *testing.T) {

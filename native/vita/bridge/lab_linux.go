@@ -132,6 +132,9 @@ func checkEvidence(dir, platform, receipt string, j *qapack.Job) (jobReport, err
 }
 
 func checkFiles(report io.Writer, args []string) error {
+	if len(args) > 0 && args[0] == "setup" {
+		return setupCommand(report, args[1:])
+	}
 	f := flag.NewFlagSet("trail-results", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	pub := f.String("pub", "", "pinned public key")
