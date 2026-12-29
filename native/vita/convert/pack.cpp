@@ -28,19 +28,23 @@ void writeVector(std::ofstream &out, const std::vector<T> &data)
     if (!data.empty()) out.write(reinterpret_cast<const char *>(data.data()),data.size()*sizeof(T));
 }
 
-void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<Instance> &instances)
+void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<Instance> &instances,
+                     const Population &rigs)
 {
     dpl::Header h{};
     h.instanceChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(instances.data()),
                                      Word(instances.size()*sizeof(Instance))));
     Bytes data(sizeof(h));
-    const auto append = [&](const auto &table, Word &count) {
-        const auto width = sizeof(table.front());
-        require(table.size()<=(dpl::byteLimit-data.size())/width,"Placeable data exceeds 4 MiB");
-        count = Word(table.size());
+    const auto put = [&](const auto *src, std::size_t count) {
+        const auto width = sizeof(*src);
+        require(count<=(dpl::byteLimit-data.size())/width,"Placeable data exceeds 4 MiB");
         const auto at = data.size();
         data.resize(at+count*width);
-        if (count) std::memcpy(data.data()+at,table.data(),count*width);
+        if (count) std::memcpy(data.data()+at,src,count*width);
+    };
+    const auto append = [&](const auto &table, Word &count) {
+        put(table.data(),table.size());
+        count = Word(table.size());
     };
     append(d.objects,h.objects);
     append(d.models,h.models);
@@ -48,6 +52,14 @@ void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<I
     append(d.samples,h.samples);
     append(d.points,h.points);
     append(d.boxes,h.boxes);
+    if (!d.actors.empty()) {
+        require(rigs.count && d.actors.size()<=dpl::extraActors,"Invalid shared actors");
+        dpl::ActorTable table{};
+        table.count = Word(d.actors.size());
+        table.populationChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(&rigs),sizeof(rigs)));
+        put(&table,1);
+        put(d.actors.data(),d.actors.size());
+    }
     h.bytes = Word(data.size());
     std::memcpy(data.data(),&h,sizeof(h));
     h.checksum = Word(crc32(0,data.data()+12,h.bytes-12));
@@ -267,9 +279,9 @@ void Pack::write(const fs::path &file, View physics)
         out.write(reinterpret_cast<const char *>(physics.p),physics.size);
         out.close();
     }
-    if (!placeables.objects.empty()) {
+    if (!placeables.empty()) {
         out.open(base+".dpl.part",std::ios::binary);
-        writePlaceables(out,placeables,instances);
+        writePlaceables(out,placeables,instances,population);
         out.close();
     }
     out.open(base+".dav.part",std::ios::binary);
@@ -290,7 +302,7 @@ void Pack::write(const fs::path &file, View physics)
     require(out.tellp() <= std::streamoff(80*1024*1024),"Area exceeds 80 MiB file limit");
     out.close();
     if (!characterOnly) fs::rename(base+".bin.part",base+".bin");
-    if (!placeables.objects.empty()) fs::rename(base+".dpl.part",base+".dpl");
+    if (!placeables.empty()) fs::rename(base+".dpl.part",base+".dpl");
     fs::rename(base+".dav.part",base+".dav");
 }
 } // namespace dao::vita::convert

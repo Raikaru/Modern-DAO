@@ -48,13 +48,13 @@ Assets::Assets(const Upload &data) : header(data.header)
     VertexReuse layout(data);
     loadGeometry(data,layout);
     loadLighting(data,layout);
+    destinations.resize(actors.size());
 #ifdef DAO_GXM_PARALLEL_ACTORS
     if (!actors.empty()) {
         auto worker = std::make_unique<AreaWorker>();
         if (worker->launch("DAO pose upload",this,[](void *owner) {
                 static_cast<Assets *>(owner)->stageActors();
             })) {
-            destinations.resize(actors.size());
             actorWorker = std::move(worker);
         }
     }
@@ -342,11 +342,11 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         actor.colorCopy[slot] = none;
         actor.positions.retire(slot);
     }
+    std::fill(destinations.begin(),destinations.end(),nullptr);
 #ifdef DAO_GXM_PARALLEL_ACTORS
     actorFrame = &frame;
     actorSlot = slot;
     const bool parallel = actorWorker && !frame.batches.empty();
-    if (parallel) std::fill(destinations.begin(),destinations.end(),nullptr);
     AreaWorker::Run upload(parallel ? actorWorker.get() : nullptr);
 #endif
     if (cache) {
@@ -361,9 +361,9 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         cache->submit();
     }
     auto &table = textures[cache ? slot : 0];
-    // Only the first draw of each actor mesh uses persistent pose ranges.
-    // Additional draws share this frame's scratch allocation with billboards
-    // and recolored scenery. Count all of them before resolving its pointers.
+    // Multiple placements with the same model-space pose can consume
+    // one skinned vertex stream. Each yaw still needs its own lighting.
+    // Count scratch allocations before resolving any of their pointers.
     std::uint64_t dynamicVertices = 0, dynamicColors = 0;
     out.resize(frame.batches.size());
     for (std::size_t i = 0; i < out.size(); ++i) {
@@ -384,21 +384,23 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         draw.vertices = vertices.data<TexturedVertex>() + m.firstVertex;
         bool pending = false;
         if (g.actor != none) {
+            auto &first = destinations[g.actor];
+            if (!first) {
+                first = &draw;
 #ifdef DAO_GXM_PARALLEL_ACTORS
-            if (parallel) {
-                auto &first = destinations[g.actor];
-                if (!first) {
-                    first = &draw;
-                    pending = true;
-                }
-            } else
+                if (parallel) pending = true;
+                else
 #endif
-            if (actors[g.actor].colorCopy[slot] == none)
-                stageActor(actors[g.actor], batch, m, slot, draw);
+                    stageActor(actors[g.actor], batch, m, slot, draw);
+            } else if (batch.animated && batch.animated==frame.batches[first-out.data()].animated) {
+                // The worker may still be publishing the first draw.
+                // Resolve this reference after its completion below.
+                draw.vertices = nullptr;
+            }
         }
         if (!pending && !draw.colors) {
             dynamicColors += m.vertexCount;
-            if (batch.animated) dynamicVertices += m.vertexCount;
+            if (batch.animated && draw.vertices) dynamicVertices += m.vertexCount;
         }
         draw.indices = indices.data() + g.indexOffset;
         if (cache) {
@@ -469,7 +471,9 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             relight(header, batch.model.data(), material.data() + m.firstVertex, m, batch.tint, dst);
         draw.colors = dst;
         dst += m.vertexCount;
-        if (batch.animated) {
+        if (!draw.vertices) {
+            draw.vertices = destinations[geometry[batch.mesh].actor]->vertices;
+        } else if (batch.animated) {
             requireSpan(cursor, m.vertexCount, unsigned(dynamicVertices));
             draw.vertices = skinned + cursor;
             packVertices(skinned + cursor, batch.animated, m.vertexCount);
@@ -499,8 +503,8 @@ RendererMetadata Assets::metadata() const
     result.geometry = geometry.capacity()*sizeof(Geometry) + bounds.capacity()*sizeof(Bounds);
     result.lighting = lighting.capacity()*sizeof(Light);
     result.actors = actors.capacity()*sizeof(Actor);
-#ifdef DAO_GXM_PARALLEL_ACTORS
     result.actors += destinations.capacity()*sizeof(Draw *);
+#ifdef DAO_GXM_PARALLEL_ACTORS
 #ifdef DAO_VITA
     if (actorWorker) result.workerStack = AreaWorker::stackBytes;
 #endif

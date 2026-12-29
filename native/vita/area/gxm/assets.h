@@ -86,6 +86,7 @@ private:
     std::vector<Light> lighting;
     std::vector<LightInput> material;
     std::vector<Actor> actors;
+    std::vector<Draw *> destinations; // first draw of each animated mesh
     Block texels, vertices, indices, colors;
     // Destroy the I/O worker before unmapping its destination pool.
     std::unique_ptr<texture_cache::Cache> cache;
@@ -96,7 +97,6 @@ private:
     void stageActors();
     const Frame *actorFrame = nullptr;
     unsigned actorSlot = 0;
-    std::vector<Draw *> destinations;
     std::unique_ptr<AreaWorker> actorWorker;
 #endif
 };

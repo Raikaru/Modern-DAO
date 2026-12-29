@@ -22,6 +22,7 @@ struct SceneStats {
     unsigned playerDraws = 0, triangles = 0;
     unsigned companionDraws = 0, companionMoves = 0, companionBlocked = 0;
     unsigned residents = 0, residentDraws = 0, residentUpdates = 0;
+    unsigned residentActors = 0; // independent visible placements, including shared rigs
     float companionTravelled = 0;
     unsigned moves = 0, blocked = 0;
     float travelled = 0;
@@ -121,7 +122,7 @@ private:
         unsigned sampled = 0;
         std::uint32_t roomMask = 0;
     };
-    using ResidentPlan = std::array<bool,Population::capacity>;
+    using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true) const;
     void applyResidents(const ResidentPlan &target, bool animate);
@@ -170,6 +171,7 @@ private:
     Follower ally;
     unsigned actorLimit;
     std::vector<Visitor> visitors;
+    unsigned drawSlots = 0;
     unsigned ticks = 0, lastIdleUpdate = 0;
     Cycle leaderCycle, memberCycle;
     std::vector<Visible> opaque, alpha;

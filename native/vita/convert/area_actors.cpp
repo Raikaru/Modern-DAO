@@ -7,12 +7,13 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <tuple>
 
 namespace dao::vita::convert {
 void areaActors(Pack &pack, const data::Installation &game, const std::string &resource,
                 const std::string &companionTag, Word count, Word lod, Word maxSize, bool optional,
-                bool includeInactive)
+                bool includeInactive, Word extraInstances)
 {
     ImportCounts counts;
     const auto area = importArea(game,resource,counts);
@@ -44,9 +45,37 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         ordered.emplace_back(!o.active,!speaker,x*x+y*y+z*z,i);
     }
     std::sort(ordered.begin(),ordered.end());
+    // templateCharacter reads the UTC plus these two optional overrides
+    // and the initial pose. Share only placements that have the same
+    // complete input to the appearance and animation readers.
+    using Key = std::pair<std::string,bool>;
+    struct Source { Word record, rig; };
+    std::map<Key,Source> shared;
+    auto &instances = pack.placeables.actors;
     for (const auto &[hidden,ambient,distance,index] : ordered) {
-        if (pack.population.count==count) break;
+        if (pack.population.count==count && instances.size()==extraInstances) break;
         const auto &o = area.objects[index];
+        const bool prone = startsProne(area,o);
+        const Key key{std::string(area.text(o.resource)),prone};
+        bool reusable = false;
+        if (instances.size()<extraInstances) {
+            const auto fields = placements.record(o.record);
+            reusable = !fields.count("Appearance Data") && !fields.count("Equip_ItemList");
+            const auto it = shared.find(key);
+            if (reusable && it!=shared.end()) {
+                const auto &source = it->second;
+                const auto mesh = pack.population.residents[source.rig].actor.firstMesh;
+                pack.meshes.at(mesh).flags |= sharedResident;
+                instances.push_back({o.record,source.record,source.rig,unsigned(bool(o.active)),
+                                     {o.feet.x,o.feet.y,o.feet.z},o.yaw});
+                speakers += !ambient;
+                inactive += hidden;
+                std::printf("actor_record=%u shared_rig=%u speaker=%d prone=%d active=%d\n",
+                            o.record,source.rig,!ambient,prone,!hidden);
+                continue;
+            }
+        }
+        if (pack.population.count==count) continue;
         Pack guest;
         guest.compressed = true;
         auto &h = guest.header;
@@ -54,7 +83,6 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         h.spawn[1] = o.feet.y;
         h.spawn[2] = o.feet.z;
         h.yaw = o.yaw;
-        const bool prone = startsProne(area,o);
         float seconds;
         try {
             seconds = templateCharacter(guest,game,placements,o.record,
@@ -69,6 +97,7 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
             continue;
         }
         attachResident(pack,guest,seconds);
+        if (reusable) shared.emplace(key,Source{o.record,pack.population.count-1});
         speakers += !ambient;
         inactive += hidden;
         std::printf("actor_record=%u resident=%u speaker=%d prone=%d active=%d\n",
@@ -77,6 +106,8 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
     if (!optional && !pack.population.count)
         throw std::runtime_error("No supported actors in the campaign area");
     std::printf("area_actors=%u requested=%u speakers=%u skipped=%u inactive=%u\n",
-                pack.population.count,count,speakers,skipped,inactive);
+                pack.population.count+Word(instances.size()),count+extraInstances,speakers,skipped,inactive);
+    if (extraInstances)
+        std::printf("resident_rigs=%u shared_placements=%zu\n",pack.population.count,instances.size());
 }
 } // namespace dao::vita::convert

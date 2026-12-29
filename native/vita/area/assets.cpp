@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -116,7 +117,7 @@ std::uint32_t crc32(const void *data, std::size_t length)
 }
 
 dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &meshes,
-                          const std::vector<Instance> &instances)
+                          const std::vector<Instance> &instances, const Population &population)
 {
     File file(path);
     require(file.size>=sizeof(dpl::Header) && file.size<=byteLimit,"INVALID PLACEABLE SIZE");
@@ -143,8 +144,42 @@ dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &mesh
     read(d.samples,h.samples);
     read(d.points,h.points);
     read(d.boxes,h.boxes);
-    require(cursor==bytes.size() && h.objects && h.objects<=instances.size() &&
-            h.models && h.models<=h.objects,"PLACEABLE TABLE SIZE");
+    if (cursor<bytes.size()) {
+        ActorTable table;
+        require(bytes.size()-cursor>=sizeof(table),"SHORT ACTOR PLACEMENTS");
+        std::memcpy(&table,bytes.data()+cursor,sizeof(table));
+        cursor += sizeof(table);
+        require(!std::memcmp(table.magic,"ACT1",4) && table.count && table.count<=extraActors &&
+                population.count && population.count<=Population::capacity &&
+                crc32(&population,sizeof(population))==table.populationChecksum,
+                "ACTOR PLACEMENT ROSTER MISMATCH");
+        read(d.actors,table.count);
+    }
+    require(cursor==bytes.size() && !d.empty() && h.objects<=instances.size() &&
+            bool(h.models)==bool(h.objects) && h.models<=h.objects,"PLACEABLE TABLE SIZE");
+    std::array<Word,Population::capacity> owners;
+    owners.fill(~0u);
+    for (const auto &actor : d.actors) {
+        require(actor.rig<population.count && actor.record!=~0u && actor.sourceRecord!=~0u &&
+                actor.sourceRecord!=actor.record && actor.active<=1 && valid(actor.feet) && coord(actor.yaw),
+                "INVALID ACTOR PLACEMENT");
+        auto &owner = owners[actor.rig];
+        require(owner==~0u || owner==actor.sourceRecord,"INCONSISTENT SHARED RIG");
+        owner = actor.sourceRecord;
+        for (const auto &other : d.actors)
+            require(actor.record!=other.sourceRecord && (&actor==&other || actor.record!=other.record),
+                    "DUPLICATE ACTOR PLACEMENT");
+    }
+    std::ptrdiff_t markedRigs = 0;
+    for (unsigned i=0; i<owners.size(); ++i) {
+        if (owners[i]==~0u) continue;
+        const auto mesh = population.residents[i].actor.firstMesh;
+        require(mesh<meshes.size() && (meshes[mesh].flags&sharedResident),"UNMARKED SHARED RIG");
+        ++markedRigs;
+    }
+    require(std::count_if(meshes.begin(),meshes.end(),[](const Mesh &m) {
+        return (m.flags&sharedResident)!=0;
+    })==markedRigs,"UNBOUND SHARED RIG");
     const auto transform = [](const Transform &v) {
         float norm = 0;
         for (float x : v.rotation) norm += x*x;
@@ -235,10 +270,25 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     archive.read(data.palettes, h.frames * h.bones);
     archive.read(data.rooms, h.rooms);
     if (data.hasCompanion()) archive.read(&data.member, sizeof(data.member));
-    if (hasPopulation(h.version)) archive.read(&data.population,sizeof(data.population));
+    Population rigs{};
+    if (hasPopulation(h.version)) {
+        archive.read(&rigs,sizeof(rigs));
+        require(rigs.count && rigs.count<=Population::capacity,"INVALID RIG COUNT");
+        data.population.count = rigs.count;
+        std::copy_n(rigs.residents,rigs.count,data.population.residents);
+    }
     data.validateTables();
-    if (std::any_of(data.meshes.begin(),data.meshes.end(),[](const Mesh &m) { return m.flags & placeable; }))
-        data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances);
+    if (std::any_of(data.meshes.begin(),data.meshes.end(),[](const Mesh &m) {
+            return m.flags & (placeable|sharedResident);
+        })) {
+        data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances,rigs);
+        for (const auto &actor : data.placeables.actors) {
+            auto &r = data.population.residents[data.population.count++];
+            r = rigs.residents[actor.rig];
+            std::copy_n(actor.feet,3,r.actor.spawn);
+            r.actor.yaw = actor.yaw;
+        }
+    }
     if (textureBudget) {
         data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
                                                 data.textures,textureBudget);
@@ -263,7 +313,7 @@ void AssetPack::arrive(Vec3 feet, float yaw)
 AssetPack::BoneRange AssetPack::bonesFor(unsigned mesh) const
 {
     unsigned first = 0;
-    for (unsigned i = 0; i < population.count; ++i) {
+    for (unsigned i = 0; i < rigCount(); ++i) {
         const auto &a = population.residents[i].actor;
         if (mesh < a.firstMesh) return {first, a.firstBone-first};
         first = a.firstBone;
@@ -293,14 +343,15 @@ void AssetPack::validateTables() const
                 member.radius > 0 && member.radius <= 3, "INVALID PARTY MEMBER");
     }
     const bool populated = hasPopulation(h.version);
-    require(population.count <= Population::capacity && (population.count > 0) == populated,
+    require(population.count<=ScenePopulation::capacity && placeables.actors.size()<=population.count &&
+            rigCount()<=Population::capacity && (rigCount()>0)==populated,
             "INVALID RESIDENT COUNT");
     if (populated) {
         if (hasCompanion())
             require(population.residents[0].actor.firstMesh > member.firstMesh &&
                     partyBones() > member.firstBone, "RESIDENT OVERLAPS PARTY");
         unsigned lastMesh = 0, lastBone = 0;
-        for (unsigned i = 0; i < population.count; ++i) {
+        for (unsigned i = 0; i < rigCount(); ++i) {
             const auto &r = population.residents[i];
             const auto &a = r.actor;
             require(a.firstMesh > lastMesh && a.firstMesh < h.meshes &&
@@ -324,7 +375,9 @@ void AssetPack::validateTables() const
     }
     for (unsigned mesh = 0; mesh < h.meshes; ++mesh) {
         const auto &m = meshes[mesh];
-        require(m.texture < h.textures && !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable)) &&
+        require(m.texture < h.textures &&
+                !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident)) &&
+                (!(m.flags & sharedResident) || (populated && (m.flags & player))) &&
                 (!(m.flags & placeable) || !(m.flags & (player | billboard))) &&
                 range(m.firstVertex, m.vertexCount, h.vertices) && m.vertexCount <= 64000 &&
                 range(m.firstIndex, m.indexCount, h.indices) && !(m.indexCount % 3), "INVALID MESH");

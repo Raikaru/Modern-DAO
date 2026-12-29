@@ -157,8 +157,8 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
         partySkinning = skinning::Pair::create(std::move(parts));
     }
 #endif
-    opaque.reserve(assets.instances.size());
-    alpha.reserve(assets.instances.size());
+    opaque.reserve(drawSlots);
+    alpha.reserve(drawSlots);
     reset();
 }
 
@@ -191,6 +191,13 @@ void Scene::partition()
         cell.radius = std::max(cell.radius, length(sub(p,cell.center)) + obj.radius);
         cell.objects.push_back(j);
     }
+    drawSlots = unsigned(assets.instances.size());
+    for (const auto &a : assets.placeables.actors) {
+        const auto parts = visitors.at(a.rig).parts.size();
+        if (drawSlots>32768 || parts>32768-drawSlots)
+            throw std::runtime_error("TOO MANY SHARED ACTOR DRAWS");
+        drawSlots += unsigned(parts);
+    }
 }
 
 void Scene::reset()
@@ -215,8 +222,14 @@ void Scene::reset()
         companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
         animate(memberCycle,true);
     }
-    for (unsigned i = 0; i < visitors.size(); ++i)
-        if (visitors[i].active) sampleResident(i);
+    std::array<bool,Population::capacity> sampled{};
+    for (unsigned i = 0; i < visitors.size(); ++i) {
+        const auto rig = assets.rigFor(i);
+        if (visitors[i].active && !sampled[rig]) {
+            sampleResident(rig);
+            sampled[rig] = true;
+        }
+    }
     previous = currentView();
 }
 
@@ -432,7 +445,7 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
 void Scene::populate(const world::Area *placements)
 {
     const auto &pop = assets.population;
-    std::array<const world::Object *,Population::capacity> bound{};
+    std::array<const world::Object *,ScenePopulation::capacity> bound{};
     if (placements && pop.count) {
         // Read the matching world only while staging. The scene never
         // retains a pointer to the transition's temporary placement data.
@@ -440,15 +453,30 @@ void Scene::populate(const world::Area *placements)
             const auto index = placedResidentFor(*placements,i,pop);
             if (index!=world::unknown) bound[index] = &placements->objects[i];
         }
+        // The current world can carry activity and positions restored
+        // from a save. Both ends of a shared placement must still match
+        // the records and template that supplied this rig.
+        for (unsigned i=assets.rigCount(); i<pop.count; ++i) {
+            const auto &a = assets.placeables.actors[i-assets.rigCount()];
+            const auto *source = bound[a.rig];
+            const auto *dest = bound[i];
+            if (!source || !dest || source->record!=a.sourceRecord || dest->record!=a.record ||
+                !world::equal(placements->text(source->resource),placements->text(dest->resource)) ||
+                startsProne(*placements,*source)!=startsProne(*placements,*dest))
+                throw std::runtime_error("SHARED ACTOR OWNER MISMATCH");
+        }
     }
-    std::array<ResidentChange,Population::capacity> initial{};
+    std::array<ResidentChange,ScenePopulation::capacity> initial{};
     unsigned count = 0;
     visitors.resize(pop.count);
     for (unsigned i = 0; i < pop.count; ++i) {
         const auto &a = pop.residents[i].actor;
-        const unsigned end = i+1 < pop.count ? pop.residents[i+1].actor.firstMesh : assets.header.meshes;
-        for (unsigned j = a.firstMesh; j < end; ++j) avatar[j].resident = int(i);
-        if (i >= actorLimit || (placements && !bound[i])) continue;
+        const auto rig = assets.rigFor(i);
+        if (i==rig) {
+            const unsigned end = i+1<assets.rigCount() ? pop.residents[i+1].actor.firstMesh : assets.header.meshes;
+            for (unsigned j=a.firstMesh; j<end; ++j) avatar[j].resident = int(i);
+        }
+        if (rig>=actorLimit || (placements && !bound[i])) continue;
         const bool prone = bound[i] && startsProne(*placements,*bound[i]);
         if (bound[i]) initial[count++] = {i,bool(bound[i]->active)};
         auto &v = visitors[i];
@@ -471,7 +499,7 @@ void Scene::populate(const world::Area *placements)
         // Plain viewer packs retain their existing sequential placement.
         // For campaign actors check static support first, then activate
         // the complete set together before placing the mobile companion.
-        v.active = !placements;
+        v.active = !placements && (i==rig || assets.placeables.actors[i-assets.rigCount()].active);
         if (!v.prone) v.body = world->addResident(*feet,capsule,v.active);
     }
     if (count) {
@@ -528,13 +556,18 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
 
 void Scene::applyResidents(const ResidentPlan &target, bool animate)
 {
+    std::array<bool,Population::capacity> refreshed{};
     for (const bool enable : {false,true}) {
         for (unsigned i=0; i<visitors.size(); ++i) {
             auto &v = visitors[i];
             if (target[i]!=enable || v.active==enable) continue;
             if (!v.prone) world->setPlacementActive(v.body,enable);
             v.active = enable;
-            if (enable && animate) sampleResident(i);
+            const auto rig = assets.rigFor(i);
+            if (enable && animate && !refreshed[rig]) {
+                sampleResident(rig);
+                refreshed[rig] = true;
+            }
         }
     }
 }
@@ -635,14 +668,14 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     const Frustum frustum(vp);
     const auto body = place(view.feet, view.facing);
     counts.visible = counts.visited = counts.playerDraws = counts.companionDraws = counts.triangles = 0;
-    counts.residents = counts.residentDraws = counts.residentUpdates = 0;
+    counts.residentActors = counts.residents = counts.residentDraws = counts.residentUpdates = 0;
     counts.cells = unsigned(cells.size());
     frame.clear = color(assets.header.sky);
     frame.batches.clear();
     frame.ui.clear();
     frame.contacts.clip = vp;
     frame.contacts.count = 0;
-    frame.batches.reserve(assets.instances.size());
+    frame.batches.reserve(drawSlots);
     opaque.clear();
     alpha.clear();
     auto show = [&](unsigned j, float d2, unsigned object = world::unknown) {
@@ -703,6 +736,9 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     // Refresh the most overdue visible pose first to spread skinning work.
     float priority = 0;
     unsigned refresh = 0;
+    std::array<bool,Population::capacity> drawn{};
+    const auto partyContacts = frame.contacts.count;
+    std::array<float,GroundContacts::capacity> depth{};
     for (unsigned i = 0; i < visitors.size(); ++i) {
         const auto &v = visitors[i];
         if (!v.active || (v.roomMask && !(view.rooms & v.roomMask))) continue;
@@ -711,15 +747,35 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         const auto delta = sub(center,eye);
         const float d2 = dot(delta,delta);
         if (d2 < .25f || frustum.outside(center,height)) continue;
-        ++counts.residents;
-        if (v.ground.radius) frame.contacts.discs[frame.contacts.count++] = v.ground;
-        for (auto j : v.parts) show(j,d2);
+        const auto rig = assets.rigFor(i);
+        const auto &source = visitors[rig];
+        ++counts.residentActors;
+        if (!drawn[rig]) {
+            ++counts.residents;
+            drawn[rig] = true;
+        }
+        if (v.ground.radius) {
+            // Retain party contacts and spend the remaining GXM budget on
+            // the nearest visible feet. Distant actors still draw normally.
+            auto &contacts = frame.contacts;
+            unsigned slot = contacts.count;
+            if (slot<depth.size()) ++contacts.count;
+            else {
+                slot = unsigned(std::max_element(depth.begin()+partyContacts,depth.end())-depth.begin());
+                if (depth[slot]<=d2) slot = GroundContacts::capacity;
+            }
+            if (slot<depth.size()) {
+                contacts.discs[slot] = v.ground;
+                depth[slot] = d2;
+            }
+        }
+        for (auto j : source.parts) show(j,d2,i);
         if (v.prone) continue;
         const unsigned period = d2 < 16.f ? 4u : d2 < 100.f ? 8u : 15u;
-        const float due = float(ticks-v.sampled)/period;
+        const float due = float(ticks-source.sampled)/period;
         if (due >= 1 && due > priority) {
             priority = due;
-            refresh = i;
+            refresh = rig;
         }
     }
     // HUD redraws and captures can prepare the same simulation tick
@@ -742,7 +798,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             const auto &obj = assets.instances[v.index];
             const auto &m = assets.meshes[v.mesh];
             Matrix model;
-            if (v.object!=world::unknown) model = placeableModel(v.object,v.index,fraction);
+            if (m.flags & placeable) model = placeableModel(v.object,v.index,fraction);
             else std::copy_n(obj.model, 16, model.begin());
             if (m.flags & billboard) {
                 const float scale = length(vec(model.data()));
@@ -752,7 +808,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             if (m.flags & player) {
                 const int npc = avatar[v.mesh].resident;
                 if (npc >= 0) {
-                    model = multiply(visitors[npc].model,model);
+                    model = multiply(visitors[v.object].model,model);
                     ++counts.residentDraws;
                 } else {
                     const bool guest = assets.companionMesh(v.mesh);
@@ -770,12 +826,12 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             draw.poseRevision = avatar[v.mesh].revision;
             // The GXM static light cache assumes a fixed normal transform.
             // A rotating or translated part uses its live pose instead.
-            draw.instance = v.object==world::unknown ? v.index : world::unknown;
+            draw.instance = (m.flags&placeable) ? world::unknown : v.index;
             draw.projectedPixels = float(height)*obj.radius / std::sqrt(std::max(.01f,v.distance2));
             counts.triangles += m.indexCount / 3;
         }
     }
     counts.visible = unsigned(frame.batches.size());
-    counts.culled = unsigned(assets.instances.size()) - counts.visible;
+    counts.culled = drawSlots-counts.visible;
 }
 } // namespace dao::vita

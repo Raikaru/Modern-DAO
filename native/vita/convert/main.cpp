@@ -34,6 +34,7 @@ struct Options {
     bool placeables = false;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
+    Word actorInstances = 0;
     Word residentLod = data::nullRef;
 };
 constexpr AreaName areas[] = {
@@ -164,7 +165,7 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         const auto size = options.maxTexture ? std::min(options.maxTexture,128u) : 128;
         if (options.useAreaActors) {
             areaActors(pack,game,area.resource,companionTag,options.residentCount,lod,size,
-                       options.optionalActors,options.inactiveActors);
+                       options.optionalActors,options.inactiveActors,options.actorInstances);
         } else if (save.empty()) {
             require(options.optionalActors,"Residents require an area-matched --save");
             std::puts("residents=0 reason=no-local-save");
@@ -200,7 +201,7 @@ int run(int argc, char **argv)
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
                            "Actor options include [--saved-player] [--with-companion] [--party-save FILE] "
-                           "[--residents 1..12 | --area-actors 1..12 [--inactive-actors]] "
+                           "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
@@ -231,12 +232,16 @@ int run(int argc, char **argv)
             options.withCompanion = true;
         }
         else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
-                 key == "--residents" || key == "--area-actors") {
+                 key == "--residents" || key == "--area-actors" || key=="--actor-instances") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--residents" || key=="--area-actors") {
+            if (key=="--actor-instances") {
+                require(!options.actorInstances && number && number<=dpl::extraActors,
+                        "Expected 1 through 52 additional actor placements");
+                options.actorInstances = number;
+            } else if (key=="--residents" || key=="--area-actors") {
                 require(!options.residentCount,"Select only one resident source");
                 require(number>=1 && number<=Population::capacity,"Expected 1 through 12 residents");
                 options.residentCount = number;
@@ -269,6 +274,7 @@ int run(int argc, char **argv)
     if (gamePath.empty() || folder.empty() ||
         (actors && (selected=="all" || !options.character || companionOnly)) ||
         (options.optionalActors && !options.withCompanion && !options.residentCount) ||
+        (options.actorInstances && (resource.empty() || !options.useAreaActors)) ||
         (options.inactiveActors && !options.useAreaActors) ||
         (options.placeables && (companionOnly || resource.empty())) ||
         (options.savedPlayer && save.empty() && options.partySave.empty()) ||

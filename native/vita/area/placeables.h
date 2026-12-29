@@ -42,6 +42,20 @@ struct Box {
 static_assert(sizeof(Header)==40 && sizeof(Object)==40 && sizeof(Model)==32 &&
               sizeof(Track)==16 && sizeof(Transform)==32 && sizeof(Point)==12 && sizeof(Box)==48);
 
+// Optional typed section after the rigid tables. A placement references
+// one of the DAV's existing skinned rigs, without another copy of its
+// geometry or animation. Every instance still has its own live identity.
+struct ActorTable {
+    char magic[4] = {'A','C','T','1'};
+    Word count, populationChecksum;
+};
+struct Actor {
+    Word record, sourceRecord, rig, active;
+    float feet[3], yaw;
+};
+static_assert(sizeof(ActorTable)==12 && sizeof(Actor)==32);
+constexpr Word extraActors = ScenePopulation::capacity-Population::capacity;
+
 struct Data {
     std::vector<Object> objects;
     std::vector<Model> models;
@@ -49,12 +63,15 @@ struct Data {
     std::vector<Transform> samples;
     std::vector<Point> points;
     std::vector<Box> boxes;
+    std::vector<Actor> actors;
+
+    bool empty() const { return objects.empty() && actors.empty(); }
 
     const Track &track(const Model &m, unsigned from, unsigned to) const
     {
         return tracks[m.firstTrack + from*m.states + to];
     }
     static Data read(const std::string &path, const std::vector<Mesh> &meshes,
-                     const std::vector<Instance> &instances);
+                     const std::vector<Instance> &instances, const Population &population);
 };
 } // namespace dao::vita::dpl

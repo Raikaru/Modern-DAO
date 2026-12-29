@@ -245,7 +245,39 @@ equipment or materials after loading, combat activity, speech animation
 or the script state of a saved area. Unsupported actor templates are
 reported and skipped. With `--allow-missing-actors`, an area with no
 supported actors still loads the existing player and party. The viewer
-uses the same v4 or v5 limit of twelve local actors.
+uses the same v4 or v5 limit of twelve independently animated local rigs.
+
+## Repeated campaign actors
+
+For areas containing several copies of the same soldiers, add
+`--actor-instances 1..52` to a `--resource` and `--area-actors` command.
+The extra limit applies to additional placements of existing rigs.
+Each area retains the DAV v4 or v5 limit of twelve resident rigs.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource cli410ar_city_gates_defend \
+        --waypoint cli410wp_start --area-actors 12 --actor-instances 52 \
+        --inactive-actors --resident-lod 3 --player-lod 2 --max-texture 256 \
+        --bc --packed-collision --simplify
+
+Sharing requires identical creature templates, the same initial pose and
+no appearance or equipment override in either placement. Repeated actors
+share an idle animation clock, mesh, textures and posed vertices. They
+have individual headings, lighting, collision bodies, activity and script
+identities. This is suitable for stationary actors. Independently acting
+combatants need their own pose when they start different actions.
+
+The converter records the additional placements in the optional ACT1
+section of a same-name DPL1 file. Keep this file with the DAV and BIN
+even when the area has no doors. The loader checks the original roster
+and instance checksums, verifies source and destination records against
+the active world and refuses mismatched pairs. Use a viewer with shared
+actor support. Ordinary conversions without repeated placements keep
+the existing formats and limits.
+
+The tour's actor limit and its residents counter still refer to rigs.
+Draw counts include every visible placement. The renderer keeps contact
+shadows for the party and nearest visible residents up to the existing
+combined limit of 16.
 
 ## Doors from original area placements
 

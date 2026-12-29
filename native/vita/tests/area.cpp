@@ -253,6 +253,59 @@ void placeableActivation()
     expect(!saved.setPlaceableActive(7,true),"door activated over the player");
 }
 
+void sharedActors()
+{
+    dao::collision::Area floor;
+    auto &ground = floor.actors.emplace_back().shapes.emplace_back();
+    ground.extents = {12,12,.5f};
+    ground.local.position.z = -.5f;
+    ground.mask = 0x20;
+    AssetPack pack;
+    pack.collision = packCollision(floor);
+    pack.header.version = crowdAreaVersion;
+    pack.header.frames = 2;
+    pack.header.meshes = pack.header.instances = 1;
+    pack.meshes.emplace_back().flags = player|sharedResident;
+    auto &part = pack.instances.emplace_back();
+    std::copy(gfx::identity.begin(),gfx::identity.end(),part.model);
+    part.radius = 1;
+    world::Area area;
+    area.strings = {0,'r','i','g',0};
+    for (unsigned i=0; i<20; ++i) {
+        auto &o = area.objects.emplace_back();
+        o.type = world::Type::creature;
+        o.record = i+10;
+        o.resource = 1;
+        o.feet = {float(i%5)-2,float(i/5)+4,0};
+        o.yaw = .01f*i;
+        pack.population.residents[i] = {{0,0,{o.feet.x,o.feet.y,0},o.yaw,1.6f,.35f},1};
+        ++pack.population.count;
+        if (i) pack.placeables.actors.push_back({o.record,10,0,1,{o.feet.x,o.feet.y,0},o.yaw});
+    }
+    Scene scene(pack,1,&area);
+    Frame frame;
+    scene.prepare(frame,960,544);
+    expect(scene.pack().rigCount()==1 && scene.stats().residents==1 &&
+           scene.stats().residentActors==20 && scene.stats().residentDraws==20 &&
+           frame.contacts.count==GroundContacts::capacity && scene.stats().culled==0,
+           "shared actor count, contact budget or culling");
+    expect(scene.setResidentActive(0,false) && !scene.residentFeet(0) &&
+           scene.residentFeet(19) && scene.interactionVisible({-1,3,.8f},{0,1.4f,0},11,1) &&
+           !scene.interactionVisible({-1,3,.8f},{0,1.4f,0},12,2),
+           "disabling the original removed a shared body or changed its identity");
+    for (unsigned i=0; i<16; ++i) scene.tick({});
+    scene.prepare(frame,960,544);
+    expect(frame.batches.size()==19 && scene.stats().residentUpdates==1 &&
+           scene.stats().culled==1,"inactive original suppressed shared animation");
+    for (const auto &draw : frame.batches)
+        expect(draw.model[12]!=-2 || draw.model[13]!=4,"inactive original still drawn");
+    Scene capped(pack,0,&area);
+    capped.prepare(frame,960,544);
+    expect(frame.batches.empty() && !capped.residentFeet(19),"rig limit leaked a shared placement");
+    area.objects[19].record = 999;
+    invalid([&] { Scene wrongOwner(pack,1,&area); });
+}
+
 struct DryRun final : Renderer {
     unsigned w = 960, h = 544;
     std::vector<Mesh> meshes;
@@ -374,7 +427,7 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
     pack.validate();
     if (pack.population.count) {
         const auto roster = pack.population;
-        pack.population.count = Population::capacity+1;
+        pack.population.count = Population::capacity+1+unsigned(pack.placeables.actors.size());
         invalid([&] { pack.validate(); });
         pack.population = roster;
         auto &actor = pack.population.residents[0];
@@ -568,6 +621,7 @@ int main(int argc, char **argv) try
     actorBindings();
     residentActivation();
     placeableActivation();
+    sharedActors();
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];

@@ -44,10 +44,11 @@ inline bool uniqueActorPlacement(const world::Area &area, const world::Object &o
 // Saved residents may have moved since placement and do not carry IDs.
 // A script may change the active bit, so persistent bindings must remain
 // unambiguous even when walking back into a previously visited area.
+template<unsigned N>
 inline unsigned placedResidentFor(const world::Area &area, unsigned objectIndex,
-                                  const Population &population, bool activeOnly = false)
+                                  const ResidentRoster<N> &population, bool activeOnly = false)
 {
-    if (objectIndex>=area.objects.size() || population.count>Population::capacity) return world::unknown;
+    if (objectIndex>=area.objects.size() || population.count>N) return world::unknown;
     const auto &o = area.objects[objectIndex];
     if (o.type!=world::Type::creature || (activeOnly && !o.active)) return world::unknown;
     const auto placed = [&](const float *feet, float yaw) {
@@ -64,7 +65,8 @@ inline unsigned placedResidentFor(const world::Area &area, unsigned objectIndex,
     return result;
 }
 
-inline unsigned residentFor(const world::Area &area, unsigned objectIndex, const Population &population)
+template<unsigned N>
+inline unsigned residentFor(const world::Area &area, unsigned objectIndex, const ResidentRoster<N> &population)
 {
     return placedResidentFor(area,objectIndex,population,true);
 }

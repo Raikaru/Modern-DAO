@@ -22,7 +22,8 @@ constexpr bool supportedAreaVersion(std::uint32_t v) {
 constexpr std::uint32_t noSkin = 0xffffffffu;
 enum MeshFlag : std::uint32_t {
     cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16,
-    placeable = 32 // Instance ranges require the matching DPL1 table.
+    placeable = 32, // Rigid instance ranges require the matching DPL1 table.
+    sharedResident = 64 // First mesh of a resident with extra DPL1 placements.
 };
 enum TextureFormat : std::uint32_t { rgba8 = 0, bc1 = 1, bc3 = 3 };
 
@@ -76,11 +77,13 @@ struct Resident {
     PartyMember actor;
     float seconds = 0;
 };
-struct Population {
-    static constexpr unsigned capacity = 12;
+template<unsigned Slots> struct ResidentRoster {
+    static constexpr unsigned capacity = Slots;
     std::uint32_t count = 0;
     Resident residents[capacity]{};
 };
+using Population = ResidentRoster<12>; // DAV v4/v5 descriptor on disk
+using ScenePopulation = ResidentRoster<64>; // includes shared placements at runtime
 static_assert(sizeof(Population) == 436);
 
 struct Texture {

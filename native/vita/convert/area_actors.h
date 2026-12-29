@@ -5,5 +5,5 @@
 namespace dao::vita::convert {
 void areaActors(Pack &pack, const data::Installation &game, const std::string &resource,
                 const std::string &companionTag, Word count, Word lod, Word maxSize, bool optional,
-                bool includeInactive);
+                bool includeInactive, Word extraInstances = 0);
 } // namespace dao::vita::convert

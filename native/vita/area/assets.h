@@ -17,8 +17,13 @@ struct AssetPack {
     const char *title() const { return campaignArea.empty() ? areaTitle(area) : campaignArea.c_str(); }
     Header header;
     PartyMember member;
-    Population population;
+    ScenePopulation population;
     dpl::Data placeables;
+    unsigned rigCount() const { return population.count-unsigned(placeables.actors.size()); }
+    unsigned rigFor(unsigned index) const {
+        const auto count = rigCount();
+        return index<count ? index : placeables.actors.at(index-count).rig;
+    }
     bool hasCompanion() const { return hasPartyMember(header.version); }
     unsigned partyBones() const {
         return population.count ? population.residents[0].actor.firstBone : header.bones;
