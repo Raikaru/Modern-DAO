@@ -55,10 +55,10 @@ single-use pairing transferred over local VitaShell FTP. A full install
 verifies the VPK, three pairs and pairing file on readback. A later
 `LINK` run transfers only a new pairing for the same installed build.
 The helper writes `area-online` and `area-closed` markers. Each request is a
-small text file named `area-request-<id>-<preset>.txt` containing one line
-`DAOV1 <id> <preset>`. Use a different 32-character lowercase hex ID
-for each request. This ID is public to the private folder's readers and
-is independent of the local pairing.
+small text file named `area-request-<id>-<preset>.txt`. For a fixed test,
+write one line containing `DAOV1 <id> <preset>`. Use a different 32-character
+lowercase hex ID for each request. Folder readers can see the ID. The PC
+adds the separate local pairing only when sending the request to the Vita.
 
 Release 1.00 accepts `status`, and the combinations of `forest`, `ruins`
 or `denerim` with `-physics`, `-render` or `-shot`. Captures are generated
@@ -80,6 +80,87 @@ It leaves any earlier completed requests in the folder alone. The area
 files remain on the PC and Vita. The helper never copies them to the
 shared request folder.
 
+### Preparing a batch without changing the app
+
+The developer-side [batch tool](../area/pace/recordings.py) needs only
+Python 3.8 or newer. The Windows companion and the Vita do not require
+Python. A batch is a text file with one preset per line, optionally
+followed by numeric recording fields for 1.02. For instance a 1.01
+recheck could contain the following lines.
+
+```text
+status
+forest-walk
+ruins-pace
+denerim-physics
+```
+
+From the bridge directory, prepare up to 32 requests locally.
+
+```sh
+python3 -B ../area/pace/recordings.py --build 1.01 recheck.txt new-batch
+```
+
+The tool validates the entire input before writing anything. It creates
+a fresh directory and new IDs without pairing or using the network.
+Only the generated text requests belong in the private link folder.
+Keep a copy for scoring. The companion skips completed IDs. A slow
+sync provider can deliver files out of order, so avoid depending on
+the previous scene or camera. Every test loads a new scene.
+
+The same installed build can accept new batches during a foreground
+link within its time and request limits. Native code updates still need
+owner installation. Starting a new session requires a fresh local
+pairing. This workflow automates test selection and collection once
+connected. It cannot relaunch the app or recover a disconnected device.
+
+### Optional tours and photos in 1.02
+
+Use the matching 1.02 helper and VPK. All 16 fixed requests remain
+available. For a custom walk, append `-tour` or `-photo` to one of
+`forest`, `ruins` or `denerim`. A tour plays 60 warm-up frames, then
+repeats the sequence for 1,800 measured frames at a target of 30 Hz.
+A photo plays it once and returns a 960×544 in-app image, including
+when the world renders at a reduced resolution.
+
+For example, save the following as
+`area-request-0123456789abcdef0123456789abcdef-denerim-tour.txt`.
+Use a fresh ID in both places for each run.
+
+```text
+DAOV1 0123456789abcdef0123456789abcdef denerim-tour 960 8 1 1 12 60,0,600,0,0,0 60,0,-600,0,0,0 30,0,0,500,0,0 30,0,0,-500,0,0
+```
+
+The line must be ASCII, under 1,536 bytes including a single final LF.
+Use single spaces, no carriage return or byte order mark. After the
+preset, enter five unsigned decimal settings in this order.
+
+| Setting | Accepted values |
+| --- | --- |
+| World width | 960, 720 or 480 pixels, with heights 544, 408 or 272 |
+| Texture pool | 0 loads all textures, or use 4, 8, 12 or 16 MiB |
+| Kernel | 0 selects scalar, 1 selects automatic |
+| Cadence | 0 uses the CPU pacer, 1 adds display pacing |
+| Actor limit | 0 plays solo, 1–12 caps companions or residents available in the pack |
+
+Follow the settings with 1–32 space-separated segments in the form
+`ticks,right,forward,lookX,lookY,zoom`. Each segment lasts 1–1,800 ticks.
+The sum must be at most 1,800. The five signed axes range from −1,000 to
+1,000 in thousandths of full input. Use canonical decimal integers without
+leading zeros, plus signs or negative zero. No other inputs are accepted.
+
+Results use `area-result-<id>-<preset>.csv` for tours and
+`area-result-<id>-<preset>.png` for photos. A tour CSV has a warm-up row,
+ten 180-frame blocks and a total. The helper checks the plan settings,
+revision 102 and `plan_crc` on every row. The checksum is unsigned decimal
+IEEE CRC-32 over the exact plan from the first width digit through the
+last axis, excluding the final LF. It identifies a recording across runs.
+The extra telemetry covers visible residents, their draw calls and pose
+updates, and the number of contact shadows drawn. The host dry run uses
+the scalar kernel and may report zero texture budget.
+
+### Integration check
+
 For a Linux integration check, install pyftpdlib, build the
 [area host](../area/README.md#build-and-test-on-a-pc), set `HOST` to
 that executable and use the same VPK and digest as above.
@@ -89,7 +170,8 @@ go build -trimpath -buildvcs=false -ldflags "-X main.areaDigest=$digest" -o Vita
 python3 -B ../tests/area_bridge.py ./Vita-Link "$HOST" "$VPK" "$PACKS"
 ```
 
-The loopback test checks staging, readback, all sixteen presets, six
-mock images and paced CSV validation. Allow at least three minutes for
-the real-time walks. Reports are tagged `host` and contain no Vita timing
-data.
+The loopback test checks staging, readback, fixed presets, custom
+recordings, mock images and paced CSV validation. Allow six minutes for
+the five real-time walks. To check the original 16 presets against a
+1.01 helper, host and VPK, append `--build 1.01`. Reports are tagged
+`host` and contain no Vita timing data.

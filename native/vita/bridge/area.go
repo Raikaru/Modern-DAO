@@ -26,10 +26,11 @@ const (
 )
 
 var areaNames = []string{"forest", "ruins", "denerim"}
-var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-(status|(?:forest|ruins|denerim)-(?:physics|render|shot|walk|pace))\\.txt$")
+var areaRequest = regexp.MustCompile("^area-request-([a-f0-9]{32})-(status|(?:forest|ruins|denerim)-(?:physics|render|shot|walk|pace|tour|photo))\\.txt$")
 
 func trailImage(preset string) bool {
-	return strings.HasSuffix(preset, "-shot") || strings.HasSuffix(preset, "-walk")
+	return strings.HasSuffix(preset, "-shot") || strings.HasSuffix(preset, "-walk") ||
+		strings.HasSuffix(preset, "-photo")
 }
 
 func areaFile(name string) bool {
@@ -49,7 +50,7 @@ func areaPair(dav, collision []byte) bool {
 		return false
 	}
 	version := binary.LittleEndian.Uint32(dav[8:])
-	return (version == 2 || version == 3) && len(collision) >= 16 &&
+	return (version >= 2 && version <= 4) && len(collision) >= 16 &&
 		int(binary.LittleEndian.Uint32(dav[124:])) == len(collision) &&
 		binary.LittleEndian.Uint32(dav[128:]) == crc32.ChecksumIEEE(collision)
 }
@@ -112,9 +113,15 @@ func (q *queue) areaNext() (string, string, error) {
 		if q.seen[id] {
 			continue
 		}
-		data, err := readSmall(filepath.Join(q.dir, entry.Name()), 96)
-		if err == nil && strings.TrimSpace(string(data)) == "DAOV1 "+id+" "+preset {
-			return id, preset, nil
+		limit := int64(96)
+		if requiresPlan(preset) {
+			limit = trialLineLimit - 1
+		}
+		data, err := readSmall(filepath.Join(q.dir, entry.Name()), limit)
+		if err == nil {
+			if command, ok := localCommand(data, id, preset); ok {
+				return id, command, nil
+			}
 		}
 	}
 	return "", "", nil
@@ -135,17 +142,18 @@ func (q *queue) areaLink(d device, session string) error {
 	}()
 	last := time.Now()
 	for done < 32 && time.Now().Before(q.deadline) {
-		id, preset, err := q.areaNext()
+		id, command, err := q.areaNext()
 		if err != nil {
 			return fmt.Errorf("sync folder unavailable: %w", err)
 		}
 		if id != "" {
+			preset, _, _ := strings.Cut(command, " ")
 			fmt.Printf("Running %s ...\n", preset)
-			data, err := d.trail(id, preset)
+			data, err := d.trail(id, command)
 			if err != nil {
 				return fmt.Errorf("transfer interrupted during %s. Check the Vita screen. %w", preset, err)
 			}
-			data, failed, err := areaResponse(data, id, preset, q.platform)
+			data, failed, err := areaResponse(data, id, command, q.platform)
 			if err != nil {
 				return err
 			}

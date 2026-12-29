@@ -18,6 +18,9 @@ import threading
 import time
 import warnings
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "area" / "pace"))
+from recordings import compile_batch
+
 from pyftpdlib.authorizers import DummyAuthorizer
 from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.servers import FTPServer
@@ -67,15 +70,27 @@ def exercise(args, root):
     proc = app = None
     try:
         tests = ["status"] + [a+"-"+p for a in areas for p in ("physics", "render", "shot", "walk", "pace")]
+        walk = "72,0,625,0,0,0 72,0,-625,0,0,0 18,0,0,800,0,0 18,0,0,-800,0,0"
+        trials = {
+            "forest-tour": "720 4 0 0 0 "+walk,
+            "denerim-tour": "960 8 1 1 12 38,0,0,1000,0,0 124,0,0,0,0,0 38,0,0,-1000,0,0",
+            "denerim-photo": "480 12 1 1 4 25,0,600,0,0,0 38,0,0,1000,0,0",
+            "ruins-photo": "960 0 1 1 1 25,0,600,0,0,0",
+        }
+        if args.build == "1.02":
+            tests.extend(trials)
+        commands = [p + (" " + trials[p] if p in trials else "") for p in tests]
         requests = []
-        for index, preset in enumerate(tests):
-            token = f"{index:02x}"+secrets.token_hex(15)
-            name = f"area-request-{token}-{preset}.txt"
-            (drive / name).write_text(f"DAOV1 {token} {preset}\n")
+        for name, data in compile_batch(commands, args.build):
+            _, token, preset, *_ = data.decode("ascii").split()
+            (drive / name).write_bytes(data)
             requests.append((token, preset))
         (drive / f"area-request-{secrets.token_hex(16)}-unknown.txt").write_text("ignored")
         part = drive / f"area-request-{secrets.token_hex(16)}-forest-physics.txt"
         part.write_text("DAOV1")
+        bad = secrets.token_hex(16)
+        (drive / f"area-request-{bad}-forest-tour.txt").write_bytes(
+            f"DAOV1 {bad} forest-tour 960 8 1 1 0 1801,0,0,0,0,0\n".encode("ascii"))
         proc = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True)
         proc.stdin.write(f'bad path\n"{drive}"\nwrong address\n{endpoint}\n\n\n')
@@ -92,8 +107,8 @@ def exercise(args, root):
         # The helper reads back the pairing before the app consumes it.
         time.sleep(.25)
         app = subprocess.Popen([args.host, target, "--listen"])
-        # Each of the three paced runs lasts at least 62 seconds.
-        for _ in range(3600):
+        # Three built-in paced runs and two custom recordings at real time.
+        for _ in range(5200):
             if len(list(drive.glob("area-result-*"))) == len(tests) or proc.poll() is not None:
                 break
             time.sleep(.1)
@@ -106,7 +121,7 @@ def exercise(args, root):
             file = files[0]
             if preset == "status":
                 require(file.read_text().startswith(f"DAOV1 {token} host status "), "status")
-            elif preset.endswith(("-shot", "-walk")):
+            elif preset.endswith(("-shot", "-walk", "-photo")):
                 header = file.read_bytes()[:33]
                 require(header[:8] == b"\x89PNG\r\n\x1a\n" and
                         struct.unpack(">II", header[16:24]) == (960,544) and
@@ -114,10 +129,22 @@ def exercise(args, root):
             else:
                 with file.open() as report:
                     rows = list(csv.DictReader(report))
-                expected = {"physics": 10, "render": 3, "pace": 12}
+                expected = {"physics": 10, "render": 3, "pace": 12, "tour": 12}
                 require(len(rows) == expected[preset.split("-")[1]], "row count")
                 require(all(r["run_id"] == token and r["platform"] == "host" and
                             r["status"] == "PASS" for r in rows), "simulation checks")
+                if preset in trials:
+                    plan = trials[preset]
+                    checksum = binascii.crc32(plan.encode("ascii"))
+                    require(all(r["revision"] == "102" and int(r["plan_crc"]) == checksum
+                                for r in rows), "trial request mismatch")
+                    r = rows[-1]
+                    if preset == "forest-tour":
+                        require(r["companion"] == "0" and r["display_pacer"] == "0" and
+                                r["width"] == "720" and float(r["distance"]) > .25, "solo walk")
+                    else:
+                        require(r["actor_limit"] == "12" and r["moves"] == "0" and
+                                r["distance"] == "0.000", "pan should leave player at rest")
             print(preset, "OK")
         # Exercise the real CSV reader against the entire linked session.
         # A simulated host cannot stand in for a physical presentation.
@@ -126,6 +153,19 @@ def exercise(args, root):
         require(len(series) == 3, "incomplete pacing session")
         validate = [sys.executable, "-B", scorer, "--packs", args.packs, "--source"]
         subprocess.run([*validate, "desktop", *series], check=True)
+        for tour in drive.glob("area-result-*-tour.csv"):
+            subprocess.run([*validate, "desktop", "--requests", drive, tour], check=True)
+            # An edited recording can still be syntactically correct. The
+            # report must be bound to the bytes the player actually replayed.
+            stem = tour.stem.replace("area-result-", "area-request-", 1)
+            edited = root / (stem + ".txt")
+            plan = (drive / edited.name).read_bytes()
+            changed = plan.replace(b" 720 ", b" 480 ").replace(b" 960 ", b" 720 ")
+            require(changed != plan, "unchanged tour fixture")
+            edited.write_bytes(changed)
+            invalid = subprocess.run([*validate, "desktop", "--requests", root, tour], capture_output=True)
+            require(invalid.returncode != 0 and b"changed tour input" in invalid.stderr,
+                    "accepted a different recording")
         for source, paths in (("vita", series), ("desktop", [series[0], series[0]])):
             invalid = subprocess.run([*validate, source, *paths], capture_output=True)
             require(invalid.returncode != 0 and b"Cannot score" in invalid.stderr,
@@ -140,7 +180,8 @@ def exercise(args, root):
         log = proc.communicate(timeout=30)[0]
         require(proc.returncode == 0 and f"Finished {len(tests)} requests" in log, "helper exit")
         require(len(list(drive.glob("area-closed-*"))) == 1, "close event")
-        print("Loopback verified with six private files, sixteen requests and six mock PNGs")
+        images = sum(p.endswith(("-shot", "-walk", "-photo")) for p in tests)
+        print(f"Loopback verified with six private files, {len(tests)} requests and {images} mock PNGs")
     finally:
         for child in (proc, app):
             if child and child.poll() is None:
@@ -153,6 +194,7 @@ def exercise(args, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--build", choices=("1.01", "1.02"), default="1.02")
     for item in ("companion", "host", "package", "packs"):
         parser.add_argument(item, type=Path)
     with tempfile.TemporaryDirectory(prefix="DAO Trail ") as directory:

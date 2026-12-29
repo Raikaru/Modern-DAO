@@ -21,6 +21,13 @@ func TestAreaPair(t *testing.T) {
 	if !areaPair(mesh, world) || areaPair(mesh[:136], world) || areaPair(mesh, world[:28]) {
 		t.Fatal("invalid length handling")
 	}
+	for version := uint32(0); version < 6; version++ {
+		binary.LittleEndian.PutUint32(mesh[8:], version)
+		if areaPair(mesh, world) != (version >= 2 && version <= 4) {
+			t.Errorf("unexpected compatibility with DAV %d", version)
+		}
+	}
+	binary.LittleEndian.PutUint32(mesh[8:], 2)
 	for _, i := range []int{0, 7, 9, 124, 128} {
 		mesh[i] ^= 1
 		if areaPair(mesh, world) {

@@ -8,7 +8,7 @@ import (
 
 // Preserve telemetry for incomplete presentations and incorrect workloads.
 // Scoring is separate from checking that the device sent the requested data.
-const paceHeader = "run_id,platform,source,box3d_revision,area,collision_crc,dav_bytes,kernel,mode,width,height," +
+const paceColumns = "run_id,platform,source,box3d_revision,area,collision_crc,dav_bytes,kernel,mode,width,height," +
 	"block,samples,elapsed_us,thread_ticks,mean_us,median_us,p95_us,p99_us,worst_us,fps,low1_fps," +
 	"over_33333,process_us,process_p99_us,work_us,movement_us,simulation_us,prepare_us,submit_us," +
 	"wait_us,pace_us,gpu_us,draws,triangles,moves,distance,player_draws,blocked,companion," +
@@ -19,29 +19,41 @@ const paceHeader = "run_id,platform,source,box3d_revision,area,collision_crc,dav
 	"end_arm_mhz,end_gpu_mhz,end_bus_mhz,end_xbar_mhz,end_battery_centi_c,end_battery_pct,peak_heap," +
 	"heap_used,heap_free,free_blocks,largest_free,fragmentation_pct,user_free,cdram_free,phycont_free," +
 	"allocations,requested_bytes,geometry_bytes,texture_bytes,target_bytes,staging_bytes," +
-	"instance_bytes,status"
+	"instance_bytes,"
 
-func paceCSV(data []byte, id, area, platform string) bool {
+const paceHeader = paceColumns + "status"
+const tourHeader = paceColumns + "plan_crc,display_pacer,actor_limit,residents,resident_draws," +
+	"resident_updates,contacts_drawn,revision,status"
+
+func paceCSV(data []byte, id, area, platform string, plan *trialPlan) bool {
 	if len(data) > maxResponse || !bytes.HasSuffix(data, []byte{'\n'}) {
 		return false
 	}
 	rows := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	if len(rows) != 13 || rows[0] != paceHeader {
+	header := paceHeader
+	if plan != nil {
+		header = tourHeader
+	}
+	if len(rows) != 13 || rows[0] != header {
 		return false
 	}
-	count := strings.Count(paceHeader, ",") + 1
+	count := strings.Count(header, ",") + 1
 	identity := ""
 	for i, line := range rows[1:] {
 		v := strings.Split(line, ",")
 		if len(v) != count || v[0] != id || v[1] != platform || (v[2] != "display" && v[2] != "process") ||
 			!validRevision.MatchString(v[3]) || v[4] != area ||
-			(v[7] != "neon" && v[7] != "scalar") || v[8] != "paced" || v[9] != "960" || v[10] != "544" {
+			(v[7] != "neon" && v[7] != "scalar") || v[8] != "paced" {
 			return false
 		}
 		if platform == "host" && v[2] != "process" {
 			return false
 		}
-		if platform == "vita" && v[7] != "neon" {
+		if plan != nil {
+			if !plan.matches(v, platform) {
+				return false
+			}
+		} else if v[9] != "960" || v[10] != "544" || (platform == "vita" && v[7] != "neon") {
 			return false
 		}
 		key := strings.Join(v[3:8], ",")

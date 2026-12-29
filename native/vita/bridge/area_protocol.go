@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -34,9 +33,23 @@ func trailPreset(id, preset string) bool {
 	return validID.MatchString(id) && areaRequest.MatchString("area-request-"+id+"-"+preset+".txt")
 }
 
-func (d device) trail(id, preset string) ([]byte, error) {
-	if id == d.pair || !validID.MatchString(id) || !validID.MatchString(d.pair) ||
-		(preset != "ping" && !trailPreset(id, preset)) {
+func (d device) trailLine(id, command string) (string, string, bool) {
+	if id == d.pair || !validID.MatchString(id) || !validID.MatchString(d.pair) {
+		return "", "", false
+	}
+	preset, _, ok := trailCommand(id, command)
+	if command == "ping" {
+		preset = command
+	} else if !ok {
+		return "", "", false
+	}
+	line := "DAOV1 " + d.pair + " " + id + " " + command + "\n"
+	return line, preset, len(line) < trialLineLimit
+}
+
+func (d device) trail(id, command string) ([]byte, error) {
+	line, preset, ok := d.trailLine(id, command)
+	if !ok {
 		return nil, errors.New("invalid area request")
 	}
 	c, err := net.DialTimeout("tcp4", netip.AddrPortFrom(d.host, 32187).String(), 2500*time.Millisecond)
@@ -45,7 +58,7 @@ func (d device) trail(id, preset string) ([]byte, error) {
 	}
 	defer c.Close()
 	c.SetWriteDeadline(time.Now().Add(3 * time.Second))
-	if _, err = fmt.Fprintf(c, "DAOV1 %s %s %s\n", d.pair, id, preset); err != nil {
+	if _, err = io.WriteString(c, line); err != nil {
 		return nil, err
 	}
 	wait := 6 * time.Minute
@@ -143,9 +156,10 @@ func areaCSV(data []byte, id, area, platform string, video bool) bool {
 	return true
 }
 
-func areaResponse(data []byte, id, preset, platform string) ([]byte, bool, error) {
+func areaResponse(data []byte, id, command, platform string) ([]byte, bool, error) {
 	bad := errors.New("invalid or incomplete DAO Trail response")
-	if !trailPreset(id, preset) || (platform != "vita" && platform != "host") {
+	preset, plan, ok := trailCommand(id, command)
+	if !ok || (platform != "vita" && platform != "host") {
 		return nil, false, bad
 	}
 	prefix := []byte("DAOV1 " + id + " " + platform + " ")
@@ -176,7 +190,7 @@ func areaResponse(data []byte, id, preset, platform string) ([]byte, bool, error
 		return nil, false, bad
 	}
 	area, action, _ := strings.Cut(preset, "-")
-	if action == "pace" && paceCSV(data, id, area, platform) {
+	if (action == "pace" || action == "tour") && paceCSV(data, id, area, platform, plan) {
 		return data, false, nil
 	}
 	if (action == "render" || action == "physics") && areaCSV(data, id, area, platform, action == "render") {
