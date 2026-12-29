@@ -9,6 +9,18 @@ namespace dao::vita {
 AreaLoader::AreaLoader(std::string path, AreaId id, std::uint32_t textureBudget)
     : directory(std::move(path)), area(id), budget(textureBudget)
 {
+    start();
+}
+
+AreaLoader::AreaLoader(std::string path, std::string name, std::uint32_t textureBudget)
+    : directory(std::move(path)), resource(std::move(name)), budget(textureBudget)
+{
+    if (resource.empty()) throw std::invalid_argument("EMPTY RESOURCE");
+    start();
+}
+
+void AreaLoader::start()
+{
 #ifdef DAO_VITA
     auto entry = [](SceSize, void *data) {
         (*static_cast<AreaLoader **>(data))->read();
@@ -28,7 +40,10 @@ AreaLoader::AreaLoader(std::string path, AreaId id, std::uint32_t textureBudget)
 
 void AreaLoader::read()
 {
-    try { pack = AssetPack::load(directory,area,true,budget); }
+    try {
+        pack = resource.empty() ? AssetPack::load(directory,area,true,budget)
+                                : AssetPack::loadResource(directory,resource,true,budget);
+    }
     catch (...) { error = std::current_exception(); }
     done.store(true,std::memory_order_release);
 }

@@ -1,5 +1,9 @@
 #include "preset.h"
 #include "pace/pace.h"
+#ifdef DAO_AREA_QA_SCRIPTS
+#include "campaign/smoke.h"
+#include "campaign/interaction.h"
+#endif
 #include <cstdio>
 #include <stdexcept>
 #include <utility>
@@ -93,6 +97,12 @@ std::string Preset::failure() const
 Reply execute(const Preset &req, const Benchmark &job, Renderer &renderer, Checkpoint previous)
 {
     if (req.command == Command::status) {
+#ifdef DAO_AREA_QA_SCRIPTS
+        // Keep instruction and branch checks outside every timed workload.
+        // The stock panel accepts an ordinary status only after both pass.
+        if (!campaign::smokeTest()) throw std::runtime_error("CAMPAIGN VM CHECK FAILED");
+        if (!campaign::interactionSmokeTest()) throw std::runtime_error("AREA SCRIPT CHECK FAILED");
+#endif
         const auto m = sampleMemory();
         return {prefix(req) + "status " + std::to_string(unsigned(previous.phase)) + " " +
                 areaName(previous.area) + " " + std::to_string(previous.progress) + " " +

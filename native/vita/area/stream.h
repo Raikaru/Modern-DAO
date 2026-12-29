@@ -12,6 +12,7 @@ namespace dao::vita {
 class AreaLoader {
 public:
     AreaLoader(std::string directory, AreaId area, std::uint32_t textureBudget = 0);
+    AreaLoader(std::string directory, std::string resource, std::uint32_t textureBudget = 0);
     ~AreaLoader();
     AreaLoader(const AreaLoader &) = delete;
     AreaLoader &operator=(const AreaLoader &) = delete;
@@ -19,10 +20,11 @@ public:
     AssetPack take();
 
 private:
+    void start();
     void read();
     void join();
-    std::string directory;
-    AreaId area;
+    std::string directory, resource;
+    AreaId area = AreaId::forest;
     std::uint32_t budget;
     std::exception_ptr error;
     std::atomic<bool> done{false};

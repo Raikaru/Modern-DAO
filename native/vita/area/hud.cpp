@@ -79,7 +79,7 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
 {
     Canvas ui(frame);
     if (data.mode == Overlay::Mode::hidden && !data.run) return;
-    const char *title = areaTitle(scene.pack().area);
+    const char *title = scene.pack().title();
     const int len = int(std::strlen(title))*12;
     ui.box(20,18,len+98,36,ink);
     ui.box(20,18,3,36,gold);

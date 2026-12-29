@@ -188,6 +188,13 @@ An interrupted job is never resumed. A launch without a new request
 leaves the last completed reply available. Collect that reply before
 submitting another request. The title reserves `qa-*.tmp` for its own use.
 
+With `-DDAO_AREA_QA_SCRIPTS=ON`, a status response also requires the
+[campaign VM](../campaign/README.md) to complete both branches of a small
+original test program. This uses the same interpreter as item restrictions.
+No save, private script or inventory data is packaged. The check runs
+outside measured work. Match the signed build to its build options
+before interpreting the normal status response as VM evidence.
+
 Read `result.bin` only after validating `done.txt` against the job,
 build, platform and exact byte count. The receipt has a single final LF.
 

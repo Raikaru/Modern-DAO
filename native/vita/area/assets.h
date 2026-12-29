@@ -11,6 +11,8 @@ std::uint32_t crc32(const void *data, std::size_t length);
 
 struct AssetPack {
     AreaId area = AreaId::forest;
+    std::string campaignArea;
+    const char *title() const { return campaignArea.empty() ? areaTitle(area) : campaignArea.c_str(); }
     Header header;
     PartyMember member;
     Population population;
@@ -35,6 +37,10 @@ struct AssetPack {
 
     static AssetPack load(const std::string &directory, AreaId id, bool graphics = true,
                           std::uint32_t textureBudget = 0);
+    // Explicit campaign resource from the local area index. Coexists
+    // with the three fixed benchmark presets and their original names.
+    static AssetPack loadResource(const std::string &directory, const std::string &resource,
+                                  bool graphics = true, std::uint32_t textureBudget = 0);
     Upload upload() const;
     std::unique_ptr<Physics> makePhysics() const;
     void validate() const;

@@ -1,4 +1,5 @@
 #include "assets.h"
+#include "../world/area.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -115,9 +116,19 @@ std::uint32_t crc32(const void *data, std::size_t length)
 
 AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics, std::uint32_t textureBudget)
 {
-    AssetPack data;
+    auto data = loadResource(directory,areaName(id),graphics,textureBudget);
     data.area = id;
-    const std::string base = directory + "/" + areaName(id);
+    data.campaignArea.clear();
+    return data;
+}
+
+AssetPack AssetPack::loadResource(const std::string &directory, const std::string &resource,
+                                  bool graphics, std::uint32_t textureBudget)
+{
+    require(world::resourceName(resource),"INVALID AREA NAME");
+    AssetPack data;
+    data.campaignArea = resource;
+    const std::string base = directory + "/" + resource;
     File archive(base + ".dav");
     auto &h = data.header;
     archive.read(&h, sizeof(h));
