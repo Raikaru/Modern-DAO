@@ -164,6 +164,7 @@ struct ReplayScene {
 struct Scene {
     ReplayScene registry;
     Teams teams;
+    std::optional<PropertyState> templateStats;
     std::map<unsigned, world::Point> positions;
     std::map<unsigned, GroupMember> groups;
     std::map<unsigned, bool> interactive;
@@ -232,6 +233,23 @@ struct Scene {
             object.id = id;
             registry.objects[id] = std::move(object);
             positions.emplace(id, row.feet);
+            if (saved && context.statistics && row.type == world::Type::creature && entry) {
+                const auto *npc = saved->findActor(id);
+                // save_actor.h sets the optional conversation, even for
+                // an empty dialogue name, only after opening this UTC.
+                // An unresolvable template must stay uninitialized.
+                if (npc && npc->saved.empty() && npc->conversation && !npc->resource.empty() &&
+                    world::equal(npc->resource,area.text(row.resource))) {
+                    if (!templateStats) templateStats = *context.statistics;
+                    templateStats->useTemplate(id);
+                    context.statistics = &*templateStats;
+                    if (!original->health) {
+                        const auto hp = context.statistics->get(context,{},id,
+                            ScriptConst::PROPERTY_DEPLETABLE_HEALTH, ScriptConst::PROPERTY_VALUE_CURRENT);
+                        alive[id] = hp >= 1.f;
+                    }
+                }
+            }
             if (row.appearance != world::unknown) appearances[id] = row.appearance;
             if (row.interactive != world::unknown) interactive.emplace(id, row.interactive != 0);
             if (entry) conversations[id] = area.text(entry->conversation);

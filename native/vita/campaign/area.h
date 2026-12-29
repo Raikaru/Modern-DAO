@@ -4,6 +4,7 @@
 #include "properties.h"
 #include "teams.h"
 #include "hostility.h"
+#include "progression.h"
 #include "effect.h"
 #include "maps.h"
 #include "plots.h"
@@ -151,6 +152,7 @@ struct AreaContext {
     // For GetEffectsByCreator, enumerate the creator's area object IDs
     // in live area order, followed by the area ID. Empty for no area.
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
+    const Progression *progression{};
 };
 struct LocalWrite {
     unsigned object;
@@ -247,6 +249,12 @@ struct AreaEffects {
     std::vector<unsigned> clearAmbient;
     std::optional<DialogRequest> beginDialog;
     std::vector<std::pair<unsigned,bool>> activeChanges;
+    std::vector<LevelChange> levelChanges;
+    std::vector<MembershipChange> memberships;
+    std::optional<TrainingState> training;
+    std::vector<TrainingUpdate> trainingUpdates;
+    std::optional<float> cameraZoomTarget; // CameraControllerExplore's [-1, 1] target
+    std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard), preserve static commands
     void applyLocals(unsigned object, Locals &target) const;
 };
 

@@ -72,7 +72,8 @@ template<class Accept>
 void attributes(Actor &member, data::Gff::Record stats, const Accept &accept)
 {
     using namespace Gff4::FieldId;
-    if (stats.has(SavegameAutoLevelUp)) member.autoLevel = int(stats.number(SavegameAutoLevelUp));
+    if (stats.has(SavegameAutoLevelUp))
+        member.autoLevel = int(std::int8_t(stats.number(SavegameAutoLevelUp)));
     if (stats.has(SavegameCreatureModalAbilityList)) {
         const auto list = stats.integers(SavegameCreatureModalAbilityList);
         auto &modals = member.activeModals.emplace();

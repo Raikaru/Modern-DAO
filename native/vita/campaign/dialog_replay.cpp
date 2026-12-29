@@ -34,6 +34,9 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
     context.livePlots = &state;
     PropertyState stats = *context.statistics;
     context.statistics = &stats;
+    Progression progression;
+    if (context.progression) progression = *context.progression;
+    context.progression = &progression;
     Hostility groups;
     if (context.hostility) groups = *context.hostility;
     context.hostility = &groups;
@@ -79,6 +82,7 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         total.signals += unsigned(effects.queued.size());
         state.apply(effects.plotChanges);
         stats.apply(effects.propertyChanges);
+        progression.apply(effects);
         scene.teams.apply(effects.teamChanges);
         for (const auto &change : effects.propertyChanges)
             if (change.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH)

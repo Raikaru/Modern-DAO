@@ -1,0 +1,183 @@
+#include "test_program.h"
+#include "Game/ScriptConstants.h"
+
+#include <cstdio>
+#include <limits>
+
+namespace {
+using namespace dao::vita::campaign;
+using test::Program;
+
+void check(bool ok, const char *why)
+{
+    if (!ok) throw std::runtime_error(why);
+}
+
+AreaContext source()
+{
+    AreaContext ctx;
+    ctx.handler = "query";
+    ctx.owner.id = 17;
+    ctx.owner.type = ScriptConst::OBJECT_TYPE_CREATURE;
+    ctx.controlled = ctx.hero = 17;
+    ctx.party = {{17,"hero"}};
+    ctx.gameMode = ScriptConst::GM_EXPLORE;
+    return ctx;
+}
+
+void levels()
+{
+    auto ctx = source();
+    Actor saved;
+    saved.canLevelUp = false;
+    saved.autoLevel = 2;
+    ctx.savedActor = [&](unsigned id) -> const Actor * { return id == 17 ? &saved : nullptr; };
+    std::array<float,3> points{0,0,2};
+    ctx.property = [&](unsigned id, int prop, int mode) {
+        check(id == 17 && mode == ScriptConst::PROPERTY_VALUE_TOTAL, "Point lookup");
+        return points.at(unsigned(prop)-0x22);
+    };
+    Progression state;
+    ctx.progression = &state;
+    auto status = Program().self().call(384,1).record("auto")
+                           .integer(0).self().call(760,2)
+                           .self().call(633,1).record("can")
+                           .integer(-9).self().call(385,2)
+                           .self().call(384,1).record("new").run(ctx);
+    check(status.locals.at(0).value == 2 && status.locals.at(1).value == 1 &&
+          status.locals.at(2).value == -9 && status.levelChanges.size() == 2 &&
+          status.levelChanges[0].state.notification && status.levelChanges[1].state.notification,
+          "Unspent point state");
+    check(state.levels.empty() && saved.autoLevel == 2, "Premature level mutation");
+    state.apply(status);
+    check(Program().self().call(760,1).run(ctx).levelChanges.empty(), "Duplicate notification");
+    points = {0,0,0};
+    auto clear = Program().self().call(760,1).self().call(633,1).record("can").run(ctx);
+    check(clear.locals.at(0).value == 0 && !clear.levelChanges.at(0).state.notification,
+          "Level-up clear");
+    state.apply(clear);
+    points = {1,0,0};
+    ctx.party.clear();
+    auto npc = Program().self().call(760,1).run(ctx);
+    check(npc.levelChanges.at(0).state.canLevelUp == true && !npc.levelChanges.at(0).state.notification,
+          "NPC notification");
+    auto missing = Program().self(false).call(633,1).record("invalid")
+                            .self(false).call(760,1).run(ctx);
+    check(!missing.locals.at(0).value && missing.levelChanges.empty(), "Missing actor state");
+}
+
+void groups()
+{
+    auto ctx = source();
+    std::vector<PoolMember> pool{{{17,"hero"},1,true},{{33,"reserve"},2,false}};
+    ctx.pool = &pool;
+    Progression state;
+    ctx.progression = &state;
+    Hostility hostility;
+    hostility.set(1,3,1);
+    ctx.hostility = &hostility;
+    ctx.groupMember = [](unsigned id) { return GroupMember{id == 17 ? 1u : 3u}; };
+    AreaEvent event{1,17};
+    event.objects = {33};
+    auto changed = Program()
+        .eventArg(0).call(129,1).record("reserve")
+        .self().eventArg(0).call(468,2).record("initial")
+        .integer(0).self().call(471,2)
+        .self().eventArg(0).call(468,2).record("neutral")
+        .self().call(669,1)
+        .self().eventArg(0).call(468,2).record("reset")
+        .integer(3).self().call(470,2)
+        .self().call(469,1).record("new")
+        .self().eventArg(0).call(468,2).record("same")
+        .run(ctx,event);
+    check(changed.locals.at(0).value == 0 && changed.locals.at(1).value == 1 &&
+          changed.locals.at(2).value == 0 && changed.locals.at(3).value == 1 &&
+          changed.locals.at(4).value == 3 && changed.locals.at(5).value == 0 &&
+          changed.memberships.size() == 3, "Membership visibility");
+    state.apply(changed);
+    auto later = Program().self().call(469,1).record("new")
+                          .integer(3).self().call(470,2)
+                          .self(false).call(469,1).record("invalid").run(ctx);
+    check(later.memberships.empty() && later.locals.at(0).value == 3 &&
+          later.locals.at(1).value == -1 && ctx.groupMember(17).group == 1,
+          "Preserved membership state");
+    auto cleared = Program().integer(1).self().call(538,2).record("hard")
+                            .integer(2).self().call(538,2).record("soft")
+                            .integer(1).self(false).call(538,2).record("invalid").run(ctx);
+    check(cleared.clearCommands == std::vector<std::pair<unsigned,bool>>{{17,true},{17,false}} &&
+          cleared.locals.at(0).value && cleared.locals.at(1).value && !cleared.locals.at(2).value,
+          "Command clear flags");
+}
+
+void tutorial()
+{
+    auto ctx = source();
+    Scripts rules;
+    rules.add("query",Program().integer(32).call(842,1)
+                               .call(108,0).call(111,1).record("restored").bytes());
+    rules.add("genev_tutorial",Program().call(108,0).call(111,1).record("type")
+                                        .integer(0).call(108,0).call(113,2).record("mode")
+                                        .call(108,0).call(126,1).call(500,1).record("player")
+                                        .integer(9).integer(42).integer(5).call(843,3)
+                                        .integer(8).integer(22).call(848,2)
+                                        .scalar(0.25f).call(849,1).bytes());
+    auto first = rules.dispatch(ctx,{20,1});
+    check(first.scripts == 2 && first.training && first.training->mode == 32 &&
+          first.trainingUpdates.size() == 3 && first.trainingUpdates.front().paused == true &&
+          first.trainingUpdates[1].clearHighlights && first.training->step == 5 &&
+          first.trainingUpdates.back().highlight == std::make_pair(22,8) &&
+          first.cameraZoomTarget == -.5f &&
+          first.training->accepts(42,0) && first.training->accepts(42,9) &&
+          !first.training->accepts(42,7) && !first.training->accepts(40,9) &&
+          first.locals.at(0).value == ScriptConst::EVENT_TYPE_TRAINING_BEGIN &&
+          first.locals.at(1).value == 32 && first.locals.at(2).value == 1 &&
+          first.locals.at(3).value == 20,
+          "Nested tutorial event with fresh settings");
+    Progression state;
+    state.apply(first);
+    ctx.progression = &state;
+    auto repeated = rules.dispatch(ctx,{20,1});
+    check(!repeated.training && repeated.scripts == 1, "Repeated tutorial mode");
+    auto exit = Program().integer(0).call(842,1).run(ctx);
+    check(exit.training->mode == 0 && exit.training->step == 0 && exit.training->completed == 0x80000000u &&
+          exit.trainingUpdates.front().paused == false && exit.trainingUpdates.front().clearHighlights,
+          "Complete tutorial mode 32");
+    state.apply(exit);
+    check(!rules.dispatch(ctx,{20,1}).training, "Completed tutorial was reopened");
+    state.training.completed = 0;
+    state.training.showTutorials = false;
+    check(!rules.dispatch(ctx,{20,1}).training, "Disabled tutorials ran");
+    state.training.showTutorials = true;
+    check(!Program().integer(33).call(842,1).run(ctx).training, "Unsupported training mode ran");
+    state.training.mode = 2;
+    ctx.gameMode = ScriptConst::GM_CHARGEN;
+    auto stop = Program().integer(0).call(842,1).run(ctx);
+    check(stop.trainingUpdates.front().clearPreviousPause && !stop.trainingUpdates.front().paused,
+          "Character generation pause restoration");
+}
+
+void conversions()
+{
+    auto out = Program().text(" -0x12extra").call(51,1).record("hex")
+                        .text("0179").call(58,1).record("octal")
+                        .text("2147483648").call(51,1).record("high")
+                        .text("-2147483649").call(51,1).record("low")
+                        .text("none").call(51,1).record("none").run(source());
+    check(out.locals.at(0).value == -302 && out.locals.at(1).value == 15 &&
+          out.locals.at(2).value == std::numeric_limits<int>::max() &&
+          out.locals.at(3).value == std::numeric_limits<int>::min() &&
+          out.locals.at(4).value == 0, "WideToLongSigned conversion");
+}
+} // namespace
+
+int main() try
+{
+    levels();
+    groups();
+    tutorial();
+    conversions();
+    return 0;
+} catch (const std::exception &e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

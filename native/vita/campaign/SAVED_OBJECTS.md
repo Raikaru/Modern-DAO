@@ -82,6 +82,31 @@ application, it stops until the host can evaluate the application.
 Engine-private animation, expiry, synchronization and ability handlers
 still need simulation. This pack preserves script-visible parameters only.
 
+## Training and progression
+
+Keep one `Progression` per campaign. Bind it to `AreaContext::progression`
+and call `Progression::apply` after a complete, successful event. Commands
+can read earlier group, reaction override and level changes in the same
+dispatch. A failed dispatch leaves the host state intact. `SetCanLevelUp`
+recalculates the flag from the three unspent point properties, following
+`CCCreature::UpdateCanLevelUp`. Only active party members receive the
+notification. The saved auto-level field is a signed byte.
+
+The PC stores tutorial visibility and completion in client options outside
+the saved game. For a fresh profile `TrainingState` uses the original
+`CClientOptions` defaults of tutorials enabled and no completed modes.
+Override `showTutorials` and the `completed` bit mask from a local profile
+before the first event when those settings are available. Mode 1 uses
+the least significant bit. Completion is recorded on leaving a mode.
+Entering one runs the installed `genev_tutorial` script immediately, with
+the controlled actor as target. The current step and wait event are
+transient. Use `training.accepts` to check an input before forwarding it.
+
+The host handles `trainingUpdates` in order, including pause changes,
+highlight clears and GUI requests. It also owns command queue clearing,
+camera zoom, level notification display and saving the client options.
+Applying progression state alone does not perform those actions.
+
 ## Checks on private data
 
 The Linux replay collected five saves into 42,476 bytes of DVI5 and

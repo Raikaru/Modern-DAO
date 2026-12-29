@@ -42,7 +42,7 @@ void partyRoundTrip()
     hero.team = -1;
     hero.canLevelUp = false;
     hero.appearance = 0;
-    hero.autoLevel = 2;
+    hero.autoLevel = -1;
     const auto bytes = pack.encode();
     const auto restored = Replay::decode(bytes);
     const auto &snapshot = restored.saves.front();
@@ -50,7 +50,7 @@ void partyRoundTrip()
     check(restored.encode() == bytes && snapshot.autoLevelDefault == 1 &&
           snapshot.moduleId == 1 && snapshot.areaId == 2 && snapshot.partyId == 3 &&
           actor.immortal == false && actor.team == -1 && actor.canLevelUp == false &&
-          actor.appearance == 0 && actor.autoLevel == 2, "Party snapshot round trip");
+          actor.appearance == 0 && actor.autoLevel == -1, "Party snapshot round trip");
     save.moduleId = save.areaId;
     reject([&] { Replay::decode(pack.encode()); });
     save.moduleId = hero.id;

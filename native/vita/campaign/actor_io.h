@@ -51,7 +51,11 @@ inline void putTraits(Writer &out, const Actor &actor)
     if (actor.team) out.number(*actor.team);
     if (actor.immortal) out.number(*actor.immortal);
     if (actor.appearance) out.number(*actor.appearance);
-    if (actor.autoLevel) out.number(*actor.autoLevel);
+    if (actor.autoLevel) {
+        // CreatureAbilities::ReadFromSave sign-extends its saved byte.
+        require(*actor.autoLevel >= -128 && *actor.autoLevel <= 127);
+        out.number(std::uint8_t(*actor.autoLevel));
+    }
     if (actor.canLevelUp) out.number(*actor.canLevelUp);
     if (!actor.resource.empty()) out.write(actor.resource);
     if (actor.conversation) out.write(*actor.conversation);
@@ -63,7 +67,7 @@ inline void getTraits(Reader &in, Actor &actor)
     if (mask & 1) actor.team = int(in.number());
     if (mask & 2) actor.immortal = bool(in.count(1));
     if (mask & 4) actor.appearance = in.number();
-    if (mask & 8) actor.autoLevel = int(in.count(255));
+    if (mask & 8) actor.autoLevel = int(std::int8_t(in.count(255)));
     if (mask & 16) actor.canLevelUp = bool(in.count(1));
     if (mask & 32) actor.resource = in.text();
     if (mask & 64) actor.conversation = in.text();

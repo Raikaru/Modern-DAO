@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <limits>
@@ -31,6 +32,11 @@ enum AreaCommand {
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
+    StringToInt = 51, HexStringToInt = 58, ClearAllCommands = 538,
+    GetGroupId = 469, SetGroupId = 470, SetReactionOverride = 471, ResetReaction = 669,
+    GetCanLevelUp = 633, SetCanLevelUp = 760, GetAutoLevel = 384, SetAutoLevel = 385,
+    SetTrainingMode = 842, BeginTrainingStep = 843,
+    ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
     GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
@@ -637,11 +643,109 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!context.property) throw UnsupportedScript("Missing actor property");
         return context.property(actor, stat, mode);
     }
+    bool partyContains(unsigned id) const
+    {
+        return std::any_of(context.party.begin(), context.party.end(),
+                           [id](const auto &member) { return member.id == id; });
+    }
+    bool ccObject(unsigned id) const
+    {
+        if (id == ~0u) return false;
+        if (actor(id)) return true;
+        const ScriptObject *value = nullptr;
+        if (id == context.owner.id || id == context.module.id || id == context.area.id)
+            value = &owner(id);
+        else if (context.lookupObject) value = context.lookupObject(id);
+        else throw UnsupportedScript("Missing live object directory");
+        if (!value) return false;
+        switch (value->type) {
+        case ScriptConst::OBJECT_TYPE_CREATURE: case ScriptConst::OBJECT_TYPE_ITEM:
+        case ScriptConst::OBJECT_TYPE_PLACEABLE: case ScriptConst::OBJECT_TYPE_TRIGGER:
+        case ScriptConst::OBJECT_TYPE_WAYPOINT: case ScriptConst::OBJECT_TYPE_SOUND:
+        case ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT: case ScriptConst::OBJECT_TYPE_STORE:
+            return true;
+        default: return false;
+        }
+    }
+    GroupMember membership(unsigned id) const
+    {
+        for (auto it = out.memberships.rbegin(); it != out.memberships.rend(); ++it)
+            if (it->object == id) return it->next;
+        if (context.progression) {
+            const auto &committed = context.progression->memberships;
+            if (auto found = committed.find(id); found != committed.end()) return found->second;
+        }
+        if (!context.groupMember) throw UnsupportedScript("Missing object group membership");
+        return context.groupMember(id);
+    }
+    void changeMembership(int command, unsigned id, int value)
+    {
+        if (!ccObject(id)) return;
+        const auto before = membership(id);
+        auto after = before;
+        if (command == SetGroupId) {
+            if (before.group == unsigned(value)) return;
+            after.group = unsigned(value);
+        } else {
+            after.overrideSet = command == SetReactionOverride;
+            after.overrideValue = after.overrideSet && value;
+        }
+        out.memberships.push_back({id, before, after});
+    }
     bool hostile(unsigned first, unsigned second) const
     {
         if (!creature(first) || !creature(second)) return false;
-        if (!context.groupMember) throw UnsupportedScript("Missing creature group membership");
-        return groups().hostile(context.groupMember(first), context.groupMember(second));
+        return groups().hostile(membership(first), membership(second));
+    }
+    LevelState levelState(unsigned id) const
+    {
+        for (auto it = out.levelChanges.rbegin(); it != out.levelChanges.rend(); ++it)
+            if (it->actor == id) return it->state;
+        if (context.progression) {
+            const auto &committed = context.progression->levels;
+            if (auto found = committed.find(id); found != committed.end()) return found->second;
+        }
+        LevelState state;
+        if (context.savedActor) if (auto *saved = context.savedActor(id)) {
+            state.canLevelUp = saved->canLevelUp;
+            state.autoLevel = saved->autoLevel;
+        }
+        return state;
+    }
+    void updateCanLevel(unsigned id)
+    {
+        if (!creature(id)) return;
+        // CCCreature::UpdateCanLevelUp recomputes the flag irrespective
+        // of the optional second script argument, preserving float order.
+        auto points = [&](int stat) { return property(id, stat, ScriptConst::PROPERTY_VALUE_TOTAL); };
+        const float first = points(0x22);
+        const float partial = points(0x23) + first;
+        const bool flag = (points(0x24) + partial) > 0.f;
+        auto state = levelState(id);
+        if (state.canLevelUp.value_or(false) == flag) return;
+        state.canLevelUp = flag;
+        state.notification = flag && partyContains(id);
+        out.levelChanges.push_back({id,state});
+    }
+    TrainingState trainingState() const
+    {
+        if (out.training) return *out.training;
+        return context.progression ? context.progression->training : TrainingState{};
+    }
+    void trainingMode(int requested)
+    {
+        auto state = trainingState();
+        const auto update = state.setMode(requested,context.gameMode);
+        if (!update) return;
+        out.trainingUpdates.push_back(*update);
+        out.training = state;
+        if (!state.mode || context.controlled == ~0u) return;
+        // CCObject::DeliverEventScript sets an unset target to its owner.
+        AreaEvent event{ScriptConst::EVENT_TYPE_TRAINING_BEGIN, ~0u, {state.mode}, context.controlled};
+        const auto *previous = current;
+        current = &event;
+        invoke("genev_tutorial", context.controlled);
+        current = previous;
     }
     bool activeObject(unsigned id) const
     {
@@ -811,7 +915,8 @@ public:
     {
         const bool module = context.owner.type == ScriptConst::OBJECT_TYPE_MODULE;
         if (context.owner.id == ~0u || (context.owner.id == context.module.id) != module ||
-            actor(context.owner.id) || actor(context.module.id)) invalid();
+            (actor(context.owner.id) && context.owner.type != ScriptConst::OBJECT_TYPE_CREATURE) ||
+            actor(context.module.id)) invalid();
         invoke(context.handler, context.owner.id);
         out.commands = count;
         return std::move(out);
@@ -844,6 +949,73 @@ public:
         const auto &p = context.placeable;
         switch (id) {
         case NewEffect: arity(1); newEffect(integer()); break;
+        case StringToInt: case HexStringToInt: {
+            arity(1);
+            // Both names use ECString::WideToLongSigned (base zero).
+            // Windows long is 32-bit, including overflow saturation.
+            const long value = std::strtol(text().c_str(), nullptr, 0);
+            vm.StackPushInteger(int(std::clamp(value, long(std::numeric_limits<int>::min()),
+                                              long(std::numeric_limits<int>::max()))));
+            break;
+        }
+        case GetCanLevelUp: case GetAutoLevel: {
+            arity(1);
+            const auto target = object();
+            const auto state = creature(target) ? levelState(target) : LevelState{};
+            vm.StackPushInteger(id == GetAutoLevel ? state.autoLevel.value_or(0) :
+                                                    int(state.canLevelUp.value_or(false)));
+            break;
+        }
+        case SetCanLevelUp: {
+            if (argc != 1 && argc != 2) invalid();
+            const auto target = object();
+            if (argc == 2) (void)integer();
+            updateCanLevel(target);
+            break;
+        }
+        case SetAutoLevel: {
+            arity(2);
+            const auto target = object();
+            const auto value = integer();
+            if (creature(target)) {
+                auto state = levelState(target);
+                state.autoLevel = value;
+                out.levelChanges.push_back({target,state});
+            }
+            break;
+        }
+        case SetTrainingMode: arity(1); trainingMode(integer()); break;
+        case ShowTutorial:
+            // The registered PC command consumes the argument only.
+            arity(1); (void)integer(); break;
+        case HighlightElement: {
+            if (argc != 1 && argc != 2) invalid();
+            const int index = integer(), argument = argc == 2 ? integer() : 0;
+            const auto state = trainingState();
+            auto &update = out.trainingUpdates.emplace_back();
+            update.previous = update.mode = state.mode;
+            update.highlight.emplace(index,argument);
+            break;
+        }
+        case SetCameraZoom:
+            arity(1); out.cameraZoomTarget = std::clamp(real(),0.f,1.f)*2.f - 1.f; break;
+        case BeginTrainingStep: {
+            if (argc != 2 && argc != 3) invalid();
+            const int step = integer(), event = integer(), argument = argc == 3 ? integer() : 0;
+            auto state = trainingState();
+            out.trainingUpdates.push_back(state.begin(step,event,argument));
+            out.training = state;
+            break;
+        }
+        case ClearAllCommands: {
+            arity(2);
+            const auto target = object();
+            const bool hard = integer() == 1;
+            const bool success = ccObject(target);
+            if (success) out.clearCommands.emplace_back(target,hard);
+            vm.StackPushInteger(success);
+            break;
+        }
         case GetEffects: case HasEffect: case EffectsByCreator: queryEffects(id, argc); break;
         case EffectType: case EffectValid: case EffectId: case EffectFlags: case EffectAnimation:
         case EffectCreator: case EffectAbility: case EffectDurationType:
@@ -1175,7 +1347,7 @@ public:
         case GetPartyLeader: arity(0); vm.StackPushObject(int(context.leader)); break;
         case GetHero: arity(0); vm.StackPushObject(int(context.hero)); break;
         case IsHero: arity(1); vm.StackPushInteger(object() == context.hero); break;
-        case IsFollower: arity(1); vm.StackPushInteger(actor(object()) != nullptr); break;
+        case IsFollower: arity(1); vm.StackPushInteger(partyContains(object())); break;
         case GetCreatureGender: case GetRace: case GetStealthEnabled: {
             arity(1);
             const auto obj = object();
@@ -1269,6 +1441,18 @@ public:
             const auto tag = text();
             const auto index = integer();
             vm.StackPushObject(int(context.byTag(std::string_view(tag).substr(0, 64), index)));
+            break;
+        }
+        case GetGroupId: {
+            arity(1);
+            const auto target = object();
+            vm.StackPushInteger(ccObject(target) ? int(membership(target).group) : -1);
+            break;
+        }
+        case SetGroupId: case SetReactionOverride: case ResetReaction: {
+            arity(id == ResetReaction ? 1 : 2);
+            const auto target = object();
+            changeMembership(id, target, id == ResetReaction ? 0 : integer());
             break;
         }
         case GetGroupHostility: case SetGroupHostility: {
