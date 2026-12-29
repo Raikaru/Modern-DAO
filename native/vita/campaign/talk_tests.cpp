@@ -118,6 +118,11 @@ void synthetic(const std::string &directory)
         } catch (const std::exception &) { return; }
         throw std::runtime_error("Malformed talk table accepted");
     };
+    for (unsigned i = 0; i < 16; ++i) {
+        auto data = fixture(i % 2 != 0);
+        data[i] ^= 1;
+        reject(data);
+    }
     for (auto offset : {24, 36, 56, 96, 100, 108, 4091}) {
         auto data = fixture(false);
         put(data, offset, ~1u);

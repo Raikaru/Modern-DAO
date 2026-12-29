@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
-#include <cstring>
 #include <stdexcept>
 #include <utility>
 
@@ -15,6 +14,13 @@ namespace {
 using Word = std::uint32_t;
 using namespace Gff4::FieldId;
 constexpr Word none = ~Word(0), maximumText = 1u << 20;
+
+// GFF4 stores four independent little-endian identifiers before the
+// resource version. Use the same checked word reader as the field table.
+constexpr Word fourCC(const char (&s)[5])
+{
+    return Word(s[0]) | (Word(s[1]) << 8) | (Word(s[2]) << 16) | (Word(s[3]) << 24);
+}
 
 void check(bool valid)
 {
@@ -75,9 +81,10 @@ struct TalkTables::Table {
     }
     explicit Table(const std::string &path, Mode mode) : file(path)
     {
-        unsigned char signature[16];
-        file.copy(0, signature, 16);
-        check(!std::memcmp(signature, "GFF V4.0PC  TLK ", 16));
+        check(file.word(0) == fourCC("GFF "));
+        check(file.word(4) == fourCC("V4.0"));
+        check(file.word(8) == fourCC("PC  "));
+        check(file.word(12) == fourCC("TLK "));
         typeCount = file.word(20);
         body = file.word(24);
         check(typeCount && typeCount <= 65535 && body >= 28+16*typeCount);
