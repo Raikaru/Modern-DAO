@@ -4,6 +4,7 @@
 namespace dao::vita::campaign {
 namespace {
 constexpr unsigned magic = 0x31505644; // DVP1
+constexpr unsigned questData = 0x31545351; // QST1
 using binary::require;
 
 PlotWords readFlags(binary::Reader &in)
@@ -11,6 +12,14 @@ PlotWords readFlags(binary::Reader &in)
     return {in.number(), in.number(), in.number(), in.number()};
 }
 } // namespace
+
+bool Plot::hasQuestData() const
+{
+    if (entryType!=1) return false;
+    for (const auto &[id,flag] : flags)
+        if (flag.journal!=~0u || flag.endsQuest) return true;
+    return false;
+}
 
 const Plot *Plots::byResource(std::string_view name) const
 {
@@ -76,6 +85,25 @@ binary::Bytes Plots::encode() const
             for (unsigned word : words) out.number(word);
         }
     }
+    // Optional section after the last snapshot. Legacy packs retain their
+    // exact bytes. Store string references only, in the existing flag order.
+    unsigned count=0;
+    for (const auto &[guid,plot] : definitions) count+=plot.hasQuestData();
+    if (count) {
+        out.number(questData);
+        out.number(count);
+        for (const auto &[guid,plot] : definitions) {
+            if (!plot.hasQuestData()) continue;
+            out.write(guid);
+            out.write(plot.parent);
+            out.count(plot.flags);
+            for (const auto &[id,flag] : plot.flags) {
+                out.number(id);
+                out.number(flag.journal);
+                out.number(flag.endsQuest);
+            }
+        }
+    }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -112,6 +140,23 @@ Plots Plots::decode(const binary::Bytes &bytes)
             require(save.emplace(std::move(guid), readFlags(in)).second);
         }
         result.saves.push_back(std::move(save));
+    }
+    if (in.pos!=bytes.size()) {
+        require(in.number()==questData);
+        for (auto n=in.count(unsigned(result.definitions.size()),1);n;--n) {
+            auto it=result.definitions.find(in.text());
+            require(it!=result.definitions.end());
+            auto &plot=it->second;
+            require(plot.entryType==1 && !plot.hasQuestData());
+            plot.parent=in.text();
+            require(in.number()==plot.flags.size());
+            for (auto &[id,flag] : plot.flags) {
+                require(in.number()==id);
+                flag.journal=in.number();
+                flag.endsQuest=in.count(1)!=0;
+            }
+            require(plot.hasQuestData());
+        }
     }
     require(in.pos == bytes.size());
     return result;

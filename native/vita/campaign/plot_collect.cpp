@@ -30,11 +30,21 @@ Plots collectPlots(const data::Installation &game)
             plot.script = row.text(PlotScript);
             plot.initial = flags(row, PlotFlags1);
             plot.entryType = int(row.number(PlotEntryType));
+            if (plot.entryType==1 && row.has(PlotParentPlot)) plot.parent=row.text(PlotParentPlot);
             if (row.kind(PlotName) != 17) throw std::runtime_error("Invalid plot localization");
             plot.name = int(row.get<data::Word>(PlotName));
             for (auto flag : row.children(PlotFlags)) {
                 const auto id = flag.number(PlotFlagID);
-                plot.flags.emplace(id, PlotFlag{flag.text(PlotFlagName), int(flag.number(PlotFlagReward))});
+                PlotFlag value{flag.text(PlotFlagName), int(flag.number(PlotFlagReward))};
+                if (plot.entryType==1) {
+                    if (flag.has(PlotFlagJournal)) {
+                        if (flag.kind(PlotFlagJournal)!=17)
+                            throw std::runtime_error("Invalid quest localization");
+                        value.journal=flag.get<data::Word>(PlotFlagJournal);
+                    }
+                    value.endsQuest=flag.has(PlotFlagEndsPlot) && flag.number(PlotFlagEndsPlot);
+                }
+                plot.flags.emplace(id,std::move(value));
             }
             result.definitions[plot.guid] = std::move(plot);
         }

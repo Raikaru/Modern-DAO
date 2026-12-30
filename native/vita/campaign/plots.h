@@ -12,12 +12,16 @@ using PlotWords = std::array<unsigned, 4>;
 struct PlotFlag {
     std::string name;
     int reward{};
+    unsigned journal{~0u};
+    bool endsQuest{};
 };
 struct Plot {
     std::string guid, resource, script;
     int name{-1}, entryType{};
     PlotWords initial{};
     std::map<unsigned, PlotFlag> flags;
+    std::string parent{};
+    bool hasQuestData() const;
 };
 using PlotSnapshot = std::map<std::string, PlotWords>;
 struct PlotChange {
