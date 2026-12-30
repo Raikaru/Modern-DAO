@@ -184,5 +184,22 @@ explicit test inputs selected the first offered option at five choice
 points. The original plot script requested its quest item, which went
 into the party plot inventory. The conversation finished and queued
 events 39 and 6 completed. This verifies that particular input path.
-Other replies can invoke scripted deaths that require a death effect
-handler. The start trigger tests for exit before hiring a follower.
+Other replies can invoke scripted deaths. The start trigger tests
+for exit before hiring a follower.
+
+## Independent area and party tests
+
+On the x86-64 host, new games with both Dalish classes and genders
+reached the original follower recruitment signal after the opening
+conversation and trigger exit. The hero and Tamlen each had a ranged
+weapon selected in these runs. The ability condition checks used
+their worn equipment, including the selected weapon set. The scripts
+also granted their passive abilities and updated tactics and quickslots.
+
+A separate host probe ran the installed creature spawn handlers for
+12 Forest, 48 Ruins, 33 Camp and 96 Ostagar placements. The Camp and
+Ostagar arrival probes loaded their respective areas independently.
+Camp reached Fenarel and the Keeper. Ostagar reached Cailan and
+Duncan. These isolated scene tests exercise arrival scripts and
+dialogue. They do not establish that the campaign can travel from the
+Ruins to Ostagar, or measure playability on the Vita.
