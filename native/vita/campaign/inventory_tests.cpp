@@ -92,6 +92,7 @@ void ownership()
     data.holders.at(5).templateWeaponsDrawn = false;
     data.holders.at(6).templateWeaponsDrawn = true;
     data.holders.at(6).noPermanentDeath = true;
+    data.holders.at(6).controllable = false;
     data.holders.at(9).pooledCreature = true;
     data.holders.at(9).money = 117;
     data.holders.at(9).bodyBagId = 7;
@@ -162,6 +163,7 @@ void ownership()
           !restored.holders.at(9).templateWeaponsDrawn,"Creature appearance and posture");
     check(!actor.noPermanentDeath && restored.holders.at(6).noPermanentDeath,
           "Creature permanent death flag");
+    check(actor.controllable && !restored.holders.at(6).controllable, "Creature selection flag");
     const auto &corpse = restored.holders.at(9);
     check(corpse.pooledCreature && corpse.money == 117 && corpse.bodyBagId == 7 &&
           !actor.pooledCreature && !actor.money && actor.bodyBagId == ~0u,
@@ -605,6 +607,28 @@ void recruitment()
           global.holders.at(4).plot == std::vector<unsigned>{21} && placed.templateActors.empty() &&
           placed.items.empty(),"Companion and backpack transfer");
     bind();
+    for (auto &member : snapshot.party)
+        member.properties.push_back({PROPERTY_DEPLETABLE_HEALTH,25,0,25,25});
+    auto switched = Program{}.self().call(815,1).self().call(714,1).record("active")
+        .integer(0).self().call(814,2).self().call(714,1).record("disabled")
+        .call(168,0).call(714,1).record("next").run(ctx);
+    check(switched.locals.at(0).value && !switched.locals.at(1).value && switched.locals.at(2).value &&
+          switched.partyUpdate && switched.partyUpdate->controlled == 5 &&
+          switched.partyUpdate->selected == std::vector<unsigned>{5},"Staged control handover");
+    applyParty(switched,snapshot,global,&placed);
+    bind();
+    check(!global.holders.at(9).controllable && ctx.controlled == 5 && ctx.leader == 5,
+          "Control disabled without roster change");
+    auto primary = Program{}.self().call(815,1).run(ctx);
+    applyParty(primary,snapshot,global,&placed);
+    bind();
+    check(global.holders.at(9).controllable && ctx.controlled == 9 && ctx.leader == 5 &&
+          ctx.hero == 5 && ctx.selected == std::vector<unsigned>{9},"Scripted primary selection");
+    for (auto &member : snapshot.party) member.properties.front().current = 0;
+    auto wipe = Program{}.integer(0).self().call(814,2).run(ctx);
+    check(!wipe.partyUpdate && wipe.actorUpdates.at(9).controllable == false,
+          "No living replacement during wipe");
+    for (auto &member : snapshot.party) member.properties.front().current = 25;
     const auto &tactics = global.holders.at(9).tactics;
     check(tactics && tactics->enabled && tactics->entries.size() == 4 && tactics->preset == 0,
           "Default party tactics");

@@ -120,6 +120,7 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         if (holder.type != ScriptConst::OBJECT_TYPE_CREATURE) continue;
         if (change.eventScript) holder.eventScript = *change.eventScript;
         if (change.statue) holder.statue = *change.statue;
+        if (change.controllable) holder.controllable = *change.controllable;
         if (change.roam) holder.roam = *change.roam;
         if (change.rank) holder.rank = *change.rank;
         if (change.tactics) holder.tactics = *change.tactics;

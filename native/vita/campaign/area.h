@@ -327,6 +327,7 @@ struct ActorUpdate {
     std::optional<Quickslots> quickslots;
     std::optional<int> decayDelayMs;
     std::optional<bool> statue;
+    std::optional<bool> controllable;
     std::optional<RoamState> roam;
     std::optional<bool> lookAtEnabled;
     std::optional<bool> weaponTrail;

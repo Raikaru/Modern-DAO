@@ -289,6 +289,8 @@ class InventoryCollector {
         }
         if (row.has(SavegameCreatureNoPermDeath))
             actor.noPermanentDeath = row.number(SavegameCreatureNoPermDeath) != 0;
+        if (row.has(SavegameCreatureControllable))
+            actor.controllable = row.number(SavegameCreatureControllable) != 0;
     }
 
     static void readCreature(ItemHolder &actor, const convert::Gff3 &source, const convert::Gff3::Record &root)

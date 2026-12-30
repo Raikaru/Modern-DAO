@@ -191,7 +191,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.itemsScaled) << 21) |
                             (unsigned(row.statue) << 22) |
                             (unsigned(row.roam.radius != 0 || !(row.roam.center == ScriptVector{})) << 23) |
-                            (unsigned(row.treasureCategory != 0) << 24);
+                            (unsigned(row.treasureCategory != 0) << 24) |
+                            (unsigned(!row.controllable) << 25);
         out.number(fields);
         if (row.money) out.number(row.money);
         if (row.bodyBagId != ~0u) out.number(row.bodyBagId);
@@ -276,7 +277,9 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count((1u << 25)-1);
+        const auto fields = in.count((1u << 26)-1);
+        // CCCreature starts controllable. Older packs have no override.
+        row.controllable = !(fields & (1u << 25));
         row.noPermanentDeath = (fields & (1u << 17)) != 0;
         row.pooledCreature = (fields & (1u << 18)) != 0;
         row.itemsScaled = (fields & (1u << 21)) != 0;

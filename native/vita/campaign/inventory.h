@@ -120,6 +120,7 @@ struct ItemHolder {
     bool pooledCreature{};   // Recycled encounter creature, not a follower-pool entry.
     bool itemsScaled{};
     bool statue{};
+    bool controllable{true};
     int money{};
     unsigned bodyBagId{~0u};
     int treasureCategory{};

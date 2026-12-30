@@ -5,6 +5,7 @@
 #include "combat_vm.h"
 #include "dialog.h"
 #include "inventory.h"
+#include "selection.h"
 #include "effect_stage.h"
 #include "location_commands.h"
 #include "utf.h"
@@ -131,7 +132,8 @@ enum AreaCommand {
     IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
-    ShowPartyPicker = 794, ReadIniEntry = 809, HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
+    ShowPartyPicker = 794, ReadIniEntry = 809, SetControllable = 814, SetPrimaryControlled = 815,
+    HashedTableInt = 841, GetPlotGuid = 853, TableRowId = 856,
     SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
     AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
     GetCreatureGender = 263, GetStealthEnabled = 759, Substring = 102,
@@ -1193,6 +1195,42 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             party.leader = context.leader;
         }
         return *out.partyUpdate;
+    }
+    void setControl(unsigned id, bool enabled, bool primary)
+    {
+        if (!creature(id)) return;
+        out.actorUpdates[id].controllable = enabled;
+        if (!partyContains(id) || (enabled && !primary)) return;
+
+        auto available = [&](unsigned candidate) {
+            const auto staged = out.actorUpdates.find(candidate);
+            if (staged != out.actorUpdates.end() && staged->second.controllable) {
+                if (!*staged->second.controllable) return false;
+            } else if (const auto *holder = context.holder(candidate); holder && !holder->controllable) {
+                return false;
+            }
+            const float hp = property(candidate,ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                                      ScriptConst::PROPERTY_VALUE_CURRENT);
+            if (!std::isfinite(hp)) invalid();
+            return hp >= 1.f;
+        };
+        PartySelection choice{selectedParty()};
+        if (choice.ids.empty() && controlledActor() != ~0u) choice.ids.push_back(controlledActor());
+        const bool single = primary || choice.ids.size() == 1;
+        if (primary) {
+            if (!available(id) || !choice.single(id)) return;
+        } else if (!choice.deselect(id,activeParty(),available)) return;
+
+        // SetSelection notifies tutorial scripts before the controlled actor
+        // changes. EVENT_TYPE_ON_SELECT belongs only to manual selection.
+        if (single && choice.ids.front() != partyLeader()) {
+            constexpr int event = ScriptConst::EVENT_TYPE_TRAINING_FOLLOWER_SELECTED;
+            const auto state = trainingState();
+            if (state.accepts(event,0)) deliverTraining(event,state.mode);
+        }
+        auto &party = editParty();
+        party.controlled = choice.ids.front();
+        party.selected = std::move(choice.ids);
     }
     const PoolMember *poolMember(unsigned id) const
     {
@@ -3942,6 +3980,13 @@ public:
             vm.StackPushInteger(creature(obj) && hasAbility(obj, ability,true));
             break;
         }
+        case SetControllable: {
+            arity(2);
+            const auto id = object();
+            setControl(id,integer() != 0,false);
+            break;
+        }
+        case SetPrimaryControlled: arity(1); setControl(object(),true,true); break;
         case IsControlled: {
             arity(1);
             const auto &v = selectedParty();
