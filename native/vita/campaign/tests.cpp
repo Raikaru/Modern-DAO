@@ -1191,6 +1191,36 @@ void scripts()
     reject([&] { Replay::decode(data.encode()); });
 }
 
+void removedItemLocals()
+{
+    AreaContext ctx;
+    ctx.owner.id = 9;
+    ctx.handler = "item_event";
+    AreaEvent removed{ScriptConst::EVENT_TYPE_INVENTORY_REMOVED,9};
+    removed.objects = {32};
+    test::Program read;
+    read.text("flag").eventArg(0).call(63,2).record("flag")
+        .integer(5).text("flag").eventArg(0).call(64,3)
+        .text("flag").eventArg(0).call(63,2).record("after")
+        .text("ref").eventArg(0).call(72,2).call(206,1).record("valid")
+        .text("label").eventArg(0).call(69,2).call(96,1).record("size");
+    reject([&] { read.run(ctx,removed); }); // No live directory to check.
+    ScriptObject item;
+    item.id = 32;
+    item.locals.integers["flag"] = 7;
+    bool exists = true;
+    ctx.lookupObject = [&](unsigned id) { return exists && id == item.id ? &item : nullptr; };
+    const auto live = read.run(ctx,removed);
+    check(live.locals.size() == 5 && live.locals[0].value == 7 && live.locals[1].object == 32 &&
+          live.locals[2].value == 5 && item.locals.integers.at("flag") == 7);
+    exists = false;
+    const auto gone = read.run(ctx,removed);
+    check(gone.locals.size() == 4);
+    for (const auto &op : gone.locals) check(op.object == 9 && op.value == 0);
+    ctx.lookupObject = [&](unsigned) { return &ctx.owner; };
+    reject([&] { read.run(ctx,removed); }); // Inconsistent directory entry.
+}
+
 void queuedUse()
 {
     namespace world = dao::vita::world;
@@ -1325,6 +1355,7 @@ int main(int argc, char **argv) try
     scripts();
     areaScripts();
     effectScripts();
+    removedItemLocals();
     queuedUse();
     moduleScripts();
     worldMap();

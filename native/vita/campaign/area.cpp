@@ -1439,15 +1439,19 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         for (auto &member : activeParty()) if (member.id == id) return &member;
         return poolMember(id);
     }
+    const ScriptObject *resolveOwner(unsigned id) const
+    {
+        if (id == context.owner.id) return &context.owner;
+        if (id == context.area.id && id != ~0u) return &context.area;
+        if (id == context.module.id && id != ~0u) return &context.module;
+        if (id == ~0u || !context.lookupObject) invalid();
+        const auto *obj = context.lookupObject(id);
+        if (obj && obj->id != id) invalid();
+        return obj;
+    }
     const ScriptObject &owner(unsigned id) const
     {
-        if (id == context.owner.id) return context.owner;
-        if (id == context.area.id && id != ~0u) return context.area;
-        if (id == context.module.id && id != ~0u) return context.module;
-        if (id != ~0u && context.lookupObject) {
-            const auto *obj = context.lookupObject(id);
-            if (obj && obj->id == id) return *obj;
-        }
+        if (const auto *obj = resolveOwner(id)) return *obj;
         invalid();
     }
     int localInt(unsigned id, const std::string &name) const
@@ -4519,9 +4523,11 @@ public:
             arity(id == SetLocalInt || id == SetLocalString || id == SetLocalFloat || id == SetLocalObject ? 3 : 2);
             const auto target = object();
             auto name = key(text());
-            if (target == ~0u) {
-                // Missing object means no ScriptVariableTable. The command
-                // still consumes all arguments and returns its default.
+            const auto *table = target == ~0u ? nullptr : resolveOwner(target);
+            if (!table) {
+                // A queued inventory removal can outlive its item. With no
+                // ScriptVariableTable, reads return the type's default and
+                // writes consume the value without creating a new object.
                 if (id == GetLocalInt) vm.StackPushInteger(0);
                 if (id == GetLocalFloat) vm.StackPushFloat(0);
                 if (id == GetLocalString) pushText("");
@@ -4536,7 +4542,7 @@ public:
                 if (id == SetLocalObject) object();
                 break;
             }
-            const auto &obj = owner(target);
+            const auto &obj = *table;
             if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
             if (id == GetLocalString) pushText(localString(obj.id, name).c_str());
             if (id == GetLocalFloat) vm.StackPushFloat(localFloat(obj.id, name));
