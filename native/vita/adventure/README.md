@@ -9,7 +9,9 @@ The separate three-scene explorer still works without that conversion.
 
 Use a fresh build directory and the normal
 [VitaSDK flags](../area/README.md#build-the-vpk). Add
-`-DDAO_AREA_CAMPAIGN=ON`. The interactive title and the USB QA target
+`-DDAO_AREA_CAMPAIGN=ON`. DAO Trail is the name of the Vita program.
+Campaign mode loads converted Dragon Age areas, scripts and a saved party.
+The interactive title and the USB QA target
 are separate. Never put game data in either VPK.
 
 On a little-endian desktop, build the
@@ -109,6 +111,23 @@ The route observer checks scene and UI submissions on the CPU.
 The physical USB tests separately exercise GXM, storage, application
 memory and presentation. The simulation advances at 30 Hz while
 presentation can target 60 Hz.
+
+For [physical USB jobs](../companion/Stock-USB.md#campaign-data-on-an-existing-station),
+verify the job with `trail-results` first and supply `-plans "$PLANS"`.
+Run these checks from the repository root. Pass the matching private
+conversion, plans and results for one batch. Use the individual check
+file for each travel test and the tour files for a single starting area.
+
+```sh
+python3 native/vita/adventure/check.py --source vita --requests "$PLANS" "$CHECK_CSV"
+python3 native/vita/area/pace/report.py --source vita --requests "$PLANS" \
+    --packs "$OUT" --export "$PRIVATE_CSV" "$RESULTS"/*-campaign-tour.csv
+```
+
+The [physical campaign baseline](../../../evidence/vita/trail-104-campaign.md)
+reports the first scripted round trips and paired walks. A dialogue
+that pauses movement invalidates an uninterrupted walking trial. Check
+its panel and script effects separately.
 
 The scope includes selected trigger handlers, scheduled events, dialogue
 turns and reply choices, map, party and inventory views, and travel through supported

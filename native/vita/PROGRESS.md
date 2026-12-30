@@ -2,31 +2,34 @@
 
 ## What can run now
 
-[DAO Trail](area/README.md) builds a native 32-bit ARM VPK. Version 1.01
-is the most recent interactive release tested on a physical Vita.
-The separate [QA title](companion/Stock-USB.md) has run the 1.03 scene
-code at one presentation per refresh on hardware. Both use a controlled
-area explorer. The campaign has separate runtime and content requirements.
-The separate PC converter reads a private game
-installation. The initial kit uses Forest Clearing and Elven Ruins starts
-from two saved positions and the market arrival waypoint in Denerim. No
-save file is needed on the handheld. [Windows transfer instructions](bridge/Trail-Start.txt)
-and [offline build instructions](area/README.md#build-the-vpk) are available.
+[DAO Trail](area/README.md) is the working name for the native 32-bit
+Vita program. The [campaign build](adventure/README.md) uses the same
+renderer and movement code with data converted from the PC installation
+and a selected save. This is a partial port of the original campaign.
+The separate three-area explorer can run without campaign files.
+
+The 1.04 QA title has walked through two scripted entrances on the
+physical handheld. The [28 measured campaign tours](../../evidence/vita/trail-104-campaign.md)
+cover four locations with a two-person party. None maintained one
+presentation per refresh at 960×544. The campaign results cover the
+USB QA build. The most recent separately verified interactive release
+is explorer 1.01. See [build instructions](area/README.md#build-the-vpk)
+and [the USB testing workflow](companion/Stock-USB.md).
 
 | Milestone | Status | Remaining proof or dependency |
 | --- | --- | --- |
-| Linked hardware path | DAO Physics 1.01 completed 12 requests. DAO Trail 1.00 completed 22. DAO Trail 1.01 completed 32 including four GXM captures | Native releases and reconnects still need owner intervention. 1.02 adds input recordings to one running session |
+| Linked hardware path | DAO Physics 1.01 completed 12 requests. DAO Trail 1.00 completed 22 and 1.01 completed 32 with four GXM captures | The original link still needs a manual VPK install for program changes. Stock USB QA handles later campaign tests |
 | [Unattended QA](companion/README.md) | The Windows panel completed VitaShell staging and verified a Wi-Fi module update. [Local checks](../../evidence/vita/trail-lab.md) covered automatic reconnect, app changes and recovery | The original Wi-Fi listener refused the connection. The owner has switched to USB for further testing |
 | [Paired USB QA](companion/USB.md) | The original pairing, active volume and six area filenames were checked. A simulated cable carried ten launches | No startup note or authenticated serial reply from the custom user module on the device. The stock edition supersedes it for hardware tests |
 | [Stock VitaCompanion USB](companion/Stock-USB.md) | [Physical verification](../../evidence/vita/trail-lab.md#physical-usb-results) passed ten tests in three signed batches, including a new submission via rclone, two program changes, three GXM images, all three physics areas and a scored Denerim walk | Only the QA title updates. Keep the serial link private and Vita Wi-Fi off for isolation. Recovery from disconnect, crash and low power still need hardware tests |
 | Real area physics | 180 physical cases per release, real terrain, controller groups, probes, props, triggers and pinned cloth. Four-controller mixed means were 2.39–2.83 ms on 1.01 | All 16-controller p99 results exceed 5 ms. Compare with the cost of simulation in a live encounter |
-| Renderer | [Extended motion tests](../../evidence/vita/trail-103-motion.md) covered 85 physical tours. The latest ten missed four refreshes across 18,000 intervals. Native HUD, BC mip chains, alpha discard, lighting, skinning and depth | Measure actual campaign loads, large groups and combat. A second pending swap adds latency |
+| Renderer | The native GXM renderer supports depth, lighting, alpha discard, compressed mip chains, skinning and native HUD. The [1.03 explorer](../../evidence/vita/trail-103-motion.md) and [1.04 campaign](../../evidence/vita/trail-104-campaign.md) have separate results | Check visibility, animation and shading costs in Market and Palace. Measure active combat and input latency |
 | Asset conversion | C++17 converter with authored player LODs, compact skin palettes, terrain baking, foliage billboards, spatial batching, saved companion and optional residents | Unsupported equipment, models, dynamic objects and advanced materials remain |
-| Memory | One live world, background area loading and an 8 MiB mip pool. 1.01 sampled heap peaked at 14.90 MiB in Denerim | Investigate 435 texture promotions per minute in the market. Test rapid changes and more actors on the device |
-| Exploration | Camera, analog movement, slope and step sweeps, walk animation, area changes, inspection, companion following and wait orders | The follower can overlap the player. No combat, dialogue, save restoration or native sound |
-| [Campaign exploration](adventure/README.md) | Desktop replay of a converted save completed two scripted transitions with Box3D, 4,677 script instructions, one conversation and two plot changes. Missing destinations preserve the active area and RNG | Physical measurements still cover the original explorer. Validate the larger campaign conversion, entry logic, interaction and UI on the handheld |
-| [Private campaign transfers](companion/Stock-USB.md#campaign-data-on-an-existing-station) | The Windows worker under Wine completed eight launches over a simulated serial cable after one lost reply, then verified 14 synthetic files. The converter produced 263 private files for seven scenes | Await a separate hardware transfer receipt, then verify startup, the same route and a timed tour |
-| Campaign portability | [Item restrictions and interactions](campaign/README.md) in portable bytecode. The hardware QA title can check interpreter startup. The PC converter collects authored area data | Full scripts, combat, world state, saves and UI remain. Replace platform and x86-only assumptions in the full game, see [dependency map](../physics/DEPENDENCIES.md) |
+| Memory | One live world, background area loading and an 8 MiB mip pool. Campaign tours sampled up to 16.01 MiB of heap on the handheld | Capture transition peaks including graphics allocations. Measure longer sessions and denser groups |
+| Exploration | The original three-area viewer has terrain motion, camera, companion controls, inspection and animated walking | Follower overlap persists. This mode lacks campaign scripts |
+| [Campaign exploration](adventure/README.md) | The [physical round trip](../../evidence/vita/trail-104-campaign.md) executed 4,677 script instructions, one dialogue line and two plot changes. Converted inventory, map and roster are viewable. Desktop tests cover rejected travel and menus | Check choices, new areas, party changes, actor placement, battles and saved state on hardware |
+| [Private campaign transfers](companion/Stock-USB.md#campaign-data-on-an-existing-station) | The physical USB station verified a 263-file campaign conversion with seven scenes. Later programs and starting locations reached the same QA title unattended | Keep the content private and monitor card space. The serial interface has no free-space report |
+| Campaign portability | [Item restrictions and interactions](campaign/README.md), saved equipment, typed orders and original script events run in portable C++. The converter reads the game data offline | Gameplay AI, combat resolution, effects, audio, cinematics, save writing and a complete UI remain. See the [dependency map](../physics/DEPENDENCIES.md) |
 
 ## Physical PlayStation Vita
 
