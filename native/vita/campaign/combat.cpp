@@ -120,8 +120,12 @@ bool PerceptionState::contains(unsigned observer, unsigned target) const
 void PerceptionState::apply(const std::vector<PerceptionChange> &changes)
 {
     for (const auto &change : changes)
-        require(change.observer != ~0u && change.target != ~0u && change.observer != change.target);
+        require(change.observer != ~0u && change.observer != change.target &&
+                (!change.clears() || (!change.remembered && !change.seenByParty)));
     for (const auto &change : changes) {
+        // ClearPerceptionList is local to the observer. It does not undo
+        // a target's prior discovery by a member of the party.
+        if (change.clears()) perceived.erase(change.observer);
         if (change.remembered) perceived[change.observer].insert(change.target);
         if (change.seenByParty) seenByParty.insert(change.target);
     }

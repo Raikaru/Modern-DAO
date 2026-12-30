@@ -744,6 +744,22 @@ void perception()
         .run(ctx,AttackOrder::player(5,7).pending());
     check(nearby.locals[0].value && nearby.locals[1].value && !nearby.locals[2].value &&
           nearby.locals[3].value,"Perceived group and hostility filters");
+    seen.perceived[7].insert(5);
+    const auto cleared = Program()
+        .self().call(446,1)
+        .eventArg(1).self().call(170,2).record("old")
+        .self().call(164,1).record("hostile")
+        .eventArg(1).self().call(166,2).record("rediscover")
+        .self().call(164,1).record("visible")
+        .self().call(446,1)
+        .eventArg(1).self().call(170,2).record("cleared")
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(!cleared.locals[0].value && !cleared.locals[1].value && cleared.locals[2].value &&
+          cleared.locals[3].value && !cleared.locals[4].value && cleared.queued.size() == 1 &&
+          seen.contains(5,7),"Staged perception clear and rediscovery");
+    seen.apply(cleared.perception);
+    check(!seen.contains(5,7) && seen.contains(7,5) && seen.seenByParty.count(7),
+          "Perception clear scope");
 }
 
 void orders()

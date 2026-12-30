@@ -24,6 +24,10 @@ AreaEvent effectEvent(unsigned owner, const ScriptEffect &, bool removing);
 struct PerceptionChange {
     unsigned observer, target;
     bool remembered, seenByParty;
+
+    // Preserve the order of clears and discoveries in one script dispatch.
+    static PerceptionChange clear(unsigned observer) { return {observer,~0u,false,false}; }
+    bool clears() const { return target == ~0u; }
 };
 struct PerceptionState {
     std::map<unsigned,std::set<unsigned>> perceived;

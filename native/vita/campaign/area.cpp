@@ -52,7 +52,7 @@ enum AreaCommand {
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
-    IsPackageLoaded = 862, TriggerPerception = 166, GetActiveWeaponSet = 167,
+    IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
     ThreatByObject = 198, ThreatByIndex = 199, GetThreatEnemy = 200, GetThreatSize = 201,
@@ -1641,19 +1641,24 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     bool perceived(unsigned observer, unsigned target) const
     {
         if (!context.perception) throw UnsupportedScript("Missing observer perception state");
-        if (context.perception->contains(observer,target)) return true;
-        for (const auto &change : out.perception)
-            if (change.observer == observer && change.target == target && change.remembered) return true;
-        return false;
+        for (auto it = out.perception.rbegin(); it != out.perception.rend(); ++it) {
+            if (it->observer != observer) continue;
+            if (it->clears()) return false;
+            if (it->remembered && it->target == target) return true;
+        }
+        return context.perception->contains(observer,target);
     }
     bool perceivingHostile(unsigned observer) const
     {
         if (!context.perception) throw UnsupportedScript("Missing observer perception state");
+        for (auto it = out.perception.rbegin(); it != out.perception.rend(); ++it) {
+            if (it->observer != observer) continue;
+            if (it->clears()) return false;
+            if (it->remembered && hostile(observer,it->target)) return true;
+        }
         auto found = context.perception->perceived.find(observer);
         if (found != context.perception->perceived.end())
             for (auto id : found->second) if (hostile(observer,id)) return true;
-        for (const auto &change : out.perception)
-            if (change.observer == observer && change.remembered && hostile(observer,change.target)) return true;
         return false;
     }
     bool perceive(unsigned observer, unsigned target)
@@ -2200,6 +2205,15 @@ public:
             arity(2);
             const auto observer = object(), target = object();
             vm.StackPushInteger(perceive(observer,target));
+            break;
+        }
+        case ClearPerceptionList: {
+            arity(1);
+            const auto observer = object();
+            if (creature(observer)) {
+                if (out.perception.size() >= 512) throw std::runtime_error("Perception activation limit");
+                out.perception.push_back(PerceptionChange::clear(observer));
+            }
             break;
         }
         case GetActiveWeaponSet: {
