@@ -107,7 +107,11 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(bool(row.plotObject)) << 9) |
                             (unsigned(row.plotObject.value_or(false)) << 10) |
                             (unsigned(row.orders && row.orders->subactions) << 11) |
-                            (unsigned(bool(row.packageAI)) << 12);
+                            (unsigned(bool(row.packageAI)) << 12) |
+                            (unsigned(bool(row.gore)) << 13) |
+                            (unsigned(bool(row.tactics)) << 14) |
+                            (unsigned(bool(row.templateWeaponsDrawn)) << 15) |
+                            (unsigned(row.templateWeaponsDrawn.value_or(false)) << 16);
         out.number(fields);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
@@ -136,6 +140,21 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             out.write(row.nameOverride);
         }
         if (row.packageAI) out.number(*row.packageAI);
+        if (row.gore) out.scalar(*row.gore);
+        if (row.tactics) {
+            out.number(row.tactics->enabled);
+            out.count(row.tactics->entries);
+            for (const auto &entry : row.tactics->entries) {
+                out.number(entry.enabled);
+                out.number(entry.target);
+                out.number(entry.condition);
+                out.number(entry.command);
+                out.number(entry.parameter);
+                out.number(entry.targetObject);
+                out.number(entry.conditionObject);
+                out.write(entry.itemTag);
+            }
+        }
         out.number(row.capacity);
         out.count(row.equipped);
         for (const auto &e : row.equipped) {
@@ -186,7 +205,9 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count(8191);
+        const auto fields = in.count(131071);
+        require(!(fields & 65536) || (fields & 32768));
+        if (fields & 32768) row.templateWeaponsDrawn = bool(fields & 65536);
         require(!(fields & 1024) || (fields & 512));
         require(!(fields & 2048) || (fields & 128));
         if (fields & 512) row.plotObject = bool(fields & 1024);
@@ -220,6 +241,16 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             require(row.nameId != ~0u || !row.nameOverride.empty());
         }
         if (fields & 4096) row.packageAI = int(in.number());
+        if (fields & 8192) row.gore = in.scalar();
+        if (fields & 16384) {
+            auto &tactics = row.tactics.emplace();
+            tactics.enabled = in.count(1) != 0;
+            for (auto i = in.count(1024); i; --i)
+                tactics.entries.push_back({
+                    in.count(1) != 0, int(in.count(255)), int(in.count(65535)),
+                    int(in.number()), int(in.number()), in.number(), in.number(), in.text()
+                });
+        }
         row.capacity = int(in.number());
         for (auto i = in.count(510); i; --i)
             row.equipped.push_back({in.number(),in.count(254),in.count(1)});

@@ -8,6 +8,7 @@
 #include "Gff4/FieldIds.h"
 #include "Game/ScriptConstants.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace dao::vita::campaign::saved {
@@ -182,9 +183,40 @@ class InventoryCollector {
         return result;
     }
 
+    static SavedTactics loadTactics(Row row)
+    {
+        using namespace Gff4::FieldId;
+        SavedTactics tactics;
+        if (!row.has(SavegameTacticsHasTable) || !row.number(SavegameTacticsHasTable)) return tactics;
+        require(present(row,SavegameTacticsTable),"Missing saved party tactics");
+        const auto table = row.child(SavegameTacticsTable);
+        tactics.enabled = table.has(SavegameTacticsEnabled) && table.number(SavegameTacticsEnabled);
+        if (table.has(SavegameTacticsList)) for (auto entry : table.children(SavegameTacticsList)) {
+            auto get = [&](unsigned key,unsigned missing = 0u) {
+                return entry.has(key) ? entry.number(key) : missing;
+            };
+            tactics.entries.push_back({
+                get(SavegameTacticEntryEnabled) != 0,
+                int(get(SavegameTacticEntryTarget)), int(get(SavegameTacticEntryCondition)),
+                int(get(SavegameTacticEntryCommand)), int(get(SavegameTacticEntryCommandParam)),
+                get(SavegameTacticEntryTargetObjectID,~0u), get(SavegameTacticEntryConditionObjectID,~0u),
+                entry.has(SavegameTacticEntryCommandItemTag) ? entry.text(SavegameTacticEntryCommandItemTag) : ""
+            });
+        }
+        return tactics;
+    }
+
     void loadCreature(ItemHolder &actor, Row row)
     {
         using namespace Gff4::FieldId;
+        actor.tactics = loadTactics(row);
+        if (present(row,SavegameAppearance)) {
+            const auto appearance = row.child(SavegameAppearance);
+            const float value = appearance.has(SavegameAppearanceGore)
+                ? appearance.get<float>(SavegameAppearanceGore) : 0.f;
+            require(std::isfinite(value),"Invalid creature appearance");
+            actor.gore = std::clamp(value,0.f,1.f);
+        }
         if (row.has(SavegameObjectPlot)) actor.plotObject = row.number(SavegameObjectPlot) != 0;
         if (row.has(SavegameCreatureRank)) actor.rank = int(row.number(SavegameCreatureRank));
         if (row.has(SavegameCreatureClassRankList)) {
@@ -222,6 +254,11 @@ class InventoryCollector {
         if (label != root.end()) displayName(actor,row,templateName(source,label->second));
         else displayName(actor,row);
         actor.packageAI = 0;
+        actor.templateWeaponsDrawn = false;
+        if (auto it = root.find("WeaponsDrawn"); it != root.end()) {
+            require(it->second.word(0) == 0,"Invalid creature weapon posture");
+            actor.templateWeaponsDrawn = (it->second.word(8) & 255u) != 0;
+        }
         if (auto it = root.find("PackageAI"); it != root.end()) {
             require(it->second.word(0) == 5,"Invalid creature AI package");
             actor.packageAI = int(it->second.word(8));

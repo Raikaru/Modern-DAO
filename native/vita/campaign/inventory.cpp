@@ -139,8 +139,16 @@ void Inventory::validate() const
         ensure(row.activeSet < 2 && (creature || row.equipped.empty()));
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
-                            !row.plotObject && !row.packageAI &&
+                            !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
+                            !row.templateWeaponsDrawn &&
                             row.nameId == ~0u && row.nameOverride.empty()));
+        ensure(!row.gore || (*row.gore >= 0 && *row.gore <= 1));
+        if (row.tactics) {
+            ensure(row.tactics->entries.size() <= 1024);
+            for (const auto &entry : row.tactics->entries)
+                ensure(unsigned(entry.target) <= 255 && unsigned(entry.condition) <= 65535 &&
+                       entry.itemTag.size() <= 128 && entry.itemTag.find('\0') == std::string::npos);
+        }
         ensure(!row.classRanks || row.classRanks->size() <= 1024);
         ensure(!row.orders || row.orders->pending.size() <= 1024);
         ensure(!row.orders || !row.orders->subactions || row.orders->subactions->size() <= 1024);

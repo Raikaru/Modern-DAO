@@ -346,6 +346,7 @@ void CombatState::validate(const CombatChanges &changes) const
 {
     for (const auto &[id,state] : changes) {
         require(id != ~0u && state.actor == id && state.impacts.size() <= 5);
+        require(!state.gore || (*state.gore >= 0 && *state.gore <= 1));
         require(state.threat.entries.size() <= 6);
         for (const auto &e : state.threat.entries)
             require(std::isfinite(e.total()) && e.amount >= 0 && e.proximity >= 0 && e.proximity <= 100);

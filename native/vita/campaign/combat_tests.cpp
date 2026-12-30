@@ -123,6 +123,68 @@ void threat()
     check(table.entries.empty(),"Clear threat");
 }
 
+void tacticsAndAppearance()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    Inventory inventory;
+    ctx.inventory = &inventory;
+    auto &holder = inventory.holders[5];
+    holder.gore = 1;
+    auto &table = holder.tactics.emplace();
+    table.enabled = true;
+    table.entries = {{true,3,271,-4,12,7,5,"test"},{true,0,5,2}};
+    auto read = Program()
+        .self().call(787,1).record("enabled")
+        .self().call(772,1).record("count")
+        .integer(1).self().call(774,2).record("valid")
+        .integer(2).self().call(774,2).record("invalid")
+        .integer(1).self().call(775,2).record("target")
+        .integer(1).self().call(776,2).record("condition")
+        .integer(1).self().call(777,2).record("command")
+        .integer(1).self().call(778,2).record("param")
+        .integer(1).self().call(372,2).call(54,1).call(51,1).record("object")
+        .integer(1).self().call(373,2).call(54,1).call(51,1).record("other")
+        .text("test").integer(1).self().call(374,2)
+            .op(Scripting::VMOpcode::Equal,Scripting::VMAuxCode::StringString).record("tag")
+        .integer(0).self().call(774,2).record("zero");
+    const auto out = read.run(ctx);
+    const std::vector<int> expected{1,2,1,0,3,271,-4,12,7,5,1,0};
+    check(out.locals.size() == expected.size(),"Party tactic reads");
+    for (unsigned i=0; i<expected.size(); ++i)
+        check(out.locals[i].value == expected[i],"Party tactic field");
+    table.enabled = false;
+    const auto disabled = read.run(ctx);
+    check(!disabled.locals[0].value && !disabled.locals[1].value && disabled.locals[2].value,
+          "Disabled table still exposes individual rows");
+    const auto levels = Program()
+        .self().call(719,1).call(49,1).record("start")
+        .scalar(-2).self().call(720,2).self().call(719,1).call(49,1).record("zero")
+        .scalar(3).self().call(720,2).self().call(719,1).call(49,1).record("one")
+        .run(ctx);
+    check(levels.locals[0].value && !levels.locals[1].value && levels.locals[2].value &&
+          levels.combat.at(5).gore == 1 && !state.find(5),"Staged appearance clamp");
+    state.apply(levels.combat);
+    ctx.showGore = false;
+    check(!Program().self().call(719,1).call(49,1).record("hidden").run(ctx).locals[0].value,
+          "Hidden appearance option");
+    ctx.party.push_back({7,"other"});
+    ctx.location = [](unsigned id) -> std::optional<ScriptLocation> {
+        return ScriptLocation{4,{1,id == 5 ? 2.f : 6.f,3},{}};
+    };
+    const auto turned = Program()
+        .eventArg(1).self().call(24,2)
+        .integer(0).eventArg(1).self().call(24,3)
+        .scalar(3).scalar(2).scalar(4).call(41,3).self().call(23,2)
+        .scalar(0).self().call(18,2)
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(turned.facings.size() == 4 && turned.facings[0].first == 5 &&
+          turned.facings[0].second == ScriptVector{0,1,0} &&
+          turned.facings[1].second == ScriptVector{0,-1,0} &&
+          turned.facings[2].second == ScriptVector{1,0,0} &&
+          turned.facings[3].second == ScriptVector::fromAngle(0,true),"Desired facing requests");
+}
+
 void effectInputs()
 {
     CombatState combat;
@@ -636,6 +698,7 @@ void combat()
 int main() try
 {
     events();
+    tacticsAndAppearance();
     threat();
     effectInputs();
     linkedImpact();

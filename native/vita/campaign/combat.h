@@ -92,6 +92,7 @@ struct AttackState {
     std::vector<ScriptEffect> impacts;
     ThreatTable threat;
     int combatState{}; // CCCombatData default, separate from the current order.
+    std::optional<float> gore; // Updated appearance overrides the original save.
     void setHand(unsigned hand, int result, const ScriptEffect *effect);
     std::optional<ScriptEffect> takeImpact(unsigned effectId);
     std::optional<SwingResult> swing(int weaponStyle) const;

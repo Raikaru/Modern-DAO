@@ -77,6 +77,13 @@ void ownership()
     data.holders.at(6).plotObject = true;
     data.holders.at(5).packageAI = 0;
     data.holders.at(6).packageAI = 7;
+    data.holders.at(5).gore = .5f;
+    data.holders.at(5).templateWeaponsDrawn = false;
+    data.holders.at(6).templateWeaponsDrawn = true;
+    auto &tactics = data.holders.at(5).tactics.emplace();
+    tactics.enabled = true;
+    tactics.entries.push_back({true,2,300,-10,-14,6,~0u,"health"});
+    data.holders.at(6).tactics.emplace();
     auto &step = orders.subactions.emplace().emplace_back();
     step.type = 51;
     step.uninterruptible = true;
@@ -119,6 +126,15 @@ void ownership()
           !restored.holders.at(9).plotObject, "Creature plot status");
     check(actor.packageAI == 0 && restored.holders.at(6).packageAI == 7 &&
           !restored.holders.at(9).packageAI, "Creature AI package");
+    check(actor.gore == .5f && !restored.holders.at(6).gore &&
+          actor.templateWeaponsDrawn == false && restored.holders.at(6).templateWeaponsDrawn == true &&
+          !restored.holders.at(9).templateWeaponsDrawn,"Creature appearance and posture");
+    const auto &tactic = actor.tactics.value().entries.at(0);
+    check(actor.tactics->enabled && tactic.enabled && tactic.target == 2 && tactic.condition == 300 &&
+          tactic.command == -10 && tactic.parameter == -14 && tactic.targetObject == 6 &&
+          tactic.conditionObject == ~0u && tactic.itemTag == "health" &&
+          !restored.holders.at(6).tactics.value().enabled && !restored.holders.at(9).tactics,
+          "Saved tactics and item choice");
     check(restored.items.at(20).traits->hasRunes == true && restored.items.at(21).traits->hasRunes == false &&
           !restored.items.at(23).traits->hasRunes, "Socket state round trip");
     check(restored.items.at(22).nameOverride == "caf\xc3\xa9" &&

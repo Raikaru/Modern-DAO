@@ -38,6 +38,12 @@ enum AreaCommand {
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
     EventLocation = 131, SetEventLocation = 132,
+    SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24,
+    GetGore = 719, SetGore = 720,
+    IsPartyAIEnabled = 787, GetNumTactics = 772, IsTacticEnabled = 774,
+    GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
+    GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
+    GetTacticCommandItem = 374,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
@@ -1034,9 +1040,82 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         case ScriptConst::OBJECT_TYPE_PLACEABLE: case ScriptConst::OBJECT_TYPE_TRIGGER:
         case ScriptConst::OBJECT_TYPE_WAYPOINT: case ScriptConst::OBJECT_TYPE_SOUND:
         case ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT: case ScriptConst::OBJECT_TYPE_STORE:
+        case ScriptConst::OBJECT_TYPE_PROJECTILE:
             return true;
         default: return false;
         }
+    }
+    void tacticsQuery(int command)
+    {
+        const auto id = object();
+        const SavedTactics *table = nullptr;
+        if (creature(id)) {
+            const auto &holders = inventory().holders;
+            const auto it = holders.find(id);
+            if (it == holders.end() || !it->second.tactics) throw UnsupportedScript("Missing party tactics");
+            table = &*it->second.tactics;
+        }
+        if (command == IsPartyAIEnabled || command == GetNumTactics) {
+            const bool enabled = table && table->enabled;
+            vm.StackPushInteger(command == IsPartyAIEnabled ? int(enabled)
+                                : enabled ? int(table->entries.size()) : 0);
+            return;
+        }
+        // The script table is one-based. Individual rows remain readable
+        // when the table is disabled, unlike the GetNumTactics count.
+        const auto index = unsigned(integer()) - 1;
+        const auto *entry = table && index < table->entries.size() ? &table->entries[index] : nullptr;
+        switch (command) {
+        case IsTacticEnabled:
+            vm.StackPushInteger(entry && entry->enabled && entry->target && entry->condition && entry->command);
+            break;
+        case GetTacticTargetType: vm.StackPushInteger(entry ? entry->target : 0); break;
+        case GetTacticCondition: vm.StackPushInteger(entry ? entry->condition : 0); break;
+        case GetTacticCommand: vm.StackPushInteger(entry ? entry->command : 0); break;
+        case GetTacticCommandParam: vm.StackPushInteger(entry ? entry->parameter : 0); break;
+        case GetTacticCommandItem: pushText(entry ? entry->itemTag.c_str() : ""); break;
+        // The original getters have different invalid object defaults.
+        case GetTacticTargetObject: vm.StackPushObject(entry ? int(entry->targetObject) : 0); break;
+        case GetTacticConditionObject: vm.StackPushObject(entry ? int(entry->conditionObject) : -1); break;
+        default: invalid();
+        }
+    }
+    void setFacing(int command, int argc)
+    {
+        if (argc != 2 && (argc != 3 || command == SetFacingPosition)) invalid();
+        const auto source = object();
+        ScriptVector direction;
+        if (command == SetFacing) {
+            const float degrees = real();
+            direction = ScriptVector::fromAngle(degrees,argc < 3 || integer() == 1);
+        } else {
+            auto position = [&](unsigned id) {
+                if (!context.location) throw UnsupportedScript("Missing facing location lookup");
+                const auto location = context.location(id);
+                if (!location) throw UnsupportedScript("Missing facing location");
+                return location->position;
+            };
+            ScriptVector point;
+            bool reverse = false;
+            if (command == SetFacingObject) {
+                const auto target = object();
+                reverse = argc == 3 && integer() == 0;
+                if (!ccObject(source) || !ccObject(target)) return;
+                point = position(target);
+            } else {
+                float v[3];
+                if (!vm.StackPopVector(v) || !std::isfinite(v[0]) || !std::isfinite(v[1]) ||
+                    !std::isfinite(v[2])) invalid();
+                if (!ccObject(source)) return;
+                point = {v[0],v[1],v[2]};
+            }
+            const auto from = position(source);
+            direction = ScriptVector{point.x-from.x,point.y-from.y,point.z-from.z}.normalized();
+            if (reverse) direction = {-direction.x,-direction.y,-direction.z};
+        }
+        if (!ccObject(source)) return;
+        if (out.facings.size() >= 512) throw std::runtime_error("Facing update limit");
+        out.facings.emplace_back(source,direction);
     }
     GroupMember membership(unsigned id) const
     {
@@ -1558,6 +1637,38 @@ public:
                 else if (id == ClearEnemyThreat) table.remove(enemy);
                 else table.adjust(enemy,amount);
             }
+            break;
+        }
+        case SetFacing: case SetFacingObject: case SetFacingPosition:
+            setFacing(id,argc); break;
+        case IsPartyAIEnabled: case GetNumTactics:
+            arity(1); tacticsQuery(id); break;
+        case IsTacticEnabled: case GetTacticTargetType: case GetTacticTargetObject:
+        case GetTacticCondition: case GetTacticConditionObject: case GetTacticCommand:
+        case GetTacticCommandParam: case GetTacticCommandItem:
+            arity(2); tacticsQuery(id); break;
+        case GetGore: {
+            arity(1);
+            const auto actor = object();
+            float level = 0;
+            if (context.showGore && creature(actor)) {
+                const auto *state = context.combat ? combatState(actor) : nullptr;
+                if (state && state->gore) level = *state->gore;
+                else {
+                    const auto &holders = inventory().holders;
+                    const auto it = holders.find(actor);
+                    if (it == holders.end() || !it->second.gore) throw UnsupportedScript("Missing actor appearance");
+                    level = *it->second.gore;
+                }
+            }
+            vm.StackPushFloat(level);
+            break;
+        }
+        case SetGore: {
+            arity(2);
+            const auto actor = object();
+            const auto level = real();
+            if (creature(actor)) editCombat(actor).gore = std::clamp(level,0.f,1.f);
             break;
         }
         case GetPackageAI: {

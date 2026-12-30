@@ -40,6 +40,16 @@ struct SavedOrders {
     std::vector<ActorCommand> pending;
     std::optional<std::vector<SavedSubAction>> subactions;
 };
+struct TacticEntry {
+    bool enabled{};
+    int target{}, condition{}, command{}, parameter{};
+    unsigned targetObject{~0u}, conditionObject{~0u};
+    std::string itemTag;
+};
+struct SavedTactics {
+    bool enabled{};
+    std::vector<TacticEntry> entries;
+};
 struct ItemHolder {
     int type{}; // ScriptConst::OBJECT_TYPE_*
     unsigned shared{~0u}, activeSet{};
@@ -58,6 +68,11 @@ struct ItemHolder {
     std::string nameOverride;
     std::optional<bool> plotObject;
     std::optional<int> packageAI;
+    std::optional<float> gore;
+    // An empty, disabled table represents a known actor without tactics.
+    // An absent field means the older collector did not record this data.
+    std::optional<SavedTactics> tactics;
+    std::optional<bool> templateWeaponsDrawn;
 };
 
 struct Inventory {

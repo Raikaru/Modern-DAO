@@ -175,6 +175,7 @@ struct AreaContext {
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
     unsigned nextCommandSequence{1};
     int difficultyLevel{1}; // CClientOptions::RegisterOption default
+    bool showGore{true};
     const std::vector<std::string> *packages{}; // mounted CampaignCIFPackagesList, lower case
     const PerceptionState *perception{};
     // CRoom::SeesRoom. The campaign host supplies the two actual rooms.
@@ -320,6 +321,9 @@ struct AreaEffects {
     // The animation host skips overlays if the current state is 1.
     std::vector<OverlayAnimation> overlays;
     std::vector<CombatTransition> combatTransitions;
+    // Active creatures receive movement-controller desired facing. Other
+    // scene objects apply their orientation immediately.
+    std::vector<std::pair<unsigned,ScriptVector>> facings;
     // The display layer checks attacker hostility and screen bounds.
     // SignalDamage only requests an indicator, never a health change.
     std::vector<std::pair<unsigned,unsigned>> damageIndicators;
