@@ -99,7 +99,7 @@ enum AreaCommand {
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     StartCharacterCreation = 746,
     SetCreatureGender = 264, SetCreatureRace = 270, SetCreatureRank = 766, SetAppearance = 178,
-    SetSoundSet = 182, SetName = 276, LoadItemsFromTemplate = 340, SetQuickslot = 748,
+    SetSoundSet = 182, SetName = 276, LoadItemsFromTemplate = 340, SetQuickslot = 748, GetQuickslot = 330,
     GetAbilityCount = 615, IsAbilityAvailable = 610, AddAbility = 253, RemoveAbility = 254,
     ClearAbilityList = 320, GetTacticPreset = 365, SetTacticPreset = 366, AddTacticPreset = 367,
     SetNumTactics = 773, SetTacticEntry = 319, CreateItemOnObject = 212, DestroyObject = 214,
@@ -1245,6 +1245,26 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         return *out.creation;
     }
+    const Quickslots *quickslots(unsigned id) const
+    {
+        if (context.creation && id == context.creation->actor.id) return &context.creation->quickslots;
+        auto edit = out.actorUpdates.find(id);
+        if (edit != out.actorUpdates.end() && edit->second.quickslots) return &*edit->second.quickslots;
+        if (context.progression) {
+            const auto &all = context.progression->quickslots;
+            if (auto found = all.find(id); found != all.end()) return &found->second;
+        }
+        return nullptr;
+    }
+    Quickslots &editQuickslots(unsigned id)
+    {
+        auto &edit = out.actorUpdates[id].quickslots;
+        if (!edit) {
+            if (const auto *prior = quickslots(id)) edit.emplace(*prior);
+            else edit.emplace();
+        }
+        return *edit;
+    }
     void characterCommand(int command,int argc)
     {
         if (argc < 1 || argc > 4) invalid();
@@ -1274,7 +1294,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (creature(id)) {
                 if (context.creation && id == context.creation->actor.id)
                     creation(id).clearAbilities(worksheets(),kind);
-                else clearAbilityList(worksheets(),editAbilities(id),kind);
+                else clearAbilityList(worksheets(),editAbilities(id),kind,&editQuickslots(id));
             }
             return;
         }
@@ -1295,11 +1315,22 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (command == SetSoundSet && creature(id)) creation(id).soundSet = std::move(value);
             return;
         }
+        if (command == GetQuickslot) {
+            arity(2,2);
+            const auto index = integer();
+            const auto *slots = creature(id) ? quickslots(id) : nullptr;
+            vm.StackPushInteger(slots && slots->count(index) ? slots->at(index).ability : 0);
+            return;
+        }
         if (command == SetQuickslot) {
             arity(3,4);
             int slot = integer(), ability = integer();
             auto tag = argc == 4 ? text() : std::string{};
-            if (creature(id)) creation(id).setQuickslot(worksheets(),slot,ability,std::move(tag));
+            if (creature(id)) {
+                if (context.creation && id == context.creation->actor.id)
+                    creation(id).setQuickslot(worksheets(),slot,ability,std::move(tag));
+                else assignQuickslot(editQuickslots(id),worksheets(),inventory(id),id,slot,ability,std::move(tag));
+            }
             return;
         }
         arity(2,command == SetAppearance || command == AddAbility || command == RemoveAbility ? 3 : 2);
@@ -2053,7 +2084,8 @@ public:
             break;
         case SetCreatureRace: case SetCreatureGender: case SetAppearance:
         case GetAbilityCount: case IsAbilityAvailable: case ClearAbilityList: case AddAbility:
-        case RemoveAbility: case SetSoundSet: case SetName: case SetQuickslot: case LoadItemsFromTemplate:
+        case RemoveAbility: case SetSoundSet: case SetName: case GetQuickslot: case SetQuickslot:
+        case LoadItemsFromTemplate:
             characterCommand(id,argc);
             break;
         case CurrentEffect: {

@@ -41,6 +41,8 @@ void Progression::apply(const AreaEffects &effects)
 {
     for (const auto &entry : effects.levelChanges) levels[entry.actor] = entry.state;
     for (const auto &entry : effects.memberships) memberships[entry.object] = entry.next;
+    for (const auto &[id,entry] : effects.actorUpdates)
+        if (entry.quickslots) quickslots[id] = *entry.quickslots;
     if (effects.training) training = *effects.training;
 }
 } // namespace dao::vita::campaign

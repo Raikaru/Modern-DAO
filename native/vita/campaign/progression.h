@@ -3,9 +3,16 @@
 #include "hostility.h"
 #include <map>
 #include <optional>
+#include <string>
 
 namespace dao::vita::campaign {
 struct AreaEffects;
+
+struct ActorQuickslot {
+    int ability{};
+    std::string tag, resource;
+};
+using Quickslots = std::map<int,ActorQuickslot>;
 
 struct LevelState {
     std::optional<int> autoLevel;
@@ -47,6 +54,7 @@ struct TrainingState {
 struct Progression {
     std::map<unsigned, LevelState> levels;
     std::map<unsigned, GroupMember> memberships;
+    std::map<unsigned, Quickslots> quickslots;
     TrainingState training;
     void apply(const AreaEffects &);
 };

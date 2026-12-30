@@ -890,6 +890,9 @@ void worksheetIO(const char *directory)
     level.handler = "level";
     level.worksheets = &tables;
     level.inventory = &inventory;
+    Progression progression;
+    progression.quickslots[9][2] = {101,{},{}};
+    level.progression = &progression;
     bindParty(level,snapshot);
     auto edits = test::Program{}.integer(1).self().call(320,2)
         .integer(101).self().call(252,2).record("cleared")
@@ -897,11 +900,21 @@ void worksheetIO(const char *directory)
         .integer(104).self().call(254,2)
         .integer(103).self().call(252,2).record("added")
         .integer(0).integer(0).self().call(615,3).record("count")
-        .self().call(320,1).integer(101).self().call(253,2).run(level);
+        .integer(2).self().call(330,2).record("free")
+        .integer(103).integer(-1).self().call(748,3)
+        .integer(9).self().call(330,2).record("skill")
+        .self().call(320,1).integer(101).self().call(253,2)
+        .integer(101).integer(-1).self().call(748,3)
+        .integer(101).integer(-1).self().call(748,3).run(level);
     check(edits.locals.at(0).value == 0 && edits.locals.at(1).value == 1 &&
           edits.locals.at(2).value == 3 && snapshot.party.front().abilities.size() == 3);
     applyParty(edits,snapshot,inventory,nullptr);
     check(snapshot.party.front().abilities == std::vector<int>{104,101});
+    check(edits.locals.at(3).value == 0 && edits.locals.at(4).value == 103 &&
+          progression.quickslots.at(9).count(2));
+    progression.apply(edits);
+    check(progression.quickslots.at(9).size() == 1 &&
+          progression.quickslots.at(9).at(1).ability == 101);
 }
 
 void plotScripts()

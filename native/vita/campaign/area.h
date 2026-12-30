@@ -298,6 +298,7 @@ struct ActorUpdate {
     std::optional<int> rank, aiLevel; // AI level -1 releases the lock
     std::optional<SavedTactics> tactics;
     std::optional<std::vector<int>> abilities;
+    std::optional<Quickslots> quickslots;
 };
 struct MoneyChange {
     unsigned actor;

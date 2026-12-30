@@ -1,6 +1,7 @@
 #pragma once
 
 #include "inventory.h"
+#include "progression.h"
 #include <functional>
 
 namespace dao::vita::campaign {
@@ -17,11 +18,8 @@ struct CreationState {
     int package{}; // CCCreature default, overridden by the initial UTC
     int tacticPreset{};
     std::vector<int> presetIds;
-    struct Quickslot {
-        int ability;
-        std::string tag, resource;
-    };
-    std::map<int,Quickslot> quickslots;
+    using Quickslot = ActorQuickslot;
+    Quickslots quickslots;
 
     CreationState(Actor hero, Inventory items);
     ItemHolder &holder() { return inventory.holders.at(actor.id); }
@@ -43,7 +41,9 @@ struct CreationState {
 
 int countAbilities(const Worksheets &tables, const Actor &actor, int type, int guiType);
 void changeAbility(const Worksheets &, Actor &, int id, bool add);
-void clearAbilityList(const Worksheets &, Actor &, int type);
+void clearAbilityList(const Worksheets &, Actor &, int type, Quickslots *slots = nullptr);
+void assignQuickslot(Quickslots &, const Worksheets &, const Inventory &, unsigned actor,
+                     int slot, int ability, std::string tag);
 bool abilityAvailable(const Worksheets &tables, const Actor &actor, int ability,
                       const std::function<float(int,int)> &property);
 } // namespace dao::vita::campaign

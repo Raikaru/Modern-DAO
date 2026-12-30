@@ -173,29 +173,27 @@ void changeAbility(const Worksheets &tables,Actor &actor,int id,bool add)
 }
 void CreationState::clearAbilities(const Worksheets &tables,int type)
 {
-    // A reset removes the corresponding quickslots. Ordinary REMOVEABILITY
-    // preserves them so a later reactivation restores the same bindings.
-    auto before = actor.abilities;
-    clearAbilityList(tables,actor,type);
-    for (auto it = quickslots.begin(); it != quickslots.end();) {
-        const int id = it->second.ability;
-        if (std::find(before.begin(),before.end(),id) != before.end() && !has(actor,id))
-            it = quickslots.erase(it);
-        else ++it;
-    }
+    clearAbilityList(tables,actor,type,&quickslots);
 }
 
-void clearAbilityList(const Worksheets &tables,Actor &actor,int type)
+void clearAbilityList(const Worksheets &tables,Actor &actor,int type,Quickslots *slots)
 {
     // Type four belongs to equipment and survives character resets.
     auto &list = actor.abilities;
     list.erase(std::remove_if(list.begin(),list.end(),[&](int id) {
         auto k = kind(tables,id);
-        return k >= 1 && k < 4 && (!type || type == k);
+        if (k < 1 || k >= 4 || (type && k != type)) return false;
+        // A reset removes the corresponding quickslots. REMOVEABILITY
+        // preserves them so reactivation restores the same bindings.
+        if (slots) for (auto it = slots->begin(); it != slots->end();) {
+            if (it->second.ability == id) it = slots->erase(it);
+            else ++it;
+        }
+        return true;
     }),list.end());
 }
 
-int CreationState::nextFreeQuickslot(int first) const
+static int nextFree(const Quickslots &quickslots,int first)
 {
     // The game's initial last index is zero even when the map is empty.
     if (quickslots.empty()) return std::max(1,first);
@@ -203,7 +201,18 @@ int CreationState::nextFreeQuickslot(int first) const
     return first;
 }
 
+int CreationState::nextFreeQuickslot(int first) const
+{
+    return nextFree(quickslots,first);
+}
+
 void CreationState::setQuickslot(const Worksheets &tables,int slot,int ability,std::string tag)
+{
+    assignQuickslot(quickslots,tables,inventory,actor.id,slot,ability,std::move(tag));
+}
+
+void assignQuickslot(Quickslots &quickslots,const Worksheets &tables,const Inventory &inventory,
+                     unsigned actor,int slot,int ability,std::string tag)
 {
     if (!ability) {
         quickslots.erase(slot);
@@ -211,7 +220,7 @@ void CreationState::setQuickslot(const Worksheets &tables,int slot,int ability,s
     }
     std::string resource;
     if (!tag.empty()) {
-        for (auto id : inventory.list(actor.id,1,0,tag,false)) {
+        for (auto id : inventory.list(actor,1,0,tag,false)) {
             const auto &item = inventory.items.at(id);
             if (item.ability == ability) { resource = item.resource; break; }
         }
@@ -221,7 +230,7 @@ void CreationState::setQuickslot(const Worksheets &tables,int slot,int ability,s
     if (slot == -1) {
         for (const auto &entry : quickslots)
             if (entry.second.ability == ability && entry.second.tag == tag) return;
-        slot = nextFreeQuickslot(kind(tables,ability) == 3 ? 9 : 0);
+        slot = nextFree(quickslots,kind(tables,ability) == 3 ? 9 : 0);
     }
     if (slot >= 0 && slot < 50) quickslots[slot] = {ability,std::move(tag),std::move(resource)};
 }
