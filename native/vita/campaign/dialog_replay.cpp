@@ -1,4 +1,5 @@
 #include "replay_scene.h"
+#include "adventure/random.h"
 #include "campaign/bank.h"
 #include "campaign/dialog.h"
 #include "campaign/interaction.h"
@@ -17,6 +18,7 @@ struct Totals {
     unsigned owners{}, active{}, missing{}, walks{}, ended{}, unavailable{}, bounded{}, lines{}, options{};
     unsigned visible{}, instructions{}, scriptCount{}, plotReads{}, plotScripts{}, plotWrites{}, persistent{};
     unsigned actorSwitches{}, signals{}, missingText{}, digest{2166136261u};
+    unsigned randomWords{}, inventoryTurns{};
     std::map<std::string, unsigned> blocked;
     void mix(unsigned value) { digest = (digest ^ value) * 16777619u; }
 };
@@ -81,7 +83,13 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         return scene.nearest(origin, tag, includeInactive);
     };
     Conversation cursor(std::move(graph));
+    // Each independent walk uses the same post-seed simulation state
+    // as the combat probe. Only completed turns consume random input.
+    adventure::GameRandom random{{10000000,10000001,10000002,10000003}};
+    context.random.resize(512);
     for (unsigned i = 0; i < 128; ++i) {
+        auto preview = random;
+        for (auto &word : context.random) word = preview.next();
         const auto previous = cursor.current();
         AreaEffects effects;
         try {
@@ -102,10 +110,13 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         total.plotWrites += unsigned(effects.plotChanges.size());
         total.actorSwitches += unsigned(effects.actorSwitches.size());
         total.signals += unsigned(effects.queued.size());
+        total.randomWords += effects.randomConsumed;
+        total.inventoryTurns += !effects.inventoryChanges.empty();
+        for (unsigned n = 0; n < effects.randomConsumed; ++n) random.next();
         state.apply(effects.plotChanges);
         stats.apply(effects.propertyChanges);
         progression.apply(effects);
-        if (inventory) inventory->apply(effects.indestructible,effects.capacities);
+        if (inventory) inventory->apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
         for (const auto &entry : effects.clearCommands) changedQueues.insert(entry.first);
         for (const auto &entry : effects.orders) changedQueues.insert(entry.actor);
         scene.teams.apply(effects.teamChanges);
@@ -257,6 +268,7 @@ int replayDialogs(int argc, char **argv)
                 "seen=%u actor_switches=%u deferred_signals=%u\n", total.instructions, total.scriptCount,
                 total.plotReads, total.plotScripts, total.plotWrites, total.persistent, total.actorSwitches,
                 total.signals);
+    std::printf("random_words=%u inventory_turns=%u\n",total.randomWords,total.inventoryTurns);
     for (auto &[failure, count] : total.blocked) std::printf("blocked=%u %s\n", count, failure.c_str());
     if (restored) {
         std::printf("snapshot=%u unmatched=%u inactive=%u dead=%u\n", slot,unassigned,inactive,dead);

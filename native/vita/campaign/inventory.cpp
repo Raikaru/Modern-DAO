@@ -1,9 +1,12 @@
 #include "inventory.h"
+#include "area.h"
 #include "catalog.h"
 #include "worksheets.h"
 #include "Game/ScriptConstants.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <set>
 #include <stdexcept>
 
@@ -16,15 +19,18 @@ void ensure(bool valid)
 }
 
 template<class F>
-void possessions(const Inventory &state, unsigned owner, F visit)
+void possessions(const Inventory &state, unsigned owner, const InventoryChanges *pending, F visit)
 {
     const auto row = state.holders.find(owner);
     if (row == state.holders.end()) return;
     const auto &actor = row->second;
-    const auto &bag = actor.shared == ~0u ? actor : state.holders.at(actor.shared);
+    const auto id = actor.shared == ~0u ? owner : actor.shared;
+    const auto &bag = state.holders.at(id);
     // CCCreature::FindItemByTag searches inventory before personal gear.
-    for (auto id : bag.backpack) if (!visit(state.items.at(id))) return;
-    for (auto id : bag.plot) if (!visit(state.items.at(id))) return;
+    for (auto key : pending ? pending->contents(id,false,bag) : bag.backpack)
+        if (!visit(*state.find(key,pending))) return;
+    for (auto key : pending ? pending->contents(id,true,bag) : bag.plot)
+        if (!visit(*state.find(key,pending))) return;
     for (const auto &entry : actor.equipped) if (!visit(state.items.at(entry.id))) return;
 }
 } // namespace
@@ -48,14 +54,36 @@ float InventoryItem::stat(const Worksheets &rules, int statId) const
     return value * (multiplier > 0.f ? multiplier : 1.f);
 }
 
-const InventoryItem *Inventory::find(unsigned id) const
+InventoryChanges::Edit &InventoryChanges::edit(const InventoryItem &item)
 {
+    for (auto &entry : edits) if (entry.next.id == item.id) return entry;
+    if (edits.size() >= 1024) throw UnsupportedScript("Inventory edit limit");
+    return edits.emplace_back(Edit{item.material,item.stack,item});
+}
+
+std::vector<unsigned> &InventoryChanges::editBag(unsigned id,bool plot,const std::vector<unsigned> &items)
+{
+    for (auto &bag : bags) if (bag.owner == id && bag.plot == plot) return bag.next;
+    if (bags.size() >= 256) throw UnsupportedScript("Inventory bag limit");
+    return bags.emplace_back(Bag{id,plot,items,items}).next;
+}
+
+const std::vector<unsigned> &InventoryChanges::contents(unsigned id,bool plot,const ItemHolder &holder) const
+{
+    for (const auto &bag : bags) if (bag.owner == id && bag.plot == plot) return bag.next;
+    return plot ? holder.plot : holder.backpack;
+}
+
+const InventoryItem *Inventory::find(unsigned id,const InventoryChanges *pending) const
+{
+    if (pending) for (const auto &entry : pending->edits)
+        if (entry.next.id == id) return entry.erased ? nullptr : &entry.next;
     auto it = items.find(id);
     return it == items.end() ? nullptr : &it->second;
 }
 
 std::vector<unsigned> Inventory::list(unsigned owner, int mode, int base, std::string_view tag,
-                                      bool backpackOnly) const
+                                      bool backpackOnly,const InventoryChanges *pending) const
 {
     std::vector<unsigned> result;
     const auto row = holders.find(owner);
@@ -65,9 +93,10 @@ std::vector<unsigned> Inventory::list(unsigned owner, int mode, int base, std::s
     // GETITEMSININVENTORY handles creatures, placeables and stores only.
     // For the latter two it ignores the equipment and base type filters.
     if (!creature && actor.type != OBJECT_TYPE_PLACEABLE && actor.type != OBJECT_TYPE_STORE) return result;
-    const auto &bag = actor.shared == ~0u ? actor : holders.at(actor.shared);
+    const auto bagId = actor.shared == ~0u ? owner : actor.shared;
+    const auto &bag = holders.at(bagId);
     auto accept = [&](unsigned id) {
-        const auto &item = items.at(id);
+        const auto &item = *find(id,pending);
         if (creature && base && item.base != base) return;
         if (!tag.empty() && tag != item.tag) return;
         result.push_back(id);
@@ -75,16 +104,17 @@ std::vector<unsigned> Inventory::list(unsigned owner, int mode, int base, std::s
     if (creature && mode > 0)
         for (const auto &entry : actor.equipped) accept(entry.id);
     if (!creature || mode != 2) {
-        for (auto id : bag.backpack) accept(id);
-        if (!creature || !backpackOnly) for (auto id : bag.plot) accept(id);
+        for (auto id : pending ? pending->contents(bagId,false,bag) : bag.backpack) accept(id);
+        if (!creature || !backpackOnly)
+            for (auto id : pending ? pending->contents(bagId,true,bag) : bag.plot) accept(id);
     }
     return result;
 }
 
-unsigned Inventory::first(unsigned owner, std::string_view tag) const
+unsigned Inventory::first(unsigned owner, std::string_view tag,const InventoryChanges *pending) const
 {
     unsigned result = ~0u;
-    possessions(*this,owner,[&](const auto &item) {
+    possessions(*this,owner,pending,[&](const auto &item) {
         if (item.tag != tag) return true;
         result = item.id;
         return false;
@@ -92,14 +122,130 @@ unsigned Inventory::first(unsigned owner, std::string_view tag) const
     return result;
 }
 
-int Inventory::count(unsigned owner, std::string_view tag) const
+int Inventory::count(unsigned owner, std::string_view tag,const InventoryChanges *pending) const
 {
     unsigned result = 0;
-    possessions(*this,owner,[&](const auto &item) {
+    possessions(*this,owner,pending,[&](const auto &item) {
         if (item.tag == tag) result += unsigned(item.quantity());
         return true;
     });
     return int(result);
+}
+
+void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
+                            const std::vector<std::pair<unsigned,bool>> &flags) const
+{
+    const auto *item = find(id,&pending);
+    if (!item) return;
+    if (!item->traits || !item->traits->hasRunes) throw UnsupportedScript("Missing saved rune state");
+    if (*item->traits->hasRunes) return;
+    for (const auto &[owner,holder] : holders) {
+        for (auto worn : holder.equipped)
+            if (worn.id == id) throw UnsupportedScript("Material requires equipment stat refresh");
+        for (bool plot : {false,true}) {
+            const auto &bag = pending.contents(owner,plot,holder);
+            const auto it = std::find(bag.begin(),bag.end(),id);
+            if (it == bag.end()) continue;
+            if (holder.type == OBJECT_TYPE_STORE && item->material != value)
+                throw UnsupportedScript("Material requires store pricing");
+            // ListItemLocation::ReAddItem removes the entry and inserts
+            // before the first matching group, even for unchanged values.
+            auto next = bag;
+            next.erase(next.begin() + (it-bag.begin()));
+            auto indestructible = [&](const InventoryItem &entry) {
+                for (auto f=flags.rbegin(); f!=flags.rend(); ++f)
+                    if (f->first == entry.id) return f->second;
+                return entry.indestructible;
+            };
+            auto compatible = [&](const InventoryItem &other) {
+                if (item->tag != other.tag || value != other.material || item->ability != other.ability ||
+                    item->damaged != other.damaged || indestructible(*item) != indestructible(other)) return false;
+                if (!item->grouping || !other.grouping) throw UnsupportedScript("Missing item grouping");
+                return item->grouping->irremovable == other.grouping->irremovable &&
+                       item->grouping->properties == other.grouping->properties;
+            };
+            auto at = next.end();
+            int remaining = item->stack;
+            const bool stackable = item->maximum > 1;
+            std::vector<std::pair<unsigned,int>> stacks;
+            for (auto candidate=next.begin(); candidate!=next.end(); ++candidate) {
+                const auto &other = *find(*candidate,&pending);
+                if (stackable && other.maximum <= other.stack) continue;
+                if (!compatible(other)) continue;
+                if (!stackable) { at = candidate; break; }
+                if (item->grouping->infinite || other.grouping->infinite)
+                    throw UnsupportedScript("Infinite item merge");
+                const int amount = std::min(remaining,other.maximum-other.stack);
+                stacks.emplace_back(other.id,other.stack+amount);
+                remaining -= amount;
+                if (!remaining) break;
+            }
+            const bool merged = stackable && !remaining;
+            if (!merged) next.insert(at,id);
+            if (item->material == value && next == bag && stacks.empty()) return;
+            auto &update = pending.edit(items.at(id));
+            update.next.material = value;
+            update.next.stack = remaining;
+            update.erased = merged;
+            for (auto [target,size] : stacks) pending.edit(items.at(target)).next.stack = size;
+            pending.editBag(owner,plot,bag) = std::move(next);
+            return;
+        }
+    }
+    throw UnsupportedScript("Missing item location");
+}
+
+std::vector<InventoryRemoval> Inventory::removeByTag(unsigned owner,std::string_view tag,int count,
+                                                      InventoryChanges &pending) const
+{
+    std::vector<InventoryRemoval> removed;
+    auto found = holders.find(owner);
+    if (found == holders.end() || count == 0 || count < -1) return removed;
+    const auto &actor = found->second;
+    const auto bagId = actor.shared == ~0u ? owner : actor.shared;
+    const auto &holder = holders.at(bagId);
+    auto take = [&](bool plot) {
+        const auto &bag = pending.contents(bagId,plot,holder);
+        int taken = 0;
+        // The original iterator owns a copy of the list. Mutations cannot
+        // cause its next step to skip the item following a removed stack.
+        for (auto id : bag) {
+            if (taken >= count && count != -1) break;
+            const auto &item = *find(id,&pending);
+            if (item.tag != tag) continue;
+            if (!item.grouping) throw UnsupportedScript("Missing inventory stock flags");
+            if (item.grouping->infinite) throw UnsupportedScript("Infinite stock removal");
+            const int amount = count == -1 ? item.stack : std::min(item.stack,count-taken);
+            if (amount < 1 || amount > std::numeric_limits<int>::max()-taken)
+                throw UnsupportedScript("Invalid inventory stack");
+            removed.push_back({bagId,id,amount,amount < item.stack});
+            taken += amount;
+        }
+        return taken;
+    };
+    const int backpack = take(false);
+    if (actor.type == OBJECT_TYPE_CREATURE || actor.type == OBJECT_TYPE_PARTY) {
+        // Inventory::RemoveByTag passes the original request to the plot
+        // list. Its reported count remains the backpack subtotal.
+        if (count == -1 || backpack < count) take(true);
+        if (backpack < count) for (auto worn : actor.equipped)
+            if (items.at(worn.id).tag == tag) throw UnsupportedScript("Removal requires unequip action");
+    }
+    for (const auto &op : removed) {
+        auto &edit = pending.edit(items.at(op.item));
+        edit.next.stack -= op.count;
+        edit.erased = !op.split;
+        for (bool plot : {false,true}) {
+            const auto &bag = pending.contents(op.owner,plot,holder);
+            const auto pos = std::find(bag.begin(),bag.end(),op.item);
+            if (pos == bag.end()) continue;
+            const auto index = pos-bag.begin();
+            auto &next = pending.editBag(op.owner,plot,bag);
+            if (edit.erased) next.erase(next.begin()+index);
+            break;
+        }
+    }
+    return removed;
 }
 
 unsigned Inventory::equipped(unsigned owner, unsigned slot, unsigned set) const
@@ -128,6 +274,13 @@ void Inventory::validate() const
     auto consume = [&](unsigned id) {
         ensure(id != ~0u && id != module && id != area && !holders.count(id));
         ensure(used.insert(id).second && items.count(id) && items.at(id).id == id);
+        const auto &item = items.at(id);
+        if (item.grouping) {
+            const auto &properties = item.grouping->properties;
+            ensure(properties.size() <= 1024);
+            for (size_t i=1; i<properties.size(); ++i)
+                ensure(properties[i-1].first < properties[i].first);
+        }
     };
     for (const auto &[owner,row] : holders) {
         ensure(owner != ~0u && owner != module && owner != area);
@@ -179,18 +332,44 @@ void Inventory::validateParty(const Snapshot &group) const
 }
 
 void Inventory::validateChanges(const std::vector<std::pair<unsigned,bool>> &changes,
-                                const std::vector<std::pair<unsigned,int>> &capacities) const
+                                const std::vector<std::pair<unsigned,int>> &capacities,
+                                const InventoryChanges &pending) const
 {
     for (const auto &entry : changes) ensure(items.count(entry.first));
     for (auto [id,value] : capacities)
         ensure(holders.count(id) && holders.at(id).shared == ~0u && value >= 1 && value <= 125);
+    for (const auto &entry : pending.edits) {
+        const auto *item = find(entry.next.id);
+        ensure(item && item->material == entry.material && item->stack == entry.stack &&
+               item->resource == entry.next.resource && item->tag == entry.next.tag);
+    }
+    for (const auto &bag : pending.bags) {
+        const auto holder = holders.find(bag.owner);
+        ensure(holder != holders.end());
+        const auto &now = bag.plot ? holder->second.plot : holder->second.backpack;
+        ensure(now == bag.original && bag.next.size() <= now.size());
+    }
 }
 
 void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
-                      const std::vector<std::pair<unsigned,int>> &capacities)
+                      const std::vector<std::pair<unsigned,int>> &capacities,
+                      const InventoryChanges &pending)
 {
-    validateChanges(changes,capacities);
+    validateChanges(changes,capacities,pending);
     for (auto [id,flag] : changes) items.at(id).indestructible = flag;
     for (auto [id,value] : capacities) holders.at(id).capacity = value;
+    for (const auto &entry : pending.edits) {
+        if (entry.erased) items.erase(entry.next.id);
+        else {
+            auto &item = items.at(entry.next.id);
+            item.material = entry.next.material;
+            item.stack = entry.next.stack;
+        }
+    }
+    for (const auto &bag : pending.bags) {
+        auto &holder = holders.at(bag.owner);
+        auto &target = bag.plot ? holder.plot : holder.backpack;
+        target.assign(bag.next.begin(),bag.next.end());
+    }
 }
 } // namespace dao::vita::campaign

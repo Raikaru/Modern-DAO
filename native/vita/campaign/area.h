@@ -4,6 +4,7 @@
 #include "location.h"
 #include "events.h"
 #include "combat.h"
+#include "inventory.h"
 #include "properties.h"
 #include "teams.h"
 #include "hostility.h"
@@ -26,7 +27,6 @@ class Worksheets;
 class Conversation;
 struct Dialog;
 struct DialogTurn;
-struct Inventory;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
 struct UnsupportedScript : std::runtime_error {
@@ -320,6 +320,7 @@ struct AreaEffects {
     std::optional<float> cameraZoomTarget; // CameraControllerExplore's [-1, 1] target
     std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard), preserve static commands
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
+    InventoryChanges inventoryChanges;
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
     std::vector<AreaAudioChange> audio;
     std::vector<CreatureSound> soundSets;

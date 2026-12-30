@@ -21,6 +21,11 @@ struct InventoryItem : Object {
     int base{}, stack{1}, maximum{}, ability{}, material{};
     bool plot{}, damaged{}, droppable{}, indestructible{};
     std::optional<ItemTraits> traits;
+    struct Grouping {
+        bool irremovable{}, infinite{};
+        std::vector<std::pair<int,int>> properties;
+    };
+    std::optional<Grouping> grouping;
     int quantity() const { return maximum > 1 ? stack : 1; }
     float stat(const Worksheets &, int statId) const;
 };
@@ -75,22 +80,56 @@ struct ItemHolder {
     std::optional<bool> templateWeaponsDrawn;
 };
 
+// Script changes copy only affected items and the ID lists that change
+// order. The original records remain untouched until dispatch succeeds.
+class InventoryChanges {
+    friend struct Inventory;
+    struct Edit {
+        int material, stack;
+        InventoryItem next;
+        bool erased{};
+    };
+    struct Bag {
+        unsigned owner;
+        bool plot;
+        std::vector<unsigned> original, next;
+    };
+    std::vector<Edit> edits;
+    std::vector<Bag> bags;
+    Edit &edit(const InventoryItem &);
+    std::vector<unsigned> &editBag(unsigned owner,bool plot,const std::vector<unsigned> &);
+public:
+    bool empty() const { return edits.empty(); }
+    const std::vector<unsigned> &contents(unsigned owner,bool plot,const ItemHolder &) const;
+};
+struct InventoryRemoval {
+    unsigned owner, item;
+    int count;
+    bool split;
+};
+
 struct Inventory {
     unsigned module{~0u}, area{~0u}, party{~0u};
     std::map<unsigned, ItemHolder> holders;
     std::map<unsigned, InventoryItem> items;
 
-    const InventoryItem *find(unsigned id) const;
+    const InventoryItem *find(unsigned id,const InventoryChanges * = nullptr) const;
     std::vector<unsigned> list(unsigned owner, int mode, int base, std::string_view tag,
-                               bool backpackOnly) const;
-    unsigned first(unsigned owner, std::string_view tag) const;
-    int count(unsigned owner, std::string_view tag) const;
+                               bool backpackOnly,const InventoryChanges * = nullptr) const;
+    unsigned first(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
+    int count(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
+    void setMaterial(unsigned id,int value,InventoryChanges &,
+                     const std::vector<std::pair<unsigned,bool>> &flags = {}) const;
+    std::vector<InventoryRemoval> removeByTag(unsigned owner,std::string_view tag,int count,
+                                               InventoryChanges &) const;
     unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u) const;
     void validate() const;
     void validateParty(const Snapshot &) const;
     void validateChanges(const std::vector<std::pair<unsigned,bool>> &changes,
-                         const std::vector<std::pair<unsigned,int>> &capacities) const;
+                         const std::vector<std::pair<unsigned,int>> &capacities,
+                         const InventoryChanges & = {}) const;
     void apply(const std::vector<std::pair<unsigned,bool>> &changes,
-               const std::vector<std::pair<unsigned,int>> &capacities = {});
+               const std::vector<std::pair<unsigned,int>> &capacities = {},
+               const InventoryChanges & = {});
 };
 } // namespace dao::vita::campaign

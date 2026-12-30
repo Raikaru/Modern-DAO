@@ -189,8 +189,18 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             flags |= 0x10 | (unsigned(item.traits->stealable)<<5) | (unsigned(item.traits->unique)<<8);
         if (item.traits && item.traits->hasRunes)
             flags |= 0x40 | (unsigned(*item.traits->hasRunes) << 7);
+        if (item.grouping)
+            flags |= 0x10000 | (unsigned(item.grouping->irremovable) << 17) |
+                     (unsigned(item.grouping->infinite) << 18);
         out.number(flags);
         if (item.traits) out.number(item.traits->materialProgression);
+        if (item.grouping) {
+            out.count(item.grouping->properties);
+            for (auto [key,power] : item.grouping->properties) {
+                out.number(key);
+                out.number(power);
+            }
+        }
     }
 }
 
@@ -275,9 +285,19 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         item.ability = int(in.number());
         item.material = int(in.number());
         const auto bits = in.number();
-        require(bits < 0x10000 && ((bits & 0x10) || bits < 16) && (!(bits & 0x80) || (bits & 0x40)));
+        require(bits < 0x80000 && ((bits & 0x10) || (bits & 0xffff) < 16) &&
+                (!(bits & 0x80) || (bits & 0x40)) && (!(bits & 0x60000) || (bits & 0x10000)));
         if (bits & 0x10) item.traits = ItemTraits{std::uint8_t(bits>>8), bool(bits & 0x20), int(in.number())};
         if (bits & 0x40) item.traits->hasRunes = bool(bits & 0x80);
+        if (bits & 0x10000) {
+            auto &group = item.grouping.emplace();
+            group.irremovable = bits & 0x20000;
+            group.infinite = bits & 0x40000;
+            for (auto i=in.count(1024); i; --i) {
+                const int key = int(in.number());
+                group.properties.emplace_back(key,int(in.number()));
+            }
+        }
         item.plot = bits & 1;
         item.damaged = bits & 2;
         item.droppable = bits & 4;

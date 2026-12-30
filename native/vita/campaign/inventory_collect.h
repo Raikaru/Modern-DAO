@@ -128,6 +128,20 @@ class InventoryCollector {
         entry.stack = int(row.number(ItemStackSize));
         entry.maximum = int(tables.number(6,entry.base,0x39974122).value_or(0));
         entry.ability = int(row.number(ItemAbilityID));
+        if (row.has(ItemProperties) && row.has(ItemPropertyPowers) && row.has(SavegameItemInfinite) &&
+            row.has(SavegameItemIrremovable)) {
+            auto &group = entry.grouping.emplace();
+            group.irremovable = row.number(SavegameItemIrremovable) != 0;
+            group.infinite = row.number(SavegameItemInfinite) != 0;
+            const auto ids = row.integers(ItemProperties);
+            const auto powers = row.integers(ItemPropertyPowers);
+            require(ids.size == powers.size && ids.size <= 4096,"Invalid saved item powers");
+            // CCItem::AddProperty retains the first power for each property.
+            std::map<int,int> values;
+            for (size_t i=0; i<ids.size; i+=4)
+                values.emplace(ids.get<std::int32_t>(i),powers.get<std::int32_t>(i));
+            group.properties.assign(values.begin(),values.end());
+        }
         if (row.has(SavegameItemMaterialType)) entry.material = int(row.number(SavegameItemMaterialType));
         if (row.has(SavegameObjectPlot)) entry.plot = row.number(SavegameObjectPlot) != 0;
         if (row.has(SavegameItemDamaged)) entry.damaged = row.number(SavegameItemDamaged) != 0;

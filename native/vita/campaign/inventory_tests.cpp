@@ -98,6 +98,8 @@ void ownership()
     step.flags = {0,1};
     data.items.at(20).traits->hasRunes = true;
     data.items.at(21).traits->hasRunes = false;
+    data.items.at(20).grouping = InventoryItem::Grouping{true,false,{{2,8},{7,-1}}};
+    data.items.at(28).grouping = InventoryItem::Grouping{false,true,{}};
     binary::Writer rows;
     binary::putInventory(rows,data);
     binary::Reader source{rows.bytes};
@@ -106,6 +108,10 @@ void ownership()
     binary::Writer again;
     binary::putInventory(again,restored);
     check(rows.bytes == again.bytes, "Item round trip");
+    check(restored.items.at(20).grouping->irremovable &&
+          restored.items.at(20).grouping->properties.at(1).second == -1 &&
+          restored.items.at(28).grouping->infinite && !restored.items.at(21).grouping,
+          "Item grouping and stock flags");
     check(restored.holders.at(5).eventScript == "attack" && restored.holders.at(5).orientation->at(2) == 1 &&
           restored.holders.at(5).disabledEvents == std::vector<int>{7,9} &&
           restored.holders.at(5).combatantType == 0 && !restored.holders.at(6).combatantType &&
@@ -190,6 +196,94 @@ void ownership()
     reject([&] { data.validate(); });
     data.holders[7].backpack.clear();
     reject([&] { data.validate(); });
+}
+
+void edits()
+{
+    auto data = fixture();
+    for (auto &[id,item] : data.items) {
+        item.grouping.emplace();
+        if (item.traits) item.traits->hasRunes = false;
+        if (!item.maximum) item.stack = 1;
+    }
+    data.items.at(21).traits->hasRunes = true;
+    data.items.at(20).ability = 200000;
+    AreaContext ctx;
+    ctx.handler = "inventory";
+    ctx.owner.id = ctx.hero = ctx.controlled = 5;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.party = {{5,"hero"}};
+    ctx.inventory = &data;
+    AreaEvent event{1,2};
+    event.objects = {20,21,22,23};
+    auto changes = Program()
+        .integer(9).eventArg(0).call(137,2)
+        .integer(9).eventArg(1).call(137,2)
+        .eventArg(0).call(136,1).record("changed")
+        .eventArg(1).call(136,1).record("socketed")
+        .run(ctx,event);
+    check(changes.locals[0].value == 9 && changes.locals[1].value == 4 &&
+          data.items.at(20).material == 4 && data.holders.at(4).backpack.front() == 20,
+          "Staged material and socket guard");
+    check(data.list(5,0,0,{},true,&changes.inventoryChanges) == std::vector<unsigned>{21,20},
+          "Reinserted backpack item order");
+    data.apply({},{},changes.inventoryChanges);
+    check(data.items.at(20).material == 9 && data.holders.at(4).backpack.back() == 20,
+          "Material commit");
+    reject([&]{ data.apply({{20,true}},{},changes.inventoryChanges); });
+    check(!data.items.at(20).indestructible,"Stale inventory edit was not atomic");
+    reject([&]{ Program().integer(9).eventArg(3).call(137,2).run(ctx,event); });
+    reject([&]{ Program().integer(1).text("twins").self().call(379,3).run(ctx); });
+    InventoryChanges partial;
+    auto ops = data.removeByTag(5,"twins",3,partial);
+    check(ops.size() == 1 && ops.front().split && ops.front().count == 3 &&
+          data.count(5,"twins",&partial) == 5 && data.count(5,"twins") == 8,
+          "Split stack visible to pending queries");
+    data.apply({},{},partial);
+    auto remove = Program()
+        .text("twins").self().call(379,2)
+        .text("twins").self().call(380,2).record("equipped")
+        .eventArg(0).call(300,1).record("removed")
+        .run(ctx,event);
+    check(remove.locals[0].value == 1 && !remove.locals[1].value &&
+          remove.queued.size() == 1 && remove.queued[0].recipient == 5 &&
+          remove.queued[0].event.type == EVENT_TYPE_INVENTORY_REMOVED &&
+          remove.queued[0].event.objects.at(0) == 20 && data.items.at(20).stack == 4,
+          "Unlimited removal keeps gear and notifies controlled actor");
+    data.apply({},{},remove.inventoryChanges);
+    data.validate();
+    check(!data.find(20) && data.first(5,"twins") == 23,"Destruction and equipment fallback");
+    data.items.at(21).tag = data.items.at(22).tag = "quest";
+    data.items.at(22).stack = 4;
+    data.items.at(22).maximum = 20;
+    InventoryChanges quest;
+    ops = data.removeByTag(5,"quest",2,quest);
+    check(ops.size() == 2 && ops[0].count == 1 && ops[1].count == 2 &&
+          data.count(5,"quest",&quest) == 2,"Plot removal uses full original count");
+    data.apply({},{},quest);
+    data.validate();
+    auto stack = fixture();
+    auto &a = stack.items.at(20);
+    auto &b = stack.items.at(21);
+    a.traits->hasRunes = false;
+    a.grouping.emplace();
+    b = a;
+    b.id = 21;
+    b.material = 5;
+    b.stack = 95;
+    InventoryChanges merge;
+    stack.setMaterial(20,5,merge);
+    check(stack.find(20,&merge)->stack == 3 && stack.find(21,&merge)->stack == 99,
+          "Material re-add fills existing stack");
+    stack.apply({},{},merge);
+    stack.validate();
+    b.stack = 50;
+    InventoryChanges complete;
+    stack.setMaterial(20,5,complete);
+    stack.apply({},{},complete);
+    stack.validate();
+    check(!stack.find(20) && b.stack == 53 && stack.holders.at(4).backpack.size() == 1,
+          "Successful merge consumes source");
 }
 
 void commands()
@@ -285,6 +379,7 @@ void commands()
 int main() try
 {
     ownership();
+    edits();
     commands();
     return 0;
 } catch (const std::exception &e) {

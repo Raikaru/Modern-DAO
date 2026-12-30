@@ -70,6 +70,7 @@ enum AreaCommand {
     SetTrainingMode = 842, BeginTrainingStep = 843,
     ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
     GetStringLength = 96, IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
+    SetItemMaterial = 137, RemoveItemsByTag = 379,
     InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
@@ -324,7 +325,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     const InventoryItem *item(unsigned id) const
     {
-        return context.inventory ? context.inventory->find(id) : nullptr;
+        return context.inventory ? context.inventory->find(id,&out.inventoryChanges) : nullptr;
     }
     const Inventory &belongings(unsigned id) const
     {
@@ -365,10 +366,41 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         if (!change) vm.StackPushInteger(result);
     }
+    void removeItems(int argc)
+    {
+        if (argc != 2 && argc != 3) invalid();
+        const unsigned target = object();
+        const auto tag = text();
+        const int count = argc == 3 ? integer() : -1;
+        if (target == ~0u) return;
+        const auto &items = belongings(target);
+        for (auto op : items.removeByTag(target,tag,count,out.inventoryChanges)) {
+            const auto &holder = items.holders.at(op.owner);
+            unsigned receiver = op.owner;
+            if (op.owner == items.party) {
+                const auto ability = items.items.at(op.item).ability;
+                if (ability && ability != 200000)
+                    throw UnsupportedScript("Removal requires party item ability update");
+                receiver = context.controlled;
+            } else if (holder.type == ScriptConst::OBJECT_TYPE_CREATURE && !partyContains(receiver))
+                continue; // Nonparty creatures suppress inventory notifications.
+            if (receiver == ~0u) continue;
+            auto recipient = items.holders.find(receiver);
+            if (recipient != items.holders.end()) {
+                const auto &disabled = recipient->second.disabledEvents;
+                if (std::find(disabled.begin(),disabled.end(),ScriptConst::EVENT_TYPE_INVENTORY_REMOVED)
+                    != disabled.end()) continue;
+            }
+            if (op.split) throw UnsupportedScript("Inventory split needs a new object ID");
+            if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
+            AreaEvent event{ScriptConst::EVENT_TYPE_INVENTORY_REMOVED,receiver,{0},receiver,{op.item}};
+            out.queued.push_back({receiver,receiver,std::move(event),0});
+        }
+    }
     void itemProperty(int command)
     {
         const auto id = object();
-        const auto *entry = id == ~0u ? nullptr : inventory().find(id);
+        const auto *entry = id == ~0u ? nullptr : inventory().find(id,&out.inventoryChanges);
         int value = command == GetItemEquipSlot ? int(ScriptConst::INVENTORY_SLOT_INVALID) : 0;
         if (entry) switch (command) {
         case GetItemEquipSlot:
@@ -1103,10 +1135,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (!context.hasAbility(id,ability)) return;
         } else {
             const auto &items = belongings(id);
-            const auto held = items.list(id,1,0,{},false);
+            const auto held = items.list(id,1,0,{},false,&out.inventoryChanges);
             const Cooldown key{ability,tag,0,0};
             if (std::none_of(held.begin(),held.end(),[&](unsigned itemId) {
-                const auto &item = items.items.at(itemId);
+                const auto &item = *items.find(itemId,&out.inventoryChanges);
                 return key.matches(item.ability,item.tag);
             })) return;
         }
@@ -1873,7 +1905,8 @@ public:
             const bool backpack = argc == 5 && integer() != 0;
             ScriptArray::ObjectArray ids;
             if (target != ~0u)
-                for (auto value : belongings(target).list(target,mode,base,tag,backpack)) ids.push_back(value);
+                for (auto value : belongings(target).list(target,mode,base,tag,backpack,&out.inventoryChanges))
+                    ids.push_back(value);
             ScriptArray result(&ids);
             if (!vm.StackPushArray(&result)) invalid();
             break;
@@ -1890,15 +1923,23 @@ public:
             const auto target = object();
             const auto tag = text();
             if (id == CountItems)
-                vm.StackPushInteger(target == ~0u ? 0 : belongings(target).count(target,tag));
-            else vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).first(target,tag)));
+                vm.StackPushInteger(target == ~0u ? 0 : belongings(target).count(target,tag,&out.inventoryChanges));
+            else vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).first(target,tag,&out.inventoryChanges)));
+            break;
+        }
+        case RemoveItemsByTag: removeItems(argc); break;
+        case SetItemMaterial: {
+            arity(2);
+            const auto target = object();
+            const auto value = integer();
+            if (target != ~0u) inventory().setMaterial(target,value,out.inventoryChanges,out.indestructible);
             break;
         }
         case GetItemStat: {
             arity(2);
             const auto id = object();
             const auto stat = integer();
-            const auto *entry = id == ~0u ? nullptr : inventory().find(id);
+            const auto *entry = id == ~0u ? nullptr : inventory().find(id,&out.inventoryChanges);
             if (entry && !context.worksheets) throw UnsupportedScript("Missing item stat worksheets");
             vm.StackPushFloat(entry ? entry->stat(*context.worksheets,stat) : 0.f);
             break;
@@ -1911,7 +1952,8 @@ public:
             arity(2);
             const auto target = object();
             const auto value = integer() != 0;
-            if (target != ~0u && inventory().find(target)) out.indestructible.emplace_back(target,value);
+            if (target != ~0u && inventory().find(target,&out.inventoryChanges))
+                out.indestructible.emplace_back(target,value);
             break;
         }
         case GetResource: {
