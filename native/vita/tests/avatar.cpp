@@ -43,7 +43,8 @@ void append(Bytes &bytes, const T &value)
     bytes.insert(bytes.end(),begin,begin+sizeof(value));
 }
 
-void fixture(const Scratch &out, const std::string &name, bool avatar, bool resident, unsigned parts)
+void fixture(const Scratch &out, const std::string &name, bool avatar, bool resident, unsigned parts,
+             bool placeholder = false)
 {
     Header h;
     h.version = resident ? crowdAreaVersion : areaVersion;
@@ -72,7 +73,7 @@ void fixture(const Scratch &out, const std::string &name, bool avatar, bool resi
     append(data,h);
     for (unsigned i=0; i<h.meshes; ++i) {
         unsigned flags = i<first ? 0u : player;
-        if (i==first || i==first+parts) flags |= motionSet;
+        if ((i==first && !placeholder) || i==first+parts) flags |= motionSet;
         append(data,Mesh{3*i,3,3*i,3,i,flags,i<first ? noSkin : 3*(i-first)});
         Instance instance{};
         instance.mesh = i;
@@ -111,18 +112,18 @@ void fixture(const Scratch &out, const std::string &name, bool avatar, bool resi
     dpl::Header header{};
     header.instanceChecksum = crc32(objects.data(),objects.size());
     dpl::MotionHeader anim{};
-    anim.events = anim.tracks = 1+unsigned(resident);
-    anim.samples = 2*h.bones;
+    anim.events = anim.tracks = unsigned(!placeholder)+unsigned(resident);
+    anim.samples = 2*(placeholder ? 1 : h.bones);
     anim.paletteChecksum = crc32(poses.data(),poses.size());
     Bytes sidecar;
     append(sidecar,header);
     append(sidecar,anim);
     for (unsigned i=0; i<anim.tracks; ++i) {
         dpl::MotionTrack t{};
-        t.firstMesh = i ? first+parts : first;
+        t.firstMesh = i || placeholder ? first+parts : first;
         t.firstSample = i ? 2*heroBones : 0;
         t.frames = 2;
-        t.bones = i ? 1 : heroBones;
+        t.bones = i || placeholder ? 1 : heroBones;
         t.firstEvent = i;
         t.events = 1;
         t.seconds = t.linearScale = t.translationScale = 1;
@@ -194,6 +195,29 @@ void replacement()
               scene.residentFeet(0)->z==end.z && scene.setResidentActive(0,false) &&
               scene.setResidentActive(0,true),"Demotion lost controller support");
     }
+}
+
+void placeholderActions()
+{
+    Scratch files;
+    fixture(files,"base",false,true,1,true);
+    fixture(files,"chosen",true,false,2);
+    const auto path = files.path.string();
+    const auto hero = MotionActor::hero(), npc = MotionActor::resident(0);
+    Scene preview(AssetPack::loadResource(path,"base"));
+    check(!preview.hasMotion(hero,"base") && preview.hasMotion(npc,"base"),
+          "Resident motion was assigned to the preview hero");
+    preview.tick({0,.5f});
+    AreaLoader reader(path,"base",1u<<20,{path,"chosen"});
+    auto pack = reader.take();
+    pack.validate();
+    const auto &tracks = pack.placeables.motions.tracks;
+    check(tracks.size()==2 && tracks[0].firstMesh==1 && tracks[1].firstMesh==3 &&
+          tracks[1].firstEvent==1 && tracks[1].firstSample==4,
+          "Avatar insertion damaged resident motion offsets");
+    Scene game(std::move(pack));
+    check(game.playMotion(hero,"new") && game.playMotion(npc,"base"),
+          "Inserted avatar and existing resident lost simultaneous playback");
 }
 
 void largeResidents()
@@ -484,6 +508,6 @@ void followerCommands()
 
 int main()
 {
-    try { replacement(); largeResidents(); travel(); encounters(); followerCommands(); }
+    try { replacement(); placeholderActions(); largeResidents(); travel(); encounters(); followerCommands(); }
     catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
 }

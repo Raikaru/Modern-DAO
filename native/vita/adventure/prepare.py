@@ -256,6 +256,8 @@ def prepare(args):
                 command.append("--placeables")
             if args.combat_motions:
                 command.append("--combat-motions")
+            if args.avatar_placeholder:
+                command.append("--avatar-placeholder")
             # New-game scenes carry a placeholder hero. Give the additional
             # tracks to the installed avatars and selected placements only.
             command.extend(paired_options(args.paired_motions and not args.new_game,
@@ -317,6 +319,8 @@ def main():
     parser.add_argument("--saved-position", action="store_true",
                         help="start the first area at the saved player position instead of the listed waypoint")
     parser.add_argument("--combat-motions", action="store_true", help="pack weapon actions and hit reactions")
+    parser.add_argument("--avatar-placeholder", action="store_true",
+                        help="omit redundant action clips for the new-game area's temporary player")
     parser.add_argument("--paired-motions", action="store_true",
                         help="pack deathblows and Overwhelm on heroes and travelling actor previews")
     parser.add_argument("--paired-actor", action="append", default=[], metavar="AREA:RECORD",
@@ -348,6 +352,8 @@ def main():
                         default=(391500077, 613566701, 858993401, 943651322),
                         help="four simulation RNG words for a repeatable replay")
     args = parser.parse_args()
+    if args.avatar_placeholder and not args.new_game:
+        parser.error("--avatar-placeholder requires --new-game")
     if args.new_game:
         if any((args.full_party, args.with_companion, args.saved_player, args.saved_position, args.inventory,
                 args.effects, args.snapshot, args.test_doors)):

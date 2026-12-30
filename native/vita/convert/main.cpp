@@ -33,7 +33,7 @@ struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
     bool useAreaActors = false, inactiveActors = false, fullParty = false;
-    bool placeables = false, materialCulling = false;
+    bool placeables = false, materialCulling = false, avatarPlaceholder = false;
     MotionRequest motions;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
@@ -148,8 +148,9 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
                                                scene::load(game,layout,false);
     Pack pack;
     pack.compressed = options.compressed;
-    pack.motionRequest = options.motions;
-    resolveMotionRows(game,pack.motionRequest);
+    auto requestedMotions = options.motions;
+    resolveMotionRows(game,requestedMotions);
+    if (!options.avatarPlaceholder) pack.motionRequest = std::move(requestedMotions);
     auto &h = pack.header;
     h.spawn[0] = start.feet.x;
     h.spawn[1] = start.feet.y;
@@ -177,6 +178,10 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         if (options.fullParty) startRoster(pack,hero);
         std::puts("saved_player=1");
     } else if (options.character) pack.character(game,options.playerLod,playerLimit);
+    // A new game's selected avatar replaces the preview hero, including
+    // every action track. Keep its normal walk and rest palettes so the
+    // area can still load independently. Residents retain all requests.
+    if (options.avatarPlaceholder) pack.motionRequest = std::move(requestedMotions);
     std::vector<std::string> companionTags;
     if (options.withCompanion) companionTags = addCompanions(pack,game,save,party,options);
     if (options.residentCount) {
@@ -194,7 +199,7 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
             residents(pack,game,save,party,options.residentCount,lod,size,options.optionalActors);
         }
     }
-    if (!pack.motionRequest.empty()) {
+    if (!pack.motionRequest.empty() && (!options.avatarPlaceholder || pack.population.count)) {
         const auto &motions = pack.placeables.motions;
         require(!motions.empty(),"No requested full-body animations available");
         std::printf("motion_tracks=%zu motion_samples=%zu\n",motions.tracks.size(),motions.samples.size());
@@ -233,7 +238,8 @@ int run(int argc, char **argv)
                            "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--resident-motion-fps 10..30] [--allow-missing-actors] [--placeables] "
-                           "[--combat-motions] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ... "
+                           "[--combat-motions] [--alternate-weapons] [--avatar-placeholder] "
+                           "[--motion ROW_OR_NODE_OR_ANI] ... "
                            "[--actor-motion RECORD:ROW ...]\n"
                            "Paired clips: [--paired-motions] [--paired-actor RECORD ...] [--sync-appearance APR ...] "
                            "[--paired-motion-fps 10..30]\n"
@@ -260,6 +266,7 @@ int run(int argc, char **argv)
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }
         if (key == "--placeables") { options.placeables = true; continue; }
         if (key == "--combat-motions") { options.motions.combat = true; continue; }
+        if (key == "--avatar-placeholder") { options.avatarPlaceholder = true; continue; }
         if (key == "--paired-motions") {
             options.motions.paired = options.motions.combat = true;
             continue;
@@ -358,6 +365,10 @@ int run(int argc, char **argv)
         else throw std::invalid_argument("Unknown option "+key);
     }
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
+    require(!options.avatarPlaceholder || (options.character && options.useAreaActors &&
+            !options.savedPlayer && !options.withCompanion && !allAvatars &&
+            avatars.empty() && previews.empty() && !companionOnly),
+            "Avatar placeholder requires a solo preview hero and --area-actors");
     require(options.motions.syncTrees.empty() || options.motions.paired || !options.motions.pairedActors.empty(),
             "A sync appearance requires --paired-motions or --paired-actor");
     require((options.motions.pairedActors.empty() && options.motions.actorRows.empty()) ||
