@@ -219,7 +219,7 @@ struct AreaContext {
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
     // CCObject::HasCommandOfType(0x20) including pending script edits.
     std::function<bool(unsigned actor,const AreaEffects &)> hasExecuteEffect;
-    std::function<std::optional<EffectClip>(unsigned actor,int row)> effectClip;
+    std::function<std::optional<EffectClip>(unsigned actor,int row,unsigned partner)> effectClip;
     // Hosts with movement and animation state can resolve weapon posture
     // changes directly into ordered command and overlay requests.
     std::function<CombatPose(unsigned actor,const AreaEffects &)> combatPose;
@@ -487,5 +487,6 @@ public:
     AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;
     AreaEffects expire(const AreaContext &,const std::vector<EffectRemoval> &due) const;
     AreaEffects deathblow(const AreaContext &,unsigned target,int row,bool placement) const;
+    AreaEffects releaseEffectPair(const AreaContext &,unsigned partner,unsigned creator,int ability) const;
 };
 } // namespace dao::vita::campaign

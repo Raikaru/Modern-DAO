@@ -44,6 +44,12 @@ struct ScriptEffect {
     std::vector<std::string> strings;
     std::shared_ptr<const EffectEngineData> engine;
     std::vector<ScriptVector> vectors; // Area effects use 0 for position and 1 for orientation.
+    // SEffectsHolder::SyncPartner uses the creator for the receiver
+    // and the effect's second object parameter for its creator.
+    unsigned partnerFor(unsigned owner) const
+    {
+        return creator != owner ? creator : objects.size() > 1 ? objects[1] : ~0u;
+    }
     bool outranks(const ScriptEffect *previous) const
     {
         return !invalid && animationPriority > 0 &&

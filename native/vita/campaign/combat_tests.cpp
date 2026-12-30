@@ -467,6 +467,19 @@ void effectInputs()
           byCreator.removals[1].owner == 5 && byCreator.removals[1].index == 1 &&
           byCreator.removals[2].owner == 7 && byCreator.removals[2].index == 2,
           "Area creator removal honors ability, order, protection and previous removals");
+    ScriptObject partner;
+    partner.id = 7;
+    partner.type = OBJECT_TYPE_CREATURE;
+    ctx.lookupObject = [&](unsigned id) { return id == partner.id ? &partner : nullptr; };
+    ctx.scriptEffects = true;
+    owned.ability = 0;
+    permanent.byOwner[7].push_back(owned);
+    permanent.byOwner[5].push_back(owned);
+    const auto release = Scripts{}.releaseEffectPair(ctx,7,5,0);
+    check(release.removals.size() == 2 && release.removals[0].owner == 7 &&
+          release.removals[0].index == 3 && release.removals[1].owner == 5 &&
+          release.removals[1].index == 2,"Pair release matches zero ability exactly, partner first");
+    ctx.scriptEffects = false;
     ctx.effects = &state;
     list.push_back(dying);
     check(state.topAnimation(5) == &list.back(),"Latest top animation");
@@ -876,8 +889,8 @@ void temporaryEffects()
     };
     reject([&] { reaction(EFFECT_DURATION_TYPE_TEMPORARY); });
     bool loop = false;
-    ctx.effectClip = [&](unsigned actor,int row) {
-        check(actor==5 && row==2019,"Look up clip on the affected actor");
+    ctx.effectClip = [&](unsigned actor,int row,unsigned partner) {
+        check(actor==5 && row==2019 && partner==~0u,"Look up clip on the affected actor");
         return EffectClip{3600,loop,{}};
     };
     const auto timed = reaction(EFFECT_DURATION_TYPE_TEMPORARY);
@@ -1272,6 +1285,7 @@ void effectStages()
     input.clip = [](int n) -> std::optional<EffectClip> {
         if (n == 71) return EffectClip{125,false};
         if (n == 72) return EffectClip{250,false,50};
+        if (n == 0x107) return EffectClip{170,false};
         if (n == 1 || n == 3) return EffectClip{500,true};
         return {};
     };
@@ -1328,8 +1342,50 @@ void effectStages()
     reject([&] { dead.commit(step,active); });
     step = beginEffect(command);
     effect.integers = {1};
-    reject([&] { resolveEffect(7,step,active,input); });
-    check(step.integers[0] == 0 && step.durationMs == 0,"Unsupported sync changed the live action");
+    effect.objects = {~0u,8};
+    input.visible = true;
+    const auto newPair = resolveEffect(7,step,active,input);
+    check(newPair.partner == 8 && newPair.play && newPair.play->partner == 8 &&
+          !newPair.stopSync && !newPair.release && effect.partnerFor(8)==7,
+          "Resolve the partner for each side of a new pair");
+    newPair.commit(step,active);
+    check(step.flags.at(3) && step.objects.at(2) == 8 && step.objects.at(3) == 7,
+          "Save synchronization role and partner on the subaction");
+    effect.type = 1045;
+    effect.durationType = EFFECT_DURATION_TYPE_TEMPORARY;
+    auto replacement = resolveEffect(7,step,active,input);
+    check(replacement.release && replacement.release->partner == 8 &&
+          replacement.release->creator == 7 && replacement.release->partnerAnimation == 0x107 &&
+          replacement.stopSync && !replacement.partner,"Interrupt an initiating pair");
+    step.objects[2] = step.objects[3];
+    auto receiver = resolveEffect(7,step,active,input);
+    check(receiver.release && receiver.release->partnerAnimation == 1,"Restore interrupted initiator to idle");
+
+    effect.invalid = true;
+    const auto stopped = resolveEffect(7,step,active,input);
+    check(stopped.play && stopped.play->animation == 0x107 &&
+          stopped.status == EffectStage::running,"Stopped synchronized pair recovery");
+    auto saved = step;
+    stopped.commit(saved,active);
+    check(!saved.flags.at(3) && saved.durationMs == 170,"Clear sync at recovery start");
+    worksheet::Book book;
+    book[0] = {"Animation", {{worksheetHash("id"),false},{0xffc372e7,false}},
+               {{72,{72u,71u}},{71,{71u,1u}}}};
+    const EffectFixture transitions(".dvg",worksheet::encode(book));
+    const Worksheets rules(transitions.path.string());
+    input.rules = &rules;
+    input.playing = 72;
+    input.bothRatesStopped = false;
+    auto exiting = resolveEffect(7,step,active,input);
+    check(exiting.play && exiting.play->animation == 71,"Follow the current transition while alignment moves");
+    exiting.commit(step,active);
+    check(step.flags.at(3) && step.integers.at(4) == 2,"Remaining alignment rechecks");
+    step.elapsedMs = 33;
+    input.bothRatesStopped = true;
+    auto redirect = resolveEffect(7,step,active,input);
+    check(redirect.play && redirect.play->animation == 0x107,"Alignment stopped during recovery");
+    redirect.commit(step,active);
+    check(!step.flags.at(3) && step.durationMs == 203,"Restart the new clip from the current step time");
 }
 
 void perception()

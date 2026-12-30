@@ -607,13 +607,16 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         query.creator = object();
         if (target != ~0u) removeEffects(target,query,false);
     }
-    void removeEffects(unsigned target,const EffectQuery &query,bool includeProtected)
+    void removeEffects(unsigned target,const EffectQuery &query,bool includeProtected,bool exactSource=false)
     {
         const auto list = activeList(target);
         const auto original = context.effects->byOwner.find(target);
         const auto saved = original == context.effects->byOwner.end() ? 0 : original->second.size();
         for (unsigned index = 0; index < list.size(); ++index) {
             const auto &effect = *list[index];
+            // A sync interruption uses AbilityIs and CreatorIs even for
+            // zero or invalid IDs, which ordinary VM queries treat as wildcards.
+            if (exactSource && (effect.ability != query.ability || effect.creator != query.creator)) continue;
             // EffectsHolder::RemoveMatchingEffects protects synchronised
             // and death effects from ordinary script-initiated removal.
             if (!query.matches(effect) ||
@@ -979,7 +982,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             }
         } else if (value.durationType != EFFECT_DURATION_TYPE_TEMPORARY) return;
 
-        const auto clip = context.effectClip ? context.effectClip(target,value.animation) : std::nullopt;
+        const auto partner = value.partnerFor(target);
+        const auto clip = context.effectClip ? context.effectClip(target,value.animation,partner) : std::nullopt;
         // Without a live model AnimBase::IsAnimationLooping consults the
         // worksheet flag. A one-shot still requires the actor's own length.
         const bool looping = clip ? clip->looping :
@@ -2433,6 +2437,17 @@ public:
         return std::move(out);
     }
 
+    AreaEffects releaseEffectPair(unsigned partner,unsigned creator,int ability)
+    {
+        if (!context.effects || !context.scriptEffects || !creature(context.owner.id))
+            throw UnsupportedScript("Invalid paired effect input");
+        EffectQuery source;
+        source.creator = creator;
+        source.ability = ability;
+        if (creature(partner)) removeEffects(partner,source,false,true);
+        removeEffects(context.owner.id,source,false,true);
+        return finish();
+    }
     AreaEffects deathblow(unsigned target,int row,bool placement)
     {
         if (!context.effects || !context.scriptEffects || !creature(context.owner.id) ||
@@ -4379,6 +4394,12 @@ AreaEffects Scripts::regenerate(const AreaContext &context,const std::vector<uns
     AreaEvent empty;
     empty.type = -1;
     return std::make_unique<Commands>(*this,context,empty)->regenerate(actors);
+}
+AreaEffects Scripts::releaseEffectPair(const AreaContext &context,unsigned partner,unsigned creator,int ability) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->releaseEffectPair(partner,creator,ability);
 }
 AreaEffects Scripts::deathblow(const AreaContext &context,unsigned target,int row,bool placement) const
 {

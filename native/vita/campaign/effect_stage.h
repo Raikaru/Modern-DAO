@@ -15,6 +15,13 @@ struct EffectPlayback {
     bool visible{true};
     const Worksheets *rules{};
     std::function<std::optional<EffectClip>(int)> clip;
+    // SyncAlign considers a missing record stopped. Any positive owner
+    // rate or reciprocal follower rate keeps the pair moving.
+    bool bothRatesStopped{true};
+};
+struct EffectRelease {
+    unsigned partner, creator;
+    int ability, partnerAnimation;
 };
 struct EffectPlay {
     int animation;
@@ -33,6 +40,11 @@ struct EffectStage {
     std::optional<bool> pause, manual;
     bool zeroHealth{};
     std::optional<AreaEvent> death;
+    // Release the previous partner before assigning the next one. The
+    // owner may leave a synced effect and enter a different pair at once.
+    std::optional<EffectRelease> release;
+    std::optional<unsigned> partner;
+    bool stopSync{};
 
     // Prepare animation and event resources before committing. A blocked
     // lookup must leave the prior stage and engine flags intact.

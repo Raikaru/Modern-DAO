@@ -156,18 +156,18 @@ class EffectResolver {
     }
     void start()
     {
-        // Restoring a previous sync pair needs two actors, the partner
-        // alignment record and a reciprocal removal on each side.
         const bool sync = synchronized();
-        // IsSync tests whether the row is positive. The handler sets
-        // engine integer 3 when the target plays its own death clip.
-        // That path records a partner ID without placing a second actor.
-        const bool targetOnly = top->type == 7 && top->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
-                                at(params().integers,3) != 0;
-        if (flag(3) || (sync && !targetOnly)) throw UnsupportedScript("Missing paired effect alignment");
         const bool alreadyPlaying = params().flag(0);
         int animation = alreadyPlaying ? top->animation : skipToLoop(top->animation);
-        const auto partner = result.owner != top->creator ? top->creator : at(top->objects,1,~0u);
+        const auto partner = top->partnerFor(result.owner);
+        int next = input.next;
+        if (flag(3)) {
+            const auto prior = at(step().objects,2,~0u);
+            const auto creator = at(step().objects,3,~0u);
+            result.release = EffectRelease{prior,creator,number(5),prior == creator ? 1 : 0x107};
+            next = prior == creator ? 0x107 : 1;
+        }
+        result.stopSync = !sync;
         auto &action = edit();
         put(action.integers,2,0);
         put(action.integers,1,0);
@@ -187,7 +187,7 @@ class EffectResolver {
         put(action.integers,0,top->type);
         if (top->type == paralyze) {
             result.pause = true;
-            result.play = EffectPlay{input.next,2.5f,false};
+            result.play = EffectPlay{next,2.5f,false};
             return;
         }
         if (!animation) {
@@ -195,6 +195,7 @@ class EffectResolver {
             return;
         }
         if (!sync && (input.effectFlags & 5) && state(input.next) == 1) animation = 3;
+        if (sync) result.partner = partner;
         engineFlag(1,false);
         if (clip(animation).looping) {
             action.durationMs = 0;
@@ -236,12 +237,16 @@ class EffectResolver {
     }
     void recover()
     {
-        if (flag(3)) throw UnsupportedScript("Missing paired effect recovery");
         int animation = 0;
         const bool paused = number(0) == paralyze;
+        const bool stopped = flag(3) && input.bothRatesStopped;
         if (paused) result.pause = false;
         if (!flag(0)) {
             if (paused) animation = input.playing;
+            else if (stopped) {
+                animation = 0x107;
+                flag(3,false);
+            }
             else {
                 put(edit().integers,4,3);
                 animation = transition(input.playing);
@@ -249,8 +254,14 @@ class EffectResolver {
                 if (info && info->looping) animation = transition(animation);
                 if (!lookup(animation)) animation = 1;
             }
+        } else if (number(4) > 0 && stopped) {
+            // For three updates the original handler can switch an exit
+            // already in progress when alignment finishes on both actors.
+            animation = 0x107;
+            flag(3,false);
+            flag(0,false);
         }
-        if (number(4) > 0) put(edit().integers,4,number(4)-1);
+        if (number(4) != 0) put(edit().integers,4,number(4) > 0 ? number(4)-1 : 0);
         if (animation && clip(animation).looping) {
             result.play = EffectPlay{animation,-2.f,true};
             result.status = EffectStage::complete;
