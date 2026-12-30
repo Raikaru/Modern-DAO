@@ -328,6 +328,7 @@ private:
     std::optional<campaign::PropertyState> statistics;
     campaign::PlotState livePlots;
     unsigned floatSeed{};
+    unsigned awaySeed{}; // ChooseAwayGoal has its own random stream.
     unsigned nextEffectId=1;
     std::vector<campaign::MinimapLink> minimapLinks;
     int pickerStatus{};
@@ -404,6 +405,7 @@ private:
         }
     };
     std::optional<Body> body(unsigned id) const;
+    std::optional<campaign::ScriptVector> awayGoal(const Body &,campaign::ScriptVector target,float distance);
     bool visible(const Body &from,const Body &to) const;
     bool turnActor(const Body &actor,float yaw,Input &input);
     void approach(unsigned id,const Body &actor,Vec3 goal,float gap,Input &input);

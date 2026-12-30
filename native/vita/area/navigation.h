@@ -80,6 +80,51 @@ public:
         return cell(column(x),row(y)).height*.0625f;
     }
 
+    // MovementPath::Direct(0,1) ignores actor counters. Pathfinder checks
+    // the whole segment at half-cell intervals and remembers which of the
+    // eight neighbours were obstructed anywhere along that segment.
+    bool canWalkStraight(float x,float y,float toX,float toY,float radius,bool ghost=false) const
+    {
+        if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(toX) ||
+            !std::isfinite(toY) || !std::isfinite(radius) || radius<0) return false;
+        auto valid = [&](int i,int j) {
+            return unsigned(i)<info.columns && unsigned(j)<info.rows;
+        };
+        if (!valid(column(toX),row(toY)) || !valid(column(x),row(y))) return false;
+        const float dx=toX-x,dy=toY-y;
+        const float distance=std::sqrt(dx*dx+dy*dy);
+        const float stride=.5f*info.cell;
+        const float step=distance>0 ? stride/distance : 2.f;
+        const float sx=distance>0 ? stride*(dx/distance) : 0;
+        const float sy=distance>0 ? stride*(dy/distance) : 0;
+        unsigned blocked=0;
+        int height=cell(column(x),row(y)).height;
+        for (float t=0;t<=1;t+=step,x+=sx,y+=sy) {
+            const int i=column(x),j=row(y);
+            if (!valid(i,j)) return false;
+            for (int a=-1;a<=1;++a) {
+                for (int b=-1;b<=1;++b) {
+                    const auto kind=valid(i+b,j+a) ? cell(i+b,j+a).kind() : 9u;
+                    if (kind<7 && kind!=(ghost ? 5u : 6u)) continue;
+                    if (radius>info.cell || (!a && !b)) return false;
+                    blocked|=1u<<(b+3*a+4);
+                }
+            }
+            const int next=cell(i,j).height;
+            if (std::abs(next-height)>8) return false; // Heights are in sixteenths.
+            height=next;
+        }
+        if (blocked) {
+            constexpr int ring[]{0,1,2,5,8,7,6,3};
+            int run=0;
+            for (int i=0;i<12;++i) {
+                if (blocked & (1u<<ring[i%8])) run=0;
+                else if (++run>3) return false;
+            }
+        }
+        return true;
+    }
+
 private:
     GridHeader info;
     std::vector<GridRun> runs;

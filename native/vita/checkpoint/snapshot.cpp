@@ -264,6 +264,9 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
     // 'visual' also supplies the combat random stream and arrow trajectories.
     d.fields(s.name(),s.ticks,s.random.state,s.visual.state,s.floatSeed,s.playerId,
              s.nextId,s.nextEffectId,s.reserved,s.profile,s.files.party);
+    // Preserve existing checkpoint digests until a move-away order first
+    // consumes this independent random stream.
+    if (modern && s.awaySeed) d.fields(s.awaySeed);
     d.fields(s.selection,s.packages,s.changedScripts);
     if (modern) d.fields(s.spawned,s.weaponTrails);
     d.fields(s.aiLevels,s.decayMs);

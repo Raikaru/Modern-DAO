@@ -1,4 +1,5 @@
 #include "session.h"
+#include "campaign/away_goal.h"
 #include "campaign/effect_stage.h"
 #include "Game/ScriptConstants.h"
 
@@ -157,11 +158,40 @@ void Session::updateOrder(unsigned id,Input &input)
     }
 }
 
+std::optional<campaign::ScriptVector> Session::awayGoal(const Body &actor,
+                                                      campaign::ScriptVector target,float distance)
+{
+    const auto &grid=scene().pack().placeables.navigation;
+    if (grid.empty()) throw campaign::UnsupportedScript("Missing navigation grid for move-away order");
+    const auto radius=std::max(.1f,.6f*actor.radius); // CCCreature::SetupMovementPath
+    const auto from=actor.feet;
+    const auto probe=[&](float x,float y) -> std::optional<campaign::AwayPoint> {
+        const auto z=grid.clearHeight(x,y,radius*.5f);
+        if (!z || !grid.canWalkStraight(from.x,from.y,x,y,radius)) return {};
+        // NAV1 has the walkable surface. Dynamic occupancy comes from
+        // the current scene, excluding this actor's own controller.
+        const Vec3 end{x,y,*z};
+        if (actor.rig.role==MotionActor::Role::resident)
+            return campaign::AwayPoint{*z,scene().canStandResident(actor.rig.index,end)};
+        const auto self=actor.rig.role==MotionActor::Role::hero ? 0u : actor.rig.index+1;
+        const auto cap=port::physics::creatureCapsule(actor.height,actor.radius,true);
+        bool clear=scene().physics().standAt(end,cap).has_value();
+        for (unsigned slot=0;clear && slot<renderedPartySize();++slot) {
+            if (slot==self) continue;
+            const auto other=body(files.party.party.at(slot).id);
+            if (other && capsulesOverlap(end,cap,other->feet,
+                port::physics::creatureCapsule(other->height,other->radius,true))) clear=false;
+        }
+        return campaign::AwayPoint{*z,clear};
+    };
+    return campaign::chooseAwayGoal({from.x,from.y,from.z},target,distance,actor.radius,awaySeed,probe);
+}
+
 void Session::advanceMove(unsigned id,RunningOrder &action,Input &input)
 {
     const auto moving=body(id);
     if (!moving) return finishOrder(id,COMMAND_FAILED);
-    const auto &command=action.command;
+    auto &command=action.command;
     if (at(command.flags,10)) return deferOrder(id,"Missing movement deactivation");
     const bool object=command.type==COMMAND_TYPE_MOVE_TO_OBJECT;
     if (action.stage==RunningOrder::Stage::begin) {
@@ -179,6 +209,21 @@ void Session::advanceMove(unsigned id,RunningOrder &action,Input &input)
             const auto target=location(command.objects.front());
             if (!target) return finishOrder(id,COMMAND_FAILED_TARGET_DESTROYED);
             goal=target->position;
+            if (const auto away=at(command.floats,4); away!=0) {
+                if (!at(command.flags,13) && health(command.objects.front()).value_or(1.f)<1.f)
+                    return finishOrder(id,COMMAND_FAILED_TARGET_DESTROYED);
+                if (!at(command.flags,3)) {
+                    const auto point=awayGoal(*moving,goal,away);
+                    if (!point) return finishOrder(id,COMMAND_FAILED_INVALID_PATH);
+                    const auto p=moving->feet;
+                    command.vectors={goal,*point,{p.x,p.y,p.z},goal};
+                    if (command.flags.size()<4) command.flags.resize(4);
+                    command.flags[3]=1;
+                }
+                if (command.vectors.size()<2) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
+                command.vectors[0]=goal;
+                goal=command.vectors[1];
+            }
         } else {
             if (command.vectors.empty()) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
             goal=command.vectors.front();

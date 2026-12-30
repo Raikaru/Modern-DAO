@@ -1,4 +1,6 @@
 #include "test_program.h"
+#include "away_goal.h"
+#include "../area/navigation.h"
 #include "Game/ScriptConstants.h"
 #include <cmath>
 #include <cstdio>
@@ -31,6 +33,52 @@ void geometry()
     check(std::abs(heading.x+1) < .00001f && std::abs(heading.angle(true)-90) < .0001f, "Script angle");
     check(ScriptVector{0,0,.00001f}.normalized() == ScriptVector{1,0,0}, "Short vector");
 }
+void retreatGoals()
+{
+    using namespace dao::vita::dpl;
+    GridHeader h;
+    h.columns=7;
+    h.rows=5;
+    h.cell=.5f;
+    const NavigationGrid flat(h,{{0x61,0},{0x61,0},{0x61,0},{0x61,0},{0x61,0}});
+    check(flat.canWalkStraight(.5f,1,2.5f,1,.2f) && flat.canWalkStraight(1,1,1,1,.2f) &&
+          !flat.canWalkStraight(.5f,1,4,1,.2f),"Direct retreat checks stay inside the navigation grid");
+    const NavigationGrid stairs(h,{{0x61,0},{0x61,0},{0x21,0},{0x41,8},{0x61,17},{0x61,0},{0x61,0}});
+    check(stairs.canWalkStraight(.5f,1,1.5f,1,.2f) && !stairs.canWalkStraight(.5f,1,2.5f,1,.2f),
+          "Direct paths allow a half metre riser and reject a larger step");
+    const NavigationGrid barrier(h,{{0x61,0},{0x61,0},{0x21,0},{0x36,0},{0x61,0},{0x61,0},{0x61,0}});
+    check(!barrier.canWalkStraight(.5f,1,2.5f,1,.2f) && barrier.canWalkStraight(.5f,1,2.5f,1,.2f,true),
+          "Direct paths honour the normal and ghost cell masks");
+    const NavigationGrid hall(h,{{0x61,0},{0x67,0},{0x61,0},{0x67,0},{0x61,0}});
+    check(hall.canWalkStraight(.5f,1,2.5f,1,.2f) && !hall.canWalkStraight(.5f,1,2.5f,1,.6f),
+          "Wide creatures need clear neighbours in narrow passages");
+    unsigned seed=0;
+    auto unoccupied=[](float,float) { return std::optional<AwayPoint>{{5,true}}; };
+    const auto point=chooseAwayGoal({3,4,2},{3,3,0},4,.35f,seed,unoccupied);
+    check(point && point->z==5 && point->x<3 && point->y>6.9f && seed==0x269ec3u,
+          "Retreat is relative to the target and consumes one direction jitter");
+    seed=0;
+    unsigned attempts=0;
+    auto blocked=[&](float,float) -> std::optional<AwayPoint> {
+        ++attempts;
+        if (attempts==1) return AwayPoint{4,false};
+        if (attempts==2) return {};
+        return AwayPoint{6,true};
+    };
+    auto next=chooseAwayGoal({3,4,2},{3,3,0},4,.35f,seed,blocked);
+    check(next && next->z==6 && attempts==3 && next->x<point->x,
+          "Retreat considers both sides before widening the search");
+    seed=0;
+    attempts=0;
+    auto busy=[&](float,float) { return std::optional<AwayPoint>{{float(++attempts),false}}; };
+    const auto fallback=chooseAwayGoal({3,4,2},{3,3,0},4,.35f,seed,busy);
+    check(fallback && fallback->z==1 && attempts>3,"First traversable retreat point survives crowding");
+    seed=0;
+    auto absent=[](float,float) { return std::optional<AwayPoint>{}; };
+    check(!chooseAwayGoal({},{},4,.35f,seed,absent) && seed==0x1e278e7au,
+          "Coincident feet randomize the base angle even if no path is available");
+}
+
 void abilityLocation()
 {
     CombatState state;
@@ -192,6 +240,7 @@ void scripts()
 int main() try
 {
     geometry();
+    retreatGoals();
     abilityLocation();
     scripts();
     return 0;
