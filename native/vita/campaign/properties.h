@@ -40,6 +40,8 @@ public:
     // Register only known, template-backed creatures. The absence of a
     // saved stat list alone cannot establish a new actor's starting values.
     void useTemplate(unsigned actor);
+    const auto &overrides() const { return live; }
+    const auto &templateIds() const { return templates; }
     int type(int id) const;
     float get(const AreaContext &, const std::vector<PropertyChange> &, unsigned actor,
               int id, int mode) const;

@@ -98,6 +98,11 @@ public:
     bool ambient() const { return ambient_; }
     bool waitsForInput() const { return waits_; }
     unsigned current() const { return current_; }
+    bool begun() const { return begun_; }
+    const Dialog &graph() const { return *graph_; }
+    const auto &used() const { return used_; }
+    unsigned emptyReply() const { return empty_; }
+    unsigned passed() const { return passed_; }
     const std::vector<unsigned> &choices() const { return choices_; }
     const DialogLine &line(unsigned index) const { return graph_->lines.at(index); }
 

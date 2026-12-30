@@ -22,6 +22,7 @@ class Teams {
         return nullptr;
     }
 public:
+    const auto &entries() const { return registered; }
     // Include inactive objects and those whose initial team is -1.
     // An object outside this area does not receive team assignments.
     void add(unsigned object, unsigned type, int team)

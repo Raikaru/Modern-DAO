@@ -11,6 +11,7 @@ namespace dao::vita::campaign {
 class NamedObjects {
     std::map<std::string, std::vector<unsigned>, std::less<>> slots_;
 public:
+    const auto &entries() const { return slots_; }
     void add(std::string_view tag, unsigned id);
     bool remove(std::string_view tag, unsigned id);
     unsigned find(std::string_view tag, int offset = 0) const;
