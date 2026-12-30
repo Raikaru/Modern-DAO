@@ -298,7 +298,7 @@ Equipment inventory(const Installation &game, Gff::Record member, PartyIdentity 
 // selects among weapon sets. Read the original UTI material and variation
 // for an initial appearance, before level-dependent item progression.
 Equipment templateInventory(const Installation &game, const Gff3 &file, const Gff3::Record &fields,
-                            bool weaponsOnly = false)
+                            bool weaponsOnly = false, bool alternate = false)
 {
     Equipment items;
     if (weaponsOnly && !fields.count("Equip_ItemList")) return items;
@@ -315,7 +315,7 @@ Equipment templateInventory(const Installation &game, const Gff3 &file, const Gf
         if (weaponsOnly && slot>offHand) continue;
         if (!visibleSlot(slot)) continue;
         const auto set = row.find("SetNumber");
-        if (slot<=offHand && set!=row.end() && set->second.word(8)==1) continue;
+        if (slot<=offHand && (set!=row.end() && set->second.word(8)==1)!=alternate) continue;
         const auto ref = row.at("TemplateResRef");
         require(ref.word(0)==11,"Malformed equipped item resource");
         const std::size_t start = ref.word(8);
@@ -359,7 +359,7 @@ std::string weaponTree(const Table &items, const Equipment &equipped)
 }
 
 Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
-               Outfit result, const Tint &skin)
+               Outfit result, const Tint &skin, const Equipment &second = {})
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
     const Table appearance(game,"apr_base"), materials(game,"materialtypes");
@@ -367,6 +367,9 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     result.appearance = type;
     result.gender = gender;
     result.weaponTree = weaponTree(items,equipped);
+    if (equipped.count(mainHand) && second.count(mainHand))
+        result.alternateWeaponTree = weaponTree(items,second);
+    const bool paired = !result.alternateWeaponTree.empty();
     if (appearance.text(visual.type,0x5d092182)=="p") result.bodyLod=lod;
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
@@ -374,9 +377,9 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     if (sex.empty()) sex = gender==2 ? "f" : "m";
     const auto prefix = race.substr(0,1)+sex.substr(0,1)+"_";
     std::vector<Part> body;
-    for (Slot slot : {chest,gloves,boots,helmet,mainHand,offHand}) {
-        if (!equipped.count(slot)) continue;
-        const auto &item = equipped.at(slot);
+    const auto append = [&](Slot slot, const Equipment &gear, Word flags) {
+        if (!gear.count(slot)) return;
+        const auto &item = gear.at(slot);
         const bool uncovered = (slot==gloves || slot==boots) &&
                                (item.base==0xffff || item.variation==0xff);
         const auto table = uncovered ? 0x50u : items.number(item.base,0x43b54707);
@@ -384,7 +387,7 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
         const auto model = variationName(variation,uncovered ? (slot==gloves ? 1u : 2u) : item.variation);
         // A boot integrated into a robe may have an equipped item but
         // an intentionally empty variation. BodyModels omits this part.
-        if (model.empty() && (slot==boots || slot==gloves)) continue;
+        if (model.empty() && (slot==boots || slot==gloves)) return;
         require(!model.empty(),"Empty equipment model");
         Part part;
         if (item.material) part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
@@ -394,6 +397,7 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
             part.tint.rgb[3] = skin.rgb[3];
             body.push_back(part);
         } else {
+            part.weaponFlags = flags;
             // EquipWeaponModel and AnimBaseWield::AttachWeaponToNode use
             // table 91 to select a sheathed socket and optional Y offset.
             const Table sockets(game,rules.text(91,0xabd5a48d));
@@ -416,14 +420,17 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
             part.model = "w_"+model+"_0.mmh";
             result.parts.push_back(part);
         }
-    }
+    };
+    for (Slot slot : {chest,gloves,boots,helmet}) append(slot,equipped,0);
+    for (Slot slot : {mainHand,offHand}) append(slot,equipped,paired ? Word(primaryWeapon) : 0u);
+    if (paired) for (Slot slot : {mainHand,offHand}) append(slot,second,alternateWeapon);
     // The armor must be first. Its rig supplies the body and prop bones.
     result.parts.insert(result.parts.begin(),body.begin(),body.end());
     return result;
 }
 
 Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
-                 View morph = {})
+                 View morph = {}, const Equipment &second = {})
 {
     const Table appearance(game,"apr_base");
     require(appearance.text(visual.type,0x5d092182)=="p","Expected a humanoid character");
@@ -431,7 +438,7 @@ Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, 
     const auto skin = head(game,morph.size ? Bytes(morph.p,morph.p+morph.size) :
                                              game.read(resource(visual.head,".mor")),
                            result,headCover(game,equipped));
-    return dressed(game,equipped,lod,visual,std::move(result),skin);
+    return dressed(game,equipped,lod,visual,std::move(result),skin,second);
 }
 
 // CAppearance::PartModelName resolves fixed body models through APR.
@@ -540,15 +547,20 @@ void resolveMotionRows(const Installation &game, MotionRequest &request)
 }
 
 void dalishCharacter(Pack &pack, const Installation &game, const HeadPreset &preset,
-                     const std::string &tattoo, Word lod, Word maxSize)
+                     const std::string &tattoo, Word lod, Word maxSize, int classId)
 {
-    const auto equipped = [&](const char *name) {
+    const auto equipped = [&](const char *name, bool alternate = false) {
         const auto bytes = game.read(name);
         const Gff3 file(bytes,"UTC V3.2");
-        return templateInventory(game,file,file.record());
+        return templateInventory(game,file,file.record(),alternate,alternate);
     };
-    const auto gear = equipped("default_elf_dal_w.utc");
-    require(gear==equipped("default_elf_dal_r.utc"),"Dalish starting sets require separate visuals");
+    const char *player = classId==3 ? "default_elf_dal_r.utc" : "default_elf_dal_w.utc";
+    const auto gear = equipped(player);
+    Equipment second;
+    if (pack.motionRequest.alternateWeapons) {
+        second = equipped(player,true);
+        require(second.count(mainHand),"Missing alternate Dalish weapon");
+    } else require(gear==equipped("default_elf_dal_r.utc"),"Dalish starting sets require separate visuals");
     const Table appearance(game,"apr_base");
     const Appearance visual{2,preset.gender,preset.resource};
     require(appearance.text(visual.type,0x5d092182)=="p" &&
@@ -561,7 +573,7 @@ void dalishCharacter(Pack &pack, const Installation &game, const HeadPreset &pre
                                 root.strings(MorphTintFileNames,12,1024),
                                 result,headCover(game,gear),omitted);
     applyPreset(game,root,result,loadTint(game,tattoo));
-    const auto outfit = dressed(game,gear,lod,visual,std::move(result),skin);
+    const auto outfit = dressed(game,gear,lod,visual,std::move(result),skin,second);
     auto &h = pack.header;
     h.height = appearance.dimension(visual.type,visual.gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
     h.radius = appearance.dimension(visual.type,0xb04db298);
@@ -577,7 +589,7 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
 {
     if (request.empty()) return {};
     std::vector<MotionSource> sources;
-    auto read = [&](std::string tree, bool drawn, bool body, bool movement = false) {
+    auto read = [&](std::string tree, bool drawn, bool body, bool movement = false, bool alternate = false) {
         if (tree.empty()) return;
         tree = resource(tree,".anb");
         if (body && outfit.gender==2) {
@@ -596,8 +608,11 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
         const auto add = [&](Motion action, const std::string &name) {
             if (!files.count(name)) return;
             for (const auto &s : sources)
-                if (s.node==name || (action!=Motion::named && action==s.action)) return;
-            sources.push_back({action,name,files.at(name),drawn || action!=Motion::named});
+                if ((s.weapon==WeaponTrack::alternate)==alternate &&
+                    (s.node==name || (action!=Motion::named && action==s.action))) return;
+            const auto weapon = body || outfit.alternateWeaponTree.empty() ? WeaponTrack::common :
+                                alternate ? WeaponTrack::alternate : WeaponTrack::primary;
+            sources.push_back({action,name,files.at(name),drawn || action!=Motion::named,weapon});
         };
         if (request.combat && !movement) {
             // A launcher draws from the weapon tree. Load, release and
@@ -629,6 +644,7 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
         if (!request.combat) read(combat,true,true,true);
     };
     read(outfit.weaponTree,true,false);
+    if (request.alternateWeapons) read(outfit.alternateWeaponTree,true,false,false,true);
     if (outfit.appearance==data::nullRef) {
         // The preset male elf has no saved appearance record.
         read("combat_humanoid.anb",true,true);
@@ -662,21 +678,24 @@ float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
     const Table appearance(game,"apr_base");
     const Appearance visual{type,gender,head};
     const auto kind = appearance.text(type,0x5d092182);
-    const auto equipment = [&](bool weaponsOnly) {
+    const auto equipment = [&](bool weaponsOnly, bool alternate = false) {
         return placement.count("Equip_ItemList") ?
-            templateInventory(game,area,placement,weaponsOnly) : templateInventory(game,file,defaults,weaponsOnly);
+            templateInventory(game,area,placement,weaponsOnly,alternate) :
+            templateInventory(game,file,defaults,weaponsOnly,alternate);
     };
+    const auto second = pack.motionRequest.alternateWeapons && (kind=="p" || kind=="h") ?
+                        equipment(true,true) : Equipment{};
     Outfit outfit;
     if (kind=="p") {
         const auto items = equipment(false);
-        if (!visual.head.empty()) outfit = outfitFor(game,items,lod,visual);
+        if (!visual.head.empty()) outfit = outfitFor(game,items,lod,visual,{},second);
         else {
             outfit = templateParts(game,appearance,visual,source,fields,lod,headCover(game,items));
-            outfit = dressed(game,items,lod,visual,std::move(outfit),{});
+            outfit = dressed(game,items,lod,visual,std::move(outfit),{},second);
         }
     } else {
         outfit = templateParts(game,appearance,visual,source,fields,lod);
-        if (kind=="h") outfit = dressed(game,equipment(true),lod,visual,std::move(outfit),{});
+        if (kind=="h") outfit = dressed(game,equipment(true),lod,visual,std::move(outfit),{},second);
     }
     auto &h = pack.header;
     h.height = appearance.dimension(type,gender==2 ? 0x1b23d645 : 0x0dd1f4c1);

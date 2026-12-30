@@ -19,6 +19,7 @@ struct MotionRequest {
     std::vector<std::string> names;
     std::map<std::string,Word> animationRows;
     Word poseFps = 30;
+    bool alternateWeapons = false;
     bool empty() const { return !combat && names.empty(); }
 };
 

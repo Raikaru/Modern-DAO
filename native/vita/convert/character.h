@@ -29,6 +29,7 @@ struct Part {
     bool head = false, lashes = false;
     std::string drawnSocket;
     float drawnDisplacement = 0;
+    Word weaponFlags = 0;
 };
 
 struct Outfit {
@@ -37,12 +38,14 @@ struct Outfit {
     Word appearance = data::nullRef, gender = 0;
     std::string weaponTree;
     Word bodyLod = 0;
+    std::string alternateWeaponTree;
 };
 
 struct MotionSource {
     Motion action;
     std::string node, file;
     bool drawn;
+    WeaponTrack weapon = WeaponTrack::common;
 };
 // Returns false for an authored cue beyond the end of the selected ANI.
 bool appendMotionEvent(dpl::Motions &out, dpl::MotionTrack &track, MotionEvent cue,

@@ -351,6 +351,20 @@ the lower-case preset resource without its `.mop` suffix. Both classes
 use the same initial shortbow and armor. Conversion compares the
 visible items in both UTCs before sharing their first weapon set.
 
+Add `--alternate-weapons` to convert both equipped sets. This emits
+`av1` for warrior presets and `av3` for rogue presets. For example,
+`--dalish-avatar av3em_cps_p01 --alternate-weapons` includes the
+rogue's starting shortbow and both melee weapons. Newer campaign builds
+prefer the class-specific preview when present and still open shared
+`av0` scenes. A campaign save retains the original preset name.
+
+Use the same option with `adventure/prepare.py --new-game` to include
+both sets for placed creatures and traveling actor previews. The default
+resident pose sampling rate in that mode is 10 Hz so that additional
+tracks fit the 4 MiB limit for each area. Use `--resident-motion-fps`
+to override the rate. Clip lengths and event times retain their authored
+precision. Heroes and separately stored travelers are sampled at 30 Hz.
+
 Each preview includes a flat collision platform and a `preview`
 waypoint. The campaign can load the avatar from that scene into any
 solo waypoint start including areas with placed residents. The preview
@@ -362,10 +376,10 @@ Conversion uses the original preset's signed mesh deltas, hair, eyes,
 skin tints, brow and the Dalish default tattoo. It includes the normal
 idle, a gender-selected walk cycle, and combat motions. The existing
 BC texture and diffuse lighting path approximates PC facial shading.
-This path handles presets and the initial active equipment. It does
-not yet expose individual face sliders, facial performance or dynamic
-weapon and wardrobe changes. Keep all converted scenes and worlds
-outside the VPK and source repository.
+This path supports the equipped template sets. Individual face sliders,
+facial performance, and equipping items absent from those sets remain
+unsupported. Keep all converted scenes and worlds outside the VPK and
+source repository.
 
 ## Traveling characters
 

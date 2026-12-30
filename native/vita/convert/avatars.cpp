@@ -64,12 +64,17 @@ void dalishAvatars(const data::Installation &game, const fs::path &directory,
                    std::vector<std::string> keys, MotionRequest motions, Word lod, Word maxSize)
 {
     const auto config = dalishPresets(game.read("chargenmorphcfg.xml"));
-    std::map<std::string,HeadPreset> presets;
+    std::map<std::string,std::pair<HeadPreset,int>> presets;
     const bool all = keys.empty();
     for (const auto &head : config.heads) {
-        const auto key = avatarResource(1,head.resource);
-        require(world::resourceName(key) && presets.emplace(key,head).second,"Invalid avatar resource");
-        if (all) keys.push_back(key);
+        for (int id : {1,3}) {
+            const auto key = motions.alternateWeapons ? armedAvatarResource(id,head.resource) :
+                                                       avatarResource(id,head.resource);
+            require(world::resourceName(key) && presets.emplace(key,std::make_pair(head,id)).second,
+                    "Invalid avatar resource");
+            if (all) keys.push_back(key);
+            if (!motions.alternateWeapons) break;
+        }
     }
     std::set<std::string> seen;
     for (const auto &key : keys)
@@ -84,8 +89,8 @@ void dalishAvatars(const data::Installation &game, const fs::path &directory,
         Pack pack;
         pack.motionRequest = motions;
         pack.compressed = true;
-        const auto &head = presets.at(key);
-        dalishCharacter(pack,game,head,config.tattoo,lod,maxSize);
+        const auto &[head,classId] = presets.at(key);
+        dalishCharacter(pack,game,head,config.tattoo,lod,maxSize,classId);
         require(!pack.placeables.motions.empty(),"Missing avatar animations");
         pack.write(scenes/key,{floor.data(),floor.size()});
         previewArea(areas,key);

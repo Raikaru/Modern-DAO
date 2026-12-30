@@ -76,6 +76,12 @@ void headPresets()
           config.heads[2].gender==2,"Creation preset order or gender");
     check(avatarResource(1,"em_first")==avatarResource(3,"em_first") &&
           avatarResource(1,"em_first")!=avatarResource(1,"ef_other"),"Dalish starting sets");
+    const auto present = [](const std::string &key) { return key=="av3em_first"; };
+    check(avatarResource(3,"em_first",present)=="av3em_first" &&
+          avatarResource(1,"em_first",present)=="av0em_first" &&
+          avatarResource(2,"em_first",present).empty() &&
+          armedAvatarResource(1,"ef_other")=="av1ef_other",
+          "Alternate weapon set bound to the wrong class");
     for (auto name : {"em_first.mop","../head.mop","file.mor","missing"}) {
         bool rejected = false;
         try { read(prefix+"<resource name='"+name+"'/>"+end); }

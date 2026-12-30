@@ -440,7 +440,7 @@ void bakeAction(Pack &pack, const data::Installation &game, Word first, const Ri
     dpl::MotionTrack track{};
     track.firstMesh = first;
     track.firstSample = Word(out.samples.size());
-    track.action = action.source.action;
+    track.bind(action.source.action,action.source.weapon);
     const auto &rows = pack.motionRequest.animationRows;
     if (auto it = rows.find(action.source.node); it!=rows.end()) track.animationRow = it->second;
     track.seconds = clip.duration;
@@ -570,6 +570,7 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
             for (const auto &[name,value] : morph.textures) maps[name] = value;
             const bool alpha = model.lashes || maps.count("mml_tpackedtexture");
             if (alpha) surface.flags |= cutout;
+            surface.flags |= model.weaponFlags;
             surface.texture = pack.texture(characterTexture(game,maps,model,morph,maxSize),maxSize,alpha);
             const auto before = pack.meshes.size();
             for (auto chunk : mesh.root().children(MeshChunks))
@@ -579,6 +580,12 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
     }
     for (const auto &[name,node] : outfit.morph)
         require(node.positions.empty() || applied.count(name),"Unused face morph stream");
+    if (!outfit.alternateWeaponTree.empty()) {
+        for (auto tree : {WeaponTrack::primary,WeaponTrack::alternate})
+            require(std::any_of(actions.begin(),actions.end(),[tree](const auto &a) {
+                return a.source.action==Motion::attack && a.source.weapon==tree;
+            }),"Missing attack in equipped weapon set");
+    }
     const float floor = bake(pack,first,base,palette,rest,loop,samples);
     if (!pack.motionRequest.empty()) {
         if (outfit.bodyLod==2) pack.meshes.at(first).flags |= bodyLod2;

@@ -233,12 +233,12 @@ int run(int argc, char **argv)
                            "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--resident-motion-fps 10..30] [--allow-missing-actors] [--placeables] "
-                           "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "[--combat-motions] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
-                           "[--max-texture 64..2048] [--player-lod 0|2|3] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "[--max-texture 64..2048] [--player-lod 0|2|3] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD --resource AREA "
                            "(--actor-preview RECORD ... | --placed-preview RECORD ...) "
-                           "[--player-lod 0|2|3] [--max-texture 64..2048] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "[--player-lod 0|2|3] [--max-texture 64..2048] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -257,6 +257,10 @@ int run(int argc, char **argv)
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }
         if (key == "--placeables") { options.placeables = true; continue; }
         if (key == "--combat-motions") { options.motions.combat = true; continue; }
+        if (key == "--alternate-weapons") {
+            options.motions.alternateWeapons = options.motions.combat = true;
+            continue;
+        }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
         if (key == "--material-culling") { options.materialCulling = true; continue; }
@@ -321,6 +325,9 @@ int run(int argc, char **argv)
         else throw std::invalid_argument("Unknown option "+key);
     }
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
+    require(!options.motions.alternateWeapons || allAvatars || !avatars.empty() ||
+            !previews.empty() || options.useAreaActors,
+            "Alternate weapons require a Dalish avatar or placed creature templates");
     require(!options.residentMotionFps || (options.useAreaActors && !options.motions.empty()),
             "Resident pose rate requires --area-actors and combat or named motions");
     if (allAvatars || !avatars.empty() || !previews.empty()) {
