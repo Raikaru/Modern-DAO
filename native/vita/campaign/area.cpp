@@ -67,6 +67,7 @@ enum AreaCommand {
     EffectType = 604, EffectFlags = 605, EffectAnimation = 607, EffectDurationType = 608,
     SetEffectFlags = 609, SetEffectAnimation = 611, EffectCreator = 612, SetEffectCreator = 613,
     EffectId = 614, EffectAbility = 620, SetEffectAbility = 621,
+    SetEngineInt = 655, SetEngineFloat = 761,
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
@@ -755,6 +756,16 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         case SetEffectAnimation: value.animation = integer(); break;
         case SetEffectCreator: value.creator = object(); break;
         case SetEffectAbility: value.ability = integer(); break;
+        case SetEngineInt: case SetEngineFloat: {
+            // The engine arrays are shared by copied VM values until a
+            // setter returns a new effect. Leave the original untouched.
+            auto engine=value.engine ? std::make_shared<EffectEngineData>(*value.engine)
+                                     : std::make_shared<EffectEngineData>();
+            if (command==SetEngineInt) assign(engine->integers, [&] { return integer(); }, 0);
+            else assign(engine->floats, [&] { return real(); }, 0.f);
+            value.engine=std::move(engine);
+            break;
+        }
         case SetEffectInt: assign(value.integers, [&] { return integer(); }, 0); break;
         case SetEffectFloat: assign(value.floats, [&] { return real(); }, 0.f); break;
         case SetEffectObject: assign(value.objects, [&] { return object(); }, ~0u); break;
@@ -3428,6 +3439,7 @@ public:
             arity(2); readEffect(id); break;
         case SetEffectFlags: case SetEffectAnimation: case SetEffectCreator: case SetEffectAbility:
             arity(2); writeEffect(id); break;
+        case SetEngineInt: case SetEngineFloat:
         case SetEffectInt: case SetEffectFloat: case SetEffectString: case SetEffectObject:
             arity(3); writeEffect(id); break;
         case EffectVisual: {

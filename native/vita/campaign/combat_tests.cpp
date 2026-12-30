@@ -806,7 +806,9 @@ void temporaryEffects()
     Scripts apply;
     apply.add("actor",Program().integer(1).record("applied").bytes());
     apply.add("attack",Program()
-        .integer(803).self().scalar(.25f).self().integer(1003).call(19,1)
+        .integer(803).self().scalar(.25f).self()
+        .scalar(1.25f).integer(1).integer(47).integer(2).integer(1003).call(19,1)
+        .call(655,3).call(761,3)
         .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6)
         .integer(803).self().scalar(.5f).self().integer(1003).call(19,1)
         .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).bytes());
@@ -815,6 +817,13 @@ void temporaryEffects()
           edits.orders.front().command.type==0x20 && edits.orders.front().front &&
           edits.orders.front().command.isStatic && edits.locals.size()==2,
           "Looping abilities signal the target and share an ExecuteEffect command");
+    const auto &effect=edits.applications.front().effect;
+    check(effect.engine && effect.engine->integers==std::vector<int>({0,0,47}) &&
+          effect.engine->floats==std::vector<float>({0.f,1.25f}) &&
+          effect.integers.empty() && effect.floats.empty(),
+          "Engine parameters must not replace ability script parameters");
+    check(edits.applications.back().effect.engine->integers.empty(),
+          "Independent effects shared engine parameters");
     // An earlier instant effect should retire without changing the
     // callback's index. Identical effect IDs can belong to separate rows.
     ScriptEffect instant;
