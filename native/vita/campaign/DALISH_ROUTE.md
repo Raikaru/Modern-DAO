@@ -15,6 +15,22 @@ recording a completed run. Read the flag and node numbers as trace
 markers. Dialogue row IDs are local to their graph and can differ from
 the position of a visible choice.
 
+The following shortcuts reached the departure conversation in a
+development host replay with a female Dalish rogue and Merrill.
+Count choices from zero and skip automatic continuations. These are
+branch checks on desktop. They do not measure Vita performance.
+
+| Conversation | Offered choices | Expected result |
+| --- | --- | --- |
+| Duncan in the Ruins | 0, 0, 0, 0, 0, 4 | Travel to Camp together |
+| Keeper after the return | First offered replies | Dismiss Merrill and enable Paivel |
+| Paivel | First offered replies | Move Duncan and the Keeper to the aravel |
+| Duncan at the aravel | 2, 4, 0 | Reach the farewell conversation |
+
+An earlier host run stopped at the request to append the final story
+entry. Verify the committed story ID, outgoing transition and loaded
+destination independently when testing the complete route.
+
 ## Leave Camp with Merrill
 
 1. After the first mirror sequence, finish the opening Camp conversations

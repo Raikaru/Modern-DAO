@@ -119,6 +119,39 @@ state table. A state change is visible to commands later in the same
 script. A state with no actions disables interaction. Character inventory
 and plot checks can still block a locked interaction.
 
+The optional `PLN1` section in `DVA1` carries signed current and maximum
+health per area and original placeable record. Each field starts at
+zero, inherits its UTP value, then takes any ARE override. A live
+health value from a save takes precedence. `GETHEALTH`, `GETMAXHEALTH`,
+`ISDEAD` and `BEGINCONVERSATION` use this data. Rebuild older packs
+when a script needs placeable health. Keep preview-only DAWs outside
+the input directory when collecting areas.
+
+The desktop collector round-tripped 5,581 placeable records across
+227 of the 238 installed campaign areas, including 28 in the Dalish
+Camp. This section added 51,300 bytes. Comparison against the previous
+private pack found the same bytes in every other section.
+
+## Movement and effects in the live host
+
+- `GETCREATURESINMELEERING` projects perceived actors onto 40 sectors,
+  keeps the nearest body per sector, then filters by hostility. Live
+  melee orders stand in for the desktop claimant list. Failed or
+  lingering claims, blocked neighbouring sectors and additional
+  rings centred on skeleton attachments still need separate checks.
+- `COMMANDMOVEAWAYFROMOBJECT` chooses a fixed point around the target.
+  Its angular search uses a dedicated random stream. Direct travel
+  checks use NAV1 cell types and height steps, and the live scene
+  supplies dynamic occupancy. Movement proceeds through the normal
+  collision controller. The original engine stores occupancy as
+  counters on the grid, so crowded cells can select different points.
+- Held conjuration visuals start by effect ID and release the hold on
+  their first animation tick. Interrupts remove matching ability and
+  visual rows together. `ActiveEffects::alpha` returns the product of
+  the active private alpha multipliers. The campaign tests cover
+  effect lifetimes and state changes. They do not verify particle
+  rendering or alpha blending.
+
 ## Validation and limits
 
 The replay runs active primary actions using the first supplied hero and
