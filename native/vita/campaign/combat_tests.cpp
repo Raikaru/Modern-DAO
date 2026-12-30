@@ -198,6 +198,15 @@ void tacticsAndAppearance()
           turned.facings[1].second == ScriptVector{0,-1,0} &&
           turned.facings[2].second == ScriptVector{1,0,0} &&
           turned.facings[3].second == ScriptVector::fromAngle(0,true),"Desired facing requests");
+    const auto directed = Program()
+        .scalar(8).scalar(0).scalar(0).call(41,3).self().call(657,2)
+        .self().call(656,1).eventArg(1).call(657,2)
+        .scalar(0).scalar(0).scalar(0).call(41,3).self().call(657,2)
+        .scalar(0).scalar(1).scalar(0).call(41,3).self(false).call(657,2)
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(directed.facings==std::vector<std::pair<unsigned,ScriptVector>>{
+              {5,{0,0,1}},{7,{0,0,1}},{5,{1,0,0}}},
+          "World orientation, immediate read and zero-vector fallback");
 }
 
 void cooldowns()

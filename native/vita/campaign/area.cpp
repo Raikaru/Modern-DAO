@@ -39,7 +39,7 @@ enum AreaCommand {
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackage = 317, GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
     EventLocation = 131, SetEventLocation = 132,
-    SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24,
+    SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24, SetOrientation = 657,
     GetGore = 719, SetGore = 720,
     SetCooldown = 194, RemainingCooldown = 195,
     TogglePause = 188, GetAutoPauseCombat = 189,
@@ -1624,15 +1624,19 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         editCombat(id).setCooldown(ability,tag,duration);
     }
-    void setPosition()
+    ScriptVector readVector()
     {
-        const auto target = object();
         float v[3];
         if (!vm.StackPopVector(v) || !std::isfinite(v[0]) || !std::isfinite(v[1]) ||
             !std::isfinite(v[2])) invalid();
+        return {v[0],v[1],v[2]};
+    }
+    void setPosition()
+    {
+        const auto target = object();
+        auto desired = readVector();
         const bool safe = integer() != 0;
         if (!ccObject(target)) return;
-        ScriptVector desired{v[0],v[1],v[2]};
         if (safe && creature(target)) {
             if (!context.safePosition) throw UnsupportedScript("Missing safe position lookup");
             bool formation = false;
@@ -1653,10 +1657,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     void setFacing(int command, int argc)
     {
-        if (argc != 2 && (argc != 3 || command == SetFacingPosition)) invalid();
+        if (argc != 2 && (argc != 3 || (command != SetFacing && command != SetFacingObject))) invalid();
         const auto source = object();
         ScriptVector direction;
-        if (command == SetFacing) {
+        if (command == SetOrientation) {
+            // SETORIENTATION accepts a direction in world coordinates.
+            direction = readVector().normalized();
+        } else if (command == SetFacing) {
             const float degrees = real();
             direction = ScriptVector::fromAngle(degrees,argc < 3 || integer() == 1);
         } else {
@@ -1674,11 +1681,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 if (!ccObject(source) || !ccObject(target)) return;
                 point = position(target);
             } else {
-                float v[3];
-                if (!vm.StackPopVector(v) || !std::isfinite(v[0]) || !std::isfinite(v[1]) ||
-                    !std::isfinite(v[2])) invalid();
+                point = readVector();
                 if (!ccObject(source)) return;
-                point = {v[0],v[1],v[2]};
             }
             const auto from = position(source);
             direction = ScriptVector{point.x-from.x,point.y-from.y,point.z-from.z}.normalized();
@@ -2467,7 +2471,7 @@ public:
             }
             break;
         }
-        case SetFacing: case SetFacingObject: case SetFacingPosition:
+        case SetFacing: case SetFacingObject: case SetFacingPosition: case SetOrientation:
             setFacing(id,argc); break;
         case SetCooldown: case RemainingCooldown:
             cooldown(id,argc); break;
@@ -3004,10 +3008,8 @@ public:
         case ObjectToString: arity(1); pushText(std::to_string(int(object())).c_str()); break;
         case VectorToString: {
             arity(1);
-            float v[3];
-            if (!vm.StackPopVector(v)) invalid();
-            for (float x : v) if (!std::isfinite(x)) invalid();
-            formatted("%f %f %f",double(v[0]),double(v[1]),double(v[2]));
+            const auto v = readVector();
+            formatted("%f %f %f",double(v.x),double(v.y),double(v.z));
             break;
         }
         case ResourceToString: arity(1); pushText(text(true).c_str()); break;
