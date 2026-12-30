@@ -197,8 +197,8 @@ struct AreaContext {
     std::function<Inventory(const std::string &)> creationTemplate;
     std::function<InventoryItem(const std::string &)> creationItem;
     const std::map<std::string,InventoryItem> *itemTemplates{};
-    // Read-only lookup of the nth unallocated ID in the current dispatch.
-    // Reserve surviving IDs only after the full event is committed.
+    // Shared by all object types. Preview the nth free ID without
+    // advancing the allocator until the full event is committed.
     std::function<unsigned(unsigned ordinal)> allocateItem;
     // Newly visited areas have their own persistent loadouts. A saved
     // owner takes precedence over all placement metadata for that ID.
@@ -328,6 +328,7 @@ struct ActorUpdate {
     std::optional<std::vector<int>> abilities;
     std::optional<Quickslots> quickslots;
     std::optional<int> decayDelayMs;
+    std::optional<unsigned> bodyBagId;
     std::optional<bool> statue;
     std::optional<bool> controllable;
     std::optional<RoamState> roam;
@@ -423,6 +424,10 @@ struct AreaEffects {
     // Indices in clearCommands that also interrupt a running static
     // command. Waiting static commands always survive the clear.
     std::vector<unsigned> clearIncludingStatic;
+    // In allocation order, including temporary grants merged into an
+    // existing stack. A rejected event consumes no object IDs.
+    static constexpr unsigned maxIssuedIds=1024;
+    std::vector<unsigned> issuedIds;
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
     InventoryChanges inventoryChanges;
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit

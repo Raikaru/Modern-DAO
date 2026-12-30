@@ -191,7 +191,6 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     AreaEffects out;
     // Only the mutable ability lists, without copying saved property data.
     std::map<unsigned,Actor> pendingAbilities;
-    unsigned itemOrdinal{};
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
     int parameter{};
@@ -444,6 +443,21 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         AreaEvent event{type,receiver,{0},receiver,{id}};
         out.queued.push_back({receiver,receiver,std::move(event),0});
     }
+    unsigned allocateObject()
+    {
+        // Grants, area effects and projectiles consume IDs from one
+        // preview stream. A rejected VM transaction consumes none.
+        if (!context.allocateItem) throw UnsupportedScript("Missing object ID allocator");
+        if (out.issuedIds.size()>=AreaEffects::maxIssuedIds)
+            throw UnsupportedScript("Object creation limit");
+        const auto id=context.allocateItem(unsigned(out.issuedIds.size()));
+        if (id == ~0u || id == context.owner.id || id == context.area.id ||
+            (!out.issuedIds.empty() && id<=out.issuedIds.back()) ||
+            id == context.module.id || actor(id) || item(id) || context.inventoryOf(id) ||
+            (context.lookupObject && context.lookupObject(id))) invalid();
+        out.issuedIds.push_back(id);
+        return id;
+    }
     unsigned createItems(unsigned target,const std::string &name,const std::string &tag,int count,bool droppable)
     {
         if (!context.itemTemplates) throw UnsupportedScript("Missing inventory templates");
@@ -456,16 +470,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto &definition = entry->second;
         if (owner == items.party && definition.ability && definition.ability != 200000)
             throw UnsupportedScript("Addition requires party item ability update");
-        if (!context.allocateItem) throw UnsupportedScript("Missing item ID allocator");
         const int limit = std::max(1,definition.maximum);
         const bool split = count > 1;
         unsigned last = ~0u;
         while (count > 0) {
-            if (itemOrdinal >= 1024) throw UnsupportedScript("Inventory creation limit");
-            last = context.allocateItem(itemOrdinal++);
-            if (last == ~0u || last == context.owner.id || last == context.area.id ||
-                last == context.module.id || actor(last) || item(last) || context.inventoryOf(last) ||
-                (context.lookupObject && context.lookupObject(last))) invalid();
+            last = allocateObject();
             auto value = definition;
             value.id = last;
             if (!tag.empty()) value.tag = tag;

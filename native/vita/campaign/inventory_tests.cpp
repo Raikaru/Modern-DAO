@@ -1,4 +1,5 @@
 #include "inventory_io.h"
+#include "object_ids.h"
 #include "catalog.h"
 #include "party.h"
 #include "test_program.h"
@@ -469,7 +470,8 @@ void grants()
     check(locals.integers.at("type") == OBJECT_TYPE_ITEM && data.count(5,"reward",&pending) == 1 &&
           !data.find(80) && data.find(80,&pending) && !data.find(80,&pending)->droppable,
           "Read pending quest item");
-    check(pending.addedItems() == std::vector<unsigned>{80} && effects.queued.size() == 1 &&
+    check(effects.issuedIds == std::vector<unsigned>{80} &&
+          pending.addedItems() == std::vector<unsigned>{80} && effects.queued.size() == 1 &&
           effects.queued[0].event.type == EVENT_TYPE_INVENTORY_ADDED && effects.queued[0].recipient == 5 &&
           effects.queued[0].event.objects.at(0) == 80,"Quest item notification");
     auto duplicate = data;
@@ -487,9 +489,23 @@ void grants()
     // a partial stack and the second merges with the staged one.
     effects = Program{}.integer(0).text("").integer(105).self().text("food",true)
         .call(212,5).call(206,1).record("merged").run(ctx);
-    check(pending.addedItems() == std::vector<unsigned>{81} &&
+    check(effects.issuedIds == std::vector<unsigned>({81,82}) &&
+          pending.addedItems() == std::vector<unsigned>{81} &&
           data.find(20,&pending)->stack == 99 && data.find(81,&pending)->stack == 13 &&
           data.find(20)->stack == 7 && !data.find(82,&pending),"Stacked reward");
+    unsigned next=80;
+    const std::set<unsigned> reserved{80,83};
+    check(previewObjectId(next,reserved,2)==84,"Preview ignored reserved IDs");
+    reject([&]{validateIssuedIds(effects,next,{});});
+    reject([&]{validateIssuedIds(effects,next,{80,82});});
+    validateIssuedIds(effects,next,reserved);
+    check(next==80,"Validation advanced the allocator");
+    commitIssuedIds(effects,next);
+    check(next==83 && previewObjectId(next,reserved)==84,"Reused merged grant");
+    next=90;
+    commitIssuedIds(effects,next);
+    check(next==90,"Transition rewound allocation");
+    reject([&]{previewObjectId(~0u-1,{~0u-1});});
     data.apply({},{},pending);
     data.validate();
     check(party.backpack.size() == 3 && data.find(81)->stack == 13,"Over-capacity script grant");

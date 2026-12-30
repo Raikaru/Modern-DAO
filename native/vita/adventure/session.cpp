@@ -1,6 +1,7 @@
 #include "session.h"
 #include "area/actor_bindings.h"
 #include "campaign/actor_templates.h"
+#include "campaign/object_ids.h"
 #include "campaign/party.h"
 #include "campaign/perception.h"
 #include "Game/ScriptConstants.h"
@@ -148,8 +149,7 @@ const campaign::Inventory *Session::equipmentFor(unsigned id) const
 
 unsigned Session::allocate()
 {
-    while (nextId!=world::unknown && reserved.count(nextId)) ++nextId;
-    if (nextId==world::unknown) throw std::overflow_error("OUT OF OBJECT IDS");
+    nextId=campaign::previewObjectId(nextId,reserved);
     return nextId++;
 }
 
@@ -271,10 +271,9 @@ bool Session::finishTransition(Renderer *renderer)
     std::unique_ptr<Scene> replacement;
     const auto allocationStart=nextId;
     try {
-        // The transition and inventory edits commit together. Allocate
-        // destination actors after any items staged by the same script.
-        for (auto *edits : {&load->effects.inventoryChanges,&load->effects.templateInventoryChanges})
-            for (auto id : edits->addedItems()) nextId=std::max(nextId,id+1);
+        // Reserve every ID staged in the source event before assigning
+        // destination actors. The rejection path restores allocationStart.
+        campaign::commitIssuedIds(load->effects,nextId);
         auto next=load->loader->take();
         // Bound rosters carry the exact party order and both weapon sets.
         // Verify before uploading anything or retiring the current scene.
@@ -504,6 +503,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         auto &o=active.objects.at(owner);
         state.interactive[o.record]=o.interactive=unsigned(*effects.interactive);
     }
+    campaign::commitIssuedIds(effects,nextId);
     auto update=[&](campaign::Inventory &items,const auto &flags,const auto &limits,
                     const campaign::InventoryChanges &changes,bool global) {
         for (auto id : changes.removedItems()) {
@@ -515,7 +515,6 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         items.apply(flags,limits,changes);
         for (auto id : changes.addedItems()) {
             const auto &item=items.items.at(id);
-            nextId=std::max(nextId,id+1);
             tags.add(item.tag,id);
             if (global) {
                 auto &object=persistent[id];

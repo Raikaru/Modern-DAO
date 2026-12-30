@@ -1,5 +1,6 @@
 #include "session.h"
 #include "area/actor_bindings.h"
+#include "campaign/object_ids.h"
 #include "campaign/search.h"
 #include "campaign/startup.h"
 #include "Game/ScriptConstants.h"
@@ -493,18 +494,8 @@ void Session::populate(campaign::AreaContext &c)
     c.inventory=inventory();
     c.templateInventory=placedInventory();
     files.rules.bindItems(c);
-    if (c.itemTemplates) c.allocateItem=[this](unsigned ordinal) {
-        // A rejected reply must leave the allocator untouched. IDs are
-        // committed only for new stacks that survive the entire event.
-        auto candidate=nextId;
-        while (candidate!=world::unknown) {
-            if (!reserved.count(candidate)) {
-                if (!ordinal) return candidate;
-                --ordinal;
-            }
-            ++candidate;
-        }
-        throw campaign::UnsupportedScript("Item ID limit");
+    c.allocateItem=[this](unsigned ordinal) {
+        return campaign::previewObjectId(nextId,reserved,ordinal);
     };
     c.statistics=statistics ? &*statistics : nullptr;
     c.teams=&states.at(name()).teams;
@@ -657,10 +648,12 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
             double(event.delay)*30.0>=double(std::numeric_limits<std::uint64_t>::max()-ticks))
             throw campaign::UnsupportedScript("Invalid campaign delay");
     }
+    campaign::validateIssuedIds(effects,nextId,reserved);
     std::set<unsigned> granted;
     for (auto *edits : {&effects.inventoryChanges,&effects.templateInventoryChanges})
         for (auto id : edits->addedItems())
-            if (id==world::unknown || id<nextId || reserved.count(id) || !granted.insert(id).second)
+            if (!std::binary_search(effects.issuedIds.begin(),effects.issuedIds.end(),id) ||
+                !granted.insert(id).second)
                 throw campaign::UnsupportedScript("Conflicting new item ID");
     auto valid=[&](unsigned id) {
         return id==module.id || instances.count(id) || persistent.count(id) || granted.count(id) ||
