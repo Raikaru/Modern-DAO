@@ -13,7 +13,7 @@
 namespace dao::vita::convert {
 void areaActors(Pack &pack, const data::Installation &game, const std::string &resource,
                 const std::vector<std::string> &companionTags, Word count, Word lod, Word maxSize, bool optional,
-                bool includeInactive, Word extraInstances)
+                bool includeInactive, Word extraInstances, Word poseFps)
 {
     ImportCounts counts;
     const auto area = importArea(game,resource,counts);
@@ -83,6 +83,7 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         Pack guest;
         guest.compressed = true;
         if (!prone) guest.motionRequest = pack.motionRequest;
+        guest.motionRequest.poseFps = poseFps;
         auto &h = guest.header;
         h.spawn[0] = o.feet.x;
         h.spawn[1] = o.feet.y;

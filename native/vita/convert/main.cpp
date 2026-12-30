@@ -37,7 +37,7 @@ struct Options {
     MotionRequest motions;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
-    Word actorInstances = 0;
+    Word actorInstances = 0, residentMotionFps = 0;
     Word residentLod = data::nullRef;
 };
 constexpr AreaName areas[] = {
@@ -184,7 +184,8 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         const auto size = options.maxTexture ? std::min(options.maxTexture,128u) : 128;
         if (options.useAreaActors) {
             areaActors(pack,game,area.resource,companionTags,options.residentCount,lod,size,
-                       options.optionalActors,options.inactiveActors,options.actorInstances);
+                       options.optionalActors,options.inactiveActors,options.actorInstances,
+                       options.residentMotionFps ? options.residentMotionFps : 30);
             pack.navigation(grid);
         } else if (save.empty()) {
             require(options.optionalActors,"Residents require an area-matched --save");
@@ -229,7 +230,7 @@ int run(int argc, char **argv)
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
                            "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
-                           "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables] "
+                           "[--resident-lod 0|2|3] [--resident-motion-fps 10..30] [--allow-missing-actors] [--placeables] "
                            "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
                            "[--max-texture 64..2048] [--player-lod 0|2|3] [--motion ROW_OR_NODE_OR_ANI] ...\n"
@@ -274,12 +275,17 @@ int run(int argc, char **argv)
             options.withCompanion = true;
         }
         else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
-                 key == "--residents" || key == "--area-actors" || key=="--actor-instances") {
+                 key == "--residents" || key == "--area-actors" || key=="--actor-instances" ||
+                 key == "--resident-motion-fps") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--actor-instances") {
+            if (key=="--resident-motion-fps") {
+                require(!options.residentMotionFps && number>=10 && number<=30,
+                        "Expected one resident pose rate from 10 through 30");
+                options.residentMotionFps = number;
+            } else if (key=="--actor-instances") {
                 require(!options.actorInstances && number && number<=dpl::extraActors,
                         "Expected 1 through 52 additional actor placements");
                 options.actorInstances = number;
@@ -304,6 +310,8 @@ int run(int argc, char **argv)
         else throw std::invalid_argument("Unknown option "+key);
     }
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
+    require(!options.residentMotionFps || (options.useAreaActors && !options.motions.empty()),
+            "Resident pose rate requires --area-actors and combat or named motions");
     if (allAvatars || !avatars.empty()) {
         if (gamePath.empty() || folder.empty() || !save.empty() || actors || companionOnly ||
             !options.character || options.placeables || options.inactiveActors || options.actorInstances ||

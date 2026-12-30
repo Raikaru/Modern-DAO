@@ -369,6 +369,14 @@ outside the VPK and source repository.
 
 ## Actor actions
 
+For large casts, `--resident-motion-fps 15` with `--area-actors` samples
+placed actors' action poses at 15 Hz. The default is 30 and the supported
+range is 10 through 30. This can keep the action tracks within the
+4 MiB DPL file limit. Playback interpolates the sparser poses over the
+original duration. Event timestamps, player motion, resident idle loops,
+movement commands and simulation ticks are unchanged. Fast actions can
+lose visual detail at lower rates.
+
 Add `--combat-motions` to a `--resource` conversion to include a full-body
 attack and heavy hit reaction where the actor's animation trees provide
 them. Weapon class and equipped hand slots select the weapon tree. The

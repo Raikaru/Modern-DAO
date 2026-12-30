@@ -429,7 +429,9 @@ void bakeAction(Pack &pack, const data::Installation &game, Word first, const Ri
     if (auto it = rows.find(action.source.node); it!=rows.end()) track.animationRow = it->second;
     track.seconds = clip.duration;
     appendEvents(game,action,out,track);
-    track.frames = 1 + std::max(1u,Word(std::lround(clip.duration*30)));
+    const auto fps = pack.motionRequest.poseFps;
+    require(fps>=10 && fps<=30,"Invalid motion sample rate");
+    track.frames = 1 + std::max(1u,Word(std::lround(clip.duration*fps)));
     track.bones = Word(palette.size());
     const auto count = track.frames*track.bones;
     require(out.tracks.size()<dpl::Motions::limit &&
