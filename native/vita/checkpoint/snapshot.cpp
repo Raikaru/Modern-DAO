@@ -174,7 +174,12 @@ class StateDigest {
         if (modern)
             fields(v.noPermanentDeath,v.controllable,v.itemsScaled,v.statue,v.roam,v.treasureCategory,v.pooledCreature,v.money,v.bodyBagId);
     }
-    void put(const c::Inventory &v) { fields(v.module,v.area,v.party,v.holders,v.items,v.templateActors); }
+    void put(const c::FollowerApproval &v) { fields(v.level,v.description,v.literal); }
+    void put(const c::Inventory &v)
+    {
+        fields(v.module,v.area,v.party,v.holders,v.items,v.templateActors);
+        if (modern && !v.approvals.empty()) fields(v.approvals);
+    }
 
     void put(const c::LevelState &v) { fields(v.autoLevel,v.canLevelUp,v.notification); }
     void put(const c::Progression &v)
@@ -182,6 +187,7 @@ class StateDigest {
         const auto &t=v.training;
         fields(v.levels,v.memberships,v.quickslots);
         if (modern) {
+            if (!v.approvalChanges.empty()) fields(v.approvalChanges);
             fields(v.exploredAreas,v.lookAtEnabled,unsigned(v.achievements.size()));
             for (const auto &[id,a] : v.achievements) fields(id,a.count,a.unlocked);
         }

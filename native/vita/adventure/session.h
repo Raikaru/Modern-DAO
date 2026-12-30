@@ -387,6 +387,7 @@ private:
     unsigned resolveAnimation(MotionActor actor,unsigned row,unsigned partnerAppearance=~0u) const;
     void advanceEffect(unsigned id,RunningOrder &action,MotionActor actor);
     void advanceAnimation(unsigned id,RunningOrder &action,MotionActor actor);
+    void advanceTransition(unsigned id,RunningOrder &action,MotionActor actor);
     void advanceDeathblow(unsigned id,RunningOrder &action,Input &input);
     campaign::CombatPose combatPose(unsigned id,const campaign::AreaEffects &pending);
     Posture posture(unsigned id) const;

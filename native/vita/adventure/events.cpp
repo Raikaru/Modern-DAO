@@ -426,7 +426,22 @@ void Session::populate(campaign::AreaContext &c)
     c.lookupPlaceable=[this](unsigned id) -> std::optional<campaign::Placeable> {
         const auto where=instances.find(id);
         if (where==instances.end()) return {};
-        return files.rules.describePlaceable(active,active.objects.at(where->second));
+        auto info=files.rules.describePlaceable(active,active.objects.at(where->second));
+        if (info && files.saved) {
+            // A saved object's current HP can differ from its template.
+            // The maximum still comes from the area / UTP.
+            const auto &rows=files.saved->objects;
+            const auto row=std::find_if(rows.begin(),rows.end(),
+                                        [id](const auto &o){ return o.id==id; });
+            if (row!=rows.end() && row->health) {
+                const auto health=double(*row->health);
+                if (!std::isfinite(health) || health<std::numeric_limits<int>::min() ||
+                    health>std::numeric_limits<int>::max())
+                    throw campaign::UnsupportedScript("Invalid saved placeable health");
+                info->health=int(health);
+            }
+        }
+        return info;
     };
     c.safePosition=[this](unsigned id,campaign::ScriptVector requested,bool formation)
         -> std::optional<campaign::ScriptVector> {

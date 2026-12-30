@@ -213,15 +213,93 @@ unsigned Session::resolveAnimation(MotionActor actor,unsigned row,unsigned partn
     return 0;
 }
 
+// CSSubActionHandler::PlayAnimation has a distinct path for an explicit
+// successor or a requested TransitionTo. Retain the native step fields so
+// an imported command can start in the middle of the repeated segment.
+void Session::advanceTransition(unsigned id,RunningOrder &action,MotionActor actor)
+{
+    if (!files.tables) return deferOrder(id,"Missing animation transitions");
+    if (action.subactions.empty()) {
+        const auto &cmd=action.command;
+        auto &s=action.subactions.emplace_back();
+        s.type=playStep;
+        s.uninterruptible=!at(cmd.flags,7);
+        s.integers.resize(8);
+        for (unsigned i : {0u,2u,4u,5u,7u}) s.integers[i]=at(cmd.integers,i);
+        s.floats=cmd.floats;
+        s.flags={0,0,0,0,at(cmd.flags,4)};
+    }
+    auto &s=action.subactions.front();
+    if (at(s.flags,1) || at(s.flags,2)) return deferOrder(id,"Missing animation placement");
+    if (s.integers.size()<6) s.integers.resize(6);
+    if (s.flags.empty()) s.flags.resize(1);
+    int &row=s.integers[0],&state=s.integers[3];
+    const int count=s.integers[2];
+    const auto &rules=*files.tables;
+    auto start=[&](int requested,int segment,float speed) {
+        if (requested<=0) return false;
+        const auto resolved=resolveAnimation(actor,unsigned(requested));
+        if (!resolved) return false;
+        const float seconds=resolved==1 ? 0 : scene().motionDuration(actor,resolved)/speed;
+        const bool loop=looping(rules,int(resolved));
+        int length=milliseconds(seconds);
+        if (!s.flags[0] && at(s.flags,3)) length-=length/5;
+        if (loop && segment!=2) {
+            if (count>0 && length>std::numeric_limits<int>::max()/count) return false;
+            length=count<0 ? 0 : length*count;
+            segment=1;
+        }
+        if (resolved==1) current->stopMotion(actor);
+        else if (!current->playMotion(actor,resolved,seconds,loop)) return false;
+        if (resolved!=unsigned(requested)) ++totals.motionFallbacks;
+        row=requested;
+        state=segment;
+        action.playing=int(resolved);
+        action.protectedAction=s.uninterruptible;
+        action.stage=RunningOrder::Stage::playing;
+        s.durationMs=length;
+        s.elapsedMs=0;
+        action.started=ticks;
+        action.elapsedOffset=0;
+        s.flags[0]=1;
+        return true;
+    };
+    if (action.stage==RunningOrder::Stage::begin) {
+        const auto rate=at(s.floats,3);
+        if (s.flags[0]) {
+            const auto stored=s.durationMs;
+            const auto offset=action.elapsedOffset;
+            if (!start(row,state,rate>0?rate:1.f)) return deferOrder(id,"Missing resumed animation");
+            s.durationMs=stored;
+            action.elapsedOffset=offset;
+        } else if (!start(row,0,rate>0?rate:1.f)) return deferOrder(id,"Missing animation lead-in");
+    }
+    s.elapsedMs=elapsed(action,ticks);
+    if (state==1 && count<0) return;
+    if (std::int64_t(s.elapsedMs)+s.integers[5]<s.durationMs) return;
+    if (state==2) return finishOrder(id,COMMAND_SUCCESSFUL);
+    if (state!=0 && state!=1) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
+    const int next=state==0 && s.integers[4] ? s.integers[4] :
+        int(rules.number(0,row,0xffc372e7).value_or(0));
+    s.integers[5]=0;
+    if (next==1) {
+        current->stopMotion(actor);
+        return finishOrder(id,COMMAND_SUCCESSFUL);
+    }
+    const bool enterLoop=state==0 && looping(rules,next);
+    if (!start(next,enterLoop?1:2,1.f)) return deferOrder(id,"Missing animation continuation");
+}
+
 void Session::advanceAnimation(unsigned id,RunningOrder &action,MotionActor actor)
 {
     const auto *step=action.subactions.empty() ? nullptr : &action.subactions.front();
     const campaign::ActionData &data=step ? static_cast<const campaign::ActionData &>(*step) : action.command;
+    if (!files.tables || (!action.command.strings.empty() && !action.command.strings.front().empty()))
+        return deferOrder(id,"Missing animation tree");
+    if (step && (at(data.flags,1) || at(data.flags,2)))
+        return deferOrder(id,"Missing animation placement");
+    if (at(data.integers,4) || at(data.flags,4)) return advanceTransition(id,action,actor);
     if (action.stage==RunningOrder::Stage::begin) {
-        if (!files.tables || (!action.command.strings.empty() && !action.command.strings.front().empty()))
-            return deferOrder(id,"Missing animation tree");
-        if (at(data.integers,4) || at(data.flags,4) || (step && (at(data.flags,1) || at(data.flags,2))))
-            return deferOrder(id,"Animation requires placement or a transition");
         const int row=at(data.integers,0);
         if (row<=0) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
         const auto other=action.command.type==COMMAND_TYPE_DEATHBLOW && action.manual ?
