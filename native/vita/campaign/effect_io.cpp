@@ -100,8 +100,9 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
     std::map<unsigned,std::size_t> counts;
     for (const auto &op : applications) {
         const auto &e = op.effect;
-        const bool instant = e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT &&
-                             e.type >= 12 && e.type != 0x3f8 && e.type != 0x415;
+        const bool scripted = (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
+                               (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
+                              e.type >= 12 && e.type != 0x3f8 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
@@ -109,7 +110,7 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
         const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
                            (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
         if (!op.dispatched || op.target == ~0u ||
-            (!death && (!(instant || camera || visual) || e.animationPriority > 0)))
+            (!death && (!(scripted || camera || visual) || e.animationPriority > 0)))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();

@@ -20,6 +20,8 @@ struct EffectEngineData {
 // with the same ID. The host owns application and simulation, so creating
 // or comparing a value alone cannot change the state of a world object.
 struct ScriptEffect {
+    // CCItem::ApplyProperty synchronizes these effects to the worn item.
+    static constexpr int equipmentDuration = 4;
     unsigned id{}, creator{~0u};
     int type{}, durationType{}, durationMs{}, elapsedMs{};
     int animation{}, animationPriority{}, flags{}, ability{};

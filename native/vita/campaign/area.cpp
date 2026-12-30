@@ -863,14 +863,33 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             applied.push_back({target,std::move(value),true});
             return;
         }
-        if (type != ScriptConst::OBJECT_TYPE_CREATURE || value.type < 12 ||
-            value.type == 0x3f8 || value.type == 0x415 ||
-            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT || value.animationPriority > 0)
+        if (type != ScriptConst::OBJECT_TYPE_CREATURE ||
+            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT)
+            throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
+                                    " duration " + std::to_string(value.durationType));
+        applyScriptEffect(target,std::move(value));
+    }
+    void applyScriptEffect(unsigned target, ScriptEffect value)
+    {
+        if (value.type < 12 || value.type == 0x3f8 || value.type == 0x415 || value.animationPriority > 0)
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         if (!value.invalid) notifyEffect(target,value,false);
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
+    }
+    void applyEquipmentEffect(unsigned target, unsigned itemId, const EquipmentEffect &property)
+    {
+        // OnItemEquipped applies stats and properties before EVENT_TYPE_EQUIP.
+        // Each application is visible to the next property on this same item.
+        if (!context.scriptEffects || !context.effects)
+            throw UnsupportedScript("Missing equipment effect dispatcher");
+        auto value = makeEffect(property.type);
+        value.creator = itemId;
+        value.durationType = ScriptEffect::equipmentDuration;
+        value.integers.assign(property.integers.begin(),property.integers.end());
+        value.floats.assign(property.floats.begin(),property.floats.end());
+        applyScriptEffect(target,std::move(value));
     }
     unsigned areaOf(unsigned obj, unsigned missing)
     {
@@ -2780,9 +2799,11 @@ public:
             std::optional<WornItem> equipped;
             if (creature(target) && item(id)) {
                 const auto &source = belongings(target);
-                equipped = source.equip(target,id,slot,set,context,out,edits(source));
+                std::vector<EquipmentEffect> modifiers;
+                equipped = source.equip(target,id,slot,set,context,out,edits(source),modifiers);
                 const auto &holder = source.holders.at(target);
                 if (equipped && equipped->set == holder.activeSet) {
+                    for (const auto &property : modifiers) applyEquipmentEffect(target,id,property);
                     // Equipment::OnItemAdded delivers EQUIP synchronously.
                     // The nested program must see the pending slot.
                     AreaEvent event{ScriptConst::EVENT_TYPE_EQUIP,target,{int(equipped->slot),0},target,{id}};

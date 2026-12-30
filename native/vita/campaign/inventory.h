@@ -47,6 +47,13 @@ struct WornItem {
         return id == other.id && slot == other.slot && set == other.set;
     }
 };
+// CCItem::ApplyProperty parameters are captured before invoking actor
+// scripts. A nested script may grant items and invalidate inventory views.
+struct EquipmentEffect {
+    int type;
+    std::array<int,2> integers;
+    std::array<float,2> floats;
+};
 // SavegameCurrentActionQueue and SavegameCommandList are separate in the
 // PC save. The current command is never counted in GetCommandQueueSize.
 struct SavedSubAction : ActionData {
@@ -180,7 +187,8 @@ struct Inventory {
     unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u,
                       const InventoryChanges * = nullptr) const;
     std::optional<WornItem> equip(unsigned owner, unsigned id, int slot, int set,
-                                  const AreaContext &, AreaEffects &, InventoryChanges &) const;
+                                  const AreaContext &, AreaEffects &, InventoryChanges &,
+                                  std::vector<EquipmentEffect> &) const;
     void scaleEquipment(unsigned owner, int level, unsigned areaRow, const AreaContext &,
                         AreaEffects &, InventoryChanges &) const;
     void validate() const;

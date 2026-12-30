@@ -4,6 +4,8 @@
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 
 namespace dao::vita::campaign {
 namespace {
@@ -50,7 +52,8 @@ unsigned slotMask(const AreaContext &context, unsigned owner)
 
 std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, int set,
                                          const AreaContext &context, AreaEffects &effects,
-                                         InventoryChanges &pending) const
+                                         InventoryChanges &pending,
+                                         std::vector<EquipmentEffect> &modifiers) const
 {
     const auto *item = find(id,&pending);
     auto row = holders.find(owner);
@@ -84,16 +87,29 @@ std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, 
     if (slot <= INVENTORY_SLOT_RANGEDAMMO || rules.number(6,item->base,0xe6203b7e).value_or(0))
         throw UnsupportedScript("Hand equipment requires weapon set refresh");
     if (!item->grouping) throw UnsupportedScript("Missing equipment properties");
-    for (const auto &entry : item->grouping->properties) {
-        // CCItem::ApplyProperty selects a handler by apply type. A
-        // visual-only property with no visual row has nothing to apply.
-        const auto id = entry.first;
-        const auto type = rules.number(0x6b,id,0x4fe5e973).value_or(0);
+    for (const auto &[property,power] : item->grouping->properties) {
+        auto cell = [&](unsigned column) { return rules.number(0x6b,property,column).value_or(0); };
+        const auto type = cell(0x4fe5e973);
         if (type == 3) throw UnsupportedScript("Equipment requires use test");
-        if (type == 1 && rules.number(0x6b,id,0x3ba07a8a).value_or(0))
-            throw UnsupportedScript("Equipment requires item effect dispatch");
-        if ((type == 1 || type == 2) && rules.number(0x6b,id,0x9512145e).value_or(0))
+        if (weaponSet != holder.activeSet) continue;
+        if ((type == 1 || type == 2) && cell(0x9512145e))
             throw UnsupportedScript("Equipment requires visual effect dispatch");
+        // CCItem::ApplyProperty uses the effect column only for type 1.
+        // Its power multiplier names one float column, not both.
+        if (type != 1) continue;
+        const auto effect = int(cell(0x3ba07a8a));
+        if (!effect) continue;
+        const auto scaled = worksheetHash(rules.text(0x6b,property,0x36001b03));
+        auto parameter = [&](unsigned column) {
+            const auto raw = cell(column);
+            float value;
+            std::memcpy(&value,&raw,sizeof(value));
+            if (scaled == column) value *= float(power);
+            if (!std::isfinite(value)) throw std::runtime_error("Invalid equipment effect parameter");
+            return value;
+        };
+        modifiers.push_back({effect,{int(cell(0xa3630beb)),int(cell(0xba783aaa))},
+                                     {parameter(0x861984a9),parameter(0x9f02b5e8)}});
     }
     const auto bagId = holder.shared == ~0u ? owner : holder.shared;
     const auto &bag = holders.at(bagId);

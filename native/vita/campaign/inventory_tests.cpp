@@ -261,8 +261,14 @@ void equip()
     book[6] = {"Base",{{worksheetHash("id"),false},{0xd5b0ae22,false},{0x66f63962,false}},
                {{8,{8u,1u << INVENTORY_SLOT_BITE,1u}}}};
     book[0x6b] = {"Properties",{{worksheetHash("id"),false},{0x4fe5e973,false},
-                                 {0x9512145e,false},{0x3ba07a8a,false}},
-                  {{11,{11u,2u,0u,910u}}}};
+                                 {0x9512145e,false},{0x3ba07a8a,false},{0xa3630beb,false},
+                                 {0xba783aaa,false},{0x861984a9,false},{0x9f02b5e8,false},
+                                 {0x36001b03,true}},
+                  {{11,{11u,2u,0u,910u,0u,0u,0u,0u,""}},
+                   {12,{12u,1u,0u,1012u,14u,9u,0x3f000000u,0x3f800000u,"Float0"}},
+                   {13,{13u,1u,0u,1012u,18u,7u,0x3f000000u,0x3f800000u,"FLOAT1"}}}};
+    book[0x72] = {"Handlers",{{worksheetHash("id"),false},{0xf333fe09,true}},
+                  {{EVENT_TYPE_APPLY_EFFECT,{unsigned(EVENT_TYPE_APPLY_EFFECT),"on_apply"}}}};
     book[0xc7] = {"Materials",{{worksheetHash("id"),false},{0xee7d8e65,false},{0xc550dda6,false}},
                   {{7,{7u,11u,12u}}}};
     book[0xe1] = {"Areas",{{worksheetHash("id"),false},{0x39e0446f,false}},{{9,{9u,1u}}}};
@@ -291,7 +297,7 @@ void equip()
     piece.traits = ItemTraits{0,false,7,false};
     piece.price = InventoryItem::Price{4,4};
     // A visual-only property ignores the gameplay effect column.
-    piece.grouping.emplace().properties = {{11,1}};
+    piece.grouping.emplace().properties = {{11,1},{12,3},{13,2}};
     AreaContext ctx;
     ctx.owner.type = OBJECT_TYPE_CREATURE;
     ctx.owner.id = 10;
@@ -301,6 +307,10 @@ void equip()
     ctx.itemTemplates = &records;
     ctx.worksheets = &tables;
     ctx.allocateItem = [](unsigned i){ return 90+i; };
+    ActiveEffects active;
+    ctx.effects = &active;
+    ctx.nextEffectId = 56;
+    ctx.scriptEffects = true;
     ctx.handler = "start";
     Scripts scripts;
     scripts.add("start",Program{}.integer(-1).integer(INVENTORY_SLOT_BITE)
@@ -308,10 +318,26 @@ void equip()
         .self().call(392,4).record("equipped")
         .integer(0).self().call(386,2)
         .self().integer(INVENTORY_SLOT_MAIN).call(401,2).call(136,1).record("material").bytes());
-    scripts.add("on_equip",Program{}.eventArg(0).call(358,1).record("nested_slot").bytes());
+    scripts.add("on_apply",Program{}.integer(0).integer(1012).self().call(177,3).record("seen")
+        .call(681,0).call(612,1).call(358,1).record("source_slot").bytes());
+    scripts.add("on_equip",Program{}.eventArg(0).call(358,1).record("nested_slot")
+        .integer(0).integer(1012).self().call(177,3).record("active").bytes());
     auto effects = scripts.dispatch(ctx,{EVENT_TYPE_SPAWN,~0u});
     Locals locals;
     effects.applyLocals(10,locals);
+    check(effects.locals.at(0).value == 0 && effects.locals.at(2).value == 1 &&
+          locals.integers.at("source_slot") == INVENTORY_SLOT_BITE && locals.integers.at("active") == 1,
+          "Equipment properties run in order before EQUIP and see the newly worn item");
+    active.applyChanges(effects.applications,{});
+    active.discardFinished(5000);
+    const auto &bonuses = active.byOwner.at(10);
+    check(bonuses.size() == 2 && bonuses[0].creator == 90 && bonuses[0].id == 56 &&
+          bonuses[1].id == 57 && bonuses[0].durationType == 4 && effects.nextEffectId == 58 &&
+          bonuses[0].integers == std::vector<int>{14,9} &&
+          bonuses[0].floats == std::vector<float>{1.5f,1.f} &&
+          bonuses[1].floats == std::vector<float>{.5f,2.f},"Equipment property power, source and duration");
+    auto clear = Program{}.self(false).integer(0).integer(1012).self().call(593,4).run(ctx);
+    check(clear.removals.empty(),"Ordinary script removal cannot strip synchronized equipment effects");
     check(locals.integers.at("nested_slot") == INVENTORY_SLOT_BITE && locals.integers.at("equipped") == 1
           && locals.integers.at("material") == 11,"Nested equipment delivery and area scaling");
     const auto &pending = effects.templateInventoryChanges;
