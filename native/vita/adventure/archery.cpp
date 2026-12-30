@@ -28,13 +28,32 @@ unsigned markers(const Scene &scene,MotionActor actor,unsigned row,unsigned type
     for (const auto &event : scene.motionEvents(actor,row)) count+=event.type==type;
     return count;
 }
+
+// Staff attacks create and release their missile in one fire clip. Only
+// accept that path when the authored events are complete and ordered.
+bool loadsWhileFiring(const Scene &scene,MotionActor actor)
+{
+    bool loaded=false,released=false;
+    for (const auto &cue : scene.motionEvents(actor,fire)) {
+        if (cue.type==loadArrow) {
+            if (loaded) return false;
+            loaded=true;
+        } else if (cue.type==releaseArrow) {
+            if (!loaded || released) return false;
+            released=true;
+        }
+    }
+    return released;
+}
 } // namespace
 
 void Session::checkBow(MotionActor actor) const
 {
-    if (markers(scene(),actor,aim,loadArrow)!=1 || markers(scene(),actor,fire,releaseArrow)!=1 ||
-        !scene().hasMotion(actor,hold) || !scene().hasMotion(actor,withdraw))
-        throw campaign::UnsupportedScript("This scene needs the bow animation set.");
+    const bool separate=markers(scene(),actor,aim,loadArrow)==1 &&
+                        !markers(scene(),actor,fire,loadArrow) &&
+                        markers(scene(),actor,fire,releaseArrow)==1 && scene().hasMotion(actor,hold);
+    if ((!separate && !loadsWhileFiring(scene(),actor)) || !scene().hasMotion(actor,withdraw))
+        throw campaign::UnsupportedScript("Missing ranged attack cues");
 }
 
 void Session::checkCastMotion(MotionActor actor,unsigned clip,int ability) const
@@ -123,6 +142,13 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
     if (action.stage==Stage::pending) {
         if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
         if (castAnimation) start(Stage::casting,castAnimation,0);
+        else if (loadsWhileFiring(scene(),actor)) {
+            // AimWait still uses the combat script's delay even when
+            // the weapon tree has no distinct aim-loop animation.
+            action.stage=Stage::holding;
+            action.started=ticks;
+            action.timing={unsigned(std::max(0,state.aimLoopMs)),1.f};
+        }
         else start(Stage::aiming,aim,state.attackDurationMs);
         ++totals.windups;
     }
@@ -154,7 +180,8 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
             if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
             posted.emplace(ticks+1,campaign::Signal{id,id,std::move(impact)});
         }
-        if (cue.type==loadArrow && (action.stage==Stage::aiming || action.stage==Stage::casting)) {
+        if (cue.type==loadArrow && (action.stage==Stage::aiming || action.stage==Stage::casting ||
+                                    action.stage==Stage::firing)) {
             if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
             if (ability ? !state.cast : state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)
                 return finishOrder(id,ScriptConst::COMMAND_FAILED);
