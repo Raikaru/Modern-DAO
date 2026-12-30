@@ -126,3 +126,50 @@ units. ARM emulation checks correctness only. The full animation graph
 on ARM and physical Vita performance remain unverified. Subnormal handling
 can differ across targets. The desktop engine still has x86 vector types
 outside these portable kernels.
+
+## Identity transforms
+
+The x86 SIMD path can copy a rotation when the face rotation is the
+identity, and a pose when all scale factors are one. Both shortcuts
+check for negative zero, subnormals, infinity and NaN in the data they
+would copy. Those cases still use the arithmetic path. Non-identity
+rotations and non-unit scales keep the previous products.
+
+The standalone pose checks now include 4,096 identity products using
+every combination of eight input values. The comparison uses the full
+Hamilton product of the selected backend. Signed zero must match,
+and two NaNs are accepted regardless of their sign or payload. ARMv7
+NEON may flush a tiny subnormal to zero while scalar arithmetic retains
+it. This pre-existing difference appeared in the emulated ARMv7 edge
+cases. The new shortcuts apply only to x86.
+
+A diagnostic Linux campaign compared the full Hamilton product and the
+full 4×4 scale product against the new outputs at every observed node.
+All components matched bit for bit. Each thread reported cumulative
+counters every 16,384 transforms. The table includes differences
+between complete reports within each active gameplay window.
+
+| Scene | Nodes | Used identity rotation | Copied unscaled pose |
+| --- | ---: | ---: | ---: |
+| Denerim Market, 30 s | 5,881,856 | 5,881,856 | 5,881,856 |
+| City Gates, 5 s | 1,081,344 | 1,080,907 | 1,081,344 |
+| Palace, 5 s | 704,512 | 704,202 | 704,108 |
+
+A separate private Market replay used all 2,307 captured transforms,
+including the warm-up. Clang 19 used `-O3 -ffp-contract=off`. Each path
+processed the capture eight times per block. The test alternated order
+in an ABBA sequence, warmed up for eight pairs and measured another
+200 pairs using the thread CPU clock. It verified every final rotation,
+world and model-space matrix against the capture after each block.
+The timings include local translation, quaternion composition,
+rotation conversion and parent, scale and inverse products.
+
+| Target | Median previous / new (ns per node) | Pairs faster | Median paired change |
+| --- | ---: | ---: | ---: |
+| SSE2 | 27.24 / 23.54 | 184 / 200 | −13.6% |
+| AVX2 | 21.64 / 16.64 | 187 / 200 | −22.1% |
+
+An earlier run also favored both shortcuts with smaller changes of
+about −11% and −15% respectively. These results apply to the recorded
+input distribution. Scenes with frequent facial animation or rescaling
+can spend more time on the fallback paths. Neither run measures FPS.

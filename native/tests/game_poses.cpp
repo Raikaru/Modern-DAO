@@ -1,5 +1,6 @@
 #include "Port/NodePose.h"
 #include "Port/SkinRows.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -87,6 +88,31 @@ static void poses()
     }
 }
 
+// The shortcut must preserve the backend's full product, including
+// signed zeros and its existing treatment of subnormal inputs.
+static void identityProducts()
+{
+    const auto face = poseRow(0, 0, 0, 1);
+    const float values[] = {0.f, -0.f, 1.f, -1.f, 0x1p-140f, -0x1p-140f,
+                            std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
+    for (auto x : values)
+        for (auto y : values)
+            for (auto z : values)
+                for (auto w : values)
+                {
+                    const auto local = poseRow(x, y, z, w);
+                    const auto full = dao::port::hamiltonProduct(face, local);
+                    const auto actual = dao::port::composeRotation(face, local);
+                    // A NaN from 0 * infinity has no specified sign.
+                    float a[4], b[4];
+                    dao::port::storePoseRow(a, full);
+                    dao::port::storePoseRow(b, actual);
+                    for (int i = 0; i < 4; ++i)
+                        require((std::isnan(a[i]) && std::isnan(b[i])) ||
+                                !std::memcmp(&a[i], &b[i], sizeof(float)));
+                }
+}
+
 static void matrices()
 {
     unsigned seed = 93;
@@ -158,6 +184,7 @@ int main()
     const float expected[]{3, 6, 9, 0};
     require(!std::memcmp(&xyz, expected, sizeof(expected)));
     poses();
+    identityProducts();
     matrices();
     palettes();
 #if defined(DAO_POSE_NEON)

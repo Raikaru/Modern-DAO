@@ -3,10 +3,25 @@
 
 namespace dao::port
 {
+#if defined(DAO_POSE_SSE)
+// Multiplying a normal number by 1 and adding signed zeros leaves it
+// unchanged. Keep the arithmetic path for negative zero, subnormals and
+// non-finite values to preserve the signs and rounding of the full product.
+inline __m128i exceptionalPoseLanes(PoseRow v)
+{
+    const auto bits = _mm_castps_si128(v);
+    const auto mask = _mm_set1_epi32(0x7f800000);
+    const auto exponent = _mm_and_si128(bits, mask);
+    const auto zero = _mm_setzero_si128();
+    const auto special = _mm_or_si128(_mm_cmpeq_epi32(exponent, zero), _mm_cmpeq_epi32(exponent, mask));
+    return _mm_andnot_si128(_mm_cmpeq_epi32(bits, zero), special);
+}
+#endif
+
 // The Hamilton product runs in four lanes, keeping the original term order
 // w, x, y, z for each component. The sign masks encode the three subtractions
 // in the scalar part and the cross product in the vector part.
-inline PoseRow composeRotation(PoseRow a, PoseRow b)
+inline PoseRow hamiltonProduct(PoseRow a, PoseRow b)
 {
 #if defined(DAO_POSE_SSE)
     auto result = _mm_mul_ps(_mm_shuffle_ps(a, a, 0xff), b);
@@ -41,6 +56,16 @@ inline PoseRow composeRotation(PoseRow a, PoseRow b)
 #endif
 }
 
+inline PoseRow composeRotation(PoseRow a, PoseRow b)
+{
+#if defined(DAO_POSE_SSE)
+    if (_mm_movemask_ps(_mm_cmpeq_ps(a, _mm_setr_ps(0.f, 0.f, 0.f, 1.f))) == 15 &&
+        !_mm_movemask_epi8(exceptionalPoseLanes(b)))
+        return b;
+#endif
+    return hamiltonProduct(a, b);
+}
+
 // The right factor has just four non-zero entries. Each omitted product
 // is a signed zero for finite inputs. Their sum is -0 only if the other
 // three source components are negative. Preserve that sign, including
@@ -49,6 +74,17 @@ inline void scalePose(PoseRow *world, const PoseRow *pose, float x, float y, flo
 {
 #if defined(DAO_POSE_SSE)
     const auto scale = _mm_setr_ps(x, y, z, 1.f);
+    if (_mm_movemask_ps(_mm_cmpeq_ps(scale, _mm_set1_ps(1.f))) == 15)
+    {
+        const auto top = _mm_or_si128(exceptionalPoseLanes(pose[0]), exceptionalPoseLanes(pose[1]));
+        const auto bottom = _mm_or_si128(exceptionalPoseLanes(pose[2]), exceptionalPoseLanes(pose[3]));
+        if (!_mm_movemask_epi8(_mm_or_si128(top, bottom)))
+        {
+            for (int i = 0; i < 4; ++i)
+                world[i] = pose[i];
+            return;
+        }
+    }
     const auto sign = _mm_set1_ps(-0.f);
     const auto exponent = _mm_castsi128_ps(_mm_set1_epi32(0x7f800000));
     auto valid = _mm_cmplt_ps(_mm_andnot_ps(sign, pose[0]), exponent);
