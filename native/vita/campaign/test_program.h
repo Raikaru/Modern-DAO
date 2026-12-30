@@ -62,8 +62,8 @@ public:
     Program &text(std::string_view value, bool resource = false)
     {
         if (value.size() > 65535) throw std::runtime_error("Oversized test string");
-        data.insert(data.end(), {Scripting::VMOpcode::Const,
-                                resource ? Scripting::ScriptType::Resource : Scripting::ScriptType::String});
+        const auto type = resource ? Scripting::ScriptType::Resource : Scripting::ScriptType::String;
+        data.insert(data.end(), {Scripting::VMOpcode::Const,Byte(type)});
         word(unsigned(value.size()),2);
         data.insert(data.end(),value.begin(),value.end());
         return *this;
