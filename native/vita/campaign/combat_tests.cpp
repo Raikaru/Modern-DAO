@@ -1431,6 +1431,70 @@ void effectStages()
     check(!step.flags.at(3) && step.durationMs == 203,"Restart the new clip from the current step time");
 }
 
+void meleeRing()
+{
+    worksheet::Book book;
+    book[2] = {"Appearance",{{worksheetHash("id"),false},{0xb04db298,false},
+                              {0x7acd13ee,false},{0xed58b0c9,false}},
+               {{1,{1u,0x3f000000u,1u,0u}}, {2,{2u,0x3f000000u,0u,0u}},
+                {3,{3u,0x3f000000u,1u,0x3f800000u}}}};
+    EffectFixture file(".dvg",worksheet::encode(book));
+    Worksheets tables(file.path.string());
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ctx.worksheets = &tables;
+    Inventory inventory;
+    ctx.inventory = &inventory;
+    std::map<unsigned,ScriptObject> actors;
+    for (auto id : {7u,8u,9u,10u}) {
+        actors[id].id = id;
+        actors[id].type = inventory.holders[id].type = OBJECT_TYPE_CREATURE;
+    }
+    ctx.lookupObject = [&](unsigned id){ return actors.count(id) ? &actors.at(id) : nullptr; };
+    unsigned appearance = 1;
+    ctx.appearance = [&](unsigned id){ return id == 5 ? appearance : 1u; };
+    std::map<unsigned,ScriptVector> positions{
+        {5,{}}, {7,{0,2,0}}, {8,{0,1,10}}, {9,{2,0,0}}, {10,{0,2.5f,0}}};
+    ctx.location = [&](unsigned id) { return ScriptLocation{4,positions.at(id),{0,1,0}}; };
+    PerceptionState seen;
+    seen.perceived[5] = {7,8,9,10};
+    ctx.perception = &seen;
+    Hostility groups;
+    groups.set(5,7,1);
+    groups.set(5,9,1);
+    ctx.hostility = &groups;
+    ctx.groupMember = [](unsigned id){ return GroupMember{id}; };
+    auto query = [&](float start, float end) {
+        return meleeBodiesInArc(ctx,{},5,seen.perceived[5],start,end,0);
+    };
+    check(query(0,360)==std::vector<unsigned>({8,9}) &&
+          query(60,30)==std::vector<unsigned>({9,8}),"Melee body occlusion and wrapped arc order");
+    check(query(5,5).empty() && query(18,27).empty() && query(9,18)==std::vector<unsigned>{8},
+          "Melee sector coverage and duplicate removal");
+    const auto arc = Program()
+        .integer(0).scalar(135).scalar(-45).self().call(205,4).call(708,1).record("all")
+        .integer(0).integer(1).scalar(135).scalar(-45).self().call(205,5).call(708,1).record("enemy")
+        .integer(1).integer(0).scalar(135).scalar(-45).self().call(205,5).call(708,1).record("absent")
+        .self().call(446,1)
+        .integer(0).scalar(135).scalar(-45).self().call(205,4).call(708,1).record("clear")
+        .run(ctx);
+    check(arc.locals.at(0).value == 2 && arc.locals.at(1).value == 1 &&
+          !arc.locals.at(2).value && !arc.locals.at(3).value,"Melee hostility filter follows occupancy");
+    seen.perceived[5] = {10};
+    check(query(0,360).empty(),"Outside the combined radii");
+    appearance = 3;
+    check(query(0,360)==std::vector<unsigned>{10},"Forward ring offset from the appearance");
+    appearance = 2;
+    seen.perceived[5] = {7,9};
+    check(query(0,360).empty(),"An idle ring has no claimants");
+    combat.begin(AttackOrder::player(9,5));
+    check(query(0,360)==std::vector<unsigned>({7,9}),"A melee order activates the ring");
+    AreaEffects turn;
+    turn.facings.push_back({5,{1,0,0}});
+    check(meleeBodiesInArc(ctx,turn,5,seen.perceived[5],-10,10,0)==std::vector<unsigned>{9},
+          "Melee arc follows staged actor facing");
+}
+
 void perception()
 {
     CombatState combat;
@@ -1809,6 +1873,7 @@ int main() try
     temporaryEffects();
     applyDeath();
     effectStages();
+    meleeRing();
     perception();
     pointOrders();
     orders();

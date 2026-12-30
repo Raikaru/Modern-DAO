@@ -13,6 +13,7 @@
 namespace dao::vita::campaign {
 class Worksheets;
 struct AreaContext;
+struct AreaEffects;
 struct Inventory;
 
 // RunEventScript selects the event table override, then the event's own
@@ -37,6 +38,11 @@ struct PerceptionState {
     bool contains(unsigned observer, unsigned target) const;
     void apply(const std::vector<PerceptionChange> &);
 };
+
+// The ring is populated before script-side hostility filtering. A nearer
+// friendly body can obscure an enemy in the same sector.
+std::vector<unsigned> meleeBodiesInArc(const AreaContext &, const AreaEffects &, unsigned observer,
+    const std::set<unsigned> &perceivedCreatures, float start, float end, unsigned ringIndex);
 
 enum class CommandClear { none, soft, hard };
 struct AttackOrder {

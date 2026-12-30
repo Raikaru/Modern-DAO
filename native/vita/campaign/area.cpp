@@ -55,6 +55,7 @@ enum AreaCommand {
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
     GetTacticCommandItem = 374,
     IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165, PerceivedCreatures = 169,
+    CreaturesInMeleeRing = 205,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
@@ -2848,12 +2849,17 @@ public:
             vm.StackPushInteger(result);
             break;
         }
-        case PerceivedCreatures: {
-            arity(2);
+        case PerceivedCreatures: case CreaturesInMeleeRing: {
+            const bool ring = id == CreaturesInMeleeRing;
+            if (ring && argc != 4 && argc != 5) invalid();
+            if (!ring) arity(2);
             const auto observer = object();
+            const auto start = ring ? real() : 0.f;
+            const auto end = ring ? real() : 0.f;
             const int mode = integer();
+            const auto index = argc == 5 ? unsigned(integer()) : 0u;
             ScriptArray::ObjectArray ids;
-            if ((mode == 0 || mode == 1) && creature(observer)) {
+            if ((ring || mode == 0 || mode == 1) && creature(observer)) {
                 if (!context.perception) throw UnsupportedScript("Missing observer perception state");
                 std::set<unsigned> contacts;
                 const auto it = context.perception->perceived.find(observer);
@@ -2863,8 +2869,17 @@ public:
                     if (edit.clears()) contacts.clear();
                     else if (edit.remembered) contacts.insert(edit.target);
                 }
-                for (const auto id : contacts)
-                    if (!mode || hostile(observer,id)) ids.push_back(id);
+                if (ring) {
+                    for (auto it = contacts.begin(); it != contacts.end(); )
+                        if (!creature(*it)) it = contacts.erase(it);
+                        else ++it;
+                    ++out.worksheetReads;
+                    for (auto body : meleeBodiesInArc(context,out,observer,contacts,start,end,index))
+                        if (mode != 1 || hostile(observer,body)) ids.push_back(body);
+                } else {
+                    for (auto body : contacts)
+                        if (!mode || hostile(observer,body)) ids.push_back(body);
+                }
             }
             ScriptArray result(&ids);
             if (!vm.StackPushArray(&result)) invalid();
