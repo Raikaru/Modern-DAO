@@ -87,17 +87,44 @@ bool Scene::moving(MotionActor actor) const
 bool Scene::isStatue(MotionActor actor) const
 {
     const auto slot = motionSlot(actor);
-    return slot<playback.size() && playback[slot].heldTrack.has_value();
+    return slot<playback.size() && (playback[slot].holds & std::uint8_t(Hold::statue));
 }
 
 bool Scene::setStatue(MotionActor actor, bool enabled)
 {
+    return holdPose(actor,Hold::statue,enabled);
+}
+
+bool Scene::pauseMotion(MotionActor actor, bool paused)
+{
+    return holdPose(actor,Hold::effect,paused);
+}
+
+bool Scene::motionPaused(MotionActor actor) const
+{
+    const auto slot = motionSlot(actor);
+    return slot<playback.size() && (playback[slot].holds & std::uint8_t(Hold::effect));
+}
+
+bool Scene::poseHeld(MotionActor actor) const
+{
+    const auto slot = motionSlot(actor);
+    return slot<playback.size() && playback[slot].heldTrack.has_value();
+}
+
+bool Scene::holdPose(MotionActor actor, Hold reason, bool enabled)
+{
     const auto slot = motionSlot(actor);
     if (slot>=playback.size()) return false;
     auto &state = playback[slot];
-    if (enabled==state.heldTrack.has_value()) return true;
+    const auto bit = std::uint8_t(reason);
     if (!enabled) {
-        state.heldTrack.reset();
+        state.holds &= ~bit;
+        if (!state.holds) state.heldTrack.reset();
+        return true;
+    }
+    if (state.heldTrack) {
+        state.holds |= bit;
         return true;
     }
 
@@ -115,6 +142,7 @@ bool Scene::setStatue(MotionActor actor, bool enabled)
         }
         state.sampled = -1;
     }
+    state.holds = bit;
     state.heldTrack = track;
     unsigned party = slot;
     if (slot>=firstResident) {

@@ -7,6 +7,7 @@
 #include "skinning/pair.h"
 #endif
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -109,6 +110,10 @@ public:
     // movement and action clocks resume only when the script releases it.
     bool isStatue(MotionActor actor) const;
     bool setStatue(MotionActor actor, bool enabled);
+    // ExecuteEffect may pause the pose independently of a script statue.
+    // Releasing either hold leaves the other one in force.
+    bool pauseMotion(MotionActor actor, bool paused);
+    bool motionPaused(MotionActor actor) const;
     // Select preconverted visuals only. Inventory and command ordering
     // are owned by the campaign, independently of the available rig.
     bool setWeaponSet(MotionActor actor, unsigned set);
@@ -207,12 +212,16 @@ private:
         int resident = -1;
         unsigned motionOffset = 0;
     };
+    enum class Hold : std::uint8_t { statue = 1, effect = 2 };
+    bool poseHeld(MotionActor actor) const;
+    bool holdPose(MotionActor actor, Hold reason, bool enabled);
     struct Playback {
         unsigned firstMesh = ~0u, track = ~0u, started = 0;
         unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
         unsigned standingIdle = ~0u, stood = 0;
         float seconds = 0, sampled = -1;
         bool loop = false, hasAlternate = false, alternate = false;
+        std::uint8_t holds = 0;
         // An engaged value of ~0u holds the ordinary idle or party pose.
         std::optional<unsigned> heldTrack;
         std::vector<Vertex> vertices;

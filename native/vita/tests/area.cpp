@@ -866,6 +866,39 @@ void statues()
     expect(legacy.setStatue(ally,false) && !legacy.isStatue(second),"recruit did not release");
 }
 
+void motionPauses()
+{
+    world::Area area;
+    Scene scene(combatScene(area,2),1,&area);
+    const auto hero = MotionActor::hero();
+    const auto ally = MotionActor::companion();
+    const auto resident = MotionActor::resident(0);
+    expect(scene.playMotion(hero,107u) && scene.playMotion(resident,107u),"pause motion setup");
+    for (unsigned i=0; i<15; ++i) scene.tick({});
+    expect(scene.pauseMotion(hero,true) && scene.pauseMotion(hero,true) && !scene.isStatue(hero) &&
+           scene.setStatue(resident,true) && scene.pauseMotion(resident,true) &&
+           scene.setStatue(resident,false) && !scene.isStatue(resident) &&
+           scene.pauseMotion(ally,true) && scene.setStatue(ally,true) && scene.pauseMotion(ally,false),
+           "independent effect and statue holds");
+    Input input;
+    input.forward = 1;
+    for (unsigned i=0; i<45; ++i) scene.tick(input);
+    expect(scene.motionPaused(hero) && scene.motionPaused(resident) && !scene.motionPaused(ally) &&
+           scene.partyFeet(0).y==0 && !scene.moving(hero) && !scene.playMotion(hero,141u) &&
+           scene.animationActive(hero,107u) && scene.animationActive(resident,107u) &&
+           !scene.moveResident(0,-1,0).accepted && !scene.movePartyMember(1,-1,0).accepted &&
+           scene.isStatue(ally),"a remaining hold allowed animation or movement");
+    expect(scene.pauseMotion(hero,false) && scene.pauseMotion(resident,false) &&
+           scene.setStatue(ally,false),"pause release");
+    for (unsigned i=0; i<14; ++i) scene.tick(input);
+    expect(scene.motionEnding(hero,107u) && scene.motionEnding(resident,107u) &&
+           scene.partyFeet(0).y>1,"paralyze restarted the clip or left controls blocked");
+    expect(scene.pauseMotion(hero,true) && scene.setStatue(resident,true),"pause before reset");
+    scene.reset();
+    expect(scene.playMotion(hero,107u) && !scene.isStatue(resident) &&
+           scene.playMotion(resident,107u),"pause leaked through scene reset");
+}
+
 void weaponSets()
 {
     world::Area area;
@@ -1554,6 +1587,7 @@ int main(int argc, char **argv) try
     wakingResidents();
     loopingAction();
     statues();
+    motionPauses();
     movingResidents();
     weaponSets();
     pairedMotions();
