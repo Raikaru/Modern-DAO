@@ -258,6 +258,7 @@ struct AreaContext {
     const PerceptionState *perception{};
     // CRoom::SeesRoom. The campaign host supplies the two actual rooms.
     std::function<bool(unsigned observer, unsigned target)> roomsVisible;
+    std::function<bool(ScriptVector from,ScriptVector to)> lineOfSight;
 };
 struct LocalWrite {
     unsigned object;

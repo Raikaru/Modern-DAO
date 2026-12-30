@@ -82,6 +82,7 @@ enum LocationCommand {
     GetFacing = 17, GetPosition = 21, GetOrientation = 656,
     ObjectDistance = 37, LocationDistance = 38, IsVectorEmpty = 40, ObjectAngle = 161,
     Vector = 41, VectorMagnitude = 42, VectorNormalize = 43, AngleToVector = 44, VectorToAngle = 45,
+    ObjectSight = 46, PositionSight = 47,
     Location = 454, IsLocationValid = 455, GetLocation = 457,
     LocationPosition = 459, SetLocationPosition = 460,
     LocationArea = 461, SetLocationArea = 462,
@@ -137,6 +138,32 @@ bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context,
         check(vm.StackPushVector(f));
     };
     switch (command) {
+    case ObjectSight: case PositionSight: {
+        arity(2);
+        ScriptVector from,to;
+        bool valid=false;
+        if (command==ObjectSight) {
+            const auto a=lookup(object());
+            const auto b=lookup(object());
+            valid=a && b && a->area!=~0u && a->area==b->area && a->area==context.area.id;
+            if (valid) { from=a->position; to=b->position; }
+        } else {
+            from=vector();
+            to=vector();
+            const auto owner=lookup(context.owner.id);
+            valid=owner && owner->area!=~0u && owner->area==context.area.id;
+        }
+        // The command tests the segment itself. Unlike creature perception
+        // it has no team, range, visibility-mask or stealth prerequisite.
+        if (valid) {
+            if (!context.lineOfSight) throw UnsupportedScript("Missing script sight query");
+            from.z+=1.8f;
+            to.z+=1.8f;
+            valid=context.lineOfSight(from,to);
+        }
+        check(vm.StackPushInteger(valid));
+        break;
+    }
     case FollowerLocation: {
         arity(1);
         const auto follower = object();

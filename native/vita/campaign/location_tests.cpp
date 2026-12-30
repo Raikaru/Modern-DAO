@@ -148,6 +148,21 @@ void scripts()
     };
     auto test = [&](Program code) { return code.record("x").run(ctx,event).locals.at(0).value; };
     check(test(Program().text("hall").call(96,1)) == 4,"Sound tag length");
+    auto sight=[] { return Program().eventArg(0).self().call(46,2); };
+    missing([&] { sight().run(ctx,event); });
+    unsigned rays=0;
+    ctx.lineOfSight=[&](ScriptVector a,ScriptVector b) {
+        check(a==ScriptVector{3,4,1.8f} && b==ScriptVector{3,0,4.8f},"Sight segment");
+        return ++rays==1;
+    };
+    check(test(sight()) && !test(Program().eventArg(0).call(21,1).self().call(21,1).call(47,2)) &&
+          !test(Program().self(false).self().call(46,2)) && rays==2,"Object and position sight");
+    auto foreign=ctx;
+    foreign.location=[](unsigned id) -> std::optional<ScriptLocation> {
+        return ScriptLocation{id==5 ? 7u : 8u,{},{}};
+    };
+    check(!sight().record("different").run(foreign,event).locals.at(0).value && rays==2,
+          "Cross-area sight");
     auto equals = [&](Program code, float expected) {
         return test(code.scalar(expected).op(op::Equal,aux::FloatFloat));
     };

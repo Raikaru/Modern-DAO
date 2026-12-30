@@ -432,6 +432,21 @@ void Session::populate(campaign::AreaContext &c)
     c.perception=&states.at(name()).perception;
     c.hasBodyBag=[this](unsigned id) { return states.at(name()).bodyBags.count(id)!=0; };
     c.roomsVisible=[this](unsigned first,unsigned second) { return roomsVisible(first,second); };
+    c.lineOfSight=[this](campaign::ScriptVector from,campaign::ScriptVector to) {
+        const Vec3 delta{to.x-from.x,to.y-from.y,to.z-from.z};
+        const auto hit=scene().physics().ray({from.x,from.y,from.z},delta,0x24);
+        if (!hit) return true;
+        if (!(hit->mask&4)) return false;
+        // DPL door bodies use actor group 8 without a live object ID.
+        // Other placement hits follow CCArea::LineOfSight's ignore-ID
+        // and CCPlaceable::BlocksSight checks on the closest hit only.
+        if (hit->info.actorGroup==8 && hit->info.type==collision::BodyType::kinematic) return false;
+        if (hit->objectId==-1) return true;
+        const auto source=instances.find(unsigned(hit->objectId));
+        if (source==instances.end()) return false;
+        const auto row=files.rules.describePlaceable(active,active.objects.at(source->second));
+        return row && row->baseType!=ScriptConst::PLACEABLE_TYPE_DOOR && row->baseType!=8;
+    };
     c.modelLod=[this](unsigned id) {
         const auto actor=animationActor(id);
         return actor ? scene().modelLod(*actor) : 3u;
