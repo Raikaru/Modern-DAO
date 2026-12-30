@@ -13,11 +13,19 @@ using data::Bytes;
 using data::Word;
 constexpr Word maxMeshVertices = 64000;
 
+struct MotionRequest {
+    bool combat = false;
+    std::vector<std::string> names;
+    std::map<std::string,Word> animationRows;
+    bool empty() const { return !combat && names.empty(); }
+};
+
 struct Pack {
     Header header{};
     PartyMember member{};
     Population population{};
     dpl::Data placeables;
+    MotionRequest motionRequest;
     std::vector<Mesh> meshes;
     std::vector<Instance> instances;
     std::vector<Texture> textures;

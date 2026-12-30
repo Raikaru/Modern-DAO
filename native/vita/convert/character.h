@@ -26,12 +26,25 @@ struct Part {
     float displacement = 0;
     Tint tint;
     bool head = false, lashes = false;
+    std::string drawnSocket;
+    float drawnDisplacement = 0;
 };
 
 struct Outfit {
     std::vector<Part> parts;
     std::map<std::string,MorphNode> morph;
+    Word appearance = data::nullRef, gender = 0;
+    std::string weaponTree;
 };
+
+struct MotionSource {
+    Motion action;
+    std::string node, file;
+    bool drawn;
+};
+void resolveMotionRows(const data::Installation &game, MotionRequest &request);
+std::vector<MotionSource> motionSources(const data::Installation &game, const Outfit &outfit,
+                                        const MotionRequest &request);
 
 // Mirrors ObjectNodeMesh::UpdateBonePalette. Exported detail levels can
 // omit named joints while retaining their indices in the local bone list.

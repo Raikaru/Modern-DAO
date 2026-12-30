@@ -7,6 +7,7 @@
 #endif
 #include <array>
 #include <memory>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -58,6 +59,21 @@ public:
     bool setResidentsActive(const ResidentChanges &changes, unsigned *refused = nullptr);
     bool canSetResidentActive(unsigned index, bool active) const;
     bool setResidentActive(unsigned index, bool active);
+    // Visual one-shots. Durations are seconds. Zero requests the authored
+    // duration on play and indicates an unavailable clip on lookup.
+    float motionDuration(MotionActor actor, Motion action) const;
+    float motionDuration(MotionActor actor, std::string_view name) const;
+    float motionDuration(MotionActor actor, unsigned animationRow) const;
+    MotionEvents motionEvents(MotionActor actor, Motion action) const;
+    MotionEvents motionEvents(MotionActor actor, std::string_view name) const;
+    MotionEvents motionEvents(MotionActor actor, unsigned animationRow) const;
+    bool hasMotion(MotionActor actor, Motion action) const { return motionDuration(actor,action)>0; }
+    bool hasMotion(MotionActor actor, std::string_view name) const { return motionDuration(actor,name)>0; }
+    bool hasMotion(MotionActor actor, unsigned animationRow) const { return motionDuration(actor,animationRow)>0; }
+    bool playMotion(MotionActor actor, Motion action, float seconds = 0);
+    bool playMotion(MotionActor actor, std::string_view name, float seconds = 0);
+    bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0);
+    void stopMotion(MotionActor actor);
     // Placeables use authored ARE record numbers, independent of the
     // session's transient live object IDs and the actor roster indices.
     struct PlaceableChange {
@@ -79,6 +95,7 @@ public:
     const char *message() const { return messageTime > 0 ? notice : ""; }
     Vec3 camera() const { return eye; }
     float heading() const { return yaw; }
+    float leaderFacing() const { return facing; }
     std::uint64_t physicsUs() const { return lastPhysics; }
 
 private:
@@ -92,7 +109,20 @@ private:
         std::vector<Vertex> result;
         std::uint32_t revision = 0;
         int resident = -1;
+        unsigned motionOffset = 0;
     };
+    struct Playback {
+        unsigned firstMesh = ~0u, track = ~0u, started = 0;
+        float seconds = 0, sampled = -1;
+        std::vector<Vertex> vertices;
+    };
+    std::vector<Playback> playback;
+    void initMotions();
+    unsigned motionSlot(MotionActor actor) const;
+    const std::vector<unsigned> &motionParts(unsigned slot) const;
+    unsigned motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row = ~0u) const;
+    bool startMotion(unsigned slot, unsigned track, float seconds);
+    const Vertex *motionVertices(unsigned slot, unsigned mesh, float fraction);
     struct Visible {
         unsigned index, mesh;
         float distance2;

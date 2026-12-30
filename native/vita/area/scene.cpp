@@ -140,6 +140,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
         a.bind.assign(start, assets.skins.data() + m.firstSkin, m.vertexCount);
         a.result.assign(start, start + m.vertexCount);
     }
+    initMotions();
 #ifdef DAO_AREA_PARALLEL_SKINNING
     if (hasCompanion()) {
         // Validation guarantees distinct player and companion meshes.
@@ -212,6 +213,7 @@ void Scene::reset()
 #endif
     counts = {};
     ticks = lastIdleUpdate = 0;
+    for (auto &action : playback) action.track = ~0u;
     for (auto &object : placed) object.from = object.current.state;
     messageTime = 0;
     updateCamera(true);
@@ -239,6 +241,8 @@ void Scene::tick(Input input, Physics::Clock clock)
     if (input.reset) { reset(); return; }
     previous = currentView();
     ++ticks;
+    for (auto &action : playback)
+        if (action.track!=~0u && float(ticks-action.started-1)>=30.f*action.seconds) action.track = ~0u;
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);
@@ -566,6 +570,7 @@ void Scene::applyResidents(const ResidentPlan &target, bool animate)
             if (target[i]!=enable || v.active==enable) continue;
             if (!v.prone) world->setPlacementActive(v.body,enable);
             v.active = enable;
+            if (!enable) stopMotion(MotionActor::resident(i));
             const auto rig = assets.rigFor(i);
             if (enable && animate && !refreshed[rig]) {
                 sampleResident(rig);
@@ -827,6 +832,17 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             draw.tint = obj.tint;
             draw.animated = m.firstSkin == noSkin ? nullptr : avatar[v.mesh].result.data();
             draw.poseRevision = avatar[v.mesh].revision;
+            if (draw.animated && !playback.empty()) {
+                const auto actor = avatar[v.mesh].resident>=0 ? MotionActor::resident(v.object) :
+                                   assets.companionMesh(v.mesh) ? MotionActor::companion() : MotionActor::hero();
+                const auto slot = motionSlot(actor);
+                if (const auto *vertices = motionVertices(slot,v.mesh,fraction)) {
+                    draw.animated = vertices;
+                    // Different placements of one mesh can play unrelated
+                    // motions in this frame. Never alias their GXM cache.
+                    draw.poseRevision = 0;
+                }
+            }
             // The GXM static light cache assumes a fixed normal transform.
             // A rotating or translated part uses its live pose instead.
             draw.instance = (m.flags&placeable) ? world::unknown : v.index;

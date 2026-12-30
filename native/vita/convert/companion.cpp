@@ -4,6 +4,7 @@
 #include "party.h"
 #include "data/save_area.h"
 #include "scene/internal.h"
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -319,12 +320,32 @@ std::string variationName(const Table &table, Word variation)
     return result+table.text(variation,0x1cc6f842);
 }
 
+// CCCombatData::ChooseWeaponSetRecord selects melee trees by category
+// and equippable-slot mask. UpdateWeaponTrees falls back to the item's
+// tree, including bows, crossbows and staves.
+std::string weaponTree(const Table &items, const Equipment &equipped)
+{
+    if (!equipped.count(mainHand)) return {};
+    const auto primary = equipped.at(mainHand).base;
+    if (items.number(primary,0x12a02374)==2) {
+        if (items.number(primary,0xd5b0ae22)==(1u<<mainHand)) return "tw.anb";
+        if (!equipped.count(offHand)) return "ow.anb";
+        const auto secondary = items.number(equipped.at(offHand).base,0x12a02374);
+        if (secondary==3) return "ws.anb";
+        if (secondary==2) return "dw.anb";
+    }
+    return items.text(primary,0x8bf8fc78);
+}
+
 Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, const Appearance &visual,
                Outfit result, const Tint &skin)
 {
     const Table rules(game,"m2da_base"), items(game,"bitm_base");
     const Table appearance(game,"apr_base"), materials(game,"materialtypes");
     const Word type = visual.type, gender = visual.gender;
+    result.appearance = type;
+    result.gender = gender;
+    result.weaponTree = weaponTree(items,equipped);
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
     require(!race.empty() && (gender==1 || gender==2),"Missing character model prefix");
@@ -357,10 +378,19 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
             const Word id = items.number(item.base,slot==mainHand ? 0x7083f7d4 : 0xa4c2c80b);
             part.socket = sockets.text(id,0x90028895);
             require(!part.socket.empty(),"Missing sheathed weapon attachment");
-            if (sockets.number(id,0x15a045b8))
-                part.displacement = (equipped.count(chest) ? items.offset(equipped.at(chest).base) : 0.f)+
-                                    items.offset(item.base)+
-                                    appearance.offset(type)*(gender==2 ? .2f : 1.f);
+            const auto offset = [&](Word row) {
+                if (!sockets.number(row,0x15a045b8)) return 0.f;
+                return (equipped.count(chest) ? items.offset(equipped.at(chest).base) : 0.f)+
+                       items.offset(item.base)+appearance.offset(type)*(gender==2 ? .2f : 1.f);
+            };
+            part.displacement = offset(id);
+            // HandleEquipAnimationEvent picks distinct drawn sockets for
+            // the main hand, off hand and shield.
+            const Word drawn = items.number(item.base,slot==mainHand ? 0x48859b70 : 0x9cc4a4af);
+            if (sockets.rows.count(drawn)) {
+                part.drawnSocket = sockets.text(drawn,0x90028895);
+                part.drawnDisplacement = offset(drawn);
+            }
             part.model = "w_"+model+"_0.mmh";
             result.parts.push_back(part);
         }
@@ -392,6 +422,8 @@ Outfit templateParts(const Installation &game, const Table &appearance, const Ap
     const auto kind = appearance.text(type,0x5d092182);
     require(kind=="h" || kind=="w" || kind=="s" || kind=="p","Unsupported appearance family");
     Outfit result;
+    result.appearance = type;
+    result.gender = visual.gender;
     const auto append = [&](const std::string &base, bool headPart, bool required, Word slot=0) {
         require(!base.empty(),"Missing creature model");
         Part part;
@@ -455,6 +487,85 @@ std::string idleAnimation(const Installation &game, const Table &appearance, Wor
     throw std::runtime_error("Missing idle animation");
 }
 } // namespace
+
+void resolveMotionRows(const Installation &game, MotionRequest &request)
+{
+    if (request.empty()) return;
+    // Both tables use the same animation IDs in script arguments. Each
+    // appearance's ANB resolves those names to its own clip resources.
+    std::map<Word,std::string> nodes;
+    for (const auto *name : {"anim_base.gda","anim_combat.gda"}) {
+        if (!game.contains(name)) continue;
+        const Table table(game,name);
+        for (const auto &entry : table.rows) {
+            const auto id = entry.first;
+            const auto node = table.text(id,0x7a398af9);
+            if (node.empty() || id==data::nullRef) continue;
+            require(nodes.emplace(id,node).second && request.animationRows.emplace(node,id).second,
+                    "Ambiguous animation row");
+        }
+    }
+    for (auto &name : request.names) {
+        if (name.find_first_not_of("0123456789")!=std::string::npos) continue;
+        Word id = 0;
+        const auto result = std::from_chars(name.data(),name.data()+name.size(),id);
+        require(result.ec==std::errc{} && nodes.count(id),"Unknown animation row");
+        name = nodes.at(id);
+    }
+}
+
+std::vector<MotionSource> motionSources(const Installation &game, const Outfit &outfit,
+                                        const MotionRequest &request)
+{
+    if (request.empty()) return {};
+    std::vector<MotionSource> sources;
+    auto read = [&](std::string tree, bool drawn, bool body) {
+        if (tree.empty()) return;
+        tree = resource(tree,".anb");
+        if (body && outfit.gender==2) {
+            const auto female = tree.substr(0,tree.find('.'))+"_fem.anb";
+            if (game.contains(female)) tree = female;
+        }
+        if (!game.contains(tree)) return;
+        const Gff file(game.read(tree),"ANBT");
+        std::map<std::string,std::string> files;
+        for (auto entry : file.root().children(AnimationTree)) {
+            const auto name = data::lower(entry.text(AnimationTreeNodeName));
+            const auto clip = data::lower(entry.text(AnimationTreeNodeFile));
+            if (dpl::motionName(name) && name.size()<sizeof(dpl::MotionTrack::node) &&
+                dpl::motionName(clip) && game.contains(clip)) files.emplace(name,clip);
+        }
+        const auto add = [&](Motion action, const std::string &name) {
+            if (!files.count(name)) return;
+            for (const auto &s : sources)
+                if (s.node==name || (action!=Motion::named && action==s.action)) return;
+            sources.push_back({action,name,files.at(name),drawn || action!=Motion::named});
+        };
+        if (request.combat) {
+            add(Motion::attack,"attk_v1");
+            add(Motion::attack,"fire");
+            add(Motion::hit,"hvydam");
+        }
+        for (const auto &requested : request.names) {
+            if (files.count(requested)) add(Motion::named,requested);
+            else for (const auto &[node,clip] : files) if (clip==requested) {
+                add(Motion::named,node);
+                break;
+            }
+        }
+    };
+    read(outfit.weaponTree,true,false);
+    if (outfit.appearance==data::nullRef) {
+        // The preset male elf has no saved appearance record.
+        read("combat_humanoid.anb",true,true);
+        read("humanoid.anb",false,true);
+    } else {
+        const Table appearance(game,"apr_base");
+        read(appearance.text(outfit.appearance,0xde80b418),true,true);
+        read(appearance.text(outfit.appearance,0x500976ec),false,true);
+    }
+    return sources;
+}
 
 float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
                         Word record, const std::string &name, Word lod, Word maxSize,
@@ -578,6 +689,7 @@ void residents(Pack &pack, const Installation &game, const data::fs::path &save,
             const auto actor = actors[candidate.second];
             Pack guest;
             guest.compressed = true;
+            guest.motionRequest = pack.motionRequest;
             float seconds = 0;
             try {
                 const auto loop = animations.text(actor.number(SavegameObjectLoopingAnimation),0x7a398af9);

@@ -66,5 +66,6 @@ private:
     AssetPack(const std::string &resource, const Header &h, std::uint32_t size)
         : campaignArea(resource), header(h), fileSize(size) {}
     void validateTables() const;
+    void validateMotions() const;
 };
 } // namespace dao::vita

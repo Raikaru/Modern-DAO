@@ -24,7 +24,8 @@ enum MeshFlag : std::uint32_t {
     cutout = 1, player = 2, billboard = 4, unlit = 8, twoSided = 16,
     placeable = 32, // Rigid instance ranges require the matching DPL1 table.
     sharedResident = 64, // First mesh of a resident with extra DPL1 placements.
-    navigationGrid = 128 // First resident mesh when DPL1 includes NAV1.
+    navigationGrid = 128, // First resident mesh when DPL1 includes NAV1.
+    motionSet = 256 // First mesh of a rig with extra MOT1 animation tracks.
 };
 enum TextureFormat : std::uint32_t { rgba8 = 0, bc1 = 1, bc3 = 3 };
 

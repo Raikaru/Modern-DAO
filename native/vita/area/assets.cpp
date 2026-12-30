@@ -117,17 +117,19 @@ std::uint32_t crc32(const void *data, std::size_t length)
 }
 
 dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &meshes,
-                          const std::vector<Instance> &instances, const Population &population)
+                          const std::vector<Instance> &instances, const Population &population,
+                          const std::vector<Palette> &palettes)
 {
     File file(path);
     require(file.size>=sizeof(dpl::Header) && file.size<=byteLimit,"INVALID PLACEABLE SIZE");
     std::vector<std::uint8_t> bytes;
     file.read(bytes,file.size);
-    return decode(bytes,meshes,instances,population);
+    return decode(bytes,meshes,instances,population,palettes);
 }
 
 dpl::Data dpl::Data::decode(const std::vector<std::uint8_t> &bytes, const std::vector<Mesh> &meshes,
-                            const std::vector<Instance> &instances, const Population &population)
+                            const std::vector<Instance> &instances, const Population &population,
+                            const std::vector<Palette> &palettes)
 {
     require(bytes.size()>=sizeof(dpl::Header) && bytes.size()<=byteLimit,"INVALID PLACEABLE SIZE");
     dpl::Header h{};
@@ -178,6 +180,18 @@ dpl::Data dpl::Data::decode(const std::vector<std::uint8_t> &bytes, const std::v
         std::vector<GridRun> runs;
         read(runs,table.count);
         d.navigation = NavigationGrid(table,std::move(runs));
+    }
+    if (next("MOT1")) {
+        MotionHeader table;
+        require(bytes.size()-cursor>=sizeof(table),"SHORT MOTION HEADER");
+        std::memcpy(&table,bytes.data()+cursor,sizeof(table));
+        cursor += sizeof(table);
+        require(table.tracks && table.tracks<=Motions::limit && table.samples && !palettes.empty() &&
+                crc32(palettes.data(),palettes.size()*sizeof(Palette))==table.paletteChecksum,
+                "MOTION PALETTE MISMATCH");
+        read(d.motions.tracks,table.tracks);
+        read(d.motions.samples,table.samples);
+        read(d.motions.events,table.events);
     }
     require(std::count_if(meshes.begin(),meshes.end(),[](const Mesh &m) {
         return (m.flags&navigationGrid)!=0;
@@ -306,15 +320,16 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     }
     data.validateTables();
     if (std::any_of(data.meshes.begin(),data.meshes.end(),[](const Mesh &m) {
-            return m.flags & (placeable|sharedResident|navigationGrid);
+            return m.flags & (placeable|sharedResident|navigationGrid|motionSet);
         })) {
-        data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances,rigs);
+        data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances,rigs,data.palettes);
         for (const auto &actor : data.placeables.actors) {
             auto &r = data.population.residents[data.population.count++];
             r = rigs.residents[actor.rig];
             std::copy_n(actor.feet,3,r.actor.spawn);
             r.actor.yaw = actor.yaw;
         }
+        data.validateMotions();
     }
     if (textureBudget) {
         data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
@@ -351,9 +366,60 @@ AssetPack::BoneRange AssetPack::bonesFor(unsigned mesh) const
 void AssetPack::validate() const
 {
     validateTables();
+    validateMotions();
     require(streamed ? (texels.empty() && streamed.originals.size() == header.textures &&
                         streamed.tails.size() == header.textures && streamed.textureBytes == header.textureBytes)
                      : texels.size() == header.textureBytes, "INCOMPLETE TEXTURES");
+}
+
+void AssetPack::validateMotions() const
+{
+    const auto &motions = placeables.motions;
+    const auto leader = std::find_if(meshes.begin(),meshes.end(),[](const Mesh &m) { return m.flags&player; });
+    const auto trackBones = [&](unsigned first) -> unsigned {
+        if (first==unsigned(leader-meshes.begin())) return hasCompanion() ? member.firstBone : partyBones();
+        if (hasCompanion() && first==member.firstMesh) return partyBones()-member.firstBone;
+        for (unsigned i=0; i<rigCount(); ++i) {
+            const auto mesh = population.residents[i].actor.firstMesh;
+            if (mesh==first) return bonesFor(mesh).count;
+        }
+        return 0;
+    };
+    const auto validName = [](const auto &s) {
+        return std::memchr(s,0,sizeof(s)) && dpl::motionName(s);
+    };
+    unsigned next = 0, nextEvent = 0;
+    std::ptrdiff_t sets = 0;
+    for (const auto &track : motions.tracks) {
+        require(track.firstMesh<meshes.size() && (meshes[track.firstMesh].flags&motionSet) &&
+                track.bones && track.bones<=256 && track.bones==trackBones(track.firstMesh) &&
+                track.frames>=2 && track.frames<=451 && track.seconds>0 && track.seconds<15 &&
+                track.action<=Motion::hit && validName(track.node) && validName(track.resource) &&
+                track.linearScale>0 && track.linearScale<=1 && track.translationScale>0 &&
+                track.translationScale<=32 && track.firstSample==next &&
+                track.firstEvent==nextEvent && track.events<=motions.events.size()-nextEvent &&
+                range(next,track.bones*track.frames,unsigned(motions.samples.size())),"INVALID MOTION TRACK");
+        next += track.bones*track.frames;
+        for (unsigned i=0; i<track.events; ++i) {
+            const auto &event = motions.events[nextEvent++];
+            require(event.validTime(track.seconds) &&
+                    std::memchr(event.text,0,sizeof(event.text)),"INVALID MOTION EVENT");
+        }
+        bool first = true;
+        for (const auto &old : motions.tracks) {
+            if (&old==&track) break;
+            if (old.firstMesh!=track.firstMesh) continue;
+            require((track.action==Motion::named || old.action!=track.action) &&
+                    (track.animationRow==~0u || old.animationRow!=track.animationRow) &&
+                    !world::equal(old.node,track.node),"AMBIGUOUS MOTION TRACK");
+            first = false;
+        }
+        sets += first;
+    }
+    require(next==motions.samples.size() && nextEvent==motions.events.size() &&
+            std::count_if(meshes.begin(),meshes.end(),[](const Mesh &m) {
+                return (m.flags&motionSet)!=0;
+            })==sets,"UNBOUND MOTION SET");
 }
 
 void AssetPack::validateTables() const
@@ -404,7 +470,8 @@ void AssetPack::validateTables() const
         const auto &m = meshes[mesh];
         require(m.texture < h.textures &&
                 !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident |
-                              navigationGrid)) &&
+                              navigationGrid | motionSet)) &&
+                (!(m.flags & motionSet) || ((m.flags & player) && m.firstSkin!=noSkin)) &&
                 (!(m.flags & (sharedResident|navigationGrid)) || (populated && (m.flags & player))) &&
                 (!(m.flags & placeable) || !(m.flags & (player | billboard))) &&
                 range(m.firstVertex, m.vertexCount, h.vertices) && m.vertexCount <= 64000 &&

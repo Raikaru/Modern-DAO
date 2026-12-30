@@ -63,6 +63,16 @@ quat decodeRotation48(const std::array<std::uint16_t,3> &words)
 namespace {
 using animation::Clip;
 
+struct Action {
+    MotionSource source;
+    Clip clip;
+};
+
+struct DrawnWeapon {
+    Word slot, bone;
+    mat4 local;
+};
+
 struct Bone {
     Word parent;
     std::string name;
@@ -132,7 +142,8 @@ struct Rig {
             if (child.tag()=="node" || child.tag()=="mshh") visit(child,parent,depth+1);
     }
 
-    std::vector<mat4> pose(const Clip &clip, Word time, const std::vector<Word> &palette) const
+    std::vector<mat4> pose(const Clip &clip, Word time, const std::vector<Word> &palette,
+                           const std::vector<DrawnWeapon> *drawn = nullptr) const
     {
         std::vector<mat4> world;
         for (const auto &bone : nodes) {
@@ -149,6 +160,8 @@ struct Rig {
         }
         std::vector<mat4> result;
         for (Word i : palette) result.push_back(world.at(i)*nodes[i].inverseBind);
+        if (drawn) for (const auto &weapon : *drawn)
+            result.at(weapon.slot) = world.at(weapon.bone)*weapon.local;
         return result;
     }
 };
@@ -203,7 +216,7 @@ Word paletteIndex(std::vector<Word> &palette, Word id)
 // matrix because its bind-space transforms cancel against inverse bind.
 std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
                         Rig &base, std::vector<Word> &palette,
-                        bool head, const Clip &rest, const Clip &walk)
+                        bool head, const Clip &rest, const Clip &walk, const std::vector<Action> &actions)
 {
     require(part.kind(MMHMeshBonesUsed)==0x80000004u,"Expected a bone list");
     const size_t offset = part.get<Word>(MMHMeshBonesUsed);
@@ -217,8 +230,11 @@ std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
         if (head) {
             while (rig.nodes.at(node).parent!=data::nullRef) {
                 const auto &name = rig.nodes[node].name;
-                if (rest.tracks.count(name+"_rotation") || rest.tracks.count(name+"_translation") ||
-                    walk.tracks.count(name+"_rotation") || walk.tracks.count(name+"_translation")) break;
+                const auto moves = [&](const Clip &clip) {
+                    return clip.tracks.count(name+"_rotation") || clip.tracks.count(name+"_translation");
+                };
+                if (moves(rest) || moves(walk) || std::any_of(actions.begin(),actions.end(),
+                    [&](const Action &a) { return moves(a.clip); })) break;
                 node = rig.nodes[node].parent;
             }
         }
@@ -322,8 +338,8 @@ struct Bounds {
     }
 };
 
-void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palette,
-          const Clip &rest, const Clip &loop, Word samples)
+float bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palette,
+           const Clip &rest, const Clip &loop, Word samples)
 {
     auto &h = pack.header;
     const Word frames = samples ? samples : Word(std::lround(loop.duration*30));
@@ -332,6 +348,7 @@ void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palet
     h.fps = frames / loop.duration;
     h.bones = Word(palette.size());
     std::vector<Bounds> bounds(pack.meshes.size()-first);
+    float standingFloor = 0;
     for (Word frame = 0; frame < h.frames; ++frame) {
         auto pose = !frame ? rig.pose(rest,0,palette) :
                             rig.pose(loop,Word(std::lround(65535.*(frame-1)/frames)),palette);
@@ -351,6 +368,7 @@ void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palet
             }
             floor = std::min(floor,current[i].lo.z);
         }
+        if (!frame) standingFloor = floor;
         for (size_t i = 0; i < current.size(); ++i) {
             bounds[i].include(current[i].lo - vec3(0,0,floor));
             bounds[i].include(current[i].hi - vec3(0,0,floor));
@@ -374,6 +392,82 @@ void bake(Pack &pack, Word first, const Rig &rig, const std::vector<Word> &palet
         instance.radius = glm::length(b.hi-b.lo)*.5f;
         pack.instances.push_back(instance);
     }
+    return standingFloor;
+}
+
+void appendEvents(const data::Installation &game, const Action &action, dpl::Motions &out, dpl::MotionTrack &track)
+{
+    track.firstEvent = Word(out.events.size());
+    const auto &file = action.source.file;
+    const auto name = file.substr(0,file.rfind('.'))+".evt";
+    if (!game.contains(name)) return;
+    const Gff events(game.read(name),"EVT ");
+    for (auto entry : events.root().children(AnimationEventList)) {
+        require(entry.kind(AnimationEventTime)==9,"Expected a double animation event time");
+        MotionEvent cue{};
+        cue.seconds = entry.get<double>(AnimationEventTime);
+        cue.type = entry.number(AnimationEventID);
+        cue.target = entry.number(AnimationEventTarget);
+        const auto text = entry.text(AnimationEventString);
+        require(cue.validTime(track.seconds) && text.size()<sizeof(cue.text),"Invalid motion event");
+        std::copy(text.begin(),text.end(),cue.text);
+        out.events.push_back(cue);
+        ++track.events;
+    }
+}
+
+void bakeAction(Pack &pack, const data::Installation &game, Word first, const Rig &rig, const std::vector<Word> &palette,
+                float standingFloor, const Action &action, const std::vector<DrawnWeapon> &weapons)
+{
+    auto &out = pack.placeables.motions;
+    const auto &clip = action.clip;
+    dpl::MotionTrack track{};
+    track.firstMesh = first;
+    track.firstSample = Word(out.samples.size());
+    track.action = action.source.action;
+    const auto &rows = pack.motionRequest.animationRows;
+    if (auto it = rows.find(action.source.node); it!=rows.end()) track.animationRow = it->second;
+    track.seconds = clip.duration;
+    appendEvents(game,action,out,track);
+    track.frames = 1 + std::max(1u,Word(std::lround(clip.duration*30)));
+    track.bones = Word(palette.size());
+    const auto count = track.frames*track.bones;
+    require(out.tracks.size()<dpl::Motions::limit &&
+            out.samples.size()+count<=dpl::byteLimit/sizeof(dpl::MotionSample),"Motion set exceeds 4 MiB");
+    std::copy(action.source.node.begin(),action.source.node.end(),track.node);
+    std::copy(action.source.file.begin(),action.source.file.end(),track.resource);
+    std::vector<Palette> frames;
+    frames.reserve(count);
+    float linear = 1, translation = 1;
+    for (Word i=0; i<track.frames; ++i) {
+        const auto time = Word(std::lround(65535.*i/(track.frames-1)));
+        const auto pose = rig.pose(clip,time,palette,action.source.drawn ? &weapons : nullptr);
+        for (auto transform : pose) {
+            // Preserve vertical root movement, including airborne frames.
+            // A swinging weapon must never lift the actor off the ground.
+            transform[3].z -= standingFloor;
+            auto &matrix = frames.emplace_back();
+            for (int r=0; r<3; ++r) for (int c=0; c<4; ++c) {
+                const float value = transform[c][r];
+                require(std::isfinite(value),"Invalid motion transform");
+                auto &peak = c==3 ? translation : linear;
+                peak = std::max(peak,std::abs(value));
+                matrix.m[4*r+c] = value;
+            }
+        }
+    }
+    track.linearScale = linear/32767.f;
+    track.translationScale = translation/32767.f;
+    require(track.linearScale<=1 && track.translationScale<=32,"Motion transform out of range");
+    for (const auto &matrix : frames) {
+        auto &sample = out.samples.emplace_back();
+        for (int i=0; i<12; ++i) {
+            const auto scale = i%4==3 ? track.translationScale : track.linearScale;
+            sample.m[i] = std::int16_t(std::lround(matrix.m[i]/scale));
+        }
+    }
+    out.tracks.push_back(track);
+    pack.meshes.at(first).flags |= motionSet;
 }
 } // namespace
 
@@ -396,6 +490,14 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
     const Word first = Word(pack.meshes.size());
     Rig base;
     std::vector<Word> palette;
+    std::vector<Action> actions;
+    std::vector<DrawnWeapon> weapons;
+    for (auto source : motionSources(game,outfit,pack.motionRequest)) {
+        Clip clip(game.read(source.file),false);
+        // Partial overlays need blending with a live underlying motion.
+        if (!clip.tracks.count("root_rotation") || !clip.tracks.count("root_translation")) continue;
+        actions.push_back({std::move(source),std::move(clip)});
+    }
     const MorphNode unchanged;
     std::set<std::string> applied;
     for (const auto &model : outfit.parts) {
@@ -413,16 +515,33 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
             base.byBone = rig.byBone;
         }
         require(!rig.parts.empty(),"Missing skinned model parts");
+        Word weaponSlot = data::nullRef;
+        if (!model.socket.empty()) {
+            const auto id = base.find(model.socket);
+            require(id<base.nodes.size(),"Missing weapon socket on body rig");
+            if (std::any_of(actions.begin(),actions.end(),[](const Action &a){ return a.source.drawn; })) {
+                const auto held = base.find(model.drawnSocket);
+                require(held<base.nodes.size(),"Missing drawn weapon socket on body rig");
+                // Isolate the prop slot so an animated body vertex using
+                // the same sheathed bone keeps its ordinary skin matrix.
+                require(palette.size()<256,"Weapon exceeds byte bone range");
+                weaponSlot = Word(palette.size());
+                palette.push_back(id);
+                auto sheath = base.nodes[id].bind, hand = base.nodes[held].bind;
+                sheath[3].y += model.displacement;
+                hand[3].y += model.drawnDisplacement;
+                weapons.push_back({weaponSlot,held,base.nodes[held].inverseBind*hand*glm::inverse(sheath)});
+            } else weaponSlot = paletteIndex(palette,id);
+        }
         for (const auto &[part,transform] : rig.parts) {
             Surface surface;
             if (!model.socket.empty()) {
                 const Word id = base.find(model.socket);
-                require(id<base.nodes.size(),"Missing weapon socket on body rig");
                 surface.rigid = true;
-                surface.bones.push_back(paletteIndex(palette,id));
+                surface.bones.push_back(weaponSlot);
                 surface.attachment = base.nodes[id].bind*transform;
                 surface.attachment[3].y += model.displacement;
-            } else surface.bones = remap(part,body,rig,base,palette,model.head,rest,loop);
+            } else surface.bones = remap(part,body,rig,base,palette,model.head,rest,loop,actions);
             const auto key = data::lower(part.text(MMHName));
             const auto node = model.head ? outfit.morph.find(key) : outfit.morph.end();
             const auto &morph = node==outfit.morph.end() ? unchanged : node->second;
@@ -441,7 +560,8 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
     }
     for (const auto &[name,node] : outfit.morph)
         require(node.positions.empty() || applied.count(name),"Unused face morph stream");
-    bake(pack,first,base,palette,rest,loop,samples);
+    const float floor = bake(pack,first,base,palette,rest,loop,samples);
+    for (const auto &action : actions) bakeAction(pack,game,first,base,palette,floor,action,weapons);
 }
 
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize)

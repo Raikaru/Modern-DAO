@@ -100,6 +100,37 @@ placement identity. Unsupported starts, dormant actors and moving party
 members never trigger the search. Campaign staging refuses an unresolved
 active placement.
 
+## Playing actor actions
+
+With [actor actions](../convert/README.md#actor-actions) in the area pack,
+use `MotionActor::hero()`, `MotionActor::companion()` or
+`MotionActor::resident(slot)`. The slot is the placement index even if
+several placements share a rig. For example, a campaign event can call
+`scene.playMotion(actor, Motion::attack)` or
+`scene.playMotion(actor, Motion::hit, 0.5f)`. The same interface accepts
+an unsigned animation row or a case-insensitive ANB node or ANI filename.
+`scene.hasMotion(actor, key)` checks the loaded rig and
+`scene.motionDuration(actor, key)` returns the authored length in seconds
+or zero for an unavailable clip.
+
+`scene.motionEvents(actor, key)` returns an immutable range valid while
+the scene is alive. Iterate it for the event's `type`, `target`, original
+`seconds` and `value()` string view. The range is empty for absent clips
+or missing EVT files. Playback speed changes leave these source times
+unchanged. A caller that schedules combat events scales time by the
+requested playback duration divided by the original duration.
+
+A duration of zero on play uses the original length. An invalid request
+or inactive resident returns false and leaves any current action alone.
+Starting a new action replaces the previous one. `scene.stopMotion(actor)`
+or the end of the action returns to the underlying idle or movement pose.
+Each participant retains a reusable vertex stream allocated on first play.
+Only visible participants require action skinning. The fixed simulation
+clock controls playback time and repeated views do not advance the clock.
+These one-shots never apply root movement, decide hits or trigger scripts.
+The caller supplies events. The current path has no additive layers,
+automatic weapon transitions or crossfades.
+
 ## Build and test on a PC
 
 Use CMake 3.22 or newer, C17, C++17, Ninja and the single-precision

@@ -467,6 +467,163 @@ struct DryRun final : Renderer {
     }
 };
 
+void combatMotions()
+{
+    dao::collision::Area floor;
+    auto &ground = floor.actors.emplace_back().shapes.emplace_back();
+    ground.extents = {12,12,.5f};
+    ground.local.position.z = -.5f;
+    ground.mask = 0x20;
+    AssetPack pack;
+    pack.collision = packCollision(floor);
+    auto &h = pack.header;
+    h.version = populatedPartyVersion;
+    h.collisionBytes = unsigned(pack.collision.size());
+    h.meshes = h.instances = h.bones = 3;
+    h.vertices = h.indices = h.skins = 9;
+    h.frames = 2;
+    h.textures = 1;
+    h.textureBytes = 4;
+    pack.textures = {{1,1,rgba8,1,0,4}};
+    pack.texels.resize(4,255);
+    pack.member = {1,1,{-1,0,0},0,1.6f,.35f};
+    pack.fileSize = sizeof(Header)+3*(sizeof(Mesh)+sizeof(Instance))+sizeof(Texture)+9*(sizeof(Skin)+
+                    sizeof(Vertex))+10*sizeof(std::uint16_t)+6*sizeof(Palette)+sizeof(PartyMember)+
+                    sizeof(Population)+4;
+    auto &motions = pack.placeables.motions;
+    for (unsigned i=0; i<3; ++i) {
+        pack.meshes.push_back({3*i,3,3*i,3,0,player|motionSet,3*i});
+        auto &instance = pack.instances.emplace_back();
+        instance.mesh = i;
+        std::copy(gfx::identity.begin(),gfx::identity.end(),instance.model);
+        instance.radius = 1;
+        for (unsigned j=0; j<3; ++j) {
+            pack.vertices.push_back({0,0,float(j),0xff778899u,0,0,0,127,0,0});
+            pack.skins.push_back({{std::uint8_t(i==1),0,0,0},{255,0,0,0}});
+            pack.indices.push_back(std::uint16_t(j));
+        }
+        for (int sign : {1,-1}) {
+            auto &track = motions.tracks.emplace_back();
+            track.firstMesh = i;
+            track.firstSample = unsigned(motions.samples.size());
+            track.frames = 2;
+            track.bones = 1;
+            track.action = sign==1 ? Motion::attack : Motion::hit;
+            track.animationRow = sign==1 ? 107 : 141;
+            track.firstEvent = unsigned(motions.events.size());
+            if (sign==1) {
+                track.events = 2;
+                motions.events.push_back({.20,2,1,""});
+                motions.events.push_back({.43,1,1,"|Left"});
+            }
+            track.seconds = 1;
+            track.translationScale = track.linearScale = .01f;
+            std::strcpy(track.node,sign==1 ? "attack_node" : "hit_node");
+            std::strcpy(track.resource,sign==1 ? "sample.swing.ani" : "sample.hit.ani");
+            auto &p = pack.palettes.emplace_back();
+            p.m[0] = p.m[5] = p.m[10] = 1;
+            for (int x : {100,300}) {
+                auto &sample = motions.samples.emplace_back();
+                sample.m[0] = sample.m[5] = sample.m[10] = 100;
+                sample.m[3] = std::int16_t(x*sign);
+            }
+        }
+    }
+    pack.meshes[2].flags |= sharedResident;
+    world::Area area;
+    area.strings = {0,'r',0};
+    for (unsigned i=0; i<3; ++i) {
+        auto &o = area.objects.emplace_back();
+        o.type = world::Type::creature;
+        o.record = 10+i;
+        o.resource = 1;
+        o.feet = {float(i),4,0};
+        pack.population.residents[i] = {{2,2,{o.feet.x,4,0},0,1.6f,.35f},1};
+        ++pack.population.count;
+        if (i) pack.placeables.actors.push_back({o.record,10,0,1,{o.feet.x,4,0},0});
+    }
+    pack.validate();
+    const auto reject = [&](auto change) {
+        auto bad = pack;
+        change(bad.placeables.motions);
+        invalid([&] { bad.validate(); });
+    };
+    reject([](auto &m) { m.tracks[1].frames = ~0u; });
+    reject([](auto &m) { m.tracks[2].linearScale = NAN; });
+    reject([](auto &m) { m.tracks[5].firstSample = 0; });
+    reject([](auto &m) { m.tracks[3].action = Motion::attack; });
+    reject([](auto &m) { m.tracks[3].animationRow = 107; });
+    reject([](auto &m) { m.tracks[3].firstEvent = 2; });
+    reject([](auto &m) { m.tracks[0].events = ~0u; });
+    reject([](auto &m) { m.events[0].seconds = NAN; });
+    reject([](auto &m) { m.events[0].seconds = 1.25; });
+    reject([](auto &m) { std::memset(m.events[2].text,'x',sizeof(m.events[2].text)); });
+    reject([](auto &m) { m.events.pop_back(); });
+    reject([](auto &m) { m.samples.pop_back(); });
+    reject([](auto &m) { m.tracks[0].bones = 2; });
+    reject([](auto &m) { std::memset(m.tracks[4].resource,'x',sizeof(m.tracks[4].resource)); });
+
+    Scene reference(pack,1,&area);
+    DryRun renderer;
+    Scene scene(std::move(pack),renderer,1,&area);
+    const auto hero = MotionActor::hero(), companion = MotionActor::companion();
+    const auto a = MotionActor::resident(0), b = MotionActor::resident(1);
+    const auto events = scene.motionEvents(a,Motion::attack);
+    expect(events.size()==2 && events.begin()[1].type==1 && events.begin()[1].target==1 &&
+           events.begin()[1].value()=="|Left" && events.begin()[1].seconds==.43 &&
+           scene.motionEvents(b,107u).begin()==events.begin() &&
+           scene.motionEvents(hero,"attack_node").size()==2 &&
+           scene.motionEvents(b,Motion::hit).empty() && scene.motionEvents(a,0u).empty(),
+           "Event range or original impact time changed");
+    expect(scene.hasMotion(a,Motion::attack) && scene.motionDuration(b,"sample.HIT.ani")==1 &&
+           scene.motionDuration(hero,107u)==1 && !scene.hasMotion(hero,~0u) && scene.hasMotion(b,141u) &&
+           !scene.playMotion(a,88u) && !scene.playMotion(hero,~0u) &&
+           scene.motionDuration(companion,"ATTACK_NODE")==1 && !scene.hasMotion(hero,"missing") &&
+           !scene.playMotion(MotionActor::resident(3),Motion::attack) &&
+           !scene.playMotion(hero,Motion::hit,NAN) && !scene.playMotion(b,Motion::hit,-1),
+           "motion availability or validation");
+    expect(scene.playMotion(hero,107u) && scene.playMotion(companion,"sample.hit.ani") &&
+           scene.playMotion(a,"ATTACK_NODE") && scene.playMotion(b,Motion::hit,2),
+           "independent motion starts");
+    Frame frame;
+    const auto x = [&](unsigned mesh, float slot=0) {
+        for (const auto &draw : frame.batches) {
+            if (draw.mesh!=mesh || (mesh==2 && draw.model[12]!=slot)) continue;
+            expect(draw.animated && draw.animated[0].rgba==0xff778899u,"motion lost vertex metadata");
+            return draw.animated[0].x;
+        }
+        throw std::runtime_error("missing motion draw");
+    };
+    for (unsigned i=0; i<15; ++i) {
+        scene.tick({});
+        reference.tick({});
+    }
+    scene.prepare(frame,960,544);
+    expect(x(0)==2 && x(1)==-2 && x(2)==2 && x(2,1)==-1.5f && x(2,2)==0,
+           "crossed party palettes, speeds or shared residents");
+    scene.prepare(frame,960,544,.5f);
+    expect(std::abs(x(0)-(2.f-1.f/30))<.0001f,"fractional motion sample");
+    scene.prepare(frame,960,544);
+    expect(x(0)==2 && x(2,1)==-1.5f,"repainting advanced an action");
+    scene.stopMotion(hero);
+    expect(scene.setResidentActive(0,false) && !scene.playMotion(a,Motion::hit) &&
+           scene.setResidentActive(0,true),"inactive resident accepted an action");
+    scene.prepare(frame,960,544);
+    expect(x(0)==0 && x(2)==0 && x(2,1)==-1.5f,"stopped motion leaked or removed another");
+    for (unsigned i=0; i<15; ++i) {
+        scene.tick({});
+        reference.tick({});
+    }
+    scene.prepare(frame,960,544);
+    const auto settled = scene.companion().feet(), expected = reference.companion().feet();
+    expect(x(1)==0 && x(2,1)==-2 && settled.x==expected.x && settled.y==expected.y &&
+           settled.z==expected.z && scene.leaderFacing()==reference.leaderFacing(),
+           "native duration or simulation changed");
+    scene.reset();
+    scene.prepare(frame,960,544);
+    expect(x(2,1)==0,"reset retained an action");
+}
+
 void small()
 {
     constexpr auto steps = "720 8 1 0 4 72,0,625,0,0,0 72,0,-625,0,0,0 36,0,0,1000,-500,0";
@@ -730,6 +887,7 @@ int main(int argc, char **argv) try
     residentActivation();
     placeableActivation();
     sharedActors();
+    combatMotions();
     if (argc == 1) return 0;
     DryRun renderer;
     const std::string directory = argv[1];

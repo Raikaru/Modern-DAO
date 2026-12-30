@@ -32,6 +32,7 @@ struct Options {
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
     bool useAreaActors = false, inactiveActors = false;
     bool placeables = false;
+    MotionRequest motions;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
     Word actorInstances = 0;
@@ -88,6 +89,7 @@ std::string addCompanion(Pack &pack, const data::Installation &game, const fs::p
     const auto &party = options.partySave.empty() ? local : visiting;
     Pack guest;
     guest.compressed = true;
+    guest.motionRequest = pack.motionRequest;
     const Word limit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
     std::string tag;
     try {
@@ -133,6 +135,8 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     const auto scene = scene::load(game,layout,false);
     Pack pack;
     pack.compressed = options.compressed;
+    pack.motionRequest = options.motions;
+    resolveMotionRows(game,pack.motionRequest);
     auto &h = pack.header;
     h.spawn[0] = start.feet.x;
     h.spawn[1] = start.feet.y;
@@ -174,6 +178,11 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
             residents(pack,game,save,party,options.residentCount,lod,size,options.optionalActors);
         }
     }
+    if (!pack.motionRequest.empty()) {
+        const auto &motions = pack.placeables.motions;
+        require(!motions.empty(),"No requested full-body animations available");
+        std::printf("motion_tracks=%zu motion_samples=%zu\n",motions.tracks.size(),motions.samples.size());
+    }
     if (options.packedCollision) {
         const auto bytes = packCollision(bodies);
         pack.write(folder/area.name,{bytes.data(),bytes.size()});
@@ -203,7 +212,8 @@ int run(int argc, char **argv)
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
                            "Actor options include [--saved-player] [--with-companion] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
-                           "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables]\n"
+                           "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables] "
+                           "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -216,6 +226,7 @@ int run(int argc, char **argv)
         if (key == "--allow-missing-actors") { options.optionalActors = true; continue; }
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }
         if (key == "--placeables") { options.placeables = true; continue; }
+        if (key == "--combat-motions") { options.motions.combat = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
         if (key == "--packed-collision") { options.packedCollision = true; continue; }
@@ -227,6 +238,10 @@ int run(int argc, char **argv)
         else if (key == "--resource") resource = data::lower(value);
         else if (key == "--waypoint") waypoint = data::lower(value);
         else if (key == "--save") save = value;
+        else if (key == "--motion") {
+            require(dpl::motionName(value) && options.motions.names.size()<16,"Invalid or excessive motion names");
+            options.motions.names.push_back(data::lower(value));
+        }
         else if (key == "--party-save") {
             require(*value, "Empty party save path");
             options.partySave = value;
@@ -273,6 +288,7 @@ int run(int argc, char **argv)
     const bool invalidCompanion = save.empty() || selected!="all" || !options.character ||
                                   options.simplify || options.packedCollision;
     if (gamePath.empty() || folder.empty() ||
+        (!options.motions.empty() && (resource.empty() || !options.character || companionOnly)) ||
         (actors && (selected=="all" || !options.character || companionOnly)) ||
         (options.optionalActors && !options.withCompanion && !options.residentCount) ||
         (options.actorInstances && (resource.empty() || !options.useAreaActors)) ||

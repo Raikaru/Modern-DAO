@@ -59,6 +59,11 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
     const Word skinBase = Word(area.skins.size());
     const Word textureBase = Word(area.textures.size());
     const Word byteBase = Word(area.pixels.size());
+    auto &motions = area.placeables.motions;
+    const auto &extra = guest.placeables.motions;
+    if (motions.tracks.size()+extra.tracks.size()>dpl::Motions::limit ||
+        motions.samples.size()+extra.samples.size()>dpl::byteLimit/sizeof(dpl::MotionSample))
+        throw std::length_error("Combined motion set exceeds handheld limits");
     for (const auto &m : guest.meshes) {
         if (!(m.flags & player) || (m.flags & billboard) || m.texture >= guest.textures.size() ||
             !m.vertexCount || m.vertexCount > maxMeshVertices || !m.indexCount || m.indexCount%3 ||
@@ -104,6 +109,14 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
     const PartyMember actor{meshBase,a.bones,{g.spawn[0],g.spawn[1],g.spawn[2]},g.yaw,g.height,g.radius};
     if (resident) area.population.residents[area.population.count++] = {actor,seconds};
     else area.member = actor;
+    for (auto track : extra.tracks) {
+        track.firstMesh += meshBase;
+        track.firstSample += Word(motions.samples.size());
+        track.firstEvent += Word(motions.events.size());
+        motions.tracks.push_back(track);
+    }
+    motions.samples.insert(motions.samples.end(),extra.samples.begin(),extra.samples.end());
+    motions.events.insert(motions.events.end(),extra.events.begin(),extra.events.end());
     for (auto m : guest.meshes) {
         m.firstVertex += vertexBase;
         m.firstIndex += indexBase;

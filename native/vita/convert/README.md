@@ -275,8 +275,8 @@ Sharing requires identical creature templates, the same initial pose and
 no appearance or equipment override in either placement. Repeated actors
 share an idle animation clock, mesh, textures and posed vertices. They
 have individual headings, lighting, collision bodies, activity and script
-identities. This is suitable for stationary actors. Independently acting
-combatants need their own pose when they start different actions.
+identities. [Actor actions](#actor-actions) give each participating
+placement its own posed vertices until its action ends.
 
 The converter records the additional placements in the optional ACT1
 section of a same-name DPL1 file. Keep this file with the DAV and BIN
@@ -301,6 +301,39 @@ The tour's actor limit and its residents counter still refer to rigs.
 Draw counts include every visible placement. The renderer keeps contact
 shadows for the party and nearest visible residents up to the existing
 combined limit of 16.
+
+## Actor actions
+
+Add `--combat-motions` to a `--resource` conversion to include a full-body
+attack and heavy hit reaction where the actor's animation trees provide
+them. Weapon class and equipped hand slots select the weapon tree. The
+appearance's combat and normal trees provide further clips. The converter
+uses `attk_v1` or `fire` for the attack and `hvydam` for the hit. A weapon
+on a sheath socket moves to its equipped hand socket during combat.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource bed100ar_forest_clearing \
+        --waypoint bed100wp_from_ruins --saved-player --party-save "$PARTY_SAVE" \
+        --area-actors 12 --actor-instances 52 --inactive-actors --resident-lod 3 \
+        --player-lod 2 --max-texture 256 --bc --packed-collision --simplify \
+        --combat-motions --motion 606
+
+Repeat `--motion` up to 16 times to select additional full-body actions
+by `anim_base` or `anim_combat` row, ANB node name or ANI resource name.
+For example, row 606 requests `ambgreetingwave`. Each rig resolves its own
+file. Check availability with [Scene](../area/README.md#playing-actor-actions)
+before relying on a particular clip. A missing tree entry, prone starting
+pose or partial overlay without root translation and rotation omits that
+action. If no requested clip can be packed, conversion fails.
+
+The optional MOT1 section in DPL1 stores up to 256 tracks. Each track
+has an original duration, identifiers and a sequence of rig-local skin
+matrices at about 30 Hz, including the end pose. Separate per-track
+scales quantize linear and translation terms to signed 16-bit values.
+Each bone sample occupies 24 bytes. If a matching EVT exists, its records
+retain the original double-precision times, numeric types and targets,
+and text values in source order. The 4 MiB DPL limit includes NAV1,
+ACT1 and any doors. Keep the new DPL with its matching DAV. The reader
+checks the palette checksum, rig bindings, names, event and sample ranges.
 
 ## Doors from original area placements
 

@@ -29,7 +29,7 @@ void writeVector(std::ofstream &out, const std::vector<T> &data)
 }
 
 void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<Instance> &instances,
-                     const Population &rigs)
+                     const Population &rigs, const std::vector<Palette> &palettes)
 {
     dpl::Header h{};
     h.instanceChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(instances.data()),
@@ -66,6 +66,19 @@ void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<I
         table.populationChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(&rigs),sizeof(rigs)));
         put(&table,1);
         put(d.navigation.cells().data(),table.count);
+    }
+    if (!d.motions.empty()) {
+        dpl::MotionHeader table{};
+        require(!palettes.empty() && d.motions.tracks.size()<=dpl::Motions::limit,"Invalid motion set");
+        table.tracks = Word(d.motions.tracks.size());
+        table.samples = Word(d.motions.samples.size());
+        table.events = Word(d.motions.events.size());
+        table.paletteChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(palettes.data()),
+                                           Word(palettes.size()*sizeof(Palette))));
+        put(&table,1);
+        put(d.motions.tracks.data(),table.tracks);
+        put(d.motions.samples.data(),table.samples);
+        put(d.motions.events.data(),table.events);
     }
     h.bytes = Word(data.size());
     std::memcpy(data.data(),&h,sizeof(h));
@@ -325,7 +338,7 @@ void Pack::write(const fs::path &file, View physics)
     }
     if (!placeables.empty()) {
         out.open(base+".dpl.part",std::ios::binary);
-        writePlaceables(out,placeables,instances,population);
+        writePlaceables(out,placeables,instances,population,palettes);
         out.close();
     }
     out.open(base+".dav.part",std::ios::binary);

@@ -88,10 +88,20 @@ public:
         data.indices.resize(header.indices);
         for (const auto &b : f.batches) {
             const auto &m = meshes.at(b.mesh);
-            if (b.animated)
+            unsigned first = m.firstIndex;
+            if (b.animated && !b.poseRevision) {
+                // An action can have its own pose while other placements
+                // still use this mesh's shared idle stream.
+                const auto base = unsigned(data.vertices.size());
+                first = unsigned(data.indices.size());
+                for (unsigned i=0; i<m.vertexCount; ++i) data.vertices.push_back(unpack(b.animated[i]));
+                for (unsigned i=0; i<m.indexCount; ++i)
+                    data.indices.push_back(base+(data.indices[m.firstIndex+i]-m.firstVertex));
+            } else if (b.animated) {
                 std::transform(b.animated, b.animated + m.vertexCount,
                                data.vertices.begin() + m.firstVertex, unpack);
-            gfx::Draw d{m.firstIndex,m.indexCount,m.texture};
+            }
+            gfx::Draw d{first,m.indexCount,m.texture};
             d.alphaBlend = !(m.flags & cutout) && ((m.flags & billboard) || (b.tint >> 24) != 255);
             auto &t = d.transform;
             t.clip = b.clip;
@@ -105,13 +115,14 @@ public:
         std::array<gxm::Flat,gxm::maxContactVertices> contacts;
         const unsigned count = gxm::buildContacts(f.contacts,contacts.data());
         if (count) {
+            const auto base = unsigned(data.vertices.size());
             for (unsigned i = 0; i < count*gxm::verticesPerContact; ++i) {
                 const auto &v = contacts[i];
                 data.vertices.push_back({v.x,v.y,v.z,0,0,0,0,1,v.color});
             }
-            gfx::Draw shadows{header.indices,count*gxm::indicesPerContact,header.textures};
+            gfx::Draw shadows{unsigned(data.indices.size()),count*gxm::indicesPerContact,header.textures};
             for (unsigned i = 0; i < shadows.count; ++i)
-                data.indices.push_back(header.vertices + gxm::contactIndices[i]);
+                data.indices.push_back(base + gxm::contactIndices[i]);
             shadows.transform.clip = f.contacts.clip;
             shadows.alphaBlend = true;
             g.draws.insert(std::find_if(g.draws.begin(), g.draws.end(),

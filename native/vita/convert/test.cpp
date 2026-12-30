@@ -247,6 +247,30 @@ void party()
     reject([](Pack &p){ p.indices[0] = 3; });
     reject([](Pack &p){ p.skins[1].bone[0] = 3; });
     reject([](Pack &p){ p.skins[1].weight[0] = 63; });
+    reject([](Pack &p){ p.placeables.motions.tracks.resize(dpl::Motions::limit+1); });
+
+    auto actions = animated(2,10), extra = animated(3,20);
+    for (auto *pack : {&actions,&extra}) {
+        pack->meshes.front().flags |= motionSet;
+        auto &motion = pack->placeables.motions;
+        auto &track = motion.tracks.emplace_back();
+        track.bones = pack->header.bones;
+        track.frames = 2;
+        track.animationRow = 107;
+        track.events = 1;
+        motion.events.push_back({.5,1,1,"|Left"});
+        motion.samples.resize(track.bones*track.frames);
+        motion.samples.front().m[3] = std::int16_t(track.bones);
+    }
+    attachCompanion(actions,extra);
+    attachResident(actions,extra,float(extra.header.frames-1)/extra.header.fps);
+    const auto &motion = actions.placeables.motions;
+    check(motion.tracks.size()==3 && motion.samples.size()==16 &&
+          motion.tracks[1].firstMesh==1 && motion.tracks[1].firstSample==4 &&
+          motion.tracks[2].firstMesh==2 && motion.tracks[2].firstSample==10 &&
+          motion.tracks[2].animationRow==107 && motion.samples[10].m[3]==3 &&
+          motion.tracks[2].firstEvent==2 && motion.events.size()==3 && motion.events[2].value()=="|Left" &&
+          !extra.placeables.motions.tracks[0].firstSample,"Actor motions were not rebased independently");
 }
 
 void rotations()

@@ -78,6 +78,7 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         if (pack.population.count==count) continue;
         Pack guest;
         guest.compressed = true;
+        if (!prone) guest.motionRequest = pack.motionRequest;
         auto &h = guest.header;
         h.spawn[0] = o.feet.x;
         h.spawn[1] = o.feet.y;
