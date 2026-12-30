@@ -1,54 +1,12 @@
 #include "panel.h"
+#include "bitmap_font.h"
 
 #include <algorithm>
 #include <utility>
 
 namespace dao::vita::ui {
 namespace {
-// The built-in 5x7 alphabet is ASCII. Fold common Latin accents and
-// punctuation, and reserve a single cell per unsupported code point.
-unsigned nextCode(std::string_view text, std::size_t &at)
-{
-    const unsigned lead = static_cast<unsigned char>(text[at++]);
-    if (lead < 0x80) return lead;
-    if (lead < 0xc2 || lead > 0xf4) return '?';
-    const unsigned bytes = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
-    unsigned code = lead & (0x3fu >> bytes);
-    for (unsigned n = 0; n < bytes; ++n) {
-        if (at == text.size() || (text[at] & 0xc0) != 0x80) return '?';
-        code = (code << 6) | (text[at++] & 0x3f);
-    }
-    if ((bytes == 2 && code < 0x800) || (bytes == 3 && code < 0x10000)) return '?';
-    return code;
-}
-
-std::string display(std::string_view source, bool multiline = false)
-{
-    std::string out;
-    out.reserve(source.size());
-    for (std::size_t i = 0; i < source.size();) {
-        const unsigned c = nextCode(source,i);
-        if (c == '\r' || c == '\n') {
-            if (c == '\r' && i < source.size() && source[i] == '\n') ++i;
-            out += multiline ? '\n' : ' ';
-        } else if (c >= ' ' && c <= '~') out += char(c);
-        else if (c == '\t' || c == 0xa0) out += ' ';
-        else if (c == 0x2018 || c == 0x2019) out += '\'';
-        else if (c == 0x201c || c == 0x201d || c == 0xab || c == 0xbb) out += '"';
-        else if (c >= 0x2010 && c <= 0x2015) out += '-';
-        else if (c == 0x2026) out += "...";
-        else if (c == 0xdf) out += "SS";
-        else if (c == 0xc6 || c == 0xe6) out += "AE";
-        else if (c == 0x152 || c == 0x153) out += "OE";
-        else if (c >= 0xc0 && c <= 0xff) {
-            constexpr char latin[] = "AAAAAAACEEEEIIIIDNOOOOOXOUUUUYPS"
-                                     "AAAAAAACEEEEIIIIDNOOOOO/OUUUUYPY";
-            static_assert(sizeof(latin) == 65);
-            out += latin[c-0xc0];
-        } else if (c < 0x300 || c > 0x36f) out += '?';
-    }
-    return out;
-}
+using bitmap::display;
 
 std::size_t move(std::size_t row, std::size_t last, std::size_t page, Panel::Key key)
 {

@@ -1,5 +1,5 @@
 #include "panel.h"
-#include "../../font.h"
+#include "bitmap_font.h"
 
 #include <algorithm>
 #include <array>
@@ -11,58 +11,6 @@ using Color = std::uint32_t;
 constexpr Color linen = 0xffe2f1fa, gold = 0xff78bcdf, quiet = 0xffb7baba;
 constexpr Color bronze = 0xff4a5f76, blue = 0xfff7c78d, red = 0xff8c96ed;
 constexpr Color ink = 0xf9241c15, edge = 0xff38414e;
-
-// Merge vertical runs in the same 5x7 bitmap alphabet as the HUD. The
-// fixed upper bound protects the shared 4096-rectangle GXM stream.
-struct Stroke { std::uint8_t x, y, w, h; };
-struct Glyph { Stroke strokes[9]{}; unsigned count = 0; };
-
-constexpr Glyph glyph(const unsigned char *bits)
-{
-    unsigned rows[7]{};
-    for (unsigned i = 0; i < 7; ++i) rows[i] = bits[i];
-    Glyph out;
-    for (unsigned y = 0; y < 7; ++y) {
-        for (unsigned x = 0; x < 5; ++x) {
-            if (!(rows[y] & (16u >> x))) continue;
-            unsigned end = x, mask = 0, bottom = y;
-            while (end < 5 && (rows[y] & (16u >> end))) mask |= 16u >> end++;
-            while (bottom < 7 && (rows[bottom] & mask) == mask) rows[bottom++] &= ~mask;
-            using U = std::uint8_t;
-            out.strokes[out.count++] = {U(x),U(y),U(end-x),U(bottom-y)};
-        }
-    }
-    return out;
-}
-
-struct Symbol { char key; unsigned char bits[7]; };
-constexpr Symbol extra[] = {
-    {'!', {4,4,4,4,4,0,4}}, {'"', {10,10,0,0,0,0,0}},
-    {'#', {10,10,31,10,31,10,10}}, {'$', {4,15,20,14,5,30,4}},
-    {'%', {24,25,2,4,8,19,3}}, {'&', {12,18,18,12,20,18,13}},
-    {'\'',{4,4,8,0,0,0,0}}, {'(', {2,4,8,8,8,4,2}},
-    {')', {8,4,2,2,2,4,8}}, {'*', {0,4,21,14,21,4,0}},
-    {',', {0,0,0,0,6,4,8}}, {';', {0,6,6,0,6,4,8}},
-    {'<', {2,4,8,16,8,4,2}}, {'=', {0,0,31,0,31,0,0}},
-    {'>', {8,4,2,1,2,4,8}}, {'?', {14,17,1,2,4,0,4}},
-    {'@', {14,17,23,21,23,16,14}}, {'[', {14,8,8,8,8,8,14}},
-    {'\\',{16,16,8,4,2,1,1}}, {']', {14,2,2,2,2,2,14}},
-    {'^', {4,10,17,0,0,0,0}}, {'_', {0,0,0,0,0,0,31}},
-    {'{', {3,4,4,8,4,4,3}}, {'|', {4,4,4,4,4,4,4}},
-    {'}', {24,4,4,2,4,4,24}}, {'~', {0,0,9,21,18,0,0}}
-};
-
-constexpr auto alphabet()
-{
-    using namespace device::font;
-    std::array<Glyph,128> out{};
-    for (unsigned i = 0; i < sizeof(symbols)-1; ++i) out[unsigned(symbols[i])] = glyph(glyphs[i]);
-    for (const auto &s : extra) out[unsigned(s.key)] = glyph(s.bits);
-    for (unsigned i = 0; i < 26; ++i) out['a'+i] = out['A'+i];
-    out[96] = out['\''];
-    return out;
-}
-constexpr auto font = alphabet();
 
 class Canvas {
     std::vector<Rect> &out;
@@ -76,15 +24,7 @@ public:
 
     void text(unsigned x, unsigned y, std::string_view s, Color c, unsigned columns, unsigned scale = 2)
     {
-        const auto n = std::min<std::size_t>(s.size(),columns);
-        for (unsigned i = 0; i < n; ++i, x += 6*scale) {
-            const auto ch = static_cast<unsigned char>(s.size() > n && n-i <= 3 ? '.' : s[i]);
-            const auto &g = font[ch < font.size() ? ch : '?'];
-            for (unsigned j = 0; j < g.count; ++j) {
-                auto r = g.strokes[j];
-                box(x+r.x*scale,y+r.y*scale,r.w*scale,r.h*scale,c);
-            }
-        }
+        bitmap::text(*this,x,y,s,c,columns,scale);
     }
 
     void marker(unsigned x, unsigned y, Color c)
