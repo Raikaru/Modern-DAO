@@ -101,6 +101,12 @@ struct ThreatTable {
     void tick(float change, ScriptVector observer,
               const std::function<std::optional<ScriptVector>(unsigned)> &position);
 };
+// Captured by SetAbilityResult from the command running at that instant.
+struct CastRecord {
+    int ability{}, result{std::numeric_limits<int>::min()}, targetHook{};
+    unsigned target{~0u}, item{~0u};
+    ScriptVector location{};
+};
 struct AttackState {
     unsigned actor{~0u}, target{~0u};
     std::optional<AttackOrder> current, previous;
@@ -111,6 +117,7 @@ struct AttackState {
     int combatState{}; // CCCombatData default, separate from the current order.
     std::optional<float> gore; // Updated appearance overrides the original save.
     std::vector<Cooldown> cooldowns; // Only running entries consume space.
+    std::optional<CastRecord> cast;
     float remainingCooldown(int ability, std::string_view tag) const;
     void setCooldown(int ability, std::string_view tag, float seconds);
     void setHand(unsigned hand, int result, const ScriptEffect *effect);

@@ -3,6 +3,7 @@
 #include "combat_vm.h"
 #include "effect_stage.h"
 #include "inventory.h"
+#include "party.h"
 #include "weapon_action.h"
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
@@ -444,6 +445,110 @@ struct EffectFixture {
     }
     ~EffectFixture() { std::error_code ec; std::filesystem::remove(path,ec); }
 };
+
+void castAndModalAbilities()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    ActorCommand cast;
+    cast.type = COMMAND_TYPE_USE_ABILITY;
+    cast.integers = {42};
+    cast.objects = {8,99};
+    cast.vectors = {{1,2,3}};
+    ctx.actorCommand = [&](unsigned actor,bool previous) -> std::optional<ActorCommand> {
+        check(actor == 5 && !previous,"SetAbilityResult requires current caster command");
+        return cast;
+    };
+    auto result = Program().integer(3).integer(-7).self().call(715,3).run(ctx);
+    const auto &record = result.combat.at(5).cast.value();
+    check(!state.find(5) && record.ability == 42 && record.result == -7 && record.targetHook == 3 &&
+          record.item == 99 && record.target == 8 && record.location == ScriptVector{1,2,3},
+          "Staged cast result, hook, item, target and aim");
+    state.apply(result.combat);
+    cast.objects.clear();
+    cast.vectors.clear();
+    auto sparse = Program().integer(1).self().call(715,2).run(ctx);
+    const auto &again = sparse.combat.at(5).cast.value();
+    check(again.result == 1 && !again.targetHook && again.location == ScriptVector{} &&
+          again.target == ~0u && again.item == ~0u && state.find(5)->cast->target == 8,
+          "A cast without target data never reuses the previous actor target");
+    ctx.actorCommand = {};
+    reject([&] { Program().integer(1).self().call(715,2).run(ctx); });
+
+    worksheet::Book book;
+    book[1] = {"Ability",{{worksheetHash("id"),false},{0x70f463fa,true},{0xb1caee1d,false},
+                           {0xc7e5bb24,false},{0x07342ea2,false}},
+               {{42,{42u,"stance",4u,0u,0u}},{43,{43u,"",2u,0u,0u}},
+                {44,{44u,"",0x80u,0u,0u}},{45,{45u,"",0x100u,4u,0u}},
+                {46,{46u,"",0x400u,0u,0u}},{47,{47u,"",0x10u,0u,42u}},
+                {48,{48u,"",0x40u,0u,0u}},{49,{49u,"",6u,0u,0u}}}};
+    book[2] = {"Appearance",{{worksheetHash("id"),false},{0x9274062d,false}},{{9,{9u,4u}}}};
+    book[6] = {"Base",{{worksheetHash("id"),false},{0x074dc804,false},{0x12a02374,false},
+                        {0xd5b0ae22,false}},
+               {{1,{1u,2u,2u,3u}},{2,{2u,2u,6u,1u}},{3,{3u,2u,2u,1u}},{4,{4u,2u,3u,2u}}}};
+    const EffectFixture fixtureFile(".dvg",worksheet::encode(book));
+    Worksheets tables(fixtureFile.path.string());
+    ctx.worksheets = &tables;
+    Snapshot snapshot;
+    auto &actor = snapshot.party.emplace_back();
+    actor.id = 5;
+    actor.activeModals.emplace();
+    bindParty(ctx,snapshot);
+    Inventory inventory;
+    auto &holder = inventory.holders[5];
+    holder.type = OBJECT_TYPE_CREATURE;
+    ctx.inventory = &inventory;
+    ctx.nextCommandSequence = 4;
+    auto activate = Program().integer(1).integer(42).self().call(725,3)
+        .integer(42).self().call(726,2).record("active")
+        .integer(0x10).integer(47).self().call(819,3).record("supported")
+        .integer(4).self().call(816,2).call(708,1).record("invalid_equipment")
+        .integer(1).self().call(816,2).call(708,1).record("ignored_equipment")
+        .integer(1).integer(42).self().call(725,3).run(ctx);
+    check(activate.locals.at(1).value && activate.locals.at(2).value == 1 &&
+          !activate.locals.at(3).value,"Staged modal conditions and masked ability cancellation list");
+    const auto &request = activate.orders.at(0);
+    check(actor.activeModals->empty() && activate.locals[0].value && activate.orders.size() == 1 &&
+          request.front && request.mode == -1 && request.command.type == COMMAND_TYPE_PLAY_ANIMATION &&
+          request.command.isStatic && request.command.sequence == 4 &&
+          request.command.integers == std::vector<int>{0x88,1,0,0,0,0,0,1} &&
+          request.command.strings.at(0) == "stance" && request.command.floats.at(3) == 1,
+          "Modal activation is idempotent and queues the authored stance tree");
+    applyParty(activate,snapshot,inventory,nullptr);
+    check(*actor.activeModals == std::vector<int>{42},"Modal list committed to actor");
+    auto deactivate = Program().integer(0).integer(42).self().call(725,3)
+        .integer(42).self().call(726,2).record("active").run(ctx);
+    const auto &off = deactivate.orders.at(0);
+    check(!deactivate.locals[0].value && off.mode == 0 && off.command.integers.at(0) == 0x89 &&
+          off.command.integers.at(1) == 2,"Modal deactivation clears and queues the exit tree");
+    applyParty(deactivate,snapshot,inventory,nullptr);
+    holder.equipped = {{50,INVENTORY_SLOT_MAIN,0},{51,INVENTORY_SLOT_OFFHAND,0}};
+    inventory.items[50].base = inventory.items[51].base = 1;
+    auto blocked = Program().integer(1).integer(42).self().call(725,3).run(ctx);
+    check(blocked.orders.empty() && blocked.actorUpdates.at(5).activeModals->size() == 1,
+          "Both hands suppress the animation without suppressing the modal");
+    int reason{};
+    auto usable = [&](int ability) {
+        return canUseConditionedAbility(ctx,5,ability,0x7fffffff,nullptr,&reason);
+    };
+    check(usable(48) && !usable(42) && reason == 0x364d9 && !usable(44) && reason == 0x5c674,
+          "Dual melee, ranged and two-handed requirements differ");
+    holder.equipped.push_back({52,INVENTORY_SLOT_BITE,0});
+    inventory.items[52].base = 2;
+    check(!usable(42),"Bite slot cannot replace a bow for a conditioned ability");
+    inventory.items[50].base = 2;
+    check(usable(49) && !usable(43) && !usable(48),"Ranged branch takes precedence over shield test");
+    inventory.items[50].base = 3;
+    inventory.items[51].base = 4;
+    check(usable(44) && usable(43),"Main-hand-only melee mask and shield");
+    actor.appearance = 9;
+    ctx.property = [](unsigned,int stat,int mode) {
+        check(stat == 0x1b && mode == PROPERTY_VALUE_BASE,"Class condition uses class base");
+        return 3.f;
+    };
+    check(usable(45) && usable(46) && !usable(47) && reason == 0x4be85,
+          "Appearance group, class and disabled modal condition");
+}
 
 void areaEffect()
 {
@@ -1239,6 +1344,7 @@ int main() try
     weaponActions();
     threat();
     effectInputs();
+    castAndModalAbilities();
     areaEffect();
     linkedImpact();
     applyDeath();

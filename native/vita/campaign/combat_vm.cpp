@@ -34,7 +34,7 @@ int milliseconds(float seconds)
     return int(ms);
 }
 
-static unsigned commandSequence(const AreaContext &context, AreaEffects &out)
+unsigned commandSequence(const AreaContext &context, AreaEffects &out)
 {
     // NewCommand hands out 16-bit sequence IDs before a script chooses
     // whether to enqueue the command. Preserve its wrap-to-one behavior.

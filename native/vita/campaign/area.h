@@ -323,6 +323,7 @@ struct ActorUpdate {
     std::optional<bool> statue;
     std::optional<RoamState> roam;
     std::optional<bool> lookAtEnabled;
+    std::optional<std::vector<int>> activeModals;
 };
 struct MoneyChange {
     unsigned actor;
@@ -448,6 +449,12 @@ struct AreaEffects {
     std::vector<unsigned> openStores;
     void applyLocals(unsigned object, Locals &target) const;
 };
+
+// CCCreatureStats::ForScript_CanUseConditionedAbility. This only checks the
+// requested conditions. Knowledge, resource cost and cooldown are separate.
+bool canUseConditionedAbility(const AreaContext &,unsigned actor,int ability,
+                              int mask = 0x7fffffff,const AreaEffects *staged = nullptr,
+                              int *reason = nullptr);
 
 // Only trusted unmodified compiled scripts from the local game installation.
 // The original VM runs each handler. Unsupported calls throw and produce

@@ -18,6 +18,7 @@ public:
                  int command, int argc);
 };
 int milliseconds(float seconds);
+unsigned commandSequence(const AreaContext &, AreaEffects &);
 void queueCommand(AreaEffects &, CommandRequest);
 void queueDeathAnimation(const AreaContext &, AreaEffects &, unsigned target);
 void postureChange(const AreaContext &, AreaEffects &, CombatTransition &);

@@ -37,6 +37,8 @@ enum AreaCommand {
     SetAttackDuration = 353, SetAimLoopDuration = 394, GetAttackTarget = 522,
     HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
+    SetAbilityResult = 715, SetModalAbility = 725,
+    GetConditionedAbilities = 816, CanUseConditionedAbility = 819,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackage = 317, GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
@@ -1444,6 +1446,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     bool hasAbility(unsigned id,int ability,bool modal = false) const
     {
+        if (modal) {
+            auto found = out.actorUpdates.find(id);
+            if (found != out.actorUpdates.end() && found->second.activeModals) {
+                const auto &values = *found->second.activeModals;
+                return std::find(values.begin(),values.end(),ability) != values.end();
+            }
+        }
         if (!modal && pendingAbilities.count(id)) {
             const auto &values = pendingAbilities.at(id).abilities;
             return std::find(values.begin(),values.end(),ability) != values.end();
@@ -1454,6 +1463,49 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!actor || (modal && !actor->activeModals)) throw UnsupportedScript("Missing actor abilities");
         const auto &list = modal ? *actor->activeModals : actor->abilities;
         return std::find(list.begin(),list.end(),ability) != list.end();
+    }
+    void setModal(unsigned id,int ability,bool enabled)
+    {
+        if (!creature(id)) return;
+        auto &pending = out.actorUpdates[id].activeModals;
+        if (!pending) {
+            const auto *source = context.actorData(id);
+            if (!source || !source->activeModals) throw UnsupportedScript("Missing active modal list");
+            pending = *source->activeModals;
+        }
+        const auto found = std::find(pending->begin(),pending->end(),ability);
+        if (enabled == (found != pending->end())) return;
+        if (enabled) pending->push_back(ability);
+        else pending->erase(found);
+
+        // SetModalAbilityGUI changes the list even when weapon types
+        // suppress the animation. Read the actual hand slots without
+        // GETITEMINEQUIPSLOT's main-hand substitution for a bite.
+        const auto &rules = worksheets();
+        auto tree = rules.text(1,ability,0x70f463fa);
+        if (tree.empty()) return;
+        const auto &source = belongings(id);
+        const auto &holder = source.holders.at(id);
+        const auto &changes = edits(source);
+        auto allows = [&](unsigned slot) {
+            for (const auto &entry : changes.worn(id,holder)) {
+                if (entry.set != holder.activeSet || entry.slot != slot) continue;
+                const auto *item = source.find(entry.id,&changes);
+                if (!item) throw UnsupportedScript("Missing modal animation equipment");
+                return rules.number(6,item->base,0x074dc804).value_or(1) == 1;
+            }
+            return true;
+        };
+        if (!allows(ScriptConst::INVENTORY_SLOT_MAIN) &&
+            !allows(ScriptConst::INVENTORY_SLOT_OFFHAND)) return;
+        ActorCommand animation;
+        animation.type = ScriptConst::COMMAND_TYPE_PLAY_ANIMATION;
+        animation.isStatic = true;
+        animation.sequence = detail::commandSequence(context,out);
+        animation.integers = {enabled ? 0x88 : 0x89,enabled ? 1 : 2,0,0,0,0,0,1};
+        animation.floats = {0,0,0,1};
+        animation.strings.push_back(std::move(tree));
+        detail::queueCommand(out,{id,std::move(animation),true,enabled ? -1 : 0});
     }
     bool creature(unsigned id) const
     {
@@ -2720,6 +2772,37 @@ public:
             }
             break;
         }
+        case CanUseConditionedAbility: {
+            arity(3);
+            const auto actor = object();
+            const int ability = integer(), mask = integer();
+            vm.StackPushInteger(creature(actor) &&
+                canUseConditionedAbility(context,actor,ability,mask,&out));
+            break;
+        }
+        case GetConditionedAbilities: {
+            arity(2);
+            const auto actor = object();
+            const int mask = integer();
+            ScriptArray::IntArray rejected;
+            if (creature(actor)) {
+                const auto edit = out.actorUpdates.find(actor);
+                const std::vector<int> *active = nullptr;
+                if (edit != out.actorUpdates.end() && edit->second.activeModals)
+                    active = &*edit->second.activeModals;
+                else if (const auto *origin = context.actorData(actor); origin && origin->activeModals)
+                    active = &*origin->activeModals;
+                if (!active) throw UnsupportedScript("Missing active modal list");
+                // ForScript_GetConditionedAbilities returns the currently
+                // active abilities that no longer satisfy the chosen mask.
+                for (int ability : *active)
+                    if (!canUseConditionedAbility(context,actor,ability,mask,&out))
+                        rejected.push_back(ability);
+            }
+            ScriptArray result(&rejected);
+            if (!vm.StackPushArray(&result)) invalid();
+            break;
+        }
         case GetAbilitiesDueToAreas: {
             arity(1);
             const auto actor = object();
@@ -2761,6 +2844,25 @@ public:
             const auto actor = object();
             const auto *state = creature(actor) ? combatState(actor) : nullptr;
             vm.StackPushObject(state ? int(state->target) : -1);
+            break;
+        }
+        case SetAbilityResult: {
+            if (argc != 2 && argc != 3) invalid();
+            const auto caster = object();
+            CastRecord value;
+            value.result = integer();
+            if (argc == 3) value.targetHook = integer();
+            if (!creature(caster) || !context.actorCommand)
+                throw UnsupportedScript("Missing ability command owner");
+            const auto command = context.actorCommand(caster,false);
+            if (!command) throw UnsupportedScript("Missing current ability command");
+            // SETABILITYRESULT snapshots the current command, including
+            // CDataArrays' zero vector and invalid object defaults.
+            if (!command->integers.empty()) value.ability = command->integers[0];
+            if (!command->objects.empty()) value.target = command->objects[0];
+            if (command->objects.size() > 1) value.item = command->objects[1];
+            if (!command->vectors.empty()) value.location = command->vectors[0];
+            editCombat(caster).cast = value;
             break;
         }
         case SetCommandResult: {
@@ -3526,6 +3628,13 @@ public:
             if (argc == 3) integer();
             const bool check = ability > 0 && creature(obj);
             vm.StackPushInteger(check && hasAbility(obj, ability));
+            break;
+        }
+        case SetModalAbility: {
+            arity(3);
+            const auto target = object();
+            const int ability = integer();
+            setModal(target,ability,integer() != 0);
             break;
         }
         case IsModalActive: {
