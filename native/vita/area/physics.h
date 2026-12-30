@@ -48,7 +48,8 @@ public:
     const collision::World &world() const { return *scene; }
 
     // The player and terrain queries use world-space feet, Z up.
-    std::optional<collision::Hit> ray(Vec3 start, Vec3 displacement, std::uint32_t mask = ~0u) const;
+    std::optional<collision::Hit> ray(Vec3 start, Vec3 displacement, std::uint32_t mask = ~0u,
+                                      collision::BodyId self = collision::noBody) const;
     std::optional<collision::Hit> terrain(Vec3 feet, float above = 1.5f, float below = 6.f) const;
     bool spawn(Vec3 feet, float height = 1.6f, float appearanceRadius = .35f);
     bool snap(Vec3 feet);
@@ -56,15 +57,18 @@ public:
     Vec3 feet() const { return position; }
     PlayerStep move(float dx, float dy);
     // Secondary actors share the same immutable scene and traversal rules.
-    std::optional<Vec3> standAt(Vec3 feet, const port::physics::Capsule &cap) const;
+    std::optional<Vec3> standAt(Vec3 feet, const port::physics::Capsule &cap,
+                                collision::BodyId self = collision::noBody) const;
     // Staging only. A stationary campaign actor obstructed by static world
     // collision may need CCCreature's snap-to-ground safe location search.
     std::optional<Vec3> placeResident(Vec3 feet, const port::physics::Capsule &cap,
                                       const dpl::NavigationGrid &grid) const;
-    PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy) const;
-    // Installs one stationary NPC for movement sweeps and look-at queries.
-    // Its capsule lives for this area's lifetime.
+    PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy,
+                        collision::BodyId self = collision::noBody) const;
+    // Keep the same NPC body for movement sweeps and look-at queries
+    // throughout its lifetime, including while it changes position.
     collision::BodyId addResident(Vec3 feet, const port::physics::Capsule &cap, bool active = true);
+    void positionResident(collision::BodyId body, Vec3 feet, const port::physics::Capsule &cap);
     collision::BodyId addDoor(const collision::Actor &actor);
     void setPlacementActive(collision::BodyId body, bool active);
 

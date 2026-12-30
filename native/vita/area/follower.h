@@ -27,6 +27,7 @@ public:
     bool waiting() const { return hold; }
     Vec3 feet() const { return position; }
     float yaw() const { return facing; }
+    void face(float radians) { facing = radians; }
 
 private:
     void remember(const Physics &world);

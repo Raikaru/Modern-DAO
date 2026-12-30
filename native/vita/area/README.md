@@ -85,7 +85,7 @@ nearby non-party characters. They stand on the terrain with kinematic
 capsules, use their own idle animations and can be identified with Cross.
 Unsupported or obstructed placements are skipped. Their animation clock
 advances at the clip's authored rate. One visible resident at most gets
-a new pose per tick, with 4, 8 or 15 ticks between updates according to
+a new idle pose per tick, with 4, 8 or 15 ticks between updates according to
 distance and additional delay when others are overdue. The collision
 shapes stay active while characters are off screen or between poses.
 
@@ -100,6 +100,33 @@ body use the corrected position. Script bindings still use the original
 placement identity. Unsupported starts, dormant actors and moving party
 members never trigger the search. Campaign staging refuses an unresolved
 active placement.
+
+## Moving campaign residents
+
+Use `scene.stepResidentFrom(index, feet, dx, dy)` to preview a move and
+`scene.canStandResident(index, target)` to check a destination. The
+resident's own body is excluded. Other active residents, doors, party
+members and the static world still obstruct travel. The preview leaves
+the actor in place. Commit with `scene.moveResident(index, dx, dy, run)`
+before `scene.tick`. Supply metres of XY displacement for one fixed tick.
+The command updates the collider, supported feet, room and facing. Later
+commands in that tick use the new position. Prone and inactive residents
+cannot move.
+
+The optional `run` argument defaults to false and selects a visual gait.
+The campaign supplies movement speed. If present, the corresponding
+[converted gait](../convert/README.md#actor-actions) loops at its original
+rate on moving ticks. A missing gait uses the other one if available.
+Scripted actions take precedence. Without either clip a resident keeps
+its idle pose while moving. There is no stride matching or turn blending.
+
+Use `scene.faceResident(index, target)` to turn a resident or
+`scene.faceParty(slot, target)` to request a turn for a stationary
+follower. The leader uses `Input::face`. After the tick, query
+`scene.moving(actor)` and `scene.animationActive(actor, row)` for the
+committed state. A resident's line of sight can pass its own index as
+the last argument of `scene.interactionVisible(start, delta, record,
+targetSlot, sourceSlot)`. Leave a missing slot at `~0u`.
 
 ## Saved party slots
 

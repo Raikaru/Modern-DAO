@@ -362,6 +362,15 @@ before relying on a particular clip. A missing tree entry, prone starting
 pose or partial overlay without root translation and rotation omits that
 action. If no requested clip can be packed, conversion fails.
 
+Add `--motion 56 --motion 70` to include forward walk and run cycles for
+[moving residents](../area/README.md#moving-campaign-residents).
+With `--combat-motions` the appearance's combat movement tree takes
+precedence over its exploration movement tree. Without that flag the
+exploration tree takes precedence. The request also adds available
+cycles to party rigs for explicit playback. Normal party walking uses
+the existing distance-based cycle. No changes to the file format are
+required, and packs without the extra cycles remain usable.
+
 The optional MOT1 section in DPL1 stores up to 256 tracks. Each track
 has an original duration, identifiers and a sequence of rig-local skin
 matrices at about 30 Hz, including the end pose. Separate per-track

@@ -135,13 +135,15 @@ bool Scene::hasPlaceable(unsigned record) const
     return placeableIndex(record)!=world::unknown;
 }
 
-bool Scene::interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned slot) const
+bool Scene::interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned targetSlot,
+                               unsigned sourceSlot) const
 {
-    const auto hit = world->ray(start,delta);
+    const auto self = sourceSlot<visitors.size() ? visitors[sourceSlot].body : collision::noBody;
+    const auto hit = world->ray(start,delta,~0u,self);
     if (!hit) return true;
     const auto body = hit->info.body;
     if (body==collision::noBody) return false;
-    if (slot<visitors.size() && visitors[slot].body==body) return true;
+    if (targetSlot<visitors.size() && visitors[targetSlot].body==body) return true;
     const auto i = placeableIndex(record);
     return i!=world::unknown && placed[i].body==body;
 }

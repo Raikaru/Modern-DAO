@@ -66,11 +66,23 @@ public:
     // Party positions are simulation endpoints. Slot zero is the leader.
     Vec3 partyFeet(unsigned slot) const { return slot ? followers.at(slot-1).feet() : world->feet(); }
     float partyYaw(unsigned slot) const { return slot ? followers.at(slot-1).yaw() : facing; }
+    // Applied on the next tick if that follower remains stationary.
+    bool faceParty(unsigned slot, Vec3 target);
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
+    std::optional<float> residentYaw(unsigned index) const;
     // Turn one active placement in radians, preserving its supported feet.
     bool setResidentYaw(unsigned index, float radians);
+    bool faceResident(unsigned index, Vec3 target);
+    // Preview and commit share world, door, party and self-exclusion rules.
+    // Submit XY displacement in metres before tick, in command order.
+    bool canStandResident(unsigned index, Vec3 target) const;
+    PlayerStep stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy) const;
+    // Run selects a visual gait only. The caller supplies the actual travel.
+    PlayerStep moveResident(unsigned index, float dx, float dy, bool run = false);
+    bool moving(MotionActor actor) const;
+    bool animationActive(MotionActor actor, unsigned animationRow) const;
     // Entries are (resident index, active) in script order. Only the final
     // value for each actor matters. A failed batch changes no resident.
     using ResidentChange = std::pair<unsigned,bool>;
@@ -105,8 +117,10 @@ public:
     using PlaceableChanges = std::vector<PlaceableChange>;
     bool hasPlaceable(unsigned record) const;
     std::vector<Vec3> placeableUsePoints(unsigned record) const;
-    // The selected object's own collider can terminate the sight line.
-    bool interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned slot = ~0u) const;
+    // A resident source ignores its own collider. The selected target's
+    // collider can terminate the sight line. Both slots index placements.
+    bool interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned targetSlot = ~0u,
+                            unsigned sourceSlot = ~0u) const;
     bool canApplyChanges(const ResidentChanges &, const PlaceableChanges &,
                          unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr) const;
     bool applyChanges(const ResidentChanges &, const PlaceableChanges &,
@@ -137,6 +151,7 @@ private:
     };
     struct Playback {
         unsigned firstMesh = ~0u, track = ~0u, started = 0;
+        unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
         float seconds = 0, sampled = -1;
         std::vector<Vertex> vertices;
     };
@@ -145,7 +160,9 @@ private:
     unsigned motionSlot(MotionActor actor) const;
     const std::vector<unsigned> &motionParts(unsigned slot) const;
     unsigned motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row = ~0u) const;
+    void prepareMotion(unsigned slot);
     bool startMotion(unsigned slot, unsigned track, float seconds);
+    std::pair<unsigned,float> motionSample(unsigned slot, float fraction) const;
     const Vertex *motionVertices(unsigned slot, unsigned mesh, float fraction);
     struct Visible {
         unsigned index, mesh;
@@ -178,7 +195,18 @@ private:
         bool supported() const { return prone || body!=collision::noBody; }
         unsigned sampled = 0;
         std::uint32_t roomMask = 0;
+        float yaw = 0, previousYaw = 0;
+        Vec3 previousFeet{};
+        GroundContact previousGround{};
+        std::uint32_t previousRooms = 0;
+        bool pending = false, pendingMove = false, changed = false, moved = false;
+        bool pendingRun = false, running = false;
+        unsigned movementStart = 0;
+        gfx::Matrix display{};
+        void beginChange();
     };
+    bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const;
+    void support(Visitor &v, Vec3 feet, float radius);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true) const;
@@ -237,6 +265,8 @@ private:
     unsigned drawSlots = 0;
     unsigned ticks = 0, lastIdleUpdate = 0;
     PartyCycles cycles{};
+    PartyMask partyMoved{};
+    std::array<std::optional<float>,PartyRoster::capacity> partyTurn{};
     std::vector<Visible> opaque, alpha;
     SceneStats counts;
     Vec3 eye{}, ahead{};

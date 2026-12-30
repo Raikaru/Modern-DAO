@@ -36,19 +36,24 @@ sim::QueryFilter movementFilter()
     return filter;
 }
 
+sim::Motion advance(const World &world, const Capsule &cap, Vec3 feet, float dx, float dy, BodyId self);
+
 std::optional<Vec3> standing(const Physics &area, Vec3 seed, const Capsule &cap,
-                             bool *staticObstruction = nullptr)
+                             bool *staticObstruction = nullptr, BodyId self = sim::noBody)
 {
     const auto floor = area.terrain(seed);
     if (!floor || floor->normal.z < .5f) return {};
     auto center = raise(floor->point, cap.centerAboveFeet + settings::controllerSkin);
-    const auto settled = area.world().move(cap, center, 0, 0);
+    const auto settled = self==sim::noBody ? area.world().move(cap,center,0,0) :
+                         advance(area.world(),cap,raise(floor->point,settings::controllerSkin),0,0,self);
     if (!settled.ground || !finite(settled.center) ||
         std::abs(settled.center.z - center.z) > settings::stepOffset) return {};
     center = settled.center;
     const auto shape = sim::QueryShape::capsule(raise(center, -.5f * cap.height),
                                                raise(center, .5f * cap.height), cap.radius);
-    for (const auto &hit : sim::overlap(area.world(), shape, movementFilter())) {
+    auto filter = movementFilter();
+    filter.ignore = self;
+    for (const auto &hit : sim::overlap(area.world(), shape, filter)) {
         if (hit.penetration <= .0001f) continue;
         if (staticObstruction && hit.info.type==sim::BodyType::fixed &&
             distance2(floor->point,seed)<=square(settings::stepOffset))
@@ -297,12 +302,13 @@ Physics::Physics(const sim::Area &area)
 
 std::size_t Physics::shapeCount() const { return scene->shapeCount(); }
 
-std::optional<sim::Hit> Physics::ray(Vec3 start, Vec3 displacement, std::uint32_t mask) const
+std::optional<sim::Hit> Physics::ray(Vec3 start, Vec3 displacement, std::uint32_t mask, BodyId self) const
 {
     const auto length2 = distance2(displacement, {});
     if (!finite(start) || !(length2 > 0 && std::isfinite(length2))) return {};
     sim::QueryFilter filter;
     filter.include = mask;
+    filter.ignore = self;
     return sim::raycastClosest(*scene, start, displacement, filter);
 }
 
@@ -341,9 +347,9 @@ bool Physics::snap(Vec3 feet)
     return true;
 }
 
-std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap) const
+std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap, BodyId self) const
 {
-    return standing(*this,feet,cap);
+    return standing(*this,feet,cap,nullptr,self);
 }
 
 std::optional<Vec3> Physics::placeResident(Vec3 seed, const Capsule &cap,
@@ -406,6 +412,13 @@ sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap, bool active)
     return scene->createBody(actor,options);
 }
 
+void Physics::positionResident(BodyId body, Vec3 feet, const Capsule &cap)
+{
+    auto pose = scene->actor(body).pose;
+    pose.position = raise(feet,cap.centerAboveFeet);
+    scene->setPose(body,pose);
+}
+
 sim::BodyId Physics::addDoor(const sim::Actor &actor)
 {
     sim::BodyOptions options;
@@ -420,10 +433,10 @@ void Physics::setPlacementActive(sim::BodyId body, bool active)
     scene->setEnabled(body,active);
 }
 
-PlayerStep Physics::stepFrom(Vec3 feet, const Capsule &cap, float dx, float dy) const
+PlayerStep Physics::stepFrom(Vec3 feet, const Capsule &cap, float dx, float dy, BodyId self) const
 {
     if (!finite(feet) || !std::isfinite(square(dx)+square(dy))) return {feet};
-    return walk(*scene,cap,feet,dx,dy);
+    return walk(*scene,cap,feet,dx,dy,self);
 }
 
 PlayerStep Physics::move(float dx, float dy)

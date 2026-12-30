@@ -662,6 +662,123 @@ void savedParty()
            "solo test mode leaked party actors");
 }
 
+void movingResidents()
+{
+    world::Area area;
+    Scene scene(combatScene(area,4),1,&area);
+    const auto actor = MotionActor::resident(0);
+    const auto original = *scene.residentFeet(0);
+    Vec3 start{-1,4,.8f}, delta{3,0,0};
+    expect(!scene.interactionVisible(start,delta,~0u,1) &&
+           scene.interactionVisible(start,delta,~0u,1,0) &&
+           !scene.interactionVisible(start,delta,~0u,2,0) &&
+           !scene.interactionVisible(start,delta,~0u,1,3),"resident sight-line self exclusion");
+    expect(scene.canStandResident(0,original) && !scene.canStandResident(0,scene.partyFeet(2)) &&
+           !scene.canStandResident(0,*scene.residentFeet(1)) && !scene.canStandResident(0,{0,20,0}) &&
+           !scene.canStandResident(3,original),"resident standing filter");
+    expect(!scene.stepResidentFrom(0,original,0,-6).accepted &&
+           !scene.stepResidentFrom(3,original,.1f,0).accepted &&
+           !scene.moveResident(0,NAN,0).accepted,"unsafe resident preview");
+    const auto blocked = scene.stepResidentFrom(0,original,2,0);
+    expect(!blocked.accepted || (blocked.side && blocked.feet.x<.7f),"walked through a shared actor");
+    const auto sample = scene.stepResidentFrom(0,original,-1,0);
+    const auto hit = [&](float x) { return scene.physics().ray({x,2,.8f},{0,3,0}); };
+    expect(sample.accepted && std::abs(sample.feet.x+1)<.001f &&
+           scene.residentFeet(0)->x==original.x && hit(0) && !hit(-1),"preview moved the collider");
+    const auto step = scene.moveResident(0,-1,0);
+    expect(step.accepted && step.feet.x==sample.feet.x && step.feet.y==sample.feet.y &&
+           step.feet.z==sample.feet.z && !hit(0) && hit(-1) && scene.residentFeet(1)->x==1 &&
+           scene.pack().population.residents[0].actor.spawn[0]==0 && !scene.moving(actor),
+           "preview mismatch, stale blocker or changed original placement");
+    expect(std::abs(*scene.residentYaw(0)+1.57079633f)<1e-5f &&
+           scene.faceResident(0,{-1,5,0}) && std::abs(*scene.residentYaw(0))<.001f &&
+           !scene.faceResident(0,step.feet) && !scene.faceResident(3,{}) &&
+           !scene.faceParty(0,{}) && !scene.faceParty(4,{}) && scene.faceParty(2,{2,0,0}),
+           "facing request validation");
+    expect(scene.playMotion(actor,107u) && scene.animationActive(actor,107u) &&
+           !scene.animationActive(actor,141u) && !scene.animationActive(MotionActor::resident(1),107u),
+           "action state leaked through a shared rig");
+    scene.tick({});
+    expect(scene.moving(actor) && !scene.moving(MotionActor::resident(1)) &&
+           !scene.moving(MotionActor::party(2)) && std::abs(scene.partyYaw(2)-1.57079633f)<1e-5f,
+           "resident movement or party turn missed the tick");
+    Frame frame;
+    const auto drawnX = [&](float fraction) {
+        scene.prepare(frame,960,544,fraction);
+        for (const auto &draw : frame.batches)
+            if (draw.mesh==4 && draw.model[12]<.5f) return draw.model[12];
+        throw std::runtime_error("missing moving resident");
+    };
+    expect(std::abs(drawnX(.5f)+.5f)<.001f && std::abs(drawnX(1)+1)<.001f &&
+           std::abs(drawnX(.5f)+.5f)<.001f && scene.residentFeet(0)->x==step.feet.x &&
+           scene.moving(actor) && scene.animationActive(actor,107u),"view changed resident gameplay");
+    Input walk;
+    walk.forward = -1;
+    scene.tick(walk);
+    expect(scene.moving(MotionActor::hero()) && !scene.moving(actor) &&
+           std::abs(drawnX(.5f)+1)<.001f,"movement latched beyond one tick");
+    for (unsigned i=2; i<30; ++i) scene.tick({});
+    expect(!scene.animationActive(actor,107u) && !scene.moving(MotionActor::hero()) &&
+           scene.setResidentActive(0,false) && !scene.moveResident(0,.1f,0).accepted &&
+           !scene.residentYaw(0) && !hit(-1) && scene.setResidentActive(0,true) && hit(-1),
+           "resident endpoint, activation or duration mismatch");
+}
+
+void residentGaits()
+{
+    for (const bool both : {false,true}) {
+        world::Area area;
+        auto pack = combatScene(area,2);
+        auto &motions = pack.placeables.motions;
+        for (const bool run : {false,true}) {
+            if (run && !both) break;
+            auto track = motions.tracks.back();
+            track.action = Motion::named;
+            track.firstSample = unsigned(motions.samples.size());
+            track.animationRow = run ? 70 : 56;
+            std::strcpy(track.node,run ? "runf" : "walkf");
+            std::strcpy(track.resource,run ? "sample.run.ani" : "sample.walk.ani");
+            motions.tracks.push_back(track);
+            for (const int x : {0,300}) {
+                auto &sample = motions.samples.emplace_back();
+                sample.m[0] = sample.m[5] = sample.m[10] = 100;
+                sample.m[3] = std::int16_t((run ? 600 : 400)+x);
+            }
+        }
+        pack.validate();
+        DryRun renderer;
+        Scene scene(std::move(pack),renderer,1,&area);
+        const auto actor = MotionActor::resident(0);
+        Frame frame;
+        auto check = [&](unsigned row, float x) {
+            scene.prepare(frame,960,544);
+            expect(scene.animationActive(actor,row) && !scene.animationActive(MotionActor::resident(1),row),
+                   "gait failed or leaked to shared placement");
+            for (const auto &draw : frame.batches)
+                if (draw.mesh==2 && draw.model[12]<0 && draw.animated &&
+                    std::abs(draw.animated[0].x-x)<.001f) return;
+            throw std::runtime_error("stale gait sample");
+        };
+        auto step = [&](bool run) {
+            expect(scene.moveResident(0,-.02f,0,run).accepted,"gait movement failed");
+            scene.tick({});
+        };
+        step(false);
+        check(56,4.1f);
+        step(true);
+        check(both ? 70 : 56,both ? 6.1f : 4.1f);
+        for (unsigned i=0; i<30; ++i) step(true);
+        check(both ? 70 : 56,both ? 6.1f : 4.1f);
+        expect(scene.playMotion(actor,107u),"action over moving actor");
+        step(true);
+        check(107,1+2.f/30);
+        scene.stopMotion(actor);
+        check(both ? 70 : 56,both ? 6.2f : 4.2f);
+        scene.tick({});
+        expect(!scene.animationActive(actor,56u) && !scene.animationActive(actor,70u),"gait never stopped");
+    }
+}
+
 void combatMotions()
 {
     world::Area area;
@@ -1023,6 +1140,8 @@ int main(int argc, char **argv) try
     placeableActivation();
     sharedActors();
     savedParty();
+    movingResidents();
+    residentGaits();
     combatMotions();
     if (argc == 1) return 0;
     DryRun renderer;

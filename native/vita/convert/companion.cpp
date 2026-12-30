@@ -533,7 +533,7 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
 {
     if (request.empty()) return {};
     std::vector<MotionSource> sources;
-    auto read = [&](std::string tree, bool drawn, bool body) {
+    auto read = [&](std::string tree, bool drawn, bool body, bool movement = false) {
         if (tree.empty()) return;
         tree = resource(tree,".anb");
         if (body && outfit.gender==2) {
@@ -555,7 +555,7 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
                 if (s.node==name || (action!=Motion::named && action==s.action)) return;
             sources.push_back({action,name,files.at(name),drawn || action!=Motion::named});
         };
-        if (request.combat) {
+        if (request.combat && !movement) {
             // A launcher draws from the weapon tree. Load, release and
             // recovery can have separate tracks and event timelines.
             if (files.count("fire") && files.count("aim")) {
@@ -575,15 +575,27 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
             }
         }
     };
+    auto moves = [&](const std::string &combat, const std::string &exploration) {
+        // Movement trees are separate from the weapon and full-body trees.
+        // Match requested nodes in the active stance first, then try the
+        // other stance if this appearance lacks that node.
+        if (request.names.empty()) return;
+        if (request.combat) read(combat,true,true,true);
+        read(exploration,false,true,true);
+        if (!request.combat) read(combat,true,true,true);
+    };
     read(outfit.weaponTree,true,false);
     if (outfit.appearance==data::nullRef) {
         // The preset male elf has no saved appearance record.
         read("combat_humanoid.anb",true,true);
         read("humanoid.anb",false,true);
+        moves("combat_movement.anb","movement.anb");
     } else {
         const Table appearance(game,"apr_base");
         read(appearance.text(outfit.appearance,0xde80b418),true,true);
         read(appearance.text(outfit.appearance,0x500976ec),false,true);
+        if (!request.names.empty())
+            moves(appearance.text(outfit.appearance,0x75f492ec),appearance.text(outfit.appearance,0xeb48d02a));
     }
     return sources;
 }

@@ -29,6 +29,13 @@ void Scene::initMotions()
             avatar[mesh].motionOffset = offset;
             offset += unsigned(avatar[mesh].result.size());
         }
+        if (slot>=firstResident) {
+            auto &state = playback[slot];
+            state.walk = motionIndex(slot,Motion::named,"walkf");
+            state.run = motionIndex(slot,Motion::named,"runf");
+            if (state.walk==none) state.walk = state.run;
+            if (state.run==none) state.run = state.walk;
+        }
     }
 }
 
@@ -58,6 +65,23 @@ unsigned Scene::modelLod(MotionActor actor) const
     }
     // A legacy pack has a single, unmarked detail level.
     return 0;
+}
+
+bool Scene::moving(MotionActor actor) const
+{
+    const auto slot = motionSlot(actor);
+    if (slot==none) return false;
+    if (slot<firstResident) return partyMoved[slot];
+    const auto &v = visitors[slot-firstResident];
+    return v.active && v.moved;
+}
+
+bool Scene::animationActive(MotionActor actor, unsigned animationRow) const
+{
+    const auto slot = motionSlot(actor);
+    if (slot>=playback.size() || animationRow==none) return false;
+    const auto track = motionSample(slot,1.f).first;
+    return track!=none && assets.placeables.motions.tracks[track].animationRow==animationRow;
 }
 
 unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row) const
@@ -133,10 +157,8 @@ void Scene::stopMotion(MotionActor actor)
     if (slot<playback.size()) playback[slot].track = none;
 }
 
-bool Scene::startMotion(unsigned slot, unsigned track, float seconds)
+void Scene::prepareMotion(unsigned slot)
 {
-    if (track==none || !(seconds>=0) || !std::isfinite(seconds)) return false;
-    if (slot>=firstResident && !visitors[slot-firstResident].active) return false;
     auto &state = playback[slot];
     if (state.vertices.empty()) {
         // Keep immutable vertex attributes after upload discards the
@@ -150,6 +172,14 @@ bool Scene::startMotion(unsigned slot, unsigned track, float seconds)
             state.vertices.insert(state.vertices.end(),source.begin(),source.end());
         }
     }
+}
+
+bool Scene::startMotion(unsigned slot, unsigned track, float seconds)
+{
+    if (track==none || !(seconds>=0) || !std::isfinite(seconds)) return false;
+    if (slot>=firstResident && !visitors[slot-firstResident].active) return false;
+    prepareMotion(slot);
+    auto &state = playback[slot];
     state.track = track;
     state.started = ticks;
     state.seconds = seconds ? seconds : assets.placeables.motions.tracks[track].seconds;
@@ -157,20 +187,40 @@ bool Scene::startMotion(unsigned slot, unsigned track, float seconds)
     return true;
 }
 
+std::pair<unsigned,float> Scene::motionSample(unsigned slot, float fraction) const
+{
+    const auto &state = playback[slot];
+    // Draw clocks read the same two tick endpoints as camera interpolation.
+    // Preparing a view twice never advances an action or a controller.
+    const auto phase = [&](unsigned started, float seconds) {
+        const float elapsed = float(ticks-started)-1.f+std::clamp(fraction,0.f,1.f);
+        return std::max(0.f,elapsed)/(30.f*seconds);
+    };
+    if (state.track!=none) {
+        const auto t = phase(state.started,state.seconds);
+        if (t<1.f) return {state.track,t};
+    }
+    if (slot>=firstResident && state.walk!=none) {
+        const auto &v = visitors[slot-firstResident];
+        if (v.moved) {
+            const auto track = v.running ? state.run : state.walk;
+            const auto t = phase(v.movementStart,assets.placeables.motions.tracks[track].seconds);
+            return {track,t-std::floor(t)};
+        }
+    }
+    return {none,0.f};
+}
+
 const Vertex *Scene::motionVertices(unsigned slot, unsigned mesh, float fraction)
 {
     if (slot>=playback.size()) return nullptr;
+    const auto [index,progress] = motionSample(slot,fraction);
+    if (index==none) return nullptr;
     auto &state = playback[slot];
-    if (state.track==none) return nullptr;
-    // Draw clocks read the same two tick endpoints as camera interpolation.
-    // Preparing a view twice never advances an action or a controller.
-    const float elapsed = float(ticks-state.started)-1.f+std::clamp(fraction,0.f,1.f);
-    const float progress = std::max(0.f,elapsed)/(30.f*state.seconds);
-    if (!(progress<1)) return nullptr;
     const auto &motions = assets.placeables.motions;
-    const auto &track = motions.tracks[state.track];
+    const auto &track = motions.tracks[index];
     const float phase = progress*(track.frames-1);
-    if (state.sampled!=phase) {
+    if (state.sampled!=phase || state.sampledTrack!=index) {
         const unsigned frame = std::min(unsigned(phase),track.frames-2);
         const float t = phase-frame;
         // The first companion shares the hero palette. All other actors
@@ -191,6 +241,7 @@ const Vertex *Scene::motionVertices(unsigned slot, unsigned mesh, float fraction
                 model.bind.update(state.vertices.data()+model.motionOffset,pose.data(),base+track.bones,usingNeon());
         }
         state.sampled = phase;
+        state.sampledTrack = index;
     }
     return state.vertices.data()+avatar[mesh].motionOffset;
 }

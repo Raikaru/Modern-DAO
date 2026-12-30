@@ -22,6 +22,14 @@ float length(Vec3 v) { return std::sqrt(dot(v,v)); }
 Vec3 cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
 float unit(float f) { return std::clamp(f, 0.f, 1.f); }
 
+std::optional<float> bearing(Vec3 source, Vec3 target)
+{
+    const auto d = sub(target,source);
+    if (!std::isfinite(d.x) || !std::isfinite(d.y) || !std::isfinite(d.z) ||
+        (d.x==0 && d.y==0)) return {};
+    return std::atan2(d.x,d.y);
+}
+
 GroundContact contact(Vec3 feet, const std::optional<collision::Hit> &ground, float radius)
 {
     if (!ground || ground->normal.z < .5f ||
@@ -245,6 +253,9 @@ void Scene::reset()
     previousCycles = displayedCycles = {};
 #endif
     counts = {};
+    partyMoved = {};
+    partyTurn = {};
+    for (auto &v : visitors) v.pending = v.pendingMove = v.changed = v.moved = false;
     ticks = lastIdleUpdate = 0;
     for (auto &action : playback) action.track = ~0u;
     for (auto &object : placed) object.from = object.current.state;
@@ -276,6 +287,12 @@ void Scene::tick(Input input, Physics::Clock clock)
     if (input.reset) { reset(); return; }
     previous = currentView();
     ++ticks;
+    for (auto &v : visitors) {
+        v.changed = std::exchange(v.pending,false);
+        if (v.pendingMove && (!v.moved || v.running!=v.pendingRun)) v.movementStart = ticks-1;
+        v.running = v.pendingRun;
+        v.moved = std::exchange(v.pendingMove,false);
+    }
     for (auto &action : playback)
         if (action.track!=~0u && float(ticks-action.started-1)>=30.f*action.seconds) action.track = ~0u;
     if (messageTime) --messageTime;
@@ -314,12 +331,15 @@ void Scene::tick(Input input, Physics::Clock clock)
         auto &ally = followers[i];
         const auto member = ally.tick(*world,{followers.data(),unsigned(followers.size())});
         travel[i+1] = member.travelled;
+        if (const auto turn = std::exchange(partyTurn[i+1],{}); turn && member.travelled<=.001f)
+            ally.face(*turn);
         if (member.moves)
             followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),assets.follower(i+1).radius);
         counts.companionMoves += member.moves;
         counts.companionBlocked += member.blocked;
         counts.companionTravelled += member.travelled;
     }
+    for (unsigned i=0; i<partySize(); ++i) partyMoved[i] = travel[i]>.001f;
     updateCamera();
     if (input.inspect) inspect();
     if (clock) lastPhysics = clock() - start;
@@ -551,11 +571,9 @@ void Scene::populate(const world::Area *placements)
         } else feet = world->standAt(seed,capsule);
         if (!feet || (!stationary && length(sub(seed,*feet)) > port::physics::stepOffset) ||
             (!placements && length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius)) continue;
-        const auto floor = world->terrain(*feet);
-        v.ground = contact(*feet,floor,a.radius);
+        support(v,*feet,a.radius);
+        v.yaw = a.yaw;
         v.model = prone ? onSlope(*feet,a.yaw,v.ground) : place(*feet,a.yaw);
-        if (floor) for (unsigned j = 0; j < assets.rooms.size(); ++j)
-            if (floor->roomId == assets.rooms[j].id) v.roomMask = 1u << j;
         v.prone = prone;
         // Plain viewer packs retain their existing sequential placement.
         // For campaign actors check static support first, then activate
@@ -571,10 +589,44 @@ void Scene::populate(const world::Area *placements)
     }
 }
 
+void Scene::support(Visitor &v, Vec3 feet, float radius)
+{
+    const auto floor = world->terrain(feet);
+    v.ground = contact(feet,floor,radius);
+    v.roomMask = 0;
+    if (floor) for (unsigned j=0; j<assets.rooms.size(); ++j)
+        if (floor->roomId==assets.rooms[j].id) v.roomMask = 1u << j;
+}
+
+void Scene::Visitor::beginChange()
+{
+    if (pending) return;
+    previousFeet = vec(model.data()+12);
+    previousYaw = yaw;
+    previousGround = ground;
+    previousRooms = roomMask;
+    pending = true;
+}
+
+bool Scene::faceParty(unsigned slot, Vec3 target)
+{
+    if (!slot || slot>=partySize()) return false;
+    const auto angle = bearing(partyFeet(slot),target);
+    if (!angle) return false;
+    partyTurn[slot] = angle;
+    return true;
+}
+
 std::optional<Vec3> Scene::residentFeet(unsigned index) const
 {
     if (index>=visitors.size() || !visitors[index].active) return {};
     return vec(visitors[index].model.data()+12);
+}
+
+std::optional<float> Scene::residentYaw(unsigned index) const
+{
+    if (index>=visitors.size() || !visitors[index].active) return {};
+    return visitors[index].yaw;
 }
 
 bool Scene::setResidentYaw(unsigned index, float radians)
@@ -582,10 +634,102 @@ bool Scene::setResidentYaw(unsigned index, float radians)
     const auto feet = residentFeet(index);
     if (!feet || !std::isfinite(radians)) return false;
     auto &v = visitors[index];
+    if (v.yaw==radians) return true;
+    v.beginChange();
+    v.yaw = radians;
     // The upright collision capsule is invariant under a yaw rotation.
     // Shared meshes retain separate placement transforms.
     v.model = v.prone ? onSlope(*feet,radians,v.ground) : place(*feet,radians);
     return true;
+}
+
+bool Scene::faceResident(unsigned index, Vec3 target)
+{
+    const auto feet = residentFeet(index);
+    if (!feet) return false;
+    const auto angle = bearing(*feet,target);
+    return angle && setResidentYaw(index,*angle);
+}
+
+bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
+{
+    // Party controllers have no registered bodies. The squared distance
+    // to their vertical segments has up to three quadratic pieces. Check
+    // the closest XY point and the two endpoint projections, including
+    // height changes. A long preview cannot jump through a party member.
+    const auto d = sub(end,start);
+    const float xy = d.x*d.x+d.y*d.y, full = xy+d.z*d.z;
+    for (unsigned slot=0; slot<partySize(); ++slot) {
+        const auto p = partyFeet(slot);
+        const auto body = [](const auto &a) {
+            return port::physics::creatureCapsule(a.height,a.radius,true);
+        };
+        const auto other = slot ? body(assets.follower(slot)) : body(assets.header);
+        const auto hit = [&](float t) {
+            return capsulesOverlap(add(start,mul(d,unit(t))),cap,p,other);
+        };
+        const float projection = (p.x-start.x)*d.x+(p.y-start.y)*d.y;
+        if (hit(xy>0 ? projection/xy : 0.f)) return true;
+        if (!d.z) continue;
+        const float z = p.z+other.centerAboveFeet-start.z-cap.centerAboveFeet;
+        const float half = .5f*(other.height+cap.height);
+        if (hit((projection+(z-half)*d.z)/full) || hit((projection+(z+half)*d.z)/full))
+            return true;
+    }
+    return false;
+}
+
+bool Scene::canStandResident(unsigned index, Vec3 target) const
+{
+    if (index>=visitors.size()) return false;
+    const auto &v = visitors[index];
+    if (!v.active || v.prone) return false;
+    const auto &a = assets.population.residents[index].actor;
+    const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
+    const auto feet = world->standAt(target,cap,v.body);
+    return feet && length(sub(*feet,target))<=port::physics::stepOffset &&
+           !crossesParty(*feet,*feet,cap);
+}
+
+PlayerStep Scene::stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy) const
+{
+    if (index>=visitors.size()) return {feet};
+    const auto &v = visitors[index];
+    if (!v.active || v.prone) return {feet};
+    const auto &a = assets.population.residents[index].actor;
+    const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
+    auto step = world->stepFrom(feet,cap,dx,dy,v.body);
+    if (step.accepted && crossesParty(feet,step.feet,cap)) {
+        step.feet = feet;
+        step.accepted = false;
+        step.side = true;
+    }
+    return step;
+}
+
+PlayerStep Scene::moveResident(unsigned index, float dx, float dy, bool run)
+{
+    const auto feet = residentFeet(index);
+    if (!feet) return {};
+    const auto step = stepResidentFrom(index,*feet,dx,dy);
+    if (!step.accepted) return step;
+    const auto delta = sub(step.feet,*feet);
+    if (!delta.x && !delta.y && !delta.z) return step;
+    auto &v = visitors[index];
+    const auto &a = assets.population.residents[index].actor;
+    const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
+    v.beginChange();
+    world->positionResident(v.body,step.feet,cap);
+    if (std::hypot(delta.x,delta.y)>.001f) {
+        v.pendingMove = true;
+        v.pendingRun = run;
+        const auto slot = motionSlot(MotionActor::resident(index));
+        if (slot<playback.size() && playback[slot].walk!=~0u) prepareMotion(slot);
+        v.yaw = std::atan2(delta.x,delta.y);
+    }
+    v.model = place(step.feet,v.yaw);
+    support(v,step.feet,a.radius);
+    return step;
 }
 
 bool Scene::planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
@@ -604,9 +748,8 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
     const auto capsule = [](const auto &actor, bool party = false) {
         return port::physics::creatureCapsule(actor.height,actor.radius,party);
     };
-    // The static scene and resident positions cannot change after staging.
-    // Check only newly activated actors against the moving party and the
-    // final set of stationary capsules, including simultaneous activations.
+    // Check only newly activated actors against the current moving party
+    // and the final set of capsules, including simultaneous activations.
     for (unsigned i=0; i<visitors.size(); ++i) {
         const auto &v = visitors[i];
         if (!target[i] || v.active || v.prone) continue;
@@ -635,7 +778,10 @@ void Scene::applyResidents(const ResidentPlan &target, bool animate)
             if (target[i]!=enable || v.active==enable) continue;
             if (!v.prone) world->setPlacementActive(v.body,enable);
             v.active = enable;
-            if (!enable) stopMotion(MotionActor::resident(i));
+            if (!enable) {
+                stopMotion(MotionActor::resident(i));
+                v.pending = v.pendingMove = v.changed = v.moved = false;
+            }
             const auto rig = assets.rigFor(i);
             if (enable && animate && !refreshed[rig]) {
                 sampleResident(rig);
@@ -826,11 +972,26 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     std::array<bool,Population::capacity> drawn{};
     const auto partyContacts = frame.contacts.count;
     std::array<float,GroundContacts::capacity> depth{};
+    const auto interpolate = [&](const Visitor &v) { return v.changed && !v.pending && fraction<1; };
     for (unsigned i = 0; i < visitors.size(); ++i) {
-        const auto &v = visitors[i];
-        if (!v.active || (v.roomMask && !(view.rooms & v.roomMask))) continue;
+        auto &v = visitors[i];
+        if (!v.active) continue;
+        const bool blend = interpolate(v);
+        if (v.roomMask && !(view.rooms & v.roomMask) &&
+            (!blend || (v.previousRooms && !(view.rooms & v.previousRooms)))) continue;
+        auto feet = vec(v.model.data()+12);
+        auto ground = v.ground;
+        if (blend) {
+            const float t = unit(fraction);
+            feet = add(v.previousFeet,mul(sub(feet,v.previousFeet),t));
+            const float turn = v.previousYaw+t*std::remainder(v.yaw-v.previousYaw,2*pi);
+            if (v.previousGround.radius && ground.radius)
+                for (unsigned j=0; j<3; ++j)
+                    ground.center[j] += (1-t)*(v.previousGround.center[j]-ground.center[j]);
+            v.display = v.prone ? onSlope(feet,turn,ground) : place(feet,turn);
+        }
         const auto height = assets.population.residents[i].actor.height;
-        const auto center = add(vec(v.model.data()+12),{0,0,v.prone ? 0.f : height*.5f});
+        const auto center = add(feet,{0,0,v.prone ? 0.f : height*.5f});
         const auto delta = sub(center,eye);
         const float d2 = dot(delta,delta);
         if (d2 < .25f || frustum.outside(center,height)) continue;
@@ -841,7 +1002,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             ++counts.residents;
             drawn[rig] = true;
         }
-        if (v.ground.radius) {
+        if (ground.radius) {
             // Retain party contacts and spend the remaining GXM budget on
             // the nearest visible feet. Distant actors still draw normally.
             auto &contacts = frame.contacts;
@@ -852,7 +1013,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
                 if (depth[slot]<=d2) slot = GroundContacts::capacity;
             }
             if (slot<depth.size()) {
-                contacts.discs[slot] = v.ground;
+                contacts.discs[slot] = ground;
                 depth[slot] = d2;
             }
         }
@@ -895,7 +1056,8 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             if (m.flags & player) {
                 const int npc = avatar[v.mesh].resident;
                 if (npc >= 0) {
-                    model = multiply(visitors[v.object].model,model);
+                    const auto &resident = visitors[v.object];
+                    model = multiply(interpolate(resident) ? resident.display : resident.model,model);
                     ++counts.residentDraws;
                 } else {
                     model = multiply(bodies[v.object],model);
