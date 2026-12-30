@@ -620,6 +620,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         }
     }
     commands.commit(std::move(edits));
+    applyProjectiles(effects);
     updatePostures(effects);
     if (effects.requestedGameMode) nextMode=effects.requestedGameMode;
     for (int request : effects.queuedGameModes) modeRequests.push_back(request);

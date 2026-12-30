@@ -313,7 +313,12 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
     d.fields(unsigned(s.postures.size()));
     for (const auto &[id,p] : s.postures) d.fields(id,p.hands.main,p.hands.off,p.combatTrees);
     d.fields(unsigned(s.missiles.size()));
-    for (const auto &[id,m] : s.missiles) d.fields(id,m.area,m.object,m.arrow);
+    for (const auto &[id,m] : s.missiles) {
+        d.fields(id,m.area,m.object,m.arrow);
+        if (const auto &r=m.script)
+            d.fields(r->target,r->receiver,r->row,r->attachedVisual,r->source);
+        if (m.impact) d.fields(*m.impact);
+    }
     d.scene(*s.current);
 
     d.fields(s.gameMode,s.previousMode,s.nextMode,s.modeRequests);

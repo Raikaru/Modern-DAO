@@ -325,6 +325,8 @@ private:
         unsigned area;
         campaign::ScriptObject object;
         Arrow arrow;
+        std::optional<campaign::HomingProjectile> script;
+        std::optional<campaign::Signal> impact;
     };
     std::map<unsigned,Missile> missiles;
     VisualRandom visual;
@@ -387,6 +389,7 @@ private:
     void rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned castAnimation=0);
     void checkBow(MotionActor actor) const;
     void checkCastMotion(MotionActor actor,unsigned clip,int ability) const;
+    void applyProjectiles(campaign::AreaEffects &effects);
     void advanceMissiles();
     void releaseHeld(unsigned id,bool interrupted);
     std::optional<campaign::ScriptVector> aimPoint(unsigned id) const;

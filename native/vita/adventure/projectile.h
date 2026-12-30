@@ -23,6 +23,10 @@ struct ArrowProfile {
     bool staticCollision=false;
     static ArrowProfile load(const campaign::AreaContext &ctx,unsigned id,const campaign::AttackSetup &setup);
     static ArrowProfile forAbility(const campaign::Worksheets &rules,int ability);
+    static ArrowProfile scripted(const campaign::Worksheets &rules,unsigned row)
+    {
+        return fromRow(rules,row,0);
+    }
 private:
     static ArrowProfile fromRow(const campaign::Worksheets &rules,unsigned row,int ammunition);
 };

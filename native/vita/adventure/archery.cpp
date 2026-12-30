@@ -287,6 +287,42 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
     }
 }
 
+void Session::applyProjectiles(campaign::AreaEffects &effects)
+{
+    // FireHomingProjectile starts in flight. It has a source position and
+    // an event receiver, but no weapon animation, scatter roll or caster.
+    for (const auto &[id,request] : effects.projectiles) {
+        Missile m;
+        m.area=states.at(name()).id;
+        m.object.id=id;
+        m.object.type=ScriptConst::OBJECT_TYPE_PROJECTILE;
+        m.object.active=true;
+        m.script=request;
+        auto &shot=m.arrow;
+        shot.profile=ArrowProfile::scripted(*files.tables,request.row);
+        shot.owner=request.receiver;
+        shot.record.target=request.target;
+        shot.position=shot.destination=request.source;
+        if (const auto point=location(request.target)) shot.destination=point->position;
+        shot.speed=shot.profile.initial;
+        shot.phase=Arrow::Phase::flying;
+        missiles.emplace(id,std::move(m));
+        ++totals.shots;
+    }
+    for (auto &[id,event] : effects.projectileEvents) {
+        auto it=missiles.find(id);
+        if (it==missiles.end() || it->second.arrow.phase==Arrow::Phase::arrived) continue;
+        auto &m=it->second;
+        if (event.type==ScriptConst::EVENT_TYPE_INVALID) {
+            m.impact.reset();
+            continue;
+        }
+        const auto receiver=m.arrow.owner;
+        event.creator=id;
+        m.impact=campaign::Signal{receiver,receiver,std::move(event)};
+    }
+}
+
 void Session::advanceMissiles()
 {
     if (missiles.empty()) return;
@@ -314,13 +350,17 @@ void Session::advanceMissiles()
             shot.advance(to,blocked);
             if (shot.phase==Arrow::Phase::arrived) {
                 totals.blockedShots+=blocked;
+                if (missile.script && (shot.owner==world::unknown || !lookup(shot.owner))) {
+                    it=missiles.erase(it);
+                    continue;
+                }
                 if (posted.size()>=4096) {
                     ++totals.eventErrors;
                     failure="Campaign event queue full";
                     it=missiles.erase(it);
                     continue;
                 }
-                posted.emplace(ticks+1,shot.impact(it->first));
+                posted.emplace(ticks+1,missile.impact ? *missile.impact : shot.impact(it->first));
                 ++totals.impacts;
             }
         }

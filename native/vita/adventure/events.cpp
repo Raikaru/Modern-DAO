@@ -684,6 +684,13 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     }
     campaign::validateIssuedIds(effects,nextId,reserved);
     std::set<unsigned> granted;
+    for (const auto &[id,request] : effects.projectiles) {
+        if (!files.tables || !current || missiles.count(id) ||
+            !std::binary_search(effects.issuedIds.begin(),effects.issuedIds.end(),id) ||
+            !granted.insert(id).second || !std::isfinite(request.source.magnitude()))
+            throw campaign::UnsupportedScript("Invalid scripted missile");
+        ArrowProfile::scripted(*files.tables,request.row);
+    }
     for (const auto &[owner,change] : effects.actorUpdates) {
         if (!change.bodyBagId) continue;
         const auto id=*change.bodyBagId;
@@ -902,9 +909,11 @@ void Session::deliver()
             ++totals.eventErrors;
             say("CAMPAIGN EVENT UNSUPPORTED");
         }
-        if (signal.event.type==ScriptConst::EVENT_TYPE_ATTACK_IMPACT ||
-            signal.event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT)
-            missiles.erase(signal.event.creator);
+        const auto shot=missiles.find(signal.event.creator);
+        if (shot!=missiles.end() && shot->second.arrow.phase==Arrow::Phase::arrived &&
+            (shot->second.impact || signal.event.type==ScriptConst::EVENT_TYPE_ATTACK_IMPACT ||
+             signal.event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT))
+            missiles.erase(shot);
     }
 }
 
