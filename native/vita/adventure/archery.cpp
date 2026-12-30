@@ -45,6 +45,14 @@ bool loadsWhileFiring(const Scene &scene,MotionActor actor)
     }
     return released;
 }
+
+// CCCreature::OnAnimEventProjectileLoad raises the normal cast impact
+// when the animation asks to load a missile and the ability has none.
+// Bow talents get their projectile from equipment and take a separate path.
+bool impactsOnLoad(const campaign::Worksheets &rules,int ability)
+{
+    return rules.number(1,ability,0x15032bb).value_or(0)==0;
+}
 } // namespace
 
 void Session::checkBow(MotionActor actor) const
@@ -73,7 +81,8 @@ void Session::checkCastMotion(MotionActor actor,unsigned clip,int ability) const
     }
     if (impact && !loaded) return;
     if (!released) throw campaign::UnsupportedScript("Missing cast impact or projectile events");
-    (void)ArrowProfile::forAbility(*files.tables,ability);
+    if (!impactsOnLoad(*files.tables,ability))
+        (void)ArrowProfile::forAbility(*files.tables,ability);
 }
 
 std::optional<V> Session::aimPoint(unsigned id) const
@@ -161,12 +170,20 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
     while (action.nextCue<cues.size()) {
         const auto &cue=cues.first[action.nextCue];
         if (!action.timing.cueDue(ticks-action.started,cue.seconds)) break;
-        if (cue.type==7 && action.stage==Stage::casting && state.cast) {
+        const bool direct=action.stage==Stage::casting && state.cast &&
+                          impactsOnLoad(*files.tables,state.cast->ability);
+        if (direct && cue.type==releaseArrow) {
+            ++action.nextCue;
+            continue;
+        }
+        if ((cue.type==7 || (direct && cue.type==loadArrow)) &&
+            action.stage==Stage::casting && state.cast) {
             // RaiseAbilityImpact retains the cast record for each authored
             // hit. A loaded missile has already taken ownership of it.
             const auto &cast=*state.cast;
             int count=0;
-            for (unsigned n=0;n<action.nextCue;++n) count+=cues.first[n].type==7;
+            for (unsigned n=0;n<action.nextCue;++n)
+                count+=cues.first[n].type==7 || (direct && cues.first[n].type==loadArrow);
             campaign::AreaEvent impact;
             impact.type=ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT;
             impact.script="ability_core";
@@ -174,11 +191,13 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
             impact.target=cast.target;
             impact.objects={id,cast.item,cast.target};
             impact.integers={cast.ability,cast.result,count};
-            if (!cue.value().empty())
+            if (cue.type==7 && !cue.value().empty())
                 impact.integers.push_back(cue.value().find("Left")==0?0:1);
             impact.vectors={cast.location};
             if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
             posted.emplace(ticks+1,campaign::Signal{id,id,std::move(impact)});
+            ++action.nextCue;
+            continue;
         }
         if (cue.type==loadArrow && (action.stage==Stage::aiming || action.stage==Stage::casting ||
                                     action.stage==Stage::firing)) {
