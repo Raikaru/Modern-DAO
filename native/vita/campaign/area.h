@@ -323,6 +323,7 @@ struct ActorUpdate {
     std::optional<bool> statue;
     std::optional<RoamState> roam;
     std::optional<bool> lookAtEnabled;
+    std::optional<bool> weaponTrail;
     std::optional<std::vector<int>> activeModals;
 };
 struct MoneyChange {

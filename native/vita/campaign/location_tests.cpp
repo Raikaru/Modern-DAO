@@ -31,6 +31,38 @@ void geometry()
     check(std::abs(heading.x+1) < .00001f && std::abs(heading.angle(true)-90) < .0001f, "Script angle");
     check(ScriptVector{0,0,.00001f}.normalized() == ScriptVector{1,0,0}, "Short vector");
 }
+void abilityLocation()
+{
+    CombatState state;
+    AreaContext ctx;
+    ctx.owner.id=ctx.hero=ctx.controlled=5;
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_CREATURE;
+    ctx.party={{5,"hero"}};
+    ctx.area.id=4;
+    ctx.handler="order";
+    ctx.combat=&state;
+    auto event=AttackOrder::player(5,7).pending();
+    auto displays=[&] { return Program().call(601,0).record("floaties").run(ctx,event).locals.at(0).value; };
+    check(displays()==1,"Default special move notification");
+    ctx.readSetting=[](std::string_view,std::string_view name) {
+        return name=="ShowSpecialMoveFloaties" ? "0" : "";
+    };
+    check(!displays(),"Custom special move notification");
+    auto trails=Program().integer(1).self().call(185,2);
+    check(trails.run(ctx,event).actorUpdates.at(5).weaponTrail==true,"Enable attack trails");
+    check(trails.integer(0).self().call(185,2).run(ctx,event).actorUpdates.at(5).weaponTrail==false,
+          "Disable attack trails in the same callback");
+    const auto result=Program()
+        .integer(0).integer(1).text("staff").scalar(-1)
+        .scalar(3).scalar(2).scalar(1).call(41,3).eventArg(1).integer(48).call(582,5)
+        .self().call(533,4).record("ok").run(ctx,event);
+    const auto &order=result.orders.at(0);
+    const auto &data=order.command;
+    check(order.actor==5 && data.type==ScriptConst::COMMAND_TYPE_USE_ABILITY &&
+          data.integers.at(0)==48 && data.objects==std::vector<unsigned>{7,~0u} &&
+          data.vectors.at(0)==ScriptVector{1,2,3} && data.floats.at(0)==-1 &&
+          data.strings.at(0)=="staff","Ability command lost its target or location");
+}
 void scripts()
 {
     AreaContext ctx;
@@ -139,6 +171,7 @@ void scripts()
 int main() try
 {
     geometry();
+    abilityLocation();
     scripts();
     return 0;
 } catch (const std::exception &e) {

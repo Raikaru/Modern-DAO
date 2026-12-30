@@ -1,6 +1,7 @@
 #include "combat_vm.h"
 #include "area.h"
 #include "location_commands.h"
+#include "utf.h"
 #include "CVirtualMachine.h"
 #include "Game/ScriptConstants.h"
 
@@ -13,8 +14,9 @@ using namespace ScriptConst;
 enum OrderCommand {
     Previous = 20, Current = 539, Type = 541, Priority = 730,
     GetInteger = 544, GetFloat = 546, SetFloat = 547,
-    GetObject = 550, SetObject = 551, PlayerIssued = 628,
-    Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578
+    GetObject = 550, SetObject = 551, PlayerIssued = 628, EnableWeaponTrail = 185,
+    Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578,
+    UseAbility = 582, ShowSpecialMoveFloaties = 601
 };
 
 void check(bool ok)
@@ -147,6 +149,23 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
     };
     ActorCommand command;
     switch (id) {
+    case EnableWeaponTrail: {
+        check(argc == 2);
+        const unsigned actor = object();
+        const bool enabled = integer() != 0;
+        const auto *target = actor == context.owner.id ? &context.owner :
+            context.lookupObject && actor != ~0u ? context.lookupObject(actor) : nullptr;
+        if (target && target->type == OBJECT_TYPE_CREATURE) out.actorUpdates[actor].weaponTrail = enabled;
+        return true;
+    }
+    case ShowSpecialMoveFloaties: {
+        check(argc == 0);
+        // CClientOptions registers this as an enabled boolean by default.
+        const auto value = context.readSetting
+            ? context.readSetting("GameOptions","ShowSpecialMoveFloaties") : std::string{};
+        check(vm.StackPushInteger(value != "0"));
+        return true;
+    }
     case Previous: case Current: {
         check(argc == 1);
         const auto actor = object();
@@ -209,6 +228,27 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         check(argc == 1 || argc == 2);
         const auto target = object();
         command = ActorCommand::attack({~0u,target,argc == 2 ? integer() : 0,false});
+        break;
+    }
+    case UseAbility: {
+        check(argc == 5);
+        command.type = COMMAND_TYPE_USE_ABILITY;
+        command.integers = {integer()};
+        // Item abilities resolve the optional inventory tag when the
+        // command starts. Object 1 is deliberately invalid until then.
+        command.objects = {object(),~0u};
+        float v[3];
+        check(vm.StackPopVector(v) && std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]));
+        command.vectors = {{v[0],v[1],v[2]}};
+        command.floats = {real()};
+        ECBase::ECString argument;
+        check(vm.StackPopString(&argument));
+        Text text;
+        for (const auto c : argument) {
+            check(c && unsigned(c) <= 0xffff);
+            text.push(unsigned(c));
+        }
+        command.strings = {text.take()};
         break;
     }
     case MoveLocation: {
