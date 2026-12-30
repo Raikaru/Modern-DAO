@@ -915,15 +915,17 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             applied.push_back({target,std::move(value),true});
             return;
         }
+        const bool persistentModifier = value.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT &&
+                                        value.persistentStat();
         if (type != ScriptConst::OBJECT_TYPE_CREATURE ||
-            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT)
+            (value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT && !persistentModifier))
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         applyScriptEffect(target,std::move(value));
     }
     void applyScriptEffect(unsigned target, ScriptEffect value)
     {
-        if (value.type < 12 || value.type == 0x3f8 || value.type == 0x415 || value.animationPriority > 0)
+        if (value.type < 12 || value.type == 0x415 || value.animationPriority > 0)
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         if (!value.invalid) notifyEffect(target,value,false);
@@ -946,7 +948,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     void modifyEffectProperties(bool remove)
     {
         const auto *effect = effectValue();
-        if (!effect || (effect->type != 0x3f4 && effect->type != 0x422) || !creature(selfId)) return;
+        if (!effect || !effect->modifiesProperty() || !creature(selfId)) return;
         if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
         auto adjust = [&](int stat,float amount) {
             changeProperty(selfId,stat,ScriptConst::PROPERTY_VALUE_MODIFIER,amount,true);

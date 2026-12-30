@@ -22,6 +22,9 @@ struct EffectEngineData {
 struct ScriptEffect {
     // CCItem::ApplyProperty synchronizes these effects to the worn item.
     static constexpr int equipmentDuration = 4;
+    static constexpr int abilityUpkeep = 0x3f8;
+    bool modifiesProperty() const { return type == 0x3f4 || type == 0x422; }
+    bool persistentStat() const { return modifiesProperty() || type == abilityUpkeep; }
     unsigned id{}, creator{~0u};
     int type{}, durationType{}, durationMs{}, elapsedMs{};
     int animation{}, animationPriority{}, flags{}, ability{};
@@ -64,6 +67,7 @@ struct ActiveEffects {
     unsigned module{~0u}, area{~0u}, nextId{1};
     std::map<unsigned, std::vector<ScriptEffect>> byOwner;
     const ScriptEffect *topAnimation(unsigned owner) const;
+    float abilityUpkeepCost(unsigned owner) const;
     void validateRemovals(const std::vector<EffectRemoval> &) const;
     void applyRemovals(const std::vector<EffectRemoval> &);
     void validateChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &) const;

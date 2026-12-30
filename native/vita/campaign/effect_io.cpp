@@ -72,6 +72,19 @@ const ScriptEffect *ActiveEffects::topAnimation(unsigned owner) const
     return best;
 }
 
+float ActiveEffects::abilityUpkeepCost(unsigned owner) const
+{
+    // EffectsManager updates the creature's display field on ApplyEffect
+    // and EndEffect. Derive it from the same list so it survives a reload.
+    float total = 0;
+    auto found = byOwner.find(owner);
+    if (found != byOwner.end())
+        for (const auto &e : found->second)
+            if (e.type == ScriptEffect::abilityUpkeep && !e.invalid && !e.floats.empty())
+                total += e.floats[0];
+    return total;
+}
+
 void ActiveEffects::validateRemovals(const std::vector<EffectRemoval> &changes) const
 {
     std::set<std::pair<unsigned,unsigned>> seen;
@@ -102,8 +115,10 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
     for (const auto &op : applications) {
         const auto &e = op.effect;
         const bool scripted = (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
+                               (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT &&
+                                e.persistentStat()) ||
                                (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
-                              e.type >= 12 && e.type != 0x3f8 && e.type != 0x415;
+                              e.type >= 12 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||

@@ -788,6 +788,50 @@ void propertyEffects(const Worksheets &tables)
         .call(835,6).call(854,1).integer(4).call(19,1).call(854,1).run(ctx);
     check(one.propertyChanges.size() == 1 && one.propertyChanges[0].id == 4,
           "Missing secondary property terminates the modifier list and unrelated effects are ignored");
+
+    // A sustained talent applies a permanent modifier through the actor's
+    // normal effect handler. Its inverse arrives only on explicit removal.
+    stats.apply(remove.propertyChanges);
+    ActiveEffects effects;
+    Inventory inventory;
+    inventory.holders[5].eventScript = "actor";
+    ctx.inventory = &inventory;
+    ctx.effects = &effects;
+    ctx.scriptEffects = true;
+    auto dispatch = [&](const Program &command,int callback) {
+        Scripts scripts;
+        scripts.add("attack",command.bytes());
+        scripts.add("actor",Program().call(681,0).call(callback,1).bytes());
+        return scripts.dispatch(ctx,AttackOrder::player(5,7).pending());
+    };
+    auto active = dispatch(Program().integer(0).self().scalar(0).self()
+        .scalar(0).integer(0).scalar(0).integer(0).scalar(.5f).integer(1).call(835,6)
+        .integer(EFFECT_DURATION_TYPE_PERMANENT).call(597,6),854);
+    stats.apply(active.propertyChanges);
+    effects.applyChanges(active.applications,{});
+    effects.discardFinished(30000);
+    check(effects.byOwner.at(5).size()==1 && stats.get(ctx,{},5,1,PROPERTY_VALUE_MODIFIER)==.5f,
+          "Permanent modifier survives simulation time");
+    auto clear = dispatch(Program().self().integer(0).integer(1012).self().call(593,4),855);
+    stats.apply(clear.propertyChanges);
+    effects.applyChanges({},clear.removals);
+    effects.discardFinished();
+    check(effects.byOwner.at(5).empty() && stats.get(ctx,{},5,1,PROPERTY_VALUE_MODIFIER)==0,
+          "Removing the permanent effect restores the affected property");
+
+    ScriptEffect upkeep;
+    upkeep.id = 41;
+    upkeep.type = ScriptEffect::abilityUpkeep;
+    upkeep.durationType = EFFECT_DURATION_TYPE_PERMANENT;
+    upkeep.floats = {12.5f};
+    effects.applyChanges({{5,upkeep,true}},{});
+    upkeep.id = 42;
+    upkeep.floats = {20};
+    effects.applyChanges({{5,upkeep,true}},{});
+    check(effects.abilityUpkeepCost(5)==32.5f && effects.abilityUpkeepCost(7)==0,
+          "Ability upkeep is the sum of the actor's sustained effects");
+    effects.applyChanges({},{{5,0,41}});
+    check(effects.abilityUpkeepCost(5)==20,"Removed effects no longer contribute upkeep");
 }
 
 void healthCrossings(const Worksheets &tables)
