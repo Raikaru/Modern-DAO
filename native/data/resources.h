@@ -97,6 +97,7 @@ public:
         Localized localized(Word key, size_t maxUnits = 65536) const;
         Scalar scalar(Word key) const;
         View blob(Word key) const;
+        View shorts(Word key) const;
         View words(Word key) const;
         View integers(Word key) const;
         View floats(Word key) const;

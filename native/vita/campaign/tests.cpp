@@ -61,6 +61,7 @@ void lists()
     auto words = file.root().words(123);
     check(words.size == 8 && words.word(0) == 42 && words.word(4) == 0xdeadbeef);
     reject([&] { file.root().blob(123); });
+    reject([&] { file.root().shorts(123); });
     reject([&] { file.root().words(124); });
     setWord(bytes, 56, nullRef);
     check(!Gff(bytes).root().words(123).size);
@@ -75,6 +76,14 @@ void lists()
     setWord(bytes, 60, 2);
     setWord(bytes, 48, 0x80000000);
     reject(invalid);
+    setWord(bytes, 48, 0x80000003);
+    setWord(bytes, 60, 4);
+    setWord(bytes, 68, 0xfffd0000);
+    check(Gff(bytes).root().shorts(123).get<std::int16_t>(6) == -3);
+    setWord(bytes, 60, 5);
+    reject([&] { Gff(bytes).root().shorts(123); });
+    setWord(bytes, 68, 0xdeadbeef);
+    setWord(bytes, 60, 2);
     setWord(bytes, 48, 0x80000005);
     reject(invalid);
     check(Gff(bytes).root().integers(123).get<std::int32_t>(4) == std::int32_t(0xdeadbeef));
