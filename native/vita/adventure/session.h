@@ -169,6 +169,7 @@ public:
         bool inReach, visible;
     };
     std::optional<Target> nearest() const;
+    std::string interactionHint() const;
     std::optional<Vec3> lootPosition(unsigned index) const;
     bool incapacitated(unsigned id) const;
     std::optional<float> health(unsigned id) const;
@@ -449,6 +450,7 @@ private:
     void answer(unsigned slot);
     void reply(campaign::AreaEvent event);
     std::string label(unsigned id, std::string_view fallback) const;
+    std::string dialogueText(unsigned ref, std::string_view fallback) const;
     std::string displayName(unsigned id, std::string_view fallback) const;
     void deselectParty(unsigned id);
     void applySelection(std::vector<unsigned> ids,bool direct,bool notify);

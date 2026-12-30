@@ -8,17 +8,18 @@
 #include <utility>
 
 namespace dao::vita::adventure {
-std::string caption(std::string_view input)
+std::string caption(std::string_view input, std::string_view firstName)
 {
     std::string text;
     text.reserve(input.size());
     while (!input.empty()) {
         if (input.front()=='<') {
-            const auto end=input.substr(0,8).find('>');
+            const auto end=input.substr(0,12).find('>');
             if (end!=std::string_view::npos) {
                 auto tag=input.substr(1,end-1);
                 const auto same=[tag](std::string_view key) { return world::equal(tag,key); };
-                if (same("br") || same("br/") || same("br /")) text+='\n';
+                if (same("FirstName/") && !firstName.empty()) text+=firstName;
+                else if (same("br") || same("br/") || same("br /")) text+='\n';
                 else if (!(same("emp") || same("/emp") || same("i") || same("/i") ||
                            same("b") || same("/b") || same("u") || same("/u")))
                     text.append(input.data(),end+1);
@@ -30,6 +31,16 @@ std::string caption(std::string_view input)
         input.remove_prefix(1);
     }
     return text;
+}
+
+std::string Session::dialogueText(unsigned ref, std::string_view fallback) const
+{
+    const auto line=label(ref,fallback);
+    if (profile) return caption(line,profile->identity.name);
+    // Imported saves can carry the hero's name in the inventory owner.
+    // Switching party control must never change the person being addressed.
+    if (line.find('<')!=std::string::npos) return caption(line,displayName(leaderId(),"Hero"));
+    return line;
 }
 
 std::string Session::displayName(unsigned id,std::string_view fallback) const
@@ -200,7 +211,7 @@ void Session::speech()
     if (auto *owner=lookup(talking->speaker)) ctx.owner=*owner;
     const auto id=campaign::dialogSpeaker(ctx,row,dialogLookup());
     menu=Menu::speech;
-    auto text=caption(label(row.text,{}));
+    auto text=dialogueText(row.text,{});
     if (text.empty() && !talking->cursor.choices().empty() &&
         talking->cursor.choices().front()!=campaign::Conversation::proceed) {
         responses();
@@ -220,7 +231,7 @@ void Session::responses()
     std::vector<ui::Panel::Choice> rows;
     choices.clear();
     for (auto reply : options) {
-        auto text=caption(label(cursor.line(reply).text,"Unavailable response"));
+        auto text=dialogueText(cursor.line(reply).text,"Unavailable response");
         const bool longLine=text.size()>44;
         rows.push_back({std::move(text),true,longLine ? "Read the full reply" : ""});
         choices.push_back(reply);

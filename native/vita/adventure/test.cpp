@@ -44,6 +44,10 @@ void synthetic()
           "style tags leaked into a caption");
     check(caption("1 < 2 > 0, <stone> and <em")=="1 < 2 > 0, <stone> and <em",
           "unrecognized caption text was discarded");
+    check(caption("<emp><FirstName/></emp>, <FIRSTNAME/>!","Ari")=="Ari, Ari!" &&
+          caption("<FirstName/>","<br/>")=="<br/>" &&
+          caption("<FirstName/> <DogName/>")=="<FirstName/> <DogName/>",
+          "hero name substitution dropped or interpreted literal text");
     GameRandom random{{10000000,10000001,10000002,10000003}};
     check(random.next()==3865477441u,"bad first game random word");
     const auto saved=random;
@@ -104,6 +108,7 @@ void menus(Session &game,Observer &sink)
     };
     game.pause();
     check(game.paused(),"cannot pause");
+    check(game.interactionHint().empty(),"interaction prompt over a menu");
     draw();
     Input movement;
     movement.forward=1;
@@ -208,7 +213,13 @@ void talk(Session &game,Observer &sink,bool cancel)
         const auto angle=std::atan2(pos->x-player.x,pos->y-player.y)-game.scene().heading();
         Input input;
         const auto near=game.nearest();
-        if (near && near->visible && near->index==target) input.inspect=true;
+        if (near && near->visible && near->index==target) {
+            const auto before=game.stream().state;
+            const auto orders=game.stats().orders;
+            check(game.interactionHint().find("Talk")==0 && game.stream().state==before &&
+                  game.stats().orders==orders,"speaker hint changed the interaction");
+            input.inspect=true;
+        }
         else {
             input.forward=std::cos(angle);
             input.right=std::sin(angle);
@@ -317,7 +328,10 @@ void walk(Session &game, Controls &driver, Observer &sink, const std::string &de
         feet=scene.physics().feet();
         const auto near=game.nearest();
         Input controls;
-        if (near && near->index==index && near->visible) controls.inspect=true;
+        if (near && near->index==index && near->visible) {
+            check(!game.interactionHint().empty(),"missing interaction at an accessible doorway");
+            controls.inspect=true;
+        }
         else {
             const float bearing=std::atan2(door.feet.x-feet.x,door.feet.y-feet.y)-scene.heading();
             controls.right=std::sin(bearing);

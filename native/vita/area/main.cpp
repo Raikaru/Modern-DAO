@@ -6,6 +6,7 @@
 #include "../vita.h"
 #ifdef DAO_AREA_CAMPAIGN
 #include "../adventure/saves.h"
+#include "../adventure/combat_hud.h"
 #endif
 
 #include <psp2/ctrl.h>
@@ -455,8 +456,11 @@ private:
 #endif
                 drawHud(frame,displayScene(),overlay);
 #ifdef DAO_AREA_CAMPAIGN
-            if (campaign && overlay.mode==Overlay::Mode::minimal)
+            if (campaign && overlay.mode==Overlay::Mode::minimal) {
                 campaign->game().combatOverlay(frame);
+                if (!overlay.run && !(pad.down & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)))
+                    adventure::drawInteractionHud(frame,campaign->game().interactionHint());
+            }
 #endif
             const auto timing = renderer.render(frame);
             waitTime += timing.waitMs;

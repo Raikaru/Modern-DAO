@@ -78,6 +78,19 @@ int main() try
     check(rect(full,20,294,206,70) && full.size()<1400,
           "Fourth member missing or unexpected rectangle cost");
     check(render(state,4095).size()==4095,"Partial card with exhausted UI stream");
+    Frame prompt;
+    drawInteractionHud(prompt,{});
+    check(prompt.ui.empty(),"Empty interaction drew a panel");
+    drawInteractionHud(prompt,"Talk to Éla");
+    check(rect(prompt.ui,362,490,236,34),"Interaction label was not centered on display cells");
+    prompt.ui.clear();
+    drawInteractionHud(prompt,std::string(500,'W'));
+    check(rect(prompt.ui,176,490,608,34),"Long interaction label was not clipped");
+    for (const auto &r : prompt.ui)
+        check(r.x>=176 && r.x+r.w<=784 && r.y>=490 && r.y+r.h<=524,"Interaction bounds");
+    prompt.ui.resize(4095);
+    drawInteractionHud(prompt,"Open");
+    check(prompt.ui.size()==4095,"Partial prompt with exhausted UI stream");
     std::puts("Combat HUD checks passed");
 } catch (const std::exception &error) {
     std::fprintf(stderr,"%s\n",error.what());

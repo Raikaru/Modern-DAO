@@ -8,6 +8,55 @@
 namespace dao::vita::adventure {
 using namespace ScriptConst;
 
+namespace {
+const char *actionVerb(int action)
+{
+    switch (action) {
+    case PLACEABLE_ACTION_OPEN:
+    case PLACEABLE_ACTION_OPEN_INVENTORY: return "Open";
+    case PLACEABLE_ACTION_CLOSE: return "Close";
+    case PLACEABLE_ACTION_UNLOCK: return "Unlock";
+    case PLACEABLE_ACTION_DESTROY: return "Destroy";
+    case PLACEABLE_ACTION_EXAMINE: return "Examine";
+    case PLACEABLE_ACTION_DISARM: return "Disarm";
+    case PLACEABLE_ACTION_DIALOG: return "Talk";
+    case PLACEABLE_ACTION_AREA_TRANSITION: return "Travel";
+    case PLACEABLE_ACTION_FLIP_COVER: return "Flip cover";
+    case PLACEABLE_ACTION_USE_COVER: return "Take cover";
+    case PLACEABLE_ACTION_LEAVE_COVER: return "Leave cover";
+    case PLACEABLE_ACTION_TOPPLE: return "Topple";
+    case PLACEABLE_ACTION_TURN_LEFT: return "Turn left";
+    case PLACEABLE_ACTION_TURN_RIGHT: return "Turn right";
+    default: return "Use";
+    }
+}
+} // namespace
+
+std::string Session::interactionHint() const
+{
+    if (!current || gameMode!=GM_EXPLORE || busy() || paused() || requestedDialog ||
+        incapacitated(controlled())) return {};
+    // Match the plain Cross button's visibility, reach and priority.
+    // Rendering must never call live(), which can allocate an object ID.
+    const auto target=nearest();
+    if (!target || !target->visible || !target->inReach) return {};
+    const auto index=target->index;
+    const auto &object=active.objects.at(index);
+    std::string text=lootPosition(index) ? "Loot" : talks(index) ? "Talk" :
+                     actionVerb(files.rules.action(object,0));
+    const auto &ids=states.at(name()).ids;
+    std::string who;
+    if (const auto found=ids.find(object.record);found!=ids.end())
+        who=displayName(found->second,{});
+    else if (const auto *title=files.rules.displayName(name(),object.record))
+        who=title->literal.empty() ? label(title->ref,{}) : title->literal;
+    if (!who.empty()) {
+        text+=text=="Talk" ? " to " : " ";
+        text+=who;
+    }
+    return text;
+}
+
 // Only the attack command is journaled. The shortcut picks the actor once
 // on input so a later load does not depend on UI layout or target ordering.
 std::optional<unsigned> Session::attackTarget()

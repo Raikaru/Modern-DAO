@@ -1,5 +1,4 @@
 #include "session.h"
-#include "caption.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -315,7 +314,7 @@ void Session::press(Panel::Key button)
             if (cancel) speech();
             else if (talking) {
                 selectedResponse=choices.at(selected);
-                auto line=caption(label(talking->cursor.line(selectedResponse).text,{}));
+                auto line=dialogueText(talking->cursor.line(selectedResponse).text,{});
                 if (line.size()>44) {
                     menu=Menu::readResponse;
                     panel.openText("Your reply",line);

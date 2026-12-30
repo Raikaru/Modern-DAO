@@ -4,6 +4,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace dao::vita::adventure {
 // A read-only snapshot of the campaign, populated outside the renderer.
@@ -23,4 +24,5 @@ struct CombatHud {
 
 // Append after the minimal world HUD. Coordinates are always 960 x 544.
 void drawCombatHud(Frame &frame, const CombatHud &state);
+void drawInteractionHud(Frame &frame, std::string_view hint);
 } // namespace dao::vita::adventure

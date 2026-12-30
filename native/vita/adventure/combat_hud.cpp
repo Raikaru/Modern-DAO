@@ -112,6 +112,23 @@ struct Canvas {
 };
 } // namespace
 
+void drawInteractionHud(Frame &frame, std::string_view hint)
+{
+    // Reserve the bottom line for the current action. A message from the
+    // game or a held modifier takes precedence at the call site.
+    constexpr unsigned columns=42, y=490, h=34;
+    if (hint.empty() || frame.ui.size()>4096-(columns+5)*9-4) return;
+    const auto name=ui::bitmap::display(hint.substr(0,4*(columns+1)));
+    const unsigned width=104+12*std::min(unsigned(name.size()),columns);
+    const unsigned x=(960-width)/2;
+    Canvas canvas{frame.ui};
+    canvas.box(x,y,width,h,ink);
+    canvas.box(x,y,3,h,gold);
+    canvas.box(x+78,y+8,1,18,edge);
+    ui::bitmap::text(canvas,x+11,y+10,"CROSS",gold,5);
+    ui::bitmap::text(canvas,x+92,y+10,name,linen,columns);
+}
+
 void drawCombatHud(Frame &frame, const CombatHud &state)
 {
     Canvas canvas{frame.ui};
