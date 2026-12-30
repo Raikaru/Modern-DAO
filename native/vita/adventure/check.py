@@ -30,19 +30,27 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(1 <= version <= 8, "unsupported check format")
+    require(1 <= version <= 10, "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
+    if version == 10:
+        return (result + group("motion", 40, 50, 52, 53) + group("world", 12, 13)
+                + group("party", 16) + group("world", 11) + group("script", 4, 5, 12, 39)
+                + group("dialog", 0) + group("render", 30, 35) + sample(20)
+                + group("dialog", 7) + group("motion", 54) + group("script", 41) + sample(30))
     if version >= 4:
         result += (group("party", *range(6, 15)) + group("world", 5, 6, 7)
                    + group("script", *range(30, 35)) + group("render", 31, 32, 33))
         if version >= 7:
-            return (result + group("timing", 6) + group("motion", 40, 50, 51, 55, 56)
+            journey = (result + group("timing", 6) + group("motion", 40, 50, 51, 55, 56)
                     + group("party", *range(15, 21)) + group("world", 0, 1, 2)
                     + group("script", *range(7), 12, *range(35, 41), *range(42, 46))
-                    + (group("script", *range(46, 65)) if version == 8 else [])
+                    + (group("script", *range(46, 65)) if version >= 8 else [])
                     + group("dialog", 0, 1, 2, 6) + group("render", 30) + sample(20)
-                    + group("timing", 7) + group("world", 8) + group("motion", 52, 53)
+                    + group("timing", 7) + group("world", 8) + group("motion", 52, 53))
+            if version == 9:
+                return journey + group("world", 10, 13) + group("motion", 57, 58) + sample(30)
+            return (journey
                     + group("timing", 8) + group("world", 9) + group("render", 35)
                     + group("world", 10) + group("timing", 9) + group("world", 11)
                     + group("motion", 54) + group("script", 41) + group("render", 34) + sample(30))
@@ -70,7 +78,7 @@ def fields(version=1):
     return result + group("world", 0, 2) + group("script", *range(8)) + group("dialog", 0, 1, 2) + group("render", 30)
 
 
-def read(path, plans, source):
+def _report(path, plans, source):
     match = re.fullmatch(r"(?:qa|area)-result-([a-f0-9]{32})-campaign-check\.csv", path.name)
     require(match and match[1] != "0"*32, "bad check filename")
     run = match[1]
@@ -86,7 +94,7 @@ def read(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"]), "unsupported check version")
+        require(rows[0][6:7] in ([str(n)] for n in range(2, 11)), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -114,6 +122,16 @@ def read(path, plans, source):
         require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
     if version >= 4:
         require(result["world", 3] == result["party", 1] == 0, "unexpected saved party")
+        if version == 10:
+            require(result["world", 12] in (0, 1) and result["world", 13] < 2**32 and
+                    result["motion", 40] < 2**32 and 0 < result["motion", 50] < result["motion", 52]
+                    and 0 < result["motion", 53] <= 4 << 20, "invalid cold-load journal")
+            require(1 <= result["party", 16] <= 4 and result["world", 11] == 1
+                    and result["render", 35] > 0 and result["dialog", 0] > 0 and
+                    not any(result["script", n] for n in (12, 39, 41)), "invalid restored party")
+            require((result["dialog", 7] == 1 and result["motion", 54] == 0)
+                    or (result["dialog", 7] == 0 and result["motion", 54] > 0), "resume failed")
+            return expected, result
         require(result["party", 6] == 1 and result["party", 7] in (1, 2) and result["party", 8] in (1, 3),
                 "invalid Dalish hero")
         require(all(result["party", i] > 0 for i in range(9, 15)) and result["party", 13] <= 128,
@@ -138,12 +156,18 @@ def read(path, plans, source):
                 "incomplete origin events")
             require(result["dialog", 0] >= (1 if version == 8 else 2) and result["dialog", 1] > result["dialog", 6]
                     and 0 < result["dialog", 2] <= result["motion", 55], "missing dialogue")
-            if version == 8:
+            if version >= 8:
                 require(all(result["script", n] > 0 for n in (46, 47, 50, 52, 53, 55, 56, 58, 64))
                         and result["script", 51] <= result["script", 53]
                         and result["script", 52] <= result["motion", 55]
                         and not result["script", 62] and not result["script", 63],
                         "missing battle, experience or return to exploration")
+            if version == 9:
+                require(result["world", 8] == result["world", 10] == 1 and result["world", 13] < 2**32
+                        and 0 < result["motion", 57] < result["motion", 50] < result["motion", 52]
+                        and result["motion", 57] < result["motion", 58] < result["motion", 52]
+                        and 0 < result["motion", 53] <= 4 << 20, "invalid split save")
+                return expected, result
             require(result["world", 10] == result["world", 11] == 1 and result["render", 35] > 0,
                     "incomplete party or autosave load")
         else:
@@ -166,14 +190,14 @@ def read(path, plans, source):
                     0 < result["motion", 53] <= 4 << 20, "invalid local checkpoint")
             require(result["motion", 54] > 0 and not result["script", 41] and not result["render", 34],
                     "resume failed")
-        return result
+        return expected, result
     if version == 3:
         require(result["motion", 40] < 2**32 and result["motion", 41] <= 1800 and
                 result["motion", 42] < 64 and result["motion", 44] == 900, "invalid recording")
         require(result["script", 8] == 1 and not result["script", 12], "bad attack order")
         require(all(result["script", i] > 0 for i in (0, 9, 19, 20, 22, 23, 24)) and
                 result["script", 16] > result["script", 23], "incomplete two-sided combat")
-        return result
+        return expected, result
     if extended:
         require(result["party", 2] > 0 and result["party", 3] == 1, "menu was unavailable")
         categories = result["party", 4]
@@ -190,19 +214,58 @@ def read(path, plans, source):
         require(0 < result["motion", offset] <= 480 and result["motion", offset+1] > 0 and
                 result["motion", offset+3] == 1 and result["world", offset+1] == 1 and
                 result["render", offset] > 0, "no traversed link or player draw")
-    return result
+    return expected, result
+
+
+def read(path, plans, source):
+    return _report(path, plans, source)[1]
+
+
+def read_cold_pair(saved, saved_plans, restored, restored_plans, source):
+    first, before = _report(saved, saved_plans, source)
+    second, after = _report(restored, restored_plans, source)
+    require(first[0] != second[0], "expected independent launches")
+    require(first[1:] == second[1:], "different platform or campaign release")
+    verify_cold_pair(before, after)
+    return after
+
+
+def verify_cold_pair(saved, restored):
+    """Compare validated reports from the same release and test station."""
+    require(saved["world", 4] == 9 and restored["world", 4] == 10, "expected split save and cold restore")
+    require(saved["motion", 40] == restored["motion", 40], "different controller recording")
+    manual = restored["world", 12] == 1
+    for before, after in ((50, 50), (52, 52)) if manual else ((57, 50), (58, 52)):
+        require(saved["motion", before] == restored["motion", after], "different journal length")
+    if manual:
+        require(saved["world", 13] == restored["world", 13] and
+                saved["party", 16] == restored["party", 16] and
+                saved["motion", 53] == restored["motion", 53], "manual state changed after restart")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", choices=("vita", "vita-emulator", "desktop", "arm-qemu"), required=True)
     ap.add_argument("--requests", type=Path, required=True, help="plans reconstructed by trail-results")
+    ap.add_argument("--saved", type=Path, help="earlier split campaign save report")
+    ap.add_argument("--saved-requests", type=Path, help="request plans for the earlier save report")
     ap.add_argument("file", type=Path)
     args = ap.parse_args()
     try:
-        r = read(args.file, args.requests, args.source)
+        if bool(args.saved) != bool(args.saved_requests):
+            ap.error("supply --saved and --saved-requests together")
+        if args.saved:
+            r = read_cold_pair(args.saved, args.saved_requests, args.file, args.requests, args.source)
+            print("Verified save and cold restore pair")
+        else:
+            r = read(args.file, args.requests, args.source)
     except (OSError, ValueError, csv.Error) as ex:
         sys.exit(f"Cannot validate campaign check. {ex}")
+    if r.get(("world", 4)) == 10:
+        print(args.source, "manual" if r["world", 12] else "autosave", "cold restore ms", r["timing", 3]/1000,
+              "party", r["party", 16], "events", r["motion", 52], "digest", r["world", 13],
+              "paused", r["dialog", 7], "walk m", r["motion", 54]/1000)
+        return
     print(args.source, "party", r["party", 1], "initial load ms", (r["timing", 0]+r["timing", 3])/1000)
     if r.get(("world", 4), 0) >= 4:
         print("new game", {1: "male", 2: "female"}[r["party", 7]],
@@ -223,12 +286,18 @@ def main():
                   "buttons", r["motion", 55], "party", r["party", 16], "recruits", r["script", 42],
                   "follower steps", r["motion", 56], "heartbeat events", r["script", 43])
             print("arrivals", r["world", 0], "companion gear", r["party", 18], "abilities",
-                  r["party", 19], "quickslots", r["party", 20], "autosave reload ms", r["timing", 9]/1000)
-        if r["world", 4] == 8:
+                  r["party", 19], "quickslots", r["party", 20])
+            if ("timing", 9) in r:
+                print("autosave reload ms", r["timing", 9]/1000)
+        if r["world", 4] >= 8:
             print("player orders", r["script", 52], "enemy attacks", r["script", 50],
                   "enemy impact events", r["script", 51], "hostile deaths", r["script", 56],
                   "party deaths", r["script", 57], "experience gained", r["script", 58],
                   "weapon changes", r["script", 61])
+        if r["world", 4] == 9:
+            print("manual events", r["motion", 52], "autosave events", r["motion", 58],
+                  "save ms", r["timing", 7]/1000, "digest", r["world", 13], "restores requested separately")
+            return
         if r["world", 4] >= 6:
             print("saved inputs", r["motion", 52], "journal bytes", r["motion", 53],
                   "save ms", r["timing", 7]/1000, "reload ms", r["timing", 8]/1000,

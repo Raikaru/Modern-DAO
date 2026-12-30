@@ -333,6 +333,9 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         distance+=game.scene().stats().travelled;
         followerMoves+=game.scene().stats().companionMoves;
     };
+    std::uint64_t total=0,done=0;
+    for (const auto &span : route::recording) total+=span.count;
+    unsigned last=0;
     out.phase=51;
     for (const auto &span : route::recording) {
         for (unsigned n=0;n<span.count;++n) {
@@ -358,11 +361,17 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
                 ++buttons;
             }
             const bool travel=game.busy();
+            // Report coarse progress even if this leg is entirely combat.
+            // The station stores the last completed step range on timeout.
+            const auto progress=unsigned(10+50*(++done)/std::max<std::uint64_t>(1,total));
+            if (job.progress && (travel || progress>=last+2)) {
+                job.progress(travel ? "ENTERING NEXT AREA" : "PLAYING JOURNEY",progress);
+                last=progress;
+            }
             if (travel) {
                 out.phase=52;
                 measure();
                 frame={};
-                if (job.progress) job.progress("ENTERING NEXT AREA",55);
                 if (!play.finish(renderer)) throw std::runtime_error("ROUTE TRANSITION");
             }
             if (game.paused() || travel || steps%60==0)
@@ -383,6 +392,66 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     out.record("motion",55,buttons,buttons>0);
     out.record("motion",56,followerMoves,followerMoves>0);
 }
+
+// Long journeys have separate signed launches for writing and reading.
+// This reader cannot create a character or substitute a missing save.
+#if defined(DAO_QA_JOURNEY_MANUAL) || defined(DAO_QA_JOURNEY_AUTOMATIC)
+void verifyColdJourney(adventure::Play &play,Renderer &renderer,const Benchmark &job,
+                       Checks &out,unsigned index)
+{
+    namespace cp=adventure::checkpoint;
+    out.phase=index==1 ? 53 : 54;
+    const auto slot=play.inspect(index);
+    if (slot.status!=cp::Status::ready || !slot.hasDraft || !slot.events || !slot.ticks)
+        throw std::runtime_error("NO SAVED JOURNEY");
+    const auto start=micros();
+    unsigned last=0;
+    play.load(index,renderer,false,[&](unsigned done,unsigned total) {
+        poll(job);
+        const unsigned percent=10+unsigned(85ull*done/std::max(1u,total));
+        if (percent!=last && job.progress) job.progress("LOADING JOURNEY",percent);
+        last=percent;
+    });
+    out.record("timing",3,micros()-start);
+    out.memory(10);
+    auto &game=play.game();
+    const auto &p=game.stats();
+    out.record("motion",40,adventure::route::checksum);
+    out.record("motion",50,slot.ticks,slot.ticks<=adventure::route::ticks);
+    out.record("motion",52,play.events(),play.events()==slot.events);
+    out.record("motion",53,play.bytes(),play.bytes()>0);
+    out.record("world",12,index);
+    out.record("world",13,cp::snapshot(game));
+    const auto size=game.party().party.size();
+    out.record("party",16,size,size>0 && size==game.scene().partySize());
+    const bool valid=world::equal(game.party().area,game.scene().pack().campaignArea);
+    out.record("world",11,valid,valid);
+    out.record("script",4,p.triggerErrors,!p.triggerErrors);
+    out.record("script",5,p.eventErrors,!p.eventErrors);
+    out.record("script",12,p.ordersDeferred,!p.ordersDeferred);
+    out.record("script",39,p.pendingReceivers,!p.pendingReceivers);
+    out.record("dialog",0,p.conversations);
+    Frame frame;
+    render(game,renderer,frame,960,544);
+    out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
+    const auto draws=game.scene().stats().playerDraws;
+    out.record("render",35,draws,draws>0);
+    out.memory(20);
+    // Preserve an open dialogue instead of issuing unintended answers.
+    const bool paused=game.paused();
+    const auto before=game.scene().stats().travelled;
+    Input input;
+    input.forward=.75f;
+    if (!paused) for (int i=0;i<3 && !game.paused() && !game.busy();++i) play.tick(input);
+    if (game.busy()) throw std::runtime_error("UNEXPECTED TRAVEL");
+    out.record("dialog",7,paused);
+    const auto moved=game.scene().stats().travelled-before;
+    out.record("motion",54,std::lround(moved*1000),paused || moved>0);
+    const auto errors=p.eventErrors+p.triggerErrors+p.ordersDeferred+p.pendingReceivers;
+    out.record("script",41,errors,!errors);
+    out.memory(30);
+}
+#endif
 
 void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,Checks &out)
 {
@@ -487,6 +556,17 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     out.record("world",8,slot.status==cp::Status::ready,slot.status==cp::Status::ready);
     out.record("motion",52,events,events && events==slot.events);
     out.record("motion",53,play.bytes(),play.bytes()>0);
+    if (out.version==9) {
+        const auto autosave=play.inspect(adventure::Play::automatic);
+        const bool valid=autosave.status==cp::Status::ready && autosave.generation>prior &&
+                         autosave.events>0 && autosave.events<events;
+        out.record("world",10,valid,valid);
+        out.record("world",13,saved);
+        out.record("motion",57,autosave.ticks,autosave.ticks && autosave.ticks<slot.ticks);
+        out.record("motion",58,autosave.events);
+        out.memory(30);
+        return;
+    }
     if (job.progress) job.progress("RELOADING JOURNEY",65);
     const auto read=micros();
     play.load(1,renderer,false,progress);
@@ -727,6 +807,23 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
                                (out.version>=7 && req.command==Command::photo)))
             recording=std::make_unique<adventure::Play>(std::move(files),job.directory+"/qa-replay");
         else direct=std::make_unique<Session>(std::move(files));
+#ifdef DAO_QA_ORIGIN_INPUT
+        if (recording && req.command==Command::campaignCheck) {
+#if defined(DAO_QA_JOURNEY_MANUAL) || defined(DAO_QA_JOURNEY_AUTOMATIC)
+            out.version=10;
+#ifdef DAO_QA_JOURNEY_MANUAL
+            constexpr unsigned index=1;
+#else
+            constexpr unsigned index=adventure::Play::automatic;
+#endif
+            verifyColdJourney(*recording,renderer,job,out,index);
+            return {out.report(),{}};
+#elif defined(DAO_QA_JOURNEY_SAVE)
+            if (out.version!=8) throw std::runtime_error("COMBAT ROUTE REQUIRED");
+            out.version=9;
+#endif
+        }
+#endif
         bool restored=false;
 #ifdef DAO_QA_RESTORE_PHOTO
         if (req.command==Command::photo) {

@@ -152,6 +152,25 @@ XP gain and a living hero back in exploration. Check the area count and
 expected enemy count separately for each route. Both render selected
 frames and cannot measure gameplay frame rate.
 
+For longer encounters use `DAO_AREA_QA_JOURNEY=save` (version 9) to
+finish a recording and write slot 1. Two separate launches with
+`DAO_AREA_QA_JOURNEY=manual` and `DAO_AREA_QA_JOURNEY=automatic`
+(version 10) read slot 1 and the most recent story autosave. Both
+require the same private campaign pack and controller recording. Each
+restore verifies its stored state before accepting input. Use a
+separate private save directory for QA. Leave the option at `full` for
+the single-launch test.
+
+After validating each signed result with `trail-results`, pair each read
+with its writer. This also checks the release, controller checksum,
+journal length and manual state digest across separate launches.
+
+```sh
+python3 native/vita/adventure/check.py --source vita \
+    --saved "$WRITE_REPORT" --saved-requests "$WRITE_PLANS" \
+    --requests "$READ_PLANS" "$READ_REPORT"
+```
+
 ## Controls
 
 | Input | Action |

@@ -166,6 +166,48 @@ class RoundTrip(unittest.TestCase):
                 read(self.report, self.root, "vita")
             self.values[key] = old
 
+    def test_split_restore(self):
+        from check import read_cold_pair, verify_cold_pair
+        self.values.update({("world", 4): 9, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("party", 16): 2, ("party", 17): 2, ("script", 12): 0,
+                            ("dialog", 1): 3, ("dialog", 0): 2, ("motion", 50): 100,
+                            ("script", 41): 0, ("motion", 52): 105, ("motion", 57): 60,
+                            ("motion", 58): 64, ("script", 62): 0, ("script", 63): 0})
+        self.save(fields(9))
+        saved = read(self.report, self.root, "vita")
+        original = self.report
+        self.run = "d"*32
+        self.report = self.root/f"qa-result-{self.run}-campaign-check.csv"
+        self.plan = self.root/f"area-request-{self.run}-campaign-check.txt"
+        self.plan.write_text(f"DAOV1 {self.run} campaign-check {self.release}\n", encoding="ascii")
+        self.assertNotIn(("timing", 8), saved)
+        self.values.update({("world", 4): 10, ("world", 12): 1, ("dialog", 7): 0})
+        self.save(fields(10))
+        manual = read(self.report, self.root, "vita")
+        verify_cold_pair(saved, manual)
+        self.assertEqual(read_cold_pair(original, self.root, self.report, self.root, "vita"), manual)
+        with self.assertRaisesRegex(ValueError, "independent launches"):
+            read_cold_pair(original, self.root, original, self.root, "vita")
+        self.release = "e"*32
+        self.plan.write_text(f"DAOV1 {self.run} campaign-check {self.release}\n", encoding="ascii")
+        self.save(fields(10))
+        with self.assertRaisesRegex(ValueError, "campaign release"):
+            read_cold_pair(original, self.root, self.report, self.root, "vita")
+        self.release = "b"*32
+        self.plan.write_text(f"DAOV1 {self.run} campaign-check {self.release}\n", encoding="ascii")
+        for field in (("motion", 40), ("motion", 52), ("world", 13), ("party", 16)):
+            with self.assertRaises(ValueError):
+                verify_cold_pair(saved, {**manual, field: manual[field]+1})
+        self.values.update({("world", 12): 0, ("motion", 50): 60, ("motion", 52): 64,
+                            ("dialog", 7): 1, ("motion", 54): 0})
+        self.save(fields(10))
+        verify_cold_pair(saved, read(self.report, self.root, "vita"))
+        self.values["motion", 54] = 50
+        self.save(fields(10))
+        with self.assertRaises(ValueError):
+            read(self.report, self.root, "vita")
+
     def test_encounter(self):
         schema = fields(3)
         self.values.update({("world", 4): 3, ("script", 12): 0, ("script", 16): 2,
