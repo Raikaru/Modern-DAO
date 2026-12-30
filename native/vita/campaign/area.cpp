@@ -93,7 +93,7 @@ enum AreaCommand {
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
     GetLocalObject = 72, SetLocalObject = 73, PrintToScreen = 81, GetParty = 83, SignalDamage = 359,
     SetLoadImage = 361, Warning = 674,
-    StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
+    StringRight = 99, StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
     EventTarget = 126, DelayEvent = 128, TableFloat = 138, GetActive = 141, LogTrace = 143,
@@ -3732,13 +3732,15 @@ public:
             arity(0);
             vm.StackPushInteger(int(context.milliseconds ? *context.milliseconds : Clock::Microseconds()/1000));
             break;
-        case StringLeft: {
+        case StringRight: case StringLeft: {
             arity(2);
-            ECString value;
-            if (!vm.StackPopString(&value)) invalid();
-            const auto length = unsigned(integer());
-            if (length < value.size()) value.resize(length);
-            pushText(value);
+            ECString source, result;
+            if (!vm.StackPopString(&source)) invalid();
+            // ECString takes an unsigned count and clamps it to the text length.
+            const auto length = std::min<std::size_t>(unsigned(integer()),source.size());
+            const auto offset = id == StringRight ? source.size()-length : 0;
+            if (length) result.assign(source.c_str()+offset,length);
+            pushText(result);
             break;
         }
         case Substring: {

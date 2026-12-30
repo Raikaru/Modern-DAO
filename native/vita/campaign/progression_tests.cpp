@@ -271,6 +271,14 @@ void exploration()
 
 void conversions()
 {
+    auto sides = Program().integer(3).text("guard01").call(99,2).text("end").self().call(70,3)
+        .integer(3).text("guard01").call(100,2).text("start").self().call(70,3)
+        .integer(0).text("abc").call(99,2).text("zero").self().call(70,3)
+        .integer(10).text("abc").call(99,2).text("long").self().call(70,3)
+        .integer(-1).text("abc").call(99,2).text("negative").self().call(70,3).run(source());
+    check(sides.strings.at(0).value == "d01" && sides.strings.at(1).value == "gua" &&
+          sides.strings.at(2).value.empty() && sides.strings.at(3).value == "abc" &&
+          sides.strings.at(4).value == "abc", "StringRight and StringLeft clamp unsigned counts");
     auto magnitude = Program{}.scalar(-2.5f).call(27,1).text("x").self().call(67,3).run(source());
     check(magnitude.reals.at(0).value == 2.5f, "Floating-point absolute value");
     auto hex = Program{}.integer(-1).call(57,1).text("a").self().call(70,3)
