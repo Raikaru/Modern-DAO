@@ -126,6 +126,11 @@ public:
                                                 const ResidentPositions &pending = {}) const;
     bool canSetResidentPositions(const ResidentPositions &, unsigned *refused = nullptr) const;
     bool setResidentPositions(const ResidentPositions &, unsigned *refused = nullptr);
+    // Removing simulated death restores a standing controller on the
+    // same placement. Real corpses cannot be revived by this operation.
+    using ResidentWakes = std::vector<unsigned>;
+    bool isResidentProne(unsigned index) const;
+    bool wakeResident(unsigned index);
     // Visual one-shots. Durations are seconds. Zero requests the authored
     // duration on play and indicates an unavailable clip on lookup.
     float motionDuration(MotionActor actor, Motion action) const;
@@ -158,10 +163,10 @@ public:
                             unsigned sourceSlot = ~0u) const;
     bool canApplyChanges(const ResidentChanges &, const PlaceableChanges &,
                          unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr,
-                         const ResidentPositions &positions = {}) const;
+                         const ResidentPositions &positions = {}, const ResidentWakes &wakes = {}) const;
     bool applyChanges(const ResidentChanges &, const PlaceableChanges &,
                       unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr,
-                      const ResidentPositions &positions = {});
+                      const ResidentPositions &positions = {}, const ResidentWakes &wakes = {});
     bool setPlaceableState(unsigned record, unsigned state);
     bool setPlaceableActive(unsigned record, bool active);
     const char *message() const { return messageTime > 0 ? notice : ""; }
@@ -189,6 +194,7 @@ private:
     struct Playback {
         unsigned firstMesh = ~0u, track = ~0u, started = 0;
         unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
+        unsigned standingIdle = ~0u, stood = 0;
         float seconds = 0, sampled = -1;
         bool loop = false;
         // An engaged value of ~0u holds the ordinary idle or party pose.
@@ -231,7 +237,7 @@ private:
         gfx::Matrix model{};
         GroundContact ground{};
         collision::BodyId body = collision::noBody;
-        bool prone = false, active = false;
+        bool prone = false, simulated = false, active = false;
         bool supported() const { return prone || body!=collision::noBody; }
         unsigned sampled = 0;
         std::uint32_t roomMask = 0;
@@ -250,13 +256,19 @@ private:
     void support(Visitor &v, Vec3 feet, float radius);
     void followResident(unsigned slot, bool moved, bool run = false);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
-    using PositionPlan = std::array<std::optional<ResidentPosition>,ScenePopulation::capacity>;
+    struct PlannedPosition {
+        Vec3 feet;
+        std::optional<float> yaw;
+        bool wake = false;
+    };
+    using PositionPlan = std::array<std::optional<PlannedPosition>,ScenePopulation::capacity>;
+    bool remainsProne(unsigned index, const PositionPlan *positions) const;
     bool clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
                        const PositionPlan *positions, bool checkFollower = true) const;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true,
                        const PositionPlan *positions = nullptr) const;
-    void applyPositions(const PositionPlan &positions);
+    void applyPositions(const PositionPlan &positions, const ResidentPlan &target);
     void applyResidents(const ResidentPlan &target, bool animate);
     struct PlaceableState {
         unsigned state = 0;
@@ -277,8 +289,10 @@ private:
                         const PositionPlan *positions = nullptr) const;
     bool planPositions(const ResidentPositions &, const ResidentChanges &, const PlaceablePlan &,
                        PositionPlan &, unsigned *refused, bool requireLast = false) const;
+    bool planWakes(const ResidentWakes &, PositionPlan &, unsigned *refused) const;
     bool planChanges(const ResidentChanges &, const PlaceableChanges &, const ResidentPositions &,
-                     ResidentPlan &, PlaceablePlan &, PositionPlan &, unsigned *, unsigned *) const;
+                     const ResidentWakes &, ResidentPlan &, PlaceablePlan &, PositionPlan &,
+                     unsigned *, unsigned *) const;
     void applyPlaceables(const PlaceablePlan &, bool animate);
     bool blocks(unsigned index, PlaceableState state) const;
     gfx::Matrix placeableModel(unsigned index, unsigned instance, float fraction) const;

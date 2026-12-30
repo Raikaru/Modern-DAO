@@ -62,6 +62,16 @@ Range playerRange(const AssetPack &scene)
     return span;
 }
 
+// Individual DPL files retain their original 256 tracks and 4 MiB cap.
+// Loading separate campaign actors can exceed that count with many
+// short clips. Bound both the combined table and its sample payload.
+void checkCombinedMotions(std::uint64_t tracks, std::uint64_t samples, std::uint64_t events)
+{
+    const auto bytes = tracks*sizeof(dpl::MotionTrack)+samples*sizeof(dpl::MotionSample)+
+                       events*sizeof(MotionEvent);
+    check(tracks<=2*dpl::Motions::limit && bytes<=4*dpl::byteLimit);
+}
+
 void replaceMotions(dpl::Motions &scene, dpl::Motions &avatar, const Range &old, unsigned meshes)
 {
     unsigned tracks = 0, samples = 0, events = 0;
@@ -71,7 +81,9 @@ void replaceMotions(dpl::Motions &scene, dpl::Motions &avatar, const Range &old,
         samples += track.frames*track.bones;
         events += track.events;
     }
-    check(scene.tracks.size()-tracks+avatar.tracks.size()<=dpl::Motions::limit);
+    checkCombinedMotions(scene.tracks.size()-tracks+avatar.tracks.size(),
+                         scene.samples.size()-samples+avatar.samples.size(),
+                         scene.events.size()-events+avatar.events.size());
     for (unsigned i=tracks; i<scene.tracks.size(); ++i) {
         auto &track = scene.tracks[i];
         check(track.firstMesh>=old.mesh+old.meshes);
@@ -177,7 +189,9 @@ void AssetPack::appendActor(AssetPack &actor, const TemplateActorSelection &sele
     const unsigned rig = rigCount();
     auto &motions = placeables.motions;
     const auto &extra = actor.placeables.motions;
-    check(motions.tracks.size()+extra.tracks.size()<=dpl::Motions::limit);
+    checkCombinedMotions(motions.tracks.size()+extra.tracks.size(),
+                         motions.samples.size()+extra.samples.size(),
+                         motions.events.size()+extra.events.size());
     for (auto track : extra.tracks) {
         track.firstMesh += h.meshes;
         track.firstSample += unsigned(motions.samples.size());

@@ -270,6 +270,7 @@ void Scene::reset()
     ticks = lastIdleUpdate = 0;
     for (auto &action : playback) {
         action.track = ~0u;
+        action.stood = 0;
         action.heldTrack.reset();
     }
     for (auto &object : placed) object.from = object.current.state;
@@ -315,7 +316,10 @@ void Scene::tick(Input input, Physics::Clock clock)
         v.moved = std::exchange(v.pendingMove,false);
     }
     for (auto &action : playback) {
-        if (action.heldTrack) ++action.started;
+        if (action.heldTrack) {
+            ++action.started;
+            ++action.stood;
+        }
         else if (action.track!=~0u && !action.loop && float(ticks-action.started-1)>=30.f*action.seconds)
             action.track = ~0u;
     }
@@ -651,11 +655,14 @@ void Scene::populate(const world::Area *placements)
         v.yaw = a.yaw;
         v.model = prone ? onSlope(*feet,a.yaw,v.ground) : place(*feet,a.yaw);
         v.prone = prone;
+        v.simulated = prone && simulatesDeath(*placements,*bound[i]);
         // Plain viewer packs retain their existing sequential placement.
         // For campaign actors check static support first, then activate
         // the complete set together before placing the mobile companion.
         v.active = !placements && (i==rig || assets.placeables.actors[i-assets.rigCount()].active);
-        if (!v.prone) v.body = world->addResident(*feet,capsule,v.active);
+        // Reserve the controller while dormant, with collision disabled.
+        // A later revival cannot partially allocate a group of actors.
+        if (!v.prone || v.simulated) v.body = world->addResident(*feet,capsule,v.active && !v.prone);
     }
     if (count) {
         ResidentPlan target{};
@@ -1007,6 +1014,16 @@ PlayerStep Scene::moveResident(unsigned index, float dx, float dy, bool run)
     return step;
 }
 
+bool Scene::isResidentProne(unsigned index) const
+{
+    return index<visitors.size() && visitors[index].prone;
+}
+
+bool Scene::remainsProne(unsigned index, const PositionPlan *positions) const
+{
+    return visitors[index].prone && !(positions && (*positions)[index] && (*positions)[index]->wake);
+}
+
 bool Scene::clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
                           const PositionPlan *positions, bool checkFollower) const
 {
@@ -1023,7 +1040,7 @@ bool Scene::clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
     }
     for (unsigned i=0; i<visitors.size(); ++i) {
         const auto &other = visitors[i];
-        if (index==i || !active[i] || other.prone || !other.supported()) continue;
+        if (index==i || !active[i] || remainsProne(i,positions) || !other.supported()) continue;
         const auto point = positions && (*positions)[i] ? (*positions)[i]->feet : vec(other.model.data()+12);
         if (capsulesOverlap(feet,cap,point,capsule(residents[i].actor,other.partySlot!=0))) return false;
     }
@@ -1049,7 +1066,7 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
         const auto &v = visitors[i];
         if (v.partySlot && !target[i]) return reject(i);
         const bool moved = positions && (*positions)[i];
-        if (!target[i] || (v.active && !moved) || v.prone) continue;
+        if (!target[i] || (v.active && !moved) || remainsProne(i,positions)) continue;
         if (!v.supported()) return reject(i);
         const auto p = moved ? (*positions)[i]->feet : vec(v.model.data()+12);
         if (!clearOfActors(i,p,target,positions,checkFollower)) return reject(i);
@@ -1057,13 +1074,19 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
     return true;
 }
 
-void Scene::applyPositions(const PositionPlan &positions)
+void Scene::applyPositions(const PositionPlan &positions, const ResidentPlan &target)
 {
     for (unsigned i=0; i<visitors.size(); ++i) {
         if (!positions[i]) continue;
         auto &v = visitors[i];
         const auto &a = assets.population.residents[i].actor;
         const auto feet = positions[i]->feet;
+        if (positions[i]->wake) {
+            v.prone = false;
+            auto &state = playback[motionSlot(MotionActor::resident(i))];
+            state.track = ~0u;
+            state.stood = ticks;
+        }
         v.yaw = positions[i]->yaw.value_or(v.yaw);
         support(v,feet,a.radius);
         v.model = v.prone ? onSlope(feet,v.yaw,v.ground) : place(feet,v.yaw);
@@ -1083,6 +1106,7 @@ void Scene::applyPositions(const PositionPlan &positions)
             previous.followers[slot-1] = {feet,v.yaw,v.ground};
         } else if (!v.prone) {
             world->positionResident(v.body,feet,port::physics::creatureCapsule(a.height,a.radius,false));
+            if (positions[i]->wake && v.active && target[i]) world->setPlacementActive(v.body,true);
         }
     }
 }

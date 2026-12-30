@@ -718,6 +718,57 @@ void scriptPositions()
            !prone.physics().ray({-1,2,.8f},{0,3,0}),"prone actor gained a standing collider");
 }
 
+void wakingResidents()
+{
+    world::Area area;
+    auto pack = combatScene(area,1);
+    const char field[] = "CREATURE_SPAWN_DEAD";
+    const auto name = unsigned(area.strings.size());
+    area.strings.insert(area.strings.end(),field,field+sizeof(field));
+    area.variables = {{name,world::Value::integer,2},{name,world::Value::integer,1}};
+    for (auto &o : area.objects) o.variables = 1;
+    area.objects[2].firstVar = 1;
+    Scene missing(pack,1,&area);
+    expect(!missing.wakeResident(0) && missing.isResidentProne(0),
+           "legacy prone pack lacks a standing animation");
+    auto &idle = pack.placeables.motions.tracks.back();
+    idle.action = Motion::named;
+    std::strcpy(idle.node,"pause");
+    pack.validate();
+    Scene scene(std::move(pack),1,&area);
+    const auto blocked = [&](float x) { return bool(scene.physics().ray({x,3,.8f},{0,2,0})); };
+    unsigned invalid = ~0u;
+    expect(!blocked(0) && !blocked(1) && !blocked(2) && !scene.isResidentProne(3) &&
+           !scene.applyChanges({},{},&invalid,nullptr,{},{0,2}) && invalid==2 &&
+           !scene.wakeResident(3) && !scene.wakeResident(2) && scene.isResidentProne(0),
+           "a corpse or invalid index changed the ambush");
+    const Scene::ResidentWakes both{0,1};
+    expect(!scene.canApplyChanges({},{},&invalid,nullptr,{{0,{1,4,0}}},both) &&
+           !scene.applyChanges({},{},&invalid,nullptr,{{0,{0,0,0}}},both) &&
+           !scene.applyChanges({},{},&invalid,nullptr,{{0,{30,4,0}}},both) &&
+           scene.isResidentProne(0) && scene.isResidentProne(1) && !blocked(0) &&
+           scene.residentFeet(0)->x==0,"blocked wake moved or activated a controller");
+    const auto actor = MotionActor::resident(0);
+    expect(scene.playMotion(actor,107u,0,true) &&
+           scene.canApplyChanges({},{},nullptr,nullptr,{},both) && !blocked(0) &&
+           scene.applyChanges({{1,false}},{},nullptr,nullptr,{{1,{-1,4,0},.7f}},both) &&
+           !scene.isResidentProne(0) && !scene.isResidentProne(1) && scene.isResidentProne(2) &&
+           blocked(0) && !blocked(-1) && !blocked(2) &&
+           scene.setResidentActive(1,true) && blocked(-1) && *scene.residentYaw(1)==.7f &&
+           scene.animationActive(actor,141u) && !scene.animationActive(MotionActor::resident(2),141u),
+           "revival lost collision, idle, activity or another placement's posture");
+    expect(scene.playMotion(actor,107u) && scene.wakeResident(0) && scene.animationActive(actor,107u) &&
+           scene.moveResident(0,0,.1f).accepted && !scene.moveResident(2,0,.1f).accepted,
+           "a repeated wake cancelled an attack or woke a shared corpse");
+    Frame frame;
+    for (unsigned i=0; i<31; ++i) {
+        scene.tick({});
+        scene.prepare(frame,960,544);
+    }
+    expect(scene.animationActive(actor,141u) && scene.promoteResident(0) &&
+           scene.animationActive(MotionActor::companion(),141u),"awake actor fell back to a prone pose");
+}
+
 void loopingAction()
 {
     world::Area area;
@@ -1287,6 +1338,7 @@ int main(int argc, char **argv) try
     sharedActors();
     savedParty();
     scriptPositions();
+    wakingResidents();
     loopingAction();
     statues();
     movingResidents();

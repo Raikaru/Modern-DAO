@@ -272,7 +272,7 @@ bool Scene::checkPlaceables(const PlaceablePlan &target, const ResidentPlan &res
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &r = visitors[j];
             const bool moved = positions && (*positions)[j];
-            if (!residents[j] || r.prone || (!closing && r.active && !moved)) continue;
+            if (!residents[j] || remainsProne(j,positions) || (!closing && r.active && !moved)) continue;
             const auto &a = assets.population.residents[j].actor;
             const auto feet = moved ? (*positions)[j]->feet : xyz(r.model.data()+12);
             if (occupied(actor,feet,creatureCapsule(a.height,a.radius,r.partySlot!=0))) {
@@ -354,7 +354,7 @@ bool Scene::planPositions(const ResidentPositions &requests, const ResidentChang
         }
         auto &next = positions[index];
         const auto heading = !request.yaw && next ? next->yaw : request.yaw;
-        next = ResidentPosition{index,feet,heading};
+        next = PlannedPosition{feet,heading};
     }
     return true;
 }
@@ -379,37 +379,73 @@ bool Scene::setResidentPositions(const ResidentPositions &positions, unsigned *r
     return applyChanges({},{},refused,nullptr,positions);
 }
 
+bool Scene::wakeResident(unsigned index)
+{
+    return applyChanges({},{},nullptr,nullptr,{},{index});
+}
+
+bool Scene::planWakes(const ResidentWakes &wakes, PositionPlan &positions, unsigned *refused) const
+{
+    const auto reject = [&](unsigned index) {
+        if (refused) *refused = index;
+        return false;
+    };
+    for (const auto index : wakes) {
+        if (index>=visitors.size() || !visitors[index].simulated) return reject(index);
+        const auto &v = visitors[index];
+        if (!v.prone) continue;
+        const auto slot = motionSlot(MotionActor::resident(index));
+        if (slot>=playback.size() || playback[slot].standingIdle==world::unknown)
+            return reject(index);
+        auto &next = positions[index];
+        const auto origin = next ? next->feet : xyz(v.model.data()+12);
+        const auto &a = assets.population.residents[index].actor;
+        const auto cap = creatureCapsule(a.height,a.radius,false);
+        // An empty grid checks the exact position without a nearby search.
+        // Only the static world is consulted here. Door and actor clearance
+        // use the final batch below, including the other waking controllers.
+        const auto feet = world->safePosition(origin,cap,{},false,[](Vec3) { return true; });
+        if (!feet || std::abs(feet->z-origin.z)>port::physics::stepOffset) return reject(index);
+        const auto heading = next ? next->yaw : std::optional<float>{};
+        next = PlannedPosition{*feet,heading,true};
+    }
+    return true;
+}
+
 bool Scene::planChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
-                         const ResidentPositions &requests, ResidentPlan &residents,
+                         const ResidentPositions &requests, const ResidentWakes &wakes, ResidentPlan &residents,
                          PlaceablePlan &props, PositionPlan &positions,
                          unsigned *refusedResident, unsigned *refusedRecord) const
 {
     return planPlaceables(objects,props,refusedRecord) &&
            planPositions(requests,actors,props,positions,refusedResident) &&
+           planWakes(wakes,positions,refusedResident) &&
            planResidents(actors.data(),actors.size(),residents,refusedResident,true,&positions) &&
            checkPlaceables(props,residents,refusedResident,refusedRecord,false,&positions);
 }
 
 bool Scene::canApplyChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
                             unsigned *refusedResident, unsigned *refusedRecord,
-                            const ResidentPositions &requests) const
+                            const ResidentPositions &requests, const ResidentWakes &wakes) const
 {
     ResidentPlan residents{};
     PlaceablePlan props;
     PositionPlan positions{};
-    return planChanges(actors,objects,requests,residents,props,positions,refusedResident,refusedRecord);
+    return planChanges(actors,objects,requests,wakes,residents,props,positions,refusedResident,refusedRecord);
 }
 
 bool Scene::applyChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
                          unsigned *refusedResident, unsigned *refusedRecord,
-                         const ResidentPositions &requests)
+                         const ResidentPositions &requests, const ResidentWakes &wakes)
 {
     ResidentPlan residents{};
     PlaceablePlan props;
     PositionPlan positions{};
-    if (!planChanges(actors,objects,requests,residents,props,positions,refusedResident,refusedRecord))
+    if (!planChanges(actors,objects,requests,wakes,residents,props,positions,refusedResident,refusedRecord))
         return false;
-    if (!requests.empty()) applyPositions(positions);
+    // Allocate personal motion buffers before mutating collision or poses.
+    for (const auto index : wakes) prepareMotion(motionSlot(MotionActor::resident(index)));
+    if (!requests.empty() || !wakes.empty()) applyPositions(positions,residents);
     applyResidents(residents,true);
     applyPlaceables(props,true);
     return true;

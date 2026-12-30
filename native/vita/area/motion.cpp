@@ -35,6 +35,8 @@ void Scene::initMotions()
             state.run = motionIndex(slot,Motion::named,"runf");
             if (state.walk==none) state.walk = state.run;
             if (state.run==none) state.run = state.walk;
+            if (visitors[slot-firstResident].simulated)
+                state.standingIdle = motionIndex(slot,Motion::named,"pause");
         }
     }
 }
@@ -266,11 +268,16 @@ std::pair<unsigned,float> Scene::motionSample(unsigned slot, float fraction) con
         if (state.loop && std::isfinite(t)) return {state.track,t-std::floor(t)};
         if (t<1.f) return {state.track,t};
     }
-    if (slot>=firstResident && state.walk!=none) {
+    if (slot>=firstResident) {
         const auto &v = visitors[slot-firstResident];
-        if (v.moved) {
+        if (v.moved && state.walk!=none) {
             const auto track = v.running ? state.run : state.walk;
             const auto t = phase(v.movementStart,assets.placeables.motions.tracks[track].seconds);
+            return {track,t-std::floor(t)};
+        }
+        if (state.standingIdle!=none && v.active && !v.prone) {
+            const auto track = state.standingIdle;
+            const auto t = phase(state.stood,assets.placeables.motions.tracks[track].seconds);
             return {track,t-std::floor(t)};
         }
     }
