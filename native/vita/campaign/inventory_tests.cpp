@@ -301,6 +301,7 @@ void recruitment()
     }
     global.holders[5] = {OBJECT_TYPE_CREATURE,4};
     placed.holders[9] = {OBJECT_TYPE_CREATURE,~0u,0,{{22,0,0}},{20},{21}};
+    placed.holders.at(9).money = 12;
     for (unsigned id : {20u,21u,22u}) {
         auto &item = placed.items[id];
         item.id = id;
@@ -314,6 +315,7 @@ void recruitment()
     npc.immortal = false;
     npc.autoLevel = 1;
     Snapshot snapshot;
+    snapshot.money = 40;
     snapshot.moduleId = 2;
     snapshot.areaId = 3;
     snapshot.partyId = 4;
@@ -377,9 +379,11 @@ void recruitment()
     reject([&] { validatePartyUpdate(effects,snapshot,global,&stale); });
     validatePartyUpdate(effects,snapshot,global,&placed);
     check(snapshot.party.size() == 1 && placed.items.size() == 3 &&
+          snapshot.money == 40 && placed.holders.at(9).money == 12 &&
           !global.holders.count(9),"Party preflight mutated history");
     applyParty(effects,snapshot,global,&placed);
     check(snapshot.party.size() == 2 && snapshot.party.back().id == 9 &&
+          snapshot.money == 52 && !global.holders.at(9).money &&
           snapshot.party.back().immortal == true && snapshot.pool->back().membership.group == 0 &&
           global.holders.at(9).eventScript == "party" && global.holders.at(9).rank == 3 &&
           global.holders.at(9).shared == 4 && global.holders.at(9).equipped.front().id == 22 &&
@@ -415,6 +419,7 @@ void recruitment()
     validatePartyUpdate(leave,snapshot,global,&placed);
     applyParty(leave,snapshot,global,&placed);
     check(snapshot.reserve.empty() && snapshot.pool->size() == 1 &&
+          snapshot.money == 52 && !placed.holders.at(9).money &&
           !global.holders.count(9) && global.items.size() == 2 &&
           placed.holders.at(9).shared == ~0u && placed.items.count(22) &&
           placed.templateActors.at(9).immortal == true,"Departure preserves gear and shared rewards");

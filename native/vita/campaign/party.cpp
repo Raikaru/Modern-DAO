@@ -12,13 +12,14 @@ void require(bool condition, const char *reason)
 
 // CCCreature::JoinPartyInventory leaves worn equipment on the creature
 // and moves the contents of its old backpack into the shared inventory.
-void joinInventory(unsigned id, Inventory &global, Inventory *placed)
+void joinInventory(unsigned id, Snapshot &snapshot, Inventory &global, Inventory *placed)
 {
     auto *source = global.holders.count(id) ? &global : placed;
     require(source && source->holders.count(id), "Missing recruit inventory");
     auto &holder = source->holders.at(id);
     require(holder.type == ScriptConst::OBJECT_TYPE_CREATURE && holder.shared == ~0u,
             "Invalid recruit inventory");
+    require(!holder.money || snapshot.money.has_value(),"Missing party balance for recruit");
     InventoryChanges changes;
     for (auto *bag : {&holder.backpack,&holder.plot}) {
         for (auto item : *bag) {
@@ -27,6 +28,10 @@ void joinInventory(unsigned id, Inventory &global, Inventory *placed)
             global.insert(global.party,std::move(row.mapped()),changes);
         }
         bag->clear();
+    }
+    if (holder.money) {
+        snapshot.money = int(unsigned(*snapshot.money) + unsigned(holder.money));
+        holder.money = 0;
     }
     holder.shared = global.party;
     if (source != &global) {
@@ -79,7 +84,7 @@ void updateRoster(const PartyUpdate &update, Snapshot &snapshot, Inventory &glob
             auto found = update.recruits.find(id);
             require(found != update.recruits.end() && found->second.id == id, "Missing recruit");
             actors.emplace(id,found->second);
-            joinInventory(id,global,placed);
+            joinInventory(id,snapshot,global,placed);
         }
         auto &actor = actors.at(id);
         actor.followerState = row.followerState;
