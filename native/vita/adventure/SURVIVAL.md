@@ -52,3 +52,29 @@ The recordings depend on the conversion and simulation revision. The tests
 check events and state changes. Encounter timing may vary.
 These runs do not establish Vita frame rate, native save compatibility or
 coverage beyond the encounters exercised.
+
+## Campaign journal replay cost
+
+The live campaign keeps up to 24 validated programs in a least-recently-used
+cache with a 512 KiB bytecode budget per open script bank. Active scripts
+keep their own references when evicted. During load, the old and candidate
+sessions can coexist. Container overhead, in-flight programs and execution
+stacks are outside that budget. Offline tools still reopen the bank by default.
+
+A Linux host test replayed a private 5,250-tick opening through the forest
+and ruins. It used the same release build and inputs for both conditions,
+changing the script bank budget between zero and 512 KiB. Each trial saved
+and then loaded the journal via `Play`, checking the restored campaign digest
+against the state immediately before saving. All ten restores matched with
+four hostile deaths, 61 enemy attacks and no deferred orders or script errors.
+
+| Median over five paired runs of `Play::load` | Uncached | Cached |
+| --- | ---: | ---: |
+| Simulation thread CPU time | 3,233 ms | 2,073 ms |
+| C++ allocation requests | 2,832,215 | 2,826,156 |
+| Total bytes requested | 534.0 MB | 247.6 MB |
+
+The test alternated trial order and counted C++ scalar, array and aligned
+allocations at the linker boundary. Bytes are cumulative requests and cannot
+be used to infer peak RAM. No frames were rendered during replay. Vita load
+times and memory use require separate hardware measurements.

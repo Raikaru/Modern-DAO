@@ -197,7 +197,7 @@ void Files::load()
         if (!saved || effects->module!=saved->module || effects->area!=saved->area)
             throw std::runtime_error("MISMATCHED EFFECT AND OBJECT SAVES");
     }
-    programs=std::make_unique<campaign::ScriptBank>(path("rules.dvs"));
+    programs=std::make_unique<campaign::ScriptBank>(path("rules.dvs"),campaign::ScriptBank::maxBytes);
     if (present("rules.dvc")) dialogs=std::make_unique<campaign::DialogBank>(path("rules.dvc"));
     tables=std::make_unique<campaign::Worksheets>(path("rules.dvg"));
     text.add(path("campaign.tlk"));

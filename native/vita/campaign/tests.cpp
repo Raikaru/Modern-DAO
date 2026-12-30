@@ -625,6 +625,16 @@ void bankIO(const char *directory)
     context.bank = &bank;
     check(direct.dispatch(context, {14, 1}).scripts == 2);
 
+    const ScriptBank tiny(path,test.size()-1);
+    auto oversized=tiny.load("one");
+    check(oversized && oversized!=tiny.load("one"));
+    const ScriptBank cached(path,test.size());
+    const auto inFlight=cached.load("one");
+    check(inFlight==cached.load("ONE") && !cached.load("missing"));
+    context.bank=&cached;
+    check(direct.dispatch(context,{14,1}).scripts==2);
+    check(inFlight->find("one")==test && inFlight!=cached.load("one"));
+
     const auto bytes = readFile(path);
     auto replace = [&](const Bytes &data) {
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -642,6 +652,23 @@ void bankIO(const char *directory)
     reject([&] { ScriptBank invalid(path); });
     reject([&] { bank.load("two"); });
     check(first->find("one") == test);
+
+    const auto next=path+".many";
+    Clean cleanMany{next};
+    ScriptBank::Programs many;
+    for (unsigned i=0;i<=ScriptBank::maxPrograms;++i)
+        many.emplace(std::to_string(i),test);
+    many["broken"]=test;
+    many["broken"][0]=0;
+    ScriptBank::write(next.c_str(),many);
+    const ScriptBank limited(next,ScriptBank::maxBytes);
+    const auto a=limited.load("0"), b=limited.load("1");
+    for (unsigned i=2;i<ScriptBank::maxPrograms;++i)
+        check(bool(limited.load(std::to_string(i))));
+    reject([&] { limited.load("broken"); });
+    check(a==limited.load("0"));
+    check(bool(limited.load(std::to_string(ScriptBank::maxPrograms))));
+    check(a==limited.load("0") && b!=limited.load("1"));
 }
 
 void character()
