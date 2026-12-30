@@ -310,6 +310,12 @@ void storyFeedback()
           hud.floating[0].color == 0xffffff && hud.floating[1].kind == FloatingText::Kind::portrait &&
           hud.floating[1].object == 17 && hud.floating[1].text == "portrait" &&
           hud.floating[1].color == 0x123456);
+    const auto alerts = test::Program{}.text("north").call(723,1)
+        .text("landmark").text("gate").call(723,2).run(context);
+    check(alerts.floating.size()==2 && alerts.floating[0].kind==FloatingText::Kind::areaUnlocked &&
+          alerts.floating[0].object==13 && alerts.floating[0].text=="north" && alerts.floating[0].icon.empty() &&
+          alerts.floating[1].text=="gate" && alerts.floating[1].icon=="landmark" &&
+          alerts.map.empty() && alerts.plotChanges.empty());
     context.autoScreenshots = true;
     AddInStatus record{true,true,false,true,true};
     context.addIn = [&](std::string_view key) { check(key == "x"); return record; };

@@ -342,7 +342,8 @@ struct FloatingText {
     std::string text;
     int style, color;
     float duration;
-    enum class Kind { world, status, portrait } kind{Kind::world};
+    enum class Kind { world, status, portrait, areaUnlocked } kind{Kind::world};
+    std::string icon{};
 };
 struct DialogRequest {
     unsigned speaker, target;

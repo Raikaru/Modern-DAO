@@ -132,7 +132,7 @@ enum AreaCommand {
     SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
     AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
     GetCreatureGender = 263, GetStealthEnabled = 759, Substring = 102,
-    TakeScreenshot = 599, DisplayFloatyMessage = 744, DisplayStatusMessage = 747,
+    TakeScreenshot = 599, ShowAreaUnlocked = 723, DisplayFloatyMessage = 744, DisplayStatusMessage = 747,
     DisplayPortraitMessage = 770, SetPlotGiver = 751, GetPrcEnabled = 828,
     IntToFloat = 48, AppearanceType = 150, CreatureAttribute = 248,
     CreaturePropertyType = 739, SetCreatureProperty = 740, UpdateCreatureProperty = 741,
@@ -3573,6 +3573,16 @@ public:
                 request.event = text();
             }
             if (context.autoScreenshots) out.captures.push_back(std::move(request));
+            break;
+        }
+        case ShowAreaUnlocked: {
+            if (argc!=1 && argc!=2) invalid();
+            // Alert type 10 keeps a localized caption and an optional icon.
+            // This is a notification only. Plot scripts own the actual unlock.
+            if (out.floating.size()>=512) throw UnsupportedScript("Campaign message limit");
+            FloatingText alert{controlledActor(),text(),0,0,0.f,FloatingText::Kind::areaUnlocked};
+            if (argc==2) alert.icon=text();
+            out.floating.push_back(std::move(alert));
             break;
         }
         case DisplayStatusMessage: case DisplayPortraitMessage: {
