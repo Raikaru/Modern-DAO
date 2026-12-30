@@ -3,6 +3,7 @@
 #include "projectile.h"
 #include "Game/ScriptConstants.h"
 #include "campaign/area.h"
+#include "campaign/selection.h"
 #include "campaign/inventory.h"
 #include "campaign/worksheets.h"
 
@@ -23,6 +24,25 @@ ActorCommand attack(unsigned target,bool fixed=false)
     auto result=ActorCommand::attack(AttackOrder::player(10,target));
     result.isStatic=fixed;
     return result;
+}
+
+void partySelection()
+{
+    const std::vector<Object> roster{{5,"hero"},{~0u,{}},{7,"blocked"},{9,"ally"}};
+    const auto active=[](unsigned id) { return id!=7; };
+    PartySelection choice{{5}};
+    check(!choice.single(5) && !choice.toggle(5),"Keep the only selected creature");
+    check(choice.cycle(roster,1,active) && choice.ids.front()==9,"Skip unavailable party slots");
+    check(choice.cycle(roster,1,active) && choice.ids.front()==5,"Wrap selection forward");
+    check(choice.cycle(roster,-1,active) && choice.ids.front()==9,"Wrap selection backward");
+    check(!choice.cycle(roster,0,active),"Reject invalid cycle direction");
+    check(choice.toggle(5) && choice.ids==std::vector<unsigned>{9,5},"Add to group");
+    check(choice.deselect(9,roster,active) && choice.ids==std::vector<unsigned>{5},
+          "Promote remaining group member");
+    check(choice.deselect(5,roster,active) && choice.ids==std::vector<unsigned>{9},
+          "Switch on death");
+    check(!choice.deselect(9,roster,[](unsigned) { return false; }) && choice.ids.front()==9,
+          "Keep final selection through party wipe");
 }
 
 void waypointOrders()
@@ -296,6 +316,7 @@ void cancellations(const Worksheets &rules)
 
 int main(int argc,char **argv)
 try {
+    partySelection();
     waypointOrders();
     arrows();
     queues();

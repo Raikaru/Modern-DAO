@@ -342,7 +342,11 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
     if (index!=world::unknown && !changedScripts.count(id))
         fallback=active.text(active.objects.at(index).script);
     ctx.handler=campaign::eventHandler(ctx,event,fallback);
-    if (ctx.handler.empty()) return;
+    if (ctx.handler.empty()) {
+        if (event.type==ScriptConst::EVENT_TYPE_DEATH && partySlot(id) && incapacitated(id))
+            deselectParty(id);
+        return;
+    }
     // Record the actor's allegiance before the death handler can remove or
     // retag it. Damage indicators and zero health alone are not death events.
     const bool died=event.type==ScriptConst::EVENT_TYPE_DEATH;
@@ -351,6 +355,9 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
         hostility.hostile(membership(ctx,id),membership(ctx,leaderId()));
     auto effects=files.rules.scripts.dispatch(ctx,event);
     dispatch(index,std::move(effects));
+    // The death subaction finishes the creature script before handing
+    // control to another member. A zero-health hit alone is too early.
+    if (member && partySlot(id) && incapacitated(id)) deselectParty(id);
     totals.partyDeaths+=unsigned(member);
     totals.hostileDeaths+=unsigned(enemy);
     totals.casts+=unsigned(event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_START);

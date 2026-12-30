@@ -1,5 +1,6 @@
 #include "session.h"
 #include "campaign/party.h"
+#include "campaign/selection.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -7,6 +8,73 @@
 #include <utility>
 
 namespace dao::vita::adventure {
+bool Session::canSelectParty(unsigned id) const
+{
+    if (!partySlot(id)) return false;
+    if (const auto *items=inventory()) {
+        const auto row=items->holders.find(id);
+        if (row!=items->holders.end() && !row->second.controllable) return false;
+    }
+    return !incapacitated(id);
+}
+
+void Session::applySelection(std::vector<unsigned> ids,bool direct,bool notify)
+{
+    const auto previous=controlled();
+    const auto leader=files.party.leader!=world::unknown ? files.party.leader : leaderId();
+    // TutorialControl receives the selection before CCPlayer is notified.
+    constexpr int training=ScriptConst::EVENT_TYPE_TRAINING_FOLLOWER_SELECTED;
+    if (direct && ids.front()!=leader && progression.training.accepts(training,0)) {
+        campaign::AreaEvent event;
+        event.type=training;
+        event.target=previous;
+        event.integers={progression.training.mode};
+        event.script="genev_tutorial";
+        actorEvent(previous,std::move(event));
+    }
+    files.party.controlled=ids.front();
+    selection=std::move(ids);
+    if (controlled()!=previous) {
+        leaderDirection={};
+        leaderTurn.reset();
+    }
+    if (notify) {
+        campaign::AreaEvent event;
+        event.type=ScriptConst::EVENT_TYPE_ON_SELECT;
+        event.creator=event.target=controlled();
+        actorEvent(controlled(),std::move(event));
+    }
+}
+
+bool Session::selectParty(unsigned id,bool add)
+{
+    if (!current || busy() || !partySlot(id)) return false;
+    campaign::PartySelection choice{selection.value_or(std::vector<unsigned>{controlled()})};
+    const bool removing=add && std::find(choice.ids.begin(),choice.ids.end(),id)!=choice.ids.end();
+    if (!removing && !canSelectParty(id)) return false;
+    if (!(add ? choice.toggle(id) : choice.single(id))) return false;
+    applySelection(std::move(choice.ids),!add,!add);
+    return true;
+}
+
+bool Session::cycleParty(int step)
+{
+    if (!current || busy()) return false;
+    campaign::PartySelection choice{selection.value_or(std::vector<unsigned>{controlled()})};
+    if (!choice.cycle(files.party.party,step,[this](unsigned id) { return canSelectParty(id); }))
+        return false;
+    applySelection(std::move(choice.ids),true,false);
+    return true;
+}
+
+void Session::deselectParty(unsigned id)
+{
+    campaign::PartySelection choice{selection.value_or(std::vector<unsigned>{controlled()})};
+    const bool single=choice.ids.size()==1;
+    if (choice.deselect(id,files.party.party,[this](unsigned next) { return canSelectParty(next); }))
+        applySelection(std::move(choice.ids),single,false);
+}
+
 void Session::checkFollowers(const campaign::AreaEffects &effects) const
 {
     if (!effects.partyUpdate && effects.actorUpdates.empty()) return;
@@ -48,6 +116,9 @@ std::vector<unsigned> Session::recruitModels(const campaign::PartyUpdate &next) 
 
 void Session::moveFollowers(const campaign::PartyUpdate &next)
 {
+    // A scripted selection change alone must not rebind collision capsules.
+    if (std::equal(next.active.begin(),next.active.end(),files.party.party.begin(),files.party.party.end(),
+                   [](const auto &a,const auto &b) { return a.id==b.id; })) return;
     const auto indices=recruitModels(next);
     auto assigned=partyPlacements, placed=residents;
     std::set<unsigned> retained;
@@ -85,7 +156,12 @@ void Session::updateFollowers(const campaign::AreaEffects &effects)
     auto &state=states.at(name());
     auto &global=files.saved ? files.saved->inventory.value() : files.createdInventory.value();
     auto *placed=state.equipment ? &*state.equipment : nullptr;
+    const auto previous=controlled();
     campaign::applyParty(effects,files.party,global,placed);
+    if (controlled()!=previous) {
+        leaderDirection={};
+        leaderTurn.reset();
+    }
 
     for (const auto &[id,change] : effects.actorUpdates) {
         if (change.eventScript) changedScripts.insert(id);

@@ -121,6 +121,10 @@ public:
     // interpolated frame is being presented.
     std::optional<campaign::ScriptLocation> location(unsigned id) const;
     unsigned leaderId() const { return files.party.party.front().id; }
+    unsigned controlled() const;
+    bool canSelectParty(unsigned id) const;
+    bool selectParty(unsigned id,bool add=false);
+    bool cycleParty(int step);
     const campaign::Quickslots *quickslots(unsigned id) const
     {
         const auto it=progression.quickslots.find(id);
@@ -419,7 +423,8 @@ private:
     void reply(campaign::AreaEvent event);
     std::string label(unsigned id, std::string_view fallback) const;
     std::string displayName(unsigned id, std::string_view fallback) const;
-    unsigned controlled() const;
+    void deselectParty(unsigned id);
+    void applySelection(std::vector<unsigned> ids,bool direct,bool notify);
     void validate(unsigned index, campaign::AreaEffects &effects);
     Scene::ResidentChanges actorsToChange(const campaign::AreaEffects &effects) const;
     Scene::ResidentPositions positionsToChange(const campaign::AreaEffects &effects) const;
