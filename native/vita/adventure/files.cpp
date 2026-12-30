@@ -1,6 +1,7 @@
 #include "session.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <limits>
 #include <sstream>
@@ -133,24 +134,59 @@ std::string Files::path(const std::string &name) const
     return (catalog.empty() ? directory : catalog.at(name))+"/"+name;
 }
 
+bool Files::hasScene(const std::string &key) const
+{
+    if (!world::resourceName(key)) return false;
+    if (!catalog.empty()) return catalog.count("scene-"+key)!=0;
+    if (auto *f=std::fopen((scenes(key)+"/"+key+".dav").c_str(),"rb")) {
+        std::fclose(f);
+        return true;
+    }
+    return false;
+}
+
+world::Bytes Files::areaActors(const std::string &resource) const
+{
+    if (!world::resourceName(resource)) throw std::runtime_error("INVALID ACTOR AREA");
+    if (templates) return templates->actors(resource);
+    if (!catalog.empty()) return {}; // Legacy saved campaign releases.
+    const auto file=areas()+"/"+resource+".dvt";
+    if (auto *f=std::fopen(file.c_str(),"rb")) std::fclose(f);
+    else if (errno==ENOENT) return {};
+    else throw std::runtime_error("CANNOT OPEN AREA ACTORS");
+    return readFile(file,8<<20);
+}
+
 void Files::load()
 {
     start=parseStart(readFile(path("start.txt"),512));
+    bool fresh=false;
     {
         auto actors=campaign::Replay::decode(readFile(path("rules.dvi"),8<<20));
-        if (start.snapshot>=actors.saves.size()) throw std::runtime_error("MISSING PARTY SNAPSHOT");
-        party=std::move(actors.saves[start.snapshot]);
+        fresh=actors.saves.empty();
+        if (fresh) {
+            if (start.snapshot || !start.placedActors) throw std::runtime_error("BAD NEW GAME START");
+        } else {
+            if (start.snapshot>=actors.saves.size()) throw std::runtime_error("MISSING PARTY SNAPSHOT");
+            party=std::move(actors.saves[start.snapshot]);
+        }
     }
     rules=campaign::Interactions::decode(readFile(path("rules.dva"),8<<20));
     definition=campaign::Module::decode(readFile(path("rules.dvm"),8<<20));
     plots=campaign::Plots::decode(readFile(path("rules.dvp"),8<<20));
-    if (start.snapshot>=plots.saves.size()) throw std::runtime_error("MISSING PLOT SNAPSHOT");
+    if (fresh ? !plots.saves.empty() : start.snapshot>=plots.saves.size())
+        throw std::runtime_error("INCOMPATIBLE PLOT SNAPSHOT");
     auto present=[&](const std::string &name) {
         if (!catalog.empty()) return catalog.count(name)!=0;
         if (auto *file=std::fopen(path(name).c_str(),"rb")) { std::fclose(file); return true; }
         return false;
     };
-    if (present("rules.dvo")) {
+    if (fresh) {
+        if (!present("rules.dvo") || present("rules.dve"))
+            throw std::runtime_error("INCOMPATIBLE NEW GAME OBJECTS");
+        templates.emplace(path("rules.dvo"));
+        if (!templates->hasArea(start.resource)) throw std::runtime_error("MISSING ORIGIN ACTORS");
+    } else if (present("rules.dvo")) {
         saved=campaign::SavedObjects::read(path("rules.dvo"),start.snapshot);
         if (saved->module!=party.moduleId || saved->area!=party.areaId ||
             !world::equal(saved->areaTag,party.area)) throw std::runtime_error("MISMATCHED AREA AND PARTY");

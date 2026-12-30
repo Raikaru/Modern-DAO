@@ -51,6 +51,13 @@ void Session::createMaps()
         for (const auto &p : source.pins) pins.push_back(add(p.tag,ScriptConst::OBJECT_TYPE_MAPPATCH));
         map.add(source,id,pins);
     }
+    if (files.createdInventory) for (const auto &[id,item] : files.createdInventory->items) {
+        auto &object=persistent[id];
+        object.id=id;
+        object.active=true;
+        object.tag=item.tag;
+        object.type=ScriptConst::OBJECT_TYPE_ITEM;
+    }
     auto addMember=[this](const auto &member) {
         auto &actor=persistent[member.id];
         actor.id=member.id;
@@ -88,6 +95,8 @@ void Session::activate()
     residents.clear();
     partyPlacements.clear();
     auto &state=states.at(name());
+    if (state.equipment)
+        for (const auto &[id,item] : state.equipment->items) tags.add(item.tag,id);
     // A placement recruited into the party keeps its saved object ID.
     // Match once per area, before allocating any instance IDs. The tag
     // index already contains the party so this must not add a duplicate.
@@ -152,7 +161,24 @@ const campaign::ScriptObject *Session::lookup(unsigned id)
     if (const auto it=missiles.find(id); it!=missiles.end()) return &it->second.object;
     const auto record=instances.find(id);
     const auto saved=persistent.find(id);
-    if (record==instances.end()) return saved==persistent.end() ? nullptr : &saved->second;
+    if (record==instances.end()) {
+        if (saved!=persistent.end()) return &saved->second;
+        const auto *placed=placedInventory();
+        if (!placed) return nullptr;
+        const auto item=placed->items.find(id);
+        if (item==placed->items.end()) return nullptr;
+        auto [row,added]=liveObjects.try_emplace(id);
+        if (added) {
+            auto &o=row->second;
+            o.id=id;
+            o.tag=item->second.tag;
+            o.type=ScriptConst::OBJECT_TYPE_ITEM;
+            o.active=true;
+            const auto &locals=states.at(name()).locals;
+            if (auto it=locals.find(id); it!=locals.end()) o.locals=it->second;
+        }
+        return &row->second;
+    }
     // Most placed objects only need an ID. Expand locals on first access.
     auto [it,added]=liveObjects.try_emplace(id);
     if (added) {
@@ -354,7 +380,7 @@ void Session::populate(campaign::AreaContext &c)
     };
     // Map event volumes are not persistent area-of-effect abilities.
     // Dynamic ability volumes must register here when they are created.
-    if (files.saved && !files.saved->needsAreaAbilityTriggers())
+    if (files.createdInventory || (files.saved && !files.saved->needsAreaAbilityTriggers()))
         c.areaAbilities=[](unsigned) { return std::vector<int>{}; };
     if (files.definition.packages) c.packages=&*files.definition.packages;
     c.worldSeconds=int(ticks/30);
@@ -387,12 +413,13 @@ void Session::populate(campaign::AreaContext &c)
     }
     c.lookupObject=[this](unsigned id) { return lookup(id); };
     c.plots=&files.plots;
-    c.plotSnapshot=files.start.snapshot;
+    c.plotSnapshot=files.templates ? world::unknown : files.start.snapshot;
     c.bank=files.programs.get();
     c.worksheets=files.tables.get();
     c.hostility=&hostility;
     c.progression=&progression;
-    if (files.saved && files.saved->inventory) c.inventory=&*files.saved->inventory;
+    c.inventory=inventory();
+    c.templateInventory=placedInventory();
     c.statistics=statistics ? &*statistics : nullptr;
     c.teams=&states.at(name()).teams;
     c.appearance=[this](unsigned id) {
@@ -453,6 +480,13 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
         if (!inventory()) throw campaign::UnsupportedScript("Missing inventory");
         inventory()->validateChanges(effects.indestructible,effects.capacities,effects.inventoryChanges);
+    }
+    if (!effects.templateIndestructible.empty() || !effects.templateCapacities.empty() ||
+        !effects.templateInventoryChanges.empty()) {
+        const auto *placed=placedInventory();
+        if (!placed) throw campaign::UnsupportedScript("Missing creature inventory");
+        placed->validateChanges(effects.templateIndestructible,effects.templateCapacities,
+                                effects.templateInventoryChanges);
     }
     if (effects.queued.size()+posted.size()>4096 || effects.popups.size()+requests.size()>64 ||
         effects.queuedGameModes.size()+modeRequests.size()>64 || effects.openStores.size()+storeRequests.size()>64)

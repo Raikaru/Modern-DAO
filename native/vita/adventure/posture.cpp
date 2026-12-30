@@ -12,7 +12,7 @@ Session::Posture Session::posture(unsigned id) const
 {
     const auto found=postures.find(id);
     if (found!=postures.end()) return found->second;
-    if (const auto *items=inventory()) {
+    if (const auto *items=equipmentFor(id)) {
         const auto actor=items->holders.find(id);
         if (actor!=items->holders.end() && actor->second.templateWeaponsDrawn.value_or(false))
             return {{true,true},true};
@@ -23,7 +23,7 @@ Session::Posture Session::posture(unsigned id) const
 campaign::CombatPose Session::combatPose(unsigned id,const campaign::AreaEffects &pending)
 {
     campaign::CombatPose pose;
-    if (const auto *items=inventory()) {
+    if (const auto *items=equipmentFor(id)) {
         const auto found=items->holders.find(id);
         if (found!=items->holders.end()) {
             pose.templateWeaponsDrawn=found->second.templateWeaponsDrawn.value_or(false);

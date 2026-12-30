@@ -16,6 +16,7 @@
 #include "campaign/weapon_action.h"
 #include "random.h"
 #include "orders.h"
+#include "templates.h"
 
 #include <deque>
 #include <map>
@@ -43,6 +44,10 @@ struct Files {
     campaign::Interactions rules;
     campaign::Snapshot party;
     std::optional<campaign::SavedObjects> saved;
+    // The original creation and creature templates are independent of
+    // saved object IDs. A fresh campaign starts with no saved snapshot.
+    std::optional<Templates> templates;
+    std::optional<campaign::Inventory> createdInventory;
     std::optional<campaign::ActiveEffects> effects;
     campaign::Module definition;
     campaign::Plots plots;
@@ -57,6 +62,8 @@ struct Files {
     static Files readCache(const std::string &directory, const std::string &release, std::uint32_t budget);
     std::string areas() const;
     std::string scenes(const std::string &resource) const;
+    world::Bytes areaActors(const std::string &resource) const;
+    bool hasScene(const std::string &resource) const;
 private:
     std::string path(const std::string &name) const;
     void load();
@@ -105,8 +112,10 @@ public:
     std::optional<int> balance() const { return files.party.money; }
     const campaign::Inventory *inventory() const
     {
-        return files.saved && files.saved->inventory ? &*files.saved->inventory : nullptr;
+        if (files.saved && files.saved->inventory) return &*files.saved->inventory;
+        return files.createdInventory ? &*files.createdInventory : nullptr;
     }
+    const campaign::Inventory *placedInventory() const;
     void pause();
     void press(ui::Panel::Key key);
     void overlay(Frame &frame) const { panel.draw(frame); }
@@ -142,6 +151,7 @@ private:
         std::map<unsigned, campaign::Locals> locals;
         std::map<unsigned, bool> plotGivers;
         campaign::Teams teams;
+        std::optional<campaign::Inventory> equipment;
         campaign::PerceptionState perception;
         std::map<std::pair<campaign::AreaAudioChange::Kind,std::string>,int> audio;
         bool registered=false;
@@ -152,6 +162,7 @@ private:
         bool overrideEntry = false;
         std::map<unsigned,unsigned> savedIds;
         unsigned savedArea=world::unknown;
+        std::optional<campaign::Inventory> equipment;
         std::unique_ptr<AreaLoader> loader;
         campaign::AreaEffects effects;
         Orders::Update commands;
@@ -242,6 +253,8 @@ private:
     unsigned allocate();
     void reserveSavedIds();
     const campaign::Actor *actor(unsigned id) const;
+    const campaign::Inventory *equipmentFor(unsigned id) const;
+    void prepareActors(Staging &load,const std::string &resource,unsigned partySize);
     std::vector<unsigned> effectOwners(unsigned creator) const;
     std::optional<bool> alive(const campaign::AreaContext &read, unsigned id) const;
     std::string name() const;

@@ -352,6 +352,14 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
         return;
     }
     check(game.finish(sink),"failed transition read");
+    if (const auto *placed=game.placedInventory()) {
+        check(game.inventory() && placed->party==game.inventory()->party,
+              "area templates use a different party");
+        placed->validate();
+        for (const auto &[id,actor] : placed->templateActors)
+            check(id==actor.id && id!=placed->party && !game.inventory()->holders.count(id),
+                  "placed creature reused a party or saved holder ID");
+    }
     check(world::equal(current(game),target),"wrong area");
     const auto *entry=game.area().arrival({target,waypoint});
     check(entry && distance(*entry,game.scene().physics().feet())<1.5f,

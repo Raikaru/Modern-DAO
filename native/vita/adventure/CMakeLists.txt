@@ -1,4 +1,4 @@
-add_library(dao_adventure STATIC files.cpp session.cpp events.cpp menus.cpp inventory_menu.cpp
+add_library(dao_adventure STATIC files.cpp templates.cpp session.cpp events.cpp menus.cpp inventory_menu.cpp
     conversation.cpp orders.cpp actions.cpp battle.cpp projectile.cpp archery.cpp posture.cpp
     movement.cpp)
 target_include_directories(dao_adventure PUBLIC .. PRIVATE ../../../source/include)
@@ -20,6 +20,8 @@ if(NOT handheld AND BUILD_TESTING)
     add_test(NAME vita_command_queue COMMAND dao_orders_test)
     find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME vita_template_pack COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_templates.py")
         add_test(NAME vita_route_report COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/test_check.py")
     endif()

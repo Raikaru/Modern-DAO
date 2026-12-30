@@ -1,5 +1,6 @@
 #include "session.h"
 #include "area/actor_bindings.h"
+#include "campaign/actor_templates.h"
 #include "campaign/party.h"
 #include "Game/ScriptConstants.h"
 
@@ -39,7 +40,9 @@ Session::Session(Files input) : files(std::move(input)), random(files.start.stre
     hostility=files.party.hostility;
     reserveSavedIds();
     if (files.effects) nextEffectId=files.effects->nextId;
-    module=files.definition.instantiate(files.saved ? files.saved->module : allocate());
+    const auto id=files.saved ? files.saved->module :
+        (files.createdInventory ? files.createdInventory->module : allocate());
+    module=files.definition.instantiate(id);
     if (files.saved) files.saved->overlayLocals(module.id,module.locals);
     createMaps();
     if (inventory()) commands.restore(*inventory(),ticks);
@@ -69,6 +72,15 @@ void Session::reserveSavedIds()
     } else {
         for (const auto &row : files.party.party) take(row.id);
     }
+    if (files.createdInventory) {
+        if (files.saved) throw std::runtime_error("MIXED HERO SOURCES");
+        const auto &items=*files.createdInventory;
+        items.validateParty(files.party);
+        take(items.module);
+        take(items.area);
+        take(items.party);
+        for (const auto &entry : items.items) take(entry.first);
+    }
     if (!files.saved) return;
     const auto &save=*files.saved;
     take(save.module);
@@ -80,6 +92,9 @@ void Session::reserveSavedIds()
     }
     if (save.inventory) {
         save.inventory->validateParty(files.party);
+        // The party inventory has a live ID outside the area's saved
+        // object list. Placed creatures in other areas must never reuse it.
+        take(save.inventory->party);
         for (const auto &entry : save.inventory->items) take(entry.first);
     }
 }
@@ -87,7 +102,26 @@ void Session::reserveSavedIds()
 const campaign::Actor *Session::actor(unsigned id) const
 {
     if (const auto *a=files.party.findActor(id)) return a;
-    return files.saved ? files.saved->findActor(id) : nullptr;
+    if (files.saved) if (const auto *a=files.saved->findActor(id)) return a;
+    if (const auto *items=placedInventory()) {
+        const auto row=items->templateActors.find(id);
+        if (row!=items->templateActors.end()) return &row->second;
+    }
+    return nullptr;
+}
+
+const campaign::Inventory *Session::placedInventory() const
+{
+    if (!current) return nullptr;
+    const auto &items=states.at(name()).equipment;
+    return items ? &*items : nullptr;
+}
+
+const campaign::Inventory *Session::equipmentFor(unsigned id) const
+{
+    if (const auto *items=inventory(); items && items->holders.count(id)) return items;
+    const auto *placed=placedInventory();
+    return placed && placed->holders.count(id) ? placed : nullptr;
 }
 
 unsigned Session::allocate()
@@ -134,11 +168,43 @@ void Session::stage(const std::string &key, const std::string &tag,
     pending=std::move(load);
 }
 
+void Session::prepareActors(Staging &load,const std::string &resource,unsigned partySize)
+{
+    if (states.count(resource)) return;
+    if (!current && files.createdInventory) load.savedArea=files.createdInventory->area;
+    const auto raw=files.areaActors(resource);
+    if (raw.empty()) return;
+    const auto *items=inventory();
+    if (!items) throw std::runtime_error("CREATURE TEMPLATES REQUIRE A PARTY INVENTORY");
+    if (load.savedArea==world::unknown) load.savedArea=allocate();
+    const auto &area=load.target;
+    // The save's placement matches and already recruited members take
+    // precedence. Never give a party member another copy of its gear.
+    for (unsigned slot=1;slot<std::min<unsigned>(partySize,files.party.party.size());++slot) {
+        const auto &member=files.party.party[slot];
+        const auto i=activeActorFor(area,member.tag);
+        if (i==world::unknown) continue;
+        const auto found=std::find_if(load.savedIds.begin(),load.savedIds.end(),
+            [&](const auto &entry) { return entry.second==member.id; });
+        if (found==load.savedIds.end()) load.savedIds.emplace(area.objects[i].record,member.id);
+    }
+    const auto object=[&](unsigned index) {
+        const auto record=area.objects.at(index).record;
+        if (load.savedIds.count(record)) return world::unknown;
+        const auto id=allocate();
+        load.savedIds.emplace(record,id);
+        return id;
+    };
+    load.equipment=campaign::templateInventory(raw,area,module.id,load.savedArea,items->party,
+                                                object,[this] { return allocate(); });
+}
+
 bool Session::finish(Renderer &renderer)
 {
     if (!pending) throw std::logic_error("NO AREA LOAD");
     auto load=std::move(pending);
     std::unique_ptr<Scene> replacement;
+    const auto allocationStart=nextId;
     try {
         auto next=load->loader->take();
         // Bound rosters carry the exact party order and both weapon sets.
@@ -182,6 +248,9 @@ bool Session::finish(Renderer &renderer)
                     if (slot!=world::unknown) slots.emplace(i,slot);
                 }
             }
+            // The template validator must see the installed, unmodified
+            // ARE records, before saved script and appearance overrides.
+            prepareActors(*load,next.campaignArea,next.partySize());
             stored.applyPlacements(area,matches);
             for (const auto &[i,slot] : slots) {
                 const auto &o=area.objects.at(i);
@@ -191,7 +260,7 @@ bool Session::finish(Renderer &renderer)
                 a.spawn[2]=o.feet.z;
                 a.yaw=o.yaw;
             }
-        }
+        } else prepareActors(*load,next.campaignArea,next.partySize());
         const auto found=states.find(next.campaignArea);
         if (found!=states.end()) {
             const auto &saved=found->second;
@@ -206,6 +275,7 @@ bool Session::finish(Renderer &renderer)
     } catch (const std::exception &) {
         // A bad file or blocked spawn does not retire the old graphics,
         // consume random input or partially apply script state.
+        nextId=allocationStart;
         if (!current) throw;
         ++totals.refused;
         say("COULD NOT ENTER AREA");
@@ -217,7 +287,8 @@ bool Session::finish(Renderer &renderer)
     if (state.id==world::unknown) {
         state.id=load->savedArea==world::unknown ? allocate() : load->savedArea;
         state.ids=std::move(load->savedIds);
-        if (files.saved && load->savedArea!=world::unknown) {
+        state.equipment=std::move(load->equipment);
+        if (files.saved && state.id==files.saved->area) {
             const auto &stored=*files.saved;
             for (const auto &[id,values] : stored.locals)
                 if (id!=module.id && !persistent.count(id)) state.locals.emplace(id,values);
@@ -266,10 +337,12 @@ campaign::AreaContext Session::context(unsigned owner)
         if (auto *a=actor(id)) return a->immortal;
         return {};
     };
-    if (files.saved) {
+    if (files.saved || files.createdInventory || state.equipment) {
         c.hasAbility=[this](unsigned id, int ability) {
             const auto *a=actor(id);
-            if (!a || a->saved.empty()) throw campaign::UnsupportedScript("Missing saved abilities");
+            const auto *placed=placedInventory();
+            if (!a || (a->saved.empty() && !(placed && placed->templateActors.count(id))))
+                throw campaign::UnsupportedScript("Missing actor abilities");
             return std::find(a->abilities.begin(),a->abilities.end(),ability)!=a->abilities.end();
         };
         c.modalActive=[this](unsigned id, int ability) {
@@ -317,8 +390,14 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     if (effects.hint) hint=effects.hint;
     hostility.apply(effects.groupChanges);
     progression.apply(effects);
-    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty())
-        files.saved->inventory->apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
+    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
+        auto &items=files.saved ? files.saved->inventory.value() : files.createdInventory.value();
+        items.apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
+    }
+    if (!effects.templateIndestructible.empty() || !effects.templateCapacities.empty() ||
+        !effects.templateInventoryChanges.empty())
+        state.equipment.value().apply(effects.templateIndestructible,effects.templateCapacities,
+                                      effects.templateInventoryChanges);
     state.teams.apply(effects.teamChanges);
     state.perception.apply(effects.perception);
     // Keep area sound switch state separate from one-shot requests. No
