@@ -5,11 +5,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
 namespace dao::vita::adventure {
 using campaign::CommandClear;
+
+unsigned conjurationMs(unsigned leadMs,unsigned loopMs,int loops,float requestedSeconds)
+{
+    if (!std::isfinite(requestedSeconds)) throw campaign::UnsupportedScript("Invalid conjure time");
+    const auto max=std::numeric_limits<int>::max();
+    if (requestedSeconds<=0 && (!loopMs || loops<=0)) return 0;
+    const double extra=requestedSeconds>0 ? std::trunc(double(requestedSeconds)*1000.)
+                                           : double(loopMs)*loops;
+    if (extra+leadMs>max) throw campaign::UnsupportedScript("Conjure time out of range");
+    return leadMs+unsigned(extra);
+}
 
 SwingTiming SwingTiming::fromClip(unsigned originalMs,int requestedMs)
 {

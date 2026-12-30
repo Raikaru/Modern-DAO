@@ -37,13 +37,14 @@ void Session::checkBow(MotionActor actor) const
         throw campaign::UnsupportedScript("This scene needs the bow animation set.");
 }
 
-void Session::checkCastProjectile(MotionActor actor,unsigned clip,int ability) const
+void Session::checkCastMotion(MotionActor actor,unsigned clip,int ability) const
 {
-    // Single-clip casts load and release on the same track. Validate the
-    // entire sequence before a script can spend mana or start a cooldown.
-    bool loaded=false,released=false;
+    // The ACT track decides whether an ability strikes in place or
+    // launches a projectile. Check cues before the cast can spend mana.
+    bool loaded=false,released=false,impact=false;
     for (const auto &cue : scene().motionEvents(actor,clip)) {
-        if (cue.type==loadArrow) {
+        if (cue.type==7) impact=true;
+        else if (cue.type==loadArrow) {
             if (loaded) throw campaign::UnsupportedScript("Multiple cast projectiles");
             loaded=true;
         } else if (cue.type==releaseArrow) {
@@ -51,7 +52,8 @@ void Session::checkCastProjectile(MotionActor actor,unsigned clip,int ability) c
             released=true;
         }
     }
-    if (!released) throw campaign::UnsupportedScript("Missing cast projectile events");
+    if (impact && !loaded) return;
+    if (!released) throw campaign::UnsupportedScript("Missing cast impact or projectile events");
     (void)ArrowProfile::forAbility(*files.tables,ability);
 }
 
@@ -72,10 +74,25 @@ std::optional<V> Session::aimPoint(unsigned id) const
     return pos;
 }
 
-void Session::releaseHeld(unsigned id)
+void Session::releaseHeld(unsigned id,bool interrupted)
 {
     const auto *queue=commands.find(id);
-    if (!queue || !queue->action || queue->action->arrow==world::unknown) return;
+    if (!queue || !queue->action) return;
+    const auto &order=queue->action->command;
+    if (interrupted && files.tables && files.effects &&
+        order.type==ScriptConst::COMMAND_TYPE_USE_ABILITY && !order.integers.empty() &&
+        order.integers[0]>0 && files.tables->number(1,order.integers[0],0x2b6bdc9f).value_or(0)) {
+        // UseAbilityEnd runs even on a script-driven queue replacement.
+        // Limit the cleanup to the held visual for this particular spell.
+        if (const auto *caster=lookup(id)) {
+            auto ctx=context(id);
+            ctx.owner=*caster;
+            const auto cleanup=files.rules.scripts.interruptConjuration(ctx,order.integers[0]);
+            files.effects->applyChanges({},cleanup.removals);
+            totals.effectRemovals+=unsigned(cleanup.removals.size());
+        }
+    }
+    if (queue->action->arrow==world::unknown) return;
     const auto it=missiles.find(queue->action->arrow);
     if (it!=missiles.end() && it->second.arrow.phase==Arrow::Phase::held)
         missiles.erase(it);
@@ -118,6 +135,25 @@ void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned c
     while (action.nextCue<cues.size()) {
         const auto &cue=cues.first[action.nextCue];
         if (!action.timing.cueDue(ticks-action.started,cue.seconds)) break;
+        if (cue.type==7 && action.stage==Stage::casting && state.cast) {
+            // RaiseAbilityImpact retains the cast record for each authored
+            // hit. A loaded missile has already taken ownership of it.
+            const auto &cast=*state.cast;
+            int count=0;
+            for (unsigned n=0;n<action.nextCue;++n) count+=cues.first[n].type==7;
+            campaign::AreaEvent impact;
+            impact.type=ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT;
+            impact.script="ability_core";
+            impact.creator=id;
+            impact.target=cast.target;
+            impact.objects={id,cast.item,cast.target};
+            impact.integers={cast.ability,cast.result,count};
+            if (!cue.value().empty())
+                impact.integers.push_back(cue.value().find("Left")==0?0:1);
+            impact.vectors={cast.location};
+            if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
+            posted.emplace(ticks+1,campaign::Signal{id,id,std::move(impact)});
+        }
         if (cue.type==loadArrow && (action.stage==Stage::aiming || action.stage==Stage::casting)) {
             if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
             if (ability ? !state.cast : state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)

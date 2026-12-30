@@ -378,9 +378,9 @@ private:
     void swingEvents(unsigned id, MotionActor actor);
     void rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned castAnimation=0);
     void checkBow(MotionActor actor) const;
-    void checkCastProjectile(MotionActor actor,unsigned clip,int ability) const;
+    void checkCastMotion(MotionActor actor,unsigned clip,int ability) const;
     void advanceMissiles();
-    void releaseHeld(unsigned id);
+    void releaseHeld(unsigned id,bool interrupted);
     std::optional<campaign::ScriptVector> aimPoint(unsigned id) const;
     void finishOrder(unsigned id,int result);
     void deferOrder(unsigned id,const char *reason);

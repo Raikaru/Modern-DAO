@@ -67,9 +67,8 @@ void Session::advanceAbility(unsigned id,Input &input)
             if (state && state->remainingCooldown(ability,{})>0)
                 return finishOrder(id,COMMAND_FAILED);
         }
-        if (cell(0x9abeaef1).value_or(0)) return deferOrder(id,"Missing ability conjuration stage");
         if (clip && launcher) return deferOrder(id,"Combined cast and bow animation");
-        if (clip) checkCastProjectile(source->rig,clip,ability);
+        if (clip) checkCastMotion(source->rig,clip,ability);
         if (launcher) checkBow(source->rig);
         action.stage=Stage::approach;
         action.bestGap=std::numeric_limits<float>::infinity();
@@ -121,17 +120,70 @@ void Session::advanceAbility(unsigned id,Input &input)
         // Event scripts can replace the queue and invalidate the order.
         return;
     }
-    if (action.stage==Stage::pending) {
+    if (action.stage==Stage::pending || action.stage==Stage::conjuring) {
         const auto *state=combat.find(id);
         if (!state || state->commandResult!=COMMAND_RESULT_SUCCESS)
             return finishOrder(id,COMMAND_FAILED);
         if (flags&mask) return finishOrder(id,COMMAND_FAILED_DISABLED);
+        const auto lead=cell(0x9abeaef1).value_or(0);
+        if (lead) {
+            const unsigned next=rules.number(0,int(lead),0xffc372e7).value_or(0);
+            const bool loop=next && (rules.number(0,int(next),0x12a02374).value_or(0)&1);
+            if (action.stage==Stage::pending) {
+                const auto length=[&](unsigned row) {
+                    const float seconds=scene().motionDuration(source->rig,row);
+                    if (!(seconds>0 && seconds<600.f))
+                        throw campaign::UnsupportedScript("Missing conjuration animation");
+                    return unsigned(std::lround(seconds*1000.f));
+                };
+                const int speed=int(cell(0x07f4f006).value_or(0));
+                const int count=loop ? int(rules.number(0x87,speed,0x07f4f006).value_or(0)) : 0;
+                const auto leadMs=length(lead);
+                const auto ms=conjurationMs(leadMs,loop ? length(next) : 0,count,
+                                            order.floats.empty() ? 0.f : order.floats[0]);
+                const int visualId=int(cell(0x2b6bdc9f).value_or(0));
+                std::optional<campaign::AreaEffects> effects;
+                if (visualId>0) {
+                    auto owner=ctx;
+                    owner.owner=*lookup(id);
+                    effects=files.rules.scripts.conjuration(owner,ability,visualId,int(ms));
+                }
+                if (ms && !current->playMotion(source->rig,lead,float(leadMs)/1000.f))
+                    return deferOrder(id,"Cannot play conjuration");
+                action.playing=int(lead);
+                action.stage=Stage::conjuring;
+                action.started=ticks;
+                action.timing={ms,1.f};
+                if (effects) {
+                    const unsigned effect=effects->applications.at(0).effect.id;
+                    dispatch(world::unknown,std::move(*effects));
+                    files.effects->startHeldVisual(id,effect);
+                }
+                if (ms) return;
+            } else if (!action.elapsedMs(ticks,action.timing.durationMs)) {
+                if (loop && action.playing==int(lead) && scene().motionEnding(source->rig,lead)) {
+                    if (!current->playMotion(source->rig,next,scene().motionDuration(source->rig,next),true))
+                        return deferOrder(id,"Cannot loop conjuration");
+                    action.playing=int(next);
+                }
+                return;
+            }
+        }
+        // A moving opponent may have left melee range during conjuration.
+        if (!*range && target!=id && target!=world::unknown) {
+            const auto other=body(target);
+            if (!other) return finishOrder(id,COMMAND_FAILED_TARGET_DESTROYED);
+            const auto a=source->feet,b=other->feet;
+            if (!campaign::AttackSetup::load(ctx,id).inStrikingReach(
+                    source->radius+other->radius,{a.x,a.y,a.z},{b.x,b.y,b.z}))
+                return finishOrder(id,COMMAND_FAILED);
+        }
         campaign::AreaEvent event;
         event.type=EVENT_TYPE_ABILITY_CAST_START;
         event.script="ability_core";
         event.integers={ability};
         event.objects={id,world::unknown,target};
-        action.stage=Stage::playing;
+        commands.actors.at(id).action->stage=Stage::playing;
         actorEvent(id,std::move(event));
         return;
     }

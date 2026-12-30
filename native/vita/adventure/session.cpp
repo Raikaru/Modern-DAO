@@ -576,7 +576,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     combat.apply(effects.combat);
     totals.combatTransitions+=unsigned(effects.combatTransitions.size());
     for (auto id : edits.interrupted) {
-        releaseHeld(id);
+        releaseHeld(id,true);
         if (const auto *attack=combat.find(id); attack && attack->current) combat.finish(id);
         if (const auto actor=animationActor(id)) current->stopMotion(*actor);
     }

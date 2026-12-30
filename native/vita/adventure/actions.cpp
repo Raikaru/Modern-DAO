@@ -58,7 +58,7 @@ void Session::finishOrder(unsigned id,int result)
         if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
         posted.emplace(ticks+1,std::move(*done));
     }
-    releaseHeld(id);
+    releaseHeld(id,result!=COMMAND_SUCCESSFUL);
     if (auto *state=combat.find(id); state && state->current) combat.finish(id);
     if (result<0) {
         if (auto actor=animationActor(id)) current->stopMotion(*actor);

@@ -23,6 +23,10 @@ struct SwingTiming {
     bool cueDue(std::uint64_t ticks,double sourceSeconds) const;
 };
 
+// UseAbilityStart delays the cast by a lead-in plus a requested hold or
+// a table-defined number of loop repetitions. Zero means immediate cast.
+unsigned conjurationMs(unsigned leadMs,unsigned loopMs,int loops,float requestedSeconds);
+
 // Queued commands and the active subaction are distinct in CCObject.
 // Scripts query the current and previous commands independently of the
 // number waiting. The simulation advances only on fixed gameplay ticks.
@@ -30,7 +34,8 @@ struct RunningOrder {
     campaign::ActorCommand command;
     std::uint64_t started;
     bool protectedAction=false;
-    enum class Stage { begin, approach, pending, playing, aiming, holding, firing, withdrawing, complete, casting };
+    enum class Stage { begin, approach, pending, playing, aiming, holding, firing, withdrawing, complete,
+                       casting, conjuring };
     Stage stage=Stage::begin;
     unsigned nextCue=0;
     SwingTiming timing;

@@ -174,6 +174,13 @@ void queues()
     try { (void)SwingTiming::fromClip(430,2500); }
     catch (const UnsupportedScript &) { invalid=true; }
     check(invalid,"Zero or negative playback speed accepted");
+    check(conjurationMs(467,3400,0,0)==0 && conjurationMs(467,0,2,0)==0 &&
+          conjurationMs(467,3400,2,0)==7267 && conjurationMs(467,3400,2,.5f)==967 &&
+          conjurationMs(467,0,0,.25f)==717,"Conjure loop timing and command hold override");
+    invalid=false;
+    try { (void)conjurationMs(467,3400,1000000,0); }
+    catch (const UnsupportedScript &) { invalid=true; }
+    check(invalid,"Conjure loop time overflow");
     Inventory snapshot;
     snapshot.holders[10].orders=SavedOrders{attack(1),{attack(2,true),attack(3)}};
     auto &saved=snapshot.holders[10].orders->subactions.emplace().emplace_back();
