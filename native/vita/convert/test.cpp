@@ -27,6 +27,7 @@ void sleepingActors()
     MotionRequest request;
     request.combat = true;
     request.names = {"scripted"};
+    request.poseFps = 13;
     request.animationRows = {{"pause",1},{"dieloop",3}};
     const auto held = placedMotions(request,true,true);
     const auto corpse = placedMotions(request,true,false);
@@ -34,6 +35,7 @@ void sleepingActors()
         return std::find(clips.names.begin(),clips.names.end(),name)!=clips.names.end();
     };
     check(held.combat && held.animationRows==request.animationRows &&
+          held.poseFps==13 && corpse.poseFps==13 && placedMotions({},false,false).poseFps==30 &&
           contains(held,"pause") && contains(held,"walkf") && contains(held,"runf") &&
           contains(held,"dieloop") && contains(held,"scripted") &&
           !corpse.combat && !contains(corpse,"pause") && contains(corpse,"dieloop") &&

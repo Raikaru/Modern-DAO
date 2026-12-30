@@ -425,17 +425,20 @@ byte-identical converted mesh, materials, poses and motion data.
 Each instance keeps its own activation state, position and action clock.
 Prone rigs carry the original death reaction and final loop.
 Supplemental characters share the scene's total budget of 64 actor placements, 2,048
-bones, 256 motion tracks and the configured texture pool.
+bones, 512 motion tracks, 16 MiB of motion data and the configured texture pool.
+Each individual DPL still has a limit of 256 tracks and 4 MiB.
 
 ## Actor actions
 
-For large casts, `--resident-motion-fps 15` with `--area-actors` samples
+For large casts, `--resident-motion-fps 15` with `--area-actors` or `--placed-preview` samples
 placed actors' action poses at 15 Hz. The default is 30 and the supported
 range is 10 through 30. This can keep the action tracks within the
 4 MiB DPL file limit. Playback interpolates the sparser poses over the
 original duration. Event timestamps, player motion, resident idle loops,
 movement commands and simulation ticks are unchanged. Fast actions can
-lose visual detail at lower rates.
+lose visual detail at lower rates. The campaign packer applies this rate
+to local previews as well as the base area. Travellers from `--actor-preview`
+stay at their own rate so recruiting one does not reduce party motion quality.
 
 Add `--combat-motions` to a `--resource` conversion to include a full-body
 attack and heavy hit reaction where the actor's animation trees provide

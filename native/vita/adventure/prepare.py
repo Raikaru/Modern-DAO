@@ -192,6 +192,8 @@ def prepare(args):
             for flag, actors in (("--actor-preview", previews), ("--placed-preview", placements)):
                 for source_area, records in actors.items():
                     options = [v for record in records for v in (flag, record)]
+                    if flag == "--placed-preview" and args.resident_motion_fps:
+                        options.extend(("--resident-motion-fps", str(args.resident_motion_fps)))
                     travel = flag == "--actor-preview" and args.paired_motions
                     marked = [r for r in records if r in paired.get(source_area, ())]
                     options.extend(paired_options(travel, marked, args.sync_appearance, args.paired_motion_fps))

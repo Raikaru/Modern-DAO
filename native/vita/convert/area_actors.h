@@ -62,7 +62,10 @@ inline MotionRequest placedMotions(const MotionRequest &request, bool prone, boo
             // locomotion, reactions and weapon-specific attacks.
             result = request;
             result.names.insert(result.names.end(),{"pause","walkf","runf"});
-        } else result.animationRows = request.animationRows;
+        } else {
+            result.animationRows = request.animationRows;
+            result.poseFps = request.poseFps;
+        }
         result.names.insert(result.names.end(),{"die","dieloop"});
     }
     return result;

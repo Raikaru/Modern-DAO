@@ -240,7 +240,7 @@ int run(int argc, char **argv)
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
                            "[--max-texture 64..2048] [--player-lod 0|2|3] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD --resource AREA "
-                           "(--actor-preview RECORD ... | --placed-preview RECORD ...) "
+                           "(--actor-preview RECORD ... | --placed-preview RECORD ... [--resident-motion-fps 10..30]) "
                            "[--player-lod 0|2|3] [--max-texture 64..2048] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
@@ -366,8 +366,8 @@ int run(int argc, char **argv)
     require(!options.motions.alternateWeapons || allAvatars || !avatars.empty() ||
             !previews.empty() || options.useAreaActors,
             "Alternate weapons require a Dalish avatar or placed creature templates");
-    require(!options.residentMotionFps || (options.useAreaActors && !options.motions.empty()),
-            "Resident pose rate requires --area-actors and combat or named motions");
+    require(!options.residentMotionFps || localPreview || (options.useAreaActors && !options.motions.empty()),
+            "Resident pose rate requires --placed-preview or --area-actors with motions");
     if (allAvatars || !avatars.empty() || !previews.empty()) {
         if (gamePath.empty() || folder.empty() || !save.empty() || actors || companionOnly ||
             !options.character || options.placeables || options.inactiveActors || options.actorInstances ||
@@ -380,6 +380,7 @@ int run(int argc, char **argv)
         if (!previews.empty()) {
             require(world::resourceName(resource) && !allAvatars && avatars.empty(),
                     "Actor previews require a source area");
+            if (options.residentMotionFps) options.motions.poseFps = options.residentMotionFps;
             actorPreviews(data::Installation(gamePath),folder,resource,previews,options.motions,lod,size,
                           localPreview);
         } else dalishAvatars(data::Installation(gamePath),folder,std::move(avatars),options.motions,lod,size);
