@@ -274,6 +274,30 @@ void encounters()
           scene.promoteResident(1) && scene.partyResident(1)==1 &&
           scene.demoteResident(1) && scene.setResidentActive(1,false),
           "Encounter did not preserve the placed actor");
+    check(!scene.setRecruits({0,1}) && scene.partySize()==1 && scene.setResidentActive(1,true),
+          "Partial recruitment of an inactive group");
+    check(scene.setRecruits({1,0}) && scene.partySize()==3 && scene.partyFeet(1).x==22 &&
+          scene.partyFeet(2).x==20 && scene.hasMotion(MotionActor::party(2),"base") &&
+          scene.setRecruits({0,1}) && scene.partyFeet(1).x==20 && scene.partyFeet(2).x==22 &&
+          scene.hasMotion(MotionActor::party(2),"new") && !scene.setRecruits({0,0}) &&
+          !scene.setRecruits({1,2}) && scene.partyResident(1)==0 && scene.partyResident(2)==1,
+          "Recruit order or validation failed");
+    check(scene.setRecruits({1}),"Could not return a recruit to the area");
+    Input wait;
+    wait.order = true;
+    scene.tick(wait);
+    // The leader can walk through a waiting follower. Dropping that
+    // follower here would place an NPC capsule inside the leader.
+    for (unsigned i=0; i<12; ++i) scene.tick({0,1});
+    for (unsigned i=0; i<32; ++i) scene.tick({1,0});
+    for (unsigned i=0; i<12; ++i) scene.tick({0,-1});
+    const auto before = scene.partyFeet(1);
+    check(!scene.setRecruits({0}) && scene.partySize()==2 && scene.partyResident(1)==1 &&
+          scene.partyFeet(1).x==before.x && !scene.setResidentActive(1,false) &&
+          scene.companion().waiting(),"Blocked promotion dropped or moved an existing follower");
+    for (unsigned i=0; i<26; ++i) scene.tick({-1,0});
+    check(scene.partyFeet(0).x>20 && scene.setRecruits({}) && scene.setResidentActive(1,false),
+          "Blocked swap changed resident collision");
 
     auto invalid = selection;
     invalid.encounters[1].character.sourceRecord++;

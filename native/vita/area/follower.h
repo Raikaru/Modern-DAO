@@ -21,7 +21,8 @@ public:
                                 const Follower *self = nullptr) const;
     };
     void reset(const Physics &world, const PartyMember &record, float leaderRadius, float leaderYaw,
-               bool waypointArrival = false, Neighbors placed = {}, bool keepFeet = false);
+               bool waypointArrival = false, Neighbors placed = {}, bool keepFeet = false,
+               collision::BodyId self = collision::noBody);
     Update tick(const Physics &world, Neighbors party = {});
     void toggle() { hold = !hold; }
     bool waiting() const { return hold; }
@@ -30,7 +31,7 @@ public:
     void face(float radians) { facing = radians; }
 
 private:
-    void remember(const Physics &world);
+    void remember(const Physics &world, collision::BodyId self = collision::noBody);
     struct TrailPoint { Vec3 leader{}, goal{}; };
     static constexpr unsigned capacity = 96;
     std::array<TrailPoint,capacity> trail{};

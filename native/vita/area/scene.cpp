@@ -701,39 +701,125 @@ const PartyMember &Scene::followerRecord(unsigned slot) const
 
 bool Scene::promoteResident(unsigned index)
 {
-    const auto feet = residentFeet(index);
-    if (!feet || partySize()>=PartyRoster::capacity) return false;
-    auto &v = visitors[index];
-    if (v.prone || v.partySlot || !v.supported()) return false;
-    auto record = assets.population.residents[index].actor;
-    record.spawn[0] = feet->x;
-    record.spawn[1] = feet->y;
-    record.spawn[2] = feet->z;
-    record.yaw = v.yaw;
-    const auto slot = partySize();
-    // Reserve all growing buffers before changing the collision world.
-    followers.reserve(PartyRoster::capacity-1);
-    recruits.reserve(PartyRoster::capacity-1);
-    const auto action = motionSlot(MotionActor::resident(index));
-    if (action<playback.size() && playback[action].walk!=~0u) prepareMotion(action);
-    Follower ally;
-    world->setPlacementActive(v.body,false);
-    try {
-        ally.reset(*world,record,assets.header.radius,facing,false,{followers.data(),slot-1},true);
-    } catch (const std::runtime_error &) {
-        world->setPlacementActive(v.body,true);
-        return false;
-    } catch (...) {
-        world->setPlacementActive(v.body,true);
-        throw;
+    auto ids = recruits;
+    ids.push_back(index);
+    return setRecruits(ids);
+}
+
+bool Scene::demoteResident(unsigned index)
+{
+    auto ids = recruits;
+    const auto found = std::find(ids.begin(),ids.end(),index);
+    if (found==ids.end()) return false;
+    ids.erase(found);
+    return setRecruits(ids);
+}
+
+bool Scene::setRecruits(const std::vector<unsigned> &indices)
+{
+    if (indices==recruits) return true;
+    const unsigned first = partySize()-unsigned(recruits.size());
+    if (!actorLimit || indices.size()>PartyRoster::capacity-first) return false;
+    std::array<unsigned,ScenePopulation::capacity> slot{};
+    for (unsigned i=0; i<indices.size(); ++i) {
+        const auto index = indices[i];
+        if (index>=visitors.size() || slot[index]) return false;
+        const auto &v = visitors[index];
+        if (!v.active || v.prone || !v.supported()) return false;
+        slot[index] = first+i;
     }
-    followers.push_back(ally);
-    recruits.push_back(index);
-    v.partySlot = slot;
-    partyTurn[slot].reset();
-    partyMoved[slot] = false;
-    followerGround[slot-1] = v.ground;
-    previous.followers[slot-1] = {*feet,v.yaw,v.ground};
+
+    // Preflight the final set of capsule sizes. An ordinary NPC is
+    // narrower than a party member. A replacement can therefore be
+    // obstructed even when both current positions are valid.
+    struct Occupant { Vec3 feet; port::physics::Capsule cap; bool changed; };
+    std::array<Occupant,2*PartyRoster::capacity> positions{};
+    unsigned count = 0;
+    const auto place = [&](Vec3 feet, port::physics::Capsule cap, bool changed) {
+        for (unsigned i=0; i<count; ++i) {
+            const auto &p = positions[i];
+            if ((changed || p.changed) && capsulesOverlap(p.feet,p.cap,feet,cap)) return false;
+        }
+        positions[count++] = {feet,cap,changed};
+        return true;
+    };
+    const auto capsule = [](const auto &a,bool party) {
+        return port::physics::creatureCapsule(a.height,a.radius,party);
+    };
+    place(world->feet(),capsule(assets.header,true),false);
+    for (unsigned i=1; i<first; ++i)
+        place(partyFeet(i),capsule(followerRecord(i),true),false);
+    for (auto index : recruits) {
+        if (slot[index]) continue;
+        const auto &v = visitors[index];
+        const auto feet = partyFeet(v.partySlot);
+        const auto cap = capsule(assets.population.residents[index].actor,false);
+        const auto ground = world->standAt(feet,cap,v.body);
+        if (!ground || length(sub(feet,*ground))>port::physics::stepOffset ||
+            !place(feet,cap,true)) return false;
+    }
+
+    // The prospective controllers are built against the same unchanged
+    // world. Each actor ignores only its own registered resident capsule.
+    auto ids = indices;
+    std::vector<Follower> next(first-1+ids.size());
+    std::copy_n(followers.begin(),first-1,next.begin());
+    auto turns = partyTurn;
+    auto moved = partyMoved;
+    auto ground = followerGround;
+    auto prior = previous.followers;
+    for (auto index : ids) {
+        const auto &v = visitors[index];
+        const unsigned dest = slot[index];
+        const auto feet = *residentFeet(index);
+        auto record = assets.population.residents[index].actor;
+        if (!place(feet,capsule(record,true),!v.partySlot)) return false;
+        if (const unsigned old = v.partySlot) {
+            next[dest-1] = followers[old-1];
+            turns[dest] = partyTurn[old];
+            moved[dest] = partyMoved[old];
+            ground[dest-1] = followerGround[old-1];
+            prior[dest-1] = previous.followers[old-1];
+            continue;
+        }
+        record.spawn[0] = feet.x;
+        record.spawn[1] = feet.y;
+        record.spawn[2] = feet.z;
+        record.yaw = v.yaw;
+        try {
+            next[dest-1].reset(*world,record,assets.header.radius,facing,false,
+                               {next.data(),dest-1},true,v.body);
+        } catch (const std::runtime_error &) { return false; }
+        turns[dest].reset();
+        moved[dest] = false;
+        ground[dest-1] = v.ground;
+        prior[dest-1] = {feet,v.yaw,v.ground};
+    }
+    for (auto index : ids) {
+        const auto action = motionSlot(MotionActor::resident(index));
+        if (action<playback.size() && playback[action].walk!=~0u) prepareMotion(action);
+    }
+
+    // The scene owns these bodies for its entire lifetime. All checks
+    // and allocations are complete before changing any collision filter.
+    for (auto index : ids)
+        if (!visitors[index].partySlot) world->setPlacementActive(visitors[index].body,false);
+    for (auto index : recruits) {
+        if (slot[index]) continue;
+        auto &v = visitors[index];
+        const auto &record = assets.population.residents[index].actor;
+        world->positionResident(v.body,partyFeet(v.partySlot),capsule(record,false));
+        world->setPlacementActive(v.body,true);
+        v.partySlot = 0;
+        v.moved = false;
+    }
+    for (auto index : ids) visitors[index].partySlot = slot[index];
+    followers.swap(next);
+    recruits.swap(ids);
+    partyTurn = turns;
+    partyMoved = moved;
+    followerGround = ground;
+    previous.followers = prior;
     return true;
 }
 
@@ -757,39 +843,7 @@ void Scene::followResident(unsigned slot, bool moved)
     v.pendingMove = v.running = false;
 }
 
-bool Scene::demoteResident(unsigned index)
-{
-    if (index>=visitors.size()) return false;
-    auto &v = visitors[index];
-    const auto slot = v.partySlot;
-    if (!slot) return false;
-    const auto feet = partyFeet(slot);
-    const auto &record = followerRecord(slot);
-    const auto cap = port::physics::creatureCapsule(record.height,record.radius,false);
-    const auto ground = world->standAt(feet,cap,v.body);
-    if (!ground || length(sub(feet,*ground))>port::physics::stepOffset) return false;
-    for (unsigned i=0; i<partySize(); ++i) {
-        if (i==slot) continue;
-        const auto other = i ? port::physics::creatureCapsule(followerRecord(i).height,
-                                                               followerRecord(i).radius,true) :
-                               port::physics::creatureCapsule(assets.header.height,assets.header.radius,true);
-        if (capsulesOverlap(feet,cap,partyFeet(i),other)) return false;
-    }
-    world->positionResident(v.body,feet,cap);
-    world->setPlacementActive(v.body,true);
-    v.partySlot = 0;
-    v.moved = false;
-    for (unsigned i=slot+1; i<partySize(); ++i) {
-        visitors[partyResident(i)].partySlot = i-1;
-        partyTurn[i-1] = partyTurn[i];
-        partyMoved[i-1] = partyMoved[i];
-        followerGround[i-2] = followerGround[i-1];
-        previous.followers[i-2] = previous.followers[i-1];
-    }
-    recruits.erase(recruits.begin()+(slot-(partySize()-unsigned(recruits.size()))));
-    followers.erase(followers.begin()+(slot-1));
-    return true;
-}
+
 
 bool Scene::setResidentYaw(unsigned index, float radians)
 {

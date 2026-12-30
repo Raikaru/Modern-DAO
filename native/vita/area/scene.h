@@ -72,7 +72,13 @@ public:
     // campaign identity. The session owns inventory and script state.
     bool promoteResident(unsigned index);
     bool demoteResident(unsigned index);
+    // Replace the ordered resident portion of the party. Saved followers
+    // stay in their original slots. Any unsupported placement rejects all.
+    bool setRecruits(const std::vector<unsigned> &indices);
     unsigned partyResident(unsigned slot) const;
+    // Live follower slots include both saved party rigs and promoted
+    // residents. The leader occupies slot zero and uses pack().header.
+    const PartyMember &followerRecord(unsigned slot) const;
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
@@ -213,7 +219,6 @@ private:
     };
     bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const;
     void support(Visitor &v, Vec3 feet, float radius);
-    const PartyMember &followerRecord(unsigned slot) const;
     void followResident(unsigned slot, bool moved);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,

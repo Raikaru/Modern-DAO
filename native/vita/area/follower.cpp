@@ -72,7 +72,8 @@ std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
 } // namespace
 
 void Follower::reset(const Physics &world, const PartyMember &record, float leaderRadius,
-                     float leaderYaw, bool waypointArrival, Neighbors placed, bool keepFeet)
+                     float leaderYaw, bool waypointArrival, Neighbors placed, bool keepFeet,
+                     collision::BodyId self)
 {
     namespace settings = port::physics;
     capsule = settings::creatureCapsule(record.height,record.radius,true);
@@ -80,7 +81,7 @@ void Follower::reset(const Physics &world, const PartyMember &record, float lead
                  std::max(record.radius,settings::partyMinRadius);
     const Vec3 saved{record.spawn[0],record.spawn[1],record.spawn[2]};
     const auto leader = world.feet();
-    auto settled = waypointArrival ? std::optional<Vec3>{} : world.standAt(saved,capsule);
+    auto settled = waypointArrival ? std::optional<Vec3>{} : world.standAt(saved,capsule,self);
     const bool occupied = placed.overlap(settled.value_or(saved),capsule)!=nullptr;
     if (keepFeet && (!settled || occupied || !close(*settled,saved,settings::controllerSkin)))
         throw std::runtime_error("NO SUPPORT AT RECRUITMENT");
@@ -109,10 +110,10 @@ void Follower::reset(const Physics &world, const PartyMember &record, float lead
     // leader's own traversed track without vying for either flank.
     if (placed.count==1) side = {-placed.actors[0].side.x,-placed.actors[0].side.y,0};
     centerTrack = placed.count>=2;
-    remember(world);
+    remember(world,self);
 }
 
-void Follower::remember(const Physics &world)
+void Follower::remember(const Physics &world, collision::BodyId self)
 {
     const auto next = world.feet();
     if (count) {
@@ -136,8 +137,8 @@ void Follower::remember(const Physics &world)
     const Vec3 aim{next.x+offset*side.x,next.y+offset*side.y,next.z};
     Vec3 goal = next;
     const auto height = capsule.centerAboveFeet;
-    if (!centerTrack && !world.ray({next.x,next.y,next.z+height},{aim.x-next.x,aim.y-next.y,0})) {
-        if (const auto clear = world.standAt(aim,capsule);
+    if (!centerTrack && !world.ray({next.x,next.y,next.z+height},{aim.x-next.x,aim.y-next.y,0},~0u,self)) {
+        if (const auto clear = world.standAt(aim,capsule,self);
             clear && std::abs(clear->z-next.z) <= port::physics::stepOffset)
             goal = *clear;
     }
