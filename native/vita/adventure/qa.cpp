@@ -432,7 +432,21 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         out.memory(20);
     }
     out.phase=53;
-    auto progress=[&](unsigned,unsigned) { poll(job); };
+    // Report progress inside the two replays, not just the current slot.
+    // The USB station retains the last checkpoint even on interruption.
+    unsigned last=0;
+    auto progress=[&](unsigned done,unsigned total) {
+        poll(job);
+        const bool manual=out.phase==53;
+        const auto base=manual ? 66u : 89u;
+        const auto scale=manual ? 17u : 6u;
+        const auto percent=base+unsigned(done!=0)+unsigned(std::uint64_t(done)*scale/
+                                                         std::max(total,1u));
+        if (job.progress && percent!=last) {
+            last=percent;
+            job.progress(manual ? "RESTORING JOURNEY" : "RESTORING AUTOSAVE",percent);
+        }
+    };
     const auto saved=cp::snapshot(play.game());
     const auto events=play.events();
     const auto write=micros();
@@ -446,6 +460,7 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     const auto read=micros();
     play.load(1,renderer,false,progress);
     out.record("timing",8,micros()-read);
+    if (job.progress) job.progress("CHECKING PARTY",85);
     const bool same=events==play.events() && saved==cp::snapshot(play.game());
     out.record("world",9,same,same);
     {
@@ -464,6 +479,7 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     const auto resume=micros();
     play.load(automatic,renderer,false,progress);
     out.record("timing",9,micros()-resume);
+    if (job.progress) job.progress("CHECKING MOVEMENT",97);
     auto &game=play.game();
     const bool joined=game.party().party.size()>=2 && game.scene().hasCompanion() &&
                       world::equal(origin,game.scene().pack().campaignArea);
@@ -680,6 +696,22 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
                                (out.version==7 && req.command==Command::photo)))
             recording=std::make_unique<adventure::Play>(std::move(files),job.directory+"/qa-replay");
         else direct=std::make_unique<Session>(std::move(files));
+        bool restored=false;
+#ifdef DAO_QA_RESTORE_PHOTO
+        if (req.command==Command::photo) {
+            // Each QA launch handles a single request. Nothing here can
+            // create a character or write a substitute for a missing slot.
+            if (!recording || !trial) throw std::runtime_error("NO QA CAMPAIGN");
+            const auto slot=recording->inspect(1);
+            if (slot.status!=adventure::checkpoint::Status::ready || !slot.hasDraft || !slot.events)
+                throw std::runtime_error("PREVIOUS QA SAVE REQUIRED");
+            if (job.progress) job.progress("LOADING PRIOR JOURNEY",25);
+            recording->load(1,renderer,false,[&](unsigned,unsigned) { poll(job); });
+            if (recording->events()!=slot.events || !recording->game().stats().arrivals)
+                throw std::runtime_error("EXPECTED SAVED JOURNEY");
+            restored=true;
+        }
+#endif
         auto &game=recording ? recording->game() : *direct;
         adventure::CreationInput keys;
         if (game.creator()) {
@@ -690,7 +722,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
             out.phase=42;
         }
         out.phase=3;
-        if (!(recording ? recording->finish(renderer) : game.finish(renderer)))
+        if (!restored && !(recording ? recording->finish(renderer) : game.finish(renderer)))
             throw std::runtime_error("INITIAL AREA");
         out.record("timing",3,micros()-loaded);
         out.memory(10);
@@ -725,7 +757,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         }
         if (req.command!=Command::photo) throw std::invalid_argument("BAD CAMPAIGN PRESET");
 #ifdef DAO_QA_ORIGIN_INPUT
-        if (recording) followRoute(*recording,renderer,job,out);
+        if (recording && !restored) followRoute(*recording,renderer,job,out);
 #endif
         Frame frame;
         for (unsigned i=0;i<trial->ticks() && !game.paused();++i) {

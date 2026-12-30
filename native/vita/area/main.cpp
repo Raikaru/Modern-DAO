@@ -1,4 +1,5 @@
 #include "link.h"
+#include "app_heap.h"
 #include "stream.h"
 #include "pace/pace.h"
 #include "simd/simd.h"
@@ -21,7 +22,7 @@
 #include <stdexcept>
 
 extern "C" {
-unsigned int _newlib_heap_size_user = 128u << 20;
+unsigned int _newlib_heap_size_user = dao::vita::appHeapBytes;
 unsigned int _newlib_stack_size = 1u << 20;
 }
 

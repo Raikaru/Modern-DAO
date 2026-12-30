@@ -1,4 +1,5 @@
 #include "qa.h"
+#include "app_heap.h"
 #include <psp2/ctrl.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/power.h>
@@ -11,7 +12,7 @@ extern "C" const char daoQaUsbPolicy[] = "DAOQA1-VCUSB-POWER-1";
 #endif
 
 extern "C" {
-unsigned int _newlib_heap_size_user = 128u << 20;
+unsigned int _newlib_heap_size_user = dao::vita::appHeapBytes;
 unsigned int _newlib_stack_size = 1u << 20;
 }
 

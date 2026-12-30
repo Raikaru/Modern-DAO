@@ -76,6 +76,42 @@ The interactive Vita application with a startup picker and separate
 saves also compiled and passed a VPK integrity check. The linked test
 used the QA application.
 
+## Two-person journey on a physical Vita
+
+The version 7 USB QA build followed the desktop recording below. The
+initial 128 MiB newlib heap build timed out twice during manual restore.
+The last recorded stage was after reading the journal and before the
+first area finished reopening. A diagnostic build with a 192 MiB heap
+and more progress checkpoints completed the same recording. The exact
+peak allocation and the cause of the timeouts were not measured.
+
+| Action | Physical Vita |
+| --- | ---: |
+| Initial load including creation | 7.246 s |
+| Save and inspect the manual slot | 170.624 ms |
+| Restore the manual slot in the Elven Ruins | 16.832 s |
+| Restore the earlier autosave in Forest Clearing | 8.183 s |
+| Movement after the second load | 0.214 m |
+
+The manual journal represented 2,561 events in 593 bytes. Both restores
+checked their session state. The 70 comparable report fields agreed with
+desktop, including both party members and the transition. A separate run
+captured Tamlen's ruins dialogue on the device.
+
+For the cold-load check, a separate QA launch opened the prior manual
+slot from the title's data directory. The save holds an initial draft
+and deterministic input journal. The loader reconstructed the party and
+verified the transition stamps and final state before uploading the
+scene. A missing slot, a mismatched journal or no arrival fails the
+capture. The resulting 960×544 PNG was byte-identical to the independent
+arrival capture. This was an app restart on physical hardware. The Vita
+itself stayed powered on. Both runs used the pre-combat conversion.
+
+At arrival the handheld reported a 333 MHz CPU, 111 MHz GPU, 222 MHz bus
+and 111 MHz crossbar. It had 155 MiB of kernel user memory and 79 MiB of
+CDRAM free at that sample. These figures exclude the later restore peak.
+The recording does not measure gameplay FPS.
+
 ## Desktop journey
 
 A private controller recording started from the same preset, made
@@ -100,3 +136,8 @@ reconstructed plans. A version 5 report checks the opening replies and
 movement. Version 4 stops at the beginning of the first conversation.
 Version 6 adds the opening save, load and movement. Version 7 uses a
 private controller recording for recruitment, travel and two reloads.
+To test a cold load, build a second QA executable against the same
+campaign data with `DAO_AREA_QA_RESTORE_PHOTO=ON` and the same recording.
+The photo request reads the existing QA manual slot 1, while the normal
+campaign check writes it. Run them in separate launches with the same
+content and save revision. This mode never accesses interactive slots.

@@ -10,17 +10,19 @@ This is a partial port of the original campaign.
 The separate three-area explorer can run without campaign files.
 
 The [fresh Dalish start on hardware](../../evidence/vita/dalish-origin.md)
-went through character creation, Forest Clearing arrival, five dialogue
-choices, an item award and movement after a save and reload. The
-presentation currently uses localized text and skips cinematic playback.
-All 54 comparable counters in the reload check matched the desktop run.
+went through character creation, Forest Clearing arrival, six dialogue
+choices, an item award, Tamlen joining and travel into the Elven Ruins.
+The linked Vita restored a manual party save in the ruins and the earlier
+forest autosave, then accepted movement. All 70 comparable fields agreed
+with the desktop recording. This travel run predates autonomous enemy
+acquisition. Dialogue uses localized text and skips cinematic playback.
 
 | Campaign gate | Evidence | Still to verify |
 | --- | --- | --- |
 | Character creation | Four class and gender combinations on desktop, female rogue on Vita | More creation choices and other origins |
-| Dalish origin | Opening dialogue and quest item on Vita. Desktop controller input recruited Tamlen and reached the ruins | Unlock the story route, return to camp and finish the origin |
+| Dalish origin | Recruited Tamlen and reached the Elven Ruins on Vita | Fight through the ruins, return to camp and finish the origin |
 | Combat | Imported battle test with attacks and health loss | Win a campaign encounter with active party and enemy AI |
-| Save and travel | Fresh character restored on Vita, two-person manual and automatic saves restored on desktop | Verify a party save across an entrance on Vita and a cold restart |
+| Save and travel | Restored the two-person party across an entrance on Vita, including a fresh app launch | Verify a save after combat and later area revisits |
 | Ostagar | Daytime area converted on desktop | Reach it through story progression |
 | Performance | Historical scene and traversal measurements below | Resume optimization after integrated gameplay |
 
@@ -239,8 +241,10 @@ measurements.
 The measured 1.00 graphics runs left at least 212 MiB of kernel user
 memory and 60 MiB of CDRAM free at row endpoints. The largest free
 heap span was at least 109.81 MiB. Use these provisional engineering
-limits for the next content pass. Leave the application heap reservation
-at 128 MiB, keep sampled heap below 64 MiB, prefer no more than 40 MiB
+limits for the next content pass. Reserve 128 MiB for the explorer and
+192 MiB for campaign builds, which stage a replacement session while
+keeping the original session playable on a rejected save. Aim for less
+than 64 MiB sampled steady-state heap use, prefer no more than 40 MiB
 of tracked CDRAM and leave at least 32 MiB of CDRAM and 128 MiB of
 kernel user memory free after loads. These margins allow for the next
 area's staging, captures, animation, audio and unmeasured driver work.
