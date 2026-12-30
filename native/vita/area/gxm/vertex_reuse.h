@@ -12,6 +12,7 @@ class VertexReuse {
     const Upload source;
     std::vector<Mesh> compact;
     std::vector<Index> ids;
+    std::vector<std::uint8_t> mapped;
     std::vector<Vertex> scratch;
     unsigned cached = ~0u;
 
@@ -60,12 +61,36 @@ class VertexReuse {
         return next;
     }
 
+    // Assign contiguous vertex and light-stream slots in first-use order
+    // after exact duplicate merging. Keep the scalar lighting tail in place.
+    // The caller supplies the validated indices of the preferred draw order.
+    static void packForFetch(const Mesh &mesh, unsigned count, Index *ids,
+                             const Index *order, std::vector<Index> &slots)
+    {
+        const unsigned prefix = count & ~3u;
+        constexpr Index empty = 0xffff;
+        slots.assign(prefix,empty);
+        unsigned next = 0;
+        auto assign = [&](Index id) {
+            if (id >= prefix) return id;
+            auto &slot = slots[id];
+            if (slot == empty) slot = Index(next++);
+            return slot;
+        };
+        for (unsigned i = 0; i < mesh.indexCount; ++i) assign(ids[order[i]]);
+        // Include unreferenced vertices so every authored ID, including
+        // those in a fallback draw, has a complete mapping.
+        for (unsigned i = 0; i < mesh.vertexCount; ++i) ids[i] = assign(ids[i]);
+    }
+
 public:
     explicit VertexReuse(const Upload &input) : source(input) {}
 
     // Called after validation. Shared or noncontiguous ranges are legal
     // in the renderer API and stay on the original upload path.
-    unsigned build()
+    unsigned build() { return build([](unsigned) -> const Index * { return nullptr; }); }
+
+    template<class DrawOrder> unsigned build(DrawOrder order)
     {
         const auto &h = source.header;
         unsigned offset = 0;
@@ -76,23 +101,32 @@ public:
         }
         if (!offset || offset != h.vertices) return h.vertices;
         ids.resize(h.vertices);
+        mapped.assign(h.meshes,0);
         compact.assign(source.meshes,source.meshes+h.meshes);
         std::vector<Index> table;
         unsigned largest = 0;
         offset = 0;
-        for (auto &m : compact) {
+        for (unsigned i = 0; i < h.meshes; ++i) {
+            auto &m = compact[i];
             if (m.vertexCount >= 8 && !(m.flags & (player | billboard))) {
-                const auto count = merge(source.vertices+m.firstVertex,m.vertexCount,
-                                         ids.data()+m.firstVertex,table);
-                if (count < m.vertexCount) largest = std::max(largest,count);
+                auto *local = ids.data()+m.firstVertex;
+                const auto count = merge(source.vertices+m.firstVertex,m.vertexCount,local,table);
+                // 65535 is reserved by the first-use table.
+                const auto *stream = count < 65536 ? order(i) : nullptr;
+                if (stream) packForFetch(m,count,local,stream,table);
+                if (stream || count < m.vertexCount) {
+                    mapped[i] = 1;
+                    largest = std::max(largest,count);
+                }
                 m.vertexCount = count;
             }
             m.firstVertex = offset;
             offset += m.vertexCount;
         }
-        if (offset == h.vertices) {
+        if (!largest) {
             std::vector<Mesh>().swap(compact);
             std::vector<Index>().swap(ids);
+            std::vector<std::uint8_t>().swap(mapped);
         } else {
             std::vector<Index>().swap(table);
             scratch.reserve(largest);
@@ -106,7 +140,7 @@ public:
     const Index *map(unsigned i) const
     {
         const Mesh &m = source.meshes[i];
-        if (!active() || compact[i].vertexCount == m.vertexCount) return nullptr;
+        if (!active() || !mapped[i]) return nullptr;
         return ids.data()+m.firstVertex;
     }
 

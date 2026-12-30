@@ -159,7 +159,18 @@ void Assets::loadGeometry(const Upload &data, VertexReuse &layout)
 #ifdef DAO_GXM_MERGE_STATIC
     // Visibility and optional triangle reordering above always see the
     // authored input, so neither changes when stream packing is enabled.
+#ifdef DAO_GXM_VERTEX_FETCH
+    header.vertices = layout.build([&](unsigned i) -> const std::uint16_t * {
+        const auto &g = geometry[i];
+#ifdef DAO_GXM_REORDER_OPAQUE
+        if (g.opaqueOffset != none)
+            return opaque.data() + g.opaqueOffset / sizeof(std::uint16_t);
+#endif
+        return data.indices + g.mesh.firstIndex;
+    });
+#else
     header.vertices = layout.build();
+#endif
 #endif
     const auto bytes = checkedSize(std::uint64_t(header.vertices) * sizeof(TexturedVertex));
     vertices.allocate("DAO vertices", bytes, Block::Kind::asset);

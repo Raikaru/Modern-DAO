@@ -206,8 +206,9 @@ void area(const char *directory, AreaId id)
     const Header &h = assets.header;
     const Upload upload = assets.upload();
     const gxm::LightStreams streams(upload);
-    gxm::VertexReuse layout(upload);
-    layout.build();
+    gxm::VertexReuse merged(upload), firstUse(upload);
+    const auto count = firstUse.build([&](unsigned i){ return upload.indices+upload.meshes[i].firstIndex; });
+    check(count == merged.build(), "First-use packing changed vertex storage size");
     std::uint64_t saved = 0;
     std::vector<Color> shared;
     Comparison staticColors, movingColors;
@@ -217,9 +218,11 @@ void area(const char *directory, AreaId id)
         const auto *bind = assets.vertices.data() + m.firstVertex;
         if (m.firstSkin == noSkin) {
             staticColors.run(h, instance.model, bind, m, instance.tint);
-            if (const auto *ids = layout.map(instance.mesh)) {
-                const auto &packed = layout.meshes()[instance.mesh];
-                const auto *vertices = layout.vertices(instance.mesh);
+            for (auto *layout : {&merged,&firstUse}) {
+                const auto *ids = layout->map(instance.mesh);
+                if (!ids) continue;
+                const auto &packed = layout->meshes()[instance.mesh];
+                const auto *vertices = layout->vertices(instance.mesh);
                 shared.resize(packed.vertexCount);
                 gxm::illuminate(h,instance.model,vertices,packed,instance.tint,shared.data());
                 for (unsigned k = 0; k < m.vertexCount; ++k) {

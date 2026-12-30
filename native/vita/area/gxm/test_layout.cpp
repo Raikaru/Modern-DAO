@@ -67,6 +67,53 @@ void testVertexReuse()
     meshes[1].firstVertex = 0;
     VertexReuse shared(upload);
     require(shared.build() == h.vertices && !shared.active(), "Shared range was remapped");
+    meshes[1].firstVertex = 27;
+    for (unsigned i = 0; i < 65536; ++i) input[i+43].x = float(i);
+    const std::uint16_t first[] = {3,0,1};
+    meshes[3].indexCount = 3;
+    VertexReuse full(upload);
+    full.build([&](unsigned){ return first; });
+    require(!full.map(3) && !full.map(1) && !full.map(2), "Remapped unsupported first-use stream");
+}
+
+void testVertexFetch()
+{
+    // Reordering can be useful even when every attribute tuple is unique.
+    // Include repeated IDs, an alternate draw order, unused vertices and
+    // scalar lanes encountered before the rest of the preferred stream.
+    const std::uint16_t original[] = {0,1,2, 3,4,5, 6,7,8};
+    const std::uint16_t preferred[] = {6,9,5, 5,2,6, 3,0,8};
+    for (unsigned size : {11u,15u}) {
+        Header h;
+        h.meshes = 1;
+        h.vertices = size;
+        const Mesh mesh{0,size,0,9,0,0};
+        Vertex input[15]{};
+        for (unsigned i = 0; i < size; ++i) {
+            input[i].x = float(i);
+            input[i].nz = std::int8_t(int(i)-5);
+            input[i].rgba = 0xffffff00u+i;
+        }
+        if (size == 15)
+            for (unsigned i = 0; i < 4; ++i) input[8+i] = input[4+i];
+        const Upload upload{h,&mesh,input,original,nullptr,nullptr,nullptr};
+        VertexReuse layout(upload);
+        const auto count = layout.build([&](unsigned){ return preferred; });
+        require(count == 11 && layout.active(), "Missing first-use layout");
+        const auto *map = layout.map(0);
+        require(map && map[6] == 0 && map[5] == 1 && map[2] == 2, "Unexpected fetch order");
+        if (size == 15) require(map[9] == map[5], "Lost duplicate during fetch packing");
+        const auto *vertices = layout.vertices(0);
+        std::uint32_t before[15], after[11];
+        illuminate(h,dao::gfx::identity.data(),input,mesh,0x9ac7ffabu,before);
+        illuminate(h,dao::gfx::identity.data(),vertices,layout.meshes()[0],0x9ac7ffabu,after);
+        for (unsigned i = 0; i < size; ++i) {
+            require(map[i] < count, "Invalid first-use mapping");
+            if (i >= size-3) require(map[i] == i+count-size, "Moved scalar tail");
+            require(!std::memcmp(vertices+map[i],input+i,sizeof(Vertex)), "Changed first-use vertex");
+            require(before[i] == after[map[i]], "Changed first-use lighting");
+        }
+    }
 }
 
 void testPoseCopies()
@@ -250,6 +297,7 @@ int main()
         testProjection();
         testPoseCopies();
         testVertexReuse();
+        testVertexFetch();
         shader(colored_v_gxp, 0x5586f852u);
         shader(colored_none_f_gxp, 0x7a253792u);
         shader(textured_v_gxp, 0xc7b6c20du);

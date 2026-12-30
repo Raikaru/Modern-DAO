@@ -145,6 +145,46 @@ buffer. All of this storage is released before the first frame. Compare
 geometry, staging and instance allocations with identical texture and
 display settings. The feature defaults off pending hardware comparison.
 
+### Optional first-use vertex packing
+
+With static merging enabled, `-DDAO_GXM_VERTEX_FETCH=ON` packs each
+static mesh's vertices and baked light values by first use. The preferred
+stream is the opaque index sequence when available, otherwise the
+authored sequence. The scalar tail stays in its original lighting path.
+All index streams, including the original sequence for fading draws,
+refer to the same remapped vertices. First-use packing changes no triangle
+order, attributes, winding or per-frame work.
+
+The loader reuses the merge scratch table and keeps one byte per mesh
+until upload finishes. It skips full 65,536-vertex output meshes, animated
+characters, billboards and shared ranges. No additional GPU storage is
+required. The option defaults off. Compare it on the same route and
+with the same triangle ordering because the benefit depends on locality.
+
+Host validation used seven converted campaign areas with both authored
+and alternate opaque sequences. The checks covered 5,312,096 source
+vertices, 23,674,968 index references including fading fallbacks, and
+24,350,570 baked colors. Every referenced vertex and color matched the
+source bytes. A separate check of opaque reordering compared 39 desktop
+Vulkan preview frames from three saved-party walks. All 20,367,360 RGBA
+pixels matched. Coplanar ties in other views remain a risk of reordering.
+
+The following estimates sample every eighteenth tick of each 900-tick
+walk. The host model uses separate 32-entry FIFO caches with 64-byte
+lines for position/UV and lighting, reset at each draw. It approximates
+alignment with each packed mesh's vertex offset and counts accesses
+after side-plane trimming. These are mean estimated line fills per
+view. Actual SGX cache behavior and frame times require physical tests.
+
+| Saved-party route | Merged | Merged + opaque reorder | Both + first-use packing |
+| --- | ---: | ---: | ---: |
+| Palace District | 199,179 | 125,153 | 101,260 |
+| Palace District, expanded population | 223,028 | 149,002 | 125,108 |
+| Denerim Market | 114,398 | 112,715 | 112,203 |
+
+With opaque reordering disabled, first-use packing alone left the
+rounded mean unchanged on all three routes.
+
 ## Actor streams
 
 Each actor mesh has two fixed ranges of 16-byte vertices and 4-byte colors.
