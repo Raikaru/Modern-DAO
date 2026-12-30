@@ -32,6 +32,9 @@ can resolve their references. Only listed scenes have render data.
 
 Build the [creation tools](../creation/README.md) on the same desktop.
 Set `CREATION` to the directory containing `dao_creation_collect`.
+See [packing characters](ACTOR_PACKS.md) for actor placement, placeholder
+conversion and the extended route [through the Ostagar gate](../campaign/DALISH_ROUTE.md#through-the-ostagar-gate).
+
 Use the following four lines for the private route file. The script
 chooses the starting area and waypoint. Listing subsequent areas makes
 their data available to the loader. It grants no travel or plot state.
@@ -133,8 +136,8 @@ when it is compatible. Highlight a slot to see the first name and the
 last area entered successfully. The picker shortens long names, displays
 area resource names as words, and labels imports without a name as
 **Imported**. A failed area transition keeps the earlier location.
-A damaged generation can only supply a label after recovery from a
-complete backup.
+If a save is interrupted, the picker shows the verified backup's details
+when one is available.
 
 With saves present, the startup list shows **Start campaign**, the
 autosave and the manual slots. Use Down and Cross to choose a slot.
