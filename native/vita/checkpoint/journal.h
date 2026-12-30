@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace dao::vita::adventure::checkpoint {
 constexpr unsigned slotCount = 8, maxTicks = 1000000, maxFileBytes = 4u << 20;
@@ -121,6 +122,15 @@ struct Saved {
     std::uint32_t finalStamp{};
     std::uint64_t generation{};
     bool recovered{};
+    std::uint32_t checksum{};
+};
+
+// Optional acceleration for a fully verified journal. The bytes describe
+// entry into the last committed area, before running its arrival scripts.
+// They are never authoritative. A missing or stale file costs a replay.
+struct Arrival {
+    unsigned events{}, ticks{}, stamp{};
+    std::vector<std::uint8_t> data;
 };
 
 // One writer per slot. Save only at a committed simulation boundary.
@@ -132,7 +142,9 @@ public:
     // Only a caller able to verify and migrate an older simulation can
     // opt into that revision. Content and initial random state must match.
     Info inspect(unsigned slot,const Identity &expected,unsigned legacyRevision=0) const;
-    std::uint64_t save(unsigned slot,const Journal &,std::uint32_t finalStamp) const;
+    std::uint64_t save(unsigned slot,const Journal &,std::uint32_t finalStamp,
+                       const Arrival *arrival=nullptr) const;
     Saved load(unsigned slot,const Identity &expected,bool previous=false,unsigned legacyRevision=0) const;
+    std::optional<Arrival> arrival(unsigned slot,const Saved &saved) const;
 };
 } // namespace dao::vita::adventure::checkpoint

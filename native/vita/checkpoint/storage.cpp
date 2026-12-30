@@ -368,7 +368,82 @@ Info Store::inspect(unsigned slot,const Identity &expected,unsigned legacyRevisi
     return Slot(root,slot).info(expected,legacyRevision);
 }
 
-std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t finalStamp) const
+namespace {
+constexpr unsigned arrivalMagic=0x31415644; // DVA1 in a private slot .arrival file
+using ArrivalHeader=std::array<Byte,36>;
+
+std::string arrivalName(const std::string &root,unsigned slot,std::uint64_t generation)
+{
+    require(slot<slotCount);
+    return root+"/slot"+char('0'+slot)+(generation%2 ? "-a.arrival" : "-b.arrival");
+}
+
+void writeArrival(const std::string &root,unsigned slot,std::uint64_t generation,
+                  unsigned journalCrc,const Arrival &entry)
+{
+    require(!entry.data.empty() && entry.data.size()<=maxFileBytes);
+    ArrivalHeader head{};
+    Writer out{head.data(),unsigned(head.size())};
+    out.word(arrivalMagic);
+    out.word(slot);
+    out.word(unsigned(generation));
+    out.word(unsigned(generation>>32));
+    out.word(journalCrc);
+    out.word(entry.events);
+    out.word(entry.ticks);
+    out.word(entry.stamp);
+    out.word(unsigned(entry.data.size()));
+    Digest digest;
+    digest.bytes(head.data(),head.size()).bytes(entry.data.data(),entry.data.size());
+    const auto name=arrivalName(root,slot,generation);
+    const auto temp=name+".tmp";
+    {
+        File file(temp,true);
+        file.write(head.data(),unsigned(head.size()));
+        file.write(entry.data.data(),unsigned(entry.data.size()));
+        Byte checksum[4];
+        Writer{checksum,4}.word(digest.value());
+        file.write(checksum,4);
+        file.commit();
+    }
+    publish(root,temp,name);
+}
+} // namespace
+
+std::optional<Arrival> Store::arrival(unsigned slot,const Saved &saved) const
+{
+    try {
+        File file(arrivalName(root,slot,saved.generation),false);
+        if (!file.open()) return {};
+        ArrivalHeader head;
+        file.exact(head.data(),unsigned(head.size()));
+        Reader in{head.data(),unsigned(head.size())};
+        require(in.word()==arrivalMagic && in.word()==slot);
+        require(in.word()==unsigned(saved.generation) && in.word()==unsigned(saved.generation>>32));
+        require(in.word()==saved.checksum);
+        Arrival entry;
+        entry.events=in.word();
+        entry.ticks=in.word();
+        entry.stamp=in.word();
+        const auto size=in.word();
+        require(entry.events>0 && entry.events<=saved.journal.events() &&
+                entry.ticks<=saved.journal.ticks() && size && size<=maxFileBytes);
+        entry.data.resize(size);
+        file.exact(entry.data.data(),size);
+        Byte checksum[4],extra{};
+        file.exact(checksum,4);
+        Digest digest;
+        digest.bytes(head.data(),head.size()).bytes(entry.data.data(),size);
+        require(Reader{checksum,4}.word()==digest.value() && file.read(&extra,1)==0);
+        return entry;
+    } catch (const std::exception &) {
+        // Losing the speed-up never invalidates a complete DVJ1 save.
+        return {};
+    }
+}
+
+std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t finalStamp,
+                          const Arrival *entry) const
 {
     const auto &data = *journal.data;
     if (data.overflowed) throw std::length_error("Incomplete checkpoint journal");
@@ -404,6 +479,14 @@ std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t fin
     io(check.status == Status::ready && check.crc == digest.value() &&
        check.meta.generation == generation);
     publish(root,pair.temp,pair.paths[destination]);
+    if (entry && entry->events && entry->events<=journal.events() &&
+        entry->ticks<=journal.ticks() && !entry->data.empty()) {
+        try {
+            writeArrival(root,slot,generation,check.crc,*entry);
+        } catch (const std::exception &) {
+            // The journal is already durable. A later load can replay it.
+        }
+    }
     return generation;
 }
 
@@ -427,6 +510,6 @@ Saved Store::load(unsigned slot,const Identity &expected,bool previous,unsigned 
     data.tail = loaded.tail;
     data.count = loaded.meta.count;
     data.legacyTicks = loaded.meta.legacyTicks;
-    return {std::move(journal),loaded.meta.finalStamp,loaded.meta.generation,info.recovered};
+    return {std::move(journal),loaded.meta.finalStamp,loaded.meta.generation,info.recovered,loaded.crc};
 }
 } // namespace dao::vita::adventure::checkpoint

@@ -169,6 +169,32 @@ struct Simulation {
     }
 };
 
+void arrivals(const fs::path &root)
+{
+    Store store(root.string());
+    Journal log(identity,draft());
+    log.transition("second_area",true,42);
+    const Arrival entry{1,0,42,{1,2,3,4}};
+    store.save(2,log,42,&entry);
+    auto first=store.load(2,identity);
+    const auto cache=store.arrival(2,first);
+    check(cache && cache->data==entry.data && cache->stamp==42,"No arrival for generation one");
+    store.save(2,log,43,&entry);
+    auto next=store.load(2,identity);
+    check(bool(store.arrival(2,next)) && bool(store.arrival(2,first)),"Lost previous arrival");
+    const auto path=root/"slot2-b.arrival";
+    auto data=read(path);
+    data.at(data.size()-5)^=1;
+    write(path,data);
+    check(!store.arrival(2,next) && store.load(2,identity).finalStamp==43,"Cache damaged journal");
+    write(path,read(root/"slot2-a.arrival"));
+    check(!store.arrival(2,next),"Accepted stale arrival");
+    write(path,Bytes{1});
+    check(!store.arrival(2,next),"Accepted truncated arrival");
+    fs::remove(path);
+    check(!store.arrival(2,next),"Expected journal-only save");
+}
+
 void scripted(const fs::path &root)
 {
     Store store(root.string());
@@ -362,6 +388,7 @@ int main(int argc,char **argv) try
     Scratch scratch(argv[1]);
     primitives();
     scripted(scratch.path/"scripted");
+    arrivals(scratch.path/"arrivals");
     boundaries(scratch.path/"bounds");
     recovery(scratch.path/"recovery");
     std::puts("Checkpoint replay, limits and interrupted generations passed");
