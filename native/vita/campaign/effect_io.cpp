@@ -147,9 +147,12 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
                            (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
+        const bool paralyze = timed && e.type == ScriptEffect::paralyze &&
+            (e.invalid || (e.animationPriority == ScriptEffect::paralyzePriority &&
+                           e.flags == ScriptEffect::paralyzeFlags && e.engine));
         const bool animated = scripted && timed && e.animation && e.engine;
         if (!op.dispatched || op.target == ~0u ||
-            (!death && (!(scripted || camera || visual) || (e.animationPriority > 0 && !animated))))
+            (!death && !paralyze && (!(scripted || camera || visual) || (e.animationPriority > 0 && !animated))))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();

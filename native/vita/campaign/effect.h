@@ -32,6 +32,11 @@ struct ScriptEffect {
     // CCItem::ApplyProperty synchronizes these effects to the worn item.
     static constexpr int equipmentDuration = 4;
     static constexpr int abilityUpkeep = 0x3f8;
+    // ApplyParalyze disables the eight basic actor actions and ranks
+    // directly below death in EffectList::GetTopAnimationEffect.
+    static constexpr int paralyze = 8;
+    static constexpr int paralyzeFlags = 0xff;
+    static constexpr int paralyzePriority = 998;
     bool modifiesProperty() const { return type == 0x3f4 || type == 0x422; }
     bool persistentStat() const { return modifiesProperty() || type == abilityUpkeep; }
     unsigned id{}, creator{~0u};

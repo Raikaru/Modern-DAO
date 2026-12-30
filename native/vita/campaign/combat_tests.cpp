@@ -843,6 +843,60 @@ void conjuration()
     reject([&]{ scripts.conjuration(ctx,42,200,-1); });
 }
 
+void paralyze()
+{
+    worksheet::Book book;
+    book[2]={"Appearance",{{worksheetHash("id"),false},{0x88d2a3e7,false}},{{10,{10u,512u}}}};
+    EffectFixture data(".dvg",worksheet::encode(book));
+    Worksheets tables(data.path.string());
+    CombatState combat;
+    auto ctx=fixture(combat);
+    ActiveEffects state;
+    Inventory inventory;
+    inventory.holders[5].eventScript="actor";
+    ctx.inventory=&inventory;
+    ctx.worksheets=&tables;
+    ctx.appearance=[](unsigned) { return 10u; };
+    ctx.effects=&state;
+    ctx.scriptEffects=true;
+    ctx.hasExecuteEffect=[](unsigned id,const AreaEffects &pending) { return id==5 && !pending.orders.empty(); };
+    Scripts scripts;
+    scripts.add("actor",Program().integer(1).record("unexpected").bytes());
+    scripts.add("attack",Program()
+        .integer(25).self().scalar(.25f).self().integer(8).call(19,1)
+        .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6)
+        .self().call(192,1).record("disabled")
+        .integer(25).self().scalar(.5f).self().integer(8).call(19,1)
+        .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).bytes());
+    const auto edits=scripts.dispatch(ctx,AttackOrder::player(5,7).pending());
+    const auto &effect=edits.applications.at(0).effect;
+    const int blocked=EFFECT_FLAG_DISABLE_MOVEMENT|EFFECT_FLAG_DISABLE_TURNING|EFFECT_FLAG_DISABLE_COMBAT|
+        EFFECT_FLAG_DISABLE_TALENTS|EFFECT_FLAG_DISABLE_SPELLS|EFFECT_FLAG_DISABLE_SKILLS|
+        EFFECT_FLAG_DISABLE_ITEMS|EFFECT_FLAG_DISABLE_INPUT;
+    check(edits.applications.size()==2 && edits.orders.size()==1 && edits.locals.size()==1 &&
+          edits.locals[0].value==(blocked|512) && effect.flags==blocked && effect.animationPriority==998 &&
+          !effect.animation && effect.durationMs==250,"Native paralyze mask, queue and duration");
+    auto invalid=edits.applications;
+    invalid[1].effect.flags=0;
+    reject([&]{state.applyChanges(invalid,{});});
+    check(!state.topAnimation(5),"Incomplete paralyze application changed actor");
+    state.applyChanges(edits.applications,{});
+    auto step=beginEffect(edits.orders.front().command);
+    EffectPlayback playback;
+    playback.next=playback.playing=1;
+    playback.clip=[](int row) { check(row==1,"Unexpected paralysis clip"); return EffectClip{0,true,{}}; };
+    const auto start=resolveEffect(5,step,state,playback);
+    check(start.pause==true && start.play && start.play->animation==1,"Freeze pose at ExecuteEffect");
+    start.commit(step,state);
+    check(state.advance(250).empty() && state.topAnimation(5) &&
+          effectFlags(ctx,5)==(blocked|512) && !resolveEffect(5,step,state,playback).pause,
+          "Overlapping paralysis resumed or notified a script");
+    check(state.advance(250).empty() && !state.topAnimation(5) && effectFlags(ctx,5)==512,
+          "Native paralyze teardown preserves defaults");
+    const auto end=resolveEffect(5,step,state,playback);
+    check(end.pause==false && end.status==EffectStage::complete,"Resume on final paralyze expiry");
+}
+
 void temporaryEffects()
 {
     worksheet::Book book;
@@ -1917,6 +1971,7 @@ int main() try
     areaEffect();
     linkedImpact();
     conjuration();
+    paralyze();
     temporaryEffects();
     applyDeath();
     effectStages();

@@ -964,6 +964,19 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             applyDeath(target,std::move(value));
             return;
         }
+        if (type == ScriptConst::OBJECT_TYPE_CREATURE && value.type == ScriptEffect::paralyze &&
+            value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
+            // The native handler freezes the current pose. There is no
+            // APPLY_EFFECT script, animation lookup or added clip time.
+            if (!value.invalid) {
+                value.flags = ScriptEffect::paralyzeFlags;
+                value.animationPriority = ScriptEffect::paralyzePriority;
+                if (!value.engine) value.engine = std::make_shared<EffectEngineData>();
+                detail::queueEffectAnimation(context,out,target);
+            }
+            applied.push_back({target,std::move(value),true});
+            return;
+        }
         if (value.type == 6 && value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
             // ApplyCameraShake forwards the four floats and duration to
             // the presentation layer. No actor event is raised here.

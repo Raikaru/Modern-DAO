@@ -10,7 +10,7 @@
 
 namespace dao::vita::campaign {
 namespace {
-constexpr int executeEffect = 0x20, executeStep = 0x33, paralyze = 8;
+constexpr int executeEffect = 0x20, executeStep = 0x33;
 
 template<class T> T at(const std::vector<T> &values, unsigned index, T fallback = {})
 {
@@ -185,9 +185,9 @@ class EffectResolver {
             result.manual = false;
             flag(5,false);
         }
-        if (number(0) == paralyze) result.pause = false;
+        if (number(0) == ScriptEffect::paralyze) result.pause = false;
         put(action.integers,0,top->type);
-        if (top->type == paralyze) {
+        if (top->type == ScriptEffect::paralyze) {
             result.pause = true;
             result.play = EffectPlay{next,2.5f,false};
             return;
@@ -240,7 +240,7 @@ class EffectResolver {
     void recover()
     {
         int animation = 0;
-        const bool paused = number(0) == paralyze;
+        const bool paused = number(0) == ScriptEffect::paralyze;
         const bool stopped = flag(3) && input.bothRatesStopped;
         if (paused) result.pause = false;
         if (!flag(0)) {
