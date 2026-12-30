@@ -59,6 +59,7 @@ enum AreaCommand {
     CreaturesInMeleeRing = 205,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
+    GetCreatureBodyBag = 827, SetBodyBagDecayDelay = 698,
     EffectVolume = 634, EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
     GetAllObjectsInShape = 673, FilterObjectsInShape = 197,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
@@ -545,6 +546,35 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (out.bodyBags.size() >= 256 && !out.bodyBags.count(id))
             throw UnsupportedScript("Body bag limit");
         out.bodyBags[id] = *location;
+    }
+    unsigned creatureBodyBag(unsigned id)
+    {
+        if (!creature(id)) return ~0u;
+        const auto *holder=context.holder(id);
+        if (!holder) throw UnsupportedScript("Missing body bag owner inventory");
+        if (holder->bodyBagId!=~0u) return holder->bodyBagId;
+        const auto pending=out.actorUpdates.find(id);
+        if (pending!=out.actorUpdates.end() && pending->second.bodyBagId)
+            return *pending->second.bodyBagId;
+        if (!out.bodyBags.count(id) && !(context.hasBodyBag && context.hasBodyBag(id))) return ~0u;
+        // The portable scene stores the proxy location with its loot
+        // owner. Give it a distinct script handle on first observation.
+        const auto bag=allocateObject();
+        out.actorUpdates[id].bodyBagId=bag;
+        return bag;
+    }
+    unsigned bodyBagOwner(unsigned bag) const
+    {
+        if (bag==~0u) return ~0u;
+        for (const auto &[id,change] : out.actorUpdates)
+            if (change.bodyBagId==bag) return id;
+        for (const auto *inventory : {context.inventory,context.templateInventory}) {
+            if (!inventory) continue;
+            for (const auto &[id,holder] : inventory->holders)
+                if (holder.type==ScriptConst::OBJECT_TYPE_CREATURE && holder.bodyBagId==bag)
+                    return id;
+        }
+        return ~0u;
     }
     void itemProperty(int command)
     {
@@ -3144,6 +3174,19 @@ public:
             spawnBodyBag(target,argc == 2 && integer() != 0);
             break;
         }
+        case GetCreatureBodyBag:
+            arity(1);
+            vm.StackPushObject(int(creatureBodyBag(object())));
+            break;
+        case SetBodyBagDecayDelay: {
+            if (argc!=1 && argc!=2) invalid();
+            const auto actor=bodyBagOwner(object());
+            const int delay=argc==2 ? integer() : 0;
+            // SetObjectProperty redirects a body-bag placeable to the
+            // creature whose inventory backs it. Other targets are ignored.
+            if (actor!=~0u) out.actorUpdates[actor].decayDelayMs=delay;
+            break;
+        }
         case GetCanDiePermanently: {
             arity(1);
             const auto actor = object();
@@ -4280,9 +4323,11 @@ public:
             const auto obj = object();
             const bool known = obj == context.owner.id || obj == context.module.id ||
                                obj == context.area.id || out.projectiles.count(obj) || actor(obj) || item(obj);
-            if (obj != ~0u && !known && !context.lookupObject)
+            const bool found = known || (obj != ~0u && context.lookupObject && context.lookupObject(obj)) ||
+                               bodyBagOwner(obj) != ~0u;
+            if (obj != ~0u && !found && !context.lookupObject)
                 throw UnsupportedScript("Missing live object directory");
-            vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
+            vm.StackPushInteger(obj != ~0u && found);
             break;
         }
         case GetSingleNearestByTag: case GetNearestByTag: case GetNearest:
@@ -4366,6 +4411,7 @@ public:
             vm.StackPushInteger(out.projectiles.count(obj) ? ScriptConst::OBJECT_TYPE_PROJECTILE :
                                 actor(obj) ? ScriptConst::OBJECT_TYPE_CREATURE :
                                 item(obj) ? ScriptConst::OBJECT_TYPE_ITEM :
+                                bodyBagOwner(obj) != ~0u ? ScriptConst::OBJECT_TYPE_PLACEABLE :
                                 obj == ~0u ? 0 : owner(obj).type);
             break;
         }

@@ -119,6 +119,10 @@ void Session::reserveSavedIds()
         // object list. Placed creatures in other areas must never reuse it.
         take(save.inventory->party);
         for (const auto &entry : save.inventory->items) take(entry.first);
+        // A saved creature can refer to a loot placeable omitted from the
+        // current area object list. Its handle must stay out of the free range.
+        for (const auto &entry : save.inventory->holders)
+            if (entry.second.bodyBagId!=world::unknown) reserved.insert(entry.second.bodyBagId);
     }
 }
 

@@ -799,6 +799,19 @@ void bodyBags(const Worksheets &tables)
           "Appearance decay delay precedes the death test");
     auto forced = Program().integer(1).self().call(672,2).run(ctx);
     check(forced.bodyBags.at(5) == *ctx.location(5),"Forced body bag placement");
+    auto absent = Program().self().call(827,1).call(206,1).record("absent")
+        .integer(77).self().call(698,2).run(ctx);
+    check(!absent.locals.at(0).value && absent.actorUpdates.empty() && absent.issuedIds.empty(),
+          "Missing body bag or non-placeable decay target");
+    ctx.allocateItem = [](unsigned ordinal) { return 70u+ordinal; };
+    auto staged = Program().integer(1).self().call(672,2)
+        .self().call(827,1).call(206,1).record("exists")
+        .self().call(827,1).call(207,1).record("kind")
+        .integer(301).self().call(827,1).call(698,2).run(ctx);
+    check(staged.locals.at(0).value && staged.locals.at(1).value == OBJECT_TYPE_PLACEABLE &&
+          staged.issuedIds == std::vector<unsigned>{70} && staged.actorUpdates.at(5).bodyBagId == 70 &&
+          staged.actorUpdates.at(5).decayDelayMs == 301 && holder.bodyBagId == ~0u,
+          "Staged body bag identity or decay redirection");
     health = 0;
     appearance = 1;
     check(spawn().bodyBags.empty(),"Empty corpse gained loot");
@@ -810,9 +823,20 @@ void bodyBags(const Worksheets &tables)
     holder.money = 0;
     holder.bodyBagId = 97;
     check(spawn().bodyBags.size() == 1,"Missing saved body bag");
+    auto saved = Program().self().call(827,1).call(698,1).run(ctx);
+    check(saved.actorUpdates.at(5).decayDelayMs == 0 && saved.issuedIds.empty(),
+          "Saved body bag ignored default decay delay");
     holder.bodyBagId = ~0u;
     ctx.hasBodyBag = [](unsigned actor) { return actor == 5; };
     check(spawn().bodyBags.size() == 1,"Missing live body bag");
+    auto current = Program().self().call(827,1).call(206,1).record("bag").run(ctx);
+    Snapshot party;
+    Inventory global;
+    applyParty(current,party,global,&inventory);
+    check(current.locals.at(0).value && holder.bodyBagId == 70 &&
+          Program().self().call(827,1).call(698,1).run(ctx).issuedIds.empty(),
+          "Live body bag handle was not retained");
+    holder.bodyBagId = ~0u;
     ctx.hasBodyBag = {};
     AreaEvent event{1,5};
     event.objects = {6};

@@ -118,6 +118,7 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         auto &holder = inventory->holders.at(id);
         if (change.plot) holder.plotObject = *change.plot;
         if (holder.type != ScriptConst::OBJECT_TYPE_CREATURE) continue;
+        if (change.bodyBagId) holder.bodyBagId = *change.bodyBagId;
         if (change.eventScript) holder.eventScript = *change.eventScript;
         if (change.statue) holder.statue = *change.statue;
         if (change.controllable) holder.controllable = *change.controllable;

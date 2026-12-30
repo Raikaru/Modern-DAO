@@ -148,7 +148,10 @@ bool Session::takeLoot(unsigned index)
             posted.emplace(ticks+1,campaign::Signal{receiver,receiver,std::move(event),0});
         }
     }
-    if (drops.depleted()) state.bodyBags.erase(id);
+    if (drops.depleted()) {
+        state.bodyBags.erase(id);
+        source->holders.at(id).bodyBagId=world::unknown;
+    }
     if (drops.changed()) refreshMenu();
     say(drops.full ? "BACKPACK FULL" : drops.unsupported ? "SOME ITEMS UNAVAILABLE" :
         drops.changed() ? "LOOT COLLECTED" : "NOTHING TO COLLECT");

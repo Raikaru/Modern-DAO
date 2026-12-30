@@ -684,6 +684,15 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     }
     campaign::validateIssuedIds(effects,nextId,reserved);
     std::set<unsigned> granted;
+    for (const auto &[owner,change] : effects.actorUpdates) {
+        if (!change.bodyBagId) continue;
+        const auto id=*change.bodyBagId;
+        if (!equipmentFor(owner) || (!effects.bodyBags.count(owner) &&
+            !states.at(name()).bodyBags.count(owner)) ||
+            !std::binary_search(effects.issuedIds.begin(),effects.issuedIds.end(),id) ||
+            !granted.insert(id).second)
+            throw campaign::UnsupportedScript("Conflicting loot container ID");
+    }
     for (auto *edits : {&effects.inventoryChanges,&effects.templateInventoryChanges})
         for (auto id : edits->addedItems())
             if (!std::binary_search(effects.issuedIds.begin(),effects.issuedIds.end(),id) ||
