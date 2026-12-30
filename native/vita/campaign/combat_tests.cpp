@@ -636,6 +636,39 @@ void bodyBags(const Worksheets &tables)
           "Staged corpse money");
 }
 
+void propertyEffects(const Worksheets &tables)
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    PropertyState stats(std::vector<PropertyDefinition>{
+        {1,1,0,0,100},{2,1,0,0,100},{3,1,0,0,100},
+        {4,1,0,0,100},{5,1,0,0,100},{6,1,0,0,100}});
+    ctx.statistics = &stats;
+    ctx.property = [](unsigned,int,int mode){ return mode == PROPERTY_VALUE_BASE ? 10.f : 0.f; };
+    ctx.worksheets = &tables;
+    auto apply = Program()
+        .scalar(3).integer(6).scalar(-1).integer(2).scalar(.5f).integer(-1000)
+        .call(835,6).call(854,1).run(ctx);
+    check(apply.propertyChanges.size() == 8 &&
+          stats.get(ctx,apply.propertyChanges,5,1,PROPERTY_VALUE_MODIFIER) == .5f &&
+          stats.get(ctx,apply.propertyChanges,5,2,PROPERTY_VALUE_MODIFIER) == -.5f &&
+          stats.get(ctx,apply.propertyChanges,5,6,PROPERTY_VALUE_MODIFIER) == 3.5f &&
+          stats.get(ctx,{},5,2,PROPERTY_VALUE_MODIFIER) == 0,
+          "ModifyProperty stages all six primary modifiers before individual deltas");
+    stats.apply(apply.propertyChanges);
+    auto remove = Program()
+        .scalar(3).integer(6).scalar(-1).integer(2).scalar(.5f).integer(-1000)
+        .call(847,6).call(855,1).run(ctx);
+    for (int id=1; id<=6; ++id)
+        check(stats.get(ctx,remove.propertyChanges,5,id,PROPERTY_VALUE_MODIFIER) == 0,
+              "Hostile ModifyProperty removal reverses each signed amount");
+    auto one = Program()
+        .scalar(7).integer(5).scalar(8).integer(0).scalar(1).integer(4)
+        .call(835,6).call(854,1).integer(4).call(19,1).call(854,1).run(ctx);
+    check(one.propertyChanges.size() == 1 && one.propertyChanges[0].id == 4,
+          "Missing secondary property terminates the modifier list and unrelated effects are ignored");
+}
+
 void applyDeath()
 {
     // Distinguish the two original target-animation columns and default
@@ -653,6 +686,7 @@ void applyDeath()
     const EffectFixture fixtureFile(".dvg",bytes);
     Worksheets tables(fixtureFile.path.string());
     bodyBags(tables);
+    propertyEffects(tables);
     CombatState combat;
     auto ctx = fixture(combat);
     ScriptObject target;

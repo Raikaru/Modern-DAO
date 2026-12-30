@@ -32,6 +32,8 @@ namespace {
 enum AreaCommand {
     TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
     NewEffect = 19, EffectValid = 595, ApplyAtLocation = 596, ApplyEffect = 597,
+    EffectModifyProperty = 835, EffectModifyPropertyHostile = 847,
+    ApplyEffectModifyProperty = 854, RemoveEffectModifyProperty = 855,
     SetAttackDuration = 353, SetAimLoopDuration = 394, GetAttackTarget = 522,
     HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
@@ -890,6 +892,30 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         value.integers.assign(property.integers.begin(),property.integers.end());
         value.floats.assign(property.floats.begin(),property.floats.end());
         applyScriptEffect(target,std::move(value));
+    }
+    void modifyEffectProperties(bool remove)
+    {
+        const auto *effect = effectValue();
+        if (!effect || (effect->type != 0x3f4 && effect->type != 0x422) || !creature(selfId)) return;
+        if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
+        auto adjust = [&](int stat,float amount) {
+            const auto protectedActor = stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH
+                ? immortal(selfId) : std::nullopt;
+            context.statistics->write(context,out.propertyChanges,selfId,stat,
+                                      ScriptConst::PROPERTY_VALUE_MODIFIER,amount,true,protectedActor);
+        };
+        // ApplyOrRemoveEffectModifyProperty treats -1000 as all six primary
+        // attributes. A zero secondary property terminates the list.
+        for (unsigned i = 0; i < 3 && i < effect->integers.size(); ++i) {
+            const int stat = effect->integers[i];
+            if (i && !stat) break;
+            float amount = i < effect->floats.size() ? effect->floats[i] : 0.f;
+            if (remove) amount = -amount;
+            if (stat == -1000) {
+                for (int id = ScriptConst::PROPERTY_ATTRIBUTE_STRENGTH;
+                     id <= ScriptConst::PROPERTY_ATTRIBUTE_CONSTITUTION; ++id) adjust(id,amount);
+            } else adjust(stat,amount);
+        }
     }
     unsigned areaOf(unsigned obj, unsigned missing)
     {
@@ -2368,6 +2394,22 @@ public:
             break;
         }
         case NewEffect: arity(1); pushEffect(makeEffect(integer())); break;
+        case EffectModifyProperty: case EffectModifyPropertyHostile: {
+            arity(6);
+            auto effect = makeEffect(id == EffectModifyPropertyHostile ? 0x422 : 0x3f4);
+            for (unsigned i = 0; i < 3; ++i) {
+                const int stat = integer();
+                const float amount = real();
+                if (!i || (stat > 0 && effect.integers.size() == i)) {
+                    effect.integers.push_back(stat);
+                    effect.floats.push_back(amount);
+                }
+            }
+            pushEffect(std::move(effect));
+            break;
+        }
+        case ApplyEffectModifyProperty: case RemoveEffectModifyProperty:
+            arity(1); modifyEffectProperties(id == RemoveEffectModifyProperty); break;
         case EffectDamage: case EffectImpact: {
             arity(id == EffectImpact ? 5 : 4);
             auto effect = makeEffect(id == EffectImpact ? 0x400 : 0x3f5);
