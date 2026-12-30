@@ -16,6 +16,29 @@ class Program {
         while (bytes) data.push_back(Byte(value >> (8*--bytes)));
     }
 public:
+    Program &op(Byte code, Byte subtype)
+    {
+        data.insert(data.end(),{code,subtype});
+        return *this;
+    }
+    Program &readIndex(int index)
+    {
+        integer(index);
+        op(Scripting::VMOpcode::ReadArray,0);
+        word(unsigned(-8),4);
+        word(4,2);
+        return *this;
+    }
+    Program &writeIndex(int index)
+    {
+        integer(index);
+        op(Scripting::VMOpcode::WriteArray,1);
+        word(unsigned(-12),4);
+        word(4,2);
+        op(Scripting::VMOpcode::MoveSP,0);
+        word(unsigned(-4),4);
+        return *this;
+    }
     Program &integer(int value)
     {
         data.insert(data.end(), {Scripting::VMOpcode::Const, Scripting::ScriptType::Int});

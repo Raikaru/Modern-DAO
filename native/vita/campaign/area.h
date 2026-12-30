@@ -1,6 +1,8 @@
 #pragma once
 
 #include "item.h"
+#include "location.h"
+#include "events.h"
 #include "properties.h"
 #include "teams.h"
 #include "hostility.h"
@@ -44,20 +46,6 @@ struct ScriptObject : Object {
     bool active{};
     Locals locals;
 };
-struct AreaEvent {
-    int type{};                 // ScriptConst::EVENT_TYPE_*
-    unsigned creator{~0u};
-    std::vector<int> integers;
-    unsigned target{~0u};
-    std::vector<unsigned> objects;
-    std::vector<std::string> strings;
-    std::string script;
-};
-struct Signal {
-    unsigned source, recipient;
-    AreaEvent event;
-    float delay{};
-};
 // As in the PC state table, each of two actions carries a normal and
 // alternate destination. A destination of 0xffff leaves the state alone.
 struct InteractionAction {
@@ -78,6 +66,13 @@ struct Transition {
 };
 struct LoadHint {
     int id, table;
+};
+struct AreaAudioChange {
+    enum class Kind { sound, musicVolume };
+    Kind kind;
+    unsigned area;
+    std::string tag;
+    int value; // enabled flag for sounds, enter state for music volume triggers
 };
 struct ActionResult {
     int action;
@@ -115,6 +110,7 @@ struct AreaContext {
     // CCModule's live, case-sensitive tag index, including inactive
     // objects. Returning ~0u means the named slot really is absent.
     std::function<unsigned(std::string_view, int)> byTag;
+    std::function<std::optional<ScriptLocation>(unsigned)> location;
     std::function<std::vector<unsigned>(const NearestQuery &)> nearest;
     std::function<const ScriptObject *(unsigned)> lookupObject;
     // Externally supplied settings only. No script receives a file path.
@@ -259,6 +255,7 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard), preserve static commands
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
+    std::vector<AreaAudioChange> audio;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

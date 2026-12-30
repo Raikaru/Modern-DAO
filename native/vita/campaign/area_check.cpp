@@ -17,6 +17,13 @@ using Byte = std::uint8_t;
 constexpr int maxCells = 4096;
 constexpr std::size_t maxText = 16384;
 constexpr int effectArray = tag::EngineStructureArray + (tag::Effect - tag::EngineStructure);
+constexpr int locationArray = tag::EngineStructureArray + (tag::Location - tag::EngineStructure);
+
+bool supportedArray(int type)
+{
+    return (type >= tag::IntArray && type <= tag::ResourceArray) ||
+           type == effectArray || type == locationArray;
+}
 
 void require(bool condition)
 {
@@ -105,7 +112,7 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
         return type == tag::Int || type == tag::Float || type == tag::Object ||
                type == tag::String || type == tag::Resource ||
                (type >= tag::Event && type <= tag::Player) ||
-               (type >= tag::IntArray && type <= tag::ResourceArray) || type == effectArray;
+               supportedArray(type);
     case op::ReadArray: case op::ReadArrayBP: case op::WriteArray: case op::WriteArrayBP: {
         const bool write = opcode == op::WriteArray || opcode == op::WriteArrayBP;
         const bool bp = opcode == op::ReadArrayBP || opcode == op::WriteArrayBP;
@@ -115,7 +122,7 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
         const int index = (bp ? stack.bp : top) + bytes / 4;
         if (index < floor || index >= top - (write ? 2 : 1)) return false;
         const auto array = stack.tags[index];
-        if ((array < tag::IntArray || array > tag::ResourceArray) && array != effectArray) return false;
+        if (!supportedArray(array)) return false;
         return !write || stack.tags[top-2] == ScriptArray::ElementType(array);
     }
     case op::RestoreBP:

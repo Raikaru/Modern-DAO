@@ -166,6 +166,7 @@ struct Scene {
     Teams teams;
     std::optional<PropertyState> templateStats;
     std::map<unsigned, world::Point> positions;
+    std::map<unsigned, ScriptVector> directions;
     std::map<unsigned, GroupMember> groups;
     std::map<unsigned, bool> interactive;
     std::map<unsigned, unsigned> appearances;
@@ -200,6 +201,7 @@ struct Scene {
             registry.restore(row, row.type, row.active.value_or(true), true);
             saved->overlayLocals(row.id, registry.objects.at(row.id).locals);
             if (row.position) positions[row.id] = *row.position;
+            if (row.orientation) directions[row.id] = ScriptLocation::rotated(saved->area,{},*row.orientation).orientation;
             if (row.health) alive[row.id] = *row.health >= 1;
             if (row.interactive) interactive[row.id] = *row.interactive;
             if (row.group) groups[row.id].group = *row.group;
@@ -239,6 +241,7 @@ struct Scene {
             object.id = id;
             registry.objects[id] = std::move(object);
             positions.emplace(id, row.feet);
+            directions.emplace(id,ScriptLocation::placed(context.area.id,{},row.yaw).orientation);
             if (saved && context.statistics && row.type == world::Type::creature && entry) {
                 const auto *npc = saved->findActor(id);
                 // save_actor.h sets the optional conversation, even for
@@ -279,6 +282,14 @@ struct Scene {
             return it->second;
         });
         context.teams = &teams;
+        context.location = [this,areaId=context.area.id](unsigned id) -> std::optional<ScriptLocation> {
+            auto it = positions.find(id);
+            if (it == positions.end()) return std::nullopt;
+            const auto &p = it->second;
+            auto d = directions.find(id);
+            if (d == directions.end()) return ScriptLocation{areaId,{p.x,p.y,p.z},{},false};
+            return ScriptLocation{areaId,{p.x,p.y,p.z},d->second};
+        };
         if (effects) {
             check(saved && saved->module == effects->module && saved->area == effects->area,
                   "Mismatched object and effect saves");

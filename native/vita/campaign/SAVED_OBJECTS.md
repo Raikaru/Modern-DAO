@@ -147,6 +147,22 @@ needs a known creature's unbound inventory stops before committing.
 The optional item traits preserve uniqueness, material progression and
 stealability. Reads of those fields require an updated inventory pack.
 
+## Script locations and sound requests
+
+Bind `AreaContext::location` to a lookup of live object coordinates in
+game units. Return an empty optional for a missing object. Attach facing
+with `ScriptLocation::placed` for world yaw in radians or
+`ScriptLocation::rotated` for a saved XYZW quaternion. Script angles use
+degrees and the location constructor negates the Y axis of the script
+angle vector. For a position-only party snapshot, set `orientationKnown`
+to false. A command requiring that orientation will then stop the event.
+
+Location setters create immutable copies. The reader supports typed
+location arrays and distinguishes an invalid object location from an
+uninitialized script handle. Area sound toggles and music volume trigger
+states are recorded in `AreaEffects::audio` for the host to deliver by
+area ID and tag. The replay does not play audio.
+
 ## Checks on private data
 
 The Linux replay collected five saves into 42,476 bytes of DVI5 and
@@ -177,8 +193,9 @@ For the inventory replay, x86-64 and ARM Linux under QEMU agreed on
 the five trigger and dialogue reports apart from worksheet cache sizes.
 All three Forest slots completed 14 of 14 trigger probes and both dialogue
 walks. Market completed 54 of 54 trigger probes and 43 of 48 dialogue
-walks. The remaining walks needed location values, sound commands and
-material changes. Gates completed 16 of 20 trigger probes and had no
+walks. With location and sound commands bound, the remaining walks
+needed movement commands, item removal and material changes.
+Gates completed 16 of 20 trigger probes and had no
 eligible dialogue owners. Three probes requested animated activation
 and one needed effect removal. Completing an individual script here
 does not apply its output to a running game.

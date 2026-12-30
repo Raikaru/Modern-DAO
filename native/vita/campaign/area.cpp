@@ -3,6 +3,7 @@
 #include "commands.h"
 #include "dialog.h"
 #include "inventory.h"
+#include "location_commands.h"
 #include "utf.h"
 #include "plots.h"
 #include "worksheets.h"
@@ -38,7 +39,7 @@ enum AreaCommand {
     GetCanLevelUp = 633, SetCanLevelUp = 760, GetAutoLevel = 384, SetAutoLevel = 385,
     SetTrainingMode = 842, BeginTrainingStep = 843,
     ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
-    IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
+    GetStringLength = 96, IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
     InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
@@ -54,6 +55,7 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
+    ActivateSound = 487, SetMusicVolume = 488,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
@@ -105,6 +107,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     const AreaEvent *current;
     std::deque<AreaEvent> events;
     std::deque<ScriptEffect> effects;
+    detail::LocationValues locations;
     std::map<const ScriptEffect *,ScriptEffect> snapshots;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
@@ -976,14 +979,16 @@ public:
     void *CopyGameDefinedStructure(int type, void *p) override
     {
         // ReserveSpace initializes an engine-structure local to null.
-        // Events and effects are immutable until the dispatch ends.
+        // Events, effects and locations are immutable until the dispatch ends.
         if (!p && unsigned(type) <= 5) return nullptr;
-        if (type != 0 && type != effectKind) invalid();
+        if (type != 0 && type != effectKind && type != detail::LocationValues::kind) invalid();
         return p;
     }
     int CompareGameDefinedStructure(int type, void *left, void *right) override
     {
         if (!left || !right) return false;
+        if (type == detail::LocationValues::kind)
+            return *static_cast<const ScriptLocation *>(left) == *static_cast<const ScriptLocation *>(right);
         if (type == effectKind)
             return static_cast<const ScriptEffect *>(left)->id == static_cast<const ScriptEffect *>(right)->id;
         if (type != 0) invalid();
@@ -1031,7 +1036,24 @@ public:
         const auto &p = context.placeable;
         switch (id) {
         case NewEffect: arity(1); newEffect(integer()); break;
-        case IsStringEmpty: arity(1); vm.StackPushInteger(text().empty()); break;
+        case ActivateSound: case SetMusicVolume: {
+            arity(2);
+            auto tag = text();
+            const int value = integer();
+            if (context.controlled == ~0u || context.area.id == ~0u) break;
+            if (out.audio.size() >= 512) throw std::runtime_error("Area audio limit");
+            using Kind = AreaAudioChange::Kind;
+            out.audio.push_back({id == ActivateSound ? Kind::sound : Kind::musicVolume,
+                                 context.area.id,std::move(tag),id == ActivateSound ? int(value != 0) : value});
+            break;
+        }
+        case GetStringLength: case IsStringEmpty: {
+            arity(1);
+            ECString value;
+            if (!vm.StackPopString(&value)) invalid();
+            vm.StackPushInteger(id == IsStringEmpty ? int(value.empty()) : int(value.size()));
+            break;
+        }
         case GetBackpackSize: case SetBackpackSize: {
             const bool change = id == SetBackpackSize;
             arity(change ? 2 : 1);
@@ -1478,7 +1500,8 @@ public:
             if (!vm.StackPopValue(&value)) invalid();
             const bool array = (value.tag >= Scripting::ScriptType::IntArray &&
                                 value.tag <= Scripting::ScriptType::ResourceArray) ||
-                               value.tag == Scripting::ScriptType::EngineStructureArray + effectKind;
+                               value.tag == Scripting::ScriptType::EngineStructureArray + effectKind ||
+                               value.tag == Scripting::ScriptType::EngineStructureArray + detail::LocationValues::kind;
             vm.StackPushInteger(array ? value.value.array->Size() : 0);
             break;
         }
@@ -1805,7 +1828,9 @@ public:
             integer(); object(); object(); integer(); integer(); text(); text();
             if (argc == 8) text();
             break;
-        default: throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
+        default:
+            if (!locations.execute(vm,context,id,argc))
+                throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
         }
         return Scripting::VMError::Success;
     }
