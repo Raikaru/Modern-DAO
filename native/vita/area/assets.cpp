@@ -123,9 +123,16 @@ dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &mesh
     require(file.size>=sizeof(dpl::Header) && file.size<=byteLimit,"INVALID PLACEABLE SIZE");
     std::vector<std::uint8_t> bytes;
     file.read(bytes,file.size);
+    return decode(bytes,meshes,instances,population);
+}
+
+dpl::Data dpl::Data::decode(const std::vector<std::uint8_t> &bytes, const std::vector<Mesh> &meshes,
+                            const std::vector<Instance> &instances, const Population &population)
+{
+    require(bytes.size()>=sizeof(dpl::Header) && bytes.size()<=byteLimit,"INVALID PLACEABLE SIZE");
     dpl::Header h{};
     std::memcpy(&h,bytes.data(),sizeof(h));
-    require(!std::memcmp(h.magic,"DPL1",4) && h.bytes==file.size &&
+    require(!std::memcmp(h.magic,"DPL1",4) && h.bytes==bytes.size() &&
             crc32(bytes.data()+12,h.bytes-12)==h.checksum &&
             crc32(instances.data(),instances.size()*sizeof(Instance))==h.instanceChecksum,
             "PLACEABLE TABLE MISMATCH");
@@ -144,17 +151,37 @@ dpl::Data dpl::Data::read(const std::string &path, const std::vector<Mesh> &mesh
     read(d.samples,h.samples);
     read(d.points,h.points);
     read(d.boxes,h.boxes);
-    if (cursor<bytes.size()) {
+    const auto next = [&](const char *name) {
+        return bytes.size()-cursor>=4 && !std::memcmp(bytes.data()+cursor,name,4);
+    };
+    const auto matchesRoster = [&](Word checksum) {
+        return population.count && population.count<=Population::capacity &&
+               crc32(&population,sizeof(population))==checksum;
+    };
+    if (next("ACT1")) {
         ActorTable table;
         require(bytes.size()-cursor>=sizeof(table),"SHORT ACTOR PLACEMENTS");
         std::memcpy(&table,bytes.data()+cursor,sizeof(table));
         cursor += sizeof(table);
-        require(!std::memcmp(table.magic,"ACT1",4) && table.count && table.count<=extraActors &&
-                population.count && population.count<=Population::capacity &&
-                crc32(&population,sizeof(population))==table.populationChecksum,
+        require(table.count && table.count<=extraActors && matchesRoster(table.populationChecksum),
                 "ACTOR PLACEMENT ROSTER MISMATCH");
         read(d.actors,table.count);
     }
+    if (next("NAV1")) {
+        GridHeader table;
+        require(bytes.size()-cursor>=sizeof(table),"SHORT NAVIGATION HEADER");
+        std::memcpy(&table,bytes.data()+cursor,sizeof(table));
+        cursor += sizeof(table);
+        const auto mesh = population.residents[0].actor.firstMesh;
+        require(matchesRoster(table.populationChecksum) && mesh<meshes.size() &&
+                (meshes[mesh].flags&navigationGrid),"NAVIGATION ROSTER MISMATCH");
+        std::vector<GridRun> runs;
+        read(runs,table.count);
+        d.navigation = NavigationGrid(table,std::move(runs));
+    }
+    require(std::count_if(meshes.begin(),meshes.end(),[](const Mesh &m) {
+        return (m.flags&navigationGrid)!=0;
+    })==!d.navigation.empty(),"UNBOUND NAVIGATION GRID");
     require(cursor==bytes.size() && !d.empty() && h.objects<=instances.size() &&
             bool(h.models)==bool(h.objects) && h.models<=h.objects,"PLACEABLE TABLE SIZE");
     std::array<Word,Population::capacity> owners;
@@ -279,7 +306,7 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     }
     data.validateTables();
     if (std::any_of(data.meshes.begin(),data.meshes.end(),[](const Mesh &m) {
-            return m.flags & (placeable|sharedResident);
+            return m.flags & (placeable|sharedResident|navigationGrid);
         })) {
         data.placeables = dpl::Data::read(base+".dpl",data.meshes,data.instances,rigs);
         for (const auto &actor : data.placeables.actors) {
@@ -376,8 +403,9 @@ void AssetPack::validateTables() const
     for (unsigned mesh = 0; mesh < h.meshes; ++mesh) {
         const auto &m = meshes[mesh];
         require(m.texture < h.textures &&
-                !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident)) &&
-                (!(m.flags & sharedResident) || (populated && (m.flags & player))) &&
+                !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident |
+                              navigationGrid)) &&
+                (!(m.flags & (sharedResident|navigationGrid)) || (populated && (m.flags & player))) &&
                 (!(m.flags & placeable) || !(m.flags & (player | billboard))) &&
                 range(m.firstVertex, m.vertexCount, h.vertices) && m.vertexCount <= 64000 &&
                 range(m.firstIndex, m.indexCount, h.indices) && !(m.indexCount % 3), "INVALID MESH");

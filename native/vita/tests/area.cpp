@@ -82,6 +82,112 @@ void actorBindings()
     expect(!startsProne(area,area.objects[0]),"standing actor lost collision");
 }
 
+void navigation()
+{
+    dpl::GridHeader h;
+    h.cell = .5f;
+    h.padding = .25f;
+    h.columns = 3;
+    h.rows = 2;
+    const dpl::NavigationGrid grid(h,{{0x01,-25},{0x27,4},{0x16,8},{0x21,10}});
+    expect(grid.clearHeight(.25f,.25f,.1f)==-1.5625f &&
+           grid.clearHeight(.75f,.75f,.1f)==.5f &&
+           grid.clearHeight(1.25f,.75f,.1f)==.625f,"cell height, row or kind");
+    expect(!grid.clearHeight(.75f,.25f,.01f) && !grid.clearHeight(.45f,.25f,.1f) &&
+           !grid.clearHeight(1.5f,.25f,.1f) && !grid.clearHeight(-1,.25f,.1f) &&
+           !grid.clearHeight(NAN,0,0),"blocked, adjacent or invalid cell");
+    invalid([&] { dpl::NavigationGrid(h,{{0x21,0},{0x41,0}}); });
+    invalid([&] { dpl::NavigationGrid(h,{{0x21,0},{0x21,0},{0x21,0}}); });
+    invalid([&] { dpl::NavigationGrid(h,{{0x11,0},{0x11,0},{0x21,0},{0x21,0}}); });
+    invalid([&] { dpl::NavigationGrid(h,{{0x21,0},{0x11,0}}); });
+    // A single resident needs navigation even without any shared actors
+    // or doors. Its DPL must still bind to the matching rig descriptor.
+    Population roster{};
+    roster.count = 1;
+    std::vector<Mesh> meshes(1);
+    meshes[0].flags = player|navigationGrid;
+    dpl::Header prefix{};
+    h.count = unsigned(grid.cells().size());
+    h.populationChecksum = crc32(&roster,sizeof(roster));
+    const auto decode = [&](std::size_t runs) {
+        prefix.bytes = unsigned(sizeof(prefix)+sizeof(h)+runs*sizeof(dpl::GridRun));
+        std::vector<std::uint8_t> bytes(prefix.bytes);
+        std::memcpy(bytes.data()+sizeof(prefix),&h,sizeof(h));
+        std::memcpy(bytes.data()+sizeof(prefix)+sizeof(h),grid.cells().data(),runs*sizeof(dpl::GridRun));
+        prefix.checksum = crc32(bytes.data()+12,bytes.size()-12);
+        std::memcpy(bytes.data(),&prefix,sizeof(prefix));
+        return dpl::Data::decode(bytes,meshes,{},roster);
+    };
+    expect(decode(4).navigation.clearHeight(.25f,.25f,.1f)==-1.5625f,"NAV1 without ACT1");
+    invalid([&] { decode(3); });
+    ++roster.residents[0].actor.yaw;
+    invalid([&] { decode(4); });
+    --roster.residents[0].actor.yaw;
+    meshes[0].flags = player;
+    invalid([&] { decode(4); });
+    h.cell = 0;
+    invalid([&] { dpl::NavigationGrid(h,{{0x21,0},{0x21,0}}); });
+}
+
+void residentPlacement()
+{
+    dao::collision::Area floor;
+    auto &ground = floor.actors.emplace_back().shapes.emplace_back();
+    ground.extents = {6,6,.5f};
+    ground.local.position.z = -.5f;
+    ground.mask = 0x20;
+    auto &obstacle = floor.actors.emplace_back().shapes.emplace_back();
+    obstacle.extents = {.22f,.22f,.3f};
+    obstacle.local.position = {0,2,.4f};
+    obstacle.mask = 0x01000020;
+    AssetPack pack;
+    pack.collision = packCollision(floor);
+    pack.header.version = crowdAreaVersion;
+    pack.header.frames = 2;
+    pack.header.meshes = pack.population.count = 1;
+    pack.population.residents[0] = {{0,0,{0,2,0},0,1.6f,.35f},1.f};
+    pack.meshes.emplace_back().flags = player;
+    auto &instance = pack.instances.emplace_back();
+    std::copy(gfx::identity.begin(),gfx::identity.end(),instance.model);
+    instance.radius = 1;
+    world::Area area;
+    auto &o = area.objects.emplace_back();
+    o.type = world::Type::creature;
+    o.feet.y = 2;
+    o.active = 1;
+    invalid([&] { Scene rejected(pack,1,&area); });
+    dpl::GridHeader h;
+    h.cell = .5f;
+    h.padding = .25f;
+    h.columns = h.rows = 24;
+    h.originX = h.originY = -6;
+    std::vector<dpl::GridRun> rows(h.rows,{0x171,0});
+    pack.placeables.navigation = {h,rows};
+    Scene clear(pack,1,&area);
+    const auto first = clear.residentFeet(0);
+    const auto hit = clear.physics().ray({-.5f,0,.8f},{0,2,0});
+    const auto cap = dao::port::physics::creatureCapsule(1.6f,.35f,false);
+    expect(first && first->x==-.5f && first->y==1.5f &&
+           clear.pack().population.residents[0].actor.spawn[0]==0 &&
+           hit && hit->mask==0x10,
+           "safe location ring order, placement identity or relocated body");
+    expect(!clear.physics().placeResident({0,2,1},cap,pack.placeables.navigation) &&
+           !clear.physics().placeResident({0,7,0},cap,pack.placeables.navigation),
+           "snap admitted an invalid level or an unsupported seed");
+    rows[15].lastAndKind = 0x179;
+    pack.placeables.navigation = {h,rows};
+    Scene alternate(pack,1,&area);
+    const auto other = alternate.residentFeet(0);
+    expect(other && other->x==-.5f && other->y==2.5f,"grid rejection or alternating pair order");
+    o.active = 0;
+    Scene dormant(pack,1,&area);
+    expect(!dormant.setResidentActive(0,true),"dormant resident was silently moved");
+    o.active = 1;
+    for (auto &r : rows) r.lastAndKind = 0x179;
+    pack.placeables.navigation = {h,rows};
+    invalid([&] { Scene rejected(pack,1,&area); });
+}
+
 void residentActivation()
 {
     dao::collision::Area floor;
@@ -619,6 +725,8 @@ int main(int argc, char **argv) try
 #endif
     small();
     actorBindings();
+    navigation();
+    residentPlacement();
     residentActivation();
     placeableActivation();
     sharedActors();

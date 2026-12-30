@@ -87,7 +87,18 @@ advances at the clip's authored rate. One visible resident at most gets
 a new pose per tick, with 4, 8 or 15 ticks between updates according to
 distance and additional delay when others are overdue. The collision
 shapes stay active while characters are off screen or between poses.
-Party and resident packs use separate formats in this build.
+
+[Campaign area packs](../convert/README.md) can combine party members
+and residents. For each active standing actor, staging first verifies
+the authored capsule on the terrain. If a static shape obstructs it,
+the optional NAV1 pathfinding grid supports a safe location search in
+half-cell rings out to 10 metres. Candidate positions must pass the
+original path circle and diagonal ray checks and have Box3D support
+and full capsule clearance on that level. The renderer and collision
+body use the corrected position. Script bindings still use the original
+placement identity. Unsupported starts, dormant actors and moving party
+members never trigger the search. Campaign staging refuses an unresolved
+active placement.
 
 ## Build and test on a PC
 

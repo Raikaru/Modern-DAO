@@ -482,13 +482,16 @@ void Scene::populate(const world::Area *placements)
         auto &v = visitors[i];
         const auto capsule = port::physics::creatureCapsule(a.height,a.radius,false);
         const auto seed = vec(a.spawn);
+        const bool stationary = !prone && bound[i] && bound[i]->active;
         std::optional<Vec3> feet;
         if (prone) {
             // A prone pose needs ground but no standing headroom or
             // vertical blocking capsule at the center of the body.
             if (const auto hit = world->terrain(seed)) feet = hit->point;
+        } else if (stationary) {
+            feet = world->placeResident(seed,capsule,assets.placeables.navigation);
         } else feet = world->standAt(seed,capsule);
-        if (!feet || length(sub(seed,*feet)) > port::physics::stepOffset ||
+        if (!feet || (!stationary && length(sub(seed,*feet)) > port::physics::stepOffset) ||
             (!placements && length(sub(world->feet(),*feet)) <= capsule.radius+assets.header.radius)) continue;
         const auto floor = world->terrain(*feet);
         v.ground = contact(*feet,floor,a.radius);

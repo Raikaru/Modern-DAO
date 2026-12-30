@@ -1,5 +1,6 @@
 #include "physics.h"
 #include "collision_pack.h"
+#include "navigation.h"
 #include "physics/cloth.h"
 #include "physics/queries.h"
 
@@ -35,7 +36,8 @@ sim::QueryFilter movementFilter()
     return filter;
 }
 
-std::optional<Vec3> standing(const Physics &area, Vec3 seed, const Capsule &cap)
+std::optional<Vec3> standing(const Physics &area, Vec3 seed, const Capsule &cap,
+                             bool *staticObstruction = nullptr)
 {
     const auto floor = area.terrain(seed);
     if (!floor || floor->normal.z < .5f) return {};
@@ -46,8 +48,13 @@ std::optional<Vec3> standing(const Physics &area, Vec3 seed, const Capsule &cap)
     center = settled.center;
     const auto shape = sim::QueryShape::capsule(raise(center, -.5f * cap.height),
                                                raise(center, .5f * cap.height), cap.radius);
-    for (const auto &hit : sim::overlap(area.world(), shape, movementFilter()))
-        if (hit.penetration > .0001f) return {};
+    for (const auto &hit : sim::overlap(area.world(), shape, movementFilter())) {
+        if (hit.penetration <= .0001f) continue;
+        if (staticObstruction && hit.info.type==sim::BodyType::fixed &&
+            distance2(floor->point,seed)<=square(settings::stepOffset))
+            *staticObstruction = true;
+        return {};
+    }
     return raise(center, -cap.centerAboveFeet);
 }
 
@@ -337,6 +344,54 @@ bool Physics::snap(Vec3 feet)
 std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap) const
 {
     return standing(*this,feet,cap);
+}
+
+std::optional<Vec3> Physics::placeResident(Vec3 seed, const Capsule &cap,
+                                           const dpl::NavigationGrid &grid) const
+{
+    bool obstructed = false;
+    if (const auto feet = standing(*this,seed,cap,&obstructed)) {
+        if (distance2(*feet,seed)<=square(settings::stepOffset)) return feet;
+        return {};
+    }
+    if (!obstructed || grid.empty()) return {};
+
+    // For a non-party creature SetupMovementPath and creatureCapsule both
+    // use max(.1, appearance.radius * .6). IsLocationSafe checks a half-
+    // radius path circle, then casts from the high corner to the low one.
+    const float r = cap.radius;
+    const auto candidate = [&](float x, float y) -> std::optional<Vec3> {
+        const auto z = grid.clearHeight(x,y,r*.5f);
+        if (!z) return {};
+        const Vec3 high{x+r,y+r,*z+2*r+.500001f};
+        if (sim::raycastClosest(world(),high,{-2*r,-2*r,-2*r},movementFilter())) return {};
+        // As on initial placement, require Box3D support on this level and
+        // enough clearance for the full capsule before installing a body.
+        const auto feet = standing(*this,{x,y,*z},cap);
+        if (!feet || std::abs(feet->z-*z)>settings::stepOffset) return {};
+        return feet;
+    };
+
+    // CCArea::GetSafeLocation visits horizontal pairs including corners
+    // before vertical pairs. Integer indices guarantee forward progress
+    // even when float coordinates have less precision than a half cell.
+    const float step = grid.header().cell*.5f;
+    constexpr float maxRadius = 10.f;
+    const int rings = int(maxRadius/step);
+    for (int i=1; i<=rings; ++i) {
+        const float ring = step*i;
+        for (int j=-i; j<=i; ++j) {
+            const float x = seed.x+step*j;
+            if (const auto feet = candidate(x,seed.y-ring)) return feet;
+            if (const auto feet = candidate(x,seed.y+ring)) return feet;
+        }
+        for (int j=1-i; j<i; ++j) {
+            const float y = seed.y+step*j;
+            if (const auto feet = candidate(seed.x-ring,y)) return feet;
+            if (const auto feet = candidate(seed.x+ring,y)) return feet;
+        }
+    }
+    return {};
 }
 
 sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap, bool active)

@@ -1,5 +1,6 @@
 #pragma once
 #include "format.h"
+#include "navigation.h"
 #include <string>
 #include <vector>
 
@@ -64,8 +65,9 @@ struct Data {
     std::vector<Point> points;
     std::vector<Box> boxes;
     std::vector<Actor> actors;
+    NavigationGrid navigation;
 
-    bool empty() const { return objects.empty() && actors.empty(); }
+    bool empty() const { return objects.empty() && actors.empty() && navigation.empty(); }
 
     const Track &track(const Model &m, unsigned from, unsigned to) const
     {
@@ -73,5 +75,7 @@ struct Data {
     }
     static Data read(const std::string &path, const std::vector<Mesh> &meshes,
                      const std::vector<Instance> &instances, const Population &population);
+    static Data decode(const std::vector<std::uint8_t> &bytes, const std::vector<Mesh> &meshes,
+                       const std::vector<Instance> &instances, const Population &population);
 };
 } // namespace dao::vita::dpl

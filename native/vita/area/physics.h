@@ -10,6 +10,7 @@
 
 namespace dao::vita {
 using collision::Vec3;
+namespace dpl { class NavigationGrid; }
 
 enum class Workload { motion, mixed };
 
@@ -56,6 +57,10 @@ public:
     PlayerStep move(float dx, float dy);
     // Secondary actors share the same immutable scene and traversal rules.
     std::optional<Vec3> standAt(Vec3 feet, const port::physics::Capsule &cap) const;
+    // Staging only. A stationary campaign actor obstructed by static world
+    // collision may need CCCreature's snap-to-ground safe location search.
+    std::optional<Vec3> placeResident(Vec3 feet, const port::physics::Capsule &cap,
+                                      const dpl::NavigationGrid &grid) const;
     PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy) const;
     // Installs one stationary NPC for movement sweeps and look-at queries.
     // Its capsule lives for this area's lifetime.

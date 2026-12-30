@@ -37,6 +37,7 @@ struct Pack {
     void scenery(const scene::Scene &scene, Word maxSize);
     void simplify();
     void visibility(const data::Installation &game, const std::string &layout, data::Gff::Record area);
+    void navigation(data::Gff::Record grid);
     void character(const data::Installation &game, Word lod, Word maxSize);
     void write(const data::fs::path &file, data::View collision);
 };

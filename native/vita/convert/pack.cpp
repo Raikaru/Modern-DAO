@@ -60,6 +60,13 @@ void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<I
         put(&table,1);
         put(d.actors.data(),d.actors.size());
     }
+    if (!d.navigation.empty()) {
+        require(rigs.count,"Navigation requires residents");
+        auto table = d.navigation.header();
+        table.populationChecksum = Word(crc32(0,reinterpret_cast<const std::uint8_t *>(&rigs),sizeof(rigs)));
+        put(&table,1);
+        put(d.navigation.cells().data(),table.count);
+    }
     h.bytes = Word(data.size());
     std::memcpy(data.data(),&h,sizeof(h));
     h.checksum = Word(crc32(0,data.data()+12,h.bytes-12));
@@ -67,6 +74,43 @@ void writePlaceables(std::ofstream &out, const dpl::Data &d, const std::vector<I
     writeVector(out,data);
 }
 } // namespace
+
+void Pack::navigation(data::Gff::Record grid)
+{
+    if (!population.count || !grid.has(AreaGridData) || !grid.has(AreaGridHeight)) return;
+    dpl::GridHeader h;
+    h.columns = grid.number(AreaGridNbColumns);
+    h.rows = grid.number(AreaGridNbRows);
+    const auto kinds = grid.blob(AreaGridData);
+    const auto heights = grid.shorts(AreaGridHeight);
+    if (!kinds.size || !heights.size) return;
+    require(h.columns && h.rows && h.columns<=dpl::NavigationGrid::limit && h.rows<=dpl::NavigationGrid::limit &&
+            kinds.size==h.columns*h.rows && heights.size==kinds.size*2,"Invalid pathfinding grid dimensions");
+    h.cell = grid.get<float>(AreaGridCellSize);
+    if (grid.has(AreaGridCellPadding)) h.padding = grid.get<float>(AreaGridCellPadding);
+    if (!grid.has(AreaGridCellPadding) || std::isnan(h.padding)) h.padding = h.cell*.5f;
+    h.cell = std::max(h.cell,.01f);
+    const auto origin = grid.get<std::array<float,3>>(AreaGridBasePos);
+    h.originX = origin[0];
+    h.originY = origin[1];
+    std::vector<dpl::GridRun> runs;
+    for (Word j=0; j<h.rows; ++j) {
+        for (Word i=0; i<h.columns; ++i) {
+            const auto index = j*h.columns+i;
+            const auto kind = kinds.p[index]&15u;
+            const auto height = heights.get<std::int16_t>(2*index);
+            const auto end = std::uint16_t((i<<4)|kind);
+            if (i && runs.back().kind()==kind && runs.back().height==height) {
+                runs.back().lastAndKind = end;
+            } else {
+                require(runs.size()<dpl::byteLimit/sizeof(dpl::GridRun),"Oversized pathfinding grid");
+                runs.push_back({end,height});
+            }
+        }
+    }
+    placeables.navigation = dpl::NavigationGrid(h,std::move(runs));
+    meshes.at(population.residents[0].actor.firstMesh).flags |= navigationGrid;
+}
 
 Vertex vertex(const gfx::Vertex &v)
 {

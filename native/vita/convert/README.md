@@ -282,9 +282,20 @@ The converter records the additional placements in the optional ACT1
 section of a same-name DPL1 file. Keep this file with the DAV and BIN
 even when the area has no doors. The loader checks the original roster
 and instance checksums, verifies source and destination records against
-the active world and refuses mismatched pairs. Use a viewer with shared
-actor support. Ordinary conversions without repeated placements keep
-the existing formats and limits.
+the active world and refuses mismatched pairs.
+
+When the ARL supplies a pathfinding grid, `--area-actors` also writes
+NAV1 inside DPL1. Keep the DPL file even in an area with a single actor
+and no doors. The first resident mesh identifies the required grid. Use
+a viewer built with NAV1 support for newly converted areas. Older packs
+remain readable and require their original placement data.
+
+NAV1 stores the cell kind and signed ground height from the ARL, with
+one four-byte record per horizontal run. The reader indexes the runs
+by row without expanding the map. The current limit is 4096 rows by
+4096 columns and 4 MiB for all DPL sections combined. This initial
+grid supports stationary placement. It omits runtime occupancy counters
+and path search graphs.
 
 The tour's actor limit and its residents counter still refer to rigs.
 Draw counts include every visible placement. The renderer keeps contact

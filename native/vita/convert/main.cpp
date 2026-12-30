@@ -126,8 +126,8 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         start = party.characters.at(options.withCompanion || options.savedPlayer ? 0 : party.selected);
     }
     data::Gff map(game.read(layout+".arl"),"ARL ");
-    const auto physics = map.root().child(EnvAreaPathfindExport).child(AreaGridArea)
-                            .child(EnvStatPhys).blob(EnvStatPhysData);
+    const auto grid = map.root().child(EnvAreaPathfindExport).child(AreaGridArea);
+    const auto physics = grid.child(EnvStatPhys).blob(EnvStatPhysData);
     const auto bodies = collision::Area::decode(physics.p,physics.size);
     require(!bodies.actors.empty(), "Missing area collision");
     const auto scene = scene::load(game,layout,false);
@@ -166,6 +166,7 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
         if (options.useAreaActors) {
             areaActors(pack,game,area.resource,companionTag,options.residentCount,lod,size,
                        options.optionalActors,options.inactiveActors,options.actorInstances);
+            pack.navigation(grid);
         } else if (save.empty()) {
             require(options.optionalActors,"Residents require an area-matched --save");
             std::puts("residents=0 reason=no-local-save");
