@@ -441,6 +441,32 @@ void effectInputs()
     permanent.applyChanges({},clear.removals);
     permanent.discardFinished(0);
     check(permanent.byOwner.at(5).empty(),"Permanent visual removed without scripted effect event");
+    ctx.effectOwners = [](unsigned creator) {
+        check(creator == 5,"Creator area lookup");
+        return std::vector<unsigned>{7,5};
+    };
+    auto owned = persistent.applications.front().effect;
+    owned.id = 42;
+    owned.creator = 5;
+    owned.ability = 19;
+    auto other = owned;
+    other.creator = 6;
+    auto protectedEffect = owned;
+    protectedEffect.durationType = EFFECT_DURATION_TYPE_DEATH;
+    auto alternate = owned;
+    alternate.ability = 23;
+    permanent.byOwner[7] = {other,owned,alternate};
+    permanent.byOwner[5] = {protectedEffect,owned};
+    permanent.byOwner[9] = {owned};
+    const auto byCreator = Program()
+        .integer(19).self().call(139,2)
+        .integer(0).self().call(139,2)
+        .integer(0).self(false).call(139,2).run(ctx);
+    check(byCreator.removals.size() == 3 &&
+          byCreator.removals[0].owner == 7 && byCreator.removals[0].index == 1 &&
+          byCreator.removals[1].owner == 5 && byCreator.removals[1].index == 1 &&
+          byCreator.removals[2].owner == 7 && byCreator.removals[2].index == 2,
+          "Area creator removal honors ability, order, protection and previous removals");
     ctx.effects = &state;
     list.push_back(dying);
     check(state.topAnimation(5) == &list.back(),"Latest top animation");

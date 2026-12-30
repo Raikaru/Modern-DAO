@@ -39,7 +39,7 @@ enum AreaCommand {
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     SetAbilityResult = 715, SetModalAbility = 725,
     GetConditionedAbilities = 816, CanUseConditionedAbility = 819,
-    GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
+    GetEffects = 712, HasEffect = 177, EffectsByCreator = 713, RemoveEffectsByCreator = 139,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, RemoveEffect = 598,
     CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackage = 317, GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
@@ -646,6 +646,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (!effect->invalid && !removed.count(effect)) flags |= effect->flags;
         return flags;
     }
+    std::vector<unsigned> effectOwners(unsigned creator) const
+    {
+        if (creator == ~0u) return {};
+        if (!context.effectOwners) throw UnsupportedScript("Missing effect holder order");
+        return context.effectOwners(creator);
+    }
     void queryEffects(int command, int argc)
     {
         EffectQuery query;
@@ -655,10 +661,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             query.creator = object();
             query.ability = integer();
             if (argc == 3) query.type = integer();
-            if (query.creator != ~0u) {
-                if (!context.effectOwners) throw UnsupportedScript("Missing effect holder order");
-                owners = context.effectOwners(query.creator);
-            }
+            owners = effectOwners(query.creator);
         } else {
             if (argc < 3 || argc > 6) invalid();
             const auto target = object();
@@ -3395,6 +3398,16 @@ public:
         }
         case GetEffectsFlags: arity(1); vm.StackPushInteger(effectsFlags(object())); break;
         case RemoveEffectsByParameters: arity(4); removeEffects(); break;
+        case RemoveEffectsByCreator: {
+            arity(2);
+            EffectQuery query;
+            query.creator = object();
+            query.ability = integer();
+            // A creator can own effects applied to other objects. Follow
+            // the same ordered area scan used for GetEffectsByCreator.
+            for (const auto target : effectOwners(query.creator)) removeEffects(target,query,false);
+            break;
+        }
         case RemoveEffect: {
             arity(2);
             const auto target=object();
