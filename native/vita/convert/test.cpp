@@ -90,6 +90,20 @@ void motionEvents()
         catch (const std::runtime_error &) { failed = true; }
         check(failed && track.events==2 && out.events.size()==2,"Invalid time escaped validation");
     }
+    std::string flags;
+    for (unsigned i=0;i<32;++i) flags += "|Left";
+    flags += "|Scuff";
+    check(appendMotionEvent(out,track,{.27,14,2,{}},flags) &&
+          out.events.back().value()=="|Left|Scuff" && out.events.back().seconds==.27 &&
+          appendMotionEvent(out,track,{.33,14,2,{}},"|Left|Left") &&
+          out.events.back().value()=="|Left|Left","Footstep flags lost a cue or changed a short record");
+    for (const auto &event : {MotionEvent{.5,7,2,{}},MotionEvent{.5,14,2,{}}}) {
+        bool rejected = false;
+        try { appendMotionEvent(out,track,event,event.type==7 ? flags : std::string(128,'x')); }
+        catch (const std::runtime_error &) { rejected = true; }
+        check(rejected && track.events==4 && out.events.size()==4,
+              "Excess animation event text was silently truncated");
+    }
 }
 
 void headPresets()

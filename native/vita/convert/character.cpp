@@ -12,6 +12,22 @@ namespace dao::vita::convert {
 bool appendMotionEvent(dpl::Motions &out, dpl::MotionTrack &track, MotionEvent cue,
                        std::string_view text)
 {
+    // Some shield animations repeat the same footstep flag dozens of
+    // times. BuildFootDownSoundKey tests membership (not multiplicity)
+    // of |Scuff. Preserve the flags and their order without truncating
+    // the tail or changing the representation of ordinary cues.
+    std::string compact;
+    constexpr unsigned footDown = 14;
+    if (cue.type==footDown && text.size()>=sizeof(cue.text) && text.front()=='|') {
+        std::string_view previous;
+        while (!text.empty()) {
+            const auto flag = text.substr(0,text.find('|',1));
+            if (flag!=previous) compact.append(flag);
+            previous = flag;
+            text.remove_prefix(flag.size());
+        }
+        text = compact;
+    }
     scene::require(std::isfinite(cue.seconds) && cue.seconds>=0 && text.size()<sizeof(cue.text),
                    "Invalid motion event");
     // ModelAnimation only advances through the events reached by the
