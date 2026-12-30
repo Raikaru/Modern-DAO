@@ -5,10 +5,18 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace dao::vita::campaign {
+// The host resolves a row on the target actor's current model. Deathblow
+// cues 0x1f and 0x20 can also provide the paired actor's clip duration.
+struct EffectClip {
+    int milliseconds{};
+    bool looping{};
+    std::optional<int> partnerMs;
+};
 // Private CGameEffect parameters are distinct from script payloads.
 // Missing engine data in older replay packs is not a known empty array.
 struct EffectEngineData {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "effect.h"
 #include "inventory.h"
 #include <functional>
 
@@ -9,13 +10,6 @@ namespace dao::vita::campaign {
 int defaultEffectFlags(const AreaContext &, unsigned owner);
 int effectFlags(const AreaContext &, unsigned owner);
 
-// AnimationStepLength follows up to five links. Deathblow cues 0x1f
-// and 0x20 instead supply the additional actor-specific clip duration.
-struct EffectClip {
-    int milliseconds{};
-    bool looping{};
-    std::optional<int> partnerMs;
-};
 struct EffectPlayback {
     int playing{}, next{}, health{}, effectFlags{}, appearance{};
     bool visible{true};

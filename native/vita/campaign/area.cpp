@@ -964,18 +964,46 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                                     " duration " + std::to_string(value.durationType));
         applyScriptEffect(target,std::move(value));
     }
+    void timeReaction(unsigned target, ScriptEffect &value)
+    {
+        using namespace ScriptConst;
+        const bool instant = value.durationType == EFFECT_DURATION_TYPE_INSTANT;
+        if (instant) {
+            // EffectsManager::ApplyEffect won't restart an instant reaction
+            // of the same type, even with a different creator or ability.
+            for (const auto *active : activeList(target)) {
+                if (active->type == value.type && !active->invalid && !removed.count(active)) {
+                    value.invalid = true;
+                    return;
+                }
+            }
+        } else if (value.durationType != EFFECT_DURATION_TYPE_TEMPORARY) return;
+
+        const auto clip = context.effectClip ? context.effectClip(target,value.animation) : std::nullopt;
+        // Without a live model AnimBase::IsAnimationLooping consults the
+        // worksheet flag. A one-shot still requires the actor's own length.
+        const bool looping = clip ? clip->looping :
+            (worksheets().number(0,value.animation,0x12a02374).value_or(0) & 1) != 0;
+        if (!instant && looping) return;
+        if (!clip || clip->milliseconds < 0)
+            throw UnsupportedScript("Missing effect animation timing " + std::to_string(value.animation));
+        if (instant) {
+            value.durationType = EFFECT_DURATION_TYPE_TEMPORARY;
+            value.durationMs = clip->milliseconds;
+        } else {
+            if (value.durationMs > std::numeric_limits<int>::max() - clip->milliseconds)
+                throw UnsupportedScript("Effect duration overflow");
+            value.durationMs += clip->milliseconds;
+        }
+    }
     void applyScriptEffect(unsigned target, ScriptEffect value)
     {
         if (value.type < 12 || value.type == 0x415)
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         if (!value.invalid) notifyEffect(target,value,false);
-        if (value.animationPriority>0) {
-            // Non-looping effects also add the actor's clip length. A
-            // worksheet row alone cannot supply that duration.
-            if (value.durationType!=ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY || !value.animation ||
-                !(worksheets().number(0,value.animation,0x12a02374).value_or(0)&1))
-                throw UnsupportedScript("Missing effect animation timing " + std::to_string(value.animation));
+        if (!value.invalid && value.animationPriority>0) {
+            timeReaction(target,value);
             if (!value.engine) value.engine=std::make_shared<EffectEngineData>();
             if (!value.invalid) detail::queueEffectAnimation(context,out,target);
         }

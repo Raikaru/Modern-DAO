@@ -219,6 +219,7 @@ struct AreaContext {
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
     // CCObject::HasCommandOfType(0x20) including pending script edits.
     std::function<bool(unsigned actor,const AreaEffects &)> hasExecuteEffect;
+    std::function<std::optional<EffectClip>(unsigned actor,int row)> effectClip;
     // Hosts with movement and animation state can resolve weapon posture
     // changes directly into ordered command and overlay requests.
     std::function<CombatPose(unsigned actor,const AreaEffects &)> combatPose;

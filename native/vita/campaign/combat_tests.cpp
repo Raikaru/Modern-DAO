@@ -787,10 +787,11 @@ void bodyBags(const Worksheets &tables)
 void temporaryEffects()
 {
     worksheet::Book book;
-    book[0]={"Animation",{{worksheetHash("id"),false},{0x12a02374,false}},{{286,{286u,1u}}}};
+    book[0]={"Animation",{{worksheetHash("id"),false},{0x12a02374,false}},
+             {{286,{286u,1u}}, {2019,{2019u,4096u}}}};
     book[0x88]={"Effects",{{worksheetHash("id"),false},{0x76e5bbcb,false},
                             {0x43c8d895,false},{0xd97c90c5,false}},
-                {{1003,{1003u,980u,286u,769u}}}};
+                {{1003,{1003u,980u,286u,769u}}, {1043,{1043u,10u,2019u,0u}}}};
     EffectFixture data(".dvg",worksheet::encode(book));
     Worksheets tables(data.path.string());
     CombatState combat;
@@ -862,6 +863,36 @@ void temporaryEffects()
     state.applyChanges({},last.removals);
     state.discardFinished();
     check(!state.topAnimation(5) && state.byOwner.at(5).empty(),"Retire the last reaction");
+
+    // A one-shot extends a temporary effect and supplies the entire
+    // duration of an instant effect. Looping uses the actor's clip flags.
+    const auto reaction = [&](int type) {
+        Scripts rules;
+        rules.add("actor",Program().integer(1).record("applied").bytes());
+        rules.add("attack",Program()
+            .integer(803).self().scalar(.25f).self().integer(1043).call(19,1)
+            .integer(type).call(597,6).bytes());
+        return rules.dispatch(ctx,{1,2});
+    };
+    reject([&] { reaction(EFFECT_DURATION_TYPE_TEMPORARY); });
+    bool loop = false;
+    ctx.effectClip = [&](unsigned actor,int row) {
+        check(actor==5 && row==2019,"Look up clip on the affected actor");
+        return EffectClip{3600,loop,{}};
+    };
+    const auto timed = reaction(EFFECT_DURATION_TYPE_TEMPORARY);
+    check(timed.applications.at(0).effect.durationMs==3850,"Include one-shot reaction time");
+    loop = true;
+    check(reaction(EFFECT_DURATION_TYPE_TEMPORARY).applications.at(0).effect.durationMs==250,
+          "Model loop overrides worksheet default");
+    const auto immediate = reaction(EFFECT_DURATION_TYPE_INSTANT);
+    const auto &single = immediate.applications.at(0).effect;
+    check(single.durationType==EFFECT_DURATION_TYPE_TEMPORARY && single.durationMs==3600,
+          "Instant effect becomes a one-clip temporary effect");
+    state.applyChanges(immediate.applications,{});
+    const auto repeat = reaction(EFFECT_DURATION_TYPE_INSTANT);
+    check(repeat.applications.at(0).effect.invalid && repeat.orders.empty(),
+          "Duplicate instant reaction cannot restart animation");
 }
 
 void propertyEffects(const Worksheets &tables)
