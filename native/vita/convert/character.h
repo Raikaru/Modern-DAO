@@ -1,6 +1,8 @@
 #pragma once
 
 #include "pack.h"
+#include <array>
+#include <stdexcept>
 #include <glm/gtc/quaternion.hpp>
 
 namespace dao::vita::convert {
@@ -31,12 +33,23 @@ struct Outfit {
     std::map<std::string,MorphNode> morph;
 };
 
+// Mirrors ObjectNodeMesh::UpdateBonePalette. Exported detail levels can
+// omit named joints while retaining their indices in the local bone list.
+inline Word paletteBone(Word requested, Word first, Word total, const std::map<Word,Word> &nodes)
+{
+    const Word index = requested < total ? requested : 0;
+    if (index < total && nodes.count(index)) return index;
+    if (first < total && nodes.count(first)) return first;
+    throw std::runtime_error("Missing bone and palette root");
+}
+
 gfx::Image characterTexture(const data::Installation &game, const Textures &maps, const Part &part,
                             const MorphNode &node, Word maxSize);
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
 void savedCharacter(Pack &pack, const data::Installation &game, const data::fs::path &save,
                     Word lod, Word maxSize);
 glm::quat decodeRotation(std::uint64_t packed, unsigned width);
+glm::quat decodeRotation48(const std::array<std::uint16_t,3> &words);
 float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
                const std::string &animation, Word totalFrames);
 void residents(Pack &pack, const data::Installation &game, const data::fs::path &save,

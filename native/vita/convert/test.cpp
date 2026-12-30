@@ -251,7 +251,34 @@ void party()
 
 void rotations()
 {
+    const std::map<Word,Word> nodes{{0,7},{3,9},{5,11}};
+    check(paletteBone(5,3,6,nodes)==5,"Named bone replaced");
+    check(paletteBone(4,3,6,nodes)==3,"Missing node did not select the local root");
+    check(paletteBone(6,3,6,nodes)==0,"Out-of-range index did not select zero");
+    check(paletteBone(7,3,6,{{3,9}})==3,"Missing zero node did not select the local root");
+    bool rejected=false;
+    try { paletteBone(4,2,6,nodes); }
+    catch (const std::runtime_error &) { rejected=true; }
+    check(rejected,"Unresolved palette root accepted");
+
     // Encode independent analytic test rotations in each packed layout.
+    for (unsigned missing=0; missing<4; ++missing) {
+        const double c[]{-.21,.36,.08};
+        std::array<std::uint16_t,3> words{};
+        double remaining = 1;
+        for (unsigned i=0; i<3; ++i) {
+            const double v = (.5+c[i]/std::sqrt(2.))*65535.;
+            if (i==2) words[i] = std::uint16_t(std::lround(v));
+            else words[i] = std::uint16_t(2*std::lround(v/2)+((missing>>(1-i))&1));
+            remaining -= c[i]*c[i];
+        }
+        const auto q = decodeRotation48(words);
+        unsigned next = 0;
+        for (unsigned i=0; i<4; ++i) {
+            const double expected = i==missing ? std::sqrt(remaining) : c[next++];
+            check(std::abs(q[i]-expected)<.00004,"48-bit quaternion field mismatch");
+        }
+    }
     for (unsigned width : {32u,64u}) for (unsigned missing = 0; missing < 4; ++missing) {
         const double components[3] = {-.21,.36,.08};
         std::uint64_t bits = 0;

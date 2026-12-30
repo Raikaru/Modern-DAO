@@ -237,11 +237,13 @@ Equipment clothing(Equipment items)
         // CAppearance::IsChestClothing selects one full body model.
         items.erase(boots);
         items.erase(gloves);
-    } else if (items.at(chest).base==22) {
-        // CAppearance::IsChestMassiveNoBoots includes footwear in the armor.
-        require(items.count(gloves),"Missing gloves");
-        items.erase(boots);
-    } else require(items.count(boots) && items.count(gloves),"Missing boots or gloves");
+    } else {
+        // Missing hand or foot equipment selects the normal uncovered
+        // part through CAppearance::EquipmentVariationTable.
+        items.try_emplace(gloves,Item{0xffff,0xff,0});
+        if (items.at(chest).base==22) items.erase(boots); // IsChestMassiveNoBoots
+        else items.try_emplace(boots,Item{0xffff,0xff,0});
+    }
     return items;
 }
 
@@ -332,8 +334,15 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     for (Slot slot : {chest,gloves,boots,helmet,mainHand,offHand}) {
         if (!equipped.count(slot)) continue;
         const auto &item = equipped.at(slot);
-        const Table variation(game,rules.text(items.number(item.base,0x43b54707),0xabd5a48d));
-        const auto model = variationName(variation,item.variation);
+        const bool uncovered = (slot==gloves || slot==boots) &&
+                               (item.base==0xffff || item.variation==0xff);
+        const auto table = uncovered ? 0x50u : items.number(item.base,0x43b54707);
+        const Table variation(game,rules.text(table,0xabd5a48d));
+        const auto model = variationName(variation,uncovered ? (slot==gloves ? 1u : 2u) : item.variation);
+        // A boot integrated into a robe may have an equipped item but
+        // an intentionally empty variation. BodyModels omits this part.
+        if (model.empty() && (slot==boots || slot==gloves)) continue;
+        require(!model.empty(),"Empty equipment model");
         Part part;
         if (item.material) part.tint = loadTint(game,materials.text(item.material,0xaba37ea1));
         if (slot>=chest) {
@@ -375,30 +384,37 @@ Outfit outfitFor(const Installation &game, const Equipment &equipped, Word lod, 
 
 // CAppearance::PartModelName resolves fixed body models through APR.
 // Modular heads use PartList struct types as slots and a per-race GDA.
-Outfit creatureBody(const Installation &game, const Table &appearance, const Appearance &visual,
-                    const Gff3 &source, const Gff3::Record &fields, Word lod)
+Outfit templateParts(const Installation &game, const Table &appearance, const Appearance &visual,
+                     const Gff3 &source, const Gff3::Record &fields, Word lod,
+                     HeadCover cover = HeadCover::none)
 {
     const auto type = visual.type;
     const auto kind = appearance.text(type,0x5d092182);
-    require(kind=="h" || kind=="w" || kind=="s","Unsupported appearance family");
+    require(kind=="h" || kind=="w" || kind=="s" || kind=="p","Unsupported appearance family");
     Outfit result;
-    const auto append = [&](const std::string &base, bool headPart, bool required) {
+    const auto append = [&](const std::string &base, bool headPart, bool required, Word slot=0) {
         require(!base.empty(),"Missing creature model");
         Part part;
         part.head = headPart;
         for (const auto level : {lod,0u}) {
             part.model = base+"_"+std::to_string(level)+".mmh";
+            if (headPart) {
+                part.model = headPartModel(part.model,slot,cover);
+                if (part.model.empty()) return;
+            }
             if (game.contains(part.model)) break;
         }
-        if (!game.contains(part.model)) part.model = resource(base,".mmh");
+        if (!game.contains(part.model) && cover!=HeadCover::full) part.model = resource(base,".mmh");
         if (!game.contains(part.model)) {
             require(!required,"Missing required creature model");
             return;
         }
         result.parts.push_back(std::move(part));
     };
-    append(appearance.text(type,0xfd8403d5),false,true);
-    if (kind!="h") return result;
+    // For modular humanoids the body comes from armor below. An empty
+    // HeadMorph still selects head models using the template's PartList.
+    if (kind!="p") append(appearance.text(type,0xfd8403d5),false,true);
+    if (kind!="h" && kind!="p") return result;
     const Table rules(game,"m2da_base");
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
@@ -422,8 +438,9 @@ Outfit creatureBody(const Installation &game, const Table &appearance, const App
         if (!table || variation==255) continue;
         const Table parts(game,rules.text(table,0xabd5a48d));
         const auto model = variationName(parts,variation);
-        if (!model.empty()) append(prefix+model,true,slot==0);
+        if (!model.empty()) append(prefix+model,true,slot==0 || kind=="p",slot);
     }
+    require(kind!="p" || !result.parts.empty(),"Missing modular humanoid head");
     return result;
 }
 
@@ -462,9 +479,15 @@ float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
             templateInventory(game,area,placement,weaponsOnly) : templateInventory(game,file,defaults,weaponsOnly);
     };
     Outfit outfit;
-    if (kind=="p") outfit = outfitFor(game,equipment(false),lod,visual);
-    else {
-        outfit = creatureBody(game,appearance,visual,source,fields,lod);
+    if (kind=="p") {
+        const auto items = equipment(false);
+        if (!visual.head.empty()) outfit = outfitFor(game,items,lod,visual);
+        else {
+            outfit = templateParts(game,appearance,visual,source,fields,lod,headCover(game,items));
+            outfit = dressed(game,items,lod,visual,std::move(outfit),{});
+        }
+    } else {
+        outfit = templateParts(game,appearance,visual,source,fields,lod);
         if (kind=="h") outfit = dressed(game,equipment(true),lod,visual,std::move(outfit),{});
     }
     auto &h = pack.header;

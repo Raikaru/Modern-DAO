@@ -26,7 +26,7 @@ struct Clip {
         require(duration > 0 && duration < 15,"Unsupported animation clip length");
         for (auto node : file.root().children(AnimationNodeList)) {
             const auto target = node.number(AnimationTarget);
-            if (target != 2 && target != 4 && target != 6) continue;
+            if (target != 2 && target != 3 && target != 4 && target != 6) continue;
             require(node.kind(AnimationNodeData) == 0x2000ffffu,"Expected animation data reference");
             const auto ref = node.get<std::array<Word,2>>(AnimationNodeData);
             require((ref[0]>>16) == 0x4000,"Invalid animation track reference");
@@ -35,6 +35,13 @@ struct Clip {
             for (auto item : list.children(AnimationNodeData)) {
                 Key key{item.number(AnimationKeyTime)};
                 if (target == 2) key.orientation = decodeRotation(item.number(AnimationKeyData0),32);
+                else if (target == 3) {
+                    require(item.kind(AnimationKeyData0)==2 && item.kind(AnimationKeyData1)==2 &&
+                            item.kind(AnimationKeyData2)==2,"Expected a packed 48-bit quaternion");
+                    key.orientation = decodeRotation48({item.get<std::uint16_t>(AnimationKeyData0),
+                                                       item.get<std::uint16_t>(AnimationKeyData1),
+                                                       item.get<std::uint16_t>(AnimationKeyData2)});
+                }
                 else if (target == 4) {
                     require(item.kind(AnimationKeyData0)==6,"Expected a packed 64-bit quaternion");
                     key.orientation = decodeRotation(item.get<std::uint64_t>(AnimationKeyData0),64);

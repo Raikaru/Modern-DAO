@@ -18,27 +18,46 @@ using glm::vec4;
 using glm::mat4;
 using glm::quat;
 
-} // namespace
-
-// The game omits the largest component. Reconstruct it with a positive
-// sign before interpolating rotations. Walking uses three 10-bit fields,
-// while the 64-bit idle stores 21, 21 and 20 bits respectively.
-quat decodeRotation(std::uint64_t packed, unsigned width)
+// The omitted component is always reconstructed with a positive sign.
+quat completeRotation(unsigned missing, const std::array<float,3> &components)
 {
-    require(width==32 || width==64,"Unsupported rotation width");
     float q[4]{};
-    const unsigned missing = unsigned(packed & 3);
     float remaining = 1;
-    unsigned shift = width;
-    for (unsigned i = 0; i < 4; ++i) if (i != missing) {
-        const unsigned bits = width==32 ? 10 : shift==22 ? 20 : 21;
-        const Word mask = (1u<<bits)-1;
-        shift -= bits;
-        q[i] = (float((packed >> shift) & mask) - .5f*mask) * (std::sqrt(2.f)/mask);
+    unsigned next = 0;
+    for (unsigned i=0; i<4; ++i) if (i!=missing) {
+        q[i] = components[next++];
         remaining -= q[i]*q[i];
     }
     q[missing] = std::sqrt(std::max(0.f,remaining));
     return glm::normalize(quat(q[3],q[0],q[1],q[2]));
+}
+} // namespace
+
+// 32-bit keys use three 10-bit fields. 64-bit keys use 21, 21 and 20 bits.
+quat decodeRotation(std::uint64_t packed, unsigned width)
+{
+    require(width==32 || width==64,"Unsupported rotation width");
+    std::array<float,3> components{};
+    unsigned shift = width;
+    for (auto &v : components) {
+        const unsigned bits = width==32 ? 10 : shift==22 ? 20 : 21;
+        const Word mask = (1u<<bits)-1;
+        shift -= bits;
+        v = (float((packed >> shift) & mask) - .5f*mask) * (std::sqrt(2.f)/mask);
+    }
+    return completeRotation(unsigned(packed & 3),components);
+}
+
+// The two index bits in a 48-bit key occupy different words. The third
+// component keeps all sixteen bits. Each uses the same quantization step.
+quat decodeRotation48(const std::array<std::uint16_t,3> &words)
+{
+    const unsigned missing = ((words[0]&1u)<<1) | (words[1]&1u);
+    const float scale = std::sqrt(2.f)/65535.f;
+    return completeRotation(missing,{
+        (float(words[0]&0xfffe)-32767.5f)*scale,
+        (float(words[1]&0xfffe)-32767.5f)*scale,
+        (float(words[2])-32767.5f)*scale});
 }
 
 namespace {
@@ -60,6 +79,7 @@ struct Rig {
     };
     std::vector<Bone> nodes;
     std::map<Word,Word> byBone;
+    Word totalBones{};
     std::vector<MeshNode> parts;
 
     Word find(const std::string &name) const
@@ -192,7 +212,7 @@ std::vector<Word> remap(Gff::Record part, View body, const Rig &rig,
     const auto table = body.sub(offset+4,count*4);
     std::vector<Word> map;
     for (Word i = 0; i < count; ++i) {
-        const auto index = table.word(4*i);
+        const auto index = paletteBone(table.word(4*i),table.word(0),rig.totalBones,rig.byBone);
         Word node = rig.byBone.at(index);
         if (head) {
             while (rig.nodes.at(node).parent!=data::nullRef) {
@@ -386,6 +406,7 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
         Gff hierarchy(std::move(bytes),"MMH ");
         Gff mesh(game.read(hierarchy.root().text(MMHModelHierarchyModelDataName)),"MESH");
         Rig rig;
+        rig.totalBones = hierarchy.root().number(MMHTotalBones);
         rig.visit(hierarchy.root());
         if (base.nodes.empty()) {
             base.nodes = rig.nodes;

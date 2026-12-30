@@ -199,7 +199,19 @@ does not establish identity.
 
 The converter reads fixed bodies and modular heads from the original
 appearance and part tables as well as humanoid face morphs. This includes
-wolves, skeletons and darkspawn. A placement flagged to start dead or
+wolves, skeletons and darkspawn. Humanoids without a morph use their
+template's part variations and helmet coverage. An omitted bone on a
+reduced rig uses the local palette root, matching
+`ObjectNodeMesh::UpdateBonePalette`. The animation reader accepts the
+packed 32-, 48- and 64-bit orientation tracks.
+
+A desktop conversion check exercised all 179 distinct area/template
+pairs across the forest, ruins, Market, Chantry, City Gates, City Gates
+Defend and Palace at detail levels 0, 2 and 3. All 537 generated a mesh,
+texture and sampled palette. This checks one placement per template and
+area. Scene population, terrain support and rendering are separate tests.
+
+A placement flagged to start dead or
 lying down holds the first pose of its own `dieloop` clip. Pass the matching
 `world::Area` to the `Scene` constructor to align that pose to supported
 ground and omit the upright collision capsule. A viewer without the
