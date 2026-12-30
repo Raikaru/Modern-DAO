@@ -807,7 +807,7 @@ bool Session::dispatch(unsigned index,campaign::AreaEffects &&effects,unsigned d
         !effects.orders.empty() || !effects.clearCommands.empty()) {
         if (!files.tables) throw campaign::UnsupportedScript("Missing command worksheet");
         edits=commands.prepare(effects,*files.tables,combat);
-        edits.notifyInterruptions(effects);
+        edits.notifyInterruptions(effects,files.party.party);
     }
     // Include command cancellation signals in the same bounded commit.
     validate(index,effects);

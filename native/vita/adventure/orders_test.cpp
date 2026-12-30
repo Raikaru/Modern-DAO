@@ -293,7 +293,7 @@ void edits(const Worksheets &rules)
     const auto change=orders.prepare(repeat,rules,combat);
     check(change.interrupted==std::vector<unsigned>{10} && !change.edited.at(10).action,
           "Target change did not interrupt the previous command");
-    change.notifyInterruptions(repeat);
+    change.notifyInterruptions(repeat,{});
     check(repeat.queued.size()==1 && repeat.queued.front().source==10 &&
           repeat.queued.front().recipient==10 && repeat.queued.front().delay==0,
           "Target change lost the cancellation callback");
@@ -337,7 +337,7 @@ void cancellations(const Worksheets &rules)
     changes.commandEdits={{false,0},{true,0},{false,1}};
     CombatState combat;
     auto prepared=orders.prepare(changes,rules,combat);
-    prepared.notifyInterruptions(changes);
+    prepared.notifyInterruptions(changes,{});
     check(changes.queued.size()==1 && prepared.edited.at(10).waiting.empty(),
           "Multiple clears or waiting orders duplicated cancellation");
     const auto &cancelled=changes.queued.front().event;
@@ -346,17 +346,42 @@ void cancellations(const Worksheets &rules)
           cancelled.objects==std::vector<unsigned>({10,17}),"Interrupted ability lost its ID or target");
     orders.commit(std::move(prepared));
     changes.queued.clear();
-    orders.prepare(changes,rules,combat).notifyInterruptions(changes);
+    orders.prepare(changes,rules,combat).notifyInterruptions(changes,{});
     check(changes.queued.empty(),"Repeated cancellation of an already finished command");
     command.signalComplete=false;
     queue.waiting.push_back(command);
     queue.start(2);
     auto silent=orders.prepare(changes,rules,combat);
-    silent.notifyInterruptions(changes);
+    silent.notifyInterruptions(changes,{});
     check(silent.interrupted.size()==1 && changes.queued.empty(),"A silent order sent a callback");
     auto blocked=commandComplete(10,attack(22),ScriptConst::COMMAND_FAILED_PATH_ACTION_REQUIRED);
     check(blocked && blocked->event.objects==std::vector<unsigned>({10,22,~0u}),
           "Missing path blocker placeholder");
+}
+
+void movementDeactivation()
+{
+    ActorCommand move;
+    move.type=ScriptConst::COMMAND_TYPE_MOVE_TO_LOCATION;
+    check(!deactivatesOnEnd(10,move,{}),"Unflagged movement deactivated its owner");
+    move.flags.resize(11);
+    move.flags[10]=1;
+    move.signalComplete=false;
+    Actor member;
+    member.id=10;
+    check(deactivatesOnEnd(10,move,{}) && !deactivatesOnEnd(10,move,{member}),
+          "Only non-party actors may deactivate on arrival");
+    Orders::Update interrupted;
+    interrupted.interrupted.push_back(10);
+    interrupted.edited[10].previous=move;
+    AreaEffects effects;
+    interrupted.notifyInterruptions(effects,{member});
+    check(effects.activeChanges.empty(),"Interrupted movement deactivated a party member");
+    interrupted.notifyInterruptions(effects,{});
+    check(effects.activeChanges==std::vector<std::pair<unsigned,bool>>{{10,false}} &&
+          effects.queued.empty(),"A silent interrupted departure failed to deactivate");
+    move.type=ScriptConst::COMMAND_TYPE_MOVE_TO_OBJECT;
+    check(!deactivatesOnEnd(10,move,{}),"Location flag leaked into another command");
 }
 } // namespace
 
@@ -367,6 +392,7 @@ try {
     waypointOrders();
     arrows();
     queues();
+    movementDeactivation();
     if (argc==2) {
         Worksheets rules(argv[1]);
         edits(rules);

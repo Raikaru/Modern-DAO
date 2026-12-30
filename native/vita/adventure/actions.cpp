@@ -55,6 +55,7 @@ void Session::finishOrder(unsigned id,int result)
 {
     auto &entry=commands.actors.at(id);
     const auto &command=entry.action->command;
+    const bool deactivate=deactivatesOnEnd(id,command,files.party.party);
     if (auto done=commandComplete(id,command,result)) {
         if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
         posted.emplace(ticks+1,std::move(*done));
@@ -68,6 +69,11 @@ void Session::finishOrder(unsigned id,int result)
     }
     entry.finish();
     ++totals.ordersFinished;
+    if (deactivate) {
+        campaign::AreaEffects effects;
+        effects.activeChanges.emplace_back(id,false);
+        dispatch(instances.at(id),std::move(effects));
+    }
 }
 
 void Session::advanceCommands(Input &input,Input &leaderInput)
@@ -216,7 +222,6 @@ void Session::advanceMove(unsigned id,RunningOrder &action,Input &input)
     const auto moving=body(id);
     if (!moving) return finishOrder(id,COMMAND_FAILED);
     auto &command=action.command;
-    if (at(command.flags,10)) return deferOrder(id,"Missing movement deactivation");
     const bool object=command.type==COMMAND_TYPE_MOVE_TO_OBJECT;
     if (action.stage==RunningOrder::Stage::begin) {
         const int wait=at(command.integers,0);

@@ -98,7 +98,19 @@ std::optional<campaign::Signal> commandComplete(unsigned actor,const campaign::A
     return campaign::Signal{actor,actor,std::move(event)};
 }
 
-void Orders::Update::notifyInterruptions(campaign::AreaEffects &effects) const
+bool deactivatesOnEnd(unsigned actor,const campaign::ActorCommand &command,
+                      const std::vector<campaign::Actor> &party)
+{
+    // MoveToLocationStart sets deactivationPending from flag 10.
+    // MoveToLocationEnd consumes it after EndShared regardless of the
+    // movement result. CCCreature::SetActive protects active party members.
+    return command.type==ScriptConst::COMMAND_TYPE_MOVE_TO_LOCATION &&
+           command.flags.size()>10 && command.flags[10] &&
+           std::none_of(party.begin(),party.end(),[actor](const auto &p) { return p.id==actor; });
+}
+
+void Orders::Update::notifyInterruptions(campaign::AreaEffects &effects,
+                                        const std::vector<campaign::Actor> &party) const
 {
     // CCObject::ForScript_ClearAllCommands ends only the active command.
     // Commands removed from the waiting list never started. A second
@@ -108,6 +120,8 @@ void Orders::Update::notifyInterruptions(campaign::AreaEffects &effects) const
         if (!command) throw std::logic_error("Missing interrupted command");
         if (auto event=commandComplete(id,*command,ScriptConst::COMMAND_FAILED_COMMAND_CLEARED))
             effects.queued.push_back(std::move(*event));
+        if (deactivatesOnEnd(id,*command,party))
+            effects.activeChanges.emplace_back(id,false);
     }
 }
 
