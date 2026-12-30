@@ -90,8 +90,19 @@ void exercise(const std::string &root,int g,int c)
         screen.render(frame);
     });
     check(opening.items>initial && opening.choices==5 && p.lines>p.silentCuts &&
-          p.actorEvents && p.areaPostExit==1 && !game.pendingEvents(),
+          p.actorEvents && p.areaPostExit==1,
           "Opening quest item, choices or event delivery missing");
+    // Upon resuming, actors can see one another for the first time.
+    // Each perception event enters the queue for exactly the next tick.
+    // Older content has no perception metadata and should be idle already.
+    const auto visible=p.appearances;
+    check(game.pendingEvents()==visible,"Unexpected signals after the opening");
+    if (visible) {
+        const auto before=p.actorEvents;
+        game.tick({});
+        check(p.actorEvents==before+visible && !game.pendingEvents() &&
+              !p.eventErrors && !p.pendingReceivers,"Opening perception events were lost");
+    }
     Input step;
     step.forward=.75f;
     for (unsigned i=0;i<15;++i) game.tick(step);
