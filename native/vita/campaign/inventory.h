@@ -1,15 +1,18 @@
 #pragma once
 
 #include "item.h"
+#include "combat.h"
 #include <map>
 #include <string_view>
 
 namespace dao::vita::campaign {
 struct Snapshot;
+class Worksheets;
 struct ItemTraits {
     std::uint8_t unique{};
     bool stealable{};
     int materialProgression{};
+    std::optional<bool> hasRunes;
 };
 struct InventoryItem : Object {
     std::string resource;
@@ -19,9 +22,16 @@ struct InventoryItem : Object {
     bool plot{}, damaged{}, droppable{}, indestructible{};
     std::optional<ItemTraits> traits;
     int quantity() const { return maximum > 1 ? stack : 1; }
+    float stat(const Worksheets &, int statId) const;
 };
 struct WornItem {
     unsigned id, slot, set;
+};
+// SavegameCurrentActionQueue and SavegameCommandList are separate in the
+// PC save. The current command is never counted in GetCommandQueueSize.
+struct SavedOrders {
+    std::optional<ActorCommand> current;
+    std::vector<ActorCommand> pending;
 };
 struct ItemHolder {
     int type{}; // ScriptConst::OBJECT_TYPE_*
@@ -29,6 +39,14 @@ struct ItemHolder {
     std::vector<WornItem> equipped;
     std::vector<unsigned> backpack, plot;
     int capacity{-1};
+    std::optional<std::string> eventScript;
+    std::vector<int> disabledEvents;
+    std::optional<std::array<float,4>> orientation;
+    // Set only when the creature template was available at conversion.
+    std::optional<int> combatantType;
+    std::optional<int> rank;
+    std::optional<std::map<int,int>> classRanks;
+    std::optional<SavedOrders> orders;
 };
 
 struct Inventory {

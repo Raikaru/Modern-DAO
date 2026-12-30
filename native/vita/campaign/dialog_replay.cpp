@@ -38,9 +38,26 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
     if (context.progression) progression = *context.progression;
     context.progression = &progression;
     std::optional<Inventory> inventory;
+    std::set<unsigned> changedQueues;
     if (context.inventory) {
         inventory = *context.inventory;
         context.inventory = &*inventory;
+        // These walks begin immediately after a save load. A previous
+        // command is not persisted by CCObject. Once a script changes
+        // the queue, only the live host can tell which command is current.
+        context.actorCommand = [&](unsigned id, bool previous) -> std::optional<ActorCommand> {
+            const auto it = inventory->holders.find(id);
+            if (changedQueues.count(id) || it == inventory->holders.end() || !it->second.orders)
+                throw UnsupportedScript("Missing saved command state");
+            if (previous) return std::nullopt;
+            return it->second.orders->current;
+        };
+        context.pendingCommandCount = [&](unsigned id) {
+            const auto it = inventory->holders.find(id);
+            if (changedQueues.count(id) || it == inventory->holders.end() || !it->second.orders)
+                throw UnsupportedScript("Missing saved command count");
+            return unsigned(it->second.orders->pending.size());
+        };
     }
     Hostility groups;
     if (context.hostility) groups = *context.hostility;
@@ -89,6 +106,8 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         stats.apply(effects.propertyChanges);
         progression.apply(effects);
         if (inventory) inventory->apply(effects.indestructible,effects.capacities);
+        for (const auto &entry : effects.clearCommands) changedQueues.insert(entry.first);
+        for (const auto &entry : effects.orders) changedQueues.insert(entry.actor);
         scene.teams.apply(effects.teamChanges);
         for (const auto &change : effects.propertyChanges)
             if (change.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH)

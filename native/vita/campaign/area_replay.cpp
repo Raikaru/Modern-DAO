@@ -1,6 +1,7 @@
 #include "replay_scene.h"
 #include "campaign/interaction.h"
 #include "campaign/catalog.h"
+#include "campaign/combat.h"
 #include "campaign/module.h"
 #include "campaign/plots.h"
 #include "campaign/bank.h"
@@ -98,6 +99,8 @@ struct Totals {
 
 struct TriggerTotals {
     unsigned attempted{}, delivered{}, instructions{}, signals{}, writes{};
+    unsigned animated{}, removals{};
+    std::map<std::pair<int,int>,unsigned> clips;
     std::map<std::string, unsigned> blocked;
     void test(const Interactions &rules, const world::Area &area, const world::Object &row,
               const AreaContext &context)
@@ -111,6 +114,11 @@ struct TriggerTotals {
                 instructions += effects.instructions;
                 signals += unsigned(effects.queued.size());
                 writes += unsigned(effects.plotChanges.size());
+                animated += unsigned(effects.activationAnimations.size());
+                removals += unsigned(effects.removals.size());
+                if (context.effects) context.effects->validateRemovals(effects.removals);
+                for (const auto &op : effects.activationAnimations)
+                    ++clips[{op.animation,op.visual}];
             } catch (const UnsupportedScript &e) {
                 ++blocked[e.what()];
             }
@@ -120,8 +128,110 @@ struct TriggerTotals {
     {
         std::printf("trigger_probes=%u completed=%u instructions=%u queued=%u plot_writes=%u\n",
                     attempted, delivered, instructions, signals, writes);
+        std::printf("trigger_animations=%u removals=%u\n",animated,removals);
+        for (const auto &[clip,count] : clips)
+            std::printf("trigger_animation=%d visual=%d requests=%u\n",clip.first,clip.second,count);
         for (const auto &[reason, count] : blocked)
             std::printf("trigger_blocked=%u %s\n", count, reason.c_str());
+    }
+};
+
+// Isolate the command event handlers on actual saved actor pairs. This
+// deliberately bypasses approach, visibility, animation and pathfinding.
+// Only a hand populated by a completed pending handler can raise impact.
+struct AttackTotals {
+    struct EventCounts {
+        unsigned attempts{}, completed{}, silent{}, sounds{};
+    };
+    std::map<int,EventCounts> events;
+    unsigned actors{}, loadouts{}, ranged{}, hostiles{}, unknownHealth{}, records{};
+    unsigned attempted{}, delivered{}, silent{}, instructions{}, signals{}, queuedOrders{}, applications{};
+    std::map<std::pair<int,std::string>,unsigned> blocked;
+
+    bool testEvent(AreaContext &context, CombatState &state, const AreaEvent &event)
+    {
+        ++attempted;
+        auto &counts = events[event.type];
+        ++counts.attempts;
+        try {
+            context.handler = eventHandler(context,event);
+            if (context.handler.empty()) { ++silent; ++counts.silent; return false; }
+            auto effects = Scripts{}.dispatch(context,event);
+            state.apply(effects.combat);
+            if (effects.nextEffectId) context.nextEffectId = *effects.nextEffectId;
+            if (effects.floatSeed) context.floatSeed = *effects.floatSeed;
+            ++counts.completed;
+            counts.sounds += unsigned(effects.soundSets.size());
+            ++delivered;
+            instructions += effects.instructions;
+            signals += unsigned(effects.queued.size());
+            queuedOrders += unsigned(effects.orders.size());
+            applications += unsigned(effects.applications.size());
+            return true;
+        } catch (const UnsupportedScript &e) {
+            ++blocked[{event.type,e.what()}];
+            return false;
+        }
+    }
+    void sample(AreaContext context, const Scene &scene)
+    {
+        check(context.hostility && context.groupMember && context.inventory && context.bank &&
+              context.worksheets && context.effects, "Incomplete attack snapshot");
+        for (const auto &member : context.party) {
+            auto attacker = scene.registry.objects.find(member.id);
+            if (attacker == scene.registry.objects.end() || !attacker->second.active) continue;
+            auto health = scene.alive.find(member.id);
+            if (health == scene.alive.end() || !health->second) continue;
+            ++actors;
+            context.owner = attacker->second;
+            const auto group = context.groupMember(member.id);
+            try {
+                const auto setup = AttackSetup::load(context,member.id);
+                ++loadouts;
+                ranged += setup.ranged;
+            } catch (const UnsupportedScript &e) {
+                ++blocked[{0,e.what()}];
+                continue;
+            }
+            for (const auto &[target,row] : scene.registry.objects) {
+                if (row.type != ScriptConst::OBJECT_TYPE_CREATURE || !row.active ||
+                    !scene.groups.count(target) || !scene.positions.count(target)) continue;
+                if (!context.hostility->hostile(group,context.groupMember(target))) continue;
+                auto alive = scene.alive.find(target);
+                if (alive == scene.alive.end()) { ++unknownHealth; continue; }
+                if (!alive->second) continue;
+                ++hostiles;
+                const auto order = AttackOrder::player(member.id,target);
+                CombatState state;
+                context.combat = &state;
+                // Isolated manual order, with no follow-up orders behind it.
+                context.pendingCommandCount = [](unsigned) { return 0u; };
+                testEvent(context,state,order.added());
+                state = {};
+                testEvent(context,state,order.received());
+                state = {};
+                state.begin(order);
+                if (!testEvent(context,state,order.pending())) continue;
+                for (unsigned hand : {0u,1u}) {
+                    const auto signal = state.find(member.id)->impact(hand);
+                    if (!signal) continue;
+                    ++records;
+                    testEvent(context,state,signal->event);
+                }
+            }
+        }
+    }
+    void report() const
+    {
+        std::printf("attack_actors=%u loadouts=%u ranged=%u hostile_pairs=%u unknown_health=%u records=%u\n",
+                    actors,loadouts,ranged,hostiles,unknownHealth,records);
+        std::printf("attack_probes=%u completed=%u silent=%u instructions=%u signals=%u orders=%u applications=%u\n",
+                    attempted,delivered,silent,instructions,signals,queuedOrders,applications);
+        for (const auto &[key,count] : blocked)
+            std::printf("attack_blocked=%u event=%d %s\n",count,key.first,key.second.c_str());
+        for (const auto &[event,counts] : events)
+            std::printf("attack_event=%d attempted=%u completed=%u silent=%u sound_requests=%u\n",
+                        event,counts.attempts,counts.completed,counts.silent,counts.sounds);
     }
 };
 
@@ -257,11 +367,12 @@ int replayAreas(int argc, char **argv)
         arg += 2;
     }
     const bool crossings = arg < argc && std::string_view(argv[arg]) == "--triggers";
-    if (crossings) ++arg;
+    const bool attacks = arg < argc && std::string_view(argv[arg]) == "--attacks";
+    if (crossings || attacks) ++arg;
     std::optional<SavedObjects> saved;
     std::optional<ActiveEffects> effects;
     unsigned slot = 0;
-    if (crossings && arg+3 <= argc && std::string_view(argv[arg]) == "--objects") {
+    if ((crossings || attacks) && arg+3 <= argc && std::string_view(argv[arg]) == "--objects") {
         const std::string_view value(argv[arg+2]);
         const auto end = value.data()+value.size();
         const auto parsed = std::from_chars(value.data(), end, slot);
@@ -275,10 +386,11 @@ int replayAreas(int argc, char **argv)
         check(arg == argc, "Unknown saved trigger replay option");
     }
     if (argc < 4 || argc > arg+1 || (argc == arg+1 && argv[arg][0] == '-') ||
-        (crossings && (!modulePath || !plotPath))) {
+        ((crossings || attacks) && (!modulePath || !plotPath)) ||
+        (attacks && (!tablePath || !saved || !effects))) {
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
-                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--dialogs PRIVATE.dvc] [--triggers] "
+                     "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--dialogs PRIVATE.dvc] [--triggers | --attacks] "
                      "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX [--effects PRIVATE.dve]]\n");
         return 2;
     }
@@ -294,6 +406,7 @@ int replayAreas(int argc, char **argv)
     if (talk.count()) context.localized = [&](unsigned id) { return talk.find(id).value_or(""); };
     Totals total;
     TriggerTotals triggers;
+    AttackTotals combat;
     std::optional<Module> module;
     std::optional<Plots> plots;
     std::optional<ScriptBank> bank;
@@ -415,6 +528,10 @@ int replayAreas(int argc, char **argv)
         scene.load(current, area, *module, actors.saves.at(slot), saved ? &*saved : nullptr,
                    effects ? &*effects : nullptr);
         if (saved) saved->applyPlacements(area, saved->match(area));
+        if (attacks) {
+            combat.sample(current,scene);
+            continue;
+        }
         for (size_t i = 1; i < area.objects.size(); ++i) {
             current.owner.id = scene.ids[i];
             if (saved) {
@@ -424,6 +541,11 @@ int replayAreas(int argc, char **argv)
             if (crossings) triggers.test(rules, area, area.objects[i], current);
             else test(rules, area, area.objects[i], current, index, total, &scene.registry.travel);
         }
+    }
+    if (attacks) {
+        combat.report();
+        std::printf("snapshot=%u\n",slot);
+        return 0;
     }
     if (crossings) {
         triggers.report();

@@ -1,6 +1,9 @@
 #include "inventory.h"
 #include "catalog.h"
+#include "worksheets.h"
 #include "Game/ScriptConstants.h"
+#include <cmath>
+#include <cstring>
 #include <set>
 #include <stdexcept>
 
@@ -25,6 +28,25 @@ void possessions(const Inventory &state, unsigned owner, F visit)
     for (const auto &entry : actor.equipped) if (!visit(state.items.at(entry.id))) return;
 }
 } // namespace
+
+float InventoryItem::stat(const Worksheets &rules, int statId) const
+{
+    // CCItem::GetStat picks the column by name, then applies the item's
+    // material multiplier only when the material row and factor are valid.
+    const auto column = worksheetHash(rules.text(0x6d,statId,0xb49ca166));
+    auto read = [&](int table, int row, float fallback) {
+        auto bits = rules.number(table,row,column);
+        if (!bits) return fallback;
+        float value;
+        std::memcpy(&value,&*bits,sizeof(value));
+        if (!std::isfinite(value)) throw std::runtime_error("Invalid item statistic");
+        return value;
+    };
+    const float value = read(0x6e,base,0.f);
+    const int row = int(rules.number(0x59,material,0x56bce3d9).value_or(0));
+    const float multiplier = row ? read(0x9f,row,1.f) : 1.f;
+    return value * (multiplier > 0.f ? multiplier : 1.f);
+}
 
 const InventoryItem *Inventory::find(unsigned id) const
 {
@@ -115,6 +137,11 @@ void Inventory::validate() const
         ensure(row.shared == ~0u || (creature && row.shared == party &&
                row.backpack.empty() && row.plot.empty()));
         ensure(row.activeSet < 2 && (creature || row.equipped.empty()));
+        ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
+                            !row.combatantType && !row.rank && !row.classRanks && !row.orders));
+        ensure(!row.classRanks || row.classRanks->size() <= 1024);
+        ensure(!row.orders || row.orders->pending.size() <= 1024);
+        ensure(row.disabledEvents.size() <= 4096);
         std::set<std::pair<unsigned,unsigned>> slots;
         for (const auto &entry : row.equipped) {
             ensure(entry.slot < INVENTORY_SLOT_INVALID && entry.set < 2 &&

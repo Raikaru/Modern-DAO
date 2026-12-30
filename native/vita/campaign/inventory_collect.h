@@ -90,6 +90,14 @@ class InventoryCollector {
         const auto &source = definition(entry.resource);
         entry.base = source.base;
         entry.traits = source.traits;
+        entry.traits->hasRunes = false;
+        if (row.has(ItemSubitemsResRefs)) {
+            for (const auto &rune : row.strings(ItemSubitemsResRefs,256,8192)) {
+                if (rune.empty()) continue;
+                require(game.contains(data::lower(rune) + ".uti"), "Missing rune template");
+                entry.traits->hasRunes = true;
+            }
+        }
         entry.droppable = source.droppable;
         entry.damaged = source.damaged;
         if (row.has(SavegameItemStealable))
@@ -114,6 +122,109 @@ class InventoryCollector {
         return id;
     }
 
+    static bool present(Row row, unsigned key)
+    {
+        return row.has(key) && (!(row.kind(key) & 0x20000000u) || row.get<unsigned>(key) != ~0u);
+    }
+
+    static ActorCommand command(Row row)
+    {
+        using namespace Gff4::FieldId;
+        ActorCommand result;
+        result.type = int(row.number(SavegameCommandCommandid));
+        result.isStatic = row.number(SavegameCommandStatic) != 0;
+        result.playerIssued = row.has(SavegameCommandPlayerIssued) && row.number(SavegameCommandPlayerIssued);
+        // Command::Read leaves SavegameCommandID alone. The host assigns
+        // a fresh sequence on insertion into the live command pool.
+        if (!present(row,SavegameCommandData)) return result;
+        const auto data = row.child(SavegameCommandData);
+        auto values = data.integers(SavegameDataarrayInt);
+        for (std::size_t i=0; i<values.size; i+=4) result.integers.push_back(values.get<std::int32_t>(i));
+        values = data.floats(SavegameDataarrayFloat);
+        for (std::size_t i=0; i<values.size; i+=4) result.floats.push_back(values.get<float>(i));
+        values = data.blob(SavegameDataarrayBool);
+        for (std::size_t i=0; i<values.size; ++i) result.flags.push_back(values.get<std::uint8_t>(i));
+        values = data.words(SavegameDataarrayOID);
+        for (std::size_t i=0; i<values.size; i+=4) result.objects.push_back(values.word(i));
+        result.strings = data.strings(SavegameDataarrayString,4096,65536);
+        for (const auto key : {SavegameDataarrayVector,SavegameDataarrayQuaternion})
+            require(!data.has(key) || data.get<unsigned>(key) == ~0u, "Unsupported saved command transform");
+        return result;
+    }
+
+    void loadCreature(ItemHolder &actor, Row row)
+    {
+        using namespace Gff4::FieldId;
+        if (row.has(SavegameCreatureRank)) actor.rank = int(row.number(SavegameCreatureRank));
+        if (row.has(SavegameCreatureClassRankList)) {
+            auto &classes = actor.classRanks.emplace();
+            for (auto r : row.children(SavegameCreatureClassRankList))
+                classes[int(r.number(SavegameCreatureClassID))] = int(r.number(SavegameCreatureClassRank));
+        }
+        if (present(row,SavegameCurrentActionQueue) && row.has(SavegameCommandList)) {
+            auto &orders = actor.orders.emplace();
+            auto active = row.child(SavegameCurrentActionQueue);
+            if (present(active,SavegameCurrentCommand)) orders.current = command(active.child(SavegameCurrentCommand));
+            for (auto entry : row.children(SavegameCommandList)) orders.pending.push_back(command(entry));
+        }
+        if (row.has(Orientation)) {
+            require(row.kind(Orientation) == 13, "Invalid creature orientation");
+            actor.orientation = row.get<std::array<float,4>>(Orientation);
+        }
+        if (row.has(SavegameObjectEventScript)) {
+            auto script = data::lower(row.text(SavegameObjectEventScript));
+            if (!script.empty()) actor.eventScript = std::move(script);
+        }
+        if (!row.has(TemplateResRef)) return;
+        const auto name = data::lower(row.text(TemplateResRef)) + ".utc";
+        if (!game.contains(name)) return;
+        const auto bytes = game.read(name);
+        const convert::Gff3 source(bytes,"UTC V3.2");
+        const auto root = source.record();
+        if (!actor.rank) {
+            actor.rank = 0;
+            if (auto it = root.find("Rank"); it != root.end()) {
+                require(it->second.word(0) == 5, "Invalid creature rank");
+                actor.rank = int(it->second.word(8));
+            }
+        }
+        actor.combatantType = ScriptConst::CREATURE_TYPE_COMBATANT;
+        if (auto it = root.find("Combatant"); it != root.end()) {
+            require(it->second.word(0) == 5, "Invalid creature combatant type");
+            actor.combatantType = int(it->second.word(8));
+        }
+        if (!actor.eventScript) {
+            actor.eventScript.emplace();
+            if (auto it = root.find("EventScript"); it != root.end()) {
+                const auto &field = it->second;
+                require(field.word(0) == 11, "Expected a creature event resource");
+                const auto at = std::size_t(field.word(8));
+                actor.eventScript = data::lower(source.values.ascii(at+1,source.values.get<std::uint8_t>(at)));
+            }
+        }
+        // CCObject::LoadFromStruct inserts entries in the template's
+        // 'EnabledEvents' list into its disabledEvents set.
+        auto table = root.find("EventScripts");
+        if (table == root.end()) return;
+        require(table->second.word(0) == 14, "Invalid creature event table");
+        const auto events = source.record(table->second.word(8));
+        auto list = events.find("EnabledEvents");
+        if (list == events.end()) return;
+        require(list->second.word(0) == 15, "Invalid creature event list");
+        const auto first = std::size_t(list->second.word(8));
+        const auto count = source.lists.word(first);
+        require(count <= 4096, "Too many creature events");
+        auto entries = source.lists.sub(first+4,4*count);
+        for (unsigned i=0; i<count; ++i) {
+            auto entry = source.record(entries.word(4*i));
+            auto id = entry.find("EventId");
+            if (id != entry.end()) {
+                require(id->second.word(0) == 5, "Invalid creature event type");
+                actor.disabledEvents.push_back(int(id->second.word(8)));
+            }
+        }
+    }
+
     void holder(Inventory &state, Row row, int type, bool shares = false)
     {
         using namespace Gff4::FieldId;
@@ -134,6 +245,7 @@ class InventoryCollector {
             list(SavegamePlotItems,owner.plot);
         }
         if (type != ScriptConst::OBJECT_TYPE_CREATURE) return;
+        loadCreature(owner,row);
         if (row.has(SavegameEquipmentActiveSet)) owner.activeSet = row.number(SavegameEquipmentActiveSet);
         if (row.has(SavegameEquipmentItems))
             for (auto current : row.children(SavegameEquipmentItems)) {

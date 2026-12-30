@@ -1,0 +1,278 @@
+#include "area.h"
+#include "combat.h"
+#include "inventory.h"
+#include "test_program.h"
+#include "Game/ScriptConstants.h"
+#include <cstdio>
+
+namespace {
+using namespace dao::vita::campaign;
+using namespace ScriptConst;
+using test::Program;
+
+void check(bool ok, const char *message)
+{
+    if (!ok) throw std::runtime_error(message);
+}
+template<class F> void reject(F f)
+{
+    try { f(); } catch (const std::runtime_error &) { return; }
+    throw std::runtime_error("Unexpected campaign attack acceptance");
+}
+AreaContext fixture(const CombatState &state)
+{
+    AreaContext ctx;
+    ctx.owner.id = ctx.hero = ctx.controlled = 5;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.party = {{5,"hero"}};
+    ctx.area.id = 4;
+    ctx.combat = &state;
+    ctx.handler = "attack";
+    ctx.location = [](unsigned id) -> std::optional<ScriptLocation> {
+        if (id != 5) return std::nullopt;
+        return ScriptLocation{4,{1,2,3},{1,0,0}};
+    };
+    return ctx;
+}
+void events()
+{
+    const auto order = AttackOrder::player(5,7);
+    const auto added = order.added(), received = order.received(), pending = order.pending();
+    check(added.type == 94 && added.creator == 5 && added.target == 5 &&
+          added.objects == std::vector<unsigned>{5} && added.integers == std::vector<int>{1},
+          "Player command event");
+    check(received.type == 90 && received.creator == 5 && received.target == 7 &&
+          received.objects.empty() && received.integers.empty(), "Order receipt event");
+    check(pending.type == 35 && pending.creator == 5 && pending.target == 5 &&
+          pending.integers == std::vector<int>{1,1} && pending.objects == std::vector<unsigned>{5,7},
+          "Attack pending event");
+    auto done = order.complete(COMMAND_FAILED_PATH_ACTION_REQUIRED,27);
+    check(done.type == 36 && done.objects == std::vector<unsigned>{5,7,27} &&
+          done.integers == std::vector<int>{1,-9} && order.complete(1).objects.size() == 2,
+          "Command completion event");
+    CombatState state;
+    auto ctx = fixture(state);
+    Inventory inventory;
+    inventory.holders[5].eventScript = "saved";
+    inventory.holders[5].disabledEvents.push_back(90);
+    ctx.inventory = &inventory;
+    auto explicitScript = added;
+    explicitScript.script = "override";
+    check(eventHandler(ctx,added) == "saved" && eventHandler(ctx,received).empty() &&
+          eventHandler(ctx,added,"placed") == "placed" && eventHandler(ctx,explicitScript) == "override",
+          "Actor event selection");
+    const AttackSetup melee;
+    check(melee.inStrikingReach(1,{},{3.2f,0,5}) &&
+          !melee.inStrikingReach(1,{},{3.21f,0,0}), "Melee strike reach");
+}
+
+void orders()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    ctx.nextCommandSequence = 0xffff;
+    auto event = AttackOrder::player(5,7).pending();
+    auto out = Program()
+        .integer(0).integer(1).integer(2).eventArg(1).call(566,2).self().call(533,4).record("attack")
+        .integer(0).integer(0).integer(0).integer(1).self().call(457,1).call(559,3)
+        .self().call(533,4).record("move")
+        .integer(2).integer(1).integer(0).scalar(1).integer(1).scalar(2).integer(0).eventArg(1)
+        .call(560,5).self().call(533,5).record("follow")
+        .integer(1).integer(1).scalar(.75f).call(578,1).self().call(533,4).record("wait")
+        .integer(1).integer(0).integer(0).integer(1).integer(2).integer(3).call(569,4)
+        .self().call(533,4).record("animation").run(ctx,event);
+    check(out.orders.size() == 5 && out.locals.size() == 5, "Missing orders");
+    for (const auto &local : out.locals) check(local.value == 1,"AddCommand result");
+    const auto &first = out.orders[0];
+    check(first.actor == 5 && first.command.sequence == 0xffff && first.front &&
+          !first.command.isStatic && first.mode == -1 && first.attack().target == 7 &&
+          first.attack().forcedResult == 2 && !first.attack().playerIssued, "Attack command");
+    const auto &move = out.orders[1].command;
+    check(move.sequence == 1 && move.type == COMMAND_TYPE_MOVE_TO_LOCATION &&
+          move.vectors.at(0) == ScriptVector{1,2,3} && move.vectors.at(1) == ScriptVector{1,0,0} &&
+          move.flags.at(1) && !move.flags.at(10), "Move-to-location arguments");
+    const auto &follow = out.orders[2];
+    check(follow.mode == 2 && follow.command.isStatic && follow.command.type == COMMAND_TYPE_MOVE_TO_OBJECT &&
+          follow.command.floats == std::vector<float>{2,2} && follow.command.objects.at(0) == 7 &&
+          follow.command.flags.at(5) && !follow.command.flags.at(1), "Move-to-object arguments");
+    check(out.orders[3].command.integers.at(0) == 750 && out.orders[4].command.integers.at(7) == 2 &&
+          out.orders[4].command.flags.at(4) == 1, "Wait and animation arguments");
+    reject([&] { Program().scalar(1e25f).call(578,1).run(ctx); });
+    ctx.pendingCommandCount = [](unsigned id) { return id == 5 ? 3u : 0u; };
+    auto ordered = Program()
+        .self().call(724,1).record("pending")
+        .integer(0).self().call(538,2).record("soft")
+        .integer(0).integer(0).scalar(.25f).call(578,1).self().call(533,4).record("wait")
+        .integer(1).self().call(538,2).record("hard")
+        .run(ctx);
+    check(ordered.locals.front().value == 3 && ordered.clearCommands.size() == 2 &&
+          ordered.commandEdits == std::vector<std::pair<bool,unsigned>>{{false,0},{true,0},{false,1}},
+          "Interleaved script commands");
+    reject([&] { Program().integer(0).self().call(538,2).record("clear")
+        .self().call(724,1).record("after").run(ctx); });
+}
+
+void actorInputs()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    auto event = AttackOrder::player(5,7).pending();
+    Inventory inventory;
+    ctx.inventory = &inventory;
+    reject([&] { Program().self().call(763,1).record("combatant").run(ctx); });
+    inventory.holders[5].combatantType = CREATURE_TYPE_NON_COMBATANT;
+    ctx.location = [](unsigned id) -> std::optional<ScriptLocation> {
+        if (id != 5 && id != 7) return std::nullopt;
+        return ScriptLocation{4,{1,2,3},{1,0,0}};
+    };
+    const auto out = Program()
+        .self().call(763,1).record("combatant")
+        .self().call(223,1).eventArg(1).call(223,1)
+        .op(Scripting::VMOpcode::Equal,Scripting::VMAuxCode::ObjectObject).record("local")
+        .self(false).call(223,1).self(false)
+        .op(Scripting::VMOpcode::Equal,Scripting::VMAuxCode::ObjectObject).record("absent")
+        .scalar(.25f).integer(7).self().call(479,3)
+        .integer(9).self().call(479,2)
+        .integer(7).self(false).call(479,2)
+        .scalar(3.5f).text("Rate").self().call(67,3)
+        .scalar(4.5f).text("rate").self().call(67,3)
+        .scalar(-42.f).text("rate").self(false).call(67,3)
+        .text("RATE").self().call(66,2).call(49,1).record("rate")
+        .run(ctx,event);
+    check(out.locals.at(0).value == CREATURE_TYPE_NON_COMBATANT && out.locals.at(1).value == 1 &&
+          out.locals.at(2).value == 1 && out.locals.at(3).value == 4, "Actor parameter reads");
+    check(out.soundSets.size() == 2 && out.soundSets[0].actor == 5 && out.soundSets[0].soundSet == 7 &&
+          out.soundSets[0].volume == .25f && out.soundSets[1].volume == 0, "Sound set requests");
+    Locals applied;
+    out.applyLocals(5,applied);
+    check(ctx.owner.locals.reals.empty() && out.reals.size() == 2 && applied.reals.at("rate") == 4.5f,
+          "Float local effects");
+}
+
+void activation()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    ctx.party.clear();
+    ctx.owner.type = OBJECT_TYPE_PLACEABLE;
+    ctx.owner.active = true;
+    ActiveEffects active;
+    ctx.effects = &active;
+    const auto hide = Program().integer(9).integer(6).integer(0).self().call(140,4).run(ctx);
+    check(hide.activeChanges.empty() && hide.interactive == false && hide.activationAnimations.size() == 1 &&
+          hide.activationAnimations[0].animation == 6 && hide.activationAnimations[0].visual == 9 &&
+          !hide.activationAnimations[0].enabling, "Deferred animated deactivation");
+    ctx.owner.active = false;
+    const auto show = Program().integer(6).integer(1).self().call(140,3)
+        .integer(6).integer(1).self().call(140,3).run(ctx);
+    check(show.activeChanges.size() == 1 && show.activeChanges.front().second &&
+          show.activationAnimations.size() == 1 && show.activationAnimations[0].enabling &&
+          show.activationAnimations[0].waitMs(953) == 763, "Enable before blending");
+    auto &list = active.byOwner[5];
+    for (unsigned i = 0; i < 6; ++i) {
+        auto &effect = list.emplace_back();
+        effect.id = 30+i;
+        effect.type = 7;
+        effect.flags = 1 << i;
+        effect.creator = 5;
+        effect.durationType = int(i+1);
+    }
+    list[0].invalid = true;
+    list[1].ability = 12;
+    list[1].animationPriority = 10;
+    auto immediate = Program().integer(6).integer(1).self().call(140,3).run(ctx);
+    check(immediate.activationAnimations.empty() && immediate.activeChanges.size() == 1,
+          "Skip animation under higher priority effect");
+    auto removed = Program()
+        .self().integer(12).integer(7).self().call(593,4)
+        .self(false).integer(-1).integer(0).self().call(593,4)
+        .integer(12).integer(7).self().call(177,3).record("remaining")
+        .self().call(192,1).record("flags")
+        .integer(6).integer(1).self().call(140,3).run(ctx);
+    check(removed.removals.size() == 2 && removed.removals.front().index == 1 &&
+          removed.removals.back().index == 2 && !list[1].invalid && removed.activationAnimations.size() == 1 &&
+          removed.locals.at(0).value == 0 && removed.locals.at(1).value == 56,
+          "Pending removals visible to queries");
+    reject([&] { active.applyRemovals({{5,1,31},{5,1,31}}); });
+    reject([&] { active.applyRemovals({{5,1,31},{5,2,33}}); });
+    reject([&] { active.applyRemovals({{5,3,33}}); });
+    check(!list[1].invalid && !list[2].invalid, "Atomic removal validation");
+    active.applyRemovals(removed.removals);
+    check(list[1].invalid && list[2].invalid && !list[3].invalid, "Commit removal effects");
+    reject([&] { active.applyRemovals(removed.removals); });
+}
+
+void combat()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    const auto order = AttackOrder::player(5,7);
+    auto &actor = state.begin(order);
+    reject([&] { state.begin(order); });
+    check(!actor.impact(0) && !actor.swing(WEAPONSTYLE_DUAL), "Premature strike");
+    auto staged = Program()
+        .self().call(539,1).call(541,1).record("command")
+        .self().call(539,1).call(628,1).record("player")
+        .integer(2).self().call(539,1).call(544,2).record("forced")
+        .self().call(522,1).eventArg(1).op(Scripting::VMOpcode::Equal,Scripting::VMAuxCode::ObjectObject)
+        .record("target")
+        .integer(1).self().call(716,2)
+        .scalar(.5f).self().call(353,2)
+        .scalar(1.25f).self().call(394,2)
+        .integer(4).call(19,1).integer(COMBAT_RESULT_MISS)
+        .integer(1).call(19,1).integer(COMBAT_RESULT_CRITICALHIT).self().call(691,5)
+        .run(ctx,order.pending());
+    check(staged.locals.at(0).value == 1 && staged.locals.at(1).value == 1 &&
+          staged.locals.at(2).value == 0 && staged.locals.at(3).value == 1, "Current command");
+    check(actor.impacts.empty() && actor.attackDurationMs == 0,"Uncommitted result");
+    state.apply(staged.combat);
+    check(actor.impacts.size() == 1 && actor.attackDurationMs == 500 && actor.aimLoopMs == 1250 &&
+          actor.commandResult == 1, "Attack commit");
+    const auto swing = actor.swing(WEAPONSTYLE_DUAL);
+    check(swing && swing->animationResult == 1 && swing->wieldMask == 3, "Dual wield swing");
+    auto hit = actor.impact(0), miss = actor.impact(1);
+    check(hit && miss && hit->source == 5 && hit->recipient == 5 && hit->event.type == 29 &&
+          hit->event.target == 7 && hit->event.objects == std::vector<unsigned>{5,7} &&
+          hit->event.integers == std::vector<int>{2,2} && miss->event.integers == std::vector<int>{3,-1},
+          "Self-directed impact delivery");
+    state.finish(5);
+    check(!actor.current && actor.previous && actor.target == 7 && !actor.impact(0) &&
+          actor.impacts.size() == 1 && actor.aimLoopMs == 0, "Late projectile state");
+    reject([&] { state.apply(staged.combat); });
+    const auto retrieved = Program()
+        .integer(2).self().call(695,2).call(604,1).record("type")
+        .integer(2).self().call(695,2).call(595,1).record("again")
+        .self().call(20,1).call(541,1).record("prior")
+        .self().call(539,1).call(541,1).record("current")
+        .run(ctx,hit->event);
+    check(retrieved.locals.at(0).value == 1 && retrieved.locals.at(1).value == 0 &&
+          retrieved.locals.at(2).value == 1 && retrieved.locals.at(3).value == 0 &&
+          actor.impacts.size() == 1, "One-shot impact retrieval");
+    state.apply(retrieved.combat);
+    check(actor.impacts.empty(),"Impact consumption");
+    state.begin(order);
+    for (unsigned id=10; id<16; ++id) {
+        ScriptEffect effect;
+        effect.id = id;
+        effect.type = 17;
+        actor.setHand(0,1,&effect);
+    }
+    check(actor.impacts.size() == 5 && !actor.takeImpact(10) && actor.takeImpact(11)->id == 11,
+          "Impact history limit");
+    ctx.combat = nullptr;
+    reject([&] { Program().integer(1).self().call(716,2).run(ctx); });
+}
+} // namespace
+
+int main() try
+{
+    events();
+    orders();
+    actorInputs();
+    activation();
+    combat();
+    return 0;
+} catch (const std::exception &e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

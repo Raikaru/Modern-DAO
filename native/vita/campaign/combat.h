@@ -1,0 +1,103 @@
+#pragma once
+
+#include "effect.h"
+#include "events.h"
+#include "location.h"
+#include <array>
+#include <limits>
+#include <optional>
+#include <string_view>
+
+namespace dao::vita::campaign {
+class Worksheets;
+struct AreaContext;
+struct Inventory;
+
+// RunEventScript selects the event table override, then the event's own
+// program, then the actor's saved or template handler.
+std::string eventHandler(const AreaContext &, const AreaEvent &, std::string_view fallback = {});
+
+enum class CommandClear { none, soft, hard };
+struct AttackOrder {
+    unsigned attacker{~0u}, target{~0u};
+    int forcedResult{};
+    bool playerIssued{};
+
+    static AttackOrder player(unsigned attacker, unsigned target);
+    CommandClear clearMode(const Worksheets &, bool repeating, unsigned previousTarget) const;
+    // Deliver added on the attacker before queue insertion, received
+    // after insertion, and pending only when the strike is due.
+    AreaEvent added() const;
+    AreaEvent received() const;
+    AreaEvent pending() const;
+    AreaEvent complete(int result, unsigned pathBlocker = ~0u) const;
+};
+
+struct AttackSetup {
+    unsigned mainHand{~0u}, offHand{~0u};
+    int style{}; // ScriptConst::WEAPONSTYLE_*
+    bool humanoid{}, ranged{};
+    float reach{}; // Ranged reach before the personal-space adjustment.
+    static AttackSetup load(const AreaContext &, unsigned attacker);
+    float approach(float personalSpaces) const;
+    // The PC engine gives melee swings another metre after approach.
+    bool inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint) const;
+};
+
+struct AttackHand {
+    int result{};
+    unsigned target{~0u}, effectId{~0u};
+};
+struct SwingResult {
+    int animationResult{}, wieldMask{};
+};
+struct AttackState {
+    unsigned actor{~0u}, target{~0u};
+    std::optional<AttackOrder> current, previous;
+    int commandResult{std::numeric_limits<int>::min()}, attackDurationMs{}, aimLoopMs{};
+    std::array<AttackHand,2> hands{};
+    std::vector<ScriptEffect> impacts;
+    void setHand(unsigned hand, int result, const ScriptEffect *effect);
+    std::optional<ScriptEffect> takeImpact(unsigned effectId);
+    std::optional<SwingResult> swing(int weaponStyle) const;
+    // Queue the returned self-signal on the animation or projectile
+    // impact marker. Hand 0 is main and hand 1 is off-hand.
+    std::optional<Signal> impact(unsigned hand) const;
+};
+
+// A dispatch only copies records for actors it writes. Commit those with
+// the other script effects once the entire invocation succeeds.
+using CombatChanges = std::map<unsigned,AttackState>;
+struct CombatState {
+    CombatChanges actors;
+    const AttackState *find(unsigned actor) const;
+    AttackState &begin(const AttackOrder &);
+    void finish(unsigned actor);
+    void validate(const CombatChanges &) const;
+    void apply(const CombatChanges &);
+};
+
+// Script-visible command arguments, indexed as in CDataArrays. A move
+// to a location carries position and facing vectors. Location area IDs
+// do not participate in the original command.
+struct ActorCommand {
+    int type{};
+    unsigned sequence{};
+    bool playerIssued{}, isStatic{};
+    std::vector<int> integers, flags;
+    std::vector<float> floats;
+    std::vector<unsigned> objects;
+    std::vector<ScriptVector> vectors;
+    std::vector<std::string> strings;
+    bool operator==(const ActorCommand &) const;
+    static ActorCommand attack(const AttackOrder &);
+};
+struct CommandRequest {
+    unsigned actor;
+    ActorCommand command;
+    bool front{};
+    int mode{-1}; // -1 selects the mode from the command worksheet.
+    CommandClear clearMode(const Worksheets &, bool repeating, unsigned previousTarget) const;
+    AttackOrder attack() const;
+};
+} // namespace dao::vita::campaign

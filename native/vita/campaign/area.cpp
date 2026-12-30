@@ -1,6 +1,7 @@
 #include "area.h"
 #include "bank.h"
 #include "commands.h"
+#include "combat_vm.h"
 #include "dialog.h"
 #include "inventory.h"
 #include "location_commands.h"
@@ -19,6 +20,7 @@
 #include <deque>
 #include <limits>
 #include <memory>
+#include <set>
 #include <stdexcept>
 
 namespace dao::vita::campaign {
@@ -27,7 +29,15 @@ namespace {
 enum AreaCommand {
     TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
     NewEffect = 19, EffectValid = 595, ApplyEffect = 597,
+    SetAttackDuration = 353, SetAimLoopDuration = 394, GetAttackTarget = 522,
+    HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
+    AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
+    GetEffectsFlags = 192, RemoveEffectsByParameters = 593,
+    GetItemStat = 305, GetCommandQueueSize = 724,
+    GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
+    GetWeaponRating = 693, GetWeaponDamage = 699, GetCreatureStrength = 700,
+    GetWeaponStrength = 701, GetWeaponPenetration = 703, EffectDamage = 833, EffectImpact = 834,
     EffectType = 604, EffectFlags = 605, EffectAnimation = 607, EffectDurationType = 608,
     SetEffectFlags = 609, SetEffectAnimation = 611, EffectCreator = 612, SetEffectCreator = 613,
     EffectId = 614, EffectAbility = 620, SetEffectAbility = 621,
@@ -45,7 +55,8 @@ enum AreaCommand {
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
     ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
     GetBackpackSize = 404, SetBackpackSize = 405,
-    GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
+    GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
+    GetLocalObject = 72, GetParty = 83,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
@@ -55,7 +66,7 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
-    ActivateSound = 487, SetMusicVolume = 488,
+    PlaySoundSet = 479, ActivateSound = 487, SetMusicVolume = 488,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
@@ -108,7 +119,9 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     std::deque<AreaEvent> events;
     std::deque<ScriptEffect> effects;
     detail::LocationValues locations;
+    detail::CommandValues actionCommands;
     std::map<const ScriptEffect *,ScriptEffect> snapshots;
+    std::set<const ScriptEffect *> removed;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
@@ -166,6 +179,39 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!vm.StackPopEngineStructure(effectKind, &p)) invalid();
         return static_cast<const ScriptEffect *>(p);
     }
+    const AttackState *combatState(unsigned actor) const
+    {
+        if (auto it = out.combat.find(actor); it != out.combat.end()) return &it->second;
+        if (!context.combat) throw UnsupportedScript("Missing live combat state");
+        return context.combat->find(actor);
+    }
+    AttackState &editCombat(unsigned actor)
+    {
+        const auto *source = combatState(actor);
+        auto [it,added] = out.combat.try_emplace(actor);
+        if (added) {
+            if (source) it->second = *source;
+            else it->second.actor = actor;
+        }
+        return it->second;
+    }
+    void actorOrder(int argc)
+    {
+        if (argc != 4 && argc != 5) invalid();
+        const auto id = object();
+        const auto *command = actionCommands.read(vm);
+        const bool front = integer() == 1;
+        const bool fixed = integer() != 0;
+        const int mode = argc == 5 ? integer() : -1;
+        const bool valid = command && ccObject(id);
+        if (valid) {
+            if (out.orders.size() >= 256) throw std::runtime_error("Actor order limit");
+            out.commandEdits.emplace_back(true,unsigned(out.orders.size()));
+            auto &request = out.orders.emplace_back(CommandRequest{id,*command,front,mode});
+            request.command.isStatic = fixed;
+        }
+        vm.StackPushInteger(valid);
+    }
     void pushEffect(ScriptEffect value)
     {
         if (effects.size() >= 256) throw std::runtime_error("Too many script effect updates");
@@ -181,7 +227,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             throw UnsupportedScript("Missing area-of-effect creator");
         return id;
     }
-    void newEffect(int type)
+    ScriptEffect makeEffect(int type)
     {
         ScriptEffect value;
         value.type = type;
@@ -202,7 +248,45 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 }
             }
         }
-        pushEffect(std::move(value));
+        return value;
+    }
+    void weaponStat(int command)
+    {
+        const auto actor = object();
+        if (command == GetCreatureStrength) {
+            vm.StackPushInteger(creature(actor) ? 0 : -1);
+            return;
+        }
+        const auto target = command == GetWeaponPenetration ? object() : ~0u;
+        const auto hand = integer();
+        // GetWeaponCombatStat resolves OBJECT_INVALID as the strength
+        // target, leaving its initial value unchanged on the PC.
+        if (command == GetWeaponStrength || !creature(actor) ||
+            (command == GetWeaponPenetration && !creature(target))) {
+            if (command == GetWeaponDamage) vm.StackPushInteger(-1);
+            else vm.StackPushFloat(-.1f);
+            return;
+        }
+        const auto &items = inventory();
+        auto it = items.holders.find(actor);
+        if (it == items.holders.end()) throw UnsupportedScript("Missing actor weapons");
+        const auto slot = hand == 1 ? ScriptConst::INVENTORY_SLOT_MAIN : ScriptConst::INVENTORY_SLOT_OFFHAND;
+        std::uint32_t value = 0;
+        for (const auto &item : it->second.equipped) {
+            if (item.slot != unsigned(slot) || item.set != it->second.activeSet) continue;
+            const auto base = items.items.at(item.id).base;
+            const unsigned column = command == GetWeaponRating ? 0xa2ce7725 :
+                                    command == GetWeaponDamage ? 0x3f1a84f6 : 0x16731bcd;
+            value = worksheets().number(6,base,column).value_or(0);
+            break;
+        }
+        if (command == GetWeaponDamage) vm.StackPushInteger(int(value));
+        else {
+            float rating;
+            std::memcpy(&rating,&value,sizeof(rating));
+            if (!std::isfinite(rating)) throw std::runtime_error("Invalid weapon statistic");
+            vm.StackPushFloat(rating);
+        }
     }
     const Inventory &inventory() const
     {
@@ -279,6 +363,51 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         vm.StackPushInteger(value);
     }
+    const std::vector<ScriptEffect> &activeList(unsigned target) const
+    {
+        if (!context.effects) throw UnsupportedScript("Missing active effects");
+        // ApplyEffect can consume, transform or invalidate an effect.
+        // Don't guess the result of a host handler still awaiting commit.
+        for (const auto &pending : out.applications) if (pending.target == target)
+            throw UnsupportedScript("Pending effect application on queried object");
+        const auto &lists = context.effects->byOwner;
+        const auto it = lists.find(target);
+        static const std::vector<ScriptEffect> empty;
+        return it == lists.end() ? empty : it->second;
+    }
+    void removeEffects()
+    {
+        const auto target = object();
+        EffectQuery query;
+        query.type = integer();
+        query.ability = std::max(0,integer());
+        query.creator = object();
+        if (target == ~0u) return;
+        const auto &list = activeList(target);
+        for (unsigned index = 0; index < list.size(); ++index) {
+            const auto &effect = list[index];
+            // EffectsHolder::RemoveMatchingEffects protects synchronised
+            // and death effects from ordinary script-initiated removal.
+            if (!query.matches(effect) || (effect.durationType >= 4 && effect.durationType <= 6)) continue;
+            if (removed.insert(&effect).second)
+                out.removals.push_back({target,index,effect.id});
+        }
+    }
+    int effectsFlags(unsigned target)
+    {
+        if (!ccObject(target)) return 0;
+        int flags = 0;
+        if (creature(target)) {
+            if (!context.worksheets || !context.appearance)
+                throw UnsupportedScript("Missing creature effect defaults");
+            const auto appearance = context.appearance(target);
+            flags = int(context.worksheets->number(2,int(appearance),0x88d2a3e7).value_or(0));
+            ++out.worksheetReads;
+        }
+        for (const auto &effect : activeList(target))
+            if (!effect.invalid && !removed.count(&effect)) flags |= effect.flags;
+        return flags;
+    }
     void queryEffects(int command, int argc)
     {
         EffectQuery query;
@@ -305,14 +434,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         ScriptArray::StructureArray result;
         for (const auto id : owners) {
-            if (!context.effects) throw UnsupportedScript("Missing active effects");
-            // ApplyEffect can consume, transform or invalidate an effect.
-            // Don't guess the result of a host handler still awaiting commit.
-            for (const auto &pending : out.applications) if (pending.target == id)
-                throw UnsupportedScript("Pending effect application on queried object");
-            const auto list = context.effects->byOwner.find(id);
-            if (list == context.effects->byOwner.end()) continue;
-            for (const auto &e : list->second) if (query.matches(e)) {
+            for (const auto &e : activeList(id)) if (query.matches(e) && !removed.count(&e)) {
                 if (command == HasEffect) {
                     vm.StackPushInteger(1);
                     return;
@@ -330,6 +452,14 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             ScriptArray values(effectKind, &result);
             if (!vm.StackPushArray(&values)) invalid();
         }
+    }
+    const ScriptEffect *topAnimation(unsigned target) const
+    {
+        const ScriptEffect *best = nullptr;
+        for (const auto &effect : activeList(target))
+            if (!effect.invalid && !removed.count(&effect) && effect.animationPriority > 0 &&
+                (!best || effect.animationPriority >= best->animationPriority)) best = &effect;
+        return best;
     }
     void readEffect(int command)
     {
@@ -491,6 +621,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         for (auto it = out.locals.rbegin(); it != out.locals.rend(); ++it)
             if (it->object == id && it->name == name) return it->value;
         return lookup(owner(id).locals.integers, name);
+    }
+    float localFloat(unsigned id, const std::string &name) const
+    {
+        for (auto it = out.reals.rbegin(); it != out.reals.rend(); ++it)
+            if (it->object == id && it->name == name) return it->value;
+        return lookup(owner(id).locals.reals, name);
     }
     std::string localString(unsigned id, const std::string &name) const
     {
@@ -981,7 +1117,8 @@ public:
         // ReserveSpace initializes an engine-structure local to null.
         // Events, effects and locations are immutable until the dispatch ends.
         if (!p && unsigned(type) <= 5) return nullptr;
-        if (type != 0 && type != effectKind && type != detail::LocationValues::kind) invalid();
+        if (type != 0 && type != effectKind && type != detail::LocationValues::kind &&
+            type != detail::CommandValues::kind) invalid();
         return p;
     }
     int CompareGameDefinedStructure(int type, void *left, void *right) override
@@ -989,6 +1126,8 @@ public:
         if (!left || !right) return false;
         if (type == detail::LocationValues::kind)
             return *static_cast<const ScriptLocation *>(left) == *static_cast<const ScriptLocation *>(right);
+        if (type == detail::CommandValues::kind)
+            return *static_cast<const ActorCommand *>(left) == *static_cast<const ActorCommand *>(right);
         if (type == effectKind)
             return static_cast<const ScriptEffect *>(left)->id == static_cast<const ScriptEffect *>(right)->id;
         if (type != 0) invalid();
@@ -1035,7 +1174,148 @@ public:
         };
         const auto &p = context.placeable;
         switch (id) {
-        case NewEffect: arity(1); newEffect(integer()); break;
+        case NewEffect: arity(1); pushEffect(makeEffect(integer())); break;
+        case EffectDamage: case EffectImpact: {
+            arity(id == EffectImpact ? 5 : 4);
+            auto effect = makeEffect(id == EffectImpact ? 0x400 : 0x3f5);
+            effect.floats.push_back(real());
+            if (id == EffectImpact) effect.objects.push_back(object());
+            effect.integers = {integer(),integer(),integer()};
+            pushEffect(std::move(effect));
+            break;
+        }
+        case GetWeaponRating: case GetWeaponDamage: case GetCreatureStrength:
+        case GetWeaponStrength: case GetWeaponPenetration:
+            arity(id == GetCreatureStrength ? 1 : id == GetWeaponPenetration ? 3 : 2);
+            weaponStat(id);
+            break;
+        case AddCommand: actorOrder(argc); break;
+        case GetCommandQueueSize: {
+            arity(1);
+            const auto actor = object();
+            unsigned count = 0;
+            if (ccObject(actor)) {
+                if (!context.pendingCommandCount)
+                    throw UnsupportedScript("Missing pending command count");
+                // Clear modes can remove existing commands and notify other
+                // actors. A queued mutation needs a host preview before read.
+                for (const auto &op : out.orders) if (op.actor == actor)
+                    throw UnsupportedScript("Pending command insert before count");
+                for (const auto &op : out.clearCommands) if (op.first == actor)
+                    throw UnsupportedScript("Pending command clear before count");
+                count = context.pendingCommandCount(actor);
+            }
+            vm.StackPushInteger(int(count));
+            break;
+        }
+        case HasDeathEffect: {
+            if (argc != 1 && argc != 2) invalid();
+            const auto actor = object();
+            const bool flagged = argc > 1 && integer() > 0;
+            const auto *top = creature(actor) ? topAnimation(actor) : nullptr;
+            const bool dying = top && top->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH;
+            if (dying && flagged) throw UnsupportedScript("Missing death effect engine flag");
+            vm.StackPushInteger(dying);
+            break;
+        }
+        case GetGameDifficulty: arity(0); vm.StackPushInteger(context.difficultyLevel); break;
+        case CombatantType: case GetCreatureRank: case GetClassRank: {
+            arity(id == GetClassRank ? 2 : 1);
+            const auto actor = object();
+            const auto classId = id == GetClassRank ? integer() : 0;
+            if (!creature(actor)) vm.StackPushInteger(0);
+            else {
+                const auto &holders = inventory().holders;
+                auto it = holders.find(actor);
+                if (it == holders.end()) throw UnsupportedScript("Missing creature metadata");
+                const auto &record = it->second;
+                if (id == CombatantType) {
+                    if (!record.combatantType) throw UnsupportedScript("Missing creature combatant type");
+                    vm.StackPushInteger(*record.combatantType);
+                } else if (id == GetCreatureRank) {
+                    if (!record.rank) throw UnsupportedScript("Missing creature rank");
+                    vm.StackPushInteger(*record.rank);
+                } else {
+                    if (!record.classRanks) throw UnsupportedScript("Missing class ranks");
+                    auto rank = record.classRanks->find(classId);
+                    vm.StackPushInteger(rank == record.classRanks->end() ? 0 : rank->second);
+                }
+            }
+            break;
+        }
+        case WeaponStyle: case IsHumanoid: {
+            arity(1);
+            const auto actor = object();
+            if (!creature(actor)) vm.StackPushInteger(0);
+            else {
+                const auto setup = AttackSetup::load(context,actor);
+                vm.StackPushInteger(id == WeaponStyle ? setup.style : int(setup.humanoid));
+            }
+            break;
+        }
+        case GetAttackTarget: {
+            arity(1);
+            const auto actor = object();
+            const auto *state = creature(actor) ? combatState(actor) : nullptr;
+            vm.StackPushObject(state ? int(state->target) : -1);
+            break;
+        }
+        case SetCommandResult: {
+            arity(2);
+            const auto actor = object();
+            const auto result = integer();
+            if (ccObject(actor)) editCombat(actor).commandResult = result;
+            break;
+        }
+        case SetAttackDuration: case SetAimLoopDuration: {
+            arity(2);
+            const auto actor = object();
+            const int ms = detail::milliseconds(real());
+            if (creature(actor)) {
+                auto &state = editCombat(actor);
+                if (id == SetAttackDuration) state.attackDurationMs = ms;
+                else state.aimLoopMs = ms;
+            }
+            break;
+        }
+        case SetAttackResult: {
+            arity(5);
+            const auto actor = object();
+            const int main = integer();
+            const auto *primary = effectValue();
+            const int off = integer();
+            const auto *secondary = effectValue();
+            if (creature(actor)) {
+                const auto *state = combatState(actor);
+                if (state && state->current) {
+                    auto &writable = editCombat(actor);
+                    writable.setHand(0,main,primary);
+                    writable.setHand(1,off,secondary);
+                }
+            }
+            break;
+        }
+        case RetrieveImpact: {
+            arity(2);
+            const auto actor = object();
+            const auto key = unsigned(integer());
+            std::optional<ScriptEffect> effect;
+            if (creature(actor) && combatState(actor)) effect = editCombat(actor).takeImpact(key);
+            if (effect) pushEffect(std::move(*effect));
+            else if (!vm.StackPushEngineStructure(effectKind,nullptr)) invalid();
+            break;
+        }
+        case PlaySoundSet: {
+            if (argc != 2 && argc != 3) invalid();
+            const auto actor = object();
+            const auto soundSet = integer();
+            const auto volume = argc == 3 ? real() : 0.f;
+            if (creature(actor)) {
+                if (out.soundSets.size() >= 512) throw std::runtime_error("Creature sound limit");
+                out.soundSets.push_back({actor,soundSet,volume});
+            }
+            break;
+        }
         case ActivateSound: case SetMusicVolume: {
             arity(2);
             auto tag = text();
@@ -1087,6 +1367,15 @@ public:
             if (id == CountItems)
                 vm.StackPushInteger(target == ~0u ? 0 : belongings(target).count(target,tag));
             else vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).first(target,tag)));
+            break;
+        }
+        case GetItemStat: {
+            arity(2);
+            const auto id = object();
+            const auto stat = integer();
+            const auto *entry = id == ~0u ? nullptr : inventory().find(id);
+            if (entry && !context.worksheets) throw UnsupportedScript("Missing item stat worksheets");
+            vm.StackPushFloat(entry ? entry->stat(*context.worksheets,stat) : 0.f);
             break;
         }
         case GetBaseItem: case GetItemMaterial: case GetItemAbility: case ItemDamaged:
@@ -1173,10 +1462,15 @@ public:
             const auto target = object();
             const bool hard = integer() == 1;
             const bool success = ccObject(target);
-            if (success) out.clearCommands.emplace_back(target,hard);
+            if (success) {
+                out.commandEdits.emplace_back(false,unsigned(out.clearCommands.size()));
+                out.clearCommands.emplace_back(target,hard);
+            }
             vm.StackPushInteger(success);
             break;
         }
+        case GetEffectsFlags: arity(1); vm.StackPushInteger(effectsFlags(object())); break;
+        case RemoveEffectsByParameters: arity(4); removeEffects(); break;
         case GetEffects: case HasEffect: case EffectsByCreator: queryEffects(id, argc); break;
         case EffectType: case EffectValid: case EffectId: case EffectFlags: case EffectAnimation:
         case EffectCreator: case EffectAbility: case EffectDurationType:
@@ -1645,9 +1939,20 @@ public:
             const auto obj = object();
             const auto enabled = integer() != 0;
             const int animation = argc >= 3 ? integer() : 0;
-            if (argc >= 4) integer(); // VFX for animated activation
-            if (obj == ~0u || activeObject(obj) == enabled) break;
-            if (animation) throw UnsupportedScript("Missing activation animation");
+            const int visual = argc >= 4 ? integer() : 0;
+            if (!ccObject(obj) || activeObject(obj) == enabled) break;
+            if (animation && !topAnimation(obj)) {
+                if (out.activationAnimations.size() >= 1024) throw std::runtime_error("Activation animation limit");
+                out.activationAnimations.push_back({obj,enabled,animation,visual});
+                // Disable interaction immediately. PLAY_ANIMATION finishes
+                // deactivation later, whereas enabling precedes PLAY + WAIT.
+                if (!enabled) {
+                    if (obj == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                        out.interactive = false;
+                    else out.interactionChanges.emplace_back(obj,false);
+                    break;
+                }
+            }
             // CCCreature::SetActive protects members of the active party.
             if (!enabled && std::any_of(context.party.begin(),context.party.end(),
                 [=](const auto &member) { return member.id == obj; })) break;
@@ -1658,15 +1963,20 @@ public:
         case GetArea: {
             arity(1);
             const auto obj = object();
-            vm.StackPushObject((obj == context.owner.id && obj != context.module.id) || actor(obj)
-                               ? int(context.area.id) : -1);
+            // A resident NPC may belong to neither the party nor the
+            // dispatch owner. Check its actual scene before deciding
+            // that a pending attack crosses an area boundary.
+            const auto location = obj != ~0u && context.location ? context.location(obj) : std::nullopt;
+            const bool local = obj != ~0u && ((obj == context.owner.id && obj != context.module.id &&
+                                obj != context.area.id) || partyContains(obj));
+            vm.StackPushObject(location ? int(location->area) : local ? int(context.area.id) : -1);
             break;
         }
         case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;
         case GetGameMode: arity(0); vm.StackPushInteger(context.gameMode); break;
         case GetLocalInt: case GetLocalString: case GetLocalResource:
-        case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: {
-            arity(id == SetLocalInt || id == SetLocalString ? 3 : 2);
+        case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: case SetLocalFloat: {
+            arity(id == SetLocalInt || id == SetLocalString || id == SetLocalFloat ? 3 : 2);
             const auto target = object();
             auto name = key(text());
             if (target == ~0u) {
@@ -1681,13 +1991,14 @@ public:
                     vm.StackPushResource(&empty);
                 }
                 if (id == SetLocalInt) integer();
+                if (id == SetLocalFloat) real();
                 if (id == SetLocalString) text();
                 break;
             }
             const auto &obj = owner(target);
             if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
             if (id == GetLocalString) pushText(localString(obj.id, name).c_str());
-            if (id == GetLocalFloat) vm.StackPushFloat(lookup(obj.locals.reals, name));
+            if (id == GetLocalFloat) vm.StackPushFloat(localFloat(obj.id, name));
             if (id == GetLocalObject) {
                 const auto it = obj.locals.objects.find(name);
                 vm.StackPushObject(it == obj.locals.objects.end() ? -1 : int(it->second));
@@ -1697,6 +2008,7 @@ public:
                 vm.StackPushResource(&resource);
             }
             if (id == SetLocalInt) out.locals.push_back({obj.id, std::move(name), integer()});
+            if (id == SetLocalFloat) out.reals.push_back({obj.id, std::move(name), real()});
             if (id == SetLocalString) out.strings.push_back({obj.id, std::move(name), text()});
             break;
         }
@@ -1829,7 +2141,8 @@ public:
             if (argc == 8) text();
             break;
         default:
-            if (!locations.execute(vm,context,id,argc))
+            if (!locations.execute(vm,context,id,argc) &&
+                !actionCommands.execute(vm,context,out,locations,id,argc))
                 throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
         }
         return Scripting::VMError::Success;
@@ -1841,6 +2154,7 @@ void AreaEffects::applyLocals(unsigned object, Locals &target) const
 {
     for (auto &op : locals) if (op.object == object) target.integers[op.name] = op.value;
     for (auto &op : strings) if (op.object == object) target.strings[op.name] = op.value;
+    for (auto &op : reals) if (op.object == object) target.reals[op.name] = op.value;
 }
 
 void Scripts::add(std::string name, std::vector<std::uint8_t> ncs)

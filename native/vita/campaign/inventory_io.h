@@ -5,6 +5,41 @@
 #include "utf.h"
 
 namespace dao::vita::campaign::binary {
+inline void putCommand(Writer &out, const ActorCommand &value)
+{
+    require(unsigned(value.type) < 256 && value.sequence == 0 && value.vectors.empty());
+    out.number(value.type);
+    out.number(unsigned(value.isStatic) | (unsigned(value.playerIssued) << 1));
+    auto put = [&](const auto &array, auto emit) {
+        require(array.size() <= 4096);
+        out.count(array);
+        for (const auto &v : array) emit(v);
+    };
+    put(value.integers,[&](int n){ out.number(n); });
+    put(value.flags,[&](int n){ require(unsigned(n) <= 255); out.number(n); });
+    put(value.floats,[&](float f){ out.scalar(f); });
+    put(value.objects,[&](unsigned id){ out.number(id); });
+    put(value.strings,[&](const auto &s){ out.write(s); });
+}
+inline ActorCommand getCommand(Reader &in)
+{
+    ActorCommand value;
+    value.type = int(in.count(255));
+    const auto flags = in.count(3);
+    value.isStatic = flags & 1;
+    value.playerIssued = flags & 2;
+    for (auto i = in.count(4096); i; --i) value.integers.push_back(int(in.number()));
+    for (auto i = in.count(4096); i; --i) value.flags.push_back(int(in.count(255)));
+    for (auto i = in.count(4096); i; --i) value.floats.push_back(in.scalar());
+    for (auto i = in.count(4096); i; --i) value.objects.push_back(in.number());
+    for (auto i = in.count(4096); i; --i) {
+        auto valueText = in.read<std::string>(65536*4);
+        require(valueText.find('\0') == valueText.npos);
+        value.strings.push_back(std::move(valueText));
+    }
+    return value;
+}
+
 inline void putInventory(Writer &out, const Inventory &inventory)
 {
     inventory.validate();
@@ -14,7 +49,34 @@ inline void putInventory(Writer &out, const Inventory &inventory)
         out.number(id);
         out.number(row.type);
         out.number(row.shared);
-        out.number(row.activeSet);
+        // The original bit-zero weapon set remains readable without
+        // the optional script and pose data used for campaign orders.
+        const auto fields = row.activeSet | (unsigned(bool(row.eventScript)) << 1) |
+                            (unsigned(!row.disabledEvents.empty()) << 2) |
+                            (unsigned(bool(row.orientation)) << 3) |
+                            (unsigned(bool(row.combatantType)) << 4) |
+                            (unsigned(bool(row.rank)) << 5) |
+                            (unsigned(bool(row.classRanks)) << 6) |
+                            (unsigned(bool(row.orders)) << 7);
+        out.number(fields);
+        if (row.eventScript) out.write(*row.eventScript);
+        if (!row.disabledEvents.empty()) {
+            out.count(row.disabledEvents);
+            for (auto id : row.disabledEvents) out.number(id);
+        }
+        if (row.orientation) for (auto value : *row.orientation) out.scalar(value);
+        if (row.combatantType) out.number(*row.combatantType);
+        if (row.rank) out.number(*row.rank);
+        if (row.classRanks) {
+            out.count(*row.classRanks);
+            for (auto [id,rank] : *row.classRanks) { out.number(id); out.number(rank); }
+        }
+        if (row.orders) {
+            out.number(bool(row.orders->current));
+            if (row.orders->current) putCommand(out,*row.orders->current);
+            out.count(row.orders->pending);
+            for (const auto &cmd : row.orders->pending) putCommand(out,cmd);
+        }
         out.number(row.capacity);
         out.count(row.equipped);
         for (const auto &e : row.equipped) {
@@ -45,6 +107,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
         // values. Keep missing traits distinct from explicitly cleared ones.
         if (item.traits)
             flags |= 0x10 | (unsigned(item.traits->stealable)<<5) | (unsigned(item.traits->unique)<<8);
+        if (item.traits && item.traits->hasRunes)
+            flags |= 0x40 | (unsigned(*item.traits->hasRunes) << 7);
         out.number(flags);
         if (item.traits) out.number(item.traits->materialProgression);
     }
@@ -63,7 +127,27 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        row.activeSet = in.count(1);
+        const auto fields = in.count(255);
+        row.activeSet = fields & 1;
+        if (fields & 2) row.eventScript = in.text();
+        if (fields & 4) {
+            for (auto i = in.count(4096,1); i; --i) row.disabledEvents.push_back(int(in.number()));
+        }
+        if (fields & 8) for (auto &value : row.orientation.emplace()) value = in.scalar();
+        if (fields & 16) row.combatantType = int(in.number());
+        if (fields & 32) row.rank = int(in.number());
+        if (fields & 64) {
+            auto &classes = row.classRanks.emplace();
+            for (auto i = in.count(1024); i; --i) {
+                const int key = int(in.number());
+                require(classes.emplace(key,int(in.number())).second);
+            }
+        }
+        if (fields & 128) {
+            auto &orders = row.orders.emplace();
+            if (in.count(1)) orders.current = getCommand(in);
+            for (auto i = in.count(1024); i; --i) orders.pending.push_back(getCommand(in));
+        }
         row.capacity = int(in.number());
         for (auto i = in.count(510); i; --i)
             row.equipped.push_back({in.number(),in.count(254),in.count(1)});
@@ -91,8 +175,9 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         item.ability = int(in.number());
         item.material = int(in.number());
         const auto bits = in.number();
-        require(!(bits & ~0xff3fu) && ((bits & 0x10) || bits < 16));
+        require(bits < 0x10000 && ((bits & 0x10) || bits < 16) && (!(bits & 0x80) || (bits & 0x40)));
         if (bits & 0x10) item.traits = ItemTraits{std::uint8_t(bits>>8), bool(bits & 0x20), int(in.number())};
+        if (bits & 0x40) item.traits->hasRunes = bool(bits & 0x80);
         item.plot = bits & 1;
         item.damaged = bits & 2;
         item.droppable = bits & 4;

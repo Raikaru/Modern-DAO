@@ -282,6 +282,10 @@ struct Scene {
             return it->second;
         });
         context.teams = &teams;
+        if (context.inventory)
+            for (const auto &[id,holder] : context.inventory->holders)
+                if (holder.orientation)
+                    directions[id] = ScriptLocation::rotated(context.area.id,{},*holder.orientation).orientation;
         context.location = [this,areaId=context.area.id](unsigned id) -> std::optional<ScriptLocation> {
             auto it = positions.find(id);
             if (it == positions.end()) return std::nullopt;

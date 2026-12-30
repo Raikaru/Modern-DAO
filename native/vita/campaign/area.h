@@ -3,6 +3,7 @@
 #include "item.h"
 #include "location.h"
 #include "events.h"
+#include "combat.h"
 #include "properties.h"
 #include "teams.h"
 #include "hostility.h"
@@ -151,6 +152,15 @@ struct AreaContext {
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
     const Progression *progression{};
     const Inventory *inventory{};
+    const CombatState *combat{};
+    // Supply the full current/previous queue when movement and ability
+    // commands coexist with attacks. The combat-only replay uses its
+    // attack records directly.
+    std::function<std::optional<ActorCommand>(unsigned actor, bool previous)> actorCommand;
+    // GetCommandQueueSize reads commandQueue, excluding the current action.
+    std::function<unsigned(unsigned actor)> pendingCommandCount;
+    unsigned nextCommandSequence{1};
+    int difficultyLevel{1}; // CClientOptions::RegisterOption default
 };
 struct LocalWrite {
     unsigned object;
@@ -160,6 +170,24 @@ struct LocalWrite {
 struct StringWrite {
     unsigned object;
     std::string name, value;
+};
+struct RealWrite {
+    unsigned object;
+    std::string name;
+    float value;
+};
+struct CreatureSound {
+    unsigned actor;
+    int soundSet;
+    float volume;
+};
+struct ActivationAnimation {
+    unsigned object;
+    bool enabling;
+    int animation, visual;
+    // CCObject::BlendLength(length,-2) takes 20 percent. The clip length
+    // comes from the loaded model, never from the script's animation ID.
+    int waitMs(int lengthMs) const { return lengthMs - lengthMs / 5; }
 };
 struct CutsceneRequest {
     std::string resource;
@@ -219,6 +247,7 @@ struct AreaEffects {
     std::optional<int> state;
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
+    std::vector<RealWrite> reals;
     std::vector<MapChange> map;
     std::optional<Journey> journey;
     std::optional<CutsceneRequest> cutscene;
@@ -256,6 +285,15 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
     std::vector<AreaAudioChange> audio;
+    std::vector<CreatureSound> soundSets;
+    std::vector<ActivationAnimation> activationAnimations;
+    std::vector<EffectRemoval> removals;
+    CombatChanges combat;
+    std::vector<CommandRequest> orders;
+    // Preserve interleaved script writes. True indexes orders, false
+    // indexes clearCommands. Neither list is reordered by priority here.
+    std::vector<std::pair<bool,unsigned>> commandEdits;
+    std::optional<unsigned> nextCommandSequence;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

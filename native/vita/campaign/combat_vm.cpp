@@ -1,0 +1,159 @@
+#include "combat_vm.h"
+#include "area.h"
+#include "location_commands.h"
+#include "CVirtualMachine.h"
+#include "Game/ScriptConstants.h"
+
+#include <cmath>
+#include <limits>
+
+namespace dao::vita::campaign::detail {
+namespace {
+using namespace ScriptConst;
+enum OrderCommand {
+    Previous = 20, Current = 539, Type = 541, Priority = 730,
+    GetInteger = 544, GetFloat = 546, GetObject = 550, PlayerIssued = 628,
+    MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578
+};
+
+void check(bool ok)
+{
+    if (!ok) throw std::runtime_error("Unexpected actor command argument");
+}
+template <class T> T at(const std::vector<T> &v, int index, T fallback)
+{
+    return unsigned(index) < v.size() ? v[unsigned(index)] : fallback;
+}
+} // namespace
+
+int milliseconds(float seconds)
+{
+    const double ms = seconds * 1000.0;
+    check(ms >= std::numeric_limits<int>::min() && ms <= std::numeric_limits<int>::max());
+    return int(ms);
+}
+
+const ActorCommand *CommandValues::read(CVirtualMachine &vm) const
+{
+    void *p = nullptr;
+    check(vm.StackPopEngineStructure(kind,&p));
+    return static_cast<const ActorCommand *>(p);
+}
+
+void CommandValues::push(CVirtualMachine &vm, ActorCommand command)
+{
+    if (values.size() >= 512) throw std::runtime_error("Actor command limit");
+    values.push_back(std::move(command));
+    check(vm.StackPushEngineStructure(kind,&values.back()));
+}
+
+bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, AreaEffects &out,
+                            const LocationValues &locations, int id, int argc)
+{
+    auto integer = [&] {
+        int value;
+        check(vm.StackPopInteger(&value));
+        return value;
+    };
+    auto object = [&] {
+        int value;
+        check(vm.StackPopObject(&value));
+        return unsigned(value);
+    };
+    auto real = [&] {
+        float value;
+        check(vm.StackPopFloat(&value) && std::isfinite(value));
+        return value;
+    };
+    ActorCommand command;
+    switch (id) {
+    case Previous: case Current: {
+        check(argc == 1);
+        const auto actor = object();
+        std::optional<ActorCommand> value;
+        if (actor != ~0u) {
+            if (context.actorCommand) value = context.actorCommand(actor,id == Previous);
+            else if (context.combat) {
+                const auto *state = context.combat->find(actor);
+                if (state) {
+                    const auto &order = id == Current ? state->current : state->previous;
+                    if (order) value = ActorCommand::attack(*order);
+                }
+            } else throw UnsupportedScript("Missing actor command lookup");
+        }
+        if (value) push(vm,std::move(*value));
+        else check(vm.StackPushEngineStructure(kind,nullptr));
+        return true;
+    }
+    case Type: case Priority: case PlayerIssued: {
+        check(argc == 1);
+        const auto *value = read(vm);
+        int result = 0;
+        if (value && id == Type) result = value->type;
+        if (value && id == PlayerIssued) result = value->playerIssued;
+        check(vm.StackPushInteger(result));
+        return true;
+    }
+    case GetInteger: case GetFloat: case GetObject: {
+        check(argc == 2);
+        const auto *value = read(vm);
+        const int i = integer();
+        if (id == GetInteger) check(vm.StackPushInteger(value ? at(value->integers,i,0) : 0));
+        if (id == GetFloat) check(vm.StackPushFloat(value ? at(value->floats,i,0.f) : 0.f));
+        if (id == GetObject) check(vm.StackPushObject(value ? int(at(value->objects,i,~0u)) : -1));
+        return true;
+    }
+    case Attack: {
+        check(argc == 1 || argc == 2);
+        const auto target = object();
+        command = ActorCommand::attack({~0u,target,argc == 2 ? integer() : 0,false});
+        break;
+    }
+    case MoveLocation: {
+        check(argc == 2 || argc == 3);
+        const auto *where = locations.read(vm);
+        command.type = COMMAND_TYPE_MOVE_TO_LOCATION;
+        command.vectors = {where->position,where->direction()};
+        command.flags.resize(11);
+        command.flags[1] = integer();
+        if (argc == 3) command.flags[10] = integer();
+        break;
+    }
+    case MoveObject: {
+        check(argc == 5);
+        command.type = COMMAND_TYPE_MOVE_TO_OBJECT;
+        command.objects.push_back(object());
+        command.flags.resize(6);
+        command.flags[1] = integer();
+        const auto minimum = real();
+        command.flags[5] = integer();
+        command.floats = {std::max(minimum,real()),minimum};
+        break;
+    }
+    case Wait:
+        check(argc == 1);
+        command.type = COMMAND_TYPE_WAIT;
+        command.integers.push_back(milliseconds(std::max(0.f,real())));
+        break;
+    case PlayAnimation:
+        check(argc > 0 && argc <= 4);
+        command.type = COMMAND_TYPE_PLAY_ANIMATION;
+        command.integers.resize(8);
+        command.flags.resize(5);
+        command.integers[0] = integer();
+        if (argc >= 2) command.integers[2] = integer();
+        if (argc >= 3) command.flags[4] = integer();
+        if (argc == 4 && !integer()) command.integers[7] = 2;
+        break;
+    default: return false;
+    }
+    // NewCommand hands out 16-bit sequence IDs before a script chooses
+    // whether to enqueue the command. Preserve its wrap-to-one behavior.
+    const unsigned sequence = out.nextCommandSequence.value_or(context.nextCommandSequence);
+    check(sequence <= 0xffff);
+    command.sequence = sequence ? sequence : 1;
+    out.nextCommandSequence = sequence ? (sequence + 1) & 0xffff : 1;
+    push(vm,std::move(command));
+    return true;
+}
+} // namespace dao::vita::campaign::detail

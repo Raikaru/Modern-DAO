@@ -198,18 +198,28 @@ void areaScripts()
         scripts.add(context.handler, std::move(bytes));
         return scripts.dispatch(context, event);
     };
-    auto divide = [&](std::uint8_t opcode, std::uint8_t dividend, std::uint8_t divisor) {
+    auto integerOperation = [&](std::uint8_t opcode, std::uint8_t dividend, std::uint8_t divisor) {
         return run(script({op::Const,tag::Int,0,0,0,dividend,op::Const,tag::Int,0,0,0,divisor,
                            opcode,Scripting::VMAuxCode::IntInt,op::Const,tag::String,0,1,'v',
                            op::Const,tag::Object,0,0,0,0,op::Action,0,0,64,3,op::Return,0}));
     };
-    check(divide(op::Div,17,5).locals.at(0).value == 3);
-    check(divide(op::Mod,17,5).locals.at(0).value == 2);
+    check(integerOperation(op::Div,17,5).locals.at(0).value == 3);
+    check(integerOperation(op::Mod,17,5).locals.at(0).value == 2);
     for (auto opcode : {op::Div,op::Mod}) {
-        reject([&] { divide(opcode,1,0); });
+        reject([&] { integerOperation(opcode,1,0); });
         reject([&] { run(script({op::Const,tag::Int,128,0,0,0,op::Const,tag::Int,255,255,255,255,
                                  std::uint8_t(opcode),Scripting::VMAuxCode::IntInt,op::Return,0})); });
     }
+    check(integerOperation(op::ShiftLeft,1,5).locals.at(0).value == 32 &&
+          integerOperation(op::ShiftRight,7,1).locals.at(0).value == 3 &&
+          integerOperation(op::UShiftRight,7,1).locals.at(0).value == 3);
+    reject([&] { integerOperation(op::ShiftLeft,1,32); });
+    check(run(script({op::Const,tag::Int,0,0,0,3,op::Const,tag::Int,0,0,0,4,
+                      op::Const,tag::Int,0,0,0,5,op::Destruct,1,0,12,0,4,0,4,
+                      op::Const,tag::String,0,1,'x',op::Const,tag::Object,0,0,0,0,
+                      op::Action,0,0,64,3,op::Return,0})).locals.at(0).value == 4);
+    reject([&] { run(script({op::Const,tag::Int,0,0,0,3,op::Destruct,1,0,4,0,4,0,4,op::Return,0})); });
+    reject([&] { run(script({op::Const,tag::Int,0,0,0,3,op::Destruct,1,0,8,0,0,0,4,op::Return,0})); });
     // WorldMap::StartTravelling needs both encounter strings. The
     // optional start pin is an object ID, distinct from the waypoint.
     auto plain = run(script({op::Const,tag::String,0,0,op::Const,tag::String,0,0,

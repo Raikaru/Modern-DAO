@@ -147,6 +147,51 @@ needs a known creature's unbound inventory stops before committing.
 The optional item traits preserve uniqueness, material progression and
 stealability. Reads of those fields require an updated inventory pack.
 
+The optional creature fields include the UTC combatant type, event
+handler, disabled event IDs, saved rank, class ranks and facing. The
+collector reads the save's event script first and falls back to the
+template when it is empty. The equipment set remains in bit zero of the
+holder descriptor. Higher bits signal additional fields. An absent
+saved order list means unknown, distinct from an explicitly empty list.
+
+For command queries, `ItemHolder::orders` separates the current action
+from commands waiting in the queue. These records preserve type, player
+and static flags, integers, byte flags, floats, object IDs and strings.
+The original loader assigns fresh sequence numbers. The collector
+rejects unsupported saved command transform arrays. A command snapshot
+does not restore active subactions, pathfinding or animation progress.
+
+## Playing and inspecting attack events
+
+* Resolve the actor's handler with `eventHandler` for each event. Table
+  114 overrides the program on the event and the owner. Disabled events
+  have no handler.
+* Send `AttackOrder::added()` for a player order before insertion. Apply
+  the clear mode from table 94, then deliver `received()`. Preserve the
+  order of script-generated inserts and clears with
+  `AreaEffects::commandEdits`. Current actions are excluded from
+  `AreaContext::pendingCommandCount`.
+* Use `AttackSetup` for weapon style and approach distance. Start the
+  action with `CombatState::begin`. Dispatch `pending()` only at the
+  attack phase, committing `AreaEffects::combat` after preflight.
+  `AttackState::impact` supplies a self-signal for each populated hand
+  at its animation marker or projectile contact. Retrieve each damage
+  effect once. Delayed impacts can outlive `CombatState::finish`.
+* In the private trigger replay command, replace `--triggers` with
+  `--attacks` to probe active, living party members against active,
+  living hostile creatures. Supply matching object, effect and worksheet
+  packs. Each manual order starts with no follow-up queued. The probe
+  isolates script dispatch and counts unsupported calls separately.
+  It does not simulate movement, timing, or damage consequences.
+
+Apply local float writes with `AreaEffects::applyLocals`. Sound sets
+and animated activations are requests for the audio and animation hosts.
+An enabling clip uses a static wait with 20% blend. A disabling clip
+immediately disables interaction but deactivates the object on completion.
+Validate effect removals before changing other state. Applying them only
+invalidates the snapshot entries. Notification, visual teardown and
+reversal of persistent modifiers remain host work.
+
 ## Script locations and sound requests
 
 Bind `AreaContext::location` to a lookup of live object coordinates in
@@ -195,10 +240,14 @@ All three Forest slots completed 14 of 14 trigger probes and both dialogue
 walks. Market completed 54 of 54 trigger probes and 43 of 48 dialogue
 walks. With location and sound commands bound, the remaining walks
 needed movement commands, item removal and material changes.
-Gates completed 16 of 20 trigger probes and had no
-eligible dialogue owners. Three probes requested animated activation
-and one needed effect removal. Completing an individual script here
-does not apply its output to a running game.
+The original Gates pass completed 16 of 20 trigger probes.
+
+The order-enabled DVO1 conversion held 208 creature records, 21 current
+commands and 25 queued commands. In the updated x86-64 host replay, Gates
+completed all 20 trigger probes with eight animation requests and two
+effect removals. It had no eligible dialogue owners. Market completed 44
+of 48 walks. Completing an individual script here does not apply its
+output to a running game.
 
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.

@@ -57,6 +57,21 @@ Inventory fixture()
 void ownership()
 {
     auto data = fixture();
+    data.holders.at(5).eventScript = "attack";
+    data.holders.at(5).disabledEvents = {7,9};
+    data.holders.at(5).orientation = std::array<float,4>{0,0,1,0};
+    data.holders.at(5).combatantType = 0;
+    data.holders.at(5).rank = 2;
+    data.holders.at(5).classRanks.emplace() = {{9,3},{10,1}};
+    auto &orders = data.holders.at(5).orders.emplace();
+    orders.current = ActorCommand::attack(AttackOrder::player(5,9));
+    orders.pending.push_back(*orders.current);
+    orders.pending.front().isStatic = true;
+    orders.pending.front().floats = {1.5f};
+    orders.pending.front().flags = {0,1};
+    orders.pending.front().strings = {"order"};
+    data.items.at(20).traits->hasRunes = true;
+    data.items.at(21).traits->hasRunes = false;
     binary::Writer rows;
     binary::putInventory(rows,data);
     binary::Reader source{rows.bytes};
@@ -65,6 +80,17 @@ void ownership()
     binary::Writer again;
     binary::putInventory(again,restored);
     check(rows.bytes == again.bytes, "Item round trip");
+    check(restored.holders.at(5).eventScript == "attack" && restored.holders.at(5).orientation->at(2) == 1 &&
+          restored.holders.at(5).disabledEvents == std::vector<int>{7,9} &&
+          restored.holders.at(5).combatantType == 0 && !restored.holders.at(6).combatantType &&
+          !restored.holders.at(6).eventScript, "Actor event, combatant type and orientation records");
+    const auto &actor = restored.holders.at(5);
+    check(actor.rank == 2 && actor.classRanks->at(9) == 3 && actor.orders &&
+          actor.orders->current == orders.current && actor.orders->current->playerIssued &&
+          actor.orders->pending == orders.pending && !restored.holders.at(6).orders,
+          "Actor rank and current/pending commands");
+    check(restored.items.at(20).traits->hasRunes == true && restored.items.at(21).traits->hasRunes == false &&
+          !restored.items.at(23).traits->hasRunes, "Socket state round trip");
     check(restored.items.at(22).nameOverride == "caf\xc3\xa9" &&
           restored.items.at(20).nameId == 220 && restored.holders.at(4).capacity == 70,
           "Item display fields");

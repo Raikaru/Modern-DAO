@@ -132,6 +132,13 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
         const int bytes = be32(p + 2);
         return bytes <= 0 && bytes >= -4 * available && bytes % 4 == 0;
     }
+    case op::Destruct: {
+        // DESTRUCT keeps a field from a structure, including a single
+        // component of a script vector. All three operands count bytes.
+        const unsigned span = be16(p+2), offset = be16(p+4), retained = be16(p+6);
+        return !((span | offset | retained) & 3) && span <= 4u*unsigned(available) &&
+               offset + retained <= span;
+    }
     case op::CopyTopSP: case op::CopyDownSP: case op::CopyTopBP: case op::CopyDownBP:
     case op::DecSP: case op::IncSP: case op::DecBP: case op::IncBP: {
         const int bytes = be32(p + 2);
@@ -177,6 +184,18 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
         // must be representable even for a remainder-only operation.
         const int divisor = stack.values[top-1].i;
         return divisor && !(divisor == -1 && stack.values[top-2].i == std::numeric_limits<int>::min());
+    }
+    case op::ShiftLeft: case op::ShiftRight: case op::UShiftRight: {
+        if (available < 2 || type != aux::IntInt || stack.tags[top-1] != tag::Int ||
+            stack.tags[top-2] != tag::Int) return false;
+        const auto value = stack.values[top-2].i;
+        const auto amount = unsigned(stack.values[top-1].i);
+        if (amount >= 32) return false;
+        if (opcode == op::ShiftLeft)
+            return value >= 0 && unsigned(value) <= (std::numeric_limits<unsigned>::max() >> amount);
+        // Signed right shift rounds negative values toward zero by
+        // negating the operand on each side of the shift.
+        return opcode != op::ShiftRight || value != std::numeric_limits<int>::min();
     }
     default: return false;
     }

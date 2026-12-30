@@ -1,0 +1,277 @@
+#include "combat.h"
+#include "area.h"
+#include "inventory.h"
+#include "worksheets.h"
+#include "Game/ScriptConstants.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace dao::vita::campaign {
+namespace {
+using namespace ScriptConst;
+void require(bool valid)
+{
+    if (!valid) throw std::runtime_error("Invalid campaign attack state");
+}
+
+float rangedReach(const Worksheets &rules, int base)
+{
+    // AttackStart defaults to an unlimited range before ClampReach60.
+    const auto raw = rules.number(6,base,0x81f2a384);
+    if (!raw) return 60.f;
+    float reach;
+    std::memcpy(&reach,&*raw,sizeof(reach));
+    require(std::isfinite(reach));
+    return std::min(reach,60.f);
+}
+
+int animationResult(int result)
+{
+    return result == COMBAT_RESULT_CRITICALHIT ? COMBAT_RESULT_HIT : result;
+}
+bool usesHand(int result)
+{
+    return result == COMBAT_RESULT_HIT || result == COMBAT_RESULT_MISS || result == COMBAT_RESULT_BACKSTAB;
+}
+int merge(int a, int b)
+{
+    // CCCreature::MergeAttackResults uses a hit over a miss. Preserve
+    // the record's actual result for the later ATTACK_IMPACT event.
+    if (!b) return a;
+    if (!a) return b;
+    if ((a == COMBAT_RESULT_HIT || a == COMBAT_RESULT_MISS) &&
+        (b == COMBAT_RESULT_HIT || b == COMBAT_RESULT_MISS))
+        return a == COMBAT_RESULT_HIT ? a : b;
+    return COMBAT_RESULT_INVALID;
+}
+} // namespace
+
+std::string eventHandler(const AreaContext &context, const AreaEvent &event, std::string_view fallback)
+{
+    const ItemHolder *holder = nullptr;
+    if (context.inventory) {
+        const auto it = context.inventory->holders.find(context.owner.id);
+        if (it != context.inventory->holders.end()) {
+            holder = &it->second;
+            const auto &disabled = holder->disabledEvents;
+            if (std::find(disabled.begin(),disabled.end(),event.type) != disabled.end()) return {};
+        }
+    }
+    if (context.worksheets) {
+        auto handler = context.worksheets->text(0x72,event.type,0xf333fe09);
+        if (!handler.empty()) return handler;
+    }
+    if (!event.script.empty()) return event.script;
+    if (!fallback.empty()) return std::string(fallback);
+    if (holder && holder->eventScript) return *holder->eventScript;
+    throw UnsupportedScript("Missing actor event handler");
+}
+
+AttackOrder AttackOrder::player(unsigned attacker, unsigned target)
+{
+    require(attacker != ~0u && target != ~0u);
+    return {attacker,target,0,true};
+}
+
+CommandClear AttackOrder::clearMode(const Worksheets &rules, bool repeating, unsigned previousTarget) const
+{
+    return CommandRequest{attacker,ActorCommand::attack(*this),true}.clearMode(rules,repeating,previousTarget);
+}
+
+CommandClear CommandRequest::clearMode(const Worksheets &rules, bool repeating, unsigned previousTarget) const
+{
+    // AddCommand consults a different column for a repeated command.
+    const unsigned key = repeating ? 0x7569547a : 0xed36668a;
+    const auto disposition = mode == -1 ? int(rules.number(0x5e,command.type,key).value_or(0)) : mode;
+    const unsigned target = command.objects.empty() ? ~0u : command.objects[0];
+    switch (disposition) {
+    case COMMAND_ADDBEHAVIOR_SOFTCLEAR: return CommandClear::soft;
+    case COMMAND_ADDBEHAVIOR_HARDCLEAR: return CommandClear::hard;
+    case 3: return target == previousTarget ? CommandClear::soft : CommandClear::hard;
+    default: return CommandClear::none;
+    }
+}
+
+ActorCommand ActorCommand::attack(const AttackOrder &order)
+{
+    ActorCommand command;
+    command.type = COMMAND_TYPE_ATTACK;
+    command.objects.push_back(order.target);
+    if (!order.playerIssued) command.integers = {0,0,order.forcedResult};
+    command.playerIssued = order.playerIssued;
+    return command;
+}
+
+AttackOrder CommandRequest::attack() const
+{
+    require(command.type == COMMAND_TYPE_ATTACK && !command.objects.empty());
+    const int forced = command.integers.size() > 2 ? command.integers[2] : 0;
+    return {actor,command.objects[0],forced,command.playerIssued};
+}
+
+bool ActorCommand::operator==(const ActorCommand &other) const
+{
+    return type == other.type && sequence == other.sequence && isStatic == other.isStatic &&
+           integers == other.integers && flags == other.flags && floats == other.floats &&
+           objects == other.objects && vectors == other.vectors && strings == other.strings;
+}
+
+AreaEvent AttackOrder::added() const
+{
+    require(playerIssued);
+    return {EVENT_TYPE_PLAYER_COMMAND_ADDED,attacker,{COMMAND_TYPE_ATTACK},attacker,{attacker}};
+}
+AreaEvent AttackOrder::received() const
+{
+    require(playerIssued);
+    return {EVENT_TYPE_ON_ORDER_RECEIVED,attacker,{},target};
+}
+AreaEvent AttackOrder::pending() const
+{
+    return {EVENT_TYPE_COMMAND_PENDING,attacker,{COMMAND_TYPE_ATTACK,1},attacker,{attacker,target}};
+}
+AreaEvent AttackOrder::complete(int result, unsigned pathBlocker) const
+{
+    AreaEvent event{EVENT_TYPE_COMMAND_COMPLETE,attacker,{COMMAND_TYPE_ATTACK,result},attacker,{attacker,target}};
+    if (result == COMMAND_FAILED_PATH_ACTION_REQUIRED) event.objects.push_back(pathBlocker);
+    return event;
+}
+
+AttackSetup AttackSetup::load(const AreaContext &context, unsigned attacker)
+{
+    if (!context.inventory || !context.worksheets) throw UnsupportedScript("Missing combat loadout");
+    auto holder = context.inventory->holders.find(attacker);
+    if (holder == context.inventory->holders.end() || holder->second.type != OBJECT_TYPE_CREATURE)
+        throw UnsupportedScript("Missing combat equipment");
+    const auto &owner = holder->second;
+    const auto &rules = *context.worksheets;
+    AttackSetup setup;
+    // HasRangedWeapon and ChooseWeaponSetRecord read the actual main
+    // slot. GETITEMINEQUIPSLOT's bite override does not apply here.
+    for (const auto &entry : owner.equipped) if (entry.set == owner.activeSet) {
+        if (entry.slot == INVENTORY_SLOT_MAIN) setup.mainHand = entry.id;
+        else if (entry.slot == INVENTORY_SLOT_OFFHAND) setup.offHand = entry.id;
+    }
+    std::optional<unsigned> appearance;
+    if (context.savedActor) if (auto actor = context.savedActor(attacker)) appearance = actor->appearance;
+    if (!appearance && context.appearance) appearance = context.appearance(attacker);
+    if (!appearance) throw UnsupportedScript("Missing combat appearance");
+    setup.humanoid = rules.text(2,int(*appearance),0xde80b418).find("combat_humanoid") != std::string::npos;
+    if (setup.mainHand == ~0u) return setup;
+    const auto base = context.inventory->items.at(setup.mainHand).base;
+    const auto kind = rules.number(6,base,0x12a02374).value_or(0);
+    setup.ranged = setup.humanoid && (kind == 5 || kind == 6);
+    if (setup.ranged) setup.reach = rangedReach(rules,base);
+    if (kind == 2) {
+        if (rules.number(6,base,0xd5b0ae22) == (1u << INVENTORY_SLOT_MAIN))
+            setup.style = WEAPONSTYLE_TWOHANDED;
+        else if (setup.offHand == ~0u) setup.style = WEAPONSTYLE_SINGLE;
+        else {
+            const auto off = context.inventory->items.at(setup.offHand).base;
+            const auto secondary = rules.number(6,off,0x12a02374).value_or(0);
+            if (secondary == 3) setup.style = WEAPONSTYLE_SINGLE;
+            else if (secondary == 2) setup.style = WEAPONSTYLE_DUAL;
+        }
+    }
+    return setup;
+}
+
+float AttackSetup::approach(float personalSpaces) const
+{
+    return personalSpaces + (ranged ? reach : 1.2f);
+}
+
+bool AttackSetup::inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint) const
+{
+    require(!ranged);
+    const auto x = attacker.x - strikePoint.x, y = attacker.y - strikePoint.y;
+    return std::sqrt(y*y + x*x) <= approach(personalSpaces) + 1.f;
+}
+
+void AttackState::setHand(unsigned hand, int result, const ScriptEffect *effect)
+{
+    if (!current) return;
+    auto &record = hands.at(hand);
+    record.target = current->target;
+    record.result = result;
+    if (result == COMBAT_RESULT_MISS || !effect || !effect->type) return;
+    record.effectId = effect->id;
+    // CCCombatData keeps the five most recent impact effects, including
+    // those still travelling in projectiles after an attack completed.
+    impacts.push_back(*effect);
+    if (impacts.size() > 5) impacts.erase(impacts.begin());
+}
+
+std::optional<ScriptEffect> AttackState::takeImpact(unsigned id)
+{
+    auto it = std::find_if(impacts.begin(),impacts.end(),[=](const auto &e) { return e.id == id; });
+    if (it == impacts.end()) return std::nullopt;
+    auto value = std::move(*it);
+    impacts.erase(it);
+    return value;
+}
+
+std::optional<SwingResult> AttackState::swing(int style) const
+{
+    const int a = animationResult(hands[0].result), b = animationResult(hands[1].result);
+    if ((!a && !b) || a == COMBAT_RESULT_DEATHBLOW || b == COMBAT_RESULT_DEATHBLOW)
+        return std::nullopt;
+    int mask = style == WEAPONSTYLE_DUAL ? int(usesHand(a)) | (int(usesHand(b)) << 1) : 3;
+    return SwingResult{merge(a,b),mask};
+}
+
+std::optional<Signal> AttackState::impact(unsigned hand) const
+{
+    const auto &hit = hands.at(hand);
+    if (hit.result == COMBAT_RESULT_INVALID) return std::nullopt;
+    AreaEvent event{EVENT_TYPE_ATTACK_IMPACT,actor,{hit.result,int(hit.effectId)},hit.target,{actor,hit.target}};
+    return Signal{actor,actor,std::move(event),0};
+}
+
+const AttackState *CombatState::find(unsigned actor) const
+{
+    auto it = actors.find(actor);
+    return it == actors.end() ? nullptr : &it->second;
+}
+
+AttackState &CombatState::begin(const AttackOrder &order)
+{
+    require(order.attacker != ~0u && order.target != ~0u);
+    auto &state = actors[order.attacker];
+    require(!state.current);
+    state.actor = order.attacker;
+    state.target = order.target;
+    state.current = order;
+    return state;
+}
+
+void CombatState::finish(unsigned actor)
+{
+    auto &state = actors.at(actor);
+    state.previous = state.current;
+    state.current.reset();
+    state.hands = {};
+    state.attackDurationMs = state.aimLoopMs = 0;
+    // EndShared resets hand records and timing. The last attack target
+    // persists until ClearTargetIfGone, combat exit or another attack.
+}
+
+void CombatState::validate(const CombatChanges &changes) const
+{
+    for (const auto &[id,state] : changes) {
+        require(id != ~0u && state.actor == id && state.impacts.size() <= 5);
+        const auto *before = find(id);
+        require(bool(state.current) == bool(before && before->current));
+        if (state.current)
+            require(state.current->attacker == id && state.current->target == before->current->target);
+    }
+}
+
+void CombatState::apply(const CombatChanges &changes)
+{
+    validate(changes);
+    for (const auto &[id,state] : changes) actors[id] = state;
+}
+} // namespace dao::vita::campaign

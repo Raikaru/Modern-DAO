@@ -23,6 +23,9 @@ struct EffectApplication {
     unsigned target;
     ScriptEffect effect;
 };
+struct EffectRemoval {
+    unsigned owner, index, id;
+};
 // EffectList::CollectMatchingEffects preserves insertion order and always
 // skips invalid effects on script reads. An ability ID of zero is a wildcard.
 struct EffectQuery {
@@ -41,6 +44,8 @@ struct EffectQuery {
 struct ActiveEffects {
     unsigned module{~0u}, area{~0u}, nextId{1};
     std::map<unsigned, std::vector<ScriptEffect>> byOwner;
+    void validateRemovals(const std::vector<EffectRemoval> &) const;
+    void applyRemovals(const std::vector<EffectRemoval> &);
     static ActiveEffects read(const std::string &path, unsigned slot);
     static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);
 };

@@ -1,5 +1,6 @@
 #include "effect.h"
 #include "indexed_pack.h"
+#include <set>
 
 namespace dao::vita::campaign {
 namespace {
@@ -43,6 +44,26 @@ binary::Bytes put(const ActiveEffects &source)
     return std::move(out.bytes);
 }
 } // namespace
+
+void ActiveEffects::validateRemovals(const std::vector<EffectRemoval> &changes) const
+{
+    std::set<std::pair<unsigned,unsigned>> seen;
+    for (const auto &op : changes) {
+        const auto &list = byOwner.at(op.owner);
+        const auto &effect = list.at(op.index);
+        if (effect.invalid || effect.id != op.id || !seen.emplace(op.owner,op.index).second ||
+            (effect.durationType >= 4 && effect.durationType <= 6))
+            throw std::runtime_error("Invalid campaign effect removal");
+    }
+}
+
+void ActiveEffects::applyRemovals(const std::vector<EffectRemoval> &changes)
+{
+    validateRemovals(changes);
+    // EndEffect invalidates the record. Preserve indices for later ordered
+    // queries and the host's teardown callbacks.
+    for (const auto &op : changes) byOwner.at(op.owner).at(op.index).invalid = true;
+}
 
 std::vector<std::uint8_t> ActiveEffects::encode(const std::vector<ActiveEffects> &saves)
 {
