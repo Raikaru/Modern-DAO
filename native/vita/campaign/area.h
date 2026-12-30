@@ -179,6 +179,7 @@ struct AreaContext {
     bool autoScreenshots{};
     std::function<unsigned(unsigned)> appearance;
     std::function<unsigned(unsigned)> modelLod;
+    std::function<bool(unsigned actor,unsigned trigger)> inTrigger;
     std::function<std::vector<int>(unsigned)> areaAbilities;
     std::function<unsigned(unsigned)> areaEffectCreator;
     const PropertyState *statistics{};

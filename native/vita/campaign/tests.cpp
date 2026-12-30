@@ -1200,6 +1200,33 @@ void scripts()
     reject([&] { Replay::decode(data.encode()); });
 }
 
+void triggerMembership()
+{
+    AreaContext ctx;
+    ctx.owner.id=17;
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_TRIGGER;
+    ctx.handler="trigger";
+    ctx.party={{9,"hero"},{12,"ally"}};
+    AreaEvent event;
+    event.type=ScriptConst::EVENT_TYPE_ENTER;
+    event.objects={9,12};
+    test::Program script;
+    script.self().eventArg(0).call(39,2).record("hero")
+        .self().eventArg(1).call(39,2).record("ally")
+        .self().self().call(39,2).record("object")
+        .self(false).eventArg(0).call(39,2).record("missing");
+    reject([&] { script.run(ctx,event); });
+    unsigned calls=0;
+    ctx.inTrigger=[&](unsigned actor,unsigned trigger) {
+        ++calls;
+        check(trigger==17 && (actor==9 || actor==12));
+        return actor==9;
+    };
+    const auto result=script.run(ctx,event);
+    check(calls==2 && result.locals.size()==4 && result.locals[0].value==1 &&
+          !result.locals[1].value && !result.locals[2].value && !result.locals[3].value);
+}
+
 void removedItemLocals()
 {
     AreaContext ctx;
@@ -1372,6 +1399,7 @@ int main(int argc, char **argv) try
     scripts();
     areaScripts();
     effectScripts();
+    triggerMembership();
     removedItemLocals();
     queuedUse();
     moduleScripts();

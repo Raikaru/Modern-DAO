@@ -436,7 +436,29 @@ void Session::populate(campaign::AreaContext &c)
         const auto actor=animationActor(id);
         return actor ? scene().modelLod(*actor) : 3u;
     };
-    // Map triggers and spell volumes have independent memberships.
+    // CCCreature's trigger set includes spell volumes and map triggers.
+    // The controlled actor has a tracked crossing set. Other creatures
+    // use the same translated polygon test at their live position.
+    c.inTrigger=[this](unsigned actor,unsigned trigger) {
+        const auto &volumes=states.at(name()).volumes;
+        if (auto it=volumes.find(trigger);it!=volumes.end()) {
+            const auto &members=it->second.members;
+            return std::find(members.begin(),members.end(),actor)!=members.end();
+        }
+        const auto it=instances.find(trigger);
+        if (it==instances.end()) return false;
+        const auto &o=active.objects.at(it->second);
+        if (o.type!=world::Type::trigger || !o.active) return false;
+        const auto *who=lookup(actor);
+        if (!who || !who->active || incapacitated(actor)) return false;
+        if (actor==controlled())
+            for (const auto &zone : zones)
+                if (zone.index==it->second) return zone.inside;
+        const auto at=location(actor);
+        if (!at) return false;
+        const auto p=at->position;
+        return active.containsXY(o,{p.x,p.y,p.z});
+    };
     if (files.createdInventory || (files.saved && !files.saved->needsAreaAbilityTriggers()))
         c.areaAbilities=[this](unsigned actor) {
             std::vector<int> abilities;

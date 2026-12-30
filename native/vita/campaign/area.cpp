@@ -61,7 +61,7 @@ enum AreaCommand {
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
     GetCreatureBodyBag = 827, SetBodyBagDecayDelay = 698,
     EffectVolume = 634, EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
-    GetAllObjectsInShape = 673, FilterObjectsInShape = 197,
+    InTrigger = 39, GetAllObjectsInShape = 673, FilterObjectsInShape = 197,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724, GetCommandByIndex = 536,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
@@ -3366,6 +3366,17 @@ public:
         }
         case GetAllObjectsInShape: case FilterObjectsInShape:
             objectsInShape(argc,id==FilterObjectsInShape); break;
+        case InTrigger: {
+            arity(2);
+            const auto actor=object();
+            const auto trigger=object();
+            if (!creature(actor) || trigger==~0u) vm.StackPushInteger(0);
+            else {
+                if (!context.inTrigger) throw UnsupportedScript("Missing creature trigger membership");
+                vm.StackPushInteger(context.inTrigger(actor,trigger));
+            }
+            break;
+        }
         case GetAbilitiesDueToAreas: {
             arity(1);
             const auto actor = object();
