@@ -229,3 +229,6 @@ conversation partners directly. It did not walk to them or perform
 the requested area transfer. These independent script tests leave
 continuous campaign travel and hardware performance to the controller
 replays.
+
+The [Dalish return route](DALISH_ROUTE.md) lists the authored
+triggers and dialogue branches to check in a continuous replay.
