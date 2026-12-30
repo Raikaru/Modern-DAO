@@ -869,6 +869,39 @@ void worksheetIO(const char *directory)
     reject([&] { Worksheets(path).text(5, -3, worksheetHash("title")); });
     write(Bytes(bytes.begin(), bytes.end()-1));
     reject([&] { Worksheets invalid(path); });
+
+    // A follower's automatic leveling script clears and repopulates
+    // abilities mid-event. Equipment abilities remain owned by the gear.
+    worksheet::Book rules;
+    auto &abilities = rules[1];
+    abilities.name = "Abilities";
+    abilities.columns = {{worksheetHash("id"),false},{0xe1a8f4ea,false}};
+    for (unsigned i=1;i<=4;++i) abilities.rows[100+i] = {100+i,i};
+    write(worksheet::encode(rules));
+    Worksheets tables(path);
+    Snapshot snapshot;
+    snapshot.party.push_back({{9,"companion"}});
+    snapshot.party.front().abilities = {101,102,104};
+    Inventory inventory;
+    inventory.holders[9].type = ScriptConst::OBJECT_TYPE_CREATURE;
+    AreaContext level;
+    level.owner.id = 9;
+    level.owner.type = ScriptConst::OBJECT_TYPE_CREATURE;
+    level.handler = "level";
+    level.worksheets = &tables;
+    level.inventory = &inventory;
+    bindParty(level,snapshot);
+    auto edits = test::Program{}.integer(1).self().call(320,2)
+        .integer(101).self().call(252,2).record("cleared")
+        .integer(103).self().call(253,2).integer(103).self().call(253,2)
+        .integer(104).self().call(254,2)
+        .integer(103).self().call(252,2).record("added")
+        .integer(0).integer(0).self().call(615,3).record("count")
+        .self().call(320,1).integer(101).self().call(253,2).run(level);
+    check(edits.locals.at(0).value == 0 && edits.locals.at(1).value == 1 &&
+          edits.locals.at(2).value == 3 && snapshot.party.front().abilities.size() == 3);
+    applyParty(edits,snapshot,inventory,nullptr);
+    check(snapshot.party.front().abilities == std::vector<int>{104,101});
 }
 
 void plotScripts()

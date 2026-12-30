@@ -42,6 +42,8 @@ struct CreationState {
 };
 
 int countAbilities(const Worksheets &tables, const Actor &actor, int type, int guiType);
+void changeAbility(const Worksheets &, Actor &, int id, bool add);
+void clearAbilityList(const Worksheets &, Actor &, int type);
 bool abilityAvailable(const Worksheets &tables, const Actor &actor, int ability,
                       const std::function<float(int,int)> &property);
 } // namespace dao::vita::campaign

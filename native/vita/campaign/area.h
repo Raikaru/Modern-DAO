@@ -197,6 +197,8 @@ struct AreaContext {
     std::function<unsigned(unsigned actor)> pendingCommandCount;
     // Preview staged command edits in script order, without mutating live queues.
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
+    // CCObject::HasCommandOfType(0x20) including pending script edits.
+    std::function<bool(unsigned actor,const AreaEffects &)> hasExecuteEffect;
     // Hosts with movement and animation state can resolve weapon posture
     // changes directly into ordered command and overlay requests.
     std::function<CombatPose(unsigned actor,const AreaEffects &)> combatPose;
@@ -295,6 +297,7 @@ struct ActorUpdate {
     std::optional<bool> plot, immortal;
     std::optional<int> rank, aiLevel; // AI level -1 releases the lock
     std::optional<SavedTactics> tactics;
+    std::optional<std::vector<int>> abilities;
 };
 struct MoneyChange {
     unsigned actor;

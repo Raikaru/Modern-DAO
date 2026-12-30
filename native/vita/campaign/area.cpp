@@ -167,6 +167,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     };
     EffectFrame effectFrame;
     AreaEffects out;
+    // Only the mutable ability lists, without copying saved property data.
+    std::map<unsigned,Actor> pendingAbilities;
     unsigned itemOrdinal{};
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
@@ -1162,8 +1164,28 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (auto *actor = context.actorData(id)) return actor->immortal;
         return std::nullopt;
     }
+    Actor &editAbilities(unsigned id)
+    {
+        auto [it,inserted] = pendingAbilities.try_emplace(id);
+        if (inserted) {
+            const auto *source = context.actorData(id);
+            if (!source) throw UnsupportedScript("Missing actor abilities");
+            it->second.id = id;
+            it->second.abilities = source->abilities;
+        }
+        return it->second;
+    }
+    const Actor *abilitySource(unsigned id) const
+    {
+        auto it = pendingAbilities.find(id);
+        return it != pendingAbilities.end() ? &it->second : context.actorData(id);
+    }
     bool hasAbility(unsigned id,int ability,bool modal = false) const
     {
+        if (!modal && pendingAbilities.count(id)) {
+            const auto &values = pendingAbilities.at(id).abilities;
+            return std::find(values.begin(),values.end(),ability) != values.end();
+        }
         const auto &query = modal ? context.modalActive : context.hasAbility;
         if (query) return query(id,ability);
         const auto *actor = context.actorData(id);
@@ -1238,7 +1260,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 vm.StackPushInteger(0);
                 return;
             }
-            auto *data = context.actorData(id);
+            auto *data = abilitySource(id);
             if (!data) throw UnsupportedScript("Missing actor abilities");
             if (count) vm.StackPushInteger(countAbilities(worksheets(),*data,first,second));
             else vm.StackPushInteger(abilityAvailable(worksheets(),*data,first,[&](int stat,int mode) {
@@ -1249,7 +1271,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (command == ClearAbilityList) {
             arity(1,2);
             int kind = argc > 1 ? integer() : 0;
-            if (creature(id)) creation(id).clearAbilities(worksheets(),kind);
+            if (creature(id)) {
+                if (context.creation && id == context.creation->actor.id)
+                    creation(id).clearAbilities(worksheets(),kind);
+                else clearAbilityList(worksheets(),editAbilities(id),kind);
+            }
             return;
         }
         if (command == LoadItemsFromTemplate) {
@@ -1279,6 +1305,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         arity(2,command == SetAppearance || command == AddAbility || command == RemoveAbility ? 3 : 2);
         int value = integer(), extra = argc > 2 ? integer() : 0;
         if (!creature(id)) return;
+        if ((command == AddAbility || command == RemoveAbility) &&
+            !(context.creation && id == context.creation->actor.id)) {
+            changeAbility(worksheets(),editAbilities(id),value,command == AddAbility);
+            return;
+        }
         auto &state = creation(id);
         switch (command) {
         case SetCreatureGender: state.actor.gender = value; break;
@@ -1341,7 +1372,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             row.command = integer();
             row.parameter = integer();
             if (auto *table = editTacticsFor(id)) {
-                const auto *actor = context.actorData(id);
+                const auto *actor = abilitySource(id);
                 if (!actor || !context.inventory) throw UnsupportedScript("Missing tactic inputs");
                 table->setEntry(worksheets(),*actor,*context.inventory,unsigned(value)-1,row);
             }
@@ -1883,6 +1914,8 @@ public:
     AreaEffects finish()
     {
         out.commands = count;
+        for (auto &[id,actor] : pendingAbilities)
+            out.actorUpdates[id].abilities = std::move(actor.abilities);
         if (!applied.empty()) {
             out.applications.reserve(applied.size());
             for (auto &op : applied) out.applications.push_back(std::move(op));

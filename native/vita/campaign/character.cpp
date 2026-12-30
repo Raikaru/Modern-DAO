@@ -158,6 +158,11 @@ bool abilityAvailable(const Worksheets &tables,const Actor &actor,int id,
 
 void CreationState::setAbility(const Worksheets &tables,int id,bool add)
 {
+    changeAbility(tables,actor,id,add);
+}
+
+void changeAbility(const Worksheets &tables,Actor &actor,int id,bool add)
+{
     const int type = kind(tables,id);
     if (id <= 0 || type <= 0 || type >= 4) return;
     auto &list = actor.abilities;
@@ -168,18 +173,25 @@ void CreationState::setAbility(const Worksheets &tables,int id,bool add)
 }
 void CreationState::clearAbilities(const Worksheets &tables,int type)
 {
+    // A reset removes the corresponding quickslots. Ordinary REMOVEABILITY
+    // preserves them so a later reactivation restores the same bindings.
+    auto before = actor.abilities;
+    clearAbilityList(tables,actor,type);
+    for (auto it = quickslots.begin(); it != quickslots.end();) {
+        const int id = it->second.ability;
+        if (std::find(before.begin(),before.end(),id) != before.end() && !has(actor,id))
+            it = quickslots.erase(it);
+        else ++it;
+    }
+}
+
+void clearAbilityList(const Worksheets &tables,Actor &actor,int type)
+{
     // Type four belongs to equipment and survives character resets.
     auto &list = actor.abilities;
     list.erase(std::remove_if(list.begin(),list.end(),[&](int id) {
         auto k = kind(tables,id);
-        if (k < 1 || k >= 4 || (type && k != type)) return false;
-        // The reset path uses RemoveAbility mode 1, unlike the ordinary
-        // REMOVEABILITY script command which keeps its hotbar entry.
-        for (auto it = quickslots.begin(); it != quickslots.end();) {
-            if (it->second.ability == id) it = quickslots.erase(it);
-            else ++it;
-        }
-        return true;
+        return k >= 1 && k < 4 && (!type || type == k);
     }),list.end());
 }
 

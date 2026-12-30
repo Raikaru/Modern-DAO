@@ -116,12 +116,16 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         if (change.eventScript) holder.eventScript = *change.eventScript;
         if (change.rank) holder.rank = *change.rank;
         if (change.tactics) holder.tactics = *change.tactics;
-        if (change.immortal) {
+        if (change.immortal || change.abilities) {
+            auto edit = [&](Actor &actor) {
+                if (change.immortal) actor.immortal = *change.immortal;
+                if (change.abilities) actor.abilities = *change.abilities;
+            };
             for (auto *list : {&snapshot.party,&snapshot.reserve})
                 for (auto &actor : *list)
-                    if (actor.id == id) actor.immortal = *change.immortal;
+                    if (actor.id == id) edit(actor);
             auto actor = inventory->templateActors.find(id);
-            if (actor != inventory->templateActors.end()) actor->second.immortal = *change.immortal;
+            if (actor != inventory->templateActors.end()) edit(actor->second);
         }
     }
 }
