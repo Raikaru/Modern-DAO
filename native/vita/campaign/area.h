@@ -24,6 +24,7 @@
 namespace dao::vita::campaign {
 class ScriptBank;
 class Worksheets;
+struct CreationState;
 class Conversation;
 struct Dialog;
 struct DialogTurn;
@@ -167,6 +168,11 @@ struct AreaContext {
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
     const Progression *progression{};
     const Inventory *inventory{};
+    const CreationState *creation{};
+    // Host factories use a transactional ID allocator and extensionless
+    // resource names from the converted character assets.
+    std::function<Inventory(const std::string &)> creationTemplate;
+    std::function<InventoryItem(const std::string &)> creationItem;
     // Newly visited areas have their own persistent loadouts. A saved
     // owner takes precedence over all placement metadata for that ID.
     const Inventory *templateInventory{};
@@ -304,6 +310,7 @@ struct AreaEffects {
     std::optional<CutsceneRequest> cutscene;
     std::vector<std::string> skippedCutscenes;
     std::optional<CharacterCreation> characterCreation;
+    std::shared_ptr<CreationState> creation;
     std::optional<int> partyPickerStatus;
     bool showPartyPicker{};
     bool preloadCharacterCreation{};

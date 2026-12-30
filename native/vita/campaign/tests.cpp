@@ -1,4 +1,5 @@
 #include "campaign/catalog.h"
+#include "campaign/character.h"
 #include "campaign/interaction.h"
 #include "campaign/module.h"
 #include "campaign/plots.h"
@@ -568,6 +569,60 @@ void bankIO(const char *directory)
     check(first->find("one") == test);
 }
 
+void character()
+{
+    using namespace ScriptConst;
+    AreaContext ctx;
+    ctx.handler = "creation_test";
+    ctx.owner.id = ctx.hero = 3;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.party.push_back({3,"hero"});
+    Inventory source;
+    source.module = 0;
+    source.area = 1;
+    source.party = 2;
+    source.holders[2].type = OBJECT_TYPE_PARTY;
+    source.holders[3].type = OBJECT_TYPE_CREATURE;
+    source.holders[3].shared = 2;
+    Actor actor;
+    actor.id = 3;
+    actor.gender = 1;
+    actor.appearance = 14;
+    CreationState state(actor,source);
+    state.package = 8;
+    state.bind(ctx);
+    check(state.nextFreeQuickslot(0) == 1 && state.nextFreeQuickslot(9) == 9);
+    state.quickslots[1] = {1,{},{}};
+    check(state.nextFreeQuickslot(0) == 0);
+    state.quickslots[0] = {2,{},{}};
+    check(state.nextFreeQuickslot(0) == 2);
+    auto script = test::Program{}.integer(2).self().call(264,2).self().call(263,1).record("gender")
+        .integer(3).self().call(270,2).integer(11).self().call(766,2)
+        .text("sample").self().call(276,2).text("voice").self().call(182,2)
+        .self().call(317,1).record("package").integer(9).self().call(367,2)
+        .integer(9).self().call(367,2).integer(3).self().call(773,2)
+        .integer(1).integer(19).self().call(178,3).integer(20).self().call(178,2)
+        .integer(-1).self().call(178,2).self().call(150,1).record("appearance");
+    auto effects = script.run(ctx);
+    check(state.actor.gender == 1 && state.actor.appearance == 14 && state.presetIds.empty());
+    Locals locals;
+    effects.applyLocals(3,locals);
+    check(locals.integers.at("gender") == 2 && locals.integers.at("package") == 8 &&
+          locals.integers.at("appearance") == 19);
+    reject([&]{ script.integer(1).text("missing").self().call(340,3).run(ctx); });
+    check(state.actor.gender == 1 && state.inventory.items.empty());
+    state.apply(effects);
+    check(state.actor.gender == 2 && state.actor.race == 3 && state.holder().rank == 11 &&
+          state.holder().nameOverride == "sample" && state.soundSet == "voice");
+    check(state.presetIds == std::vector<int>{9} && state.holder().tactics->entries.size() == 3);
+    InventoryItem item;
+    item.id = 4;
+    item.plot = true;
+    check(state.addItem(item) == 4 && state.inventory.holders.at(2).plot.size() == 1);
+    state.destroyItem(4);
+    check(state.inventory.items.empty() && state.inventory.holders.at(2).plot.empty());
+}
+
 void startup()
 {
     Hostility pairs;
@@ -1037,6 +1092,7 @@ int main(int argc, char **argv) try
     moduleScripts();
     worldMap();
     plotScripts();
+    character();
     startup();
     if (argc > 1) bankIO(argv[1]);
     if (argc > 1) worksheetIO(argv[1]);

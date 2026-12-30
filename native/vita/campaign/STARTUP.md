@@ -63,6 +63,27 @@ Send character-generation events with `creationEvent`. This helper
 places the hero in object slot zero and uses the module as both sender
 and recipient, following `GUICharGen` and `GUICharGenBase`.
 
+Bind a `CreationState` holding the initial actor and inventory and set
+its `package` from the initial UTC. This field differs from PackageAI.
+Set `ctx.creationTemplate` and `ctx.creationItem` to materialize the
+requested UTC or UTI using a transaction-local ID cursor. Resource
+arguments exclude their file extension. Call `state.bind(ctx)` once
+the state is at a stable address. A dispatch copies the state on first
+write. Later commands in that dispatch already see the changed actor,
+equipment, quickslots and tactics. Apply `state.apply(effects)` once
+on successful completion. This consumes the creation state, inventory
+changes and level flags. The host separately commits property, plot,
+local, event and other effects and advances its ID cursor. Discard the
+transaction if any step fails.
+
+For a complete manual selection, deliver 44, 54, 46, 47, 55, 48, 49,
+then 50 for each attribute adjustment and 51 for every purchased skill
+and talent. Event 59 takes `{0,2}` for a manually allocated new hero.
+The second argument of 1 spends the preset attribute points again.
+Deliver the resulting queued module event through the usual scheduler.
+The script chooses the area and waypoint. Keep the returned transition
+and all script writes, including changes to plot flags.
+
 The shared stage uses the command-supplied area and party worksheet
 or the original defaults in
 [SharedCharacterStage](../../../source/src/GUI/SharedCharacterStage.cpp).
@@ -111,3 +132,19 @@ completion handler. Both routes wrote one plot and requested new
 character creation for the hero with import disabled. The player entry
 event completed in 157 instructions and eight commands. These checks
 cover scripting, with no movie playback or device timing measurements.
+
+An x86-64 host run with the installed character templates exercised
+both Dalish classes and genders, including a second rogue pass using
+deferred intro completion. All five runs reached the requested Forest
+waypoint through the module's queued event 1027. The manual event 59
+used 3,516 instructions and 302 commands for the warrior and 4,851
+instructions and 430 commands for the rogue. Both produced nine learned
+abilities, 16 item records, three quickslots, two tactic rows and a bag
+capacity of 70 with the tested allocations. The actor properties,
+abilities, item resources and counts agreed with the independent rules
+calculation. The script VM supplied the actual quickslot placement.
+These checks end at the transition request. The creation adapter handles
+the initial party's single-item recipe grants, immediate inventory
+destruction and character equipment swaps. Delayed object destruction,
+general item generation, passive-effect simulation and GUI notifications
+remain outside this adapter.

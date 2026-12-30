@@ -15,7 +15,7 @@ set(interpreter "${dao_root}/source/src/Scripting/CVirtualMachine.cpp")
 add_library(dao_campaign_script STATIC
     "${interpreter}" platform.cpp item.cpp program.cpp smoke.cpp catalog.cpp area_check.cpp area.cpp
     plots.cpp bank.cpp resource_bank.cpp party.cpp dialog.cpp properties.cpp effect_io.cpp progression.cpp
-    inventory.cpp location.cpp combat.cpp combat_vm.cpp effect_stage.cpp weapon_action.cpp)
+    inventory.cpp location.cpp combat.cpp combat_vm.cpp effect_stage.cpp weapon_action.cpp character.cpp)
 target_compile_features(dao_campaign_script PUBLIC cxx_std_17)
 target_link_libraries(dao_campaign_script PUBLIC dao_campaign_tables)
 target_compile_definitions(dao_campaign_script PRIVATE DAO_PORTABLE_SCRIPT_VM)

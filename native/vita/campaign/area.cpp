@@ -1,5 +1,6 @@
 #include "area.h"
 #include "bank.h"
+#include "character.h"
 #include "commands.h"
 #include "combat_vm.h"
 #include "dialog.h"
@@ -36,7 +37,7 @@ enum AreaCommand {
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
-    GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
+    GetPackage = 317, GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
     EventLocation = 131, SetEventLocation = 132,
     SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24,
     GetGore = 719, SetGore = 720,
@@ -96,6 +97,11 @@ enum AreaCommand {
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     StartCharacterCreation = 746,
+    SetCreatureGender = 264, SetCreatureRace = 270, SetCreatureRank = 766, SetAppearance = 178,
+    SetSoundSet = 182, SetName = 276, LoadItemsFromTemplate = 340, SetQuickslot = 748,
+    GetAbilityCount = 615, IsAbilityAvailable = 610, AddAbility = 253, RemoveAbility = 254,
+    ClearAbilityList = 320, GetTacticPreset = 365, SetTacticPreset = 366, AddTacticPreset = 367,
+    SetNumTactics = 773, SetTacticEntry = 319, CreateItemOnObject = 212, DestroyObject = 214,
     DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
     GetPartyPool = 395, FollowerState = 399,
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
@@ -138,6 +144,7 @@ template<class T> T lookup(const std::map<std::string, T> &values, const std::st
 
 class Commands final : public detail::ScriptCommands, private DialogHost {
     const Scripts &scripts;
+    std::unique_ptr<AreaContext> creationInput;
     const AreaContext &context;
     const AreaEvent *current;
     std::deque<AreaEvent> events;
@@ -1127,6 +1134,135 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         default: return false;
         }
     }
+    CreationState &creation(unsigned id)
+    {
+        if (!context.creation || id != context.creation->actor.id)
+            throw UnsupportedScript("Missing character creation actor");
+        if (!out.creation) {
+            out.creation = std::make_shared<CreationState>(*context.creation);
+            out.creation->bind(*creationInput);
+        }
+        return *out.creation;
+    }
+    void characterCommand(int command,int argc)
+    {
+        if (argc < 1 || argc > 4) invalid();
+        auto id = object();
+        auto arity = [&](int low,int high) { if (argc < low || argc > high) invalid(); };
+        if (command == GetAbilityCount || command == IsAbilityAvailable) {
+            const bool count = command == GetAbilityCount;
+            if (count) arity(1,3);
+            else arity(2,2);
+            int first = argc > 1 ? integer() : -1;
+            int second = argc > 2 ? integer() : -1;
+            if (!creature(id)) {
+                vm.StackPushInteger(0);
+                return;
+            }
+            auto *data = context.actorData(id);
+            if (!data) throw UnsupportedScript("Missing actor abilities");
+            if (count) vm.StackPushInteger(countAbilities(worksheets(),*data,first,second));
+            else vm.StackPushInteger(abilityAvailable(worksheets(),*data,first,[&](int stat,int mode) {
+                return property(id,stat,mode);
+            }));
+            return;
+        }
+        if (command == ClearAbilityList) {
+            arity(1,2);
+            int kind = argc > 1 ? integer() : 0;
+            if (creature(id)) creation(id).clearAbilities(worksheets(),kind);
+            return;
+        }
+        if (command == LoadItemsFromTemplate) {
+            arity(3,3);
+            auto name = key(text());
+            if (name.size() > 4 && name.compare(name.size()-4,4,".utc") == 0) name.resize(name.size()-4);
+            bool clear = integer() != 0;
+            if (!creature(id)) return;
+            if (!context.creationTemplate) throw UnsupportedScript("Missing creation templates");
+            creation(id).equipment(context.creationTemplate(name),clear);
+            return;
+        }
+        if (command == SetSoundSet || command == SetName) {
+            arity(2,2);
+            auto value = text();
+            if (command == SetName && ccObject(id)) creation(id).holder().nameOverride = std::move(value);
+            if (command == SetSoundSet && creature(id)) creation(id).soundSet = std::move(value);
+            return;
+        }
+        if (command == SetQuickslot) {
+            arity(3,4);
+            int slot = integer(), ability = integer();
+            auto tag = argc == 4 ? text() : std::string{};
+            if (creature(id)) creation(id).setQuickslot(worksheets(),slot,ability,std::move(tag));
+            return;
+        }
+        arity(2,command == SetAppearance || command == AddAbility || command == RemoveAbility ? 3 : 2);
+        int value = integer(), extra = argc > 2 ? integer() : 0;
+        if (!creature(id)) return;
+        auto &state = creation(id);
+        switch (command) {
+        case SetCreatureGender: state.actor.gender = value; break;
+        case SetCreatureRace: state.actor.race = value; break;
+        case SetCreatureRank: state.holder().rank = value; break;
+        case SetAppearance:
+            if (extra && value > 0) state.originalAppearance = value;
+            if (value == -1) state.actor.appearance = state.originalAppearance;
+            else if (value > 0) state.actor.appearance = value;
+            break;
+        case AddAbility: case RemoveAbility:
+            state.setAbility(worksheets(),value,command == AddAbility);
+            break;
+        default: invalid();
+        }
+    }
+    void editTactics(int command,int argc)
+    {
+        if (argc != (command == GetTacticPreset ? 1 : command == SetTacticEntry ? 7 : 2)
+            && !(command == SetNumTactics && argc == 3)) invalid();
+        const auto id = object();
+        if (command == GetTacticPreset) {
+            if (!creature(id)) vm.StackPushInteger(0);
+            else if (context.creation && id == context.creation->actor.id)
+                vm.StackPushInteger(context.creation->tacticPreset);
+            else throw UnsupportedScript("Missing tactics preset");
+            return;
+        }
+        const int value = integer();
+        if (command == SetTacticEntry) {
+            TacticEntry row;
+            row.enabled = integer() != 0;
+            row.target = integer();
+            row.condition = integer();
+            row.command = integer();
+            row.parameter = integer();
+            if (creature(id)) creation(id).tacticEntry(worksheets(),unsigned(value)-1,row);
+            return;
+        }
+        if (command == SetNumTactics) {
+            if (argc == 3) integer(); // UI notification flag
+            if (creature(id)) creation(id).tacticCount(unsigned(value));
+            return;
+        }
+        if (!creature(id)) return;
+        auto &state = creation(id);
+        if (command == AddTacticPreset) {
+            auto &ids = state.presetIds;
+            if (std::find(ids.begin(),ids.end(),value) == ids.end()) ids.push_back(value);
+        } else if (state.resetPreset(value)) {
+            // PartyTactics::SetPresetId delivers before publishing the new
+            // preset index. Script writes during that event update the rows.
+            AreaEvent event{ScriptConst::EVENT_TYPE_LOAD_TACTICS_PRESET,id,{value},id,{id}};
+            const auto handler = eventHandlerFor(context,id,event);
+            if (!handler.empty()) {
+                const auto *previous = current;
+                current = &event;
+                invoke(handler,id);
+                current = previous;
+            }
+            state.tacticPreset = value;
+        }
+    }
     void tacticsQuery(int command)
     {
         const auto id = object();
@@ -1497,7 +1633,9 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
 public:
     Commands(const Scripts &programs, const AreaContext &input, const AreaEvent &trigger)
-        : ScriptCommands(&trigger), scripts(programs), context(input), current(&trigger)
+        : ScriptCommands(&trigger), scripts(programs),
+          creationInput(input.creation ? std::make_unique<AreaContext>(input) : nullptr),
+          context(creationInput ? *creationInput : input), current(&trigger)
     {
         if (trigger.attachedEffect && (trigger.type == ScriptConst::EVENT_TYPE_APPLY_EFFECT ||
             trigger.type == ScriptConst::EVENT_TYPE_REMOVE_EFFECT)) {
@@ -1583,6 +1721,55 @@ public:
         };
         const auto &p = context.placeable;
         switch (id) {
+        case GetPackage: {
+            arity(1);
+            auto actor = object();
+            if (!creature(actor)) vm.StackPushInteger(0);
+            else if (context.creation && actor == context.creation->actor.id)
+                vm.StackPushInteger(context.creation->package);
+            else throw UnsupportedScript("Missing actor package");
+            break;
+        }
+        case DestroyObject: {
+            arity(2);
+            auto target = object();
+            int delay = integer();
+            if (target == ~0u) break;
+            if (!context.creation || delay != 0 || !context.creation->inventory.items.count(target))
+                throw UnsupportedScript("Missing object destruction host");
+            creation(context.creation->actor.id).destroyItem(target);
+            break;
+        }
+        case CreateItemOnObject: {
+            if (argc != 5 && argc != 6) invalid();
+            auto name = key(text(true));
+            if (name.size() > 4 && name.compare(name.size()-4,4,".uti") == 0) name.resize(name.size()-4);
+            auto target = object();
+            int count = integer();
+            auto tag = text();
+            integer(); // Silent acquisition flag
+            bool droppable = argc < 6 || integer() != 0;
+            unsigned result = ~0u;
+            if (selfValid && count > 0 && target != ~0u) {
+                if (!context.creationItem || !context.creation || count != 1 ||
+                    (target != context.creation->actor.id && target != context.creation->inventory.party))
+                    throw UnsupportedScript("Missing item creation host");
+                auto value = context.creationItem(name);
+                if (!tag.empty()) value.tag = std::move(tag);
+                value.droppable = droppable;
+                result = creation(context.creation->actor.id).addItem(std::move(value));
+            }
+            vm.StackPushObject(int(result));
+            break;
+        }
+        case GetTacticPreset: case AddTacticPreset: case SetTacticPreset: case SetTacticEntry: case SetNumTactics:
+            editTactics(id,argc);
+            break;
+        case SetCreatureRace: case SetCreatureGender: case SetCreatureRank: case SetAppearance:
+        case GetAbilityCount: case IsAbilityAvailable: case ClearAbilityList: case AddAbility:
+        case RemoveAbility: case SetSoundSet: case SetName: case SetQuickslot: case LoadItemsFromTemplate:
+            characterCommand(id,argc);
+            break;
         case CurrentEffect: {
             arity(0);
             if (effectFrame.effect && effectFrame.owner == selfId) pushEffect(*effectFrame.effect);
