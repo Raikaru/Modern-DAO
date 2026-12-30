@@ -16,12 +16,6 @@ struct Appearance {
     int baseType{};
     std::string table;
 };
-// An area's original GFF record number is stable across loads. A live
-// object id, a tag or a repeated creature template isn't unique here.
-struct InstanceName {
-    unsigned ref{~0u};
-    std::string literal;
-};
 struct UseOrder {
     int command{}, queuePosition{}, action{};
     unsigned actor{}, target{};
@@ -42,7 +36,10 @@ struct Interactions {
     std::map<std::string, std::vector<InteractionState>> states;
     std::map<int, std::vector<int>> rowIds;
     std::vector<std::string> areas;
-    std::map<std::string,std::map<unsigned,InstanceName>> names;
+    // An area's original GFF record is stable across loads. Tags and
+    // repeated templates aren't unique among placements.
+    using InstanceText = std::map<std::string,std::map<unsigned,InstanceName>>;
+    InstanceText names, popupTexts;
     std::map<std::string,InventoryItem> itemTemplates;
     std::optional<PerceptionRules> perception;
     void bindItems(AreaContext &context) const

@@ -11,6 +11,7 @@ namespace dao::vita::campaign {
 namespace {
 constexpr unsigned magic = 0x31415644; // DVA1
 constexpr unsigned nameTable = 0x314d414e; // NAM1
+constexpr unsigned popupTable = 0x31504f50; // POP1
 constexpr unsigned itemTable = 0x31495455; // UTI1
 constexpr unsigned perceptionTable = 0x31435250; // PRC1
 using binary::require;
@@ -183,6 +184,14 @@ std::optional<Placeable> Interactions::describePlaceable(const world::Area &area
         instance.autoRemoveKey = lock.autoRemoveKey != 0;
         instance.keyName = area.text(lock.keyName);
     }
+    if (!popupTexts.empty() && !area.objects.empty()) {
+        const auto key = std::string(area.text(area.objects.front().resource));
+        const auto group = popupTexts.find(key);
+        if (group != popupTexts.end()) {
+            const auto row = group->second.find(object.record);
+            if (row != group->second.end()) instance.popup = &row->second;
+        }
+    }
     return instance;
 }
 
@@ -255,11 +264,12 @@ world::Bytes Interactions::encode() const
     }
     // Optional so existing DVA1 packs round-trip unchanged. This belongs
     // with the localized interaction data, separate from script locals.
-    if (!names.empty()) {
-        require(names.size() <= areas.size());
-        out.number(nameTable);
-        out.count(names);
-        for (const auto &[area,rows] : names) {
+    auto writeText = [&](unsigned section, const InstanceText &entries) {
+        if (entries.empty()) return;
+        require(entries.size() <= areas.size());
+        out.number(section);
+        out.count(entries);
+        for (const auto &[area,rows] : entries) {
             require(std::binary_search(areas.begin(),areas.end(),area));
             require(!rows.empty() && rows.size() <= 65536);
             out.write(area);
@@ -271,7 +281,9 @@ world::Bytes Interactions::encode() const
                 out.write(value.literal);
             }
         }
-    }
+    };
+    writeText(nameTable,names);
+    writeText(popupTable,popupTexts);
     if (!itemTemplates.empty()) {
         out.number(itemTable);
         require(itemTemplates.size() <= 32768);
@@ -339,11 +351,11 @@ Interactions Interactions::decode(const world::Bytes &bytes)
     }
     if (in.pos == bytes.size()) return result;
     auto extension = in.number();
-    if (extension == nameTable) {
+    auto readText = [&](InstanceText &entries) {
         for (auto n = in.count(unsigned(result.areas.size()),1); n; --n) {
             const auto area = in.text();
             require(std::binary_search(result.areas.begin(),result.areas.end(),area));
-            auto [it,inserted] = result.names.try_emplace(area);
+            auto [it,inserted] = entries.try_emplace(area);
             require(inserted);
             for (auto k = in.count(65536,1); k; --k) {
                 const auto record = in.number();
@@ -352,6 +364,14 @@ Interactions Interactions::decode(const world::Bytes &bytes)
                 require(it->second.emplace(record,std::move(value)).second);
             }
         }
+    };
+    if (extension == nameTable) {
+        readText(result.names);
+        if (in.pos == bytes.size()) return result;
+        extension = in.number();
+    }
+    if (extension == popupTable) {
+        readText(result.popupTexts);
         if (in.pos == bytes.size()) return result;
         extension = in.number();
     }

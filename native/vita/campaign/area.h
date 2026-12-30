@@ -54,6 +54,10 @@ struct InteractionAction {
     std::uint16_t id{}, normal{0xffff}, alternate{0xffff};
 };
 using InteractionState = std::array<InteractionAction, 2>;
+struct InstanceName {
+    unsigned ref{~0u};
+    std::string literal;
+};
 struct Placeable {
     int baseType{}, state{}, action{};
     bool interactive{}, plot{};
@@ -61,6 +65,7 @@ struct Placeable {
     bool keyRequired{}, autoRemoveKey{true};
     std::string keyName;
     const std::vector<InteractionState> *states{};
+    const InstanceName *popup{};
 };
 struct Transition {
     std::string area, waypoint;

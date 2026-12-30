@@ -107,7 +107,8 @@ enum AreaCommand {
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
     GetNearest = 433, GetNearestByGroup = 436, GetNearestByHostility = 127,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
-    SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
+    SetPartyPicker = 311, ShowPopup = 323, GetPlaceablePopupText = 356,
+    CloseWorldMap = 387, PreloadCharacterCreation = 390,
     StartCharacterCreation = 746,
     SetCreatureGender = 264, SetCreatureRace = 270, SetCreatureRank = 766, SetAppearance = 178,
     SetCreatureIsStatue = 642, SetLookAtEnabled = 805, RevealCurrentMap = 332,
@@ -4089,6 +4090,17 @@ public:
         case GetKeyTag: arity(1); placeable(); pushText(p.keyName.c_str()); break;
         case GetPickLockLevel: arity(1); placeable(); vm.StackPushInteger(p.pickLock); break;
         case GetPlaceableAction: arity(1); placeable(); vm.StackPushInteger(out.action ? 0 : p.action); break;
+        case GetPlaceablePopupText: {
+            arity(1);
+            const auto row = placeableFor(object());
+            const auto *popup = row ? row->popup : nullptr;
+            if (!popup || !popup->literal.empty()) pushText(popup ? popup->literal.c_str() : "");
+            else {
+                if (!context.localized) throw UnsupportedScript("Missing talk tables");
+                pushText(context.localized(popup->ref).c_str());
+            }
+            break;
+        }
         case GetPlaceableState: {
             arity(1);
             const auto target = object();

@@ -315,6 +315,16 @@ void areaScripts()
     check(!view.displayName("court",4) && !view.displayName("ruins",3));
     for (size_t i = unnamedSize+1; i < named.size(); ++i)
         reject([&] { Interactions::decode(Bytes(named.begin(),named.begin()+i)); });
+    auto prompts = view;
+    prompts.popupTexts["court"][3] = {701,{}};
+    prompts.popupTexts["village"][3] = {~0u,"Open gate?"};
+    const auto prompted = prompts.encode();
+    const auto reread = Interactions::decode(prompted);
+    check(reread.encode() == prompted && reread.displayName("court",3)->ref == 707);
+    check(reread.popupTexts.at("court").at(3).ref == 701);
+    check(reread.popupTexts.at("village").at(3).literal == "Open gate?");
+    for (size_t i = named.size()+1; i < prompted.size(); ++i)
+        reject([&] { Interactions::decode(Bytes(prompted.begin(),prompted.begin()+i)); });
     auto &item = pack.itemTemplates["medal"];
     item.resource = item.tag = "medal";
     item.traits.emplace().hasRunes = false;
@@ -1192,6 +1202,7 @@ void queuedUse()
     // name independent doors, neither of which is the script owner.
     auto second = door;
     second.state = 1;
+    second.record = 2;
     context.owner.id = context.area.id;
     context.owner.type = ScriptConst::OBJECT_TYPE_AREA;
     context.handler = "room";
@@ -1202,6 +1213,15 @@ void queuedUse()
     };
     AreaEvent event{1019,8};
     event.objects = {5,9};
+    rules.popupTexts["fixture"][1] = {710,{}};
+    rules.popupTexts["fixture"][2] = {~0u,"37"};
+    context.localized = [](unsigned id) { check(id == 710); return "24"; };
+    const auto prompts = test::Program()
+        .eventArg(0).call(356,1).call(51,1).record("localized")
+        .eventArg(1).call(356,1).call(51,1).record("literal")
+        .self(false).call(356,1).call(104,1).record("absent").run(context,event);
+    check(prompts.locals.size() == 3 && prompts.locals[0].value == 24 &&
+          prompts.locals[1].value == 37 && prompts.locals[2].value == 1);
     auto edits = test::Program()
         .eventArg(0).call(286,1).record("before")
         .integer(1).eventArg(0).call(287,2)

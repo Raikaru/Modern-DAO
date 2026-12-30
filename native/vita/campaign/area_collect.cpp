@@ -118,7 +118,10 @@ std::optional<InstanceName> locName(const convert::Gff3 &file, Word record, cons
 void collectAreas(const Installation &game, const std::string &dir, Interactions &out)
 {
     std::set<std::string> handlers{"trigger_core","placeable_core"};
-    std::map<std::string,std::optional<InstanceName>> templates;
+    struct Labels {
+        std::optional<InstanceName> name, popup;
+    };
+    std::map<std::string,Labels> templates;
     for (const auto &file : std::filesystem::directory_iterator(dir)) {
         if (!file.is_regular_file() || file.path().extension() != ".daw") continue;
         const auto name = file.path().stem().string();
@@ -134,18 +137,24 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
             const bool location = obj.type == world::Type::area;
             if (!creature && obj.type != world::Type::placeable && !location) continue;
             auto label = locName(placements,obj.record,location ? "Name" : "LocName");
-            if (!location && !label && obj.resource) {
+            const bool placeable = obj.type == world::Type::placeable;
+            auto popup = placeable ? locName(placements,obj.record,"LocPopupText") : std::nullopt;
+            if (!location && (!label || (placeable && !popup)) && obj.resource) {
                 const auto fileName = std::string(area.text(obj.resource)) + (creature ? ".utc" : ".utp");
                 auto [entry,fresh] = templates.try_emplace(fileName);
                 if (fresh && game.contains(fileName)) {
                     const auto source = game.read(fileName);
                     const convert::Gff3 definition(source,creature ? "UTC V3.2" : "UTP V3.2");
-                    entry->second = locName(definition,0);
+                    entry->second.name = locName(definition,0);
+                    if (placeable) entry->second.popup = locName(definition,0,"LocPopupText");
                 }
-                label = entry->second;
+                if (!label) label = entry->second.name;
+                if (!popup) popup = entry->second.popup;
             }
             if (label && (!label->literal.empty() || (label->ref && label->ref != ~0u)))
                 out.names[name].emplace(obj.record,std::move(*label));
+            if (popup && (!popup->literal.empty() || (popup->ref && popup->ref != ~0u)))
+                out.popupTexts[name].emplace(obj.record,std::move(*popup));
         }
     }
     if (out.areas.empty()) throw std::runtime_error("No converted areas");
