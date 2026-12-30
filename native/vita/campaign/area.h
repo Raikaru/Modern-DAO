@@ -359,10 +359,18 @@ struct DialogRequest {
     unsigned speaker, target;
     std::shared_ptr<const Dialog> graph;
 };
+struct HomingProjectile {
+    unsigned target{~0u}, receiver{~0u};
+    int row{}, attachedVisual{};
+    ScriptVector source{};
+};
+
 struct AreaEffects {
     unsigned instructions{}, commands{}, scripts{}, randomConsumed{};
     std::vector<LocalWrite> locals;
     std::vector<Signal> queued;
+    std::map<unsigned,HomingProjectile> projectiles;
+    std::map<unsigned,AreaEvent> projectileEvents;
     std::optional<Transition> transition;
     std::optional<LoadHint> hint;
     std::optional<ActionResult> action;

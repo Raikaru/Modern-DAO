@@ -96,6 +96,7 @@ enum AreaCommand {
     GetLocalObject = 72, SetLocalObject = 73, PrintToScreen = 81, GetParty = 83, SignalDamage = 359,
     SetLoadImage = 361, Warning = 674,
     StringRight = 99, StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
+    FireHomingProjectile = 370, SetProjectileImpactEvent = 371,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
     EventTarget = 126, DelayEvent = 128, TableFloat = 138, GetActive = 141, LogTrace = 143,
@@ -3764,6 +3765,32 @@ public:
             arity(id == SetCreator || id == SetEventType ? 2 : 3);
             updateEvent(id);
             break;
+        case FireHomingProjectile: {
+            arity(5);
+            HomingProjectile projectile;
+            projectile.row = integer();
+            projectile.source = readVector();
+            projectile.target = object();
+            projectile.attachedVisual = integer();
+            projectile.receiver = object();
+            unsigned handle = ~0u;
+            if (projectile.row) {
+                handle = allocateObject();
+                out.projectiles.emplace(handle,projectile);
+            }
+            vm.StackPushObject(int(handle));
+            break;
+        }
+        case SetProjectileImpactEvent: {
+            arity(2);
+            const auto handle = object();
+            const auto *ev = eventValue(true);
+            const auto *live = context.lookupObject ? context.lookupObject(handle) : nullptr;
+            if (ev && (out.projectiles.count(handle) ||
+                       (live && live->type == ScriptConst::OBJECT_TYPE_PROJECTILE)))
+                out.projectileEvents[handle] = *ev;
+            break;
+        }
         case SignalEvent: case DelayEvent: {
             const int minimum = id == SignalEvent ? 2 : 3;
             if (argc != minimum && argc != minimum+1) invalid();
@@ -4186,7 +4213,7 @@ public:
             arity(1);
             const auto obj = object();
             const bool known = obj == context.owner.id || obj == context.module.id ||
-                               obj == context.area.id || actor(obj) || item(obj);
+                               obj == context.area.id || out.projectiles.count(obj) || actor(obj) || item(obj);
             if (obj != ~0u && !known && !context.lookupObject)
                 throw UnsupportedScript("Missing live object directory");
             vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
@@ -4270,7 +4297,8 @@ public:
         case GetObjectType: {
             arity(1);
             auto obj = object();
-            vm.StackPushInteger(actor(obj) ? ScriptConst::OBJECT_TYPE_CREATURE :
+            vm.StackPushInteger(out.projectiles.count(obj) ? ScriptConst::OBJECT_TYPE_PROJECTILE :
+                                actor(obj) ? ScriptConst::OBJECT_TYPE_CREATURE :
                                 item(obj) ? ScriptConst::OBJECT_TYPE_ITEM :
                                 obj == ~0u ? 0 : owner(obj).type);
             break;

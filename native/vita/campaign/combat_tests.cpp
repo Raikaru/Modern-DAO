@@ -43,6 +43,31 @@ AreaContext fixture(const CombatState &state)
     };
     return ctx;
 }
+void scriptedProjectiles()
+{
+    CombatState combat;
+    auto ctx=fixture(combat);
+    Inventory inventory;
+    ctx.inventory=&inventory;
+    ctx.allocateItem=[](unsigned i) { return 50u+i; };
+    auto launch=[](Program &p,int row) -> Program & {
+        return p.self().integer(12).self().scalar(3).scalar(4).scalar(5).integer(row).call(370,5);
+    };
+    Program code;
+    code.integer(83).call(106,1);
+    launch(code,9).call(371,2);
+    launch(code,9).call(207,1).record("kind");
+    launch(code,0).call(206,1).record("empty");
+    const auto result=code.run(ctx);
+    const auto &shot=result.projectiles.at(50);
+    check(result.projectiles.size()==2 && result.issuedIds==std::vector<unsigned>{50,51} &&
+          shot.row==9 && shot.attachedVisual==12 && shot.target==5 && shot.receiver==5 &&
+          shot.source.x==3 && shot.source.y==4 && shot.source.z==5 &&
+          result.projectileEvents.at(50).type==83 && result.locals.size()==2 &&
+          result.locals[0].value==OBJECT_TYPE_PROJECTILE && !result.locals[1].value,
+          "Scripted projectile ID, source, target, event and empty row");
+}
+
 void events()
 {
     const auto order = AttackOrder::player(5,7);
@@ -2022,6 +2047,7 @@ void combat()
 
 int main() try
 {
+    scriptedProjectiles();
     events();
     tacticsAndAppearance();
     cooldowns();
