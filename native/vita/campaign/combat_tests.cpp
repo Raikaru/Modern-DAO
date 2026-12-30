@@ -669,6 +669,69 @@ void propertyEffects(const Worksheets &tables)
           "Missing secondary property terminates the modifier list and unrelated effects are ignored");
 }
 
+void healthCrossings(const Worksheets &tables)
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ScriptObject target;
+    target.id = 7;
+    target.type = OBJECT_TYPE_CREATURE;
+    target.active = true;
+    ctx.lookupObject = [&](unsigned id) { return id == 7 ? &target : nullptr; };
+    Inventory inventory;
+    inventory.holders[7].eventScript = "victim";
+    ctx.inventory = &inventory;
+    ActiveEffects state;
+    ctx.effects = &state;
+    ctx.scriptEffects = true;
+    ctx.worksheets = &tables;
+    ctx.nextEffectId = 37;
+    ctx.hasExecuteEffect = [](unsigned,const AreaEffects &) { return false; };
+    PropertyState stats(std::vector<PropertyDefinition>{{7,PROPERTY_TYPE_DEPLETABLE,0,0,100}});
+    ctx.statistics = &stats;
+    ctx.property = [](unsigned,int,int mode) { return mode==PROPERTY_VALUE_MODIFIER ? 0.f : 30.f; };
+    bool immortal = false;
+    ctx.immortal = [&](unsigned) { return immortal; };
+
+    auto change = [&](float amount,int command) {
+        Scripts scripts;
+        scripts.add("victim",Program().call(108,0).call(111,1).record("callback")
+            .self().call(237,1).record("dead").bytes());
+        scripts.add("attack",Program().integer(PROPERTY_VALUE_CURRENT).scalar(amount).integer(7)
+            .eventArg(1).call(command,4).eventArg(1).call(326,1).record("death").bytes());
+        return scripts.dispatch(ctx,AttackOrder::player(5,7).pending());
+    };
+    immortal = true;
+    const auto clamped = change(-35,741);
+    check(clamped.propertyChanges.at(0).next.current==1 && clamped.orders.empty() &&
+          clamped.applications.empty() && clamped.perception.empty(),"Immortal death guard");
+    immortal = false;
+    const auto fractional = change(.5f,740);
+    check(fractional.applications.size()==1 && fractional.locals.at(1).value,
+          "GetHealth classifies sub-unit HP as dead");
+    const auto death = change(-35,741);
+    const auto &effect = death.applications.at(0).effect;
+    check(death.applications.size()==1 && effect.id==37 && effect.creator==7 &&
+          effect.durationType==EFFECT_DURATION_TYPE_DEATH && effect.integers.at(0)==1 &&
+          effect.animation==81 && death.orders.at(0).actor==7 &&
+          death.perception.at(0).observer==7 && death.perception[0].clears(),"Native health death");
+    check(death.locals.at(0).value==EVENT_TYPE_APPLY_EFFECT && death.locals.at(1).value &&
+          death.locals.at(2).value && !state.topAnimation(7),"Pending death script order");
+    state.applyChanges(death.applications,death.removals);
+    stats.apply(death.propertyChanges);
+    check(change(-35,741).applications.empty(),"Repeated damage on dead actor");
+    reject([&] { state.validateRemovals({{7,0,37}}); });
+    const auto revive = change(10,740);
+    check(revive.removals.size()==1 && revive.removals[0].revival &&
+          revive.clearCommands==std::vector<std::pair<unsigned,bool>>{{7,true}} &&
+          revive.clearIncludingStatic.empty() && revive.locals.at(0).value==EVENT_TYPE_REMOVE_EFFECT &&
+          !revive.locals.at(1).value && !revive.locals.at(2).value,"Revival callbacks and queue");
+    state.applyChanges(revive.applications,revive.removals);
+    stats.apply(revive.propertyChanges);
+    check(!state.topAnimation(7) && stats.get(ctx,{},7,7,PROPERTY_VALUE_CURRENT)==10,
+          "Restored health or persistent effect");
+}
+
 void applyDeath()
 {
     // Distinguish the two original target-animation columns and default
@@ -687,6 +750,7 @@ void applyDeath()
     Worksheets tables(fixtureFile.path.string());
     bodyBags(tables);
     propertyEffects(tables);
+    healthCrossings(tables);
     CombatState combat;
     auto ctx = fixture(combat);
     ScriptObject target;

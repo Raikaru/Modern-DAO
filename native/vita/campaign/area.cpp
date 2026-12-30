@@ -281,11 +281,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             throw UnsupportedScript("Missing area-of-effect creator");
         return id;
     }
-    ScriptEffect makeEffect(int type)
+    ScriptEffect makeEffect(int type) { return makeEffect(type,selfId); }
+    ScriptEffect makeEffect(int type,unsigned source)
     {
         ScriptEffect value;
         value.type = type;
-        value.creator = effectCreator(selfId);
+        value.creator = effectCreator(source);
         if (type != ScriptConst::EFFECT_TYPE_INVALID) {
             auto next = out.nextEffectId.value_or(context.nextEffectId);
             if (next == ~0u) next = 1;
@@ -597,7 +598,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         query.type = integer();
         query.ability = std::max(0,integer());
         query.creator = object();
-        if (target == ~0u) return;
+        if (target != ~0u) removeEffects(target,query,false);
+    }
+    void removeEffects(unsigned target,const EffectQuery &query,bool includeProtected)
+    {
         const auto list = activeList(target);
         const auto original = context.effects->byOwner.find(target);
         const auto saved = original == context.effects->byOwner.end() ? 0 : original->second.size();
@@ -605,13 +609,14 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             const auto &effect = *list[index];
             // EffectsHolder::RemoveMatchingEffects protects synchronised
             // and death effects from ordinary script-initiated removal.
-            if (!query.matches(effect) || (effect.durationType >= 4 && effect.durationType <= 6)) continue;
+            if (!query.matches(effect) ||
+                (!includeProtected && effect.durationType >= 4 && effect.durationType <= 6)) continue;
             if (!removed.insert(&effect).second) continue;
-            if (index < saved) out.removals.push_back({target,index,effect.id});
+            if (index < saved) out.removals.push_back({target,index,effect.id,includeProtected});
             else for (auto &op : applied) if (&op.effect == &effect) op.effect.invalid = true;
             // EndEffect marks the record invalid before calling RemoveEffect.
             // Native handlers (e.g. visual effects) own their own teardown.
-            if (context.scriptEffects && effect.type >= 12 && creature(target)) {
+            if (context.scriptEffects && (effect.type == 7 || effect.type >= 12) && creature(target)) {
                 auto ending = effect;
                 ending.invalid = true;
                 notifyEffect(target,ending,true);
@@ -807,6 +812,46 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
     }
+    void clearPerception(unsigned actor)
+    {
+        if (out.perception.size() >= 512) throw std::runtime_error("Perception activation limit");
+        out.perception.push_back(PerceptionChange::clear(actor));
+    }
+    void clearCommands(unsigned actor,bool hard)
+    {
+        if (out.commandEdits.size() >= 512) throw std::runtime_error("Actor command edit limit");
+        out.commandEdits.emplace_back(false,unsigned(out.clearCommands.size()));
+        out.clearCommands.emplace_back(actor,hard);
+    }
+    void changeProperty(unsigned actor,int stat,int mode,float amount,bool increment)
+    {
+        if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
+        const bool health = stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH;
+        const auto protectedActor = health ? immortal(actor) : std::nullopt;
+        const auto count = out.propertyChanges.size();
+        context.statistics->write(context,out.propertyChanges,actor,stat,mode,amount,increment,protectedActor);
+        if (!health || !context.scriptEffects || out.propertyChanges.size() == count) return;
+
+        // OnHealthChanged receives a float old value and calls GetHealth
+        // for the new one, truncating positive fractions below 1 to zero.
+        // Dispatch immediately so later commands can see the death effect.
+        const auto before = out.propertyChanges.back().previous.current;
+        const auto now = out.propertyChanges.back().next.current;
+        if (before > 0 && now < 1) {
+            if (!protectedActor.value_or(false)) {
+                auto death = makeEffect(7,actor);
+                death.durationType = ScriptConst::EFFECT_DURATION_TYPE_DEATH;
+                death.integers = {1};
+                applyDeath(actor,std::move(death));
+            }
+            clearPerception(actor);
+        } else if (before <= 0 && now >= 1) {
+            clearCommands(actor,true);
+            EffectQuery death;
+            death.durationType = ScriptConst::EFFECT_DURATION_TYPE_DEATH;
+            removeEffects(actor,death,true);
+        }
+    }
     void applyEffect(int argc, bool atLocation)
     {
         if (argc != 5 && argc != 6) invalid();
@@ -901,10 +946,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!effect || (effect->type != 0x3f4 && effect->type != 0x422) || !creature(selfId)) return;
         if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
         auto adjust = [&](int stat,float amount) {
-            const auto protectedActor = stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH
-                ? immortal(selfId) : std::nullopt;
-            context.statistics->write(context,out.propertyChanges,selfId,stat,
-                                      ScriptConst::PROPERTY_VALUE_MODIFIER,amount,true,protectedActor);
+            changeProperty(selfId,stat,ScriptConst::PROPERTY_VALUE_MODIFIER,amount,true);
         };
         // ApplyOrRemoveEffectModifyProperty treats -1000 as all six primary
         // attributes. A zero secondary property terminates the list.
@@ -2437,10 +2479,7 @@ public:
         case ClearPerceptionList: {
             arity(1);
             const auto observer = object();
-            if (creature(observer)) {
-                if (out.perception.size() >= 512) throw std::runtime_error("Perception activation limit");
-                out.perception.push_back(PerceptionChange::clear(observer));
-            }
+            if (creature(observer)) clearPerception(observer);
             break;
         }
         case GetActiveWeaponSet: {
@@ -3060,10 +3099,7 @@ public:
             const auto target = object();
             const bool hard = integer() == 1;
             const bool success = ccObject(target);
-            if (success) {
-                out.commandEdits.emplace_back(false,unsigned(out.clearCommands.size()));
-                out.clearCommands.emplace_back(target,hard);
-            }
+            if (success) clearCommands(target,hard);
             vm.StackPushInteger(success);
             break;
         }
@@ -3365,11 +3401,7 @@ public:
             if (!vm.StackPopFloat(&value) || !std::isfinite(value)) invalid();
             const int mode = integer();
             if (!creature(obj)) break;
-            if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
-            const auto protectedActor = stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH
-                ? immortal(obj) : std::nullopt;
-            context.statistics->write(context, out.propertyChanges, obj, stat, mode, value,
-                                      id == UpdateCreatureProperty, protectedActor);
+            changeProperty(obj,stat,mode,value,id == UpdateCreatureProperty);
             break;
         }
         case SetTeamId: case GetTeamId: {
