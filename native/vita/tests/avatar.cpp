@@ -196,6 +196,55 @@ void replacement()
     }
 }
 
+void largeResidents()
+{
+    Scratch files;
+    fixture(files,"tall",false,true,1);
+    auto pack = AssetPack::loadResource(files.path.string(),"tall");
+    auto &resident = pack.population.residents[0].actor;
+    resident.height = 6.5f;
+    resident.radius = 3;
+    pack.validate();
+    const auto cap = dao::port::physics::creatureCapsule(resident.height,resident.radius,false);
+    const auto invalid = [&] {
+        try { pack.validate(); }
+        catch (const std::runtime_error &) { return true; }
+        return false;
+    };
+    resident.height = 6.51f;
+    check(invalid(),"Oversized height accepted");
+    resident.height = 6.5f;
+    resident.radius = 3.01f;
+    check(invalid(),"Oversized radius accepted");
+
+    // A low beam admits a human and stops a tall capsule in the same
+    // static world. Neither staging nor movement may shrink the resident.
+    dao::collision::Area area;
+    auto &floor = area.actors.emplace_back().shapes.emplace_back();
+    floor.local.position.z = -.5f;
+    floor.extents = {12,10,.5f};
+    floor.mask = 0x20;
+    auto &beam = area.actors.emplace_back().shapes.emplace_back();
+    beam.local.position.z = 3.85f;
+    beam.extents = {.4f,6,.35f};
+    beam.mask = 0x01000020;
+    Physics physics(area);
+    const auto ordinary = dao::port::physics::creatureCapsule(1.6f,.35f,false);
+    check(physics.standAt({},ordinary) && !physics.standAt({},cap),
+          "Overhead clearance ignored the resident height");
+    const auto start = physics.standAt({-5,0,0},cap);
+    check(bool(start),"Tall capsule failed to stand on open ground");
+    auto feet = *start;
+    bool blocked = false;
+    for (unsigned i=0; i<30; ++i) {
+        const auto step = physics.stepFrom(feet,cap,.2f,0);
+        if (step.side) { blocked = true; break; }
+        check(step.accepted && step.ground,"Tall capsule left the floor");
+        feet = step.feet;
+    }
+    check(blocked && feet.x>-3 && feet.x<-2,"Tall capsule crossed the beam or stopped early");
+}
+
 void travel()
 {
     Scratch files;
@@ -435,6 +484,6 @@ void followerCommands()
 
 int main()
 {
-    try { replacement(); travel(); encounters(); followerCommands(); }
+    try { replacement(); largeResidents(); travel(); encounters(); followerCommands(); }
     catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
 }

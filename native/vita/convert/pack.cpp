@@ -272,11 +272,14 @@ void Pack::write(const fs::path &file, View physics)
     const bool crowd = hasPopulation(h.version);
     const bool extended = hasRoster(h.version);
     const bool party = extended ? roster.count>1 : hasPartyMember(h.version);
+    require(validActorDimensions(h.height,h.radius) &&
+            (!party || validActorDimensions(member.height,member.radius)),"Invalid actor dimensions");
     require(extended ? (!characterOnly && roster.valid() && h.bones && h.frames>=2) : !roster.count,
             "Invalid saved party roster");
     Word first = party ? member.firstMesh : 0, bone = 0;
     const auto nextRig = [&](const PartyMember &actor) {
-        require(actor.firstMesh>first && actor.firstMesh<meshes.size() &&
+        require(validActorDimensions(actor.height,actor.radius) &&
+                actor.firstMesh>first && actor.firstMesh<meshes.size() &&
                 actor.firstBone>bone && actor.firstBone<=bone+256 && actor.firstBone<h.bones &&
                 (bone || !party || actor.firstBone>member.firstBone),"Invalid actor bounds");
         first = actor.firstMesh;

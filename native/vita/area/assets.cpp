@@ -94,8 +94,8 @@ void checkHeader(const Header &h, std::uint32_t size)
             h.collisionBytes >= 16 && h.collisionBytes <= 16 * MiB,
             "AREA LIMIT EXCEEDED");
     require(packedBytes(h) == size, "AREA SIZE MISMATCH");
-    require(valid(h.spawn) && coord(h.yaw) && h.height > 0 && h.height <= 6 &&
-            h.radius > 0 && h.radius <= 3 && h.fps > 0 && h.fps <= 240 &&
+    require(valid(h.spawn) && coord(h.yaw) && validActorDimensions(h.height,h.radius) &&
+            h.fps > 0 && h.fps <= 240 &&
             valid(h.sky) && valid(h.sun) && valid(h.ambient) && valid(h.direct), "INVALID AREA METADATA");
 }
 
@@ -654,8 +654,8 @@ void AssetPack::validateTables() const
     if (hasCompanion()) {
         require(member.firstMesh && member.firstMesh < h.meshes &&
                 member.firstBone && member.firstBone < h.bones && h.frames > 1 &&
-                valid(member.spawn) && coord(member.yaw) && member.height > 0 && member.height <= 6 &&
-                member.radius > 0 && member.radius <= 3, "INVALID PARTY MEMBER");
+                valid(member.spawn) && coord(member.yaw) &&
+                validActorDimensions(member.height,member.radius), "INVALID PARTY MEMBER");
     }
     const bool populated = hasPopulation(h.version);
     require(population.count<=ScenePopulation::capacity && placeables.actors.size()<=population.count &&
@@ -667,8 +667,8 @@ void AssetPack::validateTables() const
         const auto &a = follower(slot);
         require(a.firstMesh>lastMesh && a.firstMesh<h.meshes && a.firstBone>lastBone &&
                 a.firstBone<h.bones && a.firstBone-lastBone<=256 &&
-                valid(a.spawn) && coord(a.yaw) && a.height>0 && a.height<=6 &&
-                a.radius>0 && a.radius<=3, "INVALID EXTRA COMPANION");
+                valid(a.spawn) && coord(a.yaw) && validActorDimensions(a.height,a.radius),
+                "INVALID EXTRA COMPANION");
         lastMesh = a.firstMesh;
         lastBone = a.firstBone;
     }
@@ -679,8 +679,8 @@ void AssetPack::validateTables() const
             const auto &a = r.actor;
             require(a.firstMesh > lastMesh && a.firstMesh < h.meshes &&
                     a.firstBone > lastBone && a.firstBone < h.bones && a.firstBone-lastBone <= 256 &&
-                    valid(a.spawn) && coord(a.yaw) && a.height > 0 && a.height <= 6 &&
-                    a.radius > 0 && a.radius <= 3 && r.seconds >= .1f && r.seconds <= 120 &&
+                    valid(a.spawn) && coord(a.yaw) && validActorDimensions(a.height,a.radius) &&
+                    r.seconds >= .1f && r.seconds <= 120 &&
                     h.frames > 1, "INVALID RESIDENT");
             lastMesh = a.firstMesh;
             lastBone = a.firstBone;

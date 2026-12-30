@@ -6,6 +6,13 @@
 #include <cstdint>
 
 namespace dao::vita {
+// Appearance dimensions precede the controller's radius scaling. The
+// original apr_base entries reach 6.5 metres tall and 3 metres in radius.
+constexpr bool validActorDimensions(float height, float radius)
+{
+    return height>0 && height<=6.5f && radius>0 && radius<=3;
+}
+
 constexpr std::uint32_t areaVersion = 2;
 constexpr std::uint32_t partyAreaVersion = 3;
 constexpr std::uint32_t crowdAreaVersion = 4;
