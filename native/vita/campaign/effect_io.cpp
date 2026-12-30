@@ -99,7 +99,10 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY);
-        if (!op.dispatched || op.target == ~0u || (!instant && !camera && !visual) || e.animationPriority > 0)
+        const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
+                           (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
+        if (!op.dispatched || op.target == ~0u ||
+            (!death && (!(instant || camera || visual) || e.animationPriority > 0)))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();
@@ -130,6 +133,9 @@ void ActiveEffects::discardFinished(unsigned elapsedMs)
         if (start > list.size()) throw std::runtime_error("Invalid campaign effect suffix");
         for (auto entry = list.begin()+start; entry != list.end(); ++entry) {
             auto &e = *entry;
+            // AgeEffect advances temporary records only. A duration of
+            // zero on a death effect does not retire its animation.
+            if (e.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) continue;
             const auto elapsed = std::int64_t(e.elapsedMs) + elapsedMs;
             if (elapsed >= e.durationMs) e.invalid = true;
             else e.elapsedMs = int(elapsed);

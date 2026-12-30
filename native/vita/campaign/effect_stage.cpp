@@ -158,7 +158,13 @@ class EffectResolver {
     {
         // Restoring a previous sync pair needs two actors, the partner
         // alignment record and a reciprocal removal on each side.
-        if (flag(3) || synchronized()) throw UnsupportedScript("Missing paired effect alignment");
+        const bool sync = synchronized();
+        // IsSync tests whether the row is positive. The handler sets
+        // engine integer 3 when the target plays its own death clip.
+        // That path records a partner ID without placing a second actor.
+        const bool targetOnly = top->type == 7 && top->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
+                                at(params().integers,3) != 0;
+        if (flag(3) || (sync && !targetOnly)) throw UnsupportedScript("Missing paired effect alignment");
         const bool alreadyPlaying = params().flag(0);
         int animation = alreadyPlaying ? top->animation : skipToLoop(top->animation);
         const auto partner = result.owner != top->creator ? top->creator : at(top->objects,1,~0u);
@@ -167,7 +173,8 @@ class EffectResolver {
         put(action.integers,1,0);
         put(action.objects,1,~0u,~0u);
         put(action.objects,0,~0u,~0u);
-        for (unsigned i : {0u,1u,2u,3u}) flag(i,false);
+        for (unsigned i : {0u,1u,2u}) flag(i,false);
+        flag(3,sync);
         put(action.integers,5,top->ability);
         put(action.objects,2,partner,~0u);
         put(action.objects,3,top->creator,~0u);
@@ -187,7 +194,7 @@ class EffectResolver {
             result.status = EffectStage::failed;
             return;
         }
-        if ((input.effectFlags & 5) && state(input.next) == 1) animation = 3;
+        if (!sync && (input.effectFlags & 5) && state(input.next) == 1) animation = 3;
         engineFlag(1,false);
         if (clip(animation).looping) {
             action.durationMs = 0;

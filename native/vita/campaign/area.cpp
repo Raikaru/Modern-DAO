@@ -724,6 +724,41 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         applied.push_back({target,std::move(value),true});
     }
+    void applyDeath(unsigned target, ScriptEffect value)
+    {
+        // AddEffect rejects a second live death before invoking any actor
+        // script. Invalid entries still occupy their slot until the update.
+        if (value.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH) {
+            for (const auto *prior : activeList(target))
+                if (!prior->invalid && !removed.count(prior) &&
+                    prior->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH) {
+                    value.invalid = true;
+                    break;
+                }
+        }
+        if (!value.invalid) {
+            value.durationType = ScriptConst::EFFECT_DURATION_TYPE_DEATH;
+            value.animationPriority = 999;
+            const int row = value.integers.empty() ? 0 : value.integers[0];
+            const bool unsync = value.integers.size() < 2 || !value.integers[1];
+            // GdaTables::GetDeathAnimation reads the target animation.
+            value.animation = int(worksheets().number(unsync ? 0x67 : 0x66,row,0x2855abec).value_or(0));
+            if (!value.animation) value.animation = 250;
+            auto engine = value.engine ? std::make_shared<EffectEngineData>(*value.engine)
+                                       : std::make_shared<EffectEngineData>();
+            if (unsync) {
+                // Integer 3 marks the unpaired variant. Flag 3 is separate
+                // and only becomes true once ExecuteEffect fires DEATH.
+                if (engine->integers.size() < 4) engine->integers.resize(4);
+                engine->integers[3] = 1;
+            }
+            value.engine = std::move(engine);
+            notifyEffect(target,value,false);
+            if (!value.invalid) detail::queueDeathAnimation(context,out,target);
+        }
+        if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
+        applied.push_back({target,std::move(value),true});
+    }
     void applyEffect(int argc)
     {
         if (argc != 5 && argc != 6) invalid();
@@ -761,6 +796,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         // EffectsManager::ApplyEffect handles native effect types first.
         // Other effects run the target's script before joining its list.
         // A script must never observe an unresolved native effect as live.
+        if (type == ScriptConst::OBJECT_TYPE_CREATURE && value.type == 7) {
+            applyDeath(target,std::move(value));
+            return;
+        }
         if (value.type == 6 && value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
             // ApplyCameraShake forwards the four floats and duration to
             // the presentation layer. No actor event is raised here.

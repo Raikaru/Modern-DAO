@@ -19,6 +19,7 @@ public:
 };
 int milliseconds(float seconds);
 void queueCommand(AreaEffects &, CommandRequest);
+void queueDeathAnimation(const AreaContext &, AreaEffects &, unsigned target);
 void postureChange(const AreaContext &, AreaEffects &, CombatTransition &);
 } // namespace detail
 } // namespace dao::vita::campaign

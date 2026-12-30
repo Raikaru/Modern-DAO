@@ -6,7 +6,11 @@
 #include "weapon_action.h"
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
+#include "worksheet_writer.h"
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 namespace {
 using namespace dao::vita::campaign;
@@ -489,6 +493,116 @@ void linkedImpact()
     reject([&] { dispatch(Program()); });
 }
 
+void applyDeath()
+{
+    // Distinguish the two original target-animation columns and default
+    // fallback without depending on an installation.
+    worksheet::Book book;
+    for (const auto id : {0x66,0x67}) {
+        auto &sheet = book[id];
+        sheet.name = id == 0x66 ? "Paired" : "Unpaired";
+        sheet.columns = {{worksheetHash("id"),false},{0x2855abec,false}};
+        sheet.rows[1] = {1u,id == 0x66 ? 99u : 81u};
+    }
+    const auto bytes = worksheet::encode(book);
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = std::filesystem::temp_directory_path()/("dao-effect-"+suffix+".dvg");
+    struct Clean {
+        std::filesystem::path name;
+        ~Clean() { std::error_code ec; std::filesystem::remove(name,ec); }
+    } clean{path};
+    {
+        std::ofstream file(path,std::ios::binary);
+        check(bool(file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()))),
+              "Death worksheet fixture");
+    }
+    Worksheets tables(path.string());
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ScriptObject target;
+    target.id = 7;
+    target.type = OBJECT_TYPE_CREATURE;
+    target.active = true;
+    ctx.lookupObject = [&](unsigned id) { return id == 7 ? &target : nullptr; };
+    Inventory inventory;
+    inventory.holders[7].eventScript = "target";
+    ActiveEffects state;
+    ctx.inventory = &inventory;
+    ctx.worksheets = &tables;
+    ctx.scriptEffects = true;
+    ctx.effects = &state;
+    ctx.nextCommandSequence = 11;
+    bool executing = false;
+    ctx.hasExecuteEffect = [&](unsigned id,const AreaEffects &e) {
+        check(id == 7 && e.orders.empty(),"Wrong ExecuteEffect owner");
+        return executing;
+    };
+    auto dispatch = [&](int row,int paired,bool cancel = false) {
+        Scripts scripts;
+        Program handler;
+        handler.call(681,0).call(607,1).record("animation")
+               .self().call(326,1).record("before");
+        if (cancel) handler.integer(0).call(682,1);
+        scripts.add("target",handler.bytes());
+        scripts.add("attack",Program().integer(0).self().scalar(0).eventArg(1)
+            .integer(paired).integer(1).integer(row).integer(0).integer(7)
+            .call(19,1).call(684,3).call(684,3).integer(EFFECT_DURATION_TYPE_DEATH).call(597,6)
+            .eventArg(1).call(326,1).record("after")
+            .integer(1).eventArg(1).call(326,2).record("marked").bytes());
+        return scripts.dispatch(ctx,AttackOrder::player(5,7).pending());
+    };
+
+    auto canceled = dispatch(1,0,true);
+    check(canceled.applications.at(0).effect.invalid && canceled.orders.empty() &&
+          !canceled.locals.at(2).value && !canceled.nextCommandSequence,"Cancelled actor death");
+    executing = true;
+    auto paired = dispatch(1,1);
+    check(paired.applications.at(0).effect.animation == 99 && paired.orders.empty() &&
+          !paired.nextCommandSequence,"Reused ExecuteEffect or incorrect paired animation");
+    check(dispatch(2,0).applications.at(0).effect.animation == 250,"Missing death row fallback");
+    executing = false;
+    auto out = dispatch(1,0);
+    check(out.locals.size() == 4 && out.locals[0].value == 81 && !out.locals[1].value &&
+          out.locals[2].value && !out.locals[3].value,"Staged death callback visibility");
+    check(out.orders.size() == 1 && out.orders[0].front && out.orders[0].mode == -1 &&
+          out.orders[0].actor == 7 && out.nextCommandSequence == 12,"Queued death clip");
+    const auto &command = out.orders[0].command;
+    check(command.type == 32 && command.sequence == 11 && command.isStatic &&
+          !command.playerIssued && command.signalComplete && command.integers.empty(),
+          "Persistent ExecuteEffect arguments");
+    const auto &effect = out.applications.at(0).effect;
+    check(effect.animationPriority == 999 && effect.engine && effect.engine->integers.at(3) == 1 &&
+          !effect.engine->flag(3) && !state.topAnimation(7),"Premature death side effects");
+    state.applyChanges(out.applications,{});
+    auto duplicate = dispatch(1,0);
+    check(duplicate.applications.at(0).effect.invalid && duplicate.orders.empty() &&
+          duplicate.locals.size() == 2,"Duplicate death callback");
+    state.applyChanges(duplicate.applications,{});
+    state.discardFinished(33);
+    check(state.byOwner.at(7).size() == 1 && !state.topAnimation(7)->elapsedMs,
+          "Persistent death expired on the next tick");
+
+    auto step = beginEffect(command);
+    EffectPlayback input;
+    input.health = 25;
+    input.clip = [](int id) -> std::optional<EffectClip> {
+        if (id == 81) return EffectClip{120,false};
+        return {};
+    };
+    const auto start = resolveEffect(7,step,state,input);
+    check(start.zeroHealth && start.play && start.play->animation == 81 && !start.death,
+          "Unpaired death playback");
+    start.commit(step,state);
+    check(step.durationMs == 120 && step.flags.at(3) && step.objects.at(2) == 5,
+          "Death partner and timer");
+    step.elapsedMs = 120;
+    auto end = resolveEffect(7,step,state,input);
+    check(end.death && end.death->type == EVENT_TYPE_DEATH && end.death->creator == 5,
+          "Death event attribution");
+    end.commit(step,state);
+    check(!resolveEffect(7,step,state,input).death,"Repeated death event");
+}
+
 void effectStages()
 {
     ActiveEffects active;
@@ -861,6 +975,7 @@ int main() try
     threat();
     effectInputs();
     linkedImpact();
+    applyDeath();
     effectStages();
     perception();
     orders();

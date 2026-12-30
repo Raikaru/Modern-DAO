@@ -51,6 +51,20 @@ void queueCommand(AreaEffects &out, CommandRequest request)
     out.orders.push_back(std::move(request));
 }
 
+// CCObject::QueueEffectAnimation avoids a duplicate ExecuteEffect. The
+// death record is persistent, so the subaction resolves it from the live
+// list and takes no animation ID or priority from its command data.
+void queueDeathAnimation(const AreaContext &context, AreaEffects &out, unsigned target)
+{
+    if (!context.hasExecuteEffect) throw UnsupportedScript("Missing effect command state");
+    if (context.hasExecuteEffect(target,out)) return;
+    ActorCommand command;
+    command.type = 0x20;
+    command.isStatic = true;
+    command.sequence = commandSequence(context,out);
+    queueCommand(out,{target,std::move(command),true,-1});
+}
+
 void postureChange(const AreaContext &context, AreaEffects &out, CombatTransition &change)
 {
     // EnterCombat and LeaveCombat use the current movement controller,
