@@ -2,6 +2,7 @@
 
 #include "item.h"
 #include "combat.h"
+#include <functional>
 #include <map>
 #include <string_view>
 
@@ -38,6 +39,7 @@ struct InventoryItem : Object {
     std::optional<Price> price;
     int quantity() const { return maximum > 1 ? stack : 1; }
     float stat(const Worksheets &, int statId) const;
+    void applyStats(const AreaContext &,AreaEffects &,unsigned owner,float scale) const;
     int calculateCost(const Worksheets &, int materialType) const;
 };
 struct WornItem {
@@ -190,6 +192,10 @@ struct Inventory {
     std::optional<WornItem> equip(unsigned owner, unsigned id, int slot, int set,
                                   const AreaContext &, AreaEffects &, InventoryChanges &,
                                   std::vector<EquipmentEffect> &) const;
+    // Equipment removal callbacks run with the slot empty and before
+    // the item appears in the destination backpack.
+    bool unequip(unsigned owner,unsigned id,const AreaContext &,AreaEffects &,InventoryChanges &,
+                 const std::function<void(WornItem)> &onRemoved) const;
     void scaleEquipment(unsigned owner, int level, unsigned areaRow, const AreaContext &,
                         AreaEffects &, InventoryChanges &) const;
     void validate() const;

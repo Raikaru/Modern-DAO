@@ -91,9 +91,11 @@ void ActiveEffects::validateRemovals(const std::vector<EffectRemoval> &changes) 
     for (const auto &op : changes) {
         const auto &list = byOwner.at(op.owner);
         const auto &effect = list.at(op.index);
-        if (effect.invalid || effect.id != op.id || !seen.emplace(op.owner,op.index).second ||
-            (op.revival ? effect.durationType != ScriptConst::EFFECT_DURATION_TYPE_DEATH
-                        : effect.durationType >= 4 && effect.durationType <= 6))
+        const bool protectedRecord = effect.durationType>=4 && effect.durationType<=6;
+        const bool allowed = op.equipment ? !op.revival && effect.durationType==ScriptEffect::equipmentDuration &&
+                                             effect.creator!=~0u :
+            op.revival ? effect.durationType==ScriptConst::EFFECT_DURATION_TYPE_DEATH : !protectedRecord;
+        if (effect.invalid || effect.id != op.id || !seen.emplace(op.owner,op.index).second || !allowed)
             throw std::runtime_error("Invalid campaign effect removal");
     }
 }

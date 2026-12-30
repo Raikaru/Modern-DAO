@@ -364,6 +364,50 @@ std::vector<InventoryRemoval> Inventory::removeByTag(unsigned owner,std::string_
     return removed;
 }
 
+bool Inventory::unequip(unsigned owner,unsigned id,const AreaContext &context,AreaEffects &effects,
+                        InventoryChanges &pending,const std::function<void(WornItem)> &onRemoved) const
+{
+    const auto *item=find(id,&pending);
+    const auto actor=holders.find(owner);
+    if (!item || actor==holders.end() || actor->second.type!=OBJECT_TYPE_CREATURE) return false;
+    const auto &holder=actor->second;
+    const auto &worn=pending.worn(owner,holder);
+    const auto found=std::find_if(worn.begin(),worn.end(),[=](WornItem slot) { return slot.id==id; });
+    if (found==worn.end()) return false;
+    const auto slot=*found;
+    const auto index=found-worn.begin();
+    // A launcher or a stack of default ammunition can create or destroy
+    // an ammo object. It cannot be represented as a simple bag transfer.
+    if (!context.worksheets || slot.slot==INVENTORY_SLOT_RANGEDAMMO ||
+        context.worksheets->number(6,item->base,0xe6203b7e).value_or(0) || item->maximum>1)
+        throw UnsupportedScript("Equipment transfer requires ammunition or stack handling");
+    const auto bagId=holder.shared==~0u ? owner : holder.shared;
+    if (bagId==party && item->ability && item->ability!=200000)
+        throw UnsupportedScript("Equipment transfer requires party item ability update");
+    const auto &bag=holders.at(bagId);
+    const bool placed=context.templateInventory==this;
+    const auto &limits=placed ? effects.templateCapacities : effects.capacities;
+    int capacity=bag.capacity;
+    for (const auto &[key,value] : limits) if (key==bagId) capacity=value;
+    if (capacity>=0 && pending.contents(bagId,false,bag).size()>=unsigned(capacity)) return false;
+    auto &next=pending.editEquipment(owner,holder).next;
+    next.erase(next.begin()+index);
+    onRemoved(slot);
+
+    // Moving an existing item preserves its object ID. Re-read the
+    // staged item and bag after nested removal events.
+    item=find(id,&pending);
+    if (!item) throw UnsupportedScript("Missing unequipped item");
+    auto &items=pending.editBag(bagId,false,bag.backpack);
+    if (items.size()>=65536) throw UnsupportedScript("Inventory size limit");
+    const auto &flags=placed ? effects.templateIndestructible : effects.indestructible;
+    auto group=std::find_if(items.begin(),items.end(),[&](unsigned other) {
+        return sameGroup(*item,item->material,*find(other,&pending),flags);
+    });
+    items.insert(group,id);
+    return true;
+}
+
 unsigned Inventory::equipped(unsigned owner, unsigned slot, unsigned set,const InventoryChanges *pending) const
 {
     const auto row = holders.find(owner);

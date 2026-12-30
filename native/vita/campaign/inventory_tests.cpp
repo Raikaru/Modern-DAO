@@ -300,7 +300,8 @@ void equip()
                    {12,{12u,1u,0u,1012u,14u,9u,0x3f000000u,0x3f800000u,"Float0"}},
                    {13,{13u,1u,0u,1012u,18u,7u,0x3f000000u,0x3f800000u,"FLOAT1"}}}};
     book[0x72] = {"Handlers",{{worksheetHash("id"),false},{0xf333fe09,true}},
-                  {{EVENT_TYPE_APPLY_EFFECT,{unsigned(EVENT_TYPE_APPLY_EFFECT),"on_apply"}}}};
+                  {{EVENT_TYPE_APPLY_EFFECT,{unsigned(EVENT_TYPE_APPLY_EFFECT),"on_apply"}},
+                   {EVENT_TYPE_REMOVE_EFFECT,{unsigned(EVENT_TYPE_REMOVE_EFFECT),"on_remove"}}}};
     book[0xc7] = {"Materials",{{worksheetHash("id"),false},{0xee7d8e65,false},{0xc550dda6,false}},
                   {{7,{7u,11u,12u}}}};
     book[0xe1] = {"Areas",{{worksheetHash("id"),false},{0x39e0446f,false}},{{9,{9u,1u}}}};
@@ -387,6 +388,41 @@ void equip()
     data.scaleEquipment(10,4,0,ctx,effects,next);
     data.scaleEquipment(10,0,9,ctx,effects,next);
     check(data.find(90,&next)->material == 12,"Explicit rescale and automatic scaling only once");
+
+    Scripts strip;
+    strip.add("start",Program{}.self().integer(INVENTORY_SLOT_BITE).call(401,2)
+        .self().call(393,2).record("success")
+        .self().integer(INVENTORY_SLOT_BITE).call(401,2).self().call(393,2).record("repeat").bytes());
+    strip.add("on_remove",Program{}.integer(0).integer(1012).self().call(177,3).record("remaining").bytes());
+    strip.add("on_equip",Program{}.eventArg(0).call(358,1).record("slot_now")
+        .integer(0).call(108,0).call(113,2).record("slot_before")
+        .call(108,0).call(111,1).record("event").bytes());
+    holder.capacity=0;
+    auto full=strip.dispatch(ctx,{EVENT_TYPE_SPAWN,~0u});
+    check(!full.locals.at(0).value && full.removals.empty() && full.templateInventoryChanges.empty(),
+          "A full backpack leaves the equipment and modifiers in place");
+    holder.capacity=1;
+    auto empty=strip.dispatch(ctx,{EVENT_TYPE_SPAWN,~0u});
+    check(empty.removals.size()==2 && empty.removals[0].equipment && empty.removals[1].equipment &&
+          empty.locals.at(0).value==1 && empty.locals.at(1).value==0,
+          "Unequip removes owned item effects in order");
+    Locals delivered;
+    empty.applyLocals(10,delivered);
+    check(delivered.integers.at("success")==1 && !delivered.integers.at("repeat") &&
+          delivered.integers.at("slot_before")==INVENTORY_SLOT_BITE &&
+          delivered.integers.at("slot_now")==INVENTORY_SLOT_INVALID &&
+          delivered.integers.at("event")==EVENT_TYPE_UNEQUIP && empty.queued.empty(),
+          "Unequip callback sees the previous slot, cleared equipment and no inventory grant event");
+    auto denied=empty.removals;
+    denied.front().equipment=false;
+    reject([&] { active.validateRemovals(denied); });
+    check(data.equipped(10,0)==90 && holder.backpack.empty(),"No mutation before unequip commit");
+    active.applyChanges({},empty.removals);
+    data.apply({},{},empty.templateInventoryChanges);
+    data.validate();
+    check(data.equipped(10,0)==~0u && holder.backpack==std::vector<unsigned>{90} &&
+          data.find(90)->material==11 && bonuses[0].invalid && bonuses[1].invalid,
+          "Unequip retires the item effects and returns the same item to the backpack");
 }
 
 void grants()

@@ -17,8 +17,9 @@ const Worksheets &tables(const AreaContext &context)
     return *context.worksheets;
 }
 
-void applyStats(const AreaContext &context, AreaEffects &effects, unsigned owner,
-                const InventoryItem &item, float sign)
+} // namespace
+
+void InventoryItem::applyStats(const AreaContext &context,AreaEffects &effects,unsigned owner,float sign) const
 {
     const auto &rules = tables(context);
     if (!rules.contains(0x6d) || !rules.contains(0x6e) ||
@@ -26,7 +27,7 @@ void applyStats(const AreaContext &context, AreaEffects &effects, unsigned owner
     for (int row : rules.rowIds(0x6d)) {
         const int property = int(rules.number(0x6d,row,0xd6505aa1).value_or(0));
         if (!property) continue;
-        const float value = item.stat(rules,row);
+        const float value = stat(rules,row);
         if (!value) continue;
         if (!context.statistics) throw UnsupportedScript("Missing equipment property state");
         context.statistics->write(context,effects.propertyChanges,owner,property,
@@ -34,6 +35,7 @@ void applyStats(const AreaContext &context, AreaEffects &effects, unsigned owner
     }
 }
 
+namespace {
 unsigned slotMask(const AreaContext &context, unsigned owner)
 {
     const auto &rules = tables(context);
@@ -214,7 +216,7 @@ std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, 
         return weaponSet == holder.activeSet;
     });
     next.insert(where,destination);
-    if (weaponSet == holder.activeSet) applyStats(context,effects,owner,*item,1.f);
+    if (weaponSet == holder.activeSet) item->applyStats(context,effects,owner,1.f);
     return destination;
 }
 
@@ -251,11 +253,11 @@ void Inventory::scaleEquipment(unsigned owner, int level, unsigned areaRow, cons
         if (item->traits->hasRunes.value_or(true))
             throw UnsupportedScript("Equipment scaling requires rune updates");
         const auto cost = item->calculateCost(rules,material);
-        applyStats(context,effects,owner,*item,-1.f);
+        item->applyStats(context,effects,owner,-1.f);
         auto &changed = pending.edit(*item).next;
         changed.material = material;
         changed.price->current = cost;
-        applyStats(context,effects,owner,changed,1.f);
+        changed.applyStats(context,effects,owner,1.f);
     }
 }
 } // namespace dao::vita::campaign

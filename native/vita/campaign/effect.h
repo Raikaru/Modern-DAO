@@ -50,6 +50,7 @@ struct EffectApplication {
 struct EffectRemoval {
     unsigned owner, index, id;
     bool revival{}; // Native RemoveDeathEffects alone can end a protected death.
+    bool equipment{}; // CCItem::RemoveCreatedEffects for the removed item.
 };
 // EffectList::CollectMatchingEffects preserves insertion order and always
 // skips invalid effects on script reads. An ability ID of zero is a wildcard.

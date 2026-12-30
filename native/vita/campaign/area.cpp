@@ -85,7 +85,7 @@ enum AreaCommand {
     InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295, SetItemDroppable = 296,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
-    ScaleEquippedItems = 386, EquipItem = 392,
+    ScaleEquippedItems = 386, EquipItem = 392, UnequipItem = 393,
     ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
     GetBackpackSize = 404, SetBackpackSize = 405,
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
@@ -615,7 +615,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             // and death effects from ordinary script-initiated removal.
             if (!query.matches(effect) ||
                 (!includeProtected && effect.durationType >= 4 && effect.durationType <= 6)) continue;
-            endEffect({target,index,effect.id,includeProtected},effect,index<saved);
+            const bool equipment=includeProtected && query.durationType==ScriptEffect::equipmentDuration;
+            endEffect({target,index,effect.id,includeProtected && !equipment,equipment},effect,index<saved);
         }
     }
     void endEffect(EffectRemoval removal,const ScriptEffect &effect,bool committed)
@@ -2134,6 +2135,16 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (out.training) return *out.training;
         return context.progression ? context.progression->training : TrainingState{};
     }
+    void deliverTraining(int type,int mode)
+    {
+        if (!mode || controlledActor()==~0u) return;
+        // CCObject::DeliverEventScript sets an unset target to its owner.
+        AreaEvent event{type,~0u,{mode},controlledActor()};
+        const auto *previous=current;
+        current=&event;
+        invoke("genev_tutorial",controlledActor());
+        current=previous;
+    }
     void trainingMode(int requested)
     {
         auto state = trainingState();
@@ -2141,13 +2152,51 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!update) return;
         out.trainingUpdates.push_back(*update);
         out.training = state;
-        if (!state.mode || controlledActor() == ~0u) return;
-        // CCObject::DeliverEventScript sets an unset target to its owner.
-        AreaEvent event{ScriptConst::EVENT_TYPE_TRAINING_BEGIN, ~0u, {state.mode}, controlledActor()};
-        const auto *previous = current;
-        current = &event;
-        invoke("genev_tutorial", controlledActor());
-        current = previous;
+        deliverTraining(ScriptConst::EVENT_TYPE_TRAINING_BEGIN,state.mode);
+    }
+    void equipmentEvent(unsigned target,WornItem worn,bool equip)
+    {
+        AreaEvent event{int(equip ? ScriptConst::EVENT_TYPE_EQUIP : ScriptConst::EVENT_TYPE_UNEQUIP),
+                        target,{int(worn.slot)},target,{worn.id}};
+        if (equip) event.integers.push_back(0);
+        const auto handler=eventHandlerFor(context,target,event);
+        if (handler.empty()) return;
+        const auto *previous=current;
+        current=&event;
+        invoke(handler,target);
+        current=previous;
+    }
+    bool unequip(unsigned target,unsigned id)
+    {
+        if (!creature(target) || !item(id)) return false;
+        const auto &source=belongings(target);
+        auto &pending=edits(source);
+        unsigned slot=ScriptConst::INVENTORY_SLOT_INVALID;
+        const bool moved=source.unequip(target,id,context,out,pending,[&](WornItem worn) {
+            slot=worn.slot;
+            if (worn.set!=source.holders.at(target).activeSet) return;
+            if (!context.effects || !context.scriptEffects)
+                throw UnsupportedScript("Missing unequip effect dispatcher");
+            // RemoveCreatedEffects uses the equipment duration and
+            // creator together. Other gear and unrelated spells remain.
+            EffectQuery query;
+            query.durationType=ScriptEffect::equipmentDuration;
+            query.creator=id;
+            removeEffects(target,query,true);
+            removeEffects(id,query,true);
+            const auto *value=source.find(id,&pending);
+            if (!value) throw UnsupportedScript("Missing unequip stat source");
+            value->applyStats(context,out,target,-1.f);
+            equipmentEvent(target,worn,false);
+        });
+        // InventoryFlagsGuard(0x42) suppresses the normal item-grant
+        // notifications, but a tutorial may be waiting for this slot.
+        if (moved && partyContains(target)) {
+            auto state=trainingState();
+            constexpr auto event=ScriptConst::EVENT_TYPE_TRAINING_ITEM_UNEQUIPPED;
+            if (state.accepts(event,int(slot))) deliverTraining(event,state.mode);
+        }
+        return moved;
     }
     bool activeObject(unsigned id) const
     {
@@ -3177,17 +3226,16 @@ public:
                     for (const auto &property : modifiers) applyEquipmentEffect(target,id,property);
                     // Equipment::OnItemAdded delivers EQUIP synchronously.
                     // The nested program must see the pending slot.
-                    AreaEvent event{ScriptConst::EVENT_TYPE_EQUIP,target,{int(equipped->slot),0},target,{id}};
-                    const auto handler = eventHandlerFor(context,target,event);
-                    if (!handler.empty()) {
-                        const auto *previous = current;
-                        current = &event;
-                        invoke(handler,target);
-                        current = previous;
-                    }
+                    equipmentEvent(target,*equipped,true);
                 }
             }
             vm.StackPushInteger(equipped.has_value());
+            break;
+        }
+        case UnequipItem: {
+            arity(2);
+            const auto actor=object(), id=object();
+            vm.StackPushInteger(unequip(actor,id));
             break;
         }
         case ItemInSlot: {
