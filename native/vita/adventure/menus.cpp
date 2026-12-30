@@ -1,4 +1,5 @@
 #include "session.h"
+#include "caption.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -65,7 +66,7 @@ void Session::partyMenu(bool picking)
         const bool focus=member.id==controlled();
         const bool active=std::any_of(actors.party.begin(),actors.party.end(),
             [&](const auto &a){ return a.id==member.id; });
-        const auto name=player ? "Hero" : member.tag.empty() ? "Companion" : member.tag;
+        const auto name=displayName(member.id,player ? "Hero" : "Companion");
         std::string role=leader ? "Party leader" : active ? "In party" :
             member.followerState==ScriptConst::FOLLOWER_STATE_AVAILABLE ? "Available" : "Unavailable";
         if (focus) role+="  /  Controlled";
@@ -271,7 +272,7 @@ void Session::press(Panel::Key button)
             if (cancel) speech();
             else if (talking) {
                 selectedResponse=choices.at(selected);
-                auto line=label(talking->cursor.line(selectedResponse).text,{});
+                auto line=caption(label(talking->cursor.line(selectedResponse).text,{}));
                 if (line.size()>44) {
                     menu=Menu::readResponse;
                     panel.openText("Your reply",line);

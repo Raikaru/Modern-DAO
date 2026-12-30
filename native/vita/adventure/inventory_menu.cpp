@@ -35,13 +35,6 @@ std::string slotName(unsigned slot)
     }
 }
 
-std::string memberName(const campaign::Snapshot &party,std::size_t index)
-{
-    if (!index) return "Hero";
-    const auto &name=party.party.at(index).tag;
-    return name.empty() ? "Companion "+std::to_string(index) : name;
-}
-
 std::string wornAt(const campaign::WornItem &item,unsigned active)
 {
     auto name=slotName(item.slot);
@@ -75,7 +68,8 @@ void Session::inventoryMenu(std::size_t selected)
     rows.push_back({"Quest items",true,itemCount(bag.plot.size())});
     for (std::size_t i=0;i<files.party.party.size();++i) {
         const auto &owner=state.holders.at(files.party.party[i].id);
-        rows.push_back({memberName(files.party,i),true,itemCount(owner.equipped.size())+" equipped"});
+        rows.push_back({displayName(files.party.party[i].id,"Companion "+std::to_string(i)),
+                        true,itemCount(owner.equipped.size())+" equipped"});
     }
     std::string heading="Inventory";
     if (const auto coins=balance(); coins && *coins>=0) {
@@ -105,7 +99,7 @@ void Session::itemList(std::size_t page,std::size_t selected)
         for (auto id : page==backpack ? bag.backpack : bag.plot) append(id,title);
     } else {
         const auto i=page-firstActor;
-        title=memberName(files.party,i);
+        title=displayName(files.party.party.at(i).id,"Companion "+std::to_string(i));
         const auto &owner=state.holders.at(files.party.party.at(i).id);
         for (const auto &entry : owner.equipped) append(entry.id,wornAt(entry,owner.activeSet));
     }
@@ -123,7 +117,8 @@ void Session::itemDetails(std::size_t selected)
     if (bagPage>=firstActor) {
         const auto i=bagPage-firstActor;
         const auto &owner=state.holders.at(files.party.party.at(i).id);
-        text+=memberName(files.party,i)+"  /  "+wornAt(owner.equipped.at(selected),owner.activeSet);
+        text+=displayName(files.party.party.at(i).id,"Companion "+std::to_string(i))+
+              "  /  "+wornAt(owner.equipped.at(selected),owner.activeSet);
     } else text+=bagPage==plot ? "Quest items" : "Backpack";
     text+="\nQuantity   "+std::to_string(item.quantity());
     if (item.damaged) text+="\nDamaged";

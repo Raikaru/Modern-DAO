@@ -225,6 +225,7 @@ private:
     void answer(unsigned slot);
     void reply(campaign::AreaEvent event);
     std::string label(unsigned id, std::string_view fallback) const;
+    std::string displayName(unsigned id, std::string_view fallback) const;
     unsigned controlled() const;
     void validate(unsigned index, campaign::AreaEffects &effects);
     Scene::ResidentChanges actorsToChange(const campaign::AreaEffects &effects) const;

@@ -1,4 +1,5 @@
 #include "session.h"
+#include "caption.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -7,6 +8,51 @@
 #include <utility>
 
 namespace dao::vita::adventure {
+std::string caption(std::string_view input)
+{
+    std::string text;
+    text.reserve(input.size());
+    while (!input.empty()) {
+        if (input.front()=='<') {
+            const auto end=input.substr(0,8).find('>');
+            if (end!=std::string_view::npos) {
+                auto tag=input.substr(1,end-1);
+                const auto same=[tag](std::string_view key) { return world::equal(tag,key); };
+                if (same("br") || same("br/") || same("br /")) text+='\n';
+                else if (!(same("emp") || same("/emp") || same("i") || same("/i") ||
+                           same("b") || same("/b") || same("u") || same("/u")))
+                    text.append(input.data(),end+1);
+                input.remove_prefix(end+1);
+                continue;
+            }
+        }
+        text+=input.front();
+        input.remove_prefix(1);
+    }
+    return text;
+}
+
+std::string Session::displayName(unsigned id,std::string_view fallback) const
+{
+    if (const auto *pack=inventory()) {
+        const auto entry=pack->holders.find(id);
+        if (entry!=pack->holders.end()) {
+            const auto &actor=entry->second;
+            if (!actor.nameOverride.empty()) return actor.nameOverride;
+            if (auto text=label(actor.nameId,{}); !text.empty()) return text;
+        }
+    }
+    if (auto it=instances.find(id); it!=instances.end()) {
+        const auto &object=active.objects.at(it->second);
+        if (const auto *value=files.rules.displayName(name(),object.record)) {
+            if (!value->literal.empty()) return value->literal;
+            if (auto text=label(value->ref,{}); !text.empty()) return text;
+        }
+    }
+    if (id==leaderId()) return "Hero";
+    return std::string(fallback);
+}
+
 std::optional<Vec3> Session::speakerPosition(unsigned index) const
 {
     if (index>=active.objects.size() || !active.objects[index].active) return {};
@@ -123,11 +169,14 @@ void Session::converse(Exchange next,campaign::DialogTurn turn)
 void Session::speech()
 {
     const auto &row=talking->cursor.line(talking->cursor.current());
-    std::string title="Conversation";
-    if (!row.speaker.empty() && row.speaker.size()<=24 &&
-        row.speaker.find_first_of("_:")==std::string::npos) title=row.speaker;
+    // OWNER, PLAYER and HENCH selectors describe actors. Even an
+    // ordinary tag is an object lookup key, never a display name.
+    auto ctx=context(talking->speaker);
+    if (auto *owner=lookup(talking->speaker)) ctx.owner=*owner;
+    const auto id=campaign::dialogSpeaker(ctx,row,dialogLookup());
     menu=Menu::speech;
-    panel.openText(title,label(row.text,row.cut ? "Cinematic unavailable" : "Continue"));
+    panel.openText(displayName(id,"Conversation"),
+                   caption(label(row.text,row.cut ? "Cinematic unavailable" : "Continue")));
 }
 
 void Session::responses()
@@ -141,7 +190,7 @@ void Session::responses()
     std::vector<ui::Panel::Choice> rows;
     choices.clear();
     for (auto reply : options) {
-        auto text=label(cursor.line(reply).text,"Unavailable response");
+        auto text=caption(label(cursor.line(reply).text,"Unavailable response"));
         const bool longLine=text.size()>44;
         rows.push_back({std::move(text),true,longLine ? "Read the full reply" : ""});
         choices.push_back(reply);

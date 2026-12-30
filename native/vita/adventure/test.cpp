@@ -1,4 +1,5 @@
 #include "session.h"
+#include "caption.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -38,6 +39,10 @@ public:
 
 void synthetic()
 {
+    check(caption("You <emp>did</EMP> it!<br />Go <i>north</i>.")=="You did it!\nGo north.",
+          "style tags leaked into a caption");
+    check(caption("1 < 2 > 0, <stone> and <em")=="1 < 2 > 0, <stone> and <em",
+          "unrecognized caption text was discarded");
     GameRandom random{{10000000,10000001,10000002,10000003}};
     check(random.next()==3865477441u,"bad first game random word");
     const auto saved=random;
