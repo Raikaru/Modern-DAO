@@ -102,6 +102,7 @@ void Session::activate()
     residents.clear();
     partyPlacements.clear();
     auto &state=states.at(name());
+    for (const auto &[id,volume] : state.volumes) tags.add(volume.object.tag,id);
     if (state.equipment)
         for (const auto &[id,item] : state.equipment->items) tags.add(item.tag,id);
     // A placement recruited into the party keeps its saved object ID.
@@ -170,6 +171,10 @@ const campaign::ScriptObject *Session::lookup(unsigned id)
     const auto saved=persistent.find(id);
     if (record==instances.end()) {
         if (saved!=persistent.end()) return &saved->second;
+        if (current && !active.objects.empty()) {
+            const auto &volumes=states.at(name()).volumes;
+            if (const auto it=volumes.find(id);it!=volumes.end()) return &it->second.object;
+        }
         const auto *placed=placedInventory();
         if (!placed) return nullptr;
         const auto item=placed->items.find(id);
@@ -212,6 +217,7 @@ std::vector<unsigned> Session::effectOwners(unsigned creator) const
     }
     for (unsigned slot=0;slot<renderedPartySize();++slot)
         x[files.party.party[slot].id]=scene().partyFeet(slot).x;
+    for (const auto &[id,volume] : states.at(name()).volumes) x[id]=volume.at.position.x;
     if (creator!=areaId && !x.count(creator)) return {};
     std::vector<unsigned> owners;
     owners.reserve(x.size()+1);
@@ -286,7 +292,13 @@ std::optional<campaign::ScriptLocation> Session::location(unsigned id) const
     }
     if (const auto slot=partySlot(id)) return point(scene().partyFeet(*slot),scene().partyYaw(*slot));
     const auto instance=instances.find(id);
-    if (instance==instances.end() || !instance->second) return {};
+    if (instance==instances.end()) {
+        const auto &volumes=states.at(name()).volumes;
+        const auto it=volumes.find(id);
+        if (it!=volumes.end()) return it->second.at;
+        return {};
+    }
+    if (!instance->second) return {};
     const auto index=instance->second;
     const auto &o=active.objects.at(index);
     // A spawn may have been moved by the navigation grid and Box3D.
@@ -414,10 +426,23 @@ void Session::populate(campaign::AreaContext &c)
         const auto actor=animationActor(id);
         return actor ? scene().modelLod(*actor) : 3u;
     };
-    // Map event volumes are not persistent area-of-effect abilities.
-    // Dynamic ability volumes must register here when they are created.
+    // Map triggers and spell volumes have independent memberships.
     if (files.createdInventory || (files.saved && !files.saved->needsAreaAbilityTriggers()))
-        c.areaAbilities=[](unsigned) { return std::vector<int>{}; };
+        c.areaAbilities=[this](unsigned actor) {
+            std::vector<int> abilities;
+            for (const auto &entry : states.at(name()).volumes) {
+                const auto &v=entry.second;
+                if (std::find(v.members.begin(),v.members.end(),actor)!=v.members.end())
+                    abilities.push_back(v.ability);
+            }
+            return abilities;
+        };
+    c.areaEffectCreator=[this](unsigned id) {
+        const auto &volumes=states.at(name()).volumes;
+        const auto it=volumes.find(id);
+        if (it==volumes.end()) throw campaign::UnsupportedScript("Unknown area-effect creator");
+        return it->second.creator;
+    };
     if (files.definition.packages) c.packages=&*files.definition.packages;
     c.worldSeconds=int(ticks/30);
     c.location=[this](unsigned id) { return location(id); };
@@ -657,6 +682,7 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
                 throw campaign::UnsupportedScript("Conflicting new item ID");
     auto valid=[&](unsigned id) {
         return id==module.id || instances.count(id) || persistent.count(id) || granted.count(id) ||
+               states.at(name()).volumes.count(id) ||
                (placedInventory() && placedInventory()->items.count(id));
     };
     for (const auto &op : effects.locals)
@@ -670,6 +696,7 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     if (!effects.applications.empty() || !effects.removals.empty()) {
         if (!files.effects) throw campaign::UnsupportedScript("Missing saved effect list");
         files.effects->validateChanges(effects.applications,effects.removals);
+        validateVolumes(effects);
     }
     for (const auto &op : effects.orders)
         if (!valid(op.actor)) throw campaign::UnsupportedScript("Missing command actor");
@@ -832,6 +859,8 @@ void Session::deliver()
                 ++totals.moduleEvents;
             } else if (signal.recipient==states.at(name()).id) {
                 sendArea(signal);
+            } else if (states.at(name()).volumes.count(signal.recipient)) {
+                volumeEvent(signal.recipient,signal.event);
             } else if (const auto *object=lookup(signal.recipient);
                        object && object->type==ScriptConst::OBJECT_TYPE_CREATURE) {
                 actorEvent(signal.recipient,signal.event);

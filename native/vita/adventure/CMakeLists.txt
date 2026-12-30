@@ -1,6 +1,6 @@
 add_library(dao_adventure STATIC files.cpp templates.cpp creator.cpp opening.cpp session.cpp events.cpp menus.cpp inventory_menu.cpp
     conversation.cpp orders.cpp actions.cpp battle.cpp projectile.cpp archery.cpp posture.cpp death.cpp deathblow.cpp
-    combat_hud.cpp combat_view.cpp paths.cpp regeneration.cpp
+    combat_hud.cpp combat_view.cpp paths.cpp regeneration.cpp volumes.cpp
     movement.cpp followers.cpp awareness.cpp abilities.cpp play.cpp saves.cpp ../checkpoint/snapshot.cpp ../checkpoint/identity.cpp)
 target_include_directories(dao_adventure PUBLIC .. PRIVATE ../../../source/include)
 target_compile_features(dao_adventure PUBLIC cxx_std_17)

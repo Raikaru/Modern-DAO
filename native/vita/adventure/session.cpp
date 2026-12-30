@@ -574,6 +574,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     if (effects.timeBeforeDecay) decayMs=effects.timeBeforeDecay;
     if (!effects.applications.empty() || !effects.removals.empty()) {
         files.effects->applyChanges(effects.applications,effects.removals);
+        applyVolumes(effects);
         totals.effectApplications+=unsigned(effects.applications.size());
         totals.effectRemovals+=unsigned(effects.removals.size());
     }
@@ -790,8 +791,9 @@ void Session::tick(Input controls, Physics::Clock clock)
     if (files.effects) {
         try {
             const auto due=files.effects->advance(ticks%3==0 ? 34 : 33,[&](unsigned id) {
-                return instances.count(id) || files.party.findActor(id);
+                return instances.count(id) || files.party.findActor(id) || id==states.at(name()).id;
             });
+            updateVolumes();
             if (!due.empty()) {
                 dispatch(world::unknown,files.rules.scripts.expire(context(leaderId()),due));
                 if (busy() || paused() || requestedDialog) return;

@@ -173,6 +173,8 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                                (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
                               e.type >= 12 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
+        const bool volume = e.type==5 && (timed || e.durationType==ScriptConst::EFFECT_DURATION_TYPE_PERMANENT) &&
+                            !e.integers.empty() && !e.objects.empty() && e.objects.front()!=~0u;
         const bool scale = (e.type == 9 || e.type == 10 || e.type == 11) &&
                            (timed || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
@@ -185,7 +187,7 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                            e.flags == ScriptEffect::paralyzeFlags && e.engine));
         const bool animated = scripted && timed && e.animation && e.engine;
         if (!op.dispatched || op.target == ~0u ||
-            (!death && !paralyze && (!(scripted || camera || visual || scale) ||
+            (!death && !paralyze && (!(scripted || camera || visual || scale || volume) ||
                                      (e.animationPriority > 0 && !animated))))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
@@ -231,7 +233,7 @@ std::vector<EffectRemoval> ActiveEffects::advance(unsigned elapsedMs,
             // AgeEffect advances temporary records only. A duration of
             // zero on a death effect does not retire its animation.
             if (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY &&
-                (e.type<12 || !active || active(owner))) {
+                ((e.type<12 && e.type!=5) || !active || active(owner))) {
                 const auto elapsed = std::int64_t(e.elapsedMs) + elapsedMs;
                 if (elapsed >= e.durationMs) {
                     if (e.type<12) continue;

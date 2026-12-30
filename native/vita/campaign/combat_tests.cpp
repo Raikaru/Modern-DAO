@@ -1,5 +1,6 @@
 #include "area.h"
 #include "regeneration.h"
+#include "volume.h"
 #include "combat.h"
 #include "combat_vm.h"
 #include "effect_stage.h"
@@ -823,6 +824,72 @@ void bodyBags(const Worksheets &tables)
         .self().call(408,1).record("money").self().call(672,1).run(ctx);
     check(gold.bodyBags.size() == 1 && gold.locals.at(0).value == 8 && !holder.money,
           "Staged corpse money");
+}
+
+void areaVolumes()
+{
+    CombatState combat;
+    auto ctx=fixture(combat);
+    ctx.area.type=OBJECT_TYPE_AREA;
+    worksheet::Book book;
+    book[2]={"appearance",{{worksheetHash("id"),false},{0xb04db298,false}},
+             {{3,{3u,0x3f000000u}}}}; // 0.5 m personal space
+    book[96]={"area",{{worksheetHash("id"),false},{0xb49ca166,true},{0x4de70e62,true},
+                      {0xae283c02,false},{0xe2a7d62f,false},{0xf8aa73dd,false}},
+              {{22,{22u,std::string("fixture"),std::string("C"),0x40000000u,0u,0u}},
+               {23,{23u,std::string("lane"),std::string("R"),0u,0x40800000u,0x40000000u}}}};
+    const EffectFixture file(".dvg",worksheet::encode(book));
+    Worksheets tables(file.path.string());
+    ActiveEffects effects;
+    Inventory inventory;
+    ctx.inventory=&inventory;
+    ctx.worksheets=&tables;
+    ctx.effects=&effects;
+    ctx.scriptEffects=true;
+    ctx.owner.active=true;
+    ctx.allocateItem=[](unsigned index) { return 30u+index; };
+    const auto staged=Program()
+        .integer(54).self().scalar(.5f).self().integer(7).text("PuLse.NCS",true)
+        .integer(22).call(634,3).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6)
+        .integer(55).self().scalar(0).self().call(457,1).text("line",true)
+        .integer(23).call(634,2).integer(EFFECT_DURATION_TYPE_PERMANENT).call(596,6)
+        .run(ctx);
+    check(staged.applications.size()==2 && effects.byOwner.empty() &&
+          staged.issuedIds==std::vector<unsigned>{30,31},"Volume ID preview");
+    effects.applyChanges(staged.applications,{});
+    auto circle=AbilityVolume::create(staged.applications.at(0),ctx);
+    auto lane=AbilityVolume::create(staged.applications.at(1),ctx);
+    check(staged.applications[0].effect.engine->integers.at(2)==7 && circle.live(effects) &&
+          circle.object.id==30 && circle.handler=="pulse" && circle.at.position==ScriptVector{1,2,3} &&
+          circle.contains({1,4,3}) && !circle.contains({1,4,3.01f}),"Attached spherical volume");
+    check(lane.holder==ctx.area.id && lane.rectangular && lane.contains({3,2,3}) &&
+          !lane.contains({1,3.01f,3}),"Fixed rectangle uses authored orientation");
+    auto first=circle.update(circle.at,{{5,{1,2,3}},{7,{6,2,3}}});
+    check(first.size()==2 && first[0].type==EVENT_TYPE_ENTER && first[0].creator==5 &&
+          first[0].target==5 && first[0].objects.at(0)==30 && first[0].integers.at(0)==54 &&
+          first[1].type==EVENT_TYPE_AOE_HEARTBEAT && first[1].creator==5 &&
+          circle.update(circle.at,{{5,{1,2,3}}}).empty(),"Initial membership and one heartbeat");
+    auto moved=circle.at;
+    moved.position.x=10;
+    const auto changes=circle.update(moved,{{5,{1,2,3}},{7,{6,2,3}}});
+    check(changes.size()==3 && changes[0].type==EVENT_TYPE_EXIT && changes[0].target==5 &&
+          changes[1].type==EVENT_TYPE_ENTER && changes[1].target==7 &&
+          changes[2].type==EVENT_TYPE_EXIT && circle.members.empty(),"Swept volume membership");
+    check(effects.advance(500).empty() && !circle.live(effects) && lane.live(effects),
+          "Retiring one volume left its sibling active");
+    ctx.effectOwners=[](unsigned) { return std::vector<unsigned>{5,7,4}; };
+    ctx.appearance=[](unsigned) { return 3u; };
+    auto other=ctx.owner;
+    other.id=7;
+    ctx.lookupObject=[&](unsigned id) { return id==5 ? &ctx.owner : id==7 ? &other : nullptr; };
+    ctx.location=[](unsigned id) -> std::optional<ScriptLocation> {
+        return ScriptLocation{4,{id==5 ? 1.f : 3.5f,2,id==5 ? 3.f : 13.f},{1,0,0}};
+    };
+    const auto found=Program().integer(0).scalar(0).scalar(0).scalar(2).self().call(457,1)
+        .integer(SHAPE_SPHERE).integer(OBJECT_TYPE_CREATURE).call(673,7)
+        .call(708,1).record("count").run(ctx);
+    check(found.locals.at(0).value==2 && intersectsShape(lane.at,SHAPE_CONE,45,5,{4,2,3},0) &&
+          !intersectsShape(lane.at,SHAPE_CONE,45,5,{1,5,3},0),"Planar search and facing");
 }
 
 void alphaEffects()
@@ -2059,6 +2126,7 @@ int main() try
     areaEffect();
     linkedImpact();
     alphaEffects();
+    areaVolumes();
     movementEffects();
     conjuration();
     paralyze();

@@ -176,6 +176,7 @@ struct AreaContext {
     std::function<unsigned(unsigned)> appearance;
     std::function<unsigned(unsigned)> modelLod;
     std::function<std::vector<int>(unsigned)> areaAbilities;
+    std::function<unsigned(unsigned)> areaEffectCreator;
     const PropertyState *statistics{};
     std::function<std::optional<bool>(unsigned)> immortal;
     const Teams *teams{};

@@ -7,6 +7,7 @@
 #include "inventory.h"
 #include "selection.h"
 #include "effect_stage.h"
+#include "volume.h"
 #include "location_commands.h"
 #include "utf.h"
 #include "plots.h"
@@ -58,7 +59,8 @@ enum AreaCommand {
     CreaturesInMeleeRing = 205,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
-    EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
+    EffectVolume = 634, EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
+    GetAllObjectsInShape = 673, FilterObjectsInShape = 197,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724, GetCommandByIndex = 536,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
@@ -290,8 +292,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (id == ~0u || actor(id)) return id;
         // SetCreatorFromObjectId redirects area-of-effect sources to the
         // object that created them. An unbound AoE must not get credit.
-        if (owner(id).type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT)
+        if (owner(id).type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT) {
+            if (context.areaEffectCreator) return context.areaEffectCreator(id);
             throw UnsupportedScript("Missing area-of-effect creator");
+        }
         return id;
     }
     ScriptEffect makeEffect(int type) { return makeEffect(type,selfId); }
@@ -922,6 +926,42 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             removeEffects(actor,death,true);
         }
     }
+    void objectsInShape(int argc,bool filter)
+    {
+        const int required=filter ? 7 : 6;
+        if (argc!=required && argc!=required+1) invalid();
+        auto input=filter ? array(ScriptArray::kObject) : nullptr;
+        const int mask=integer(), shape=integer();
+        const auto *at=locations.read(vm,true);
+        const float angle=real(),reach=real();
+        (void)real(); // Third dimension is ignored by FilterOrGetObjectsInShape.
+        const bool living=argc>required && integer()!=0;
+        ScriptArray::ObjectArray hits;
+        auto visit=[&](unsigned id) {
+            if (id==~0u || id==context.area.id || id==context.module.id) return;
+            const auto *row=context.lookupObject ? context.lookupObject(id) : nullptr;
+            if (!row || !(row->type & mask) || !activeObject(id)) return;
+            if (living && health(id)<=0) return;
+            const auto point=context.currentLocation(id,out);
+            if (!point || point->area!=at->area) return;
+            float space=0;
+            if (row->type==ScriptConst::OBJECT_TYPE_CREATURE) {
+                if (!context.appearance) throw UnsupportedScript("Missing shape target appearance");
+                const auto cell=worksheets().number(2,int(context.appearance(id)),0xb04db298);
+                space=.6f;
+                if (cell) std::memcpy(&space,&*cell,sizeof(space));
+            }
+            if (intersectsShape(*at,shape,angle,reach,point->position,space)) hits.push_back(id);
+        };
+        if (at && at->area==context.area.id) {
+            if (!context.lookupObject) throw UnsupportedScript("Missing area objects for shape");
+            if (input) {
+                for (int i=0;i<input->Size();++i) visit(*input->GetObjectVector()->At(i));
+            } else for (const auto id : effectOwners(at->area)) visit(id);
+        }
+        ScriptArray result(&hits);
+        if (!vm.StackPushArray(&result)) invalid();
+    }
     void applyEffect(int argc, bool atLocation)
     {
         if (argc != 5 && argc != 6) invalid();
@@ -986,6 +1026,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 if (!value.engine) value.engine = std::make_shared<EffectEngineData>();
                 detail::queueEffectAnimation(context,out,target);
             }
+            applied.push_back({target,std::move(value),true});
+            return;
+        }
+        if (value.type==5 && (value.durationType==ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
+                              value.durationType==ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)) {
+            if (value.objects.empty()) value.objects.resize(1);
+            value.objects[0]=allocateObject();
             applied.push_back({target,std::move(value),true});
             return;
         }
@@ -2990,6 +3037,23 @@ public:
             else vm.StackPushInteger(int(belongings(actor).holders.at(actor).activeSet));
             break;
         }
+        case EffectVolume: {
+            if (argc!=2 && argc!=3) invalid();
+            auto value=makeEffect(5);
+            value.integers={integer()};
+            auto handler=key(text(true));
+            const auto suffix=handler.find(".ncs");
+            if (suffix!=handler.npos) handler.erase(suffix,4);
+            value.strings.push_back(std::move(handler));
+            const int extra=argc==3 ? integer() : 0;
+            if (extra>0) {
+                auto data=std::make_shared<EffectEngineData>();
+                data->integers={0,0,extra};
+                value.engine=std::move(data);
+            }
+            pushEffect(std::move(value));
+            break;
+        }
         case NewEffect: arity(1); pushEffect(makeEffect(integer())); break;
         case EffectModifyProperty: case EffectModifyPropertyHostile: {
             arity(6);
@@ -3252,6 +3316,8 @@ public:
             if (!vm.StackPushArray(&result)) invalid();
             break;
         }
+        case GetAllObjectsInShape: case FilterObjectsInShape:
+            objectsInShape(argc,id==FilterObjectsInShape); break;
         case GetAbilitiesDueToAreas: {
             arity(1);
             const auto actor = object();

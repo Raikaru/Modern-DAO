@@ -14,6 +14,7 @@
 #include "campaign/talk.h"
 #include "campaign/worksheets.h"
 #include "campaign/weapon_action.h"
+#include "campaign/volume.h"
 #include "checkpoint/snapshot.h"
 #include "random.h"
 #include "orders.h"
@@ -213,6 +214,7 @@ private:
         unsigned id = world::unknown;
         std::map<unsigned, unsigned> ids, states, interactive, active;
         std::map<unsigned,int> trapDetections;
+        std::map<unsigned,campaign::AbilityVolume> volumes;
         std::map<unsigned,Vec3> positions;
         std::set<unsigned> awakened;
         std::map<unsigned, campaign::Locals> locals;
@@ -366,6 +368,10 @@ private:
     void advanceRegeneration();
     void spawnAreaCreatures();
     void actorEvent(unsigned id,campaign::AreaEvent event);
+    void validateVolumes(const campaign::AreaEffects &);
+    void applyVolumes(const campaign::AreaEffects &);
+    void updateVolumes(bool scan=true);
+    void volumeEvent(unsigned id,const campaign::AreaEvent &);
     std::optional<MotionActor> animationActor(unsigned id) const;
     unsigned appearanceOf(unsigned id) const;
     std::optional<campaign::EffectClip> effectClip(unsigned id,int row,unsigned partner) const;
