@@ -99,6 +99,8 @@ public:
     PlayerStep moveResident(unsigned index, float dx, float dy, bool run = false);
     bool moving(MotionActor actor) const;
     bool animationActive(MotionActor actor, unsigned animationRow) const;
+    // True only on the last fixed tick of the requested non-looping action.
+    bool motionEnding(MotionActor actor, unsigned animationRow) const;
     // Entries are (resident index, active) in script order. Only the final
     // value for each actor matters. A failed batch changes no resident.
     using ResidentChange = std::pair<unsigned,bool>;
@@ -133,7 +135,7 @@ public:
     bool hasMotion(MotionActor actor, unsigned animationRow) const { return motionDuration(actor,animationRow)>0; }
     bool playMotion(MotionActor actor, Motion action, float seconds = 0);
     bool playMotion(MotionActor actor, std::string_view name, float seconds = 0);
-    bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0);
+    bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0, bool loop = false);
     void stopMotion(MotionActor actor);
     unsigned modelLod(MotionActor actor) const;
     // Placeables use authored ARE record numbers, independent of the
@@ -184,6 +186,7 @@ private:
         unsigned firstMesh = ~0u, track = ~0u, started = 0;
         unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
         float seconds = 0, sampled = -1;
+        bool loop = false;
         std::vector<Vertex> vertices;
     };
     std::vector<Playback> playback;
@@ -192,7 +195,7 @@ private:
     const std::vector<unsigned> &motionParts(unsigned slot) const;
     unsigned motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row = ~0u) const;
     void prepareMotion(unsigned slot);
-    bool startMotion(unsigned slot, unsigned track, float seconds);
+    bool startMotion(unsigned slot, unsigned track, float seconds, bool loop = false);
     std::pair<unsigned,float> motionSample(unsigned slot, float fraction) const;
     const Vertex *motionVertices(unsigned slot, unsigned mesh, float fraction);
     struct Visible {

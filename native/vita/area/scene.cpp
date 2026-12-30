@@ -312,7 +312,8 @@ void Scene::tick(Input input, Physics::Clock clock)
         v.moved = std::exchange(v.pendingMove,false);
     }
     for (auto &action : playback)
-        if (action.track!=~0u && float(ticks-action.started-1)>=30.f*action.seconds) action.track = ~0u;
+        if (action.track!=~0u && !action.loop && float(ticks-action.started-1)>=30.f*action.seconds)
+            action.track = ~0u;
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);

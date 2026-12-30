@@ -718,6 +718,38 @@ void scriptPositions()
            !prone.physics().ray({-1,2,.8f},{0,3,0}),"prone actor gained a standing collider");
 }
 
+void loopingAction()
+{
+    world::Area area;
+    Scene scene(combatScene(area,1),1,&area);
+    const auto fallen = MotionActor::resident(0);
+    const auto other = MotionActor::resident(1);
+    expect(scene.playMotion(fallen,141u),"missing reaction");
+    for (unsigned i=0; i<29; ++i) {
+        expect(!scene.motionEnding(fallen,141u),"early end of reaction");
+        scene.tick({});
+    }
+    Frame frame;
+    for (float fraction : {1.f,.25f,1.f}) {
+        scene.prepare(frame,960,544,fraction);
+        expect(scene.motionEnding(fallen,141u) && !scene.motionEnding(fallen,107u) &&
+               !scene.motionEnding(other,141u),"rendering changed action clock");
+    }
+    scene.tick({});
+    expect(!scene.motionEnding(fallen,141u) && !scene.animationActive(fallen,141u) &&
+           scene.playMotion(fallen,107u,.25f,true),"reaction did not end");
+    for (unsigned i=0; i<84; ++i) {
+        scene.tick({});
+        scene.prepare(frame,960,544);
+        expect(scene.animationActive(fallen,107u) && !scene.motionEnding(fallen,107u) &&
+               !scene.animationActive(other,107u),"loop ended or affected shared actors");
+    }
+    expect(scene.playMotion(fallen,141u,.01f) && scene.motionEnding(fallen,141u),
+           "loop survived replacement by short reaction");
+    scene.stopMotion(fallen);
+    expect(!scene.motionEnding(fallen,141u),"stopped action still ending");
+}
+
 void movingResidents()
 {
     world::Area area;
@@ -1200,6 +1232,7 @@ int main(int argc, char **argv) try
     sharedActors();
     savedParty();
     scriptPositions();
+    loopingAction();
     movingResidents();
     residentGaits();
     combatMotions();

@@ -89,6 +89,18 @@ bool Scene::animationActive(MotionActor actor, unsigned animationRow) const
     return track!=none && assets.placeables.motions.tracks[track].animationRow==animationRow;
 }
 
+bool Scene::motionEnding(MotionActor actor, unsigned animationRow) const
+{
+    const auto slot = motionSlot(actor);
+    if (slot>=playback.size() || animationRow==none) return false;
+    const auto &state = playback[slot];
+    if (state.loop || state.track==none ||
+        assets.placeables.motions.tracks[state.track].animationRow!=animationRow) return false;
+    const float elapsed = float(ticks-state.started);
+    const float length = state.seconds*30.f;
+    return elapsed<length && elapsed+1.f>=length;
+}
+
 unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row) const
 {
     if (slot>=playback.size() || (action==Motion::named && name.empty() && row==none)) return none;
@@ -150,10 +162,10 @@ bool Scene::playMotion(MotionActor actor, std::string_view name, float seconds)
     return startMotion(slot,motionIndex(slot,Motion::named,name),seconds);
 }
 
-bool Scene::playMotion(MotionActor actor, unsigned animationRow, float seconds)
+bool Scene::playMotion(MotionActor actor, unsigned animationRow, float seconds, bool loop)
 {
     const auto slot = motionSlot(actor);
-    return startMotion(slot,motionIndex(slot,Motion::named,{},animationRow),seconds);
+    return startMotion(slot,motionIndex(slot,Motion::named,{},animationRow),seconds,loop);
 }
 
 void Scene::stopMotion(MotionActor actor)
@@ -179,13 +191,14 @@ void Scene::prepareMotion(unsigned slot)
     }
 }
 
-bool Scene::startMotion(unsigned slot, unsigned track, float seconds)
+bool Scene::startMotion(unsigned slot, unsigned track, float seconds, bool loop)
 {
     if (track==none || !(seconds>=0) || !std::isfinite(seconds)) return false;
     if (slot>=firstResident && !visitors[slot-firstResident].active) return false;
     prepareMotion(slot);
     auto &state = playback[slot];
     state.track = track;
+    state.loop = loop;
     state.started = ticks;
     state.seconds = seconds ? seconds : assets.placeables.motions.tracks[track].seconds;
     state.sampled = -1;
@@ -203,6 +216,7 @@ std::pair<unsigned,float> Scene::motionSample(unsigned slot, float fraction) con
     };
     if (state.track!=none) {
         const auto t = phase(state.started,state.seconds);
+        if (state.loop && std::isfinite(t)) return {state.track,t-std::floor(t)};
         if (t<1.f) return {state.track,t};
     }
     if (slot>=firstResident && state.walk!=none) {
