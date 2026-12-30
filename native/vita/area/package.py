@@ -31,7 +31,7 @@ def application_version(sfo):
             fields[name] = sfo[values+offset:values+offset+n].rstrip(b"\0")
     require(fields.get(b"TITLE_ID") == b"DAOA60001" and fields.get(b"TITLE") == b"DAO Trail",
             "unexpected title")
-    require(fields.get(b"APP_VER") in (b"01.00", b"01.01", b"01.02"), "unexpected version")
+    require(fields.get(b"APP_VER") in (b"01.00", b"01.01", b"01.02", b"01.03", b"01.04"), "unexpected version")
     return fields[b"APP_VER"]
 
 
@@ -45,7 +45,7 @@ def package(options):
         require(all(x.endswith((".txt", ".sfo", ".xml", ".png")) or x == "eboot.bin" for x in items),
                 "unexpected VPK type")
         release = application_version(app.read("sce_sys/param.sfo"))
-        max_version = {b"01.00": 2, b"01.01": 3, b"01.02": 4}[release]
+        max_version = {b"01.00": 2, b"01.01": 3, b"01.02": 4, b"01.03": 4, b"01.04": 5}[release]
         require(app.read("eboot.bin")[:4] == b"SCE\0", "missing Vita SELF")
         for notice in ("ClassiCube", "box3d", "newlib", "libgloss", "vita-headers", "gcc-exception"):
             require(len(app.read("licenses/" + notice + ".txt")) > 500, "license not found")

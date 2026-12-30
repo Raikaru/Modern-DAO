@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -73,6 +74,203 @@ float distance(const world::Object &o, Vec3 feet)
     return std::hypot(std::hypot(x,y),o.feet.z-feet.z);
 }
 
+void menus(Session &game,Observer &sink)
+{
+    using Key=ui::Panel::Key;
+    const auto start=game.scene().physics().feet();
+    const auto stream=game.stream().state;
+    const auto messages=game.pendingEvents();
+    auto draw=[&] {
+        Frame f;
+        game.prepare(f,720,408,1);
+        const auto batches=f.batches.size();
+        game.overlay(f);
+        check(!f.ui.empty() && f.ui.size()<=4096 && batches==f.batches.size(),"bad campaign panel");
+        sink.render(f,nullptr);
+    };
+    game.pause();
+    check(game.paused(),"cannot pause");
+    draw();
+    Input movement;
+    movement.forward=1;
+    movement.inspect=true;
+    movement.reset=true;
+    for (unsigned i=0;i<120;++i) game.tick(movement);
+    game.press(Key::down);
+    game.press(Key::confirm);
+    check(game.paused(),"missing party screen");
+    game.press(Key::pageDown);
+    draw();
+    game.press(Key::cancel);
+    for (unsigned i=0; i<3; ++i) game.press(Key::down);
+    game.press(Key::confirm);
+    game.press(Key::pageDown);
+    check(game.paused(),"missing controls screen");
+    draw();
+    game.press(Key::cancel);
+    if (const auto *state=game.inventory()) {
+        const auto &bag=state->holders.at(state->party);
+        for (unsigned i=0;i<4;++i) game.press(Key::down);
+        game.press(Key::confirm);
+        const auto &view=game.activePanel();
+        const auto categories=view.rowCount();
+        check(categories>=3 && !view.selected(),"missing inventory");
+        unsigned opened=0;
+        for (std::size_t page=0;page<categories;++page) {
+            if (page) game.press(Key::down);
+            check(view.selected()==page,"wrong inventory category");
+            draw();
+            game.press(Key::confirm);
+            draw();
+            const auto count=view.rowCount();
+            if (page<2) {
+                const auto size=page ? bag.plot.size() : bag.backpack.size();
+                check(count==std::max<std::size_t>(1,size),"wrong backpack count");
+            }
+            check(count && !view.selected(),"empty inventory panel");
+            game.press(Key::pageDown);
+            const auto selected=view.selected();
+            game.press(Key::confirm);
+            if (view.showingText()) {
+                draw();
+                game.press(Key::cancel);
+                check(view.rowCount()==count && view.selected()==selected,"lost item selection");
+                ++opened;
+            }
+            game.press(Key::cancel);
+            check(view.rowCount()==categories && view.selected()==page,"lost inventory category");
+        }
+        check(opened || (bag.backpack.empty() && bag.plot.empty()),"missing item details");
+        game.press(Key::cancel);
+    }
+    game.press(Key::cancel);
+    const auto end=game.scene().physics().feet();
+    check(!game.paused() && !game.busy() && start.x==end.x && start.y==end.y && start.z==end.z &&
+          game.stream().state==stream && game.pendingEvents()==messages && !game.stats().orders,
+          "paused world accepted input");
+}
+
+void entrances(const Session &game)
+{
+    const auto &area=game.area();
+    for (unsigned i=1; i<area.objects.size(); ++i) {
+        const auto &object=area.objects[i];
+        const auto link=area.configuredLink(object);
+        if (!link || !object.active || !world::equal(link.area,"world_map")) continue;
+        float nearest=1.e9f;
+        std::string start;
+        for (const auto &p : area.objects) {
+            if (p.type!=world::Type::waypoint || !p.tag) continue;
+            const auto d=distance(p,{object.feet.x,object.feet.y,object.feet.z});
+            if (d<nearest) { start=area.text(p.tag); nearest=d; }
+        }
+        std::printf("object=%u type=%u waypoint=%s distance=%.2f\n",
+            i,unsigned(object.type),start.c_str(),nearest);
+    }
+}
+
+void talk(Session &game,Observer &sink,bool cancel)
+{
+    using Key=ui::Panel::Key;
+    const auto &area=game.area();
+    const auto feet=game.scene().physics().feet();
+    float best=std::numeric_limits<float>::infinity();
+    unsigned target=world::unknown, speakers=0;
+    for (unsigned i=1;i<area.objects.size();++i) {
+        const auto pos=game.speakerPosition(i);
+        const auto *b=area.behavior(i);
+        if (!pos || !b || !b->conversation || world::equal(area.text(b->conversation),"none")) continue;
+        ++speakers;
+        const auto d=std::hypot(feet.x-pos->x,feet.y-pos->y);
+        if (d<best) { target=i; best=d; }
+    }
+    check(speakers,"no bound speakers");
+    const auto &p=game.stats();
+    bool attempted=false;
+    for (unsigned i=0;i<480 && !game.paused() && !game.busy();++i) {
+        const auto pos=game.speakerPosition(target);
+        check(pos.has_value(),"speaker disappeared");
+        const auto player=game.scene().physics().feet();
+        const auto angle=std::atan2(pos->x-player.x,pos->y-player.y)-game.scene().heading();
+        Input input;
+        const auto near=game.nearest();
+        if (near && near->visible && near->index==target) input.inspect=true;
+        else {
+            input.forward=std::cos(angle);
+            input.right=std::sin(angle);
+        }
+        game.tick(input);
+        if (input.inspect) { attempted=true; break; }
+        if (i%6==0) frame(game,sink);
+    }
+    const auto stopped=game.scene().physics().feet();
+    const auto opened=game.stream().state;
+    const auto instructions=p.instructions;
+    unsigned steps=0;
+    for (; steps<128 && game.paused() && game.conversing();++steps) {
+        Frame image;
+        game.prepare(image,720,408,.5f);
+        game.overlay(image);
+        check(!image.ui.empty() && image.ui.size()<=4096,"invalid dialogue overlay");
+        sink.render(image,nullptr);
+        game.tick({1,0});
+        game.press(cancel ? Key::cancel : Key::confirm);
+        if (p.eventErrors) break;
+    }
+    std::printf("speakers=%u range=%.2f walked=%.2f inspect=%u conversations=%u lines=%u replies=%u "
+                "plots=%u presses=%u\n",speakers,best,game.scene().stats().travelled,
+                unsigned(attempted),p.conversations,p.lines,p.replies,p.plotChanges,steps);
+    if (!game.lastError().empty()) std::fprintf(stderr,"last handler error: %s\n",game.lastError().c_str());
+    check(attempted && p.conversations==1 && p.lines && steps && !game.conversing() &&
+          !p.eventErrors && !p.refused,"dialogue did not complete");
+    check(stopped.x==game.scene().physics().feet().x && stopped.y==game.scene().physics().feet().y,
+          "moved during dialogue");
+    if (cancel)
+        check(steps==1 && !game.paused() && !p.replies && p.instructions==instructions &&
+              game.stream().state==opened,"cancel advanced the conversation");
+}
+
+void destination(Session &game, Observer &sink)
+{
+    const auto &area=game.area();
+    const auto start=game.scene().physics().feet();
+    unsigned target=0;
+    for (unsigned i=1; i<area.objects.size(); ++i) {
+        const auto &o=area.objects[i];
+        const auto link=area.configuredLink(o);
+        if (!link || !o.active || !world::equal(link.area,"world_map")) continue;
+        if (!target || distance(o,start)<distance(area.objects[target],start)) target=i;
+    }
+    check(target,"no map link");
+    const auto &object=area.objects[target];
+    for (unsigned i=0; i<480 && !game.busy() && !game.paused(); ++i) {
+        const auto feet=game.scene().physics().feet();
+        const auto angle=std::atan2(object.feet.x-feet.x,object.feet.y-feet.y)-game.scene().heading();
+        Input controls;
+        if (const auto t=game.nearest(); t && t->index==target && t->visible)
+            controls.inspect=!game.stats().orders;
+        else {
+            controls.forward=std::cos(angle);
+            controls.right=std::sin(angle);
+        }
+        game.tick(controls);
+        if (i%6==0) frame(game,sink);
+    }
+    const auto &p=game.stats();
+    std::printf("walked=%.2f orders=%u map=%u picker=%u triggers=%u/%u failures=%u/%u module=%u\n",
+                game.scene().stats().travelled,p.orders,game.travel().visible,game.partySelection(),
+                p.triggerEntries,p.triggerExits,p.triggerErrors,p.eventErrors,p.moduleEvents);
+    if (!game.lastError().empty()) std::fprintf(stderr,"last handler error: %s\n",game.lastError().c_str());
+    check(game.paused() && (game.travel().visible || game.partySelection()) && p.moduleEvents,
+          "map request did not reach a campaign menu");
+    Frame f;
+    game.prepare(f,960,544,.5f);
+    game.overlay(f);
+    check(!f.ui.empty() && f.ui.size()<=4096,"missing travel panel");
+    game.press(ui::Panel::Key::cancel);
+    check(!game.busy(),"cancelling caused a transition");
+}
+
 // Scripted *controls* against live Box3D, never a direct set-position.
 // The optional private fixture starts at a reciprocal pair of entrances.
 void walk(Session &game, Observer &sink, const std::string &dest, bool refused=false)
@@ -95,6 +293,11 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
     check(!game.use(index) && !game.busy() && first==game.stream().state,
           "used remote link or consumed random input");
     for (unsigned i=0; i<480 && !game.busy(); ++i) {
+        if (game.conversing()) {
+            frame(game,sink);
+            game.press(ui::Panel::Key::confirm);
+            continue;
+        }
         const auto &scene=game.scene();
         feet=scene.physics().feet();
         const auto near=game.nearest();
@@ -106,7 +309,7 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
             controls.forward=std::cos(bearing);
         }
         game.tick(controls);
-        if (controls.inspect && !game.busy()) {
+        if (controls.inspect && !game.busy() && !game.paused()) {
             std::printf("use refused: %s\n",game.message() ? game.message() : "no message");
             break;
         }
@@ -148,7 +351,9 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
 void failures(Files files)
 {
     namespace fs=std::filesystem;
-    const fs::path source=files.directory;
+    const fs::path originalAreas=files.areas();
+    auto sources=files.catalog;
+    const auto source=files.directory;
     const auto &key=files.start.resource;
     const auto root=fs::temp_directory_path()/
         ("dao-route-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -160,9 +365,15 @@ void failures(Files files)
     fs::permissions(root,fs::perms::owner_all);
     fs::create_directory(root/"areas");
     fs::create_directory(root/"scenes");
-    auto copy=[&](const fs::path &p) { fs::copy_file(source/p,root/p); };
-    copy(fs::path("areas")/(key+".daw"));
-    for (const char *ext : {".bin",".dav"}) copy(fs::path("scenes")/(key+ext));
+    auto copy=[&](const std::string &name, const char *ext) {
+        const fs::path dir=sources.empty() ? fs::path(source)/"scenes" : fs::path(sources.at("scene-"+name));
+        const auto leaf=name+ext;
+        if (std::string_view(ext)!=".dpl" || fs::exists(dir/leaf))
+            fs::copy_file(dir/leaf,root/"scenes"/leaf);
+    };
+    fs::copy_file(originalAreas/(key+".daw"),root/"areas"/(key+".daw"));
+    for (const char *ext : {".bin",".dav",".dpl"}) copy(key,ext);
+    files.catalog.clear();
     files.directory=root.string();
     Observer sink;
     Session game(std::move(files));
@@ -178,7 +389,7 @@ void failures(Files files)
     check(closest,"no fixture departure");
     const auto link=area.configuredLink(*closest);
     const std::string dest(link.area);
-    auto next=world::Area::read((source/"areas").string(),dest);
+    auto next=world::Area::read(originalAreas.string(),dest);
     const auto *entry=next.arrival(link);
     check(entry,"no fixture arrival");
     auto write=[&] {
@@ -203,12 +414,11 @@ void failures(Files files)
         frame(game,sink);
     };
     const auto dav=fs::path("scenes")/(dest+".dav");
-    copy(fs::path("scenes")/(dest+".bin"));
-    copy(dav);
+    for (const char *ext : {".bin",".dav",".dpl"}) copy(dest,ext);
     fs::resize_file(root/dav,32);
     retry(false);
     fs::remove(root/dav);
-    copy(dav);
+    copy(dest,".dav");
     auto &point=next.objects.at(std::size_t(entry-next.objects.data()));
     const auto saved=point.feet;
     point.feet.x+=10000;
@@ -224,10 +434,13 @@ void failures(Files files)
 
 void run(const std::string &folder,const std::string &mode)
 {
-    auto files=Files::read(folder,8u<<20);
+    const std::filesystem::path location(folder);
+    auto files=location.extension()==".idx" ?
+        Files::readCache(location.parent_path().string(),location.stem().string(),8u<<20) :
+        Files::read(folder,8u<<20);
     if (mode=="--refuse") return failures(std::move(files));
     Observer sink;
-    if (mode!="--round-trip" && !mode.empty()) {
+    if (mode.rfind("--",0)!=0 && !mode.empty()) {
         files.start.resource=mode;
         files.start.waypoint.clear();
     }
@@ -235,7 +448,15 @@ void run(const std::string &folder,const std::string &mode)
     check(game.busy() && game.finish(sink),"initial scene not loaded");
     const auto first=current(game);
     frame(game,sink);
-    if (mode=="--round-trip") {
+    if (mode=="--menus") {
+        menus(game,sink);
+    } else if (mode=="--talk" || mode=="--cancel") {
+        talk(game,sink,mode=="--cancel");
+    } else if (mode=="--entrances") {
+        entrances(game);
+    } else if (mode=="--travel") {
+        destination(game,sink);
+    } else if (mode=="--round-trip") {
         walk(game,sink,{});
         walk(game,sink,first);
         check(current(game)==first && game.stats().arrivals==2 &&
@@ -254,6 +475,13 @@ void run(const std::string &folder,const std::string &mode)
     std::printf("uploads=%u frames=%u arrivals=%u commands=%u instructions=%u random_words=%u\n",
         sink.uploads,sink.frames,game.stats().arrivals,game.stats().orders,game.stats().instructions,
         game.stats().randomWords);
+    const auto &p=game.stats();
+    if (!game.lastError().empty()) std::fprintf(stderr,"last handler error: %s\n",game.lastError().c_str());
+    std::printf("conversations=%u lines=%u replies=%u plot_changes=%u\n",
+        p.conversations,p.lines,p.replies,p.plotChanges);
+    std::printf("crossings=%u/%u trigger_errors=%u delivered=%u/%u unbound=%u event_errors=%u pending=%zu\n",
+        p.triggerEntries,p.triggerExits,p.triggerErrors,p.moduleEvents,p.objectEvents,
+        p.pendingReceivers,p.eventErrors,game.pendingEvents());
 }
 } // namespace
 

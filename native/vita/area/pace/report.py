@@ -79,13 +79,37 @@ def validate_plan(folder, row, source):
     prefix = f"DAOV1 {run} {area}-tour ".encode("ascii")
     check(data.startswith(prefix) and data.endswith(b"\n"), "tour ID mismatch")
     plan = data[len(prefix):-1]
+    if area == "campaign":
+        # trail-results reconstructs the complete command from the signed
+        # batch. Trial::parse receives only the controls after the data ID.
+        release, space, plan = plan.partition(b" ")
+        check(space and re.fullmatch(b"[a-f0-9]{32}", release) and release != b"0"*32,
+              "invalid campaign data ID")
+        row["release"] = release
     check(zlib.crc32(plan) == row["plan_crc"], "changed tour input")
-    width, pool, kernel, cadence, limit, _ = parse_plan(plan)
+    width, pool, kernel, cadence, limit, ticks = parse_plan(plan)
+    if area == "campaign":
+        check(cadence or ticks <= 900, "input exceeds campaign tour")
     check(row["budget_bytes"] == pool << 20 or (row["platform"] == "host" and row["budget_bytes"] == 0),
           "wrong texture budget")
     check((width,cadence,limit) == (row["width"],row["display_pacer"],row["actor_limit"]),
           "wrong tour options")
     check(row["kernel"] == ("neon" if kernel and source!="desktop" else "scalar"), "wrong tour kernel")
+
+
+def campaign_start(root):
+    path = root/"start.txt"
+    check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 512,
+          "missing campaign start")
+    words = path.read_text(encoding="ascii").split()
+    check(len(words) in (8, 9) and words[0] == "DAO-START-1" and
+          re.fullmatch("[a-z0-9_-]{1,32}", words[1]) and len(words[2]) <= 128 and
+          all(s.isdecimal() and int(s) < 2**32 for s in words[3:8]) and
+          any(map(int, words[4:8])) and (len(words) == 8 or words[8] == "placed-actors"),
+          "invalid campaign start")
+    folder = root/"scenes"
+    check(not folder.is_symlink() and folder.is_dir(), "missing campaign scenes")
+    return folder, words[1]
 
 
 def read(path, source, packs=None, legacy_wrap=False, requests=None):
@@ -99,7 +123,10 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
     check(len(rows) == 12 and all(None not in r and None not in r.values() for r in rows), "partial series")
     row = rows[0]
     area, run = row["area"], row["run_id"]
-    check(area in SCENES and re.fullmatch("[a-f0-9]{32}", run), "wrong area or ID")
+    check((area in SCENES or (tour and area == "campaign")) and
+          re.fullmatch("[a-f0-9]{32}", run), "wrong area or ID")
+    if area == "campaign":
+        check(packs is not None, "campaign tour requires --packs with the original conversion")
     check(re.fullmatch("[a-f0-9]{40}|unversioned", row["box3d_revision"]), "unknown build")
     if path.name.startswith(("area-result-", "qa-result-")):
         name = "tour" if tour else "pace"
@@ -119,8 +146,11 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
     if tour:
         validate_plan(requests or path.parent,row,source)
     if packs:
-        check(zlib.crc32((packs / (area+".bin")).read_bytes()) == row["collision_crc"], "wrong collision")
-        scene = packs / (area+".dav")
+        root, name = campaign_start(packs) if area == "campaign" else (packs, area)
+        collision, scene = (root/(name+ext) for ext in (".bin", ".dav"))
+        check(not collision.is_symlink() and not scene.is_symlink() and
+              collision.is_file() and scene.is_file(), "missing scene pair")
+        check(zlib.crc32(collision.read_bytes()) == row["collision_crc"], "wrong collision")
         with scene.open("rb") as f:
             sig, version = struct.unpack("<8sI", f.read(12))
         party = version in (3, 5) and row.get("actor_limit",1)>0
@@ -198,6 +228,7 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
 def summarize(paths, source, packs=None, legacy_wrap=False, requests=None):
     seen, identities, summary = set(), {}, []
     recorded = None
+    campaign = None
     for sequence, path in enumerate(paths, 1):
         rows = read(path, source, packs, legacy_wrap, requests)
         total = rows[-1]
@@ -205,6 +236,9 @@ def summarize(paths, source, packs=None, legacy_wrap=False, requests=None):
         check(recorded is None or recorded == tour, "score tours separately from fixed presets")
         recorded = tour
         name = total["area"]
+        if name == "campaign":
+            check(campaign is None or campaign == rows[0]["release"], "campaign data changed during batch")
+            campaign = rows[0]["release"]
         key = (total["run_id"], name)
         check(key not in seen, "duplicate run")
         seen.add(key)
@@ -230,7 +264,7 @@ def summarize(paths, source, packs=None, legacy_wrap=False, requests=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source", required=True, choices=("vita", "vita-emulator", "desktop", "arm-qemu"))
-    ap.add_argument("--packs", type=Path)
+    ap.add_argument("--packs", type=Path, help="scene directory or campaign conversion containing start.txt")
     ap.add_argument("--requests", type=Path, help="directory containing the matching tour requests")
     ap.add_argument("--export", type=Path)
     ap.add_argument("--legacy-vcount-wrap", action="store_true",

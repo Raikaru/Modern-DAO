@@ -1,0 +1,239 @@
+// Offline campaign QA. Only a typed, immutable data release can be opened.
+// The owner can interrupt loading, play or readback with the normal QA stop.
+#include "session.h"
+#include "area/preset.h"
+#include "area/pace/pace.h"
+#include "area/simd/simd.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <utility>
+
+namespace dao::vita {
+namespace {
+using adventure::Session;
+using Key=ui::Panel::Key;
+
+void poll(const Benchmark &job)
+{
+    if (job.cancel && job.cancel()) throw std::runtime_error("CANCELLED");
+}
+
+struct Checks {
+    std::string prefix, data="run_id,platform,release,sequence,kind,code,value,status\n";
+    unsigned sequence=0, phase=0;
+    explicit Checks(const Preset &request) :
+        prefix(request.id+","+platform+","+request.release+",") {}
+    void record(const char *kind, unsigned code, std::int64_t value, bool valid=true)
+    {
+        data+=prefix+std::to_string(sequence++)+","+kind+","+std::to_string(code)+","+
+              std::to_string(std::max<std::int64_t>(-1,value))+(valid ? ",PASS\n" : ",FAIL\n");
+    }
+    void memory(unsigned offset)
+    {
+        const auto sample=sampleMemory();
+        const auto clk=clocks();
+        unsigned n=offset;
+        for (auto value : {sample.heapUsed,sample.heapFree,sample.heapBlocks,sample.largestFree,
+                          sample.userFree,sample.cdramFree,sample.phycontFree,sample.allocations,
+                          sample.allocatedBytes}) record("memory",n++,value);
+        n=offset;
+        for (auto value : {clk.arm,clk.gpu,clk.bus,clk.crossbar,clk.batteryTemp,clk.batteryPercent})
+            record("clock",n++,value);
+    }
+};
+
+float distance(const world::Object &object,Vec3 point)
+{
+    return std::hypot(object.feet.x-point.x,object.feet.y-point.y,object.feet.z-point.z);
+}
+
+void render(Session &game, Renderer &renderer, Frame &frame, unsigned w, unsigned h)
+{
+    game.prepare(frame,w,h,1.f);
+    drawHud(frame,game.scene(),{Overlay::Mode::minimal,w,h});
+    game.overlay(frame);
+    renderer.render(frame);
+}
+
+// Drive ordinary controller movement and the inspect button. Never teleport
+// across a level, select a hardcoded object, or write a hidden quest flag.
+void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
+           unsigned side, const std::string &destination)
+{
+    const auto &area=game.area();
+    const auto start=game.scene().physics().feet();
+    unsigned index=0;
+    for (unsigned i=1;i<area.objects.size();++i) {
+        const auto &object=area.objects[i];
+        const auto link=area.configuredLink(object);
+        if (!link || !object.active || world::equal(link.area,"world_map") ||
+            (!destination.empty() && !world::equal(link.area,destination))) continue;
+        if (!index || distance(object,start)<distance(area.objects[index],start)) index=i;
+    }
+    if (!index) throw std::runtime_error("NO RECIPROCAL LINK");
+    const auto &door=area.objects[index];
+    const auto requested=area.configuredLink(door);
+    const std::string target(requested.area), waypoint(requested.waypoint);
+    const auto before=game.stream().state;
+    if (game.use(index) || game.busy() || before!=game.stream().state)
+        throw std::runtime_error("EXPECTED A DISTANT ENTRANCE");
+    out.phase=10+side*10;
+    Frame frame;
+    std::uint64_t movement=0;
+    unsigned inputs=0, turns=0;
+    for (unsigned i=0;i<480 && !game.busy();++i) {
+        poll(job);
+        if (game.conversing()) {
+            render(game,renderer,frame,960,544);
+            game.press(Key::confirm);
+            ++turns;
+            continue;
+        }
+        const auto &scene=game.scene();
+        const auto p=scene.physics().feet();
+        const auto near=game.nearest();
+        Input controls;
+        if (near && near->index==index && near->visible) controls.inspect=true;
+        else {
+            const float bearing=std::atan2(door.feet.x-p.x,door.feet.y-p.y)-scene.heading();
+            controls.right=std::sin(bearing);
+            controls.forward=std::cos(bearing);
+        }
+        game.tick(controls,micros);
+        ++inputs;
+        movement+=game.scene().physicsUs();
+        if (controls.inspect && !game.busy() && !game.paused()) break;
+        if (!game.busy()) render(game,renderer,frame,960,544);
+    }
+    const auto &stats=game.scene().stats();
+    const auto base=side*10;
+    out.record("motion",base,inputs,inputs!=0);
+    out.record("motion",base+1,std::lround(stats.travelled*1000),stats.travelled>0);
+    out.record("motion",base+2,stats.blocked);
+    out.record("motion",base+3,game.busy(),game.busy());
+    out.record("timing",base+1,movement);
+    out.record("dialog",base+3,turns);
+    out.record("render",base,stats.playerDraws,stats.playerDraws!=0);
+    out.record("render",base+1,stats.residents);
+    out.record("render",base+2,stats.residentDraws);
+    out.record("render",base+3,stats.companionDraws);
+    if (!game.busy()) throw std::runtime_error("NO DEPARTURE");
+    out.phase++;
+    poll(job);
+    if (job.progress) job.progress("ENTERING NEXT AREA",side ? 80 : 45);
+    const auto arrival=micros();
+    if (!game.finish(renderer)) throw std::runtime_error("LOAD FAILED");
+    out.record("timing",base+2,micros()-arrival);
+    const auto *entry=game.area().arrival({target,waypoint});
+    const bool correct=world::equal(game.scene().pack().campaignArea,target) && entry &&
+        distance(*entry,game.scene().physics().feet())<1.5f;
+    out.record("world",base+1,correct,correct);
+    if (!correct) throw std::runtime_error("INCORRECT ARRIVAL");
+    render(game,renderer,frame,960,544);
+    out.memory(20+base);
+}
+
+void verify(Session &game, Renderer &renderer, const Benchmark &job, Checks &out)
+{
+    const auto origin=game.scene().pack().campaignArea;
+    out.phase=4;
+    Frame frame;
+    render(game,renderer,frame,960,544);
+    game.pause();
+    const auto start=game.scene().physics().feet();
+    const auto stream=game.stream().state;
+    render(game,renderer,frame,960,544);
+    game.tick({0,1});
+    const auto end=game.scene().physics().feet();
+    const bool paused=game.paused() && !frame.ui.empty() && stream==game.stream().state &&
+                      start.x==end.x && start.y==end.y && start.z==end.z;
+    out.record("party",0,paused,paused);
+    game.press(Key::cancel);
+    if (!paused || game.paused()) throw std::runtime_error("INVALID PAUSE");
+    out.phase=5;
+    cross(game,renderer,job,out,0,{});
+    out.phase=15;
+    cross(game,renderer,job,out,1,origin);
+    const auto &stats=game.stats();
+    out.record("world",0,stats.arrivals,stats.arrivals==2);
+    out.record("world",2,stats.refused,!stats.refused);
+    out.record("script",0,stats.instructions,stats.instructions>0);
+    out.record("script",1,stats.randomWords);
+    out.record("script",2,stats.triggerEntries);
+    out.record("script",3,stats.triggerExits);
+    out.record("script",4,stats.triggerErrors,!stats.triggerErrors);
+    out.record("script",5,stats.eventErrors,!stats.eventErrors);
+    out.record("script",6,stats.plotChanges);
+    out.record("script",7,stats.orders,stats.orders>=2);
+    out.record("dialog",0,stats.conversations);
+    out.record("dialog",1,stats.lines);
+    out.record("dialog",2,stats.replies);
+    out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
+}
+} // namespace
+
+Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &renderer)
+{
+    Checks out(req);
+    const auto *trial=job.trial;
+    const auto w=trial ? trial->width() : 960u, h=trial ? trial->height() : 544u;
+    try {
+        out.phase=1;
+        poll(job);
+        out.memory(0);
+        selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
+        renderer.resize(w,h);
+        if (job.progress) job.progress("READING CAMPAIGN",0);
+        const auto start=micros();
+        auto files=adventure::Files::readCache(job.directory+"/qa-cache",req.release,
+                                              trial ? trial->budget() : textureBudget);
+        if (trial) files.maxActors=trial->actorLimit();
+        out.record("world",3,files.saved.has_value());
+        out.record("party",1,files.party.party.size());
+        out.record("timing",0,micros()-start);
+        out.phase=2;
+        poll(job);
+        if (job.progress) job.progress("PREPARING WORLD",10);
+        const auto loaded=micros();
+        adventure::Session game(std::move(files));
+        out.phase=3;
+        if (!game.finish(renderer)) throw std::runtime_error("INITIAL AREA");
+        out.record("timing",3,micros()-loaded);
+        out.memory(10);
+        poll(job);
+        if (req.command==Command::campaignCheck) {
+            verify(game,renderer,job,out);
+            return {std::move(out.data),{}};
+        }
+        if (!trial) throw std::invalid_argument("MISSING INPUT");
+        if (req.command==Command::tour) {
+            const auto tick=[&](Input controls) {
+                game.tick(controls,micros);
+                if (game.busy() || game.paused() || game.stats().triggerErrors || game.stats().eventErrors)
+                    throw std::runtime_error("INCOMPLETE CAMPAIGN TOUR");
+            };
+            const auto prepare=[&](Frame &frame,float alpha) {game.prepare(frame,w,h,alpha);};
+            return {pace::campaign(job,renderer,{game.scene(),tick,prepare}),{}};
+        }
+        if (req.command!=Command::photo) throw std::invalid_argument("BAD CAMPAIGN PRESET");
+        Frame frame;
+        for (unsigned i=0;i<trial->ticks() && !game.paused();++i) {
+            poll(job);
+            game.tick(trial->frame(i));
+            if (game.busy()) throw std::runtime_error("CAPTURE DURING TRANSITION");
+            if (i+1<trial->ticks()) game.prepare(frame,w,h,1.f);
+        }
+        game.prepare(frame,w,h,1.f);
+        drawHud(frame,game.scene(),{Overlay::Mode::minimal,w,h});
+        game.overlay(frame);
+        auto image=captureFrame(job,renderer,frame);
+        return {"DAOV1 "+req.id+" "+platform+" campaign-photo 960 544\n",std::move(image.rgba)};
+    } catch (const std::exception &) {
+        if (req.command!=Command::campaignCheck) throw;
+        out.record("error",out.phase,1,false);
+        return {std::move(out.data),{}};
+    }
+}
+} // namespace dao::vita

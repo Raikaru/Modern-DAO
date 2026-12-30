@@ -133,7 +133,7 @@ void writeClocks(std::ostream &out, const Clocks &c)
 
 void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
               const gfx::Usage &usage, const Window &w, const detail::Timeline &timeline,
-              bool paced, const std::string &block)
+              bool paced, const std::string &block, bool campaign)
 {
     const bool twoPulses = paced && (!job.trial || job.trial->displayPacer());
     const auto c = timeline.cadence(w.first, w.count, twoPulses);
@@ -155,7 +155,7 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
                        && (trial || w.first == 0 || b.scene.moves > a.scene.moves)
                        && (c.complete || (!requireDisplay && !c.presentations));
     out << job.run << ',' << platform << ',' << (c.complete ? "display" : "process")
-        << ',' << DAO_BOX_REVISION << ',' << areaName(job.area) << ',' << pack.header.collisionCrc32
+        << ',' << DAO_BOX_REVISION << ',' << (campaign ? "campaign" : areaName(job.area)) << ',' << pack.header.collisionCrc32
         << ',' << pack.fileSize << ',' << (usingNeon() ? "neon" : "scalar")
         << ',' << (paced ? "paced" : "uncapped") << ',' << (trial ? trial->width() : 960)
         << ',' << (trial ? trial->height() : 544) << ',' << block
@@ -198,20 +198,24 @@ void writeRow(std::ostream &out, const Benchmark &job, const AssetPack &pack,
 }
 } // namespace
 
-std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
+static std::string measure(const Benchmark &job, Renderer &renderer, bool paced, const LiveRun *live)
 {
     if (job.run.empty() || job.run.size() > 64 ||
         job.run.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") != std::string::npos ||
         job.run.front() == '-' || job.run.front() == '_')
         throw std::invalid_argument("INVALID RUN ID");
     checkCancel(job);
-    if (job.progress) job.progress("LOADING GEOMETRY",0);
+    if (!live && job.progress) job.progress("LOADING GEOMETRY",0);
     const auto *trial = job.trial;
     const unsigned width = trial ? trial->width() : 960, height = trial ? trial->height() : 544;
     selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
-    renderer.resize(width,height);
-    Scene scene(AssetPack::load(job.directory,job.area,true,trial ? trial->budget() : textureBudget),
-                renderer,trial ? trial->actorLimit() : Population::capacity);
+    std::unique_ptr<Scene> standalone;
+    if (!live) {
+        renderer.resize(width,height);
+        standalone=std::make_unique<Scene>(AssetPack::load(job.directory,job.area,true,
+            trial ? trial->budget() : textureBudget),renderer,trial ? trial->actorLimit() : Population::capacity);
+    }
+    const auto &scene=live ? live->scene : *standalone;
     const auto &pack = scene.pack();
     const auto usage = renderer.usage();
     std::array<Window,blocks+1> windows{};
@@ -244,10 +248,13 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
                 if (!subframe) {
                     const auto tick = block ? (index-warmupFrames)/viewsPerTick : 0;
                     const auto controls = !block ? Input{} : trial ? trial->frame(tick) : input(i);
-                    scene.tick(controls,micros);
+                    if (live) live->tick(controls);
+                    else standalone->tick(controls,micros);
                 }
                 const auto moved = micros();
-                scene.prepare(frame,width,height,float(subframe+1)/viewsPerTick);
+                const float fraction=float(subframe+1)/viewsPerTick;
+                if (live) live->prepare(frame,fraction);
+                else standalone->prepare(frame,width,height,fraction);
                 drawHud(frame,scene,overlay);
                 const auto prepared = micros();
                 const auto render = renderer.render(frame);
@@ -326,8 +333,19 @@ std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
             << ",plan_crc,display_pacer,actor_limit,residents,resident_draws,resident_updates,contacts_drawn,revision,status\n";
     } else out << columns << '\n';
     for (unsigned block = 0; block <= blocks; ++block)
-        writeRow(out,job,pack,usage,windows[block],timeline,paced,block ? std::to_string(block) : "warmup");
-    writeRow(out,job,pack,usage,total,timeline,paced,"total");
+        writeRow(out,job,pack,usage,windows[block],timeline,paced,block ? std::to_string(block) : "warmup",live!=nullptr);
+    writeRow(out,job,pack,usage,total,timeline,paced,"total",live!=nullptr);
     return out.str();
+}
+
+std::string benchmark(const Benchmark &job, Renderer &renderer, bool paced)
+{
+    return measure(job,renderer,paced,nullptr);
+}
+
+std::string campaign(const Benchmark &job, Renderer &renderer, const LiveRun &live)
+{
+    if (!job.trial || !live.tick || !live.prepare) throw std::invalid_argument("INVALID LIVE TOUR");
+    return measure(job,renderer,true,&live);
 }
 } // namespace dao::vita::pace

@@ -1,4 +1,6 @@
 #include "session.h"
+#include "area/actor_bindings.h"
+#include "campaign/party.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -21,29 +23,6 @@ bool matches(const std::vector<std::string> &names, std::string_view key)
     return std::binary_search(names.begin(),names.end(),lower(key));
 }
 
-float readProperty(const campaign::Snapshot &party, unsigned actor, int id, int mode)
-{
-    for (const auto &member : party.party) if (member.id==actor)
-        for (const auto &p : member.properties) if (p.id==id) {
-            switch (mode) {
-            case ScriptConst::PROPERTY_VALUE_TOTAL: return p.total;
-            case ScriptConst::PROPERTY_VALUE_BASE: return p.base;
-            case ScriptConst::PROPERTY_VALUE_MODIFIER: return p.modifier;
-            case ScriptConst::PROPERTY_VALUE_CURRENT: return p.current;
-            }
-        }
-    throw campaign::UnsupportedScript("Missing saved property");
-}
-
-bool activeAbility(const campaign::Snapshot &party, unsigned actor, int ability)
-{
-    for (const auto &member : party.party) if (member.id==actor && member.activeModals) {
-        const auto &active=*member.activeModals;
-        return std::find(active.begin(),active.end(),ability)!=active.end();
-    }
-    throw campaign::UnsupportedScript("Missing saved modal abilities");
-}
-
 bool actionSide(const world::Object &target, Vec3 feet)
 {
     // The DAV camera and imported GFF orientation use +Y as forward.
@@ -55,9 +34,14 @@ bool actionSide(const world::Object &target, Vec3 feet)
 Session::Session(Files input) : files(std::move(input)), random(files.start.stream)
 {
     if (files.party.party.empty()) throw std::runtime_error("NO CAMPAIGN HERO");
-    module.id=allocate();
-    module.type=ScriptConst::OBJECT_TYPE_MODULE;
-    module.active=true;
+    if (files.party.seenLines) seen=std::move(*files.party.seenLines);
+    if (files.tables) statistics.emplace(*files.tables);
+    hostility=files.party.hostility;
+    reserveSavedIds();
+    if (files.effects) nextEffectId=files.effects->nextId;
+    module=files.definition.instantiate(files.saved ? files.saved->module : allocate());
+    if (files.saved) files.saved->overlayLocals(module.id,module.locals);
+    createMaps();
     stage(files.start.resource,files.start.waypoint,{},world::unknown);
 }
 
@@ -73,14 +57,43 @@ void Session::say(const char *text)
     messageTicks=75;
 }
 
+void Session::reserveSavedIds()
+{
+    auto take=[&](unsigned id) {
+        if (id==world::unknown || !reserved.insert(id).second)
+            throw std::runtime_error("DUPLICATE SAVED OBJECT");
+    };
+    if (files.party.pool) {
+        for (const auto &row : *files.party.pool) take(row.id);
+    } else {
+        for (const auto &row : files.party.party) take(row.id);
+    }
+    if (!files.saved) return;
+    const auto &save=*files.saved;
+    take(save.module);
+    take(save.area);
+    for (const auto &row : save.objects) take(row.id);
+    for (const auto &region : save.maps) {
+        take(region.id);
+        for (const auto &pin : region.pins) take(pin.id);
+    }
+    if (save.inventory) {
+        save.inventory->validateParty(files.party);
+        for (const auto &entry : save.inventory->items) take(entry.first);
+    }
+}
+
+const campaign::Actor *Session::actor(unsigned id) const
+{
+    if (const auto *a=files.party.findActor(id)) return a;
+    return files.saved ? files.saved->findActor(id) : nullptr;
+}
+
 unsigned Session::allocate()
 {
-    for (;;) {
-        if (nextId==world::unknown) throw std::overflow_error("OUT OF OBJECT IDS");
-        const unsigned id=nextId++;
-        if (std::none_of(files.party.party.begin(),files.party.party.end(),
-                         [id](const auto &actor) { return actor.id==id; })) return id;
-    }
+    while (nextId!=world::unknown && reserved.count(nextId)) ++nextId;
+    if (nextId==world::unknown) throw std::overflow_error("OUT OF OBJECT IDS");
+    return nextId++;
 }
 
 std::string Session::name() const
@@ -91,6 +104,7 @@ std::string Session::name() const
 unsigned Session::live(unsigned index)
 {
     auto &worldState=states.at(name());
+    if (index==0) return worldState.id;
     const auto record=active.objects.at(index).record;
     if (const auto it=worldState.ids.find(record); it!=worldState.ids.end()) return it->second;
     const unsigned id=allocate();
@@ -104,7 +118,7 @@ void Session::stage(const std::string &key, const std::string &tag,
     if (busy() || !world::resourceName(key) || !matches(files.rules.areas,key))
         throw std::runtime_error("UNKNOWN AREA");
     auto load=std::make_unique<Staging>();
-    load->target=world::Area::read(files.directory+"/areas",key);
+    load->target=world::Area::read(files.areas(),key);
     if (!tag.empty()) {
         const auto *point=load->target.arrival({key,tag});
         if (!point) throw std::runtime_error("MISSING OR AMBIGUOUS WAYPOINT");
@@ -115,7 +129,7 @@ void Session::stage(const std::string &key, const std::string &tag,
     }
     load->owner=owner;
     load->effects=std::move(effects);
-    load->loader=std::make_unique<AreaLoader>(files.directory+"/scenes",key,files.budget);
+    load->loader=std::make_unique<AreaLoader>(files.scenes(key),key,files.budget);
     pending=std::move(load);
 }
 
@@ -128,35 +142,81 @@ bool Session::finish(Renderer &renderer)
         auto next=load->loader->take();
         if (load->overrideEntry) {
             const auto &wp=load->entry;
-            auto &h=next.header;
-            h.spawn[0]=wp.feet.x;
-            h.spawn[1]=wp.feet.y;
-            h.spawn[2]=wp.feet.z;
-            h.yaw=wp.yaw;
+            next.arrive({wp.feet.x,wp.feet.y,wp.feet.z},wp.yaw);
         }
-        replacement=std::make_unique<Scene>(std::move(next));
+        auto &area=load->target;
+        if (files.saved && world::equal(area.text(area.objects.front().tag),files.saved->areaTag)) {
+            const auto &stored=*files.saved;
+            const auto matches=stored.match(area);
+            const auto party=stored.partyPlacements(area,files.party,matches);
+            load->savedArea=stored.area;
+            // The scene converter used original placement coordinates. Bind
+            // these before a live save changes a position or orientation.
+            std::map<unsigned,unsigned> slots;
+            for (unsigned i=1; i<area.objects.size(); ++i) {
+                if (matches[i]!=world::unknown || party[i]!=world::unknown) {
+                    const auto id=party[i]!=world::unknown ? party[i] : stored.objects.at(matches[i]).id;
+                    if (!load->savedIds.emplace(area.objects[i].record,id).second)
+                        throw std::runtime_error("DUPLICATE SAVED PLACEMENT");
+                }
+                if (files.start.placedActors) {
+                    const auto slot=placedResidentFor(area,i,next.population);
+                    if (slot!=world::unknown) slots.emplace(i,slot);
+                }
+            }
+            stored.applyPlacements(area,matches);
+            for (const auto &[i,slot] : slots) {
+                const auto &o=area.objects.at(i);
+                auto &a=next.population.residents[slot].actor;
+                a.spawn[0]=o.feet.x;
+                a.spawn[1]=o.feet.y;
+                a.spawn[2]=o.feet.z;
+                a.yaw=o.yaw;
+            }
+        }
+        const auto found=states.find(next.campaignArea);
+        if (found!=states.end()) {
+            const auto &saved=found->second;
+            for (auto &o : load->target.objects) {
+                if (const auto it=saved.active.find(o.record); it!=saved.active.end()) o.active=it->second;
+                if (const auto it=saved.states.find(o.record); it!=saved.states.end()) o.state=it->second;
+                if (const auto it=saved.interactive.find(o.record); it!=saved.interactive.end()) o.interactive=it->second;
+            }
+        }
+        replacement=std::make_unique<Scene>(std::move(next),files.maxActors,
+            files.start.placedActors ? &load->target : nullptr);
     } catch (const std::exception &) {
         // A bad file or blocked spawn does not retire the old graphics,
         // consume random input or partially apply script state.
         if (!current) throw;
         ++totals.refused;
         say("COULD NOT ENTER AREA");
+        refreshMenu();
         return false;
     }
     const std::string &destination=replacement->pack().campaignArea;
     auto &state=states[destination];
-    if (state.id==world::unknown) state.id=allocate();
+    if (state.id==world::unknown) {
+        state.id=load->savedArea==world::unknown ? allocate() : load->savedArea;
+        state.ids=std::move(load->savedIds);
+        if (files.saved && load->savedArea!=world::unknown) {
+            const auto &stored=*files.saved;
+            for (const auto &[id,values] : stored.locals)
+                if (id!=module.id && !persistent.count(id)) state.locals.emplace(id,values);
+        }
+    }
     replacement->upload(renderer);
     if (current) {
+        talking.reset();
         apply(load->owner,std::move(load->effects));
         ++totals.arrivals;
     }
     active=std::move(load->target);
-    for (auto &o : active.objects)
-        if (const auto it=state.states.find(o.record); it!=state.states.end()) o.state=it->second;
     current=std::move(replacement);
+    activate();
     ++totals.loaded;
     messageTicks=0;
+    refreshMenu();
     return true;
 }
 
@@ -167,16 +227,40 @@ campaign::AreaContext Session::context(unsigned owner)
     c.owner.id=owner;
     c.area.id=state.id;
     c.module=module;
+    populate(c);
     const auto restore=[&](campaign::ScriptObject &object) {
+        if (auto it=persistent.find(object.id); it!=persistent.end()) object.locals=it->second.locals;
         if (const auto it=state.locals.find(object.id); it!=state.locals.end()) object.locals=it->second;
     };
     restore(c.owner);
     restore(c.area);
-    for (const auto &a : files.party.party) c.party.push_back({a.id,a.tag});
-    c.hero=c.controlled=c.leader=files.party.party.front().id;
-    c.selected.push_back(c.hero);
-    c.property=[this](unsigned actor,int id,int mode) {return readProperty(files.party,actor,id,mode);};
-    c.modalActive=[this](unsigned actor,int id) {return activeAbility(files.party,actor,id);};
+    campaign::bindInstance(c.area,active,active.objects.front());
+    campaign::bindParty(c,files.party,[this](unsigned id) -> campaign::GroupMember {
+        const auto it=instances.find(id);
+        if (it!=instances.end()) {
+            if (const auto *b=active.behavior(it->second))
+                return {b->group,bool(b->overrideSet),bool(b->overrideValue)};
+        }
+        throw campaign::UnsupportedScript("No group for object");
+    });
+    c.savedActor=[this](unsigned id) { return actor(id); };
+    c.immortal=[this](unsigned id) -> std::optional<bool> {
+        if (auto *a=actor(id)) return a->immortal;
+        return {};
+    };
+    if (files.saved) {
+        c.hasAbility=[this](unsigned id, int ability) {
+            const auto *a=actor(id);
+            if (!a || a->saved.empty()) throw campaign::UnsupportedScript("Missing saved abilities");
+            return std::find(a->abilities.begin(),a->abilities.end(),ability)!=a->abilities.end();
+        };
+        c.modalActive=[this](unsigned id, int ability) {
+            const auto *a=actor(id);
+            if (!a || !a->activeModals) throw campaign::UnsupportedScript("Missing saved modals");
+            const auto &list=*a->activeModals;
+            return std::find(list.begin(),list.end(),ability)!=list.end();
+        };
+    }
     c.canEnter=[this](const campaign::Transition &t) { return matches(files.rules.areas,t.area); };
     // The VM reports the number of words it actually consumed. The
     // temporary lookahead is discarded when the handler exits or throws.
@@ -189,19 +273,71 @@ campaign::AreaContext Session::context(unsigned owner)
 void Session::apply(unsigned owner, campaign::AreaEffects effects)
 {
     auto &state=states.at(name());
+    if ((effects.state || !effects.activeChanges.empty()) &&
+        !current->applyChanges(actorsToChange(effects),objectsToChange(owner,effects)))
+        throw std::logic_error("ACTIVATION CHANGED AFTER VALIDATION");
     if (effects.state) {
         auto &o=active.objects.at(owner);
         o.state=unsigned(*effects.state);
         state.states[o.record]=o.state;
     }
-    for (const auto &change : effects.locals) {
-        auto &vars=change.object==module.id ? module.locals : state.locals[change.object];
-        vars.integers[lower(change.name)]=change.value;
+    if (effects.interactive) {
+        auto &o=active.objects.at(owner);
+        state.interactive[o.record]=o.interactive=unsigned(*effects.interactive);
     }
-    for (auto &event : effects.queued) posted.push_back(std::move(event));
+    auto variables=[&](unsigned id) -> campaign::Locals & {
+        if (id==module.id) return module.locals;
+        liveObjects.erase(id);
+        if (auto it=persistent.find(id); it!=persistent.end()) return it->second.locals;
+        return state.locals[id];
+    };
+    for (const auto &op : effects.locals) variables(op.object).integers[lower(op.name)]=op.value;
+    for (const auto &op : effects.strings) variables(op.object).strings[lower(op.name)]=op.value;
+    map.apply(effects.map,active.text(active.objects.front().tag));
+    if (effects.hint) hint=effects.hint;
+    hostility.apply(effects.groupChanges);
+    progression.apply(effects);
+    if (!effects.indestructible.empty() || !effects.capacities.empty())
+        files.saved->inventory->apply(effects.indestructible,effects.capacities);
+    state.teams.apply(effects.teamChanges);
+    if (statistics) statistics->apply(effects.propertyChanges);
+    for (const auto &[id,value] : effects.plotGivers) state.plotGivers[id]=value;
+    livePlots.apply(effects.plotChanges);
+    totals.plotChanges+=unsigned(effects.plotChanges.size());
+    seen.insert(effects.seenLines.begin(),effects.seenLines.end());
+    if (talking && talking->cursor.ambient()) {
+        const auto actor=talking->speaker;
+        for (auto id : effects.clearAmbient)
+            if (id==~0u || id==actor) { talking.reset(); break; }
+    }
+    if (effects.beginDialog) requestedDialog=std::move(effects.beginDialog);
+    for (const auto &op : effects.moneyChanges)
+        files.party.money=op.apply(*files.party.money);
+    for (const auto &[id,value] : effects.interactionChanges) {
+        auto &o=active.objects.at(instances.at(id));
+        state.interactive[o.record]=o.interactive=value;
+    }
+    for (const auto &[id,value] : effects.activeChanges) {
+        auto &o=active.objects.at(instances.at(id));
+        state.active[o.record]=o.active=value;
+        liveObjects.erase(id);
+    }
+    if (effects.floatSeed) floatSeed=*effects.floatSeed;
+    if (effects.nextEffectId) nextEffectId=*effects.nextEffectId;
+    for (auto &link : effects.minimapLinks) minimapLinks.push_back(std::move(link));
+    if (effects.partyPickerStatus) pickerStatus=*effects.partyPickerStatus;
+    picker=picker || effects.showPartyPicker;
+    for (auto &request : effects.popups) requests.push_back(std::move(request));
+    for (const auto &caption : effects.floating)
+        if (caption.object==controlled() && !caption.text.empty()) say(caption.text.c_str());
+    for (auto &event : effects.queued) {
+        const auto delta=std::uint64_t(std::ceil(double(event.delay)*30.0));
+        posted.emplace(ticks+std::max<std::uint64_t>(1,delta),std::move(event));
+    }
     totals.instructions+=effects.instructions;
     for (unsigned i=0; i<effects.randomConsumed; ++i) random.next();
     totals.randomWords+=effects.randomConsumed;
+    if (!requestedDialog) refreshMenu();
 }
 
 bool Session::offered(const world::Object &object, unsigned slot) const
@@ -215,7 +351,8 @@ Session::Target Session::measure(unsigned index) const
     const auto &o=active.objects.at(index);
     const auto &physics=scene().physics();
     const auto feet=physics.feet();
-    const Vec3 delta{o.feet.x-feet.x,o.feet.y-feet.y,o.feet.z-feet.z};
+    const auto target=speakerPosition(index).value_or(Vec3{o.feet.x,o.feet.y,o.feet.z});
+    const Vec3 delta{target.x-feet.x,target.y-feet.y,target.z-feet.z};
     const float xy=std::hypot(delta.x,delta.y);
     const float d=std::hypot(xy,delta.z);
     // CCPlaceable's no-patch ring spot clamps the actor's horizontal
@@ -228,8 +365,9 @@ Session::Target Session::measure(unsigned index) const
     // Static occluders on the floor can immediately hit a feet-to-feet
     // ray. Test the torso segment at each endpoint instead.
     const Vec3 start{feet.x,feet.y,feet.z+hero.height*.5f};
-    const auto hit=physics.ray(start,delta);
-    return {index,d,true,!hit || hit->distance>=d};
+    const auto resident=residents.find(index);
+    const auto slot=resident==residents.end() ? world::unknown : resident->second;
+    return {index,d,true,scene().interactionVisible(start,delta,o.record,slot)};
 }
 
 std::optional<Session::Target> Session::nearest() const
@@ -238,7 +376,7 @@ std::optional<Session::Target> Session::nearest() const
     if (busy() || !current) return found;
     for (unsigned i=1; i<active.objects.size(); ++i) {
         const auto &o=active.objects[i];
-        if (!offered(o,0)) continue;
+        if (!offered(o,0) && !talks(i)) continue;
         auto t=measure(i);
         if (!found || (t.visible && !found->visible) ||
             (found->visible==t.visible && t.distance<found->distance)) found=t;
@@ -248,50 +386,67 @@ std::optional<Session::Target> Session::nearest() const
 
 bool Session::use(unsigned index, unsigned slot)
 {
-    if (busy() || !current || index>=active.objects.size()) return false;
+    if (busy() || paused() || !current || index>=active.objects.size()) return false;
     const auto &o=active.objects[index];
-    if (!offered(o,slot)) return false;
+    const bool speak=slot==0 && talks(index);
+    if (!speak && !offered(o,slot)) return false;
     const auto t=measure(index);
     if (!t.inReach || !t.visible) {
         say(t.inReach ? "VIEW BLOCKED" : "MOVE CLOSER");
         return false;
     }
     try {
+        if (speak) return startConversation(index);
         const auto id=live(index);
-        const auto order=files.rules.order(o,id,files.party.party.front().id,slot);
+        auto input=context(id);
+        const auto order=files.rules.order(o,id,input.controlled,slot);
         if (order.command!=ScriptConst::COMMAND_TYPE_USE_OBJECT) {
             say("ACTION NEEDS COMBAT");
             return false;
         }
         ++totals.orders;
-        auto effects=files.rules.arrive(active,o,context(id),order,actionSide(o,scene().physics().feet()));
+        auto effects=files.rules.arrive(active,o,std::move(input),order,actionSide(o,scene().physics().feet()));
         if (!effects) { say("ACTION NO LONGER AVAILABLE"); return false; }
-        if (effects->transition) {
-            const auto request=*effects->transition;
-            if (request.source!=id) throw std::runtime_error("BAD TRANSITION SOURCE");
-            stage(lower(request.area),request.waypoint,std::move(*effects),index);
-            return true;
-        }
-        say(effects->queued.empty() ? "INTERACTION" : "CAMPAIGN EVENT PENDING");
-        apply(index,std::move(*effects));
-        return true;
-    } catch (const campaign::UnsupportedScript &) {
+        if (!effects->transition) say(effects->queued.empty() ? "INTERACTION" : "CAMPAIGN EVENT PENDING");
+        return dispatch(index,std::move(*effects));
+    } catch (const campaign::UnsupportedScript &error) {
+        failure=error.what();
         say("SCRIPT COMMAND NOT AVAILABLE");
-    } catch (const std::runtime_error &) {
+    } catch (const std::runtime_error &error) {
+        failure=error.what();
         say("ACTION COULD NOT BE COMPLETED");
     }
     ++totals.refused;
     return false;
 }
 
-void Session::tick(Input controls)
+void Session::tick(Input controls, Physics::Clock clock)
 {
-    if (busy() || !current) return;
+    if (busy() || paused() || !current) return;
     if (messageTicks) --messageTicks;
+    ++ticks;
+    if (requestedDialog) {
+        // The original mode change takes effect after the calling
+        // script returns. Keep the new turn out of that transaction.
+        auto request=std::exchange(requestedDialog,std::nullopt);
+        try {
+            converse({request->speaker,request->target,campaign::Conversation(request->graph)},{});
+            ++totals.conversations;
+        } catch (const std::runtime_error &error) {
+            failure=error.what();
+            ++totals.eventErrors;
+            say("COULD NOT START DIALOGUE");
+        }
+        refreshMenu();
+        if (busy() || paused() || requestedDialog) return;
+    }
+    deliver();
+    if (busy() || paused() || requestedDialog) return;
     const bool interact=controls.inspect;
     controls.inspect=false;
-    current->tick(controls);
-    if (interact) {
+    current->tick(controls,clock);
+    crossings();
+    if (interact && !busy() && !paused() && !requestedDialog) {
         if (const auto t=nearest()) use(t->index);
         else say("NO INTERACTIVE OBJECT HERE");
     }

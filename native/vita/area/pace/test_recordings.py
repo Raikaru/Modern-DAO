@@ -5,7 +5,7 @@ import unittest
 import zlib
 
 from recordings import compile_batch, parse_plan
-from report import validate_refresh, validate_plan
+from report import campaign_start, validate_refresh, validate_plan
 
 
 class Recordings(unittest.TestCase):
@@ -57,6 +57,42 @@ class Recordings(unittest.TestCase):
             target.write_bytes(data.replace(b"900,", b"901,"))
             with self.assertRaisesRegex(ValueError, "changed tour input"):
                 validate_plan(target.parent, row, "vita")
+
+    def test_campaign_controls_and_release(self):
+        run, release = "b"*32, b"a"*32
+        plan = b"960 8 1 0 12 900,0,500,0,0,0"
+        row = dict(area="campaign", run_id=run, platform="vita", kernel="neon", width=960,
+                   display_pacer=0, actor_limit=12, budget_bytes=8 << 20, plan_crc=zlib.crc32(plan))
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            request = folder/f"area-request-{run}-campaign-tour.txt"
+            prefix = f"DAOV1 {run} campaign-tour ".encode()
+            request.write_bytes(prefix+release+b" "+plan+b"\n")
+            validate_plan(folder, row, "vita")
+            self.assertEqual(row["release"], release)
+            for bad in (plan, b"0"*32 + b" " + plan, b"G"*32 + b" " + plan,
+                        release + b" " + plan.replace(b"500,", b"501,")):
+                request.write_bytes(prefix+bad+b"\n")
+                with self.assertRaises(ValueError):
+                    validate_plan(folder, row.copy(), "vita")
+            long_plan = plan.replace(b"900,", b"901,")
+            request.write_bytes(prefix+release+b" "+long_plan+b"\n")
+            with self.assertRaisesRegex(ValueError, "exceeds campaign"):
+                validate_plan(folder, {**row, "plan_crc": zlib.crc32(long_plan)}, "vita")
+
+    def test_campaign_start(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"scenes").mkdir()
+            start = root/"start.txt"
+            valid = "DAO-START-1 area_1-a wp 2 0 1 2 3 placed-actors\n"
+            start.write_text(valid, encoding="ascii")
+            self.assertEqual(campaign_start(root), (root/"scenes", "area_1-a"))
+            for bad in ("", valid.replace("area_1-a", "../bad"), valid.replace("area_1-a", "x"*33),
+                        valid.replace("0 1 2 3", "0 0 0 0"), valid+"more", valid*20):
+                start.write_text(bad, encoding="ascii")
+                with self.assertRaises(ValueError):
+                    campaign_start(root)
 
     def test_refresh_lengths(self):
         trial = "forest-tour 960 8 1 0 1 901,0,500,0,0,0"

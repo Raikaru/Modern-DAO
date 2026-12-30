@@ -366,6 +366,11 @@ gfx::Image screenshot(const Benchmark &job, Renderer &renderer, bool walking)
     replayPhoto(job,scene,frame,walking);
     scene.prepare(frame,w,h);
     drawHud(frame,scene,{Overlay::Mode::minimal,w,h});
+    return captureFrame(job,renderer,frame);
+}
+
+gfx::Image captureFrame(const Benchmark &job, Renderer &renderer, const Frame &frame)
+{
     // Let prioritised mips arrive before readback. Never stall indefinitely
     // on media errors or when the resident set exceeds the pool.
     if (renderer.textureStats().poolBytes) {

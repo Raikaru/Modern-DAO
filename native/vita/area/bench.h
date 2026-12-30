@@ -43,4 +43,5 @@ std::string graphicsBenchmark(const Benchmark &job, Renderer &renderer);
 // The caller supplies a fresh scene and prepares the last frame for display.
 void replayPhoto(const Benchmark &job, Scene &scene, Frame &frame, bool walking = false);
 gfx::Image screenshot(const Benchmark &job, Renderer &renderer, bool walking = false);
+gfx::Image captureFrame(const Benchmark &job, Renderer &renderer, const Frame &frame);
 } // namespace dao::vita

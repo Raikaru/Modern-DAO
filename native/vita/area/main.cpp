@@ -200,6 +200,24 @@ private:
         while (!campaign->ready()) sceDisplayWaitVblankStart();
         campaign->finish(renderer);
     }
+
+    bool handleMenu()
+    {
+        if (!campaign || campaign->busy()) return false;
+        if (!campaign->paused()) {
+            if (!(pad.pressed & SCE_CTRL_START) || (pad.down & SCE_CTRL_LTRIGGER)) return false;
+            campaign->pause();
+            return true;
+        }
+        using Key=ui::Panel::Key;
+        if (pad.pressed & SCE_CTRL_CIRCLE) campaign->press(Key::cancel);
+        else if (pad.pressed & SCE_CTRL_CROSS) campaign->press(Key::confirm);
+        else if (pad.pressed & SCE_CTRL_UP) campaign->press(Key::up);
+        else if (pad.pressed & SCE_CTRL_DOWN) campaign->press(Key::down);
+        else if (pad.pressed & SCE_CTRL_LTRIGGER) campaign->press(Key::pageUp);
+        else if (pad.pressed & SCE_CTRL_RTRIGGER) campaign->press(Key::pageDown);
+        return true;
+    }
 #endif
 
     void link()
@@ -250,13 +268,27 @@ private:
         double accum = 1, simTime = 0, waitTime = 0;
         std::uint64_t hold = 0;
         bool inspected = false, reset = false, order = false, first = true;
+        bool closingMenu=false;
+        float lastFraction=1.f;
         auto lastVblank = unsigned(sceDisplayGetVcount());
         for (;;) {
             pad.read();
-            const auto action = pad.pressed & (SCE_CTRL_SELECT | linkButton | SCE_CTRL_UP | SCE_CTRL_DOWN);
+            bool menuInput=false;
+#ifdef DAO_AREA_CAMPAIGN
+            menuInput=handleMenu();
+#endif
+            if (menuInput) {
+                // No pending world input may leak through the modal panel.
+                inspected=reset=order=false;
+                closingMenu=true;
+                hold=0;
+                pad.pressed=0;
+            }
+            if (!(pad.down & SCE_CTRL_CIRCLE)) closingMenu=false;
+            const auto action=pad.pressed & (SCE_CTRL_SELECT | linkButton | SCE_CTRL_UP | SCE_CTRL_DOWN);
             if (action) return action;
             const auto now = micros();
-            if (pad.down & SCE_CTRL_CIRCLE) {
+            if (!menuInput && !closingMenu && (pad.down & SCE_CTRL_CIRCLE)) {
                 if (!hold) hold = now;
                 if (now - hold >= 900000) return 0;
             } else hold = 0;
@@ -273,7 +305,7 @@ private:
             overlay.width = sizes[resolution].width;
             overlay.height = sizes[resolution].height;
             overlay.targetHz = fullRate ? 60 : 30;
-            auto input = pad.sample(displayScene().hasCompanion());
+            auto input = menuInput ? Input{} : pad.sample(displayScene().hasCompanion());
             if ((pad.down & SCE_CTRL_LTRIGGER) && (pad.down & SCE_CTRL_SQUARE)) input.zoom = 0;
             inspected |= input.inspect;
             reset |= input.reset;
@@ -282,9 +314,9 @@ private:
             // suspension as a burst of movement on return from LiveArea.
             const auto elapsed = now - before;
             before = now;
-            accum = elapsed > 250000 ? 1. : std::min(4.,accum + elapsed * 30.e-6);
+            if (!menuInput) accum = elapsed > 250000 ? 1. : std::min(4.,accum + elapsed * 30.e-6);
             const auto start = micros();
-            while (accum >= 1) {
+            while (!menuInput && accum >= 1) {
                 input.inspect = inspected;
                 input.reset = reset;
                 input.order = order;
@@ -297,7 +329,8 @@ private:
                 accum -= 1;
             }
             simTime += micros() - start;
-            const float fraction=fullRate ? float(accum) : 1.f;
+            if (!menuInput) lastFraction=fullRate ? float(accum) : 1.f;
+            const auto fraction=lastFraction;
 #ifdef DAO_AREA_CAMPAIGN
             if (campaign) {
                 if (campaign->busy()) {
@@ -325,7 +358,11 @@ private:
             if (!hold && campaign) overlay.run=campaign->message();
 #endif
             if (overlay.mode == Overlay::Mode::timings) overlay.cache = renderer.textureStats();
-            drawHud(frame,displayScene(),overlay);
+#ifdef DAO_AREA_CAMPAIGN
+            if (campaign && campaign->paused()) campaign->overlay(frame);
+            else
+#endif
+                drawHud(frame,displayScene(),overlay);
             const auto timing = renderer.render(frame);
             waitTime += timing.waitMs;
             if (first) {

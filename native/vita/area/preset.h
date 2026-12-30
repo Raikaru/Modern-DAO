@@ -26,11 +26,11 @@ inline constexpr const char *platform = "vita";
 inline constexpr const char *platform = "host";
 #endif
 
-enum class Command { ping, status, physics, render, shot, walk, pace, photo, tour };
+enum class Command { ping, status, physics, render, shot, walk, pace, photo, tour, campaignCheck };
 struct Preset {
     Command command{};
     AreaId area = AreaId::forest;
-    std::string id;
+    std::string id, release;
     std::optional<Trial> trial;
 
     bool paced() const { return command == Command::pace || command == Command::tour; }
@@ -46,5 +46,8 @@ struct Reply {
 // Both transports use the same workload allowlist, input parser and reply bytes.
 // The link-only pairing handshake is handled separately.
 bool parsePreset(std::string_view preset, Preset &result);
+#ifdef DAO_QA_CAMPAIGN
+Reply executeCampaign(const Preset &, const Benchmark &, Renderer &);
+#endif
 Reply execute(const Preset &req, const Benchmark &job, Renderer &renderer, Checkpoint previous);
 } // namespace dao::vita

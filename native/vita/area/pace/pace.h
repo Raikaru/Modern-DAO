@@ -33,4 +33,13 @@ inline constexpr const char columns[] =
 // The caller releases the previous scene first. The returned CSV includes
 // the warm-up row, each block, and a summary of the measured frames only.
 std::string benchmark(const Benchmark &, Renderer &, bool paced = true);
+
+// A measured campaign run has a single live scene. The caller owns the
+// simulation, area scripts and animation state for the entire sample.
+struct LiveRun {
+    const Scene &scene;
+    std::function<void(Input)> tick;
+    std::function<void(Frame &,float)> prepare;
+};
+std::string campaign(const Benchmark &, Renderer &, const LiveRun &);
 } // namespace dao::vita::pace

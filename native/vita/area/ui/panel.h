@@ -26,6 +26,7 @@ public:
     void openList(std::string_view title, std::vector<Choice> choices, std::size_t selected = 0);
     void close();
     bool active() const { return mode != Mode::closed; }
+    bool showingText() const { return mode == Mode::text; }
     Result press(Key key);
     // While active, replaces only the native HUD, leaving the world intact.
     void draw(Frame &frame) const;

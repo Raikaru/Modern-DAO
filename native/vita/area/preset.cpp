@@ -56,6 +56,23 @@ bool parsePreset(std::string_view preset, Preset &result)
     const auto dash = preset.find('-');
     if (dash == std::string_view::npos) return false;
     const auto area = preset.substr(0,dash), task = preset.substr(dash+1);
+#ifdef DAO_QA_CAMPAIGN
+    if (area=="campaign") {
+        const auto space=task.find(' ');
+        if (space==std::string_view::npos) return false;
+        const auto kind=task.substr(0,space), rest=task.substr(space+1);
+        if (rest.size()<idSize || !hexId(rest.data())) return false;
+        result.release=std::string(rest.substr(0,idSize));
+        if (kind=="check" && rest.size()==idSize) {
+            result.command=Command::campaignCheck;
+            return true;
+        }
+        if ((kind!="photo" && kind!="tour") || rest.size()<=idSize+1 || rest[idSize]!=' ') return false;
+        result.command=kind=="photo" ? Command::photo : Command::tour;
+        result.trial=Trial::parse(rest.substr(idSize+1));
+        return result.trial.has_value();
+    }
+#endif
     if (area == "forest") result.area = AreaId::forest;
     else if (area == "ruins") result.area = AreaId::ruins;
     else if (area == "denerim") result.area = AreaId::denerim;
@@ -79,7 +96,7 @@ Phase Preset::phase() const
 {
     if (command == Command::shot || command == Command::walk || command == Command::photo)
         return Phase::capture;
-    if (command == Command::render || paced()) return Phase::render;
+    if (command == Command::render || command == Command::campaignCheck || paced()) return Phase::render;
     if (command == Command::physics) return Phase::physics;
     return Phase::clean;
 }
@@ -109,6 +126,9 @@ Reply execute(const Preset &req, const Benchmark &job, Renderer &renderer, Check
                 std::to_string(m.heapUsed) + " " + std::to_string(m.userFree) + " " +
                 std::to_string(m.cdramFree) + " " + std::to_string(m.phycontFree) + "\n", {}};
     }
+#ifdef DAO_QA_CAMPAIGN
+    if (!req.release.empty()) return executeCampaign(req,job,renderer);
+#endif
     if (req.phase() == Phase::capture) {
         const bool walk = req.command == Command::walk;
         auto image = screenshot(job,renderer,walk);
