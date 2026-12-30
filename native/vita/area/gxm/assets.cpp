@@ -357,6 +357,9 @@ void Assets::reserveFrame(unsigned slot, std::uint64_t vertexCount, std::uint64_
     auto fresh = std::make_unique<Block>();
     fresh->allocate("DAO dynamic", bytes);
     block.swap(fresh);
+#ifdef DAO_GXM_REUSE_LIGHTS
+    lights[slot].invalidate();
+#endif
 }
 
 void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
@@ -489,6 +492,9 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
     if (!dynamicColors) return;
 
     reserveFrame(slot, dynamicVertices, dynamicColors);
+#ifdef DAO_GXM_REUSE_LIGHTS
+    lights[slot].begin();
+#endif
     auto *skinned = fallback[slot]->data<TexturedVertex>();
     auto *dst = reinterpret_cast<std::uint32_t *>(skinned + dynamicVertices);
     unsigned cursor = 0;
@@ -497,10 +503,25 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
         if (draw.colors) continue;
         const auto &batch = frame.batches[i];
         const auto &m = geometry[batch.mesh].mesh;
-        if (batch.animated)
-            illuminate(header, batch.model.data(), batch.animated, m, batch.tint, dst);
-        else
-            relight(header, batch.model.data(), material.data() + m.firstVertex, m, batch.tint, dst);
+#ifdef DAO_GXM_REUSE_LIGHTS
+        if (!draw.vertices) {
+            const auto source = DynamicLights::source(frame.batches,i);
+            if (source != i) {
+                draw.vertices = out[source].vertices;
+                draw.colors = out[source].colors;
+                continue;
+            }
+        }
+        const bool reuse = lights[slot].reuse(batch,dst);
+#else
+        constexpr bool reuse = false;
+#endif
+        if (!reuse) {
+            if (batch.animated)
+                illuminate(header, batch.model.data(), batch.animated, m, batch.tint, dst);
+            else
+                relight(header, batch.model.data(), material.data() + m.firstVertex, m, batch.tint, dst);
+        }
         draw.colors = dst;
         dst += m.vertexCount;
         if (!draw.vertices) {
@@ -512,6 +533,9 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             cursor += m.vertexCount;
         }
     }
+#ifdef DAO_GXM_REUSE_LIGHTS
+    lights[slot].finish();
+#endif
 }
 
 void Assets::measure(gfx::Usage &out) const
@@ -542,6 +566,9 @@ RendererMetadata Assets::metadata() const
 #endif
 #endif
     for (unsigned slot = 0; slot < 2; ++slot) {
+#ifdef DAO_GXM_REUSE_LIGHTS
+        result.lighting += lights[slot].bytes();
+#endif
         result.textures += textures[slot].capacity()*sizeof(SceGxmTexture) +
                            offsets[slot].capacity()*sizeof(unsigned);
     }

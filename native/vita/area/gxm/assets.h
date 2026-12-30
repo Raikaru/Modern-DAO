@@ -4,6 +4,9 @@
 #include "layout.h"
 #include "pose_copies.h"
 #include "visibility.h"
+#ifdef DAO_GXM_REUSE_LIGHTS
+#include "dynamic_lights.h"
+#endif
 #ifdef DAO_GXM_PARALLEL_ACTORS
 #include "../worker.h"
 #endif
@@ -98,6 +101,9 @@ private:
     std::unique_ptr<texture_cache::Cache> cache;
     Block poses[2];
     std::unique_ptr<Block> fallback[2];
+#ifdef DAO_GXM_REUSE_LIGHTS
+    DynamicLights lights[2];
+#endif
     unsigned animatedCapacity = 0, mipLevels = 0, compressed = 0;
 #ifdef DAO_GXM_PARALLEL_ACTORS
     void stageActors();

@@ -155,6 +155,49 @@ display intervals before enabling by default. The host visibility tests
 check the oriented triangle multiset, duplicate and zero-area faces,
 alignment, the reuse threshold and every culled range in both orders.
 
+## Reusing light values from a retired frame
+
+`-DDAO_GXM_REUSE_LIGHTS=ON` keeps an optional CPU table for each of the
+two fallback buffers. These buffers supply lighting for additional
+placements of the same actor, movable objects and other draws without
+an immutable light stream. The renderer waits for the slot's GPU fence
+before it can update that buffer.
+
+Every entry describes one contiguous color range. A hit requires the
+same output address, mesh, tint and exact three linear columns of the
+model matrix. Translation and camera movement do not affect directional
+light. Animated poses also need an unchanged nonzero revision. Independent
+actions keep revision zero and always recompute their colors.
+
+Repeated placements within the current mesh group can also share an
+earlier draw's lighting when they have the same model-space vertices,
+pose revision, tint and heading. The backward search is bounded by one
+resident roster. It starts after the pose upload worker has finished.
+
+The table uses no additional GPU storage. It records only completed
+uploads and is invalidated on allocation changes. A changed color offset
+after a vertex upload, a changed basis or an interrupted frame forces
+fresh lighting. The option defaults off for matched device comparisons.
+
+A Linux test of `Assets::prepare` used host memory in place of device
+allocations and retained the parallel pose worker. It replayed 1,800
+views each of two Market and two Palace District packs. The harness
+independently rebuilt 263,921,547 vertex and color pairs, including all
+animated and movable draws. Every pair matched. It also compared the
+previous frame's pinned streams after the next upload and found no
+overwrites.
+
+| Expanded area | Vertex lighting work over 1,800 views | Baseline | Reuse enabled |
+| --- | --- | ---: | ---: |
+| Market | Movable scenery | 3,480,837 | 424,923 |
+| Market | Actors | 28,519,671 | 28,519,671 |
+| Palace District | Movable scenery | 7,109,490 | 861,951 |
+| Palace District | Actors | 63,607,923 | 35,715,044 |
+
+These counts measure calls into the lighting kernels weighted by vertex
+count. The number of submitted triangles and packed positions stayed
+the same. The table does not measure hardware speed.
+
 ## Static vertex reuse
 
 `-DDAO_GXM_MERGE_STATIC=ON` packs byte-identical static vertices once

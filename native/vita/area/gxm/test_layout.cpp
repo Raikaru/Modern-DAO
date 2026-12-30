@@ -2,6 +2,7 @@
 #include "layout.h"
 #include "pose_copies.h"
 #include "vertex_reuse.h"
+#include "dynamic_lights.h"
 #include "shaders/colored_none_f_gxp.h"
 #include "shaders/colored_v_gxp.h"
 #include "shaders/textured_alpha_none_f_gxp.h"
@@ -114,6 +115,66 @@ void testVertexFetch()
             require(before[i] == after[map[i]], "Changed first-use lighting");
         }
     }
+}
+
+void testDynamicLights()
+{
+    DynamicLights slot;
+    Vertex pose{};
+    Batch actor{};
+    actor.mesh = 7;
+    actor.poseRevision = 3;
+    actor.animated = &pose;
+    actor.model = dao::gfx::identity;
+    auto prop = actor;
+    prop.mesh = 11;
+    prop.animated = nullptr;
+    prop.poseRevision = 0;
+    std::uint32_t first[8]{}, second[8]{};
+    auto pair = [&](bool expectActor, bool expectProp) {
+        slot.begin();
+        require(slot.reuse(actor,first) == expectActor, "Stale actor light stream");
+        require(slot.reuse(prop,second) == expectProp, "Stale prop light stream");
+        slot.finish();
+    };
+    pair(false,false);
+    actor.model[12] += 2.f;
+    prop.model[13] += .1f;
+    pair(true,true);
+    ++actor.poseRevision;
+    prop.model[4] = .5f;
+    pair(false,false);
+    ++actor.mesh;
+    prop.tint ^= 255;
+    pair(false,false);
+    actor.poseRevision = 0;
+    pair(false,true);
+    pair(false,true);
+    actor.poseRevision = 5;
+    pair(false,true);
+    slot.begin();
+    require(!slot.reuse(actor,second), "Moved fallback range retained its colors");
+    // A failed prepare can retry the same slot before a display swap.
+    pair(false,false);
+    slot.begin();
+    require(slot.reuse(actor,first), "Unchanged pose was relit");
+    slot.finish();
+    pair(true,false);
+    slot.invalidate();
+    pair(false,false);
+
+    std::vector<Batch> crowd(4,actor);
+    crowd[1].model[0] = -1;
+    crowd[2].model[12] = 8;
+    crowd[3].tint ^= 1;
+    require(DynamicLights::source(crowd,2) == 0, "Duplicate heading did not share colors");
+    require(DynamicLights::source(crowd,1) == 1, "Different headings shared colors");
+    require(DynamicLights::source(crowd,3) == 3, "Different tints shared colors");
+    crowd[2].poseRevision = 0;
+    require(DynamicLights::source(crowd,2) == 2, "Transient pose shared colors");
+    crowd[2] = actor;
+    ++crowd[1].mesh;
+    require(DynamicLights::source(crowd,2) == 2, "Search crossed a mesh boundary");
 }
 
 void testPoseCopies()
@@ -298,6 +359,7 @@ int main()
         testPoseCopies();
         testVertexReuse();
         testVertexFetch();
+        testDynamicLights();
         shader(colored_v_gxp, 0x5586f852u);
         shader(colored_none_f_gxp, 0x7a253792u);
         shader(textured_v_gxp, 0xc7b6c20du);
