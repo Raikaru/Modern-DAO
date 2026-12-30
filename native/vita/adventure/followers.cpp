@@ -8,6 +8,19 @@
 #include <utility>
 
 namespace dao::vita::adventure {
+const campaign::FollowerApproval *Session::approval(unsigned id) const
+{
+    // A disabled follower has no entry. An enabled one can be neutral.
+    const auto &live=progression.approvalChanges;
+    if (auto it=live.find(id);it!=live.end())
+        return it->second ? &*it->second : nullptr;
+    if (const auto *items=inventory()) {
+        const auto it=items->approvals.find(id);
+        if (it!=items->approvals.end()) return &it->second;
+    }
+    return nullptr;
+}
+
 bool Session::canSelectParty(unsigned id) const
 {
     if (!partySlot(id)) return false;

@@ -125,6 +125,7 @@ public:
     bool canSelectParty(unsigned id) const;
     bool selectParty(unsigned id,bool add=false);
     bool cycleParty(int step);
+    const campaign::FollowerApproval *approval(unsigned id) const;
     const campaign::Quickslots *quickslots(unsigned id) const
     {
         const auto it=progression.quickslots.find(id);
