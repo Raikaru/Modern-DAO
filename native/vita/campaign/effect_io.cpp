@@ -114,7 +114,9 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
     std::map<unsigned,std::size_t> counts;
     for (const auto &op : applications) {
         const auto &e = op.effect;
+        const bool timed = e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
         const bool scripted = (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
+                               timed ||
                                (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT &&
                                 e.persistentStat()) ||
                                (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
@@ -125,8 +127,9 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
                            (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
+        const bool animated = scripted && timed && e.animation && e.engine;
         if (!op.dispatched || op.target == ~0u ||
-            (!death && (!(scripted || camera || visual) || e.animationPriority > 0)))
+            (!death && (!(scripted || camera || visual) || (e.animationPriority > 0 && !animated))))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();
@@ -148,6 +151,13 @@ void ActiveEffects::applyChanges(const std::vector<EffectApplication> &applicati
 
 void ActiveEffects::discardFinished(unsigned elapsedMs)
 {
+    advance(elapsedMs);
+}
+
+std::vector<EffectRemoval> ActiveEffects::advance(unsigned elapsedMs,
+                                                   const std::function<bool(unsigned)> &active)
+{
+    std::vector<EffectRemoval> due;
     // EffectsManager::Update drops started instant effects without
     // raising REMOVE_EFFECT. Camera shakes and visual effects have native
     // teardown and also raise no script notification.
@@ -155,22 +165,31 @@ void ActiveEffects::discardFinished(unsigned elapsedMs)
         const auto [owner,start] = *it;
         auto &list = byOwner.at(owner);
         if (start > list.size()) throw std::runtime_error("Invalid campaign effect suffix");
-        for (auto entry = list.begin()+start; entry != list.end(); ++entry) {
+        // Compact before collecting indices. Removal scripts can query
+        // or remove other effects, including other records due this tick.
+        auto keep = list.begin()+start;
+        for (auto entry = keep; entry != list.end(); ++entry) {
             auto &e = *entry;
+            if (e.invalid || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT) continue;
             // AgeEffect advances temporary records only. A duration of
             // zero on a death effect does not retire its animation.
-            if (e.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) continue;
-            const auto elapsed = std::int64_t(e.elapsedMs) + elapsedMs;
-            if (elapsed >= e.durationMs) e.invalid = true;
-            else e.elapsedMs = int(elapsed);
+            if (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY &&
+                (e.type<12 || !active || active(owner))) {
+                const auto elapsed = std::int64_t(e.elapsedMs) + elapsedMs;
+                if (elapsed >= e.durationMs) {
+                    if (e.type<12) continue;
+                    e.elapsedMs = e.durationMs;
+                    due.push_back({owner,unsigned(keep-list.begin()),e.id});
+                } else e.elapsedMs = int(elapsed);
+            }
+            if (entry!=keep) *keep=std::move(e);
+            ++keep;
         }
-        auto finished = [](const ScriptEffect &e) {
-            return e.invalid || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT;
-        };
-        list.erase(std::remove_if(list.begin()+start,list.end(),finished),list.end());
+        list.erase(keep,list.end());
         if (list.size() == start) it = appended.erase(it);
         else ++it;
     }
+    return due;
 }
 
 std::vector<std::uint8_t> ActiveEffects::encode(const std::vector<ActiveEffects> &saves)

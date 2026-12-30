@@ -614,17 +614,21 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             // and death effects from ordinary script-initiated removal.
             if (!query.matches(effect) ||
                 (!includeProtected && effect.durationType >= 4 && effect.durationType <= 6)) continue;
-            if (!removed.insert(&effect).second) continue;
-            if (index < saved) out.removals.push_back({target,index,effect.id,includeProtected});
-            else for (auto &op : applied) if (&op.effect == &effect) op.effect.invalid = true;
-            // EndEffect marks the record invalid before calling RemoveEffect.
-            // Native handlers (e.g. visual effects) own their own teardown.
-            if (context.scriptEffects && (effect.type == 7 || effect.type >= 12) && creature(target)) {
-                auto ending = effect;
-                ending.invalid = true;
-                notifyEffect(target,ending,true);
-                if (!ending.invalid) throw UnsupportedScript("Effect revalidation during removal");
-            }
+            endEffect({target,index,effect.id,includeProtected},effect,index<saved);
+        }
+    }
+    void endEffect(EffectRemoval removal,const ScriptEffect &effect,bool committed)
+    {
+        if (!removed.insert(&effect).second) return;
+        if (committed) out.removals.push_back(removal);
+        else for (auto &op : applied) if (&op.effect == &effect) op.effect.invalid = true;
+        // EndEffect marks the record invalid before calling RemoveEffect.
+        // Native handlers (e.g. visual effects) own their own teardown.
+        if (context.scriptEffects && (effect.type == 7 || effect.type >= 12) && creature(removal.owner)) {
+            auto ending = effect;
+            ending.invalid = true;
+            notifyEffect(removal.owner,ending,true);
+            if (!ending.invalid) throw UnsupportedScript("Effect revalidation during removal");
         }
     }
     int effectsFlags(unsigned target)
@@ -810,7 +814,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             }
             value.engine = std::move(engine);
             notifyEffect(target,value,false);
-            if (!value.invalid) detail::queueDeathAnimation(context,out,target);
+            if (!value.invalid) detail::queueEffectAnimation(context,out,target);
         }
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
@@ -936,17 +940,27 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const bool persistentModifier = value.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT &&
                                         value.persistentStat();
         if (type != ScriptConst::OBJECT_TYPE_CREATURE ||
-            (value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT && !persistentModifier))
+            (value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT &&
+             value.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY && !persistentModifier))
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         applyScriptEffect(target,std::move(value));
     }
     void applyScriptEffect(unsigned target, ScriptEffect value)
     {
-        if (value.type < 12 || value.type == 0x415 || value.animationPriority > 0)
+        if (value.type < 12 || value.type == 0x415)
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
         if (!value.invalid) notifyEffect(target,value,false);
+        if (value.animationPriority>0) {
+            // Non-looping effects also add the actor's clip length. A
+            // worksheet row alone cannot supply that duration.
+            if (value.durationType!=ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY || !value.animation ||
+                !(worksheets().number(0,value.animation,0x12a02374).value_or(0)&1))
+                throw UnsupportedScript("Missing effect animation timing " + std::to_string(value.animation));
+            if (!value.engine) value.engine=std::make_shared<EffectEngineData>();
+            if (!value.invalid) detail::queueEffectAnimation(context,out,target);
+        }
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
     }
@@ -2323,6 +2337,20 @@ public:
             for (auto &op : applied) out.applications.push_back(std::move(op));
         }
         return std::move(out);
+    }
+
+    AreaEffects expire(const std::vector<EffectRemoval> &due)
+    {
+        if (!context.effects || !context.scriptEffects) throw UnsupportedScript("Missing effect state");
+        context.effects->validateRemovals(due);
+        for (const auto &op : due) {
+            const auto &effect=context.effects->byOwner.at(op.owner).at(op.index);
+            if (effect.type<12 || effect.durationType!=ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
+                effect.elapsedMs<effect.durationMs || !creature(op.owner))
+                throw UnsupportedScript("Invalid campaign effect expiry");
+            endEffect(op,effect,true);
+        }
+        return finish();
     }
 
     AreaEffects run()
@@ -4194,6 +4222,12 @@ AreaEffects Scripts::regenerate(const AreaContext &context,const std::vector<uns
     AreaEvent empty;
     empty.type = -1;
     return std::make_unique<Commands>(*this,context,empty)->regenerate(actors);
+}
+AreaEffects Scripts::expire(const AreaContext &context,const std::vector<EffectRemoval> &due) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->expire(due);
 }
 AreaEffects Scripts::standalone(const AreaContext &context, std::string name) const
 {

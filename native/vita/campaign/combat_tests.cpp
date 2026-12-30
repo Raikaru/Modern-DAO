@@ -758,6 +758,66 @@ void bodyBags(const Worksheets &tables)
           "Staged corpse money");
 }
 
+void temporaryEffects()
+{
+    worksheet::Book book;
+    book[0]={"Animation",{{worksheetHash("id"),false},{0x12a02374,false}},{{286,{286u,1u}}}};
+    book[0x88]={"Effects",{{worksheetHash("id"),false},{0x76e5bbcb,false},
+                            {0x43c8d895,false},{0xd97c90c5,false}},
+                {{1003,{1003u,980u,286u,769u}}}};
+    EffectFixture data(".dvg",worksheet::encode(book));
+    Worksheets tables(data.path.string());
+    CombatState combat;
+    auto ctx=fixture(combat);
+    ActiveEffects state;
+    Inventory inventory;
+    inventory.holders[5].eventScript="actor";
+    ctx.inventory=&inventory;
+    ctx.worksheets=&tables;
+    ctx.effects=&state;
+    ctx.scriptEffects=true;
+    ctx.hasExecuteEffect=[](unsigned id,const AreaEffects &out) { return id==5 && !out.orders.empty(); };
+    Scripts apply;
+    apply.add("actor",Program().integer(1).record("applied").bytes());
+    apply.add("attack",Program()
+        .integer(803).self().scalar(.25f).self().integer(1003).call(19,1)
+        .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6)
+        .integer(803).self().scalar(.5f).self().integer(1003).call(19,1)
+        .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).bytes());
+    auto edits=apply.dispatch(ctx,AttackOrder::player(5,7).pending());
+    check(edits.applications.size()==2 && edits.orders.size()==1 &&
+          edits.orders.front().command.type==0x20 && edits.orders.front().front &&
+          edits.orders.front().command.isStatic && edits.locals.size()==2,
+          "Looping abilities signal the target and share an ExecuteEffect command");
+    // An earlier instant effect should retire without changing the
+    // callback's index. Identical effect IDs can belong to separate rows.
+    ScriptEffect instant;
+    instant.type=1013;
+    instant.durationType=EFFECT_DURATION_TYPE_INSTANT;
+    state.applyChanges({{5,instant,true}},{});
+    edits.applications[1].effect.id=edits.applications.front().effect.id;
+    state.applyChanges(edits.applications,{});
+    check(state.advance(249).empty() && state.topAnimation(5) && state.topAnimation(5)->engine &&
+          state.topAnimation(5)->animation==286,"Temporary reaction stays active before expiry");
+    check(state.advance(100,[](unsigned) { return false; }).empty() &&
+          state.topAnimation(5)->elapsedMs==249,"Suspended actor timer");
+    Scripts expire;
+    expire.add("actor",Program()
+        .integer(0).integer(1003).self().call(177,3).record("remaining").bytes());
+    auto due=state.advance(1);
+    check(due.size()==1 && due.front().index==0,"Expired record index after instant cleanup");
+    const auto retired=expire.expire(ctx,due);
+    check(retired.removals.size()==1 && retired.locals.size()==1 && retired.locals[0].value==1,
+          "Removal callback sees the surviving effect and excludes only the ending record");
+    state.applyChanges({},retired.removals);
+    due=state.advance(250);
+    const auto last=expire.expire(ctx,due);
+    check(last.removals.size()==1 && last.locals[0].value==0,"Final removal hides the expired effect");
+    state.applyChanges({},last.removals);
+    state.discardFinished();
+    check(!state.topAnimation(5) && state.byOwner.at(5).empty(),"Retire the last reaction");
+}
+
 void propertyEffects(const Worksheets &tables)
 {
     CombatState combat;
@@ -1556,6 +1616,7 @@ int main() try
     castAndModalAbilities();
     areaEffect();
     linkedImpact();
+    temporaryEffects();
     applyDeath();
     effectStages();
     perception();

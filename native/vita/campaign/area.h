@@ -478,5 +478,6 @@ public:
     // Run one complete dialogue turn, sharing uncommitted script state
     // across all gates and actions. A failed turn leaves the cursor intact.
     AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;
+    AreaEffects expire(const AreaContext &,const std::vector<EffectRemoval> &due) const;
 };
 } // namespace dao::vita::campaign

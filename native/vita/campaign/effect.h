@@ -2,6 +2,7 @@
 
 #include "location.h"
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -72,6 +73,10 @@ struct ActiveEffects {
     void applyRemovals(const std::vector<EffectRemoval> &);
     void validateChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &) const;
     void applyChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &);
+    // The host must dispatch the returned script callbacks and commit their
+    // removals. Inactive areas can suspend their actors' effect clocks.
+    std::vector<EffectRemoval> advance(unsigned elapsedMs,
+                                       const std::function<bool(unsigned)> &active = {});
     // Call once before the next simulation step, after all callbacks.
     // Only runtime additions can be reclaimed. Saved indices stay stable.
     void discardFinished(unsigned elapsedMs = 0);

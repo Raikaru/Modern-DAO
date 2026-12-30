@@ -56,9 +56,9 @@ void queueCommand(AreaEffects &out, CommandRequest request)
 }
 
 // CCObject::QueueEffectAnimation avoids a duplicate ExecuteEffect. The
-// death record is persistent, so the subaction resolves it from the live
+// animation is persistent, so the subaction resolves it from the live
 // list and takes no animation ID or priority from its command data.
-void queueDeathAnimation(const AreaContext &context, AreaEffects &out, unsigned target)
+void queueEffectAnimation(const AreaContext &context, AreaEffects &out, unsigned target)
 {
     if (!context.hasExecuteEffect) throw UnsupportedScript("Missing effect command state");
     if (context.hasExecuteEffect(target,out)) return;

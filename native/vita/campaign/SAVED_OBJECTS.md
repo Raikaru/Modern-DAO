@@ -88,9 +88,22 @@ handler before insertion. The receiver can inspect and cancel the
 current effect. Later queries in the same dispatch see the result.
 Before committing any writes, call
 `ActiveEffects::validateChanges(applications,removals)`. After preflight,
-apply them with `applyChanges`. Call `discardFinished()` once before
-the next simulation step. This drops the new instantaneous effects and
-preserves all saved indices, including the invalidated records.
+apply them with `applyChanges`. At each simulation step call
+`ActiveEffects::advance(elapsedMs, active)` with the actor clock filter.
+It retires new instantaneous effects, preserves the saved prefix and
+returns the temporary script effects whose duration just elapsed.
+Pass those records to `Scripts::expire(context, due)` before applying
+other changes to the list. Commit the returned edits together. Each
+removal handler sees its own record as invalid and can still query
+other active effects. Failed callbacks leave their records due.
+`discardFinished()` is sufficient for hosts that only need to retire
+instant effects and native visuals without advancing script timers.
+
+Sustained property effects use the same actor callbacks on application
+and removal as equipment modifiers. The displayed upkeep cost is
+`abilityUpkeepCost(actor)`, summed from the active effects. A timed
+reaction with a looping animation queues ExecuteEffect once. It follows
+the action's priority selection and the actor's animation fallback chain.
 Unsupported native handlers and unresolved animation timing stop the
 dispatch. Hosts with script effects disabled receive requests for
 inspection, with same-handler queries blocked until resolution.
@@ -396,7 +409,9 @@ event handlers, appearance, posture, traits and authored spell, talent
 and skill entries are available on first entry. The template's obsolete
 property list is ignored by the PC loader. Use
 `PropertyState::useTemplate(id)` to request the engine defaults before
-scripts change the creature's attributes.
+scripts change the creature's attributes. When a template actor joins
+the follower pool, heroic counters begin at zero. Party counters use
+the hero's values. Saved inputs and live overrides take precedence.
 
 Call `templateInventory(bytes, area, module, areaId, partyId, objectId,
 allocate)` once per area. The reader checks area name, object count,
