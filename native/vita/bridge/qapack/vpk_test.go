@@ -196,6 +196,7 @@ func TestSelf(t *testing.T) {
 		buildMarker, "savegame.das", "bad.SUPRX", "ux0:data/private", "UX0:app/", "C:\\Users\\",
 		"DAOVITA\x00\x04\x00\x00\x00", "NXUSTREAM\x00\x00\x19\x01\x00\x00\x67\x00\x00\x00",
 		"DAOVITA\x00\x05\x00\x00\x00", "DAOWORLD\x01\x00\x00\x00", "DAOWORLD\x02\x00\x00\x00",
+		"DAOVITA\x00\x06\x00\x00\x00", "DAOVITA\x00\x07\x00\x00\x00",
 		"DAOWORLD\x03\x00\x00\x00",
 	} {
 		b := testSelf()
