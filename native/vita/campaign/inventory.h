@@ -95,6 +95,7 @@ struct ItemHolder {
     // An absent field means the older collector did not record this data.
     std::optional<SavedTactics> tactics;
     std::optional<bool> templateWeaponsDrawn;
+    bool noPermanentDeath{}; // Distinct from damage immunity and party-pool membership.
 };
 
 // Script changes copy only affected items and the ID lists that change

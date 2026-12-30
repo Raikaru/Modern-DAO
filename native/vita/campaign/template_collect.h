@@ -172,6 +172,7 @@ public:
         holder.combatantType = field("Combatant",ScriptConst::CREATURE_TYPE_COMBATANT);
         holder.plotObject = field("Plot") != 0;
         holder.templateWeaponsDrawn = field("WeaponsDrawn") != 0;
+        holder.noPermanentDeath = field("NoPermDeath") != 0;
         holder.classRanks.emplace();
         holder.gore = 0;
         holder.capacity = 0x60; // ListItemLocation constructor

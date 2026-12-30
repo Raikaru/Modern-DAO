@@ -266,21 +266,27 @@ class InventoryCollector {
         const auto name = row.has(TemplateResRef) ? data::lower(row.text(TemplateResRef)) + ".utc" : "";
         if (name.empty() || !game.contains(name)) {
             displayName(actor,row);
-            return;
+        } else {
+            const auto bytes = game.read(name);
+            const convert::Gff3 source(bytes,"UTC V3.2");
+            const auto root = source.record();
+            auto label = root.find("LocName");
+            if (label != root.end()) displayName(actor,row,templateName(source,label->second));
+            else displayName(actor,row);
+            readCreature(actor,source,root);
         }
-        const auto bytes = game.read(name);
-        const convert::Gff3 source(bytes,"UTC V3.2");
-        const auto root = source.record();
-        auto label = root.find("LocName");
-        if (label != root.end()) displayName(actor,row,templateName(source,label->second));
-        else displayName(actor,row);
-        readCreature(actor,source,root);
+        if (row.has(SavegameCreatureNoPermDeath))
+            actor.noPermanentDeath = row.number(SavegameCreatureNoPermDeath) != 0;
     }
 
     static void readCreature(ItemHolder &actor, const convert::Gff3 &source, const convert::Gff3::Record &root)
     {
         actor.packageAI = 0;
         actor.templateWeaponsDrawn = false;
+        if (auto it = root.find("NoPermDeath"); it != root.end()) {
+            require(it->second.word(0) == 0,"Invalid creature permanent death flag");
+            actor.noPermanentDeath = (it->second.word(8) & 255u) != 0;
+        }
         if (auto it = root.find("WeaponsDrawn"); it != root.end()) {
             require(it->second.word(0) == 0,"Invalid creature weapon posture");
             actor.templateWeaponsDrawn = (it->second.word(8) & 255u) != 0;

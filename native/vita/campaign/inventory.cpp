@@ -373,7 +373,7 @@ void Inventory::validate() const
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
-                            !row.templateWeaponsDrawn &&
+                            !row.templateWeaponsDrawn && !row.noPermanentDeath &&
                             row.nameId == ~0u && row.nameOverride.empty()));
         ensure(!row.gore || (*row.gore >= 0 && *row.gore <= 1));
         if (row.tactics) {

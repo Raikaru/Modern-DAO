@@ -50,7 +50,7 @@ enum AreaCommand {
     GetTacticCommandItem = 374,
     IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
-    IsImmortal = 219,
+    IsImmortal = 219, GetCanDiePermanently = 184,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
@@ -2273,6 +2273,17 @@ public:
                 const auto value = immortal(actor);
                 if (!value) throw UnsupportedScript("Missing object immortality");
                 vm.StackPushInteger(*value);
+            }
+            break;
+        }
+        case GetCanDiePermanently: {
+            arity(1);
+            const auto actor = object();
+            if (!creature(actor) || poolMember(actor)) vm.StackPushInteger(0);
+            else {
+                const auto *holder = context.holder(actor);
+                if (!holder) throw UnsupportedScript("Missing creature mortality");
+                vm.StackPushInteger(!holder->noPermanentDeath);
             }
             break;
         }

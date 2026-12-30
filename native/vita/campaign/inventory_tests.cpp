@@ -82,6 +82,7 @@ void ownership()
     data.holders.at(5).gore = .5f;
     data.holders.at(5).templateWeaponsDrawn = false;
     data.holders.at(6).templateWeaponsDrawn = true;
+    data.holders.at(6).noPermanentDeath = true;
     auto &tactics = data.holders.at(5).tactics.emplace();
     tactics.enabled = true;
     tactics.entries.push_back({true,2,300,-10,-14,6,~0u,"health"});
@@ -141,6 +142,8 @@ void ownership()
     check(actor.gore == .5f && !restored.holders.at(6).gore &&
           actor.templateWeaponsDrawn == false && restored.holders.at(6).templateWeaponsDrawn == true &&
           !restored.holders.at(9).templateWeaponsDrawn,"Creature appearance and posture");
+    check(!actor.noPermanentDeath && restored.holders.at(6).noPermanentDeath,
+          "Creature permanent death flag");
     const auto &tactic = actor.tactics.value().entries.at(0);
     check(actor.tactics->enabled && tactic.enabled && tactic.target == 2 && tactic.condition == 300 &&
           tactic.command == -10 && tactic.parameter == -14 && tactic.targetObject == 6 &&
@@ -326,7 +329,12 @@ void recruitment()
     PerceptionState perception;
     ctx.perception = &perception;
     perception.perceived[5].insert(9);
+    placed.holders.at(9).noPermanentDeath = true;
+    check(!Program{}.self().call(184,1).record("can_die").run(ctx).locals.at(0).value,
+          "Protected non-party creature");
+    placed.holders.at(9).noPermanentDeath = false;
     auto effects = Program{}.scalar(15.f).integer(12).text("debug").call(81,3)
+        .self().call(184,1).record("can_die")
         .self().call(400,1).record("before")
         .self().call(165,1).record("hostile")
         .integer(1).self().call(706,2)
@@ -350,10 +358,11 @@ void recruitment()
         .self().call(183,1).record("rank")
         .self().call(317,1).record("package")
         .self().call(384,1).record("auto")
+        .self().call(184,1).record("recruited")
         .run(ctx);
     std::vector<int> values;
     for (auto &entry : effects.locals) values.push_back(entry.value);
-    check(values == std::vector<int>{0,1,0,2,2,1,0,1,1,3,7,0},"Staged follower queries");
+    check(values == std::vector<int>{1,0,1,0,2,2,1,0,1,1,3,7,0,0},"Staged follower queries");
     check(effects.requestAutoSave && effects.actorUpdates.at(9).heartbeat == 2.5f &&
           effects.actorUpdates.at(9).aiLevel == -1,"Follower notifications");
     auto stale = placed;

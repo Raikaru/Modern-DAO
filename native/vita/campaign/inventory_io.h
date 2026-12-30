@@ -183,7 +183,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(bool(row.gore)) << 13) |
                             (unsigned(bool(row.tactics)) << 14) |
                             (unsigned(bool(row.templateWeaponsDrawn)) << 15) |
-                            (unsigned(row.templateWeaponsDrawn.value_or(false)) << 16);
+                            (unsigned(row.templateWeaponsDrawn.value_or(false)) << 16) |
+                            (unsigned(row.noPermanentDeath) << 17);
         out.number(fields);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
@@ -259,7 +260,8 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count(131071);
+        const auto fields = in.count(262143);
+        row.noPermanentDeath = (fields & (1u << 17)) != 0;
         require(!(fields & 65536) || (fields & 32768));
         if (fields & 32768) row.templateWeaponsDrawn = bool(fields & 65536);
         require(!(fields & 1024) || (fields & 512));
