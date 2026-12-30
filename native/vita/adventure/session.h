@@ -362,6 +362,8 @@ private:
     void spawnAreaCreatures();
     void actorEvent(unsigned id,campaign::AreaEvent event);
     std::optional<MotionActor> animationActor(unsigned id) const;
+    unsigned appearanceOf(unsigned id) const;
+    std::optional<campaign::EffectClip> effectClip(unsigned id,int row,unsigned partner) const;
     campaign::GroupMember membership(const campaign::AreaContext &ctx,unsigned id) const;
     std::optional<Target> opponent(const campaign::AreaContext &ctx,
                                    const campaign::AttackSetup &weapon,unsigned index) const;
@@ -379,9 +381,10 @@ private:
     std::optional<campaign::ScriptVector> aimPoint(unsigned id) const;
     void finishOrder(unsigned id,int result);
     void deferOrder(unsigned id,const char *reason);
-    unsigned resolveAnimation(MotionActor actor,unsigned row) const;
+    unsigned resolveAnimation(MotionActor actor,unsigned row,unsigned partnerAppearance=~0u) const;
     void advanceEffect(unsigned id,RunningOrder &action,MotionActor actor);
     void advanceAnimation(unsigned id,RunningOrder &action,MotionActor actor);
+    void advanceDeathblow(unsigned id,RunningOrder &action,Input &input);
     campaign::CombatPose combatPose(unsigned id,const campaign::AreaEffects &pending);
     Posture posture(unsigned id) const;
     void advanceWeapon(unsigned id,RunningOrder &action,MotionActor actor);

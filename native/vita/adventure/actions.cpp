@@ -141,6 +141,8 @@ void Session::updateOrder(unsigned id,Input &input)
         }
         return;
     }
+    case COMMAND_TYPE_DEATHBLOW:
+        return advanceDeathblow(id,action,input);
     case COMMAND_TYPE_PLAY_ANIMATION:
         if (step && step->type!=playStep) return deferOrder(id,"Unexpected animation stage");
         return advanceAnimation(id,action,*animationActor(id));
@@ -197,12 +199,12 @@ void Session::advanceMove(unsigned id,RunningOrder &action,Input &input)
     finishOrder(id,COMMAND_SUCCESSFUL);
 }
 
-unsigned Session::resolveAnimation(MotionActor actor,unsigned row) const
+unsigned Session::resolveAnimation(MotionActor actor,unsigned row,unsigned partnerAppearance) const
 {
     // Anim_base provides a model fallback chain. Cycles and missing
     // clips must not turn an unknown row into an arbitrary animation.
     for (int i=0;i<5 && row && row!=~0u;++i) {
-        if (row==1 || scene().hasMotion(actor,row)) return row;
+        if (row==1 || scene().hasMotion(actor,row,partnerAppearance)) return row;
         if (!files.tables) break;
         const auto next=files.tables->number(0,int(row),0xc47761f2).value_or(0);
         if (next==row) break;
@@ -222,13 +224,15 @@ void Session::advanceAnimation(unsigned id,RunningOrder &action,MotionActor acto
             return deferOrder(id,"Animation requires placement or a transition");
         const int row=at(data.integers,0);
         if (row<=0) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
-        const auto resolved=resolveAnimation(actor,unsigned(row));
+        const auto other=action.command.type==COMMAND_TYPE_DEATHBLOW && action.manual ?
+            appearanceOf(action.command.objects.at(0)) : ~0u;
+        const auto resolved=resolveAnimation(actor,unsigned(row),other);
         if (!resolved) return deferOrder(id,"Missing campaign animation");
         if (resolved!=unsigned(row)) ++totals.motionFallbacks;
         const bool loop=looping(*files.tables,int(resolved));
         const int count=at(data.integers,2);
         const auto rate=at(data.floats,3);
-        const float seconds=resolved==1 ? 0 : scene().motionDuration(actor,resolved)/(rate>0 ? rate : 1.f);
+        const float seconds=resolved==1 ? 0 : scene().motionDuration(actor,resolved,other)/(rate>0 ? rate : 1.f);
         int length=milliseconds(seconds);
         if (step && at(step->flags,3)) length-=length/5;
         if (step && at(step->flags,0)) length=step->durationMs;
@@ -238,7 +242,7 @@ void Session::advanceAnimation(unsigned id,RunningOrder &action,MotionActor acto
             length*=count;
         }
         if (resolved==1) current->stopMotion(actor);
-        else if (!current->playMotion(actor,resolved,seconds))
+        else if (!current->playMotion(actor,resolved,seconds,false,other))
             return deferOrder(id,"Cannot start campaign animation");
         action.playing=int(resolved);
         action.protectedAction=step ? step->uninterruptible : !at(action.command.flags,7);
@@ -248,6 +252,18 @@ void Session::advanceAnimation(unsigned id,RunningOrder &action,MotionActor acto
     }
     if (action.stage!=RunningOrder::Stage::complete && unsigned(elapsed(action,ticks))>=action.timing.durationMs)
         finishOrder(id,COMMAND_SUCCESSFUL);
+}
+
+std::optional<campaign::EffectClip> Session::effectClip(unsigned id,int row,unsigned partner) const
+{
+    const auto actor=animationActor(id);
+    if (!actor || !files.tables || row<=0) return {};
+    const auto other=partner!=id && animationActor(partner) ? appearanceOf(partner) : ~0u;
+    const auto resolved=resolveAnimation(*actor,unsigned(row),other);
+    if (!resolved) return {};
+    if (resolved==1) return campaign::EffectClip{0,true,{}};
+    const auto seconds=scene().motionDuration(*actor,resolved,other);
+    return campaign::EffectClip{milliseconds(seconds),looping(*files.tables,int(resolved)),{}};
 }
 
 void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
@@ -264,15 +280,22 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
     info.rules=files.tables.get();
     info.effectFlags=campaign::effectFlags(ctx,id);
     info.health=int(statistics->get(ctx,{},id,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT));
-    info.clip=[&](int row) -> std::optional<campaign::EffectClip> {
-        const auto resolved=resolveAnimation(actor,unsigned(row));
-        if (!resolved) return {};
-        if (resolved==1) return campaign::EffectClip{0,true,{}};
-        const auto seconds=scene().motionDuration(actor,resolved);
-        const auto loop=looping(*files.tables,int(resolved));
-        return campaign::EffectClip{milliseconds(seconds),loop,{}};
-    };
+    const auto *top=files.effects->topAnimation(id);
+    const auto partner=top ? top->partnerFor(id) : ~0u;
+    info.clip=[&](int row) { return effectClip(id,row,partner); };
     auto plan=campaign::resolveEffect(id,step,*files.effects,info);
+    std::optional<campaign::AreaEffects> release;
+    std::optional<MotionActor> previous;
+    unsigned recovery=0;
+    if (plan.release) {
+        const auto &prior=*plan.release;
+        previous=animationActor(prior.partner);
+        if (previous) {
+            recovery=resolveAnimation(*previous,unsigned(prior.partnerAnimation));
+            if (!recovery) return deferOrder(id,"Missing partner recovery animation");
+        }
+        release=files.rules.scripts.releaseEffectPair(ctx,prior.partner,prior.creator,prior.ability);
+    }
     std::vector<campaign::PropertyChange> writes;
     if (plan.zeroHealth)
         statistics->write(ctx,writes,id,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT,0,false,ctx.immortal(id));
@@ -288,10 +311,11 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
         if (next!=~0u && next!=unsigned(action.playing)) requested=next;
     }
     if (requested) {
-        const auto row=resolveAnimation(actor,requested);
+        const auto other=partner!=id && animationActor(partner) ? appearanceOf(partner) : ~0u;
+        const auto row=resolveAnimation(actor,requested,other);
         if (!row) return deferOrder(id,"Missing campaign effect animation");
         if (row==1) current->stopMotion(actor);
-        else if (!current->playMotion(actor,row,0,looping(*files.tables,int(row))))
+        else if (!current->playMotion(actor,row,0,looping(*files.tables,int(row)),other))
             return deferOrder(id,"Cannot start campaign effect");
         action.playing=int(row);
     }
@@ -301,5 +325,12 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
     if (plan.death) posted.emplace(ticks+1,campaign::Signal{plan.death->creator,id,std::move(*plan.death),0});
     if (plan.status==campaign::EffectStage::running) action.stage=RunningOrder::Stage::playing;
     else finishOrder(id,plan.status==campaign::EffectStage::complete ? COMMAND_SUCCESSFUL : COMMAND_FAILED);
+    if (previous) {
+        if (recovery==1) current->stopMotion(*previous);
+        else if (!current->playMotion(*previous,recovery))
+            throw campaign::UnsupportedScript("Cannot resume prior effect partner");
+    }
+    // Removal can replace the actor's command queue and invalidate step.
+    if (release) dispatch(world::unknown,std::move(*release));
 }
 } // namespace dao::vita::adventure

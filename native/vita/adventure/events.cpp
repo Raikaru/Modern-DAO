@@ -365,9 +365,19 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
     ++totals.actorEvents;
 }
 
+unsigned Session::appearanceOf(unsigned id) const
+{
+    if (auto *a=actor(id); a && a->appearance) return *a->appearance;
+    const auto it=instances.find(id);
+    if (it==instances.end() || active.objects.at(it->second).appearance==world::unknown)
+        throw campaign::UnsupportedScript("Missing actor appearance");
+    return active.objects.at(it->second).appearance;
+}
+
 void Session::populate(campaign::AreaContext &c)
 {
     c.combat=&combat;
+    c.effectClip=[this](unsigned id,int row,unsigned other) { return effectClip(id,row,other); };
     c.worksheets=files.tables.get();
     commands.bind(c);
     c.previewPendingCount=[this](unsigned id,const campaign::AreaEffects &pending) {
@@ -494,13 +504,7 @@ void Session::populate(campaign::AreaContext &c)
                 return int(b->package);
         throw campaign::UnsupportedScript("Missing creature package");
     };
-    c.appearance=[this](unsigned id) {
-        if (auto *a=actor(id); a && a->appearance) return *a->appearance;
-        const auto it=instances.find(id);
-        if (it==instances.end() || active.objects.at(it->second).appearance==world::unknown)
-            throw campaign::UnsupportedScript("Missing actor appearance");
-        return active.objects.at(it->second).appearance;
-    };
+    c.appearance=[this](unsigned id) { return appearanceOf(id); };
     // Use the portable profile's defaults. Scripts cannot select paths.
     c.readSetting=[](std::string_view,std::string_view) { return std::string{}; };
     c.rowIds=[this](int table,std::string_view) -> const std::vector<int> & {
