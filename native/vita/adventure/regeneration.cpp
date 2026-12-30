@@ -5,7 +5,7 @@
 namespace dao::vita::adventure {
 void Session::advanceRegeneration()
 {
-    if (!current || busy() || paused() || !statistics || !files.tables) return;
+    if (replayingLegacyTick || !current || busy() || paused() || !statistics || !files.tables) return;
     try {
         std::vector<unsigned> due;
         const auto elapsed=ticks%3==0 ? 34u : 33u;

@@ -48,10 +48,54 @@ void exercise(const std::string &root,const std::string &slots)
         auto &game=play.game();
         if (fresh) createThroughMenus(game,screen,creation::female,creation::rogue);
         check(play.finish(screen) && play.recording(),"Unable to record the first transition");
+        const auto entryV1=cp::snapshot(game,1);
         play.tick({});
         check(!fresh || game.conversing(),"Expected a dialogue checkpoint");
         firstStamp=cp::snapshot(game);
         generation=play.save(slot);
+        {
+            // A disk journal from the earlier simulation keeps its exact
+            // transition and final checksums until both have been checked.
+            cp::Store store(slots);
+            const auto current=cp::identify(content(),Play::revision);
+            auto saved=store.load(slot,current);
+            cp::Journal old(cp::identify(content(),1),saved.journal.draft());
+            cp::Event entry;
+            cp::Cursor cursor(saved.journal);
+            check(cursor.next(entry) && entry.kind==cp::Kind::transition,"Missing first transition");
+            old.transition(entry.area,entry.committed,entryV1);
+            old.tick(cp::Controls{});
+            store.save(3,old,cp::snapshot(game,1));
+            check(store.inspect(3,current).status==cp::Status::incompatible &&
+                  play.inspect(3).status==cp::Status::ready,"Legacy replay requires explicit migration");
+            Play migrated(content(),slots);
+            migrated.load(3,screen);
+            check(cp::snapshot(migrated.game(),1)==cp::snapshot(game,1),"Legacy replay changed the first scene");
+            // Only a new game has accrued the passive recovery clock at
+            // this point. Restore the exact state at the legacy boundary.
+            const auto migratedStamp=cp::snapshot(migrated.game());
+            migrated.save(3);
+            check(store.load(3,current).journal.legacyTicks()==1,"Recovery boundary lost on migration");
+            check(store.inspect(3,current).status==cp::Status::ready &&
+                  migrated.inspect(3).hasPrevious,"Migrated slot lost the older save");
+            migrated.load(3,screen);
+            check(cp::snapshot(migrated.game())==migratedStamp,"New transition checksum not recorded");
+            migrated.load(3,screen,true);
+            check(cp::snapshot(migrated.game())==migratedStamp,"Older save no longer usable");
+            if (!migrated.game().paused()) {
+                for (unsigned tick=0;tick<35 && !migrated.game().paused();++tick)
+                    migrated.tick({});
+                const auto continued=cp::snapshot(migrated.game());
+                migrated.save(4);
+                check(store.load(4,current).journal.legacyTicks()==1,"Recovery suppressed after resuming");
+                migrated.load(4,screen);
+                check(cp::snapshot(migrated.game())==continued,"Continuation changed after reload");
+            }
+            auto foreign=current;
+            foreign.seed[1]^=1;
+            check(store.inspect(3,foreign,1).status==cp::Status::incompatible &&
+                  !store.inspect(3,foreign,1).hasPrevious,"Migration accepted another random stream");
+        }
         if (fresh) answerOpening(game,play,[]{});
         Input move;
         move.forward=.75f;

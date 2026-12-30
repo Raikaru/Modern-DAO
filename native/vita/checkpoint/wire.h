@@ -110,6 +110,7 @@ struct Journal::Data {
     wire::Pages pages;
     wire::Tail tail;
     wire::Counts count;
+    unsigned legacyTicks{};
     bool overflowed{};
     void append(const wire::Writer &record);
     void limit(bool exceeded);

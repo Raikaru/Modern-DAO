@@ -1,6 +1,7 @@
 #include "play.h"
 #include "checkpoint/identity.h"
 #include "checkpoint/snapshot.h"
+#include "Game/ScriptConstants.h"
 
 #include <stdexcept>
 #include <utility>
@@ -8,6 +9,7 @@
 namespace dao::vita::adventure {
 namespace {
 namespace cp=checkpoint;
+constexpr unsigned legacyRevision=1;
 
 void require(bool ok)
 {
@@ -73,6 +75,9 @@ Play::Action Play::press(Key button)
 {
     if (!active->paused()) return Action::none;
     Action action=Action::none;
+    // Loading and then cancelling must leave the defeat screen in place.
+    if (button==Key::confirm && active->menu==Session::Menu::defeat &&
+        active->panel.selected()==0) return Action::load;
     if (button==Key::confirm && active->menu==Session::Menu::pause) {
         if (active->panel.selected()==6) action=Action::save;
         if (active->panel.selected()==7) action=Action::load;
@@ -116,14 +121,15 @@ bool Play::attack(unsigned index)
 
 cp::Info Play::inspect(unsigned slot) const
 {
-    return storage.inspect(slot,identity);
+    return storage.inspect(slot,identity,legacyRevision);
 }
 
 bool Play::savable() const
 {
     const auto &p=active->stats();
     return journal && active->current && !active->busy() && !active->creator() &&
-           !p.pendingReceivers && !p.eventErrors && !p.triggerErrors;
+           active->mode()!=ScriptConst::GM_DEAD &&
+           !p.pendingReceivers && !p.eventErrors && !p.triggerErrors && !p.ordersDeferred;
 }
 
 std::uint64_t Play::save(unsigned slot) const
@@ -147,8 +153,13 @@ void Play::serviceAutosave()
 
 void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCallback &poll)
 {
-    auto saved=storage.load(slot,identity,previous);
+    auto saved=storage.load(slot,identity,previous,legacyRevision);
     auto &log=saved.journal;
+    const auto recorded=log.identity().revision;
+    // Rebuild transition stamps only after verifying the original ones.
+    // A failed migration leaves the old slots and live session untouched.
+    std::optional<cp::Journal> upgraded;
+    if (recorded!=revision) upgraded.emplace(identity,log.draft());
     if (poll) poll(0,log.events());
     auto source=reopen();
     require(cp::identify(source,revision)==identity);
@@ -158,7 +169,8 @@ void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCal
     if (log.draft()) restored->confirmHero(*log.draft());
     cp::Cursor cursor(log);
     cp::Event entry;
-    unsigned done=0;
+    unsigned done=0,replayedTicks=0;
+    const unsigned originalTicks=upgraded ? log.ticks() : log.legacyTicks();
     while (cursor.next(entry)) {
         require(restored->busy()==(entry.kind==cp::Kind::transition));
         switch (entry.kind) {
@@ -166,27 +178,35 @@ void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCal
             Input in;
             entry.controls.apply(in);
             require(!restored->paused());
+            restored->replayingLegacyTick=replayedTicks++<originalTicks;
             restored->tick(in);
+            restored->replayingLegacyTick=false;
+            if (upgraded) upgraded->tick(entry.controls);
             break;
         }
         case cp::Kind::pause:
             require(!restored->paused());
             restored->pause();
             require(restored->paused());
+            if (upgraded) upgraded->pause();
             break;
         case cp::Kind::key:
             require(restored->paused() && entry.key<=unsigned(Key::cancel));
             restored->press(Key(entry.key));
+            if (upgraded) upgraded->key(entry.key);
             break;
         case cp::Kind::attack:
             require(restored->attack(entry.index)==entry.accepted);
+            if (upgraded) upgraded->attack(entry.index,entry.accepted);
             break;
         case cp::Kind::use:
             require(restored->use(entry.index,entry.slot)==entry.accepted);
+            if (upgraded) upgraded->use(entry.index,entry.slot,entry.accepted);
             break;
         case cp::Kind::transition:
             require(restored->finishTransition(nullptr)==entry.committed && restored->name()==entry.area);
-            require(cp::snapshot(*restored)==entry.stamp);
+            require(cp::snapshot(*restored,recorded)==entry.stamp);
+            if (upgraded) upgraded->transition(entry.area,entry.committed,cp::snapshot(*restored));
             break;
         }
         ++done;
@@ -194,10 +214,16 @@ void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCal
     }
     require(done==log.events() && restored->current && !restored->busy());
     require(!restored->stats().triggerErrors && !restored->stats().eventErrors &&
-            !restored->stats().pendingReceivers && cp::snapshot(*restored)==saved.finalStamp);
+            !restored->stats().pendingReceivers && !restored->stats().ordersDeferred &&
+            cp::snapshot(*restored,recorded)==saved.finalStamp);
+    require(replayedTicks==log.ticks());
+    if (upgraded) {
+        require(upgraded->events()==done);
+        upgraded->finishLegacyReplay();
+    }
     if (poll) poll(done,done);
     restored->current->upload(renderer);
-    journal.emplace(std::move(log));
+    journal.emplace(upgraded ? std::move(*upgraded) : std::move(log));
     active=std::move(restored);
     disabled=false;
     autosaves=active->stats().autosaveRequests;

@@ -19,7 +19,7 @@ namespace dao::vita::adventure::checkpoint {
 namespace {
 using namespace wire;
 constexpr unsigned magic = 0x314a5644; // DVJ1
-constexpr unsigned version = 1;
+constexpr unsigned version = 1, migratedVersion = 2;
 
 void io(bool ok)
 {
@@ -196,13 +196,14 @@ struct Metadata {
     std::uint64_t generation{};
     unsigned bytes{}, finalStamp{};
     Counts count;
+    unsigned legacyTicks{};
 };
 Header encode(unsigned slot,const Metadata &meta)
 {
     Header bytes{};
     Writer out{bytes.data(),headerBytes};
     out.word(magic);
-    out.word(version);
+    out.word(meta.legacyTicks ? migratedVersion : version);
     out.word(slot);
     out.word(unsigned(meta.generation));
     out.word(unsigned(meta.generation>>32));
@@ -215,13 +216,16 @@ Header encode(unsigned slot,const Metadata &meta)
     out.text(meta.identity.content);
     out.byte(meta.draft.has_value());
     if (meta.draft) putDraft(out,*meta.draft);
+    if (meta.legacyTicks) out.word(meta.legacyTicks);
     return bytes;
 }
 
 Metadata decodeHeader(const Header &header,unsigned slot)
 {
     Reader in{header.data(),headerBytes};
-    require(in.word() == magic && in.word() == version && in.word() == slot);
+    require(in.word()==magic);
+    const unsigned format=in.word();
+    require((format==version || format==migratedVersion) && in.word()==slot);
     Metadata meta;
     meta.generation = in.word();
     meta.generation |= std::uint64_t(in.word()) << 32;
@@ -236,6 +240,10 @@ Metadata decodeHeader(const Header &header,unsigned slot)
     for (auto &word : meta.identity.seed) word = in.word();
     meta.identity.content = in.text();
     if (in.flag()) meta.draft = getDraft(in);
+    if (format==migratedVersion) {
+        meta.legacyTicks=in.word();
+        require(meta.legacyTicks && meta.legacyTicks<=meta.count.ticks && meta.identity.revision>1);
+    }
     validate(meta.identity,meta.draft);
     while (in.pos < in.size) require(in.byte() == 0);
     return meta;
@@ -318,8 +326,14 @@ struct Slot {
             (images[0].status != Status::ready ||
              images[1].meta.generation > images[0].meta.generation)) current = 1;
     }
-    Info info(const Identity &expected) const
+    Info info(const Identity &expected,unsigned legacyRevision) const
     {
+        auto compatible=[&](const Identity &candidate) {
+            if (candidate==expected) return true;
+            return legacyRevision && legacyRevision<expected.revision &&
+                   candidate.revision==legacyRevision && candidate.content==expected.content &&
+                   candidate.seed==expected.seed;
+        };
         const auto &newest = images[current];
         const auto &other = images[1-current];
         Info result;
@@ -329,12 +343,12 @@ struct Slot {
             return result;
         }
         const auto &meta = newest.meta;
-        result.status = meta.identity == expected ? Status::ready : Status::incompatible;
+        result.status = compatible(meta.identity) ? Status::ready : Status::incompatible;
         result.generation = meta.generation;
         result.ticks = meta.count.ticks;
         result.events = meta.count.events;
         result.hasDraft = meta.draft.has_value();
-        result.hasPrevious = other.status == Status::ready && other.meta.identity == expected &&
+        result.hasPrevious = other.status == Status::ready && compatible(other.meta.identity) &&
                              other.meta.generation < meta.generation;
         result.recovered = other.status == Status::corrupt;
         return result;
@@ -348,10 +362,10 @@ Store::Store(std::string directory) : root(std::move(directory))
         throw std::invalid_argument("Invalid local checkpoint directory");
 }
 
-Info Store::inspect(unsigned slot,const Identity &expected) const
+Info Store::inspect(unsigned slot,const Identity &expected,unsigned legacyRevision) const
 {
     wire::validate(expected,{});
-    return Slot(root,slot).info(expected);
+    return Slot(root,slot).info(expected,legacyRevision);
 }
 
 std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t finalStamp) const
@@ -365,7 +379,7 @@ std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t fin
     if (!generation) throw std::overflow_error("Checkpoint generation limit");
     const auto destination = exists ? 1-pair.current : 0;
     const auto header = encode(slot,{data.identity,data.draft,generation,data.pages.size,
-                                     finalStamp,data.count});
+                                     finalStamp,data.count,data.legacyTicks});
     makeDirectory(root);
     Digest digest;
     {
@@ -393,11 +407,11 @@ std::uint64_t Store::save(unsigned slot,const Journal &journal,std::uint32_t fin
     return generation;
 }
 
-Saved Store::load(unsigned slot,const Identity &expected,bool previous) const
+Saved Store::load(unsigned slot,const Identity &expected,bool previous,unsigned legacyRevision) const
 {
     wire::validate(expected,{});
     const Slot pair(root,slot);
-    const auto info = pair.info(expected);
+    const auto info = pair.info(expected,legacyRevision);
     if (previous && !info.hasPrevious) throw std::runtime_error("No previous campaign checkpoint");
     if (!previous && info.status == Status::incompatible)
         throw std::runtime_error("Incompatible campaign checkpoint");
@@ -409,9 +423,10 @@ Saved Store::load(unsigned slot,const Identity &expected,bool previous) const
     auto &data = *journal.data;
     const auto loaded = read(pair.paths[selected],slot,&data.pages);
     io(loaded.status == Status::ready && loaded.crc == image.crc &&
-       loaded.meta.generation == image.meta.generation && loaded.meta.identity == expected);
+       loaded.meta.generation == image.meta.generation && loaded.meta.identity == image.meta.identity);
     data.tail = loaded.tail;
     data.count = loaded.meta.count;
+    data.legacyTicks = loaded.meta.legacyTicks;
     return {std::move(journal),loaded.meta.finalStamp,loaded.meta.generation,info.recovered};
 }
 } // namespace dao::vita::adventure::checkpoint

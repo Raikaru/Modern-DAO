@@ -102,7 +102,7 @@ struct Progress {
 // Executes one gameplay session. The renderer and its GXM context stay on
 // the owner thread. The loader stages only one target's immutable data.
 class Session {
-    friend std::uint32_t checkpoint::snapshot(const Session &);
+    friend std::uint32_t checkpoint::snapshot(const Session &,unsigned);
     friend class Play;
 public:
     explicit Session(Files files);
@@ -257,7 +257,7 @@ private:
     std::map<unsigned,std::size_t> mapDefinitions;
     enum class Menu { none, pause, roster, picker, atlas, travel, message, answers, info,
                       inventoryIndex, inventoryList, inventoryDetail,
-                      speech, responses, readResponse, attackTargets };
+                      speech, responses, readResponse, attackTargets, defeat };
     ui::Panel panel;
     Menu menu=Menu::none;
     std::vector<unsigned> choices;
@@ -312,6 +312,7 @@ private:
     bool deathCaptured{};
     unsigned deathHintRef{~0u};
     std::map<unsigned,unsigned> regenerationMs;
+    bool replayingLegacyTick{};
     std::optional<int> nextMode;
     std::deque<int> modeRequests;
     std::deque<unsigned> storeRequests;

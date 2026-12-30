@@ -728,6 +728,13 @@ void Session::tick(Input controls, Physics::Clock clock)
             if (busy() || paused()) return;
         }
     }
+    if (gameMode==ScriptConst::GM_DEAD) {
+        // Capture can resume via the module's DEATH_RES_PARTY handler.
+        // No free movement, AI or regeneration while choosing a save.
+        deliver();
+        refreshMenu();
+        return;
+    }
     combat.tickCooldowns(1.f/30);
     // Adjacent floor differences of the 30 Hz clock sum to exactly
     // 1000 ms per second, including when frames are skipped.

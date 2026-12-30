@@ -14,6 +14,9 @@ namespace c = campaign;
 // Every variable sequence has a count and every nullable value a tag.
 class StateDigest {
     Digest digest;
+    const bool modern;
+    const unsigned legacyHero;
+    bool legacyStats{};
 
     template<class T, std::enable_if_t<std::is_integral_v<T> || std::is_enum_v<T>, int> = 0>
     void put(T v)
@@ -51,7 +54,9 @@ class StateDigest {
     {
         fields(v.id,v.creator,v.type,v.durationType,v.durationMs,v.elapsedMs,v.animation,
                v.animationPriority,v.flags,v.ability,v.invalid,v.integers,v.floats,
-               v.objects,v.strings,v.vectors,v.engine);
+               v.objects,v.strings);
+        if (modern) put(v.vectors);
+        put(v.engine);
     }
     void put(const c::ActiveEffects &v)
     {
@@ -62,7 +67,8 @@ class StateDigest {
     {
         const auto &e=v.event;
         fields(v.source,v.recipient,v.delay,e.type,e.creator,e.integers,e.target,e.objects,
-               e.strings,e.script,e.attachedEffect,e.floats,e.vectors,e.flags);
+               e.strings,e.script,e.attachedEffect,e.floats,e.vectors);
+        if (modern) put(e.flags);
     }
     void put(const c::GroupMember &v) { fields(v.group,v.overrideSet,v.overrideValue); }
     void put(const c::TeamMember &v) { fields(v.object,v.type,v.team); }
@@ -75,13 +81,17 @@ class StateDigest {
     void put(const c::PropertyValues &v) { fields(v.base,v.modifier,v.current); }
     void put(const c::SavedStat &v)
     {
-        fields(v.list,v.id,v.base,v.modifier,v.current,v.regen,v.combatRegen);
+        // Revision 1 copied only the first five fields from creation.
+        // Imported creatures already included their original recovery rates.
+        fields(v.list,v.id,v.base,v.modifier,v.current,legacyStats?0:v.regen,legacyStats?0:v.combatRegen);
     }
     void put(const c::Actor &v)
     {
+        legacyStats=!modern && v.id==legacyHero;
         fields(v.id,v.tag,v.race,v.followerState,v.active,v.abilities,v.properties,v.activeModals,
                v.saved,v.position,v.gender,v.stealth,v.team,v.autoLevel,v.immortal,v.canLevelUp,
                v.appearance,v.resource,v.conversation);
+        legacyStats=false;
     }
     void put(const c::Snapshot &v)
     {
@@ -127,13 +137,16 @@ class StateDigest {
     void put(const c::AttackState &v)
     {
         fields(v.actor,v.target,v.current,v.previous,v.commandResult,v.attackDurationMs,
-               v.aimLoopMs,v.hands,v.impacts,v.threat.entries,v.combatState,v.gore,v.cooldowns,v.cast);
+               v.aimLoopMs,v.hands,v.impacts,v.threat.entries,v.combatState,v.gore,v.cooldowns);
+        if (modern) put(v.cast);
     }
     void put(const Arrow &v)
     {
         const auto &p=v.profile;
         fields(p.ammunition,p.row,p.initial,p.acceleration,p.minimum,p.maximum,p.staticCollision,
-               v.record,v.cast,v.owner,v.speed,v.distance,v.clearance,v.position,v.direction,v.destination,
+               v.record);
+        if (modern) put(v.cast);
+        fields(v.owner,v.speed,v.distance,v.clearance,v.position,v.direction,v.destination,
                v.phase,v.tracking);
     }
 
@@ -157,8 +170,9 @@ class StateDigest {
     {
         fields(v.type,v.shared,v.activeSet,v.equipped,v.backpack,v.plot,v.capacity,v.eventScript,
                v.disabledEvents,v.orientation,v.combatantType,v.rank,v.classRanks,v.orders,
-               v.nameId,v.nameOverride,v.plotObject,v.packageAI,v.gore,v.tactics,v.templateWeaponsDrawn,
-               v.noPermanentDeath,v.itemsScaled,v.statue,v.roam,v.treasureCategory,v.pooledCreature,v.money,v.bodyBagId);
+               v.nameId,v.nameOverride,v.plotObject,v.packageAI,v.gore,v.tactics,v.templateWeaponsDrawn);
+        if (modern)
+            fields(v.noPermanentDeath,v.controllable,v.itemsScaled,v.statue,v.roam,v.treasureCategory,v.pooledCreature,v.money,v.bodyBagId);
     }
     void put(const c::Inventory &v) { fields(v.module,v.area,v.party,v.holders,v.items,v.templateActors); }
 
@@ -166,9 +180,11 @@ class StateDigest {
     void put(const c::Progression &v)
     {
         const auto &t=v.training;
-        fields(v.levels,v.memberships,v.quickslots,v.exploredAreas,v.lookAtEnabled,
-               unsigned(v.achievements.size()));
-        for (const auto &[id,a] : v.achievements) fields(id,a.count,a.unlocked);
+        fields(v.levels,v.memberships,v.quickslots);
+        if (modern) {
+            fields(v.exploredAreas,v.lookAtEnabled,unsigned(v.achievements.size()));
+            for (const auto &[id,a] : v.achievements) fields(id,a.count,a.unlocked);
+        }
         fields(t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
     }
     void put(const c::TravelState::Location &v)
@@ -203,6 +219,7 @@ class StateDigest {
     }
 
 public:
+    StateDigest(bool extended,unsigned hero) : modern(extended),legacyHero(hero) {}
     template<class... T> void fields(const T &...values) { (put(values), ...); }
     std::uint32_t value() const { return digest.value(); }
 
@@ -230,16 +247,22 @@ public:
 };
 } // namespace
 
-std::uint32_t snapshot(const Session &s)
+std::uint32_t snapshot(const Session &s,unsigned revision)
 {
     if (s.busy() || !s.current || s.opening)
         throw std::logic_error("Campaign checkpoint needs a committed playable area");
-    StateDigest d;
+    if (revision!=1 && revision!=simulationRevision)
+        throw std::invalid_argument("Unknown simulation revision");
+    const bool modern=revision!=1;
+    StateDigest d(modern,s.profile?s.leaderId():~0u);
     // 'visual' also supplies the combat random stream and arrow trajectories.
     d.fields(s.name(),s.ticks,s.random.state,s.visual.state,s.floatSeed,s.playerId,
              s.nextId,s.nextEffectId,s.reserved,s.profile,s.files.party);
-    d.fields(s.selection,s.packages,s.changedScripts,s.spawned,s.weaponTrails,s.aiLevels,s.decayMs,
-             s.regenerationMs,unsigned(s.heartbeats.size()));
+    d.fields(s.selection,s.packages,s.changedScripts);
+    if (modern) d.fields(s.spawned,s.weaponTrails);
+    d.fields(s.aiLevels,s.decayMs);
+    if (modern) d.fields(s.regenerationMs);
+    d.fields(unsigned(s.heartbeats.size()));
     for (const auto &[id,h] : s.heartbeats) d.fields(id,h.period,h.elapsed);
     const auto *inventory=s.inventory();
     d.fields(bool(inventory));
@@ -250,11 +273,14 @@ std::uint32_t snapshot(const Session &s)
     // Include the persisted areas, not the lookup cache populated on demand.
     d.fields(s.module,s.persistent,s.partyInteraction,s.instances,s.partyPlacements,
              s.residents,s.tags.entries(),unsigned(s.states.size()));
-    for (const auto &[name,a] : s.states)
+    for (const auto &[name,a] : s.states) {
         d.fields(name,a.id,a.ids,a.states,a.interactive,a.active,a.positions,a.locals,a.plotGivers,
-                 a.teams.entries(),a.equipment,a.awakened,a.perception.perceived,a.perception.seenByParty,
-                 a.perception.stealthCountdown,a.perception.pendingHostility,a.bodyBags,a.decayDelays,
-                 a.audio,a.registered);
+                 a.teams.entries(),a.equipment);
+        if (modern) d.fields(a.awakened);
+        d.fields(a.perception.perceived,a.perception.seenByParty);
+        if (modern) d.fields(a.perception.stealthCountdown,a.perception.pendingHostility,a.bodyBags,a.decayDelays);
+        d.fields(a.audio,a.registered);
+    }
     d.fields(unsigned(s.zones.size()));
     for (const auto &zone : s.zones) d.fields(zone.index,zone.inside);
     d.fields(unsigned(s.posted.size()));
@@ -262,15 +288,17 @@ std::uint32_t snapshot(const Session &s)
     for (const auto &[when,signal] : s.posted) d.fields(when,signal);
 
     d.fields(s.map,s.minimapLinks,s.hostility.entries(),s.progression,s.livePlots.values,
-             s.commands.sequence(),s.commands.actors,s.combat.actors,s.leaderTurn,s.leaderDirection,
-             unsigned(s.postures.size()));
+             s.commands.sequence(),s.commands.actors,s.combat.actors,s.leaderTurn);
+    if (modern) d.fields(s.leaderDirection);
+    d.fields(unsigned(s.postures.size()));
     for (const auto &[id,p] : s.postures) d.fields(id,p.hands.main,p.hands.off,p.combatTrees);
     d.fields(unsigned(s.missiles.size()));
     for (const auto &[id,m] : s.missiles) d.fields(id,m.area,m.object,m.arrow);
     d.scene(*s.current);
 
-    d.fields(s.gameMode,s.previousMode,s.nextMode,s.modeRequests,s.deathCaptured,s.deathHintRef,
-             s.storeRequests,s.picker,
+    d.fields(s.gameMode,s.previousMode,s.nextMode,s.modeRequests);
+    if (modern) d.fields(s.deathCaptured,s.deathHintRef);
+    d.fields(s.storeRequests,s.picker,
              s.pickerStatus,s.hint,s.requests,s.requestedDialog,s.seen,s.talking.has_value());
     if (s.talking) d.fields(s.talking->speaker,s.talking->target,s.talking->cursor);
     d.fields(s.menu,s.panel.active(),s.selectedResponse,unsigned(s.bagPage),unsigned(s.bagSelection));

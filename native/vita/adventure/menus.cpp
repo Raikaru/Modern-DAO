@@ -78,7 +78,7 @@ void Session::partyMenu(bool picking)
             member.followerState==ScriptConst::FOLLOWER_STATE_AVAILABLE ? "Available" : "Unavailable";
         if (focus) role+="  /  Controlled";
         if (member.followerState==ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE) role+="  /  Locked";
-        if (const auto xp=experience(member.id); xp && *xp>=0)
+        if (const auto xp=experience(member.id); xp && *xp>=0 && *xp<2147483648.f)
             role+="  /  XP "+std::to_string(static_cast<int>(*xp));
         // Keep the saved composition until the full actor, equipment and
         // animation systems can add and remove actors together.
@@ -126,7 +126,15 @@ void Session::destinations(bool travel)
 void Session::refreshMenu()
 {
     if (paused() || busy() || !current) return;
-    if (!requests.empty()) {
+    if (gameMode==ScriptConst::GM_DEAD && !nextMode && modeRequests.empty()) {
+        menu=Menu::defeat;
+        std::vector<Choice> rows;
+        rows.push_back({"Load game",slotsEnabled,
+                        label(deathHint(),"Choose an earlier save or the latest autosave.")});
+        if (capturedOnDeath())
+            rows.push_back({"Continue",true,"Continue the campaign after capture."});
+        panel.openList(capturedOnDeath() ? "Party captured" : "Party defeated",std::move(rows));
+    } else if (!requests.empty()) {
         const auto &request=requests.front();
         menu=Menu::message;
         panel.openText("Message",label(request.message,"Message unavailable"));
@@ -212,6 +220,15 @@ void Session::press(Panel::Key button)
     const auto previous=std::exchange(menu,Menu::none);
     try {
         switch (previous) {
+        case Menu::defeat:
+            if (!cancel && selected==1 && capturedOnDeath()) {
+                if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
+                auto revive=event(ScriptConst::EVENT_TYPE_DEATH_RES_PARTY,module.id);
+                revive.objects={controlled()};
+                posted.emplace(ticks+1,campaign::Signal{module.id,module.id,std::move(revive)});
+                return;
+            }
+            break;
         case Menu::pause:
             if (cancel || !selected) return;
             if (selected==1) partyMenu(false);

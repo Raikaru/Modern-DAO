@@ -191,6 +191,8 @@ Journal::~Journal() = default;
 const Identity &Journal::identity() const { return data->identity; }
 const std::optional<creation::Draft> &Journal::draft() const { return data->draft; }
 unsigned Journal::ticks() const { return data->count.ticks; }
+unsigned Journal::legacyTicks() const { return data->legacyTicks; }
+void Journal::finishLegacyReplay() { data->legacyTicks=ticks(); }
 unsigned Journal::events() const { return data->count.events; }
 unsigned Journal::bytes() const { return data->pages.size; }
 

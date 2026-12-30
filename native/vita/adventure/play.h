@@ -14,7 +14,7 @@ public:
     enum class Action { none, save, load };
     // Slot 0 is reserved for autosaves explicitly requested by scripts.
     static constexpr unsigned automatic=0;
-    static constexpr unsigned revision=2; // live perception, combat, death and regeneration
+    static constexpr unsigned revision=checkpoint::simulationRevision;
 
     Play(Files files,std::string localDirectory);
     Session &game() { return *active; }

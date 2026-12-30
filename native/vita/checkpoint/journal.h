@@ -74,6 +74,10 @@ public:
     const Identity &identity() const;
     const std::optional<creation::Draft> &draft() const;
     unsigned ticks() const;
+    // Revision 1 recorded no passive recovery. Migrated journals retain
+    // the precise boundary between those inputs and new gameplay.
+    unsigned legacyTicks() const;
+    void finishLegacyReplay();
     unsigned events() const;
     unsigned bytes() const; // compressed event bytes
     void tick(const Controls &);
@@ -125,8 +129,10 @@ class Store {
     std::string root;
 public:
     explicit Store(std::string directory);
-    Info inspect(unsigned slot,const Identity &expected) const;
+    // Only a caller able to verify and migrate an older simulation can
+    // opt into that revision. Content and initial random state must match.
+    Info inspect(unsigned slot,const Identity &expected,unsigned legacyRevision=0) const;
     std::uint64_t save(unsigned slot,const Journal &,std::uint32_t finalStamp) const;
-    Saved load(unsigned slot,const Identity &expected,bool previous = false) const;
+    Saved load(unsigned slot,const Identity &expected,bool previous=false,unsigned legacyRevision=0) const;
 };
 } // namespace dao::vita::adventure::checkpoint
