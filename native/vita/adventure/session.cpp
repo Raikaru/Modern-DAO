@@ -668,8 +668,9 @@ bool Session::offered(const world::Object &object, unsigned slot) const
 Session::Target Session::measure(unsigned index) const
 {
     const auto &o=active.objects.at(index);
-    const auto &physics=scene().physics();
-    const auto feet=physics.feet();
+    const auto source=body(controlled());
+    if (!source) return {index,0,false,false};
+    const auto feet=source->feet;
     auto location=lootPosition(index);
     if (!location) location=speakerPosition(index);
     const auto target=location.value_or(Vec3{o.feet.x,o.feet.y,o.feet.z});
@@ -679,16 +680,15 @@ Session::Target Session::measure(unsigned index) const
     // CCPlaceable's no-patch ring spot clamps the actor's horizontal
     // distance to 4 * PersonalSpace at the placeable's elevation. Only
     // accept an already reached spot. Do not teleport to a nearby door.
-    const auto &hero=scene().pack().header;
-    const float ring=std::min(xy,hero.radius*4);
+    const float ring=std::min(xy,source->radius*4);
     const bool reached=d<=1.f || d<=ring || (xy<=ring && std::abs(delta.z)<1.e-6f);
     if (!reached) return {index,d,false,false};
     // Static occluders on the floor can immediately hit a feet-to-feet
     // ray. Test the torso segment at each endpoint instead.
-    const Vec3 start{feet.x,feet.y,feet.z+hero.height*.5f};
+    const Vec3 start{feet.x,feet.y,feet.z+source->height*.5f};
     const auto resident=residents.find(index);
     const auto slot=resident==residents.end() ? world::unknown : resident->second;
-    return {index,d,true,scene().interactionVisible(start,delta,o.record,slot)};
+    return {index,d,true,scene().interactionVisible(start,delta,o.record,slot,source->placement())};
 }
 
 std::optional<Session::Target> Session::nearest() const
@@ -728,7 +728,8 @@ bool Session::use(unsigned index, unsigned slot)
             return false;
         }
         ++totals.orders;
-        auto effects=files.rules.arrive(active,o,std::move(input),order,actionSide(o,scene().physics().feet()));
+        const auto feet=scene().partyFeet(partySlot(input.controlled).value_or(0));
+        auto effects=files.rules.arrive(active,o,std::move(input),order,actionSide(o,feet));
         if (!effects) { say("ACTION NO LONGER AVAILABLE"); return false; }
         if (!effects->transition) say(effects->queued.empty() ? "INTERACTION" : "CAMPAIGN EVENT PENDING");
         return dispatch(index,std::move(*effects));
@@ -808,13 +809,36 @@ void Session::tick(Input controls, Physics::Clock clock)
     }
     deliver();
     if (busy() || paused() || requestedDialog) return;
-    advanceCommands(controls);
+    // The scene's lead capsule stays in slot zero. Commands for that
+    // actor must not consume the selected companion's stick movement.
+    const auto direct=controlled();
+    const auto member=partySlot(direct).value_or(0);
+    Input autonomous;
+    advanceCommands(controls,member?autonomous:controls);
     if (busy() || paused() || requestedDialog) return;
+    if (member) {
+        const auto found=commands.actors.find(direct);
+        const auto *order=found!=commands.actors.end() && found->second.action ?
+            &*found->second.action : nullptr;
+        if (canSelectParty(direct) && direct==controlled() && member<current->partySize()) {
+            const float speed=std::hypot(controls.right,controls.forward);
+            if (speed>.001f && (!order || (!order->protectedAction && !order->command.isStatic))) {
+                const float angle=std::atan2(controls.right,controls.forward)+scene().heading();
+                const float stride=std::min(1.f,speed)*Scene::stepDistance;
+                current->movePartyMember(member,std::sin(angle)*stride,std::cos(angle)*stride);
+            } else if (!order || !order->moving) current->movePartyMember(member,0,0);
+        }
+        controls.right=autonomous.right;
+        controls.forward=autonomous.forward;
+        controls.face=autonomous.face;
+    }
+    current->focusParty(partySlot(controlled()).value_or(0));
     if (incapacitated(leaderId())) {
         // A downed actor may finish a scripted sequence, but cannot walk,
         // issue formation orders or interact through the direct controls.
         controls.right=controls.forward=0;
-        controls.inspect=controls.order=controls.reset=false;
+        if (direct==leaderId()) controls.inspect=controls.order=false;
+        controls.reset=false;
         controls.face.reset();
         leaderTurn.reset();
     } else if (leaderTurn) {

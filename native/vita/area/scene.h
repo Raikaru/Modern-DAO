@@ -62,6 +62,9 @@ public:
     WalkCacheStats walkCacheStats() const;
     std::size_t walkCacheBytes() const { return walkCacheStats().bytes; }
     unsigned partySize() const { return 1+unsigned(followers.size()); }
+    // Keep stable slots when changing the party member under direct control.
+    void focusParty(unsigned slot);
+    unsigned focusedParty() const { return focus; }
     bool hasCompanion() const { return !followers.empty(); }
     const Follower &companion() const { return followers.at(0); }
     // Party positions are simulation endpoints. Slot zero is the leader.
@@ -359,6 +362,7 @@ private:
     bool firstPerson = false;
     std::uint32_t visibleRooms = ~0u;
     Vec3 lastRoomCheck{};
+    unsigned focus{};
     GroundContact leaderGround{};
     std::array<GroundContact,PartyRoster::capacity-1> followerGround{};
     std::uint64_t lastPhysics = 0;

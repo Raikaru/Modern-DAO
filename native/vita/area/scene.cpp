@@ -256,6 +256,7 @@ void Scene::partition()
 
 void Scene::reset()
 {
+    focus=0;
     if (!world->snap(vec(assets.header.spawn))) throw std::runtime_error("SPAWN NO LONGER CLEAR");
     yaw = facing = assets.header.yaw;
     pitch = -.21f;
@@ -446,10 +447,22 @@ void Scene::renderPartyPose(float fraction, const PartyMask &visible)
 }
 #endif
 
+void Scene::focusParty(unsigned slot)
+{
+    if (slot>=partySize()) throw std::out_of_range("Party focus");
+    if (slot==focus) return;
+    focus=slot;
+    updateCamera();
+    previous=currentView();
+}
+
 void Scene::updateCamera(bool findClearView)
 {
     const float c = std::cos(pitch);
-    const auto target = add(world->feet(), {0,0,assets.header.height*.67f});
+    if (focus>=partySize()) focus=0;
+    const auto center=partyFeet(focus);
+    const auto height=focus ? followerRecord(focus).height : assets.header.height;
+    const auto target = add(center, {0,0,height*.67f});
     const auto direction = [&](float angle) {
         return Vec3{std::sin(angle)*c, std::cos(angle)*c, std::sin(pitch)};
     };
@@ -470,17 +483,18 @@ void Scene::updateCamera(bool findClearView)
     }
     ahead = direction(yaw);
     firstPerson = back < (firstPerson && !findClearView ? 1.f : .8f);
-    eye = firstPerson ? add(world->feet(), {0,0,assets.header.height*.93f}) :
+    eye = firstPerson ? add(center, {0,0,height*.93f}) :
                         sub(target, mul(ahead, back));
 
     // Overlapping room bounds are common in indoor layouts. Only reject
     // rooms when the floor supplies a known visibility set.
-    const auto feet = world->feet();
-    if (findClearView || length(sub(feet,lastRoomCheck)) > .001f) {
+    const auto feet = center;
+    if (findClearView || focus || length(sub(feet,lastRoomCheck)) > .001f) {
         lastRoomCheck = feet;
         visibleRooms = ~0u;
         const auto floor = world->terrain(feet);
-        leaderGround = contact(feet,floor,assets.header.radius);
+        const auto leader=world->feet();
+        leaderGround = contact(leader,focus?world->terrain(leader):floor,assets.header.radius);
         if (floor)
             for (const auto &r : assets.rooms)
                 if (r.id == int(floor->roomId)) { visibleRooms = r.visibleMask; break; }
@@ -848,6 +862,7 @@ bool Scene::setRecruits(const std::vector<unsigned> &indices)
     partyMoved = moved;
     followerGround = ground;
     previous.followers = prior;
+    if (focus>=partySize()) focusParty(0);
     return true;
 }
 
@@ -1255,14 +1270,16 @@ Scene::View Scene::renderView(float fraction) const
     view.ahead = {std::sin(view.yaw)*c, std::cos(view.yaw)*c, std::sin(view.pitch)};
     // Endpoints on either side of a corner do not imply a clear midpoint.
     // Probe the rendered view independently without moving the controller.
-    const auto target = add(view.feet, {0,0,assets.header.height*.67f});
+    const auto center=focus ? view.followers[focus-1].feet : view.feet;
+    const auto height=focus ? followerRecord(focus).height : assets.header.height;
+    const auto target = add(center, {0,0,height*.67f});
     float back = distance;
     if (!view.firstPerson && back > 0) {
         const auto hit = world->ray(target, mul(view.ahead, -back));
         if (hit) back = std::clamp(hit->distance - .16f, .04f, back);
         view.firstPerson = back < .8f;
     }
-    view.eye = view.firstPerson ? add(view.feet, {0,0,assets.header.height*.93f})
+    view.eye = view.firstPerson ? add(center, {0,0,height*.93f})
                                 : sub(target,mul(view.ahead,back));
     view.rooms |= previous.rooms;
     return view;
@@ -1325,13 +1342,14 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     }
     static_assert(PartyRoster::capacity < GroundContacts::capacity);
     PartyMask visible{};
-    visible[0] = !view.firstPerson && !partyParts[0].empty();
+    visible[0] = (focus || !view.firstPerson) && !partyParts[0].empty();
     if (visible[0]) {
         if (view.leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = view.leaderGround;
         for (auto j : partyParts[0]) show(j,distance*distance,0);
     }
     for (unsigned i=1; i<partySize(); ++i) {
         if (partyParts[i].empty()) continue; // A recruit is drawn once by its original rig.
+        if (i==focus && view.firstPerson) continue;
         const auto &ally = view.followers[i-1];
         const auto &member = assets.follower(i);
         const auto height = member.height;
@@ -1341,10 +1359,11 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         // Prevent the camera entering an ally's head. Use a sphere that
         // covers the weapon and the full animation envelope for culling.
         const float depth = dot(relative,ahead);
-        const float leaderDepth = dot(sub(view.feet,eye),ahead);
-        const bool obstructs = !view.firstPerson && depth > 0 && depth < leaderDepth-.3f &&
+        const auto subject=focus ? view.followers[focus-1].feet : view.feet;
+        const float leaderDepth = dot(sub(subject,eye),ahead);
+        const bool obstructs = i!=focus && !view.firstPerson && depth > 0 && depth < leaderDepth-.3f &&
                                std::abs(dot(relative,right)) < member.radius &&
-                               std::abs(ally.feet.z-view.feet.z) < height;
+                               std::abs(ally.feet.z-subject.z) < height;
         if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f)) {
             visible[i] = true;
             bodies[i] = place(ally.feet,ally.facing);
@@ -1369,6 +1388,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     for (unsigned i = 0; i < visitors.size(); ++i) {
         auto &v = visitors[i];
         if (!v.active) continue;
+        if (view.firstPerson && focus && v.partySlot==focus) continue;
         const bool blend = interpolate(v);
         if (v.roomMask && !(view.rooms & v.roomMask) &&
             (!blend || (v.previousRooms && !(view.rooms & v.previousRooms)))) continue;

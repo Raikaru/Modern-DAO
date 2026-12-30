@@ -51,7 +51,7 @@ void Session::pause()
         {"Controls",true,"Movement, interaction and display"},
         {"Inventory",inventory()!=nullptr,inventory() ?
             "Inspect the shared backpack and equipped items" : "No inventory snapshot available"},
-        {"Attack",inventory() && files.tables && controlled()==leaderId(),
+        {"Attack",inventory() && files.tables && canSelectParty(controlled()),
             "Pick a target or use R + Cross during play"}
     };
     if (slotsEnabled) {
@@ -65,6 +65,7 @@ void Session::partyMenu(bool picking)
 {
     std::vector<Choice> rows;
     menu=picking ? Menu::picker : Menu::roster;
+    choices.clear();
     if (picking) rows.push_back({"Continue with this party",true,"Confirm the active group"});
     const auto &actors=files.party;
     auto add=[&](const auto &member) {
@@ -80,9 +81,12 @@ void Session::partyMenu(bool picking)
         if (member.followerState==ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE) role+="  /  Locked";
         if (const auto xp=experience(member.id); xp && *xp>=0 && *xp<2147483648.f)
             role+="  /  XP "+std::to_string(static_cast<int>(*xp));
-        // Keep the saved composition until the full actor, equipment and
-        // animation systems can add and remove actors together.
-        rows.push_back({name,false,std::move(role)});
+        if (const auto *relation=approval(member.id))
+            role+="  /  Approval "+std::to_string(relation->level);
+        const bool selectable=!picking && active && canSelectParty(member.id);
+        if (selectable && !focus) role="Take control  /  "+role;
+        choices.push_back(member.id);
+        rows.push_back({name,selectable,std::move(role)});
     };
     if (actors.pool) {
         for (const auto &member : *actors.pool) if (!member.summoned) add(member);
@@ -246,7 +250,12 @@ void Session::press(Panel::Key button)
             if (cancel) pause();
             else attack(choices.at(selected));
             return;
-        case Menu::roster: case Menu::atlas: case Menu::info: pause(); return;
+        case Menu::roster:
+            if (cancel) pause();
+            else if (choices.at(selected)!=controlled() && !selectParty(choices.at(selected)))
+                partyMenu(false);
+            return;
+        case Menu::atlas: case Menu::info: pause(); return;
         case Menu::inventoryIndex:
             if (cancel) pause();
             else itemList(selected,0);

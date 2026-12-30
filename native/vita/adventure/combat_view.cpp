@@ -12,9 +12,9 @@ using namespace ScriptConst;
 // on input so a later load does not depend on UI layout or target ordering.
 std::optional<unsigned> Session::attackTarget()
 {
-    if (busy() || paused() || !current || requestedDialog || incapacitated(leaderId())) return {};
+    if (busy() || paused() || !current || requestedDialog || incapacitated(controlled())) return {};
     const auto list=opponents();
-    const auto *state=combat.find(leaderId());
+    const auto *state=combat.find(controlled());
     if (state && state->target!=world::unknown) {
         const auto previous=instances.find(state->target);
         if (previous!=instances.end())

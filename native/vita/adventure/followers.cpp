@@ -50,6 +50,17 @@ void Session::applySelection(std::vector<unsigned> ids,bool direct,bool notify)
     if (controlled()!=previous) {
         leaderDirection={};
         leaderTurn.reset();
+        const auto slot=partySlot(controlled()).value_or(0);
+        if (current && slot<current->partySize()) {
+            current->focusParty(slot);
+            // A selection handoff is not a physical exit or arrival.
+            const auto p=current->partyFeet(slot);
+            for (auto &zone : zones) {
+                const auto &o=active.objects.at(zone.index);
+                zone.inside=o.active && p.x>=zone.minX && p.x<=zone.maxX &&
+                    p.y>=zone.minY && p.y<=zone.maxY && active.containsXY(o,{p.x,p.y,p.z});
+            }
+        }
     }
     if (notify) {
         campaign::AreaEvent event;

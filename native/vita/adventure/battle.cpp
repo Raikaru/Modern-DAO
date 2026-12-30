@@ -26,25 +26,29 @@ std::optional<Session::Target> Session::opponent(const campaign::AreaContext &ct
     const auto pos=speakerPosition(index);
     if (!pos || o.type!=world::Type::creature) return {};
     const auto id=states.at(name()).ids.at(o.record);
-    if (id==leaderId() || !hostility.hostile(membership(ctx,id),membership(ctx,leaderId())) ||
+    const auto user=controlled();
+    if (id==user || !hostility.hostile(membership(ctx,id),membership(ctx,user)) ||
         !alive(ctx,id).value_or(false)) return {};
+    const auto source=body(user);
+    if (!source) return {};
     const auto &pack=scene().pack();
     const auto &actor=pack.population.residents[slot->second].actor;
-    const auto feet=scene().physics().feet();
+    const auto feet=source->feet;
     const float dx=pos->x-feet.x,dy=pos->y-feet.y,xy=std::hypot(dx,dy);
-    const Vec3 start{feet.x,feet.y,feet.z+pack.header.height*.5f};
+    const Vec3 start{feet.x,feet.y,feet.z+source->height*.5f};
     const Vec3 ray{dx,dy,pos->z+actor.height*.5f-start.z};
-    return Target{index,xy,xy<=weapon.approach(pack.header.radius+actor.radius),
-                  scene().interactionVisible(start,ray,o.record,slot->second)};
+    return Target{index,xy,xy<=weapon.approach(source->radius+actor.radius),
+                  scene().interactionVisible(start,ray,o.record,slot->second,source->placement())};
 }
 
 std::vector<Session::Target> Session::opponents()
 {
     std::vector<Target> targets;
-    if (!current || busy() || controlled()!=leaderId() || !inventory() || !files.tables) return targets;
-    const auto ctx=context(leaderId());
-    if (!alive(ctx,leaderId()).value_or(false)) return targets;
-    const auto setup=campaign::AttackSetup::load(ctx,leaderId());
+    if (!current || busy() || !inventory() || !files.tables) return targets;
+    const unsigned id=controlled();
+    const auto ctx=context(id);
+    if (!canSelectParty(id) || !alive(ctx,id).value_or(false)) return targets;
+    const auto setup=campaign::AttackSetup::load(ctx,id);
     for (const auto &[index,slot] : residents)
         if (auto t=opponent(ctx,setup,index)) targets.push_back(*t);
     std::stable_sort(targets.begin(),targets.end(),[](const Target &a,const Target &b) {
@@ -58,17 +62,20 @@ void Session::targetMenu()
 {
     choices.clear();
     std::vector<ui::Panel::Choice> rows;
-    const auto setup=campaign::AttackSetup::load(context(leaderId()),leaderId());
+    const auto id=controlled();
+    const auto actor=animationActor(id);
+    if (!actor) return;
+    const auto setup=campaign::AttackSetup::load(context(id),id);
     if (setup.ranged) {
         try {
-            checkBow(MotionActor::hero());
-            (void)ArrowProfile::load(context(leaderId()),leaderId(),setup);
+            checkBow(*actor);
+            (void)ArrowProfile::load(context(id),id,setup);
         } catch (const campaign::UnsupportedScript &error) {
             menu=Menu::info;
             panel.openText("Attack",error.what());
             return;
         }
-    } else if (!scene().hasMotion(MotionActor::hero(),Motion::attack)) {
+    } else if (!scene().hasMotion(*actor,Motion::attack)) {
         menu=Menu::info;
         panel.openText("Attack","This character has no attack animation in the installed scene.");
         return;
@@ -91,16 +98,18 @@ void Session::targetMenu()
 
 bool Session::attack(unsigned index)
 {
-    if (busy() || paused() || !current || controlled()!=leaderId() || requestedDialog ||
+    if (busy() || paused() || !current || requestedDialog ||
         !inventory() || !files.tables) return false;
-    const unsigned id=leaderId();
+    const unsigned id=controlled();
+    const auto actor=animationActor(id);
+    if (!actor || !canSelectParty(id)) return false;
     const auto ctx=context(id);
     const auto setup=campaign::AttackSetup::load(ctx,id);
     if (!alive(ctx,id).value_or(false) || (campaign::effectFlags(ctx,id)&4)) return false;
     if (setup.ranged) {
-        checkBow(MotionActor::hero());
+        checkBow(*actor);
         (void)ArrowProfile::load(ctx,id,setup);
-    } else if (!scene().hasMotion(MotionActor::hero(),Motion::attack)) return false;
+    } else if (!scene().hasMotion(*actor,Motion::attack)) return false;
     const auto target=opponent(ctx,setup,index);
     if (!target || !target->visible) return false;
 

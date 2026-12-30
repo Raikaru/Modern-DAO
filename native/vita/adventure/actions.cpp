@@ -69,7 +69,7 @@ void Session::finishOrder(unsigned id,int result)
     ++totals.ordersFinished;
 }
 
-void Session::advanceCommands(Input &input)
+void Session::advanceCommands(Input &input,Input &leaderInput)
 {
     // Capture IDs before calling a script. Newly issued commands for
     // another actor must not run earlier just because its ID sorts later.
@@ -83,7 +83,7 @@ void Session::advanceCommands(Input &input)
         if (busy() || paused() || requestedDialog) break;
         if (!animationActor(id)) continue;
         try {
-            updateOrder(id,input);
+            updateOrder(id,id==leaderId()?leaderInput:input);
         } catch (const std::runtime_error &error) {
             ++totals.eventErrors;
             deferOrder(id,error.what());
@@ -98,7 +98,7 @@ void Session::updateOrder(unsigned id,Input &input)
     if (!entry.action || entry.action->suspended) return;
     auto &action=*entry.action;
     const auto &command=action.command;
-    if (id==leaderId() && !command.isStatic && command.playerIssued) {
+    if (id==controlled() && !command.isStatic && command.playerIssued) {
         if (action.protectedAction) {
             input.right=input.forward=0;
         } else if (std::hypot(input.right,input.forward)>.001f || input.reset) {

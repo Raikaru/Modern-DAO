@@ -834,7 +834,7 @@ void Session::deliver()
 void Session::crossings()
 {
     if (zones.empty()) return;
-    const auto p=scene().physics().feet();
+    const auto p=scene().partyFeet(partySlot(controlled()).value_or(0));
     // CCCreature::UpdateTriggerSet reports all departures before arrivals.
     for (const bool entering : {false,true}) {
         for (auto &zone : zones) {

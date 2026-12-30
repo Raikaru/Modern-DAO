@@ -371,7 +371,7 @@ private:
     std::optional<Target> opponent(const campaign::AreaContext &ctx,
                                    const campaign::AttackSetup &weapon,unsigned index) const;
     void targetMenu();
-    void advanceCommands(Input &input);
+    void advanceCommands(Input &input,Input &leaderInput);
     void updateOrder(unsigned id,Input &input);
     void advanceAttack(unsigned id,Input &input);
     void advanceAbility(unsigned id,Input &input);

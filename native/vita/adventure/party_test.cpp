@@ -1,5 +1,6 @@
 #include "creation_input.h"
 
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
@@ -66,7 +67,28 @@ void control(const char *directory,int gender,int profession)
     if (stats.eventErrors || stats.triggerErrors || stats.ordersDeferred || stats.pendingReceivers)
         throw std::runtime_error("Selection script failed: "+game.lastError());
     check(game.party().party.at(1).id==ally && game.leaderId()==hero,"Roster changed on selection");
-    std::printf("gender=%d class=%d selection_events=3 approval_enabled=%d\n",
+    using Key=ui::Panel::Key;
+    auto selectFromRoster=[&](unsigned id) {
+        game.pause();
+        game.press(Key::down);
+        game.press(Key::confirm);
+        if (id==ally) game.press(Key::down);
+        game.press(Key::confirm);
+        check(!game.paused() && game.controlled()==id,"Party menu failed to switch actor");
+        check(game.scene().focusedParty()==unsigned(id==ally),"Camera did not follow selected actor");
+    };
+    selectFromRoster(ally);
+    const auto initial=game.scene().partyFeet(1),player=game.scene().partyFeet(0);
+    Input stick;
+    stick.right=.8f;
+    for (unsigned i=0;i<8;++i) game.tick(stick);
+    const auto after=game.scene().partyFeet(1),heroAfter=game.scene().partyFeet(0);
+    check(std::hypot(after.x-initial.x,after.y-initial.y)>.1f &&
+          std::hypot(heroAfter.x-player.x,heroAfter.y-player.y)<.001f,
+          "Companion movement controlled the wrong capsule");
+    selectFromRoster(hero);
+    check(!stats.eventErrors && !stats.triggerErrors && !stats.ordersDeferred,"Party command failed");
+    std::printf("gender=%d class=%d selection_events=5 approval_enabled=%d\n",
                 gender,profession,int(bool(before)));
 }
 } // namespace
