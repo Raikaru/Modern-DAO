@@ -280,11 +280,21 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
         statistics->write(ctx,writes,id,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT,0,false,ctx.immortal(id));
     if (plan.death && posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
     if (plan.pause && *plan.pause) return deferOrder(id,"Effect requires animation pause");
-    if (plan.play && plan.play->animation) {
-        const auto row=resolveAnimation(actor,unsigned(plan.play->animation));
+    // The PC animation controller follows Anim_base.TransitionTo after
+    // each one-shot. Schedule the next pose before the scene advances,
+    // without restarting the subaction clock or moving its death event.
+    unsigned requested=plan.play ? unsigned(plan.play->animation) : 0;
+    if (!requested && plan.status==campaign::EffectStage::running && action.playing>1 &&
+        scene().motionEnding(actor,unsigned(action.playing))) {
+        const auto next=files.tables->number(0,action.playing,0xffc372e7).value_or(0);
+        if (next!=~0u && next!=unsigned(action.playing)) requested=next;
+    }
+    if (requested) {
+        const auto row=resolveAnimation(actor,requested);
         if (!row) return deferOrder(id,"Missing campaign effect animation");
         if (row==1) current->stopMotion(actor);
-        else if (!current->playMotion(actor,row)) return deferOrder(id,"Cannot start campaign effect");
+        else if (!current->playMotion(actor,row,0,looping(*files.tables,int(row))))
+            return deferOrder(id,"Cannot start campaign effect");
         action.playing=int(row);
     }
     plan.commit(step,*files.effects);
