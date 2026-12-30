@@ -437,6 +437,44 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         attached = std::move(chosen->texels);
         chosen.reset();
     }
+    // Decide which placements will add a rig before growing any animation
+    // buffers. The previous scene is still resident during a transition.
+    // Growing a partly built sample vector can temporarily require both
+    // its old and its doubled allocation on the Vita's small heap.
+    std::size_t samples = data.placeables.motions.samples.size();
+    std::size_t skins = data.skins.size();
+    auto countRig = [&](const AssetPack &actor) {
+        samples += actor.placeables.motions.samples.size();
+        skins += actor.skins.size();
+    };
+    for (const auto &actor : travelling) countRig(actor);
+    if (!staged.empty()) {
+        using Placement = std::array<float,4>;
+        std::vector<Placement> occupied;
+        occupied.reserve(data.population.count+avatar.encounters.size());
+        for (unsigned i=0; i<data.population.count; ++i) {
+            const auto &a = data.population.residents[i].actor;
+            occupied.push_back({a.spawn[0],a.spawn[1],a.spawn[2],a.yaw});
+        }
+        for (auto &encounter : staged) {
+            auto &places = encounter.placements;
+            auto next = places.begin();
+            for (const auto *p : places) {
+                // An existing map placement takes precedence even when
+                // another instance of the same actor needs a new rig.
+                const Placement point{p->feet[0],p->feet[1],p->feet[2],p->yaw};
+                if (std::find(occupied.begin(),occupied.end(),point)!=occupied.end()) continue;
+                occupied.push_back(point);
+                *next++ = p;
+            }
+            places.erase(next,places.end());
+            if (places.empty()) encounter.pack = {};
+            else countRig(encounter.pack);
+        }
+    }
+    require(samples<=4*dpl::byteLimit/sizeof(dpl::MotionSample),"TOO MANY ACTOR SAMPLES");
+    data.placeables.motions.samples.reserve(samples);
+    data.skins.reserve(skins);
     const auto attach = [&](AssetPack &actor, const TemplateActorSelection &selection,
                             const EncounterSelection *placement) {
         data.appendActor(actor,selection,placement);
@@ -448,15 +486,6 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     for (auto &encounter : staged) {
         unsigned rig = world::unknown;
         for (const auto *p : encounter.placements) {
-            // The map may already have this actor. Preserve that binding,
-            // even if another actor in the same group needs a new rig.
-            bool present = false;
-            for (unsigned i=0; i<data.population.count; ++i) {
-                const auto &a = data.population.residents[i].actor;
-                if (!data.arrivalRig(i) && a.yaw==p->yaw && std::equal(p->feet,p->feet+3,a.spawn))
-                    present = true;
-            }
-            if (present) continue;
             if (rig==world::unknown) {
                 rig = data.rigCount();
                 attach(encounter.pack,p->character,p);

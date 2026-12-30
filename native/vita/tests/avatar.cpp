@@ -368,6 +368,18 @@ void encounters()
     auto distinct = AssetPack::loadResource(path,"start",true,1u<<20,byRecord);
     check(distinct.rigCount()==3 && distinct.rigFor(2)==2 && distinct.streamed.attachedBytes==12,
           "local equipment override discarded");
+    auto overlap = byRecord;
+    overlap.encounters[1].feet[0] = overlap.encounters[0].feet[0];
+    auto once = AssetPack::loadResource(path,"start",true,1u<<20,overlap);
+    once.validate();
+    check(once.rigCount()==2 && once.streamed.attachedBytes==4 &&
+          once.encounters.front().sourceRecord==21,
+          "Coincident staged actors replaced or duplicated the first rig");
+    overlap.encounters[1].yaw = 1;
+    auto turned = AssetPack::loadResource(path,"start",true,1u<<20,overlap);
+    turned.validate();
+    check(turned.rigCount()==3 && turned.streamed.attachedBytes==12,
+          "A separate actor facing was merged into the first rig");
     area.objects[1].tag = 7;
     area.objects[1].feet = area.objects[0].feet;
     check(!placedEncounter(area,1,path),"Ambiguous location accepted as an encounter");
