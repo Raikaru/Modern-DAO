@@ -135,6 +135,7 @@ class MaterialPass : public IMemoryFootprint
     // Range descriptors are immutable between shader resolutions. Per-draw
     // state, including the offset into the parameter pool, stays separate.
     MaterialParameterBlock uploadLayout;
+    unsigned long long parameterLayout = 0;
 #endif
 };
 } // namespace Graphics

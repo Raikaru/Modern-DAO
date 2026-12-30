@@ -56,6 +56,68 @@ void overrides()
 
 // Compare against the live three-way lookup, including repeated node
 // identities and null handles. Refresh overrides between consecutive passes.
+void orderedBindings()
+{
+    using Bindings = dao::port::MaterialBindings;
+    struct Request
+    {
+        int calls = 0;
+        int GetType() { ++calls; return 1; }
+    } request;
+    Bindings bindings;
+    std::map<unsigned, float> values{{1, 1.f}, {32, 32.f}, {7, 7.f}};
+    std::map<unsigned, float *> overrides;
+    float first = 12.f, second = 15.f;
+    bindings.start(&values, 0);
+    auto read = [&](Bindings::Slot *slot, unsigned name) {
+        require(Bindings::Slot::type(slot, &request) == 1);
+        auto [local, fallback] = bindings.find<1>(name, overrides, values, slot);
+        return local ? *local : fallback;
+    };
+
+    // 1 and 32 hash to the same entry. Repeated requests for a name are
+    // distinct slots, and inserting an override must invalidate both.
+    auto *slots = bindings.beginPass(1, 32);
+    require(slots);
+    for (int i = 0; i < 4; ++i)
+    {
+        require(read(slots, 1) == &values.at(1));
+        require(read(slots + 1, 32) == &values.at(32));
+        require(read(slots + 31, 1) == &values.at(1));
+    }
+    require(request.calls == 3);
+    overrides[1] = &first;
+    bindings.forget(1);
+    require(read(slots, 1) == &first && read(slots + 31, 1) == &first);
+    overrides[1] = &second;
+    require(read(slots, 1) == &second);
+    bindings.forget(1);
+    overrides.erase(1);
+    require(read(slots, 1) == &values.at(1) && read(slots + 31, 1) == &values.at(1));
+
+    // A reload can keep the pass address and change the parameter list.
+    slots = bindings.beginPass(2, 3);
+    require(read(slots, 7) == &values.at(7));
+    require(read(slots + 2, 2) == nullptr);
+    values.clear();
+    values.emplace(7, 70.f);
+    bindings.start(&values, 1);
+    require(read(bindings.beginPass(2, 3), 7) == &values.at(7));
+    std::map<unsigned, float> other{{7, 700.f}};
+    bindings.start(&other, 1);
+    auto location = bindings.find<1>(7, overrides, other, bindings.beginPass(2, 3));
+    require(location.second == &other.at(7));
+
+    // An oversized or unversioned pass has a checked lookup for every
+    // request and cannot leave a hashed entry in a later ordered layout.
+    require(!bindings.beginPass(3, 33));
+    require(bindings.find<1>(7, overrides, other).second == &other.at(7));
+    require(!bindings.beginPass(0, 1));
+    bindings.clear();
+    bindings.start(&values, 1);
+    require(read(bindings.beginPass(2, 3), 7) == &values.at(7));
+}
+
 void materialOrder()
 {
     struct Node
@@ -128,6 +190,7 @@ int main()
 {
     overrides();
     interleavedTypes();
+    orderedBindings();
     materialOrder();
     std::puts("material binding tests passed");
 }

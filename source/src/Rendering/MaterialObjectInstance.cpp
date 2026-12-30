@@ -3,6 +3,9 @@
 
 #include "PCH/GraphicsPCH.h"
 #include "Graphics/MaterialObjectInstance.h"
+#ifdef DAO_LINUX_ENGINE
+#include <cstdlib>
+#endif
 #include "Graphics/Material.h"
 #include "Graphics/MaterialSemantic.h"
 #include "Graphics/MaterialParam.h"
@@ -503,13 +506,24 @@ void Graphics::MaterialStateOverride::ApplyToPass(MaterialPassStateArray::PassBi
 #ifdef DAO_LINUX_ENGINE
 namespace
 {
+using BindingSlot = dao::port::MaterialBindings::Slot;
+
+bool useOrderedBindings()
+{
+    static const bool enabled = [] {
+        const char *setting = std::getenv("DAO_MATERIAL_PLAN");
+        return !setting || setting[0] != '0';
+    }();
+    return enabled;
+}
+
 // Follow providers on every draw. They may borrow values, and empty
 // overrides fall back to the material's current defaults.
 template<unsigned Kind, class Providers, class Defaults>
 bool applyValue(MaterialInstance &object, Graphics::ParameterRequest *request, Graphics::MaterialParameterBlock *block,
-                Providers &providers, Defaults &defaults)
+                Providers &providers, Defaults &defaults, BindingSlot *slot)
 {
-    const auto [local, fallback] = object.bindings.find<Kind>(request->nameId, providers.entries, defaults.entries);
+    const auto [local, fallback] = object.bindings.find<Kind>(request->nameId, providers.entries, defaults.entries, slot);
     const auto value = local ? (*local)->Get() : fallback;
     if (!value)
         return false;
@@ -518,13 +532,13 @@ bool applyValue(MaterialInstance &object, Graphics::ParameterRequest *request, G
 }
 
 bool applyBinding(MaterialInstance &object, Graphics::MaterialObject &material,
-                  Graphics::ParameterRequest *request, Graphics::MaterialParameterBlock *block)
+                  Graphics::ParameterRequest *request, Graphics::MaterialParameterBlock *block, BindingSlot *slot)
 {
-    switch (request->GetType())
+    switch (BindingSlot::type(slot, request))
     {
     case 0: {
         const auto [local, fallback] = object.bindings.find<0>(request->nameId, object.textureParameters.entries,
-                                                              material.textureDefaults.entries);
+                                                              material.textureDefaults.entries, slot);
         if (!local && !fallback)
             return false;
         // Preserve the original two texture binding widths.
@@ -532,12 +546,12 @@ bool applyBinding(MaterialInstance &object, Graphics::MaterialObject &material,
         return true;
     }
     case 1:
-        return applyValue<1>(object, request, block, object.floatProviders, material.floatDefaults);
+        return applyValue<1>(object, request, block, object.floatProviders, material.floatDefaults, slot);
     case 2:
-        return applyValue<2>(object, request, block, object.vector4Providers, material.vector4Defaults);
+        return applyValue<2>(object, request, block, object.vector4Providers, material.vector4Defaults, slot);
     case 3: {
         const auto [local, fallback] = object.bindings.find<3>(request->nameId, object.vector4ArrayProviders.entries,
-                                                              material.vector4ArrayDefaults.entries);
+                                                              material.vector4ArrayDefaults.entries, slot);
         auto *array = local ? (*local)->Get() : fallback;
         if (!array || (local && !array->DataOrNull()))
             return false;
@@ -546,7 +560,7 @@ bool applyBinding(MaterialInstance &object, Graphics::MaterialObject &material,
     }
     case 5: {
         const auto [local, fallback] = object.bindings.find<5>(request->nameId, object.matrixProviders.entries,
-                                                              material.matrixDefaults.entries);
+                                                              material.matrixDefaults.entries, slot);
         const auto *matrix = local ? (*local)->Get() : fallback ? *fallback : nullptr;
         if (!matrix)
             return false;
@@ -571,14 +585,19 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
         pass->parameterRequests.GetRange(&cur, &end);
 #ifdef DAO_LINUX_ENGINE
         MaterialObject *defaults = materialObject.Get();
+        BindingSlot *ordered = nullptr;
         if (cur != end && defaults)
+        {
             bindings.start(defaults, defaults->parameterRevision);
+            ordered = bindings.beginPass(useOrderedBindings() ? pass->parameterLayout : 0,
+                                         static_cast<unsigned>(end - cur));
+        }
 #endif
         for (; cur < end; ++cur)
         {
             ParameterRequest *request = *cur;
 #ifdef DAO_LINUX_ENGINE
-            if (defaults && applyBinding(*this, *defaults, request, block))
+            if (defaults && applyBinding(*this, *defaults, request, block, ordered ? ordered++ : nullptr))
                 continue;
 #endif
             if (!ProvideParameter(request, block))

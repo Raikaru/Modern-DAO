@@ -2,6 +2,9 @@
 // (tools/tu_restore.py).
 
 #include "PCH/GraphicsPCH.h"
+#ifdef DAO_LINUX_ENGINE
+#include <atomic>
+#endif
 #include "Graphics/MaterialParameterBlock.h"
 #ifdef DAO_LINUX_ENGINE
 #include "Eclipse/IGraphicsInternal.h"
@@ -826,6 +829,11 @@ void Graphics::MaterialPass::ResolveParameters()
         }
     }
 
+#ifdef DAO_LINUX_ENGINE
+    // A lifetime and reload stamp, independent of pass and array addresses.
+    static std::atomic<unsigned long long> nextLayout{1};
+    parameterLayout = nextLayout.fetch_add(1, std::memory_order_relaxed);
+#endif
     parameterRequests.Clear(false);
     artTextureParameters.Clear(false);
 

@@ -6,6 +6,7 @@ Use this harness to compare two release builds of `dao_game` under the same Linu
 
 The Linux campaign also supports same-binary comparisons of
 [camera plane tests](VIEW_PLANES.md),
+[material requests in pass order](ORDERED_BINDINGS.md),
 [material ordering and camera flag clearing](SUBMISSION_ORDER.md)
 and [repeated shader and texture bindings](QUEUE_BINDINGS.md).
 Keep all other options fixed when comparing a pair.

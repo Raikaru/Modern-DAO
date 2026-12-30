@@ -7,6 +7,10 @@ or clearing its defaults invalidates all cached locations. A hash collision
 repeats the map search. The cache allocates 32 slots on the first relevant
 draw of each instance.
 
+For the newer [request order cache](ORDERED_BINDINGS.md), each resolved
+pass with up to 32 requests can use these slots without hash collisions.
+The comparison below records the earlier name cache.
+
 ## Live CPU comparison
 
 These are Linux VM diagnostics of the actual campaign at 1024 × 768, using
