@@ -27,7 +27,11 @@ struct Module {
     std::string handler, clientHandler;
     Locals defaults;
     std::vector<Map> maps;
-    std::set<std::string> cutscenes; // Installed literal references, no content.
+    std::set<std::string> cutscenes; // Installed names, no scene content.
+    // Missing on older packs where the scene index only had literals
+    // referenced by the module. An absent entry in a known map means
+    // that the scene has no completion script.
+    std::optional<std::map<std::string,std::string>> cutsceneEnds;
     Scripts scripts;
     std::optional<std::vector<std::string>> packages;
     std::set<std::string,std::less<>> chunkLayouts; // globally visible outdoor rooms
@@ -40,6 +44,8 @@ struct Module {
     // The event scheduler owns ordering, elapsed delay, and commit. Only
     // deliver due signals addressed to the given module instance here.
     AreaEffects receive(AreaContext context, const Signal &signal) const;
+    void bindCutscenes(AreaContext &context) const;
+    AreaEffects finishCutscene(AreaContext context, std::string_view resource) const;
     world::Bytes encode() const;
     static Module decode(const world::Bytes &bytes);
 };

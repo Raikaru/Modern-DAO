@@ -1,24 +1,34 @@
 # Staged new-game startup
 
-Use [the worksheet replay](WORKSHEETS.md) with the complete set of
-private packs and converted area records. It runs the isolated handlers
-and also replays a fresh game as one transaction.
+Build a fresh catalog and plots directly from the installation. The
+empty DVI5 and DVP1 contain only installed rules. They have no save
+slots, character records, or saved plot overrides.
+
+```sh
+"$BIN/dao_item_collect" "$GAME" "$WORK/rules.dvi" --new-game
+"$BIN/dao_plot_collect" "$GAME" "$WORK/rules.dvp"
+"$BIN/dao_module_collect" "$GAME" "$GAME/modules/single player/singleplayer.cif" "$WORK/rules.dvm"
+```
+
+Use [the worksheet replay](WORKSHEETS.md) to check the three module
+handlers in isolation without creating a character. The interactive
+path also needs a callback to bind the new hero.
 
 ```cpp
 #include "campaign/startup.h"
 
 // ctx supplies the unique module ID, map and pin lookups, settings,
 // plots, bank, worksheets, and any recorded time or random inputs.
-auto startup = dao::vita::campaign::startNewGame(definition, ctx);
+auto startup = dao::vita::campaign::startNewGame(definition, ctx, playerId, bindHero);
 auto travel = existingTravel;
 for (auto &event : startup.events)
     travel.apply(event.effects.map, {});
 ```
 
 The host must validate all requests before committing the resulting
-state. Keep the new module, hostility, linked minimaps and shared
+state. Keep the new module, hostility, plots, linked minimaps and shared
 character stage from `startup`. Advance the host RNG only by
-`startup.randomConsumed`. Local writes, group changes and minimap links
+`startup.randomConsumed`. Locals, plot writes, group changes and minimap links
 in the event records have already been applied to that result. The host
 still owns user interface, cutscene and preload requests, additional
 signals, the travel state shown above, and the rendering of the area.
@@ -30,9 +40,28 @@ read-only.
 [CCModule::Load](../../../source/src/World/CCModule.cpp) queues load
 and start before executing character-stage selection immediately.
 The portable adapter instantiates a new module ID with its authored
-locals. It runs the three handlers in delivery order with writes and
-consumed random words visible to later handlers. The active world must
-be empty. Do not call the new-game helper for a saved session.
+locals. Start with an empty world. After event 63 the loading controller
+creates a party and loads `default_player.utc`. The `bindHero(AreaContext &)`
+callback supplies this fresh player before the regular event queue runs.
+Supply actor, inventory, property and lookup services with a lifetime
+covering the full transaction. Keep `area.id` invalid during this step.
+The event order is 63, 20, 19 and 8. The last event uses the player ID as
+source, the module as recipient and the hero as creator. The separate
+two-argument diagnostic overload only runs 63, 20 and 19.
+
+For normal playback call `definition.finishCutscene(ctx, resource)` at
+the end of a requested scene and commit the returned effects. To use the
+engine's headless path set `ctx.skipCutscenes = true` instead. In that
+mode `LOADCUTSCENE` runs the CUT completion script synchronously with
+an invalid self object and records the skipped resource. Module events
+bind the lookup automatically. For other handlers call
+`definition.bindCutscenes(ctx)`. Legacy DVMs remain readable but lack
+the completion metadata.
+
+The creation request contains the target actor, mode and import flag.
+Send character-generation events with `creationEvent`. This helper
+places the hero in object slot zero and uses the module as both sender
+and recipient, following `GUICharGen` and `GUICharGenBase`.
 
 The shared stage uses the command-supplied area and party worksheet
 or the original defaults in
@@ -57,7 +86,7 @@ in either direction, skipping missing or different-sized entries.
 
 ## Measured checks
 
-The private base-game replay used default settings and no actor or
+The initial base-game diagnostic used default settings and no actor or
 loaded gameplay area. The same module instance processed each event.
 
 | Event | VM instructions | Engine commands | Local writes | Other results |
@@ -71,3 +100,14 @@ this replay. The primary map was selected with its UI initially closed.
 The test confirmed the cutscene resource exists. It did not render a
 cutscene, create a character, simulate combat or enter a playable area.
 The numbers are interpreter work counts, independent of GPU speed.
+
+A separate fresh x86-64 host probe used the zero-snapshot catalog
+and plots, the original default player and no gameplay area. Both
+the inline skip and the deferred completion of `game_intro.cut`
+ran `gen00cs_cutscene_end`. The inline module start took 1,625
+instructions and 178 commands. The deferred start used 793 instructions
+and 82 commands, followed by 832 instructions and 96 commands in the
+completion handler. Both routes wrote one plot and requested new
+character creation for the hero with import disabled. The player entry
+event completed in 157 instructions and eight commands. These checks
+cover scripting, with no movie playback or device timing measurements.

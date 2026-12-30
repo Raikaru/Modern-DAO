@@ -22,8 +22,8 @@ event handlers and initial variable table. The 130 variable records in
 the tested installation produce 124 distinct locals. Repeated assignments
 take effect in file order. Unbound object references remain invalid.
 The loader follows installed NCS resource constants from the entry
-handler, including nested calls. It records installed cutscene names for
-resource lookup. The runtime keeps the original game data separate from
+handler, including nested calls. The new pack indexes all installed CUT
+names and records their completion callbacks. The runtime keeps the original game data separate from
 application code. It does not bundle cutscenes, translations or map art.
 
 [CCModule](../../../source/src/World/CCModule.cpp) runs character-stage
@@ -35,7 +35,9 @@ scripts. The later interaction probes use a saved party, authored area
 placements and initial module defaults. State from one probe never leaks
 into another. These checks do not simulate an entire saved session.
 
-The tested pack contains 16 installed scripts, six maps with 97 pins
+The original pack contained 16 installed scripts. Adding three distinct
+completion scripts gives 19, covering 246 callbacks among 2,585 scenes.
+The tested pack contains six maps with 97 pins
 and 68 trails with 508 points. Map positions are authored pixels. The
 loader retains area tags, waypoint overrides, state and localization IDs.
 The original game VM decides which map state changes to request and

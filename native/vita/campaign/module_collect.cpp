@@ -41,14 +41,29 @@ void collectScripts(const data::Installation &game, Module &result)
 {
     std::set<std::string> pending{result.handler};
     if (!result.clientHandler.empty()) pending.insert(result.clientHandler);
+    // A plot, dialogue, or area script can request a scene that never
+    // appears as a literal in the module scripts. Record just the name
+    // and the end callback that the PC runs on completion or skip.
+    auto &callbacks = result.cutsceneEnds.emplace();
+    for (const auto &file : game.list("",".cut")) {
+        const Gff scene(game.read(file),"CUT ");
+        result.cutscenes.insert(file);
+        const auto root = scene.root();
+        if (!root.has(CutsceneEndScript)) continue;
+        auto end = data::lower(root.text(CutsceneEndScript));
+        if (end.empty()) continue;
+        if (end.size() > 4 && end.substr(end.size()-4) == ".ncs") end.resize(end.size()-4);
+        if (!world::resourceName(end) || !game.contains(end+".ncs"))
+            throw std::runtime_error("Missing cutscene completion script");
+        callbacks.emplace(file,end);
+        pending.insert(std::move(end));
+    }
     while (!pending.empty()) {
         auto name = *pending.begin();
         pending.erase(pending.begin());
         result.scripts.add(name, game.read(name + ".ncs"));
         for (auto &literal : result.scripts.references(name)) {
             const auto ref = data::lower(literal);
-            if (ref.size() > 4 && ref.substr(ref.size()-4) == ".cut" && game.contains(ref))
-                result.cutscenes.insert(ref);
             if (ref.size() <= 4 || ref.substr(ref.size()-4) != ".ncs") continue;
             const auto dependency = ref.substr(0, ref.size()-4);
             // Some shared branches reference other campaigns. Keep only
@@ -160,6 +175,7 @@ int collectModule(int argc, char **argv)
     }
     std::printf("maps=%zu pins=%zu trails=%zu points=%zu\n", module.maps.size(), pins, trails, points);
     std::printf("packages=%zu chunk_layouts=%zu\n",module.packages->size(),module.chunkLayouts.size());
+    std::printf("cutscenes=%zu end_scripts=%zu\n",module.cutscenes.size(),module.cutsceneEnds->size());
     std::printf("module_scripts=%zu locals=%zu bytes=%zu\n", module.scripts.resources().size(),
                 v.integers.size() + v.reals.size() + v.strings.size() + v.objects.size() + v.resources.size(),
                 bytes.size());

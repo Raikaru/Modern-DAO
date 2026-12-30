@@ -95,6 +95,7 @@ enum AreaCommand {
     GetNearest = 433, GetNearestByGroup = 436, GetNearestByHostility = 127,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
+    StartCharacterCreation = 746,
     DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
     GetPartyPool = 395, FollowerState = 399,
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
@@ -160,7 +161,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     int parameter{};
     bool ambient{};
 
-    void invoke(std::string name, unsigned self)
+    void invoke(std::string name, unsigned self, bool valid = true)
     {
         if (vm.nestingLevel >= 9) throw std::runtime_error("Area script nesting limit");
         name = key(std::move(name));
@@ -173,7 +174,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         Resource binding(name, programs.find(name), vm.stack.sp);
         const bool outermost = vm.nestingLevel == -1;
         ++out.scripts;
-        if (!vm.RunScript(name.c_str(), int(self), 1, current->type) || failed) {
+        if (!vm.RunScript(name.c_str(), int(self), int(valid), valid ? current->type : -1) || failed) {
             if (binding.rejectedOpcode == Scripting::VMOpcode::ReserveSpace &&
                 binding.rejectedSubtype >= Scripting::ScriptType::EngineStructureArray &&
                 binding.rejectedSubtype < Scripting::ScriptType::EngineStructureArray + 10)
@@ -846,6 +847,15 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         request.lastOption = integer();
         if (!context.hasCutscene) throw UnsupportedScript("Missing cutscene lookup");
         if (!context.hasCutscene(request.resource)) return;
+        if (context.skipCutscenes) {
+            // LOADCUTSCENE's disableCutscenes branch runs the CUT end
+            // script synchronously before the calling script resumes.
+            if (!context.cutsceneEndScript) throw UnsupportedScript("Missing cutscene callback lookup");
+            auto end = context.cutsceneEndScript(request.resource);
+            out.skippedCutscenes.push_back(request.resource);
+            if (!end.empty()) invoke(std::move(end),~0u,false);
+            return;
+        }
         if (out.cutscene || tags->Size() > ids->Size()) invalid();
         for (int i = 0; i < tags->Size(); ++i) {
             auto *tag = *tags->GetStringVector()->At(i);
@@ -1539,6 +1549,12 @@ public:
             (actor(context.owner.id) && context.owner.type != ScriptConst::OBJECT_TYPE_CREATURE) ||
             actor(context.module.id)) invalid();
         invoke(context.handler, context.owner.id);
+        return finish();
+    }
+
+    AreaEffects standalone(std::string name)
+    {
+        invoke(std::move(name),~0u,false);
         return finish();
     }
 
@@ -2782,6 +2798,23 @@ public:
         case AreaTransition: arity(2); transition(); break;
         case LoadCutscene: arity(6); loadCutscene(); break;
         case PreloadCharacterCreation: arity(0); out.preloadCharacterCreation = true; break;
+        case StartCharacterCreation: {
+            arity(3);
+            const auto actor = object();
+            const int mode = integer();
+            const bool import = integer() != 0;
+            if (mode == 0 && (context.startupCutsceneRequested ||
+                (context.readSetting && context.readSetting("DebugOptions","SkipCharGen") == "1"))) break;
+            if (!creature(actor)) break;
+            if (mode == 1) {
+                const auto level = levelState(actor);
+                if (!level.autoLevel || *level.autoLevel)
+                    throw UnsupportedScript("Automatic level-up requires a host");
+            }
+            if (out.characterCreation) throw UnsupportedScript("Concurrent character creation");
+            out.characterCreation = CharacterCreation{actor,mode,import};
+            break;
+        }
         case SetPartyPicker: arity(1); out.partyPickerStatus = integer(); break;
         case ShowPartyPicker: arity(0); out.showPartyPicker = true; break;
         case LinkAreaMinimaps:
@@ -2877,6 +2910,12 @@ const std::vector<std::uint8_t> &Scripts::find(std::string name) const
 AreaEffects Scripts::dispatch(const AreaContext &context, const AreaEvent &event) const
 {
     return std::make_unique<Commands>(*this, context, event)->run();
+}
+AreaEffects Scripts::standalone(const AreaContext &context, std::string name) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->standalone(std::move(name));
 }
 AreaEffects Scripts::converse(const AreaContext &context, Conversation &state, const DialogTurn &turn) const
 {

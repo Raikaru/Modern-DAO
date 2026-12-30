@@ -10,6 +10,14 @@ using binary::require;
 constexpr unsigned magic = 0x314d5644; // DVM1
 constexpr unsigned hasPackages = 0x80000000u;
 constexpr unsigned hasChunks = 0x40000000u;
+constexpr unsigned hasCutsceneEnds = 0x20000000u;
+
+std::string sceneName(std::string_view name)
+{
+    std::string lower(name);
+    for (auto &c : lower) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+    return lower;
+}
 
 template<class Map, class Write>
 void writeMap(binary::Writer &output, const Map &map, Write write)
@@ -132,6 +140,28 @@ ScriptObject Module::instantiate(unsigned id) const
     return result;
 }
 
+void Module::bindCutscenes(AreaContext &context) const
+{
+    if (!context.hasCutscene) context.hasCutscene = [this](std::string_view name) {
+        return cutscenes.count(sceneName(name)) != 0;
+    };
+    if (!context.cutsceneEndScript) context.cutsceneEndScript = [this](std::string_view name) {
+        const auto key = sceneName(name);
+        if (!cutsceneEnds || !cutscenes.count(key)) throw UnsupportedScript("Missing cutscene metadata");
+        auto it = cutsceneEnds->find(key);
+        return it == cutsceneEnds->end() ? std::string{} : it->second;
+    };
+}
+
+AreaEffects Module::finishCutscene(AreaContext context, std::string_view resource) const
+{
+    bindCutscenes(context);
+    if (!context.packages && packages) context.packages = &*packages;
+    auto end = context.cutsceneEndScript(resource);
+    if (end.empty()) return {};
+    return scripts.standalone(context,std::move(end));
+}
+
 AreaEffects Module::receive(AreaContext context, const Signal &signal) const
 {
     if (signal.recipient != context.module.id || signal.recipient == ~0u ||
@@ -141,11 +171,7 @@ AreaEffects Module::receive(AreaContext context, const Signal &signal) const
     // The sender lives in event.creator and may already be unloaded.
     context.owner = context.module;
     if (!context.packages && packages) context.packages = &*packages;
-    if (!context.hasCutscene) context.hasCutscene = [this](std::string_view name) {
-        std::string lower(name);
-        for (auto &c : lower) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
-        return cutscenes.count(lower) != 0;
-    };
+    bindCutscenes(context);
     context.handler = signal.event.script.empty() ? handler : signal.event.script;
     const auto suffix = context.handler.find('.');
     if (suffix != std::string::npos && world::equal(context.handler.substr(suffix), ".ncs"))
@@ -179,7 +205,7 @@ world::Bytes Module::encode() const
     for (auto &cut : cutscenes) out.write(cut);
     require(scripts.resources().size() <= 4096);
     out.number(unsigned(scripts.resources().size()) | (packages ? hasPackages : 0) |
-               (chunkLayouts.empty() ? 0 : hasChunks));
+               (chunkLayouts.empty() ? 0 : hasChunks) | (cutsceneEnds ? hasCutsceneEnds : 0));
     for (const auto &[name,code] : scripts.resources()) {
         out.write(name);
         out.write(code);
@@ -192,6 +218,7 @@ world::Bytes Module::encode() const
         out.count(chunkLayouts);
         for (const auto &layout : chunkLayouts) out.write(layout);
     }
+    if (cutsceneEnds) writeMap(out,*cutsceneEnds,text);
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -222,7 +249,7 @@ Module Module::decode(const world::Bytes &bytes)
                 world::resourceName(cut.substr(0, cut.size()-4)) && result.cutscenes.insert(cut).second);
     }
     const auto descriptor = in.number();
-    const auto count = descriptor & ~(hasPackages | hasChunks);
+    const auto count = descriptor & ~(hasPackages | hasChunks | hasCutsceneEnds);
     require(count && count <= 4096);
     for (auto n = count; n; --n) {
         auto name = in.text();
@@ -241,6 +268,12 @@ Module Module::decode(const world::Bytes &bytes)
             auto layout = in.text();
             require(world::resourceName(layout) && result.chunkLayouts.insert(layout).second);
         }
+    }
+    if (descriptor & hasCutsceneEnds) {
+        auto &ends = result.cutsceneEnds.emplace();
+        readMap(in,ends,text);
+        for (const auto &[name,script] : ends)
+            require(result.cutscenes.count(name) && result.scripts.resources().count(script));
     }
     require(in.pos == bytes.size());
     result.scripts.find(result.handler);

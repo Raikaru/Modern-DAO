@@ -123,6 +123,8 @@ struct AreaContext {
     std::function<std::string(std::string_view, std::string_view)> readSetting;
     bool startupCutsceneRequested{};
     std::function<bool(std::string_view)> hasCutscene;
+    bool skipCutscenes{};
+    std::function<std::string(std::string_view)> cutsceneEndScript;
     const Plots *plots{};
     unsigned plotSnapshot{~0u}; // New campaign unless a saved overlay is selected
     const ScriptBank *bank{};
@@ -238,6 +240,11 @@ struct CutsceneRequest {
     int firstOption, lastOption;
     std::vector<Object> bindings;
 };
+struct CharacterCreation {
+    unsigned actor;
+    int mode; // 0 new character, 1 level up
+    bool enableImport;
+};
 struct PopupRequest {
     int message{}, row{}, inputText{};
     unsigned object{~0u};
@@ -295,6 +302,8 @@ struct AreaEffects {
     std::vector<MapChange> map;
     std::optional<Journey> journey;
     std::optional<CutsceneRequest> cutscene;
+    std::vector<std::string> skippedCutscenes;
+    std::optional<CharacterCreation> characterCreation;
     std::optional<int> partyPickerStatus;
     bool showPartyPicker{};
     bool preloadCharacterCreation{};
@@ -375,6 +384,8 @@ public:
     // Resource constants only. Runtime-computed references are not inferred.
     std::vector<std::string> references(std::string name) const;
     AreaEffects dispatch(const AreaContext &context, const AreaEvent &event) const;
+    // RunScript(name, OBJECT_INVALID, false, -1), used by cutscene completion.
+    AreaEffects standalone(const AreaContext &context, std::string name) const;
     // Run one complete dialogue turn, sharing uncommitted script state
     // across all gates and actions. A failed turn leaves the cursor intact.
     AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;

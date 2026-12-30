@@ -8,6 +8,7 @@
 #include "campaign/startup.h"
 #include "campaign/party.h"
 #include "campaign/stage.h"
+#include "campaign/test_program.h"
 #include "Game/ScriptConstants.h"
 #include "data/resources.h"
 #include "Scripting/VMOpcodes.h"
@@ -612,6 +613,46 @@ void startup()
     check(started.events[1].effects.groupChanges.empty() && started.events[2].effects.groupChanges.empty());
     check(started.minimapLinks.size() == 3 && started.minimapLinks.front().first == "a" &&
           started.minimapLinks.front().second == "b");
+    ctx.random.push_back(46);
+    auto fresh = startNewGame(module,ctx,0,[](AreaContext &input) {
+        check(input.module.locals.integers.at("n") == 5 && input.hero == ~0u);
+        input.hero = input.controlled = input.leader = 7;
+        input.party.push_back({7,"hero"});
+    });
+    check(fresh.events.size() == 4 && fresh.events.back().type == ScriptConst::EVENT_TYPE_ENTER &&
+          fresh.randomConsumed == 4 && fresh.module.locals.integers.at("n") == 6);
+    reject([&]{ startNewGame(module,ctx,0,[](AreaContext &){}); });
+    auto entry = playerEntered(4,0,7);
+    check(entry.source == 0 && entry.recipient == 4 && entry.event.creator == 7);
+    auto choice = creationEvent(4,7,ScriptConst::EVENT_TYPE_CHARGEN_SELECT_BACKGROUND,{1,1});
+    check(choice.source == 4 && choice.recipient == 4 && choice.event.creator == 4 &&
+          choice.event.objects == std::vector<unsigned>{7} && choice.event.integers[1] == 1);
+    reject([&]{ creationEvent(4,7,ScriptConst::EVENT_TYPE_CHARGEN_END,{1}); });
+    reject([&]{ creationEvent(4,7,ScriptConst::EVENT_TYPE_ENTER); });
+    auto text = creationEvent(4,7,ScriptConst::EVENT_TYPE_CHARGEN_SELECT_NAME,{},{"sample"});
+    check(text.event.strings == std::vector<std::string>{"sample"});
+    module.arrival = {"start","initial",{},{}};
+    module.cutscenes = {"intro.cut","still.cut"};
+    reject([&]{ module.finishCutscene(ctx,"intro.cut"); });
+    auto &ends = module.cutsceneEnds.emplace();
+    ends["intro.cut"] = "end";
+    module.scripts.add("end",test::Program().integer(1).integer(0).call(502,0).call(746,3).bytes());
+    auto bytes = module.encode();
+    auto loaded = Module::decode(bytes);
+    check(loaded.encode() == bytes && loaded.cutsceneEnds == module.cutsceneEnds);
+    check(!loaded.finishCutscene(ctx,"still.cut").commands);
+    reject([&]{ loaded.finishCutscene(ctx,"absent.cut"); });
+    AreaContext creation;
+    creation.module = loaded.instantiate(4);
+    creation.hero = 7;
+    creation.party = {{7,"hero"}};
+    auto end = loaded.finishCutscene(creation,"INTRO.CUT");
+    check(end.characterCreation && end.characterCreation->actor == 7 &&
+          !end.characterCreation->mode && end.characterCreation->enableImport);
+    creation.startupCutsceneRequested = true;
+    check(!loaded.finishCutscene(creation,"intro.cut").characterCreation);
+    ends["intro.cut"] = "absent";
+    reject([&]{ Module::decode(module.encode()); });
     ctx.hero = 1;
     reject([&] { startNewGame(module, ctx); });
     const auto bits = exploredMap("A", 2, {{"a","b"},{"c","A"},{"b","d"},{"A","e"}}, [](auto name) {

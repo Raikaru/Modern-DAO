@@ -417,7 +417,8 @@ Preflight changes to both inventories before applying either. Pass
 `templateInventoryChanges` to the placement inventory's
 `validateChanges` and `apply` in that order.
 
-These x86-64 host checks rebound all items into a new ID range,
+The x86-64 host and ARM Linux under QEMU agreed on all rows below.
+The tests rebound all items into a new ID range,
 resolved each creature's attack setup and recalculated item prices.
 They test equipment and initial combat state. Spawn scripts, level
 scaling, generated equipment, item equip effects, dynamic spawns and

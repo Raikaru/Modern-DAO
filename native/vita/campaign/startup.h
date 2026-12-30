@@ -10,6 +10,7 @@ struct StartupEvent {
 struct Startup {
     ScriptObject module;
     Hostility hostility;
+    PlotState plots;
     std::vector<MinimapLink> minimapLinks;
     StageSelection stage;
     unsigned randomConsumed{};
@@ -21,6 +22,15 @@ struct Startup {
 // updated module locals, groups, minimap links and selected stage. Effects
 // are also retained in dispatch order for the scheduler and renderer.
 Startup startNewGame(const Module &definition, AreaContext context);
+
+// The loading controller creates the party and default_player after
+// synchronous GETCHARSTAGE but before it drains LOAD, START and ENTER.
+// Bind a host-owned actor and inventory to the temporary context here.
+Startup startNewGame(const Module &definition, AreaContext context, unsigned playerId,
+                     const std::function<void(AreaContext &)> &bindHero);
+Signal playerEntered(unsigned module, unsigned playerId, unsigned hero);
+Signal creationEvent(unsigned module, unsigned hero, int type,
+                     std::vector<int> integers = {}, std::vector<std::string> strings = {});
 
 // CCArea restores the area's own exploration, then combines only directly
 // linked saved maps whose byte counts match. The reader returns an empty
