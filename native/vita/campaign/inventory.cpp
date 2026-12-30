@@ -51,7 +51,8 @@ void possessions(const Inventory &state, unsigned owner, const InventoryChanges 
         if (!inspect(key)) return;
     for (auto key : pending ? pending->contents(id,true,bag) : bag.plot)
         if (!inspect(key)) return;
-    for (const auto &entry : actor.equipped) if (!inspect(entry.id)) return;
+    for (const auto &entry : pending ? pending->worn(owner,actor) : actor.equipped)
+        if (!inspect(entry.id)) return;
 }
 } // namespace
 
@@ -113,6 +114,20 @@ const std::vector<unsigned> &InventoryChanges::contents(unsigned id,bool plot,co
 {
     for (const auto &bag : bags) if (bag.owner == id && bag.plot == plot) return bag.next;
     return plot ? holder.plot : holder.backpack;
+}
+
+InventoryChanges::Equipment &InventoryChanges::editEquipment(unsigned owner,const ItemHolder &holder)
+{
+    for (auto &row : equipment) if (row.owner == owner) return row;
+    if (equipment.size() >= 256) throw UnsupportedScript("Equipment edit limit");
+    return equipment.emplace_back(Equipment{owner,holder.activeSet,holder.itemsScaled,holder.itemsScaled,
+                                             holder.equipped,holder.equipped});
+}
+
+const std::vector<WornItem> &InventoryChanges::worn(unsigned owner,const ItemHolder &holder) const
+{
+    for (const auto &row : equipment) if (row.owner == owner) return row.next;
+    return holder.equipped;
 }
 
 const InventoryItem *Inventory::find(unsigned id,const InventoryChanges *pending) const
@@ -192,7 +207,7 @@ std::vector<unsigned> Inventory::list(unsigned owner, int mode, int base, std::s
         result.push_back(id);
     };
     if (creature && mode > 0)
-        for (const auto &entry : actor.equipped) accept(entry.id);
+        for (const auto &entry : pending ? pending->worn(owner,actor) : actor.equipped) accept(entry.id);
     if (!creature || mode != 2) {
         for (auto id : pending ? pending->contents(bagId,false,bag) : bag.backpack) accept(id);
         if (!creature || !backpackOnly)
@@ -246,7 +261,7 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
     if (!item->traits || !item->traits->hasRunes) throw UnsupportedScript("Missing saved rune state");
     if (*item->traits->hasRunes) return;
     for (const auto &[owner,holder] : holders) {
-        for (auto worn : holder.equipped)
+        for (auto worn : pending.worn(owner,holder))
             if (worn.id == id) throw UnsupportedScript("Material requires equipment stat refresh");
         for (bool plot : {false,true}) {
             const auto &bag = pending.contents(owner,plot,holder);
@@ -329,8 +344,8 @@ std::vector<InventoryRemoval> Inventory::removeByTag(unsigned owner,std::string_
         // Inventory::RemoveByTag passes the original request to the plot
         // list. Its reported count remains the backpack subtotal.
         if (count == -1 || backpack < count) take(true);
-        if (backpack < count) for (auto worn : actor.equipped)
-            if (items.at(worn.id).tag == tag) throw UnsupportedScript("Removal requires unequip action");
+        if (backpack < count) for (auto worn : pending.worn(owner,actor))
+            if (find(worn.id,&pending)->tag == tag) throw UnsupportedScript("Removal requires unequip action");
     }
     for (const auto &op : removed) {
         auto &edit = pending.edit(*find(op.item,&pending));
@@ -349,13 +364,13 @@ std::vector<InventoryRemoval> Inventory::removeByTag(unsigned owner,std::string_
     return removed;
 }
 
-unsigned Inventory::equipped(unsigned owner, unsigned slot, unsigned set) const
+unsigned Inventory::equipped(unsigned owner, unsigned slot, unsigned set,const InventoryChanges *pending) const
 {
     const auto row = holders.find(owner);
     if (row == holders.end() || row->second.type != OBJECT_TYPE_CREATURE) return ~0u;
     const auto &actor = row->second;
     auto get = [&](unsigned key, unsigned weaponSet) {
-        for (const auto &entry : actor.equipped)
+        for (const auto &entry : pending ? pending->worn(owner,actor) : actor.equipped)
             if (entry.slot == key && entry.set == weaponSet) return entry.id;
         return ~0u;
     };
@@ -395,7 +410,7 @@ void Inventory::validate() const
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
                             !row.templateWeaponsDrawn && !row.noPermanentDeath && !row.pooledCreature &&
-                            !row.money && row.bodyBagId == ~0u &&
+                            !row.itemsScaled && !row.money && row.bodyBagId == ~0u &&
                             row.nameId == ~0u && row.nameOverride.empty()));
         ensure(!row.gore || (*row.gore >= 0 && *row.gore <= 1));
         if (row.tactics) {
@@ -457,6 +472,12 @@ void Inventory::validateChanges(const std::vector<std::pair<unsigned,bool>> &cha
         const auto &now = bag.plot ? holder->second.plot : holder->second.backpack;
         ensure(now == bag.original && bag.next.size() <= 65536);
     }
+    for (const auto &gear : pending.equipment) {
+        const auto holder = holders.find(gear.owner);
+        ensure(holder != holders.end() && holder->second.type == OBJECT_TYPE_CREATURE &&
+               holder->second.equipped == gear.original && holder->second.activeSet == gear.activeSet &&
+               holder->second.itemsScaled == gear.wasScaled);
+    }
 }
 
 void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
@@ -482,6 +503,11 @@ void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
         auto &holder = holders.at(bag.owner);
         auto &target = bag.plot ? holder.plot : holder.backpack;
         target.assign(bag.next.begin(),bag.next.end());
+    }
+    for (const auto &gear : pending.equipment) {
+        auto &holder = holders.at(gear.owner);
+        holder.equipped = gear.next;
+        holder.itemsScaled = gear.scaled;
     }
 }
 } // namespace dao::vita::campaign

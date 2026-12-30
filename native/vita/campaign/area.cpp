@@ -77,6 +77,7 @@ enum AreaCommand {
     InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295, SetItemDroppable = 296,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
+    ScaleEquippedItems = 386, EquipItem = 392,
     ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
     GetBackpackSize = 404, SetBackpackSize = 405,
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
@@ -320,9 +321,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (it == items.holders.end()) throw UnsupportedScript("Missing actor weapons");
         const auto slot = hand == 1 ? ScriptConst::INVENTORY_SLOT_MAIN : ScriptConst::INVENTORY_SLOT_OFFHAND;
         std::uint32_t value = 0;
-        for (const auto &item : it->second.equipped) {
+        auto &pending = edits(items);
+        for (const auto &item : pending.worn(actor,it->second)) {
             if (item.slot != unsigned(slot) || item.set != it->second.activeSet) continue;
-            const auto base = items.items.at(item.id).base;
+            const auto base = items.find(item.id,&pending)->base;
             const unsigned column = command == GetWeaponRating ? 0xa2ce7725 :
                                     command == GetWeaponDamage ? 0x3f1a84f6 : 0x16731bcd;
             value = worksheets().number(6,base,column).value_or(0);
@@ -516,16 +518,18 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto *entry = queryItem(id);
         int value = command == GetItemEquipSlot ? int(ScriptConst::INVENTORY_SLOT_INVALID) : 0;
         if (entry) switch (command) {
-        case GetItemEquipSlot:
+        case GetItemEquipSlot: {
             // Inactive weapon sets have a storage location but no wearer.
             // Equipment::OnItemAdded calls OnItemEquipped only for the
             // currently selected set.
-            for (const auto &[owner,holder] : inventory(id).holders) {
-                for (const auto &worn : holder.equipped)
+            const auto &source = inventory(id);
+            for (const auto &[owner,holder] : source.holders) {
+                for (const auto &worn : edits(source).worn(owner,holder))
                     if (worn.id == id && worn.set == holder.activeSet) value = int(worn.slot);
                 if (value != ScriptConst::INVENTORY_SLOT_INVALID) break;
             }
             break;
+        }
         case GetBaseItem: value = entry->base; break;
         case GetItemMaterial: value = entry->material; break;
         case GetItemValue:
@@ -2658,11 +2662,51 @@ public:
             if (!vm.StackPushArray(&result)) invalid();
             break;
         }
+        case ScaleEquippedItems: {
+            arity(2);
+            const auto target = object();
+            const auto level = integer();
+            if (creature(target) && !partyContains(target)) {
+                const auto &source = belongings(target);
+                const auto areaRow = context.area.id == ~0u ? 0 : localInt(context.area.id,"area_id");
+                source.scaleEquipment(target,level,unsigned(areaRow),context,out,edits(source));
+            }
+            break;
+        }
+        case EquipItem: {
+            arity(4);
+            const auto target = object(), id = object();
+            const int slot = integer(), set = integer();
+            std::optional<WornItem> equipped;
+            if (creature(target) && item(id)) {
+                const auto &source = belongings(target);
+                equipped = source.equip(target,id,slot,set,context,out,edits(source));
+                const auto &holder = source.holders.at(target);
+                if (equipped && equipped->set == holder.activeSet) {
+                    // Equipment::OnItemAdded delivers EQUIP synchronously.
+                    // The nested program must see the pending slot.
+                    AreaEvent event{ScriptConst::EVENT_TYPE_EQUIP,target,{int(equipped->slot),0},target,{id}};
+                    const auto handler = eventHandlerFor(context,target,event);
+                    if (!handler.empty()) {
+                        const auto *previous = current;
+                        current = &event;
+                        invoke(handler,target);
+                        current = previous;
+                    }
+                }
+            }
+            vm.StackPushInteger(equipped.has_value());
+            break;
+        }
         case ItemInSlot: {
             if (argc != 2 && argc != 3) invalid();
             const unsigned slot = unsigned(integer()), target = object();
             const unsigned set = argc == 3 ? unsigned(integer()) : ~0u;
-            vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).equipped(target,slot,set)));
+            if (target == ~0u) vm.StackPushObject(-1);
+            else {
+                const auto &source = belongings(target);
+                vm.StackPushObject(int(source.equipped(target,slot,set,&edits(source))));
+            }
             break;
         }
         case CountItems: case ItemPossessed: {

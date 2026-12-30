@@ -2,9 +2,13 @@
 #include "catalog.h"
 #include "party.h"
 #include "test_program.h"
+#include "worksheet_writer.h"
 #include "Game/ScriptConstants.h"
 
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 namespace {
 using namespace dao::vita::campaign;
@@ -62,6 +66,7 @@ void ownership()
     data.holders.at(5).disabledEvents = {7,9};
     data.holders.at(5).orientation = std::array<float,4>{0,0,1,0};
     data.holders.at(5).combatantType = 0;
+    data.holders.at(5).itemsScaled = true;
     data.holders.at(5).rank = 2;
     data.holders.at(5).nameId = 23;
     data.holders.at(5).nameOverride = "h\xc3\xa9ro";
@@ -125,6 +130,7 @@ void ownership()
           restored.holders.at(5).combatantType == 0 && !restored.holders.at(6).combatantType &&
           !restored.holders.at(6).eventScript, "Actor event, combatant type and orientation records");
     const auto &actor = restored.holders.at(5);
+    check(actor.itemsScaled && !restored.holders.at(6).itemsScaled,"Saved equipment scaling flag");
     check(actor.nameId == 23 && actor.nameOverride == "h\xc3\xa9ro" &&
           restored.holders.at(6).nameId == 24 && restored.holders.at(6).nameOverride.empty() &&
           restored.holders.at(9).nameId == ~0u, "Creature display names");
@@ -210,6 +216,78 @@ void ownership()
     reject([&] { data.validate(); });
     data.holders[7].backpack.clear();
     reject([&] { data.validate(); });
+}
+
+void equip()
+{
+    worksheet::Book book;
+    book[6] = {"Base",{{worksheetHash("id"),false},{0xd5b0ae22,false},{0x66f63962,false}},
+               {{8,{8u,1u << INVENTORY_SLOT_BITE,1u}}}};
+    book[0xc7] = {"Materials",{{worksheetHash("id"),false},{0xee7d8e65,false},{0xc550dda6,false}},
+                  {{7,{7u,11u,12u}}}};
+    book[0xe1] = {"Areas",{{worksheetHash("id"),false},{0x39e0446f,false}},{{9,{9u,1u}}}};
+    const auto bytes = worksheet::encode(book);
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = std::filesystem::temp_directory_path()/("dao-equipment-"+suffix+".dvg");
+    struct Clean {
+        std::filesystem::path name;
+        ~Clean() { std::error_code ec; std::filesystem::remove(name,ec); }
+    } clean{path};
+    {
+        std::ofstream file(path,std::ios::binary);
+        check(bool(file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()))),
+              "Equipment worksheet fixture");
+    }
+    Worksheets tables(path.string());
+    auto data = fixture();
+    auto &holder = data.holders[10];
+    holder.type = OBJECT_TYPE_CREATURE;
+    holder.eventScript = "on_equip";
+    holder.combatantType = CREATURE_TYPE_COMBATANT;
+    std::map<std::string,InventoryItem> records;
+    auto &piece = records["teeth"];
+    piece.base = 8;
+    piece.resource = piece.tag = "teeth";
+    piece.traits = ItemTraits{0,false,7,false};
+    piece.price = InventoryItem::Price{4,4};
+    piece.grouping.emplace();
+    AreaContext ctx;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.owner.id = 10;
+    ctx.area.id = 3;
+    ctx.area.locals.integers["area_id"] = 9;
+    ctx.templateInventory = &data;
+    ctx.itemTemplates = &records;
+    ctx.worksheets = &tables;
+    ctx.allocateItem = [](unsigned i){ return 90+i; };
+    ctx.handler = "start";
+    Scripts scripts;
+    scripts.add("start",Program{}.integer(-1).integer(INVENTORY_SLOT_BITE)
+        .integer(0).text("").integer(1).self().text("teeth",true).call(212,5)
+        .self().call(392,4).record("equipped")
+        .integer(0).self().call(386,2)
+        .self().integer(INVENTORY_SLOT_MAIN).call(401,2).call(136,1).record("material").bytes());
+    scripts.add("on_equip",Program{}.eventArg(0).call(358,1).record("nested_slot").bytes());
+    auto effects = scripts.dispatch(ctx,{EVENT_TYPE_SPAWN,~0u});
+    Locals locals;
+    effects.applyLocals(10,locals);
+    check(locals.integers.at("nested_slot") == INVENTORY_SLOT_BITE && locals.integers.at("equipped") == 1
+          && locals.integers.at("material") == 11,"Nested equipment delivery and area scaling");
+    const auto &pending = effects.templateInventoryChanges;
+    check(holder.equipped.empty() && !data.find(90) && data.equipped(10,0,~0u,&pending) == 90
+          && data.hasDroppable(10,&pending) && data.list(10,0,0,"",false,&pending).empty()
+          && data.list(10,2,0,"",false,&pending) == std::vector<unsigned>{90},"Staged ownership");
+    auto stale = data;
+    stale.holders.at(10).activeSet = 1;
+    reject([&] { stale.apply({},{},pending); });
+    data.apply({},{},pending);
+    data.validate();
+    check(data.equipped(10,0) == 90 && holder.itemsScaled && data.find(90)->material == 11,
+          "Committed equipment");
+    InventoryChanges next;
+    data.scaleEquipment(10,4,0,ctx,effects,next);
+    data.scaleEquipment(10,0,9,ctx,effects,next);
+    check(data.find(90,&next)->material == 12,"Explicit rescale and automatic scaling only once");
 }
 
 void grants()
@@ -679,6 +757,7 @@ void commands()
 int main() try
 {
     ownership();
+    equip();
     grants();
     recruitment();
     edits();

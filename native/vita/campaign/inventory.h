@@ -7,6 +7,8 @@
 
 namespace dao::vita::campaign {
 struct Snapshot;
+struct AreaContext;
+struct AreaEffects;
 class Worksheets;
 struct ItemTraits {
     std::uint8_t unique{};
@@ -40,6 +42,10 @@ struct InventoryItem : Object {
 };
 struct WornItem {
     unsigned id, slot, set;
+    bool operator==(const WornItem &other) const
+    {
+        return id == other.id && slot == other.slot && set == other.set;
+    }
 };
 // SavegameCurrentActionQueue and SavegameCommandList are separate in the
 // PC save. The current command is never counted in GetCommandQueueSize.
@@ -97,6 +103,7 @@ struct ItemHolder {
     std::optional<bool> templateWeaponsDrawn;
     bool noPermanentDeath{}; // Distinct from damage immunity and party-pool membership.
     bool pooledCreature{};   // Recycled encounter creature, not a follower-pool entry.
+    bool itemsScaled{};
     int money{};
     unsigned bodyBagId{~0u};
 };
@@ -115,15 +122,23 @@ class InventoryChanges {
         bool plot;
         std::vector<unsigned> original, next;
     };
+    struct Equipment {
+        unsigned owner, activeSet;
+        bool wasScaled, scaled;
+        std::vector<WornItem> original, next;
+    };
     std::vector<Edit> edits;
     std::vector<Bag> bags;
+    std::vector<Equipment> equipment;
+    Equipment &editEquipment(unsigned owner,const ItemHolder &);
     Edit &edit(const InventoryItem &);
     std::vector<unsigned> &editBag(unsigned owner,bool plot,const std::vector<unsigned> &);
 public:
-    bool empty() const { return edits.empty(); }
+    bool empty() const { return edits.empty() && equipment.empty(); }
     std::vector<unsigned> addedItems() const;
     std::vector<unsigned> removedItems() const;
     const std::vector<unsigned> &contents(unsigned owner,bool plot,const ItemHolder &) const;
+    const std::vector<WornItem> &worn(unsigned owner,const ItemHolder &) const;
 };
 struct InventoryRemoval {
     unsigned owner, item;
@@ -154,7 +169,12 @@ struct Inventory {
                      const Worksheets *rules = nullptr) const;
     std::vector<InventoryRemoval> removeByTag(unsigned owner,std::string_view tag,int count,
                                                InventoryChanges &) const;
-    unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u) const;
+    unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u,
+                      const InventoryChanges * = nullptr) const;
+    std::optional<WornItem> equip(unsigned owner, unsigned id, int slot, int set,
+                                  const AreaContext &, AreaEffects &, InventoryChanges &) const;
+    void scaleEquipment(unsigned owner, int level, unsigned areaRow, const AreaContext &,
+                        AreaEffects &, InventoryChanges &) const;
     void validate() const;
     void validateParty(const Snapshot &) const;
     void validateChanges(const std::vector<std::pair<unsigned,bool>> &changes,

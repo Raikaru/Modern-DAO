@@ -187,7 +187,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.noPermanentDeath) << 17) |
                             (unsigned(row.pooledCreature) << 18) |
                             (unsigned(row.money != 0) << 19) |
-                            (unsigned(row.bodyBagId != ~0u) << 20);
+                            (unsigned(row.bodyBagId != ~0u) << 20) |
+                            (unsigned(row.itemsScaled) << 21);
         out.number(fields);
         if (row.money) out.number(row.money);
         if (row.bodyBagId != ~0u) out.number(row.bodyBagId);
@@ -265,9 +266,10 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count((1u << 21)-1);
+        const auto fields = in.count((1u << 22)-1);
         row.noPermanentDeath = (fields & (1u << 17)) != 0;
         row.pooledCreature = (fields & (1u << 18)) != 0;
+        row.itemsScaled = (fields & (1u << 21)) != 0;
         if (fields & (1u << 19)) row.money = int(in.number());
         if (fields & (1u << 20)) row.bodyBagId = in.number();
         require(!(fields & 65536) || (fields & 32768));
