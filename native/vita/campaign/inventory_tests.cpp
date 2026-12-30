@@ -83,6 +83,9 @@ void ownership()
     data.holders.at(5).templateWeaponsDrawn = false;
     data.holders.at(6).templateWeaponsDrawn = true;
     data.holders.at(6).noPermanentDeath = true;
+    data.holders.at(9).pooledCreature = true;
+    data.holders.at(9).money = 117;
+    data.holders.at(9).bodyBagId = 7;
     auto &tactics = data.holders.at(5).tactics.emplace();
     tactics.enabled = true;
     tactics.entries.push_back({true,2,300,-10,-14,6,~0u,"health"});
@@ -144,6 +147,10 @@ void ownership()
           !restored.holders.at(9).templateWeaponsDrawn,"Creature appearance and posture");
     check(!actor.noPermanentDeath && restored.holders.at(6).noPermanentDeath,
           "Creature permanent death flag");
+    const auto &corpse = restored.holders.at(9);
+    check(corpse.pooledCreature && corpse.money == 117 && corpse.bodyBagId == 7 &&
+          !actor.pooledCreature && !actor.money && actor.bodyBagId == ~0u,
+          "Creature loot source and saved body bag");
     const auto &tactic = actor.tactics.value().entries.at(0);
     check(actor.tactics->enabled && tactic.enabled && tactic.target == 2 && tactic.condition == 300 &&
           tactic.command == -10 && tactic.parameter == -14 && tactic.targetObject == 6 &&

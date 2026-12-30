@@ -41,12 +41,17 @@ void possessions(const Inventory &state, unsigned owner, const InventoryChanges 
     const auto &actor = row->second;
     const auto id = actor.shared == ~0u ? owner : actor.shared;
     const auto &bag = state.holders.at(id);
+    auto inspect = [&](unsigned key) {
+        const auto *item = state.find(key,pending);
+        ensure(item != nullptr);
+        return visit(*item);
+    };
     // CCCreature::FindItemByTag searches inventory before personal gear.
     for (auto key : pending ? pending->contents(id,false,bag) : bag.backpack)
-        if (!visit(*state.find(key,pending))) return;
+        if (!inspect(key)) return;
     for (auto key : pending ? pending->contents(id,true,bag) : bag.plot)
-        if (!visit(*state.find(key,pending))) return;
-    for (const auto &entry : actor.equipped) if (!visit(state.items.at(entry.id))) return;
+        if (!inspect(key)) return;
+    for (const auto &entry : actor.equipped) if (!inspect(entry.id)) return;
 }
 } // namespace
 
@@ -217,6 +222,16 @@ int Inventory::count(unsigned owner, std::string_view tag,const InventoryChanges
     return int(result);
 }
 
+bool Inventory::hasDroppable(unsigned owner,const InventoryChanges *pending) const
+{
+    bool found = false;
+    possessions(*this,owner,pending,[&](const auto &item) {
+        found = item.droppable;
+        return !found;
+    });
+    return found;
+}
+
 void Inventory::setDroppable(unsigned id,bool value,InventoryChanges &pending) const
 {
     const auto *item = find(id,&pending);
@@ -379,7 +394,8 @@ void Inventory::validate() const
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
-                            !row.templateWeaponsDrawn && !row.noPermanentDeath &&
+                            !row.templateWeaponsDrawn && !row.noPermanentDeath && !row.pooledCreature &&
+                            !row.money && row.bodyBagId == ~0u &&
                             row.nameId == ~0u && row.nameOverride.empty()));
         ensure(!row.gore || (*row.gore >= 0 && *row.gore <= 1));
         if (row.tactics) {

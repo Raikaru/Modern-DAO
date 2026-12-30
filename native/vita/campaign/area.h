@@ -154,6 +154,7 @@ struct AreaContext {
     std::function<bool(unsigned actor, int ability)> hasAbility;
     unsigned floatSeed{}; // RANDOMFLOAT has its own stream beginning with zero.
     std::function<int(unsigned actor)> money;
+    std::function<bool(unsigned actor)> hasBodyBag;
     std::function<bool(unsigned)> interactive;
     std::function<const Actor *(unsigned)> savedActor;
     // Only the host's active add-in manager supplies these records.
@@ -310,6 +311,7 @@ struct ActorUpdate {
     std::optional<SavedTactics> tactics;
     std::optional<std::vector<int>> abilities;
     std::optional<Quickslots> quickslots;
+    std::optional<int> decayDelayMs;
 };
 struct MoneyChange {
     unsigned actor;
@@ -396,6 +398,9 @@ struct AreaEffects {
     std::vector<CreatureSound> soundSets;
     std::vector<PositionalSound> positionalSounds;
     std::optional<int> timeBeforeDecay; // milliseconds, applied to future corpse decay
+    // Create or reposition a gen_ip_bodybag proxy. Loot remains on the
+    // creature until the scene processes a transfer or corpse decay.
+    std::map<unsigned,ScriptLocation> bodyBags;
     // The animation host skips overlays if the current state is 1.
     std::vector<OverlayAnimation> overlays;
     std::vector<CombatTransition> combatTransitions;

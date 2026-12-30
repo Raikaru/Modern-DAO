@@ -493,11 +493,66 @@ void linkedImpact()
     reject([&] { dispatch(Program()); });
 }
 
+void bodyBags(const Worksheets &tables)
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ctx.party.clear();
+    Inventory inventory;
+    auto &holder = inventory.holders[5];
+    holder.type = OBJECT_TYPE_CREATURE;
+    holder.equipped.push_back({6,0,0});
+    inventory.items[6].id = 6;
+    ctx.templateInventory = &inventory;
+    ctx.worksheets = &tables;
+    float health = 10;
+    unsigned appearance = 2;
+    ctx.appearance = [&](unsigned) { return appearance; };
+    ctx.property = [&](unsigned actor,int stat,int mode) {
+        check(actor == 5 && stat == PROPERTY_DEPLETABLE_HEALTH && mode == PROPERTY_VALUE_CURRENT,
+              "Incorrect body bag death test");
+        return health;
+    };
+    auto spawn = [&]() { return Program().self().call(672,1).run(ctx); };
+    auto live = spawn();
+    check(live.bodyBags.empty() && live.actorUpdates.at(5).decayDelayMs == 1000,
+          "Appearance decay delay precedes the death test");
+    auto forced = Program().integer(1).self().call(672,2).run(ctx);
+    check(forced.bodyBags.at(5) == *ctx.location(5),"Forced body bag placement");
+    health = 0;
+    appearance = 1;
+    check(spawn().bodyBags.empty(),"Empty corpse gained loot");
+    holder.money = 13;
+    check(spawn().bodyBags.size() == 1,"Coin-only corpse");
+    holder.pooledCreature = true;
+    check(spawn().bodyBags.empty(),"Recycled encounter creature gained a body bag");
+    holder.pooledCreature = false;
+    holder.money = 0;
+    holder.bodyBagId = 97;
+    check(spawn().bodyBags.size() == 1,"Missing saved body bag");
+    holder.bodyBagId = ~0u;
+    ctx.hasBodyBag = [](unsigned actor) { return actor == 5; };
+    check(spawn().bodyBags.size() == 1,"Missing live body bag");
+    ctx.hasBodyBag = {};
+    AreaEvent event{1,5};
+    event.objects = {6};
+    auto drop = Program().integer(1).eventArg(0).call(296,2)
+        .self().call(672,1).self().call(672,1).run(ctx,event);
+    check(drop.bodyBags.size() == 1 && !inventory.items.at(6).droppable,
+          "Staged equipment drop or duplicate body bag");
+    auto gold = Program().integer(0).self().integer(8).call(409,3)
+        .self().call(408,1).record("money").self().call(672,1).run(ctx);
+    check(gold.bodyBags.size() == 1 && gold.locals.at(0).value == 8 && !holder.money,
+          "Staged corpse money");
+}
+
 void applyDeath()
 {
     // Distinguish the two original target-animation columns and default
     // fallback without depending on an installation.
     worksheet::Book book;
+    book[2] = {"Appearance",{{worksheetHash("id"),false},{0x98bfb469,false}},
+               {{1,{1u,0u}},{2,{2u,3u}}}};
     for (const auto id : {0x66,0x67}) {
         auto &sheet = book[id];
         sheet.name = id == 0x66 ? "Paired" : "Unpaired";
@@ -517,6 +572,7 @@ void applyDeath()
               "Death worksheet fixture");
     }
     Worksheets tables(path.string());
+    bodyBags(tables);
     CombatState combat;
     auto ctx = fixture(combat);
     ScriptObject target;

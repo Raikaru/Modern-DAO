@@ -231,6 +231,10 @@ class InventoryCollector {
     {
         using namespace Gff4::FieldId;
         actor.tactics = loadTactics(row);
+        actor.pooledCreature = row.has(SavegameCreaturePoolName) &&
+                               !row.text(SavegameCreaturePoolName).empty();
+        if (row.has(SavegameBodybagID)) actor.bodyBagId = row.number(SavegameBodybagID);
+        if (row.has(SavegameMoney)) actor.money = int(row.number(SavegameMoney));
         if (present(row,SavegameAppearance)) {
             const auto appearance = row.child(SavegameAppearance);
             const float value = appearance.has(SavegameAppearanceGore)

@@ -96,6 +96,9 @@ struct ItemHolder {
     std::optional<SavedTactics> tactics;
     std::optional<bool> templateWeaponsDrawn;
     bool noPermanentDeath{}; // Distinct from damage immunity and party-pool membership.
+    bool pooledCreature{};   // Recycled encounter creature, not a follower-pool entry.
+    int money{};
+    unsigned bodyBagId{~0u};
 };
 
 // Script changes copy only affected items and the ID lists that change
@@ -140,6 +143,7 @@ struct Inventory {
                                bool backpackOnly,const InventoryChanges * = nullptr) const;
     unsigned first(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
     int count(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
+    bool hasDroppable(unsigned owner,const InventoryChanges * = nullptr) const;
     // CREATEITEMONOBJECT allows script grants above the ordinary bag
     // limit. Return the stack which received the last unit.
     unsigned insert(unsigned owner, InventoryItem value, InventoryChanges &,

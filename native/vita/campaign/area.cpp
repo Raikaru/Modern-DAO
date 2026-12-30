@@ -50,7 +50,7 @@ enum AreaCommand {
     GetTacticCommandItem = 374,
     IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
-    IsImmortal = 219, GetCanDiePermanently = 184,
+    IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
@@ -473,6 +473,42 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             }
             notifyInventory(items,op.owner,op.item,ScriptConst::EVENT_TYPE_INVENTORY_REMOVED,op.split);
         }
+    }
+    int currentMoney(unsigned id) const
+    {
+        const bool shared = actor(id) != nullptr;
+        const auto *holder = shared ? nullptr : context.holder(id);
+        if (!holder && !context.money) throw UnsupportedScript("Missing inventory balance");
+        int amount = holder ? holder->money : context.money(id);
+        for (const auto &change : out.moneyChanges)
+            if (change.actor == id || (shared && change.shared)) amount = change.apply(amount);
+        return amount;
+    }
+    void spawnBodyBag(unsigned id,bool force)
+    {
+        if (!creature(id)) return;
+        if (!context.appearance || !context.worksheets)
+            throw UnsupportedScript("Missing corpse decay behavior");
+        const auto appearance = context.appearance(id);
+        if (context.worksheets->number(2,int(appearance),0x98bfb469).value_or(0) == 3)
+            out.actorUpdates[id].decayDelayMs = 1000;
+        if (!force) {
+            if (property(id,ScriptConst::PROPERTY_DEPLETABLE_HEALTH,ScriptConst::PROPERTY_VALUE_CURRENT) >= 1.f)
+                return;
+            const auto &source = belongings(id);
+            const auto &holder = source.holders.at(id);
+            if (holder.pooledCreature) return;
+            const bool linked = out.bodyBags.count(id) || holder.bodyBagId != ~0u ||
+                                (context.hasBodyBag && context.hasBodyBag(id));
+            if (!linked && currentMoney(id) <= 0 && !source.hasDroppable(id,&edits(source))) return;
+        }
+        // The original body bag is a proxy retaining the creature as its
+        // loot source. Repeated calls refresh its placement, never its items.
+        const auto location = context.currentLocation(id,out);
+        if (!location || location->area == ~0u) return;
+        if (out.bodyBags.size() >= 256 && !out.bodyBags.count(id))
+            throw UnsupportedScript("Body bag limit");
+        out.bodyBags[id] = *location;
     }
     void itemProperty(int command)
     {
@@ -2276,6 +2312,12 @@ public:
             }
             break;
         }
+        case SpawnBodyBag: {
+            if (argc != 1 && argc != 2) invalid();
+            const auto target = object();
+            spawnBodyBag(target,argc == 2 && integer() != 0);
+            break;
+        }
         case GetCanDiePermanently: {
             arity(1);
             const auto actor = object();
@@ -3135,15 +3177,7 @@ public:
         case GetGold: {
             arity(1);
             const auto obj = object();
-            int balance = 0;
-            if (creature(obj)) {
-                if (!context.money) throw UnsupportedScript("Missing inventory balance");
-                balance = context.money(obj);
-                const bool shared = actor(obj) != nullptr;
-                for (auto &op : out.moneyChanges)
-                    if (op.actor == obj || (shared && op.shared)) balance = op.apply(balance);
-            }
-            vm.StackPushInteger(balance);
+            vm.StackPushInteger(creature(obj) ? currentMoney(obj) : 0);
             break;
         }
         case GetArraySize: {
