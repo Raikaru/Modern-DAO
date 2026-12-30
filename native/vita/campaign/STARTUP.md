@@ -158,6 +158,14 @@ private DVA1. Pass the worksheet pack after the destination path.
 "$BIN/dao_interaction_collect" "$GAME" "$WORLD/areas" "$WORK/rules.dva" "$WORLD/rules.dvg"
 ```
 
+Run this against the area collector output before adding avatar and
+traveler previews. Each input `.daw` must correspond to an installed
+`.are`. A current conversion also carries optional `POP1` text for
+placeables. The placement can override its template's `LocPopupText`.
+The host resolves the stored string reference through the active talk
+tables, yielding an empty prompt for a missing translation. Old DVA1
+files remain readable and contain no such prompts.
+
 Use `rules.bindItems(ctx)` and supply `ctx.allocateItem(ordinal)`.
 This callback looks up free live IDs from a stable view of the current
 world, starting at ordinal zero. No ID is reserved by the lookup. On
@@ -199,7 +207,25 @@ also granted their passive abilities and updated tactics and quickslots.
 A separate host probe ran the installed creature spawn handlers for
 12 Forest, 48 Ruins, 33 Camp and 96 Ostagar placements. The Camp and
 Ostagar arrival probes loaded their respective areas independently.
-Camp reached Fenarel and the Keeper. Ostagar reached Cailan and
-Duncan. These isolated scene tests exercise arrival scripts and
-dialogue. They do not establish that the campaign can travel from the
-Ruins to Ostagar, or measure playability on the Vita.
+The Ostagar probe completed the first Cailan and Duncan dialogues,
+area post-entry event 39 and the posted object event 1058.
+
+The Camp probe started a newly created warrior at `bed200wp_pc_camp`
+with no saved plot state. It chose the first offered response on each
+of 35 prompts during the Fenarel and Keeper conversations. The
+following branches used zero-based response indices and excluded
+automatic continuations.
+
+| Conversations after the opening | Response indices | Active actors on departure |
+| --- | --- | --- |
+| Merrill | 4 | Hero and Merrill |
+| Fenarel, Keeper, Merrill | 0 and 3, then 0, then 5 | Hero, Fenarel and Merrill |
+
+Both branches ran the recruited actors' event 1028 and requested
+`bed100ar_forest_clearing` at `bed100wp_after_camp`. Keeper flag 1
+was set before recruiting Merrill in the second branch. Dialogue
+options can change with earlier choices. The probe selected active
+conversation partners directly. It did not walk to them or perform
+the requested area transfer. These independent script tests leave
+continuous campaign travel and hardware performance to the controller
+replays.
