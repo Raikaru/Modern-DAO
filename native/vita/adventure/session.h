@@ -415,6 +415,7 @@ private:
     bool talks(unsigned index) const;
     bool takeLoot(unsigned index);
     void applyDeath(const campaign::AreaEffects &);
+    void refreshDeathController(unsigned id);
     bool startConversation(unsigned index);
     campaign::DialogNearest dialogLookup() const;
     void converse(Exchange next,campaign::DialogTurn turn);

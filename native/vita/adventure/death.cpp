@@ -9,6 +9,28 @@ void Session::applyDeath(const campaign::AreaEffects &effects)
 {
     if (effects.capturedOnDeath) deathCaptured=*effects.capturedOnDeath;
     if (effects.deathHint) deathHintRef=*effects.deathHint;
+    for (const auto &removed : effects.removals)
+        if (removed.revival) refreshDeathController(removed.owner);
+}
+
+void Session::refreshDeathController(unsigned id)
+{
+    if (!current || !files.effects || !files.tables) return;
+    auto actor=animationActor(id);
+    if (!actor) {
+        // An inactive placement can be re-enabled on this visit.
+        const auto resident=positionModel(id);
+        if (resident==world::unknown) return;
+        actor=MotionActor::resident(resident);
+    }
+    // ExecuteEffect marks engine flag 3 when the death event is due.
+    // Preserve collision throughout the reaction, even at zero health.
+    // CCCreature::GetDecayBehaviour keeps a controller for mode 2.
+    const auto *effect=files.effects->topAnimation(id);
+    const bool completed=effect && effect->durationType==ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
+                         effect->engine && effect->engine->flag(3);
+    const bool release=completed && files.tables->number(2,int(appearanceOf(id)),0x98bfb469).value_or(0)!=2;
+    current->setControllerReleased(*actor,release);
 }
 
 std::optional<float> Session::currentHealth(const campaign::AreaContext &read,unsigned id) const

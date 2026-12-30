@@ -449,7 +449,10 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
     plan.commit(step,*files.effects);
     if (plan.manual) action.manual=*plan.manual;
     statistics->apply(writes);
-    if (plan.death) posted.emplace(ticks+1,campaign::Signal{plan.death->creator,id,std::move(*plan.death),0});
+    if (plan.death) {
+        refreshDeathController(id);
+        posted.emplace(ticks+1,campaign::Signal{plan.death->creator,id,std::move(*plan.death),0});
+    }
     if (plan.status==campaign::EffectStage::running) action.stage=RunningOrder::Stage::playing;
     else finishOrder(id,plan.status==campaign::EffectStage::complete ? COMMAND_SUCCESSFUL : COMMAND_FAILED);
     if (previous) {

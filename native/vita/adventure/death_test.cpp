@@ -86,6 +86,8 @@ void exercise(const char *root,unsigned branch,unsigned expected)
         unsigned poses=0;
         for (const auto slot : slots) {
             const auto actor=MotionActor::resident(slot);
+            check(scene.controllerReleased(actor)==bool(posted),
+                  "Hunter obstacle was removed before death or remained after the callback");
             if (scene.animationActive(actor,corpse)) ++poses;
             else check(!looping && scene.animationActive(actor,reaction),"Missing or interrupted corpse pose");
         }

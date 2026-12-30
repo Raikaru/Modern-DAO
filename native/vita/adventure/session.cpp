@@ -401,6 +401,7 @@ bool Session::finishTransition(Renderer *renderer)
     // Re-entering an area reconstructs its scene from the installed pack.
     // Weapon choice and statue changes belong to the actor across maps.
     auto restoreActor=[this](unsigned id) {
+        if (files.effects && files.effects->byOwner.count(id)) refreshDeathController(id);
         const auto *items=equipmentFor(id);
         if (!items) return;
         const auto &holder=items->holders.at(id);
