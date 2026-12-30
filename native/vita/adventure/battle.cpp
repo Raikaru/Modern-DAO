@@ -200,7 +200,7 @@ void Session::advanceAttack(unsigned id,Input &input)
         if (setup.ranged && !visible(*source,*target)) return finishOrder(id,COMMAND_FAILED_NO_LINE_OF_SIGHT);
         const float gap=distance-setup.approach(radii);
         if (gap>.001f) return approach(id,*source,pos,gap,input);
-        if (!setup.ranged && (!setup.inStrikingReach(radii,
+        if (!setup.ranged && (!campaign::AttackSetup::inStrikingReach(radii,
             {feet.x,feet.y,feet.z},{pos.x,pos.y,pos.z}) ||
             std::abs(pos.z-feet.z)>std::sqrt(3.f)*distance)) return finishOrder(id,COMMAND_FAILED);
         if (!setup.ranged && !visible(*source,*target)) return finishOrder(id,COMMAND_FAILED_NO_LINE_OF_SIGHT);

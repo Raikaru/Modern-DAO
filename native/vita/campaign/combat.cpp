@@ -250,11 +250,13 @@ float AttackSetup::approach(float personalSpaces) const
     return personalSpaces + (ranged ? reach : 1.2f);
 }
 
-bool AttackSetup::inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint) const
+bool AttackSetup::inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint)
 {
-    require(!ranged);
+    // CCCreature::InStrikingReach allows an extra metre after approach.
+    // Use the same planar check at the end of a melee talent's windup.
+    const float reach = personalSpaces + 1.2f;
     const auto x = attacker.x - strikePoint.x, y = attacker.y - strikePoint.y;
-    return std::sqrt(y*y + x*x) <= approach(personalSpaces) + 1.f;
+    return std::sqrt(y*y + x*x) <= reach + 1.f;
 }
 
 namespace {

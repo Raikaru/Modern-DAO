@@ -174,7 +174,7 @@ void Session::advanceAbility(unsigned id,Input &input)
             const auto other=body(target);
             if (!other) return finishOrder(id,COMMAND_FAILED_TARGET_DESTROYED);
             const auto a=source->feet,b=other->feet;
-            if (!campaign::AttackSetup::load(ctx,id).inStrikingReach(
+            if (!campaign::AttackSetup::inStrikingReach(
                     source->radius+other->radius,{a.x,a.y,a.z},{b.x,b.y,b.z}))
                 return finishOrder(id,COMMAND_FAILED);
         }

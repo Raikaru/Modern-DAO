@@ -67,8 +67,9 @@ struct AttackSetup {
     float reach{}; // Ranged reach before the personal-space adjustment.
     static AttackSetup load(const AreaContext &, unsigned attacker);
     float approach(float personalSpaces) const;
-    // The PC engine gives melee swings another metre after approach.
-    bool inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint) const;
+    // Both swings and range-zero talents use creature reach. A caster
+    // can have a ranged weapon equipped when this check runs.
+    static bool inStrikingReach(float personalSpaces, ScriptVector attacker, ScriptVector strikePoint);
 };
 
 struct AttackHand {

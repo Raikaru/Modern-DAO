@@ -99,9 +99,12 @@ void events()
     check(eventHandler(ctx,added) == "saved" && eventHandler(ctx,received).empty() &&
           eventHandler(ctx,added,"placed") == "placed" && eventHandler(ctx,explicitScript) == "override",
           "Actor event selection");
-    const AttackSetup melee;
-    check(melee.inStrikingReach(1,{},{3.2f,0,5}) &&
-          !melee.inStrikingReach(1,{},{3.21f,0,0}), "Melee strike reach");
+    AttackSetup bow;
+    bow.ranged=true;
+    bow.reach=42;
+    check(bow.approach(1)==43.f && AttackSetup::inStrikingReach(1,{},{3.2f,0,5}) &&
+          !AttackSetup::inStrikingReach(1,{},{3.21f,0,0}),
+          "A ranged weapon must not extend a melee talent's striking reach");
 }
 
 void threat()
