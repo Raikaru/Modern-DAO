@@ -15,7 +15,7 @@ set(interpreter "${dao_root}/source/src/Scripting/CVirtualMachine.cpp")
 add_library(dao_campaign_script STATIC
     "${interpreter}" platform.cpp item.cpp program.cpp smoke.cpp catalog.cpp area_check.cpp area.cpp
     plots.cpp bank.cpp resource_bank.cpp party.cpp dialog.cpp properties.cpp effect_io.cpp progression.cpp
-    inventory.cpp location.cpp combat.cpp combat_vm.cpp)
+    inventory.cpp location.cpp combat.cpp combat_vm.cpp effect_stage.cpp)
 target_compile_features(dao_campaign_script PUBLIC cxx_std_17)
 target_link_libraries(dao_campaign_script PUBLIC dao_campaign_tables)
 target_compile_definitions(dao_campaign_script PRIVATE DAO_PORTABLE_SCRIPT_VM)
@@ -122,9 +122,13 @@ elseif(campaign_standalone AND BUILD_TESTING)
                 "${DAO_INTERACTION_REPLAY}" "${DAO_INTERACTION_AREAS}" "${DAO_ITEM_REPLAY}")
             if(DAO_MODULE_REPLAY)
                 if(DAO_OBJECT_REPLAY)
+                    set(effect_args "")
+                    if(DAO_EFFECT_REPLAY)
+                        set(effect_args --effects "${DAO_EFFECT_REPLAY}")
+                    endif()
                     add_test(NAME saved_objects_replay COMMAND dao_objects_tests "${DAO_OBJECT_REPLAY}"
                         "${DAO_ITEM_REPLAY}" "${DAO_MODULE_REPLAY}" "${DAO_INTERACTION_REPLAY}"
-                        "${DAO_INTERACTION_AREAS}" ${DAO_TALK_TABLES})
+                        "${DAO_INTERACTION_AREAS}" ${effect_args} ${DAO_TALK_TABLES})
                 endif()
                 add_test(NAME script_module COMMAND dao_interaction_replay
                     "${DAO_INTERACTION_REPLAY}" "${DAO_INTERACTION_AREAS}" "${DAO_ITEM_REPLAY}"

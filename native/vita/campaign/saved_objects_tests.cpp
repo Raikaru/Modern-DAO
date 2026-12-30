@@ -207,9 +207,25 @@ void synthetic(const std::string &path)
     const auto status = ActiveEffects::read(path,0);
     check(ActiveEffects::encode({status}) == effectPack &&
           status.byOwner.at(7).at(0).floats == e.floats &&
+          !status.byOwner.at(7).at(0).engine &&
           status.byOwner.at(7).at(0).strings == e.strings,
           "Effect data round trip");
     reject([&] { SavedObjects::read(path,0); });
+    auto params = std::make_shared<EffectEngineData>();
+    params->flags = {1,0,0,1};
+    params->integers = {-1,2,3};
+    params->floats = {0.5f,2.f};
+    e.engine = params;
+    auto extendedPack = ActiveEffects::encode({effects});
+    write(extendedPack);
+    const auto extended = ActiveEffects::read(path,0);
+    auto values = extended.byOwner.at(7).at(0).engine;
+    check(values && values->flag(3) && !values->flag(4) && values->integers == params->integers &&
+          values->floats == params->floats && ActiveEffects::encode({extended}) == extendedPack,
+          "Engine effect data round trip");
+    extendedPack.pop_back();
+    write(extendedPack);
+    reject([&] { ActiveEffects::read(path,0); });
     e.floats[0] = std::numeric_limits<float>::infinity();
     write(ActiveEffects::encode({effects}));
     reject([&] { ActiveEffects::read(path,0); });
@@ -221,7 +237,7 @@ void synthetic(const std::string &path)
 }
 
 void installed(const char *pack, const char *party, const char *dvm, const char *dva, const char *areas,
-               const TalkTables &text)
+               const TalkTables &text, const char *effects)
 {
     const auto actors = Replay::decode(replay::read(party));
     const auto module = Module::decode(replay::read(dvm));
@@ -233,11 +249,20 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     unsigned holders{}, items{}, worn{}, itemDigest{2166136261u};
     unsigned literal{}, named{}, references{};
     unsigned creatures{}, actorLiterals{}, actorIds{}, actorLabels{};
+    unsigned current{}, pending{}, stages{}, executing{}, linked{}, marked{}, engineCount{};
     auto feed = [&](unsigned n) { itemDigest = (itemDigest ^ n) * 16777619u; };
     auto mix = [&](unsigned n) { digest = (digest ^ n) * 16777619u; };
     for (unsigned i = 0; i < actors.saves.size(); ++i) {
         const auto &snapshot = actors.saves[i];
         const auto state = SavedObjects::read(pack, i);
+        std::optional<ActiveEffects> restoredEffects;
+        if (effects) {
+            restoredEffects = ActiveEffects::read(effects,i);
+            check(restoredEffects->module == state.module && restoredEffects->area == state.area,
+                  "Mismatched saved effects");
+            for (const auto &[owner,list] : restoredEffects->byOwner)
+                for (const auto &effect : list) engineCount += bool(effect.engine);
+        }
         if (state.inventory) {
             const auto &inventory = *state.inventory;
             check(snapshot.partyId == inventory.party, "Mismatched party inventory");
@@ -258,6 +283,22 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
             for (const auto &[id,row] : inventory.holders) {
                 if (row.type == ScriptConst::OBJECT_TYPE_CREATURE) {
                     ++creatures;
+                    if (row.orders) {
+                        current += bool(row.orders->current);
+                        pending += unsigned(row.orders->pending.size());
+                        if (row.orders->subactions) for (const auto &step : *row.orders->subactions) {
+                            ++stages;
+                            if (step.type != 51) continue;
+                            ++executing;
+                            const auto *top = restoredEffects ? restoredEffects->topAnimation(id) : nullptr;
+                            if (!top || step.integers.empty() || step.integers[0] != top->type) continue;
+                            const int threshold = step.integers.size() > 2 ? step.integers[2] : 0;
+                            if (top->animationPriority < threshold) continue;
+                            ++linked;
+                            if (top->engine && top->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH)
+                                marked += top->engine->flag(3);
+                        }
+                    }
                     if (!row.nameOverride.empty()) ++actorLiterals;
                     else if (row.nameId != ~0u) {
                         ++actorIds;
@@ -359,6 +400,9 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
                              literal,references,named,text.count());
     if (holders) std::printf("actors=%u literal_actor_names=%u actor_name_ids=%u resolved_actor_names=%u\n",
                              creatures,actorLiterals,actorIds,actorLabels);
+    if (holders) std::printf("active_orders=%u pending=%u subactions=%u execute_effect=%u linked=%u "
+                             "death_marked=%u engine_records=%u\n",
+                             current,pending,stages,executing,linked,marked,engineCount);
     check(assigned && loaded, "No matched snapshots");
 }
 } // namespace
@@ -371,8 +415,14 @@ int main(int argc, char **argv) try
     }
     else if (argc >= 6) {
         TalkTables text;
-        for (int i=6; i<argc; ++i) text.add(argv[i]);
-        installed(argv[1],argv[2],argv[3],argv[4],argv[5],text);
+        int next = 6;
+        const char *effects = nullptr;
+        if (next+1 < argc && std::string_view(argv[next]) == "--effects") {
+            effects = argv[next+1];
+            next += 2;
+        }
+        for (int i=next; i<argc; ++i) text.add(argv[i]);
+        installed(argv[1],argv[2],argv[3],argv[4],argv[5],text,effects);
     }
     else return 2;
     return 0;
