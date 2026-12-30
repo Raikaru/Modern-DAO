@@ -189,9 +189,43 @@ Bytes decide(std::uint8_t value)
                    op::Action,0,3,45,2, op::Return,0});
 }
 
+void atmosphereScripts()
+{
+    AreaContext ctx;
+    ctx.owner.id=9;
+    ctx.handler="sky";
+    using test::Program;
+    check(Program().scalar(2).integer(3).call(800,2).run(ctx).atmosphere.empty());
+    ctx.area.id=7;
+    const auto update=Program()
+        .call(331,0).record("debug")
+        .scalar(1).integer(3).call(800,2)
+        .scalar(3).scalar(2).scalar(1).integer(20).call(801,4)
+        .scalar(.5f).integer(1).call(800,2)
+        .scalar(6).scalar(5).scalar(4).integer(21).call(801,4)
+        .scalar(9).scalar(8).scalar(7).integer(23).call(801,4)
+        .run(ctx);
+    AtmosphereOverrides live;
+    live.apply(update.atmosphere,update.resetAtmosphere);
+    check(update.locals.at(0).value==0 && live.channels.size()==7 &&
+          live.channels.at(0)==1 && live.channels.at(1)==.5f && live.channels.at(2)==3 &&
+          live.channels.at(3)==1 && live.channels.at(11)==4 && live.channels.at(13)==6 &&
+          live.fogColor && *live.fogColor==ScriptVector{7,8,9});
+    const auto post=Program().scalar(.25f).text("contrast").text("matrix").call(803,3)
+        .integer(1).text("bloom").call(804,2)
+        .scalar(-1.5707963f).call(29,1).integer(25).call(800,2).run(ctx);
+    check(post.atmosphere.channels.at(25)<-.9999f);
+    auto reset=Program().scalar(2).integer(25).call(800,2).call(802,0)
+        .scalar(.25f).integer(3).call(800,2).run(ctx);
+    live.apply(reset.atmosphere,reset.resetAtmosphere);
+    check(reset.resetAtmosphere && !live.fogColor && live.channels.size()==1 && live.channels.at(3)==.25f);
+    reject([&] { Program().scalar(1).integer(8).call(800,2).run(ctx); });
+    reject([&] { Program().scalar(1).scalar(2).scalar(3).integer(22).call(801,4).run(ctx); });
+}
 void areaScripts()
 {
     check(interactionSmokeTest());
+    atmosphereScripts();
     AreaContext context;
     context.owner.id = 1;
     context.module.id = 2;

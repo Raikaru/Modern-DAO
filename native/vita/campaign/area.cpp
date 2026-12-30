@@ -64,7 +64,9 @@ enum AreaCommand {
     InTrigger = 39, GetAllObjectsInShape = 673, FilterObjectsInShape = 197,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724, GetCommandByIndex = 536,
-    GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
+    GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15, DebugHelpers = 331,
+    SetAtmosphere = 800, SetAtmosphereColor = 801, ResetAtmosphere = 802,
+    SetFrameResource = 803, SetFrameEnabled = 804,
     ThreatByObject = 198, ThreatByIndex = 199, GetThreatEnemy = 200, GetThreatSize = 201,
     ClearThreatTable = 202, ClearEnemyThreat = 203, UpdateThreatTable = 204,
     GetWeaponRating = 693, GetWeaponDamage = 699, GetCreatureStrength = 700,
@@ -76,7 +78,7 @@ enum AreaCommand {
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
-    Abs = 26, FAbs = 27, Pow = 35, GetTime = 705,
+    Abs = 26, FAbs = 27, Sin = 29, Pow = 35, GetTime = 705,
     HasAchievementId = 603, UnlockAchievementId = 616, IncrementAchievement = 617,
     AchievementCount = 618, HasAchievement = 629, UnlockAchievement = 638,
     LogStoryEvent = 837,
@@ -3260,6 +3262,46 @@ public:
             break;
         }
         case GetGameDifficulty: arity(0); vm.StackPushInteger(context.difficultyLevel); break;
+        case DebugHelpers: arity(0); vm.StackPushInteger(0); break;
+        case SetFrameResource:
+            // FB_SETEFFECTRESOURCE and FB_SETEFFECTENABLED still consume
+            // typed arguments when the renderer has no effect stack.
+            arity(3); (void)text(); (void)text(); (void)real(); break;
+        case SetFrameEnabled:
+            arity(2); (void)text(); (void)integer(); break;
+        case SetAtmosphere: {
+            arity(2);
+            const auto mode=unsigned(integer());
+            const auto value=real();
+            if (context.area.id==~0u) break;
+            if (!AtmosphereOverrides::scalar(mode)) invalid();
+            out.atmosphere.channels[mode]=value;
+            break;
+        }
+        case SetAtmosphereColor: {
+            arity(4);
+            const int mode=integer();
+            const ScriptVector rgb{real(),real(),real()};
+            if (context.area.id==~0u) break;
+            if (mode==23) out.atmosphere.fogColor=rgb;
+            else {
+                if (mode!=20 && mode!=21) invalid();
+                // Sun and cloud RGB writes overlap the individual channel
+                // commands. Fog color is only addressable as a triplet.
+                const unsigned start=mode==20 ? 0u : 11u;
+                out.atmosphere.channels[start]=rgb.x;
+                out.atmosphere.channels[start+1]=rgb.y;
+                out.atmosphere.channels[start+2]=rgb.z;
+            }
+            break;
+        }
+        case ResetAtmosphere:
+            arity(0);
+            if (context.area.id!=~0u) {
+                out.resetAtmosphere=true;
+                out.atmosphere={};
+            }
+            break;
         case CombatantType: case GetCreatureRank: case GetClassRank: {
             arity(id == GetClassRank ? 2 : 1);
             const auto actor = object();
@@ -3999,6 +4041,7 @@ public:
             break;
         }
         case FAbs: arity(1); vm.StackPushFloat(std::fabs(real())); break;
+        case Sin: arity(1); vm.StackPushFloat(std::sin(real())); break;
         case Pow: {
             arity(2);
             const float base=real(), exponent=real();

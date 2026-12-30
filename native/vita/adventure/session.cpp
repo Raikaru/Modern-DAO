@@ -611,6 +611,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     // Keep area sound switch state separate from one-shot requests. No
     // playback device is opened by the portable campaign interpreter.
     for (const auto &change : effects.audio) state.audio[{change.kind,change.tag}]=change.value;
+    state.atmosphere.apply(effects.atmosphere,effects.resetAtmosphere);
     totals.soundRequests+=unsigned(effects.soundSets.size()+effects.positionalSounds.size());
     if (effects.timeBeforeDecay) decayMs=effects.timeBeforeDecay;
     if (!effects.applications.empty() || !effects.removals.empty()) {

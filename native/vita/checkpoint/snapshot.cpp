@@ -184,6 +184,8 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
             for (const auto &[record,hp] : a.placeableHealth)
                 d.fields(record,hp.current,hp.maximum,hp.clearCollision);
         }
+        if (modern && !a.atmosphere.empty())
+            d.fields(0x314c5441u,a.atmosphere.channels,a.atmosphere.fogColor); // ATL1
         if (modern && !a.volumes.empty()) {
             d.fields(unsigned(a.volumes.size()));
             for (const auto &[id,v] : a.volumes)

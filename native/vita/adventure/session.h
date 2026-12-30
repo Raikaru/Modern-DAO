@@ -234,6 +234,7 @@ private:
         std::map<unsigned,campaign::ScriptLocation> bodyBags;
         std::map<unsigned,int> decayDelays;
         std::map<std::pair<campaign::AreaAudioChange::Kind,std::string>,int> audio;
+        campaign::AtmosphereOverrides atmosphere;
         bool registered=false;
     };
     struct Staging {

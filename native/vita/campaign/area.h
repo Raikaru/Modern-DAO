@@ -97,6 +97,26 @@ struct Transition {
 struct LoadHint {
     int id, table;
 };
+// Only channels touched by the script override the area's authored sky.
+struct AtmosphereOverrides {
+    std::map<unsigned,float> channels;
+    std::optional<ScriptVector> fogColor;
+    static bool scalar(unsigned channel)
+    {
+        return channel<=7 || (channel>=9 && channel<=18) || channel==22 ||
+               (channel>=24 && channel<=29);
+    }
+    bool empty() const { return channels.empty() && !fogColor; }
+    void apply(const AtmosphereOverrides &edits,bool reset)
+    {
+        if (reset) {
+            channels.clear();
+            fogColor.reset();
+        }
+        for (const auto &[key,value] : edits.channels) channels[key]=value;
+        if (edits.fogColor) fogColor=edits.fogColor;
+    }
+};
 struct AreaAudioChange {
     enum class Kind { sound, musicVolume };
     Kind kind;
@@ -469,6 +489,8 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,bool>> templateIndestructible;
     std::vector<std::pair<unsigned,int>> templateCapacities;
     std::vector<AreaAudioChange> audio;
+    AtmosphereOverrides atmosphere;
+    bool resetAtmosphere{};
     std::vector<CreatureSound> soundSets;
     std::vector<PositionalSound> positionalSounds;
     std::optional<int> timeBeforeDecay; // milliseconds, applied to future corpse decay

@@ -2,6 +2,7 @@
 
 #include "records.h"
 #include "wire.h"
+#include <cmath>
 #include <utility>
 
 namespace dao::vita::adventure::checkpoint {
@@ -225,34 +226,51 @@ class EntryCodec : public Records<EntryCodec,true> {
         fields(hp.current,hp.maximum,hp.clearCollision);
         wire::require((hp.current || hp.maximum) && (!hp.clearCollision || hp.current));
     }
-    // Keep the DAE1 layout byte-identical for sessions which never wrote
-    // placeable health. Old readers reject a new, nonempty trailer and can
-    // restore these saves through the original journal.
-    void placeableHealth(Session &s)
+    void put(c::AtmosphereOverrides &sky)
     {
-        unsigned marker=0x314c4850,areas=0; // PHL1
+        fields(sky.channels,sky.fogColor);
+        for (const auto &[mode,value] : sky.channels)
+            wire::require(c::AtmosphereOverrides::scalar(mode) && std::isfinite(value));
+        if (sky.fogColor) {
+            const auto &v=*sky.fogColor;
+            wire::require(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z));
+        }
+    }
+    // Each section is optional. Unchanged DAE1 images keep their original
+    // bytes. Older readers fall back to the journal on unknown trailers.
+    template<class T>
+    void areaExtension(Session &s,unsigned marker,T Session::State::*member)
+    {
+        unsigned areas=0;
         if (reading()) {
             if (pos==bytes.size()) return;
-            fields(marker,areas);
-            wire::require(marker==0x314c4850 && areas && areas<=s.states.size());
+            unsigned tag{};
+            word(tag);
+            if (tag!=marker) { pos-=4; return; } // The next section may be present.
+            word(areas);
+            wire::require(areas && areas<=s.states.size());
             for (unsigned i=0;i<areas;++i) {
                 std::string name;
                 put(name);
                 const auto it=s.states.find(name);
-                wire::require(it!=s.states.end() && it->second.placeableHealth.empty());
-                auto &changes=it->second.placeableHealth;
+                wire::require(it!=s.states.end());
+                auto &changes=it->second.*member;
+                wire::require(changes.empty());
                 put(changes);
-                wire::require(!changes.empty() && changes.size()<=it->second.ids.size());
-                for (const auto &[record,hp] : changes) wire::require(it->second.ids.count(record));
+                wire::require(!changes.empty());
+                if constexpr (std::is_same_v<T,decltype(Session::State::placeableHealth)>) {
+                    wire::require(changes.size()<=it->second.ids.size());
+                    for (const auto &change : changes) wire::require(it->second.ids.count(change.first));
+                }
             }
         } else {
             for (const auto &entry : s.states)
-                if (!entry.second.placeableHealth.empty()) ++areas;
+                if (!(entry.second.*member).empty()) ++areas;
             if (!areas) return;
             fields(marker,areas);
-            for (auto &[key,area] : s.states) if (!area.placeableHealth.empty()) {
+            for (auto &[key,area] : s.states) if (!(area.*member).empty()) {
                 auto name=key;
-                fields(name,area.placeableHealth);
+                fields(name,area.*member);
             }
         }
     }
@@ -309,7 +327,8 @@ class EntryCodec : public Records<EntryCodec,true> {
                s.hint,s.requests,s.requestedDialog,s.seen,s.selectedResponse,s.totals);
         unsigned page=unsigned(s.bagPage),selection=unsigned(s.bagSelection);
         fields(page,selection);
-        placeableHealth(s);
+        areaExtension(s,0x314c4850,&Session::State::placeableHealth); // PHL1
+        areaExtension(s,0x314c5441,&Session::State::atmosphere);     // ATL1
         if (reading()) {
             Orders::Update update;
             update.sequence=sequence;
