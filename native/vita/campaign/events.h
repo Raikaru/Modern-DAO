@@ -1,4 +1,5 @@
 #pragma once
+#include "location.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +18,9 @@ struct AreaEvent {
     // during dispatch. A portable event owns a stable read-only copy.
     std::shared_ptr<const ScriptEffect> attachedEffect;
     std::vector<float> floats;
+    // Event locations store only XYZ. The event creator supplies the area
+    // when scripts read these values back (including projectile impacts).
+    std::vector<ScriptVector> vectors;
 };
 struct Signal {
     unsigned source, recipient;

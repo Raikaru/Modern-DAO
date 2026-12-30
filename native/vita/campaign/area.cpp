@@ -37,6 +37,7 @@ enum AreaCommand {
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
+    EventLocation = 131, SetEventLocation = 132,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
@@ -657,6 +658,17 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
     }
+    unsigned areaOf(unsigned obj, unsigned missing)
+    {
+        // A resident NPC or projectile may belong to neither the party nor
+        // the dispatch owner. Consult its actual scene before falling back.
+        if (obj == ~0u) return missing;
+        if (context.location)
+            if (const auto location = context.location(obj)) return location->area;
+        const bool local = (obj == context.owner.id && obj != context.module.id &&
+                            obj != context.area.id) || partyContains(obj);
+        return local ? context.area.id : missing;
+    }
     void updateEvent(int id)
     {
         AreaEvent value = *eventValue();
@@ -674,6 +686,9 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             } else if (id == SetEventFloat) {
                 if (index >= value.floats.size()) value.floats.resize(index+1);
                 value.floats[index] = real();
+            } else if (id == SetEventLocation) {
+                if (index >= value.vectors.size()) value.vectors.resize(index+1);
+                value.vectors[index] = locations.read(vm)->position;
             } else {
                 if (index >= value.integers.size()) value.integers.resize(index+1);
                 value.integers[index] = integer();
@@ -1439,11 +1454,18 @@ public:
                     throw UnsupportedScript("Missing pending command count");
                 // Clear modes can remove existing commands and notify other
                 // actors. A queued mutation needs a host preview before read.
-                for (const auto &op : out.orders) if (op.actor == actor)
-                    throw UnsupportedScript("Pending command insert before count");
-                for (const auto &op : out.clearCommands) if (op.first == actor)
-                    throw UnsupportedScript("Pending command clear before count");
-                count = context.pendingCommandCount(actor);
+                const bool added = std::any_of(out.orders.begin(),out.orders.end(),
+                    [actor](const auto &op){ return op.actor == actor; });
+                const bool cleared = std::any_of(out.clearCommands.begin(),out.clearCommands.end(),
+                    [actor](const auto &op){ return op.first == actor; });
+                if ((added || cleared) && context.previewPendingCount)
+                    count = context.previewPendingCount(actor,out);
+                else {
+                    count = context.pendingCommandCount(actor);
+                    // Clearing a queue that was empty cannot add commands.
+                    if (added || (cleared && count))
+                        throw UnsupportedScript("Missing staged pending command count");
+                }
             }
             vm.StackPushInteger(int(count));
             break;
@@ -1860,7 +1882,7 @@ public:
         case EventType: arity(1); vm.StackPushInteger(eventValue()->type); break;
         case EventCreator: arity(1); vm.StackPushObject(int(eventValue()->creator)); break;
         case EventTarget: arity(1); vm.StackPushObject(int(eventValue()->target)); break;
-        case EventInteger: case EventObject: case EventString: case EventFloat: {
+        case EventInteger: case EventObject: case EventString: case EventFloat: case EventLocation: {
             arity(2);
             const auto &event = *eventValue();
             const auto index = std::size_t(integer());
@@ -1870,10 +1892,14 @@ public:
                 vm.StackPushObject(index < event.objects.size() ? int(event.objects[index]) : -1);
             else if (id == EventFloat)
                 vm.StackPushFloat(index < event.floats.size() ? event.floats[index] : 0.f);
+            else if (id == EventLocation)
+                locations.push(vm,{areaOf(event.creator,0),
+                    index < event.vectors.size() ? event.vectors[index] : ScriptVector{},{}});
             else pushText(index < event.strings.size() ? event.strings[index].c_str() : "");
             break;
         }
         case SetCreator: case SetEventType: case SetInteger: case SetObject: case SetString: case SetEventFloat:
+        case SetEventLocation:
             arity(id == SetCreator || id == SetEventType ? 2 : 3);
             updateEvent(id);
             break;
@@ -2373,14 +2399,7 @@ public:
         }
         case GetArea: {
             arity(1);
-            const auto obj = object();
-            // A resident NPC may belong to neither the party nor the
-            // dispatch owner. Check its actual scene before deciding
-            // that a pending attack crosses an area boundary.
-            const auto location = obj != ~0u && context.location ? context.location(obj) : std::nullopt;
-            const bool local = obj != ~0u && ((obj == context.owner.id && obj != context.module.id &&
-                                obj != context.area.id) || partyContains(obj));
-            vm.StackPushObject(location ? int(location->area) : local ? int(context.area.id) : -1);
+            vm.StackPushObject(int(areaOf(object(),~0u)));
             break;
         }
         case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;

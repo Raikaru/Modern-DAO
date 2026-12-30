@@ -53,6 +53,26 @@ void events()
           "Command completion event");
     CombatState state;
     auto ctx = fixture(state);
+    auto projectile = added;
+    projectile.creator = 12;
+    projectile.vectors = {{3,4,0},{0,0,1}};
+    auto location = ctx.location;
+    ctx.location = [location](unsigned id) -> std::optional<ScriptLocation> {
+        if (id == 12) return ScriptLocation{6,{5,5,1},{}};
+        return location(id);
+    };
+    const auto positions = Program()
+        .integer(0).call(108,0).call(131,2).call(459,1).call(42,1).call(49,1).record("impact")
+        .integer(1).call(108,0).call(131,2).call(459,1).call(42,1).call(49,1).record("direction")
+        .integer(0).self().call(457,1).integer(0).call(108,0).call(132,3).call(131,2)
+            .call(461,1).call(54,1).call(51,1).record("creatorarea")
+        .integer(2).self().call(457,1).integer(2).call(108,0).call(132,3).call(131,2)
+            .call(459,1).call(42,1).call(49,1).record("copy")
+        .integer(2).call(108,0).call(131,2).call(459,1).call(42,1).call(49,1).record("original")
+        .run(ctx,projectile);
+    check(positions.locals[0].value == 5 && positions.locals[1].value == 1 &&
+          positions.locals[2].value == 6 && positions.locals[3].value == 3 &&
+          !positions.locals[4].value,"Event location position, area and immutable values");
     Inventory inventory;
     inventory.holders[5].eventScript = "saved";
     inventory.holders[5].disabledEvents.push_back(90);
@@ -450,6 +470,15 @@ void orders()
           "Interleaved script commands");
     reject([&] { Program().integer(0).self().call(538,2).record("clear")
         .self().call(724,1).record("after").run(ctx); });
+    ctx.previewPendingCount = [](unsigned actor, const AreaEffects &pending) {
+        check(actor == 5 && pending.commandEdits.size() == 2 && !pending.commandEdits[0].first &&
+              pending.commandEdits[1].first,"Pending count requires ordered edits");
+        return 1u;
+    };
+    auto after = Program().integer(0).self().call(538,2).record("clear")
+        .integer(0).integer(0).scalar(.25f).call(578,1).self().call(533,4).record("wait")
+        .self().call(724,1).record("after").run(ctx);
+    check(after.locals.back().value == 1,"Preview pending count");
 }
 
 void actorInputs()

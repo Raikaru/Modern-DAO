@@ -94,6 +94,7 @@ struct NearestQuery {
     // count. They can see the current script's pending changes.
     std::function<bool(unsigned)> relation, seen;
 };
+struct AreaEffects;
 struct AreaContext {
     ScriptObject owner, area, module;
     std::string handler;        // Compiled script resource without extension
@@ -170,6 +171,8 @@ struct AreaContext {
     std::function<std::optional<ActorCommand>(unsigned actor, bool previous)> actorCommand;
     // GetCommandQueueSize reads commandQueue, excluding the current action.
     std::function<unsigned(unsigned actor)> pendingCommandCount;
+    // Preview staged command edits in script order, without mutating live queues.
+    std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
     unsigned nextCommandSequence{1};
     int difficultyLevel{1}; // CClientOptions::RegisterOption default
     const std::vector<std::string> *packages{}; // mounted CampaignCIFPackagesList, lower case
