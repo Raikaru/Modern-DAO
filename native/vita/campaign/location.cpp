@@ -86,7 +86,7 @@ enum LocationCommand {
     LocationPosition = 459, SetLocationPosition = 460,
     LocationArea = 461, SetLocationArea = 462,
     LocationFacing = 463, SetLocationFacing = 658,
-    LocationOrientation = 464, SetLocationOrientation = 465
+    LocationOrientation = 464, SetLocationOrientation = 465, FollowerLocation = 728
 };
 void check(bool ok)
 {
@@ -137,6 +137,32 @@ bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context,
         check(vm.StackPushVector(f));
     };
     switch (command) {
+    case FollowerLocation: {
+        arity(1);
+        const auto follower = object();
+        const auto controlled = pending.partyUpdate ? pending.partyUpdate->controlled : context.controlled;
+        if (follower == controlled || follower == ~0u || controlled == ~0u) {
+            push(vm,{});
+            break;
+        }
+        const auto &party = pending.partyUpdate ? pending.partyUpdate->active : context.party;
+        auto index = [&](unsigned id) {
+            for (unsigned i=0; i<party.size(); ++i)
+                if (party[i].id == id) return i;
+            return ~0u;
+        };
+        const auto source = index(follower);
+        // When a companion leads, the protagonist takes that companion's
+        // ordinary slot. Other party members keep their relative slots.
+        const auto offset = source == 0 ? index(controlled) : source;
+        const auto slot = offset && offset != ~0u ? offset - 1 : ~0u;
+        auto anchor = lookup(controlled);
+        if (!anchor || !context.formationPosition)
+            throw UnsupportedScript("Missing formation query");
+        anchor->position = context.formationPosition(follower,slot,*anchor);
+        push(vm,*anchor);
+        break;
+    }
     case GetFacing: {
         check(argc == 1 || argc == 2);
         const auto value = lookup(object());

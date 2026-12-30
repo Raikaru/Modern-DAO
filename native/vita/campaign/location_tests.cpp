@@ -51,6 +51,24 @@ void scripts()
         return test(code.scalar(expected).op(op::Equal,aux::FloatFloat));
     };
     check(test(Program().self().call(457,1).call(455,1)), "Saved location");
+    check(!test(Program().self().call(728,1).call(455,1)), "Leader has no follower target");
+    missing([&] { Program().eventArg(0).call(728,1).run(ctx,event); });
+    ctx.owner.type = ScriptConst::OBJECT_TYPE_CREATURE;
+    ctx.party = {{5,"hero"},{6,"first"},{9,"second"}};
+    ctx.formationPosition = [](unsigned actor,unsigned slot,const ScriptLocation &anchor) {
+        check(actor == 6 && slot == 0 && anchor.area == 7, "Walking formation slot");
+        return ScriptVector{0,12,5};
+    };
+    check(equals(Program().eventArg(0).call(728,1).call(459,1).call(42,1),13), "Formation target");
+    check(equals(Program().eventArg(0).call(728,1).call(464,1).call(42,1),1), "Formation heading");
+    ctx.party = {{6,"hero"},{9,"first"},{5,"second"}};
+    ctx.formationPosition = [](unsigned actor,unsigned slot,const ScriptLocation &) {
+        check(actor == 6 && slot == 1, "Hero takes current leader slot");
+        return ScriptVector{0,3,4};
+    };
+    check(equals(Program().eventArg(0).call(728,1).call(459,1).call(42,1),5), "Switched leader");
+    ctx.party.clear();
+    ctx.formationPosition = {};
     check(!test(Program().self(false).call(457,1).call(455,1)), "Invalid object");
     check(!test(Program().op(op::ReserveSpace,tag::Location).call(455,1)), "Empty location");
     check(equals(Program().self().call(21,1).call(42,1),5), "Position");

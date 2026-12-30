@@ -120,6 +120,10 @@ struct AreaContext {
     // objects. Returning ~0u means the named slot really is absent.
     std::function<unsigned(std::string_view, int)> byTag;
     std::function<std::optional<ScriptLocation>(unsigned)> location;
+    // The follower slot is relative to the controlled party member.
+    // The host tests occupancy against its current movement world.
+    std::function<ScriptVector(unsigned follower,unsigned slot,const ScriptLocation &leader)>
+        formationPosition;
     // Flagged SETPOSITION resolves through the actor's movement grid
     // within five metres. A failed safe search leaves the actor in place.
     std::function<std::optional<ScriptVector>(unsigned actor, ScriptVector desired, bool formation)>
