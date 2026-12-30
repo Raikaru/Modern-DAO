@@ -187,7 +187,7 @@ if(handheld)
     foreach(name IN ITEMS SOURCES box3d-components gcc-gpl gcc-exception newlib libgloss vita-headers)
         list(APPEND notices ../licenses/${name}.txt licenses/${name}.txt)
     endforeach()
-    set(resources FILE "${art}/icon0.png" sce_sys/icon0.png
+    set(dao_vpk_files FILE "${art}/icon0.png" sce_sys/icon0.png
         FILE "${art}/bg.png" sce_sys/livearea/contents/bg.png
         FILE "${art}/startup.png" sce_sys/livearea/contents/startup.png
         FILE ../template.xml sce_sys/livearea/contents/template.xml
@@ -196,10 +196,10 @@ if(handheld)
         FILE ${notices})
     if(qa)
         vita_create_self(eboot.bin dao_area_app UNCOMPRESSED)
-        vita_create_vpk(dao-qa.vpk DAOQA0001 eboot.bin VERSION 01.00 NAME "DAO Trail QA" ${resources})
+        vita_create_vpk(dao-qa.vpk DAOQA0001 eboot.bin VERSION 01.00 NAME "DAO Trail QA" ${dao_vpk_files})
     else()
         vita_create_self(eboot.bin dao_area_app)
-        vita_create_vpk(dao-area.vpk DAOA60001 eboot.bin VERSION 01.04 NAME "DAO Trail" ${resources})
+        vita_create_vpk(dao-area.vpk DAOA60001 eboot.bin VERSION 01.04 NAME "DAO Trail" ${dao_vpk_files})
     endif()
 else()
     find_package(Threads REQUIRED)
