@@ -132,6 +132,21 @@ The desktop collector round-tripped 5,581 placeable records across
 Camp. This section added 51,300 bytes. Comparison against the previous
 private pack found the same bytes in every other section.
 
+The optional `PTR1` section carries nonzero treasure rank or category by
+area and original record. `GETPLACEABLETREASURECATEGORY` reads the saved
+holder when present. `GETPLACEABLETREASURERANK` reads a saved rank,
+including an explicit zero, before consulting the placement. Older packs
+without these values use zero. Rebuild the interaction pack when testing
+loot or traps that calculate damage from rank.
+
+The four-scene origin pack used a rules file covering 238 areas. Adding
+treasure metadata changed only the new section, which contains 1,330
+records in 147 areas and occupies 20,392 bytes. An isolated desktop test
+of Elven Ruins trap record 159 dispatched impact event 29 to the installed
+`placeable_core` script. The test exercised rank 1 and recorded a health
+change of −20 on its test actor. Full-route checks are in the
+[Dalish handoff test](DALISH_ROUTE.md#continuous-handoff-test).
+
 ## Movement and effects in the live host
 
 - `GETCREATURESINMELEERING` projects perceived actors onto 40 sectors,
@@ -184,11 +199,12 @@ smoke tests. No physical Vita measurement of this private replay is implied.
 The area-only replay stops at queued module events. The module replay
 executes the campaign handlers and applies map state changes. Actual
 UI presentation and choosing a destination remain tasks for the host.
-Attack orders need the actual combat queue. Plot scripts, object searches,
-locked interactions, immediate delivery, dialogue, inventory, campaign
-UI and persistent save writes remain incomplete. The VM rejects unknown
-executed commands and invalid operands. A failed handler produces no
-committable effects.
+The [campaign host](../adventure/README.md) runs queued attacks and
+connects dialogue, inventory, script delivery and checkpoint storage.
+The standalone replays do not run those host systems. Coverage of
+campaign scripts and GUI behavior remains incomplete. The VM rejects
+unknown executed commands and invalid operands. A failed handler produces
+no committable effects.
 
 `interactionSmokeTest()` runs two original in-memory handlers and checks
 nested event dispatch, string-local resolution, opposite hero decisions

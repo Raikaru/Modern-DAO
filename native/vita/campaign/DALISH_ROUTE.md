@@ -14,10 +14,10 @@ covers the full route and a cold campaign reload. Read the flags and
 node numbers as trace markers. Dialogue row IDs are local to their graph
 and can differ from the position of a visible choice.
 
-The following shortcuts reached the departure conversation in a
-development host replay with a female Dalish rogue and Merrill.
-Count choices from zero and skip automatic continuations. These are
-branch checks on desktop. They do not measure Vita performance.
+The desktop replay reached the farewell with a female Dalish rogue who
+recruited both Fenarel and Merrill. Count choices from zero. Skip automatic
+continuations when counting, then take the first offered reply after
+Duncan's final listed choice.
 
 | Conversation | Offered choices | Expected result |
 | --- | --- | --- |
