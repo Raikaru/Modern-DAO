@@ -207,6 +207,10 @@ void areaScripts()
     };
     check(integerOperation(op::Div,17,5).locals.at(0).value == 3);
     check(integerOperation(op::Mod,17,5).locals.at(0).value == 2);
+    reject([&] { run(script({op::Const,tag::Float,63,128,0,0,op::Const,tag::Float,0,0,0,0,
+                             op::Div,Scripting::VMAuxCode::FloatFloat,op::Return,0})); });
+    reject([&] { run(script({op::Const,tag::Float,63,128,0,0,op::Const,tag::Int,0,0,0,1,
+                             op::Div,Scripting::VMAuxCode::FloatFloat,op::Return,0})); });
     for (auto opcode : {op::Div,op::Mod}) {
         reject([&] { integerOperation(opcode,1,0); });
         reject([&] { run(script({op::Const,tag::Int,128,0,0,0,op::Const,tag::Int,255,255,255,255,

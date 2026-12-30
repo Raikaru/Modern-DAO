@@ -5,6 +5,7 @@
 #include "Scripting/VMOpcodes.h"
 
 #include <cstring>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -178,6 +179,16 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
         return available >= 2 && (type == aux::IntInt || type == aux::FloatFloat ||
                                   type == aux::IntFloat || type == aux::FloatInt);
     case op::Div: case op::Mod: {
+        if (opcode == op::Div && available >= 2 && (type == aux::FloatFloat ||
+            type == aux::IntFloat || type == aux::FloatInt)) {
+            const bool numeratorInt = type == aux::IntFloat, denominatorInt = type == aux::FloatInt;
+            if (stack.tags[top-2] != (numeratorInt ? tag::Int : tag::Float) ||
+                stack.tags[top-1] != (denominatorInt ? tag::Int : tag::Float)) return false;
+            const float a = numeratorInt ? float(stack.values[top-2].i) : stack.values[top-2].f;
+            const float b = denominatorInt ? float(stack.values[top-1].i) : stack.values[top-1].f;
+            return b != 0.f && std::isfinite(a) && std::isfinite(b) &&
+                   std::abs(double(a) / b) <= std::numeric_limits<float>::max();
+        }
         if (available < 2 || type != aux::IntInt || stack.tags[top-1] != tag::Int ||
             stack.tags[top-2] != tag::Int) return false;
         // The shared VM uses C++ signed division and remainder. The quotient

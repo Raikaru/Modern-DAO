@@ -98,6 +98,10 @@ void orders()
     check(out.orders[3].command.integers.at(0) == 750 && out.orders[4].command.integers.at(7) == 2 &&
           out.orders[4].command.flags.at(4) == 1, "Wait and animation arguments");
     reject([&] { Program().scalar(1e25f).call(578,1).run(ctx); });
+    auto turn = Program().integer(0).integer(1).scalar(0).call(327,1)
+        .self().call(533,4).record("turn").run(ctx,event);
+    check(turn.orders.at(0).command.type == 0x29 &&
+          turn.orders.front().command.vectors.at(0) == ScriptVector{0,-1,0}, "Turn command orientation");
     ctx.pendingCommandCount = [](unsigned id) { return id == 5 ? 3u : 0u; };
     auto ordered = Program()
         .self().call(724,1).record("pending")

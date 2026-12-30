@@ -160,7 +160,15 @@ void commands()
     ctx.party = {{5,"hero"}};
     ctx.inventory = &data;
     AreaEvent event{1,2};
-    event.objects = {20,21,22};
+    event.objects = {20,21,22,23,24,26};
+    auto slots = Program().eventArg(0).call(358,1).record("bag")
+                    .eventArg(3).call(358,1).record("active")
+                    .eventArg(4).call(358,1).record("inactive")
+                    .eventArg(5).call(358,1).record("bite")
+                    .self(false).call(358,1).record("absent").run(ctx,event);
+    check(slots.locals.at(0).value == INVENTORY_SLOT_INVALID && slots.locals.at(1).value == INVENTORY_SLOT_MAIN &&
+          slots.locals.at(2).value == INVENTORY_SLOT_INVALID && slots.locals.at(3).value == INVENTORY_SLOT_BITE &&
+          slots.locals.at(4).value == INVENTORY_SLOT_INVALID, "Active wearer lookup");
     auto traits = Program().eventArg(0).call(368,1).record("unique")
                     .eventArg(1).call(641,1).record("stealable")
                     .eventArg(1).call(368,1).record("ordinary")

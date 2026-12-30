@@ -34,7 +34,7 @@ enum AreaCommand {
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593,
-    GetItemStat = 305, GetCommandQueueSize = 724,
+    GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
     GetWeaponRating = 693, GetWeaponDamage = 699, GetCreatureStrength = 700,
     GetWeaponStrength = 701, GetWeaponPenetration = 703, EffectDamage = 833, EffectImpact = 834,
@@ -340,8 +340,18 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         const auto id = object();
         const auto *entry = id == ~0u ? nullptr : inventory().find(id);
-        int value = 0;
+        int value = command == GetItemEquipSlot ? int(ScriptConst::INVENTORY_SLOT_INVALID) : 0;
         if (entry) switch (command) {
+        case GetItemEquipSlot:
+            // Inactive weapon sets have a storage location but no wearer.
+            // Equipment::OnItemAdded calls OnItemEquipped only for the
+            // currently selected set.
+            for (const auto &[owner,holder] : inventory().holders) {
+                for (const auto &worn : holder.equipped)
+                    if (worn.id == id && worn.set == holder.activeSet) value = int(worn.slot);
+                if (value != ScriptConst::INVENTORY_SLOT_INVALID) break;
+            }
+            break;
         case GetBaseItem: value = entry->base; break;
         case GetItemMaterial: value = entry->material; break;
         case GetItemAbility: value = entry->ability; break;
@@ -1378,7 +1388,7 @@ public:
             vm.StackPushFloat(entry ? entry->stat(*context.worksheets,stat) : 0.f);
             break;
         }
-        case GetBaseItem: case GetItemMaterial: case GetItemAbility: case ItemDamaged:
+        case GetBaseItem: case GetItemMaterial: case GetItemAbility: case ItemDamaged: case GetItemEquipSlot:
         case ItemUnique: case ItemStealable: case MaterialProgression:
         case ItemDroppable: case ItemStack: case MaximumStack: case IsIndestructible:
             arity(1); itemProperty(id); break;

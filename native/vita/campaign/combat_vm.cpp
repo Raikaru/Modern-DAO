@@ -13,7 +13,7 @@ using namespace ScriptConst;
 enum OrderCommand {
     Previous = 20, Current = 539, Type = 541, Priority = 730,
     GetInteger = 544, GetFloat = 546, GetObject = 550, PlayerIssued = 628,
-    MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578
+    Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578
 };
 
 void check(bool ok)
@@ -130,6 +130,11 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         command.floats = {std::max(minimum,real()),minimum};
         break;
     }
+    case Turn:
+        check(argc == 1);
+        command.type = 0x29; // COMMANDTURN
+        command.vectors.push_back(ScriptVector::fromAngle(real(),true));
+        break;
     case Wait:
         check(argc == 1);
         command.type = COMMAND_TYPE_WAIT;

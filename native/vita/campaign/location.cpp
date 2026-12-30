@@ -63,7 +63,7 @@ namespace detail {
 namespace {
 enum LocationCommand {
     GetFacing = 17, GetPosition = 21, GetOrientation = 656,
-    ObjectDistance = 37, LocationDistance = 38, IsVectorEmpty = 40,
+    ObjectDistance = 37, LocationDistance = 38, IsVectorEmpty = 40, ObjectAngle = 161,
     Vector = 41, VectorMagnitude = 42, VectorNormalize = 43, AngleToVector = 44, VectorToAngle = 45,
     Location = 454, IsLocationValid = 455, GetLocation = 457,
     LocationPosition = 459, SetLocationPosition = 460,
@@ -142,6 +142,23 @@ bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context, in
         arity(2);
         const auto a = lookup(object()), b = lookup(object());
         check(vm.StackPushFloat(a && b ? distance(a->position,b->position) : -1.f));
+        break;
+    }
+    case ObjectAngle: {
+        arity(2);
+        const auto first = lookup(object()), second = lookup(object());
+        float angle = 0.f;
+        if (first && second) {
+            // GETANGLEBETWEENOBJECTS normalizes first minus second in
+            // three dimensions. Only the sign comes from the XY plane.
+            const auto a = first->direction(), p = first->position, q = second->position;
+            const auto b = ScriptVector{p.x-q.x,p.y-q.y,p.z-q.z}.normalized();
+            const float dot = a.y*b.y + a.x*b.x + a.z*b.z;
+            const float radians = std::abs(dot) < 1.f ? std::acos(dot) : dot < 0.f ? 3.1415927f : 0.f;
+            const float degrees = float((b.y*a.x - a.y*b.x < 0.f ? -radians : radians) * 57.29582595825195);
+            angle = degrees + 180.f;
+        }
+        check(vm.StackPushFloat(angle));
         break;
     }
     case LocationDistance: {

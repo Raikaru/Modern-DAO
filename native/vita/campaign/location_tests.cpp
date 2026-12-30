@@ -56,6 +56,12 @@ void scripts()
     check(equals(Program().self().call(457,1).call(459,1).call(42,1),5), "Location position");
     check(equals(Program().self().call(656,1).call(42,1),1), "Orientation");
     check(equals(Program().eventArg(0).self().call(37,2),5), "Object distance");
+    check(test(Program().eventArg(0).self().call(161,2).call(49,1)) == 323, "Signed 3D target angle");
+    check(equals(Program().self(false).self().call(161,2),0), "Missing target angle");
+    check(equals(Program().scalar(5).scalar(2).op(op::Div,aux::FloatFloat),2.5f) &&
+          equals(Program().integer(5).scalar(2).op(op::Div,aux::IntFloat),2.5f) &&
+          equals(Program().scalar(5).integer(2).op(op::Div,aux::FloatInt),2.5f), "Float division");
+    missing([&] { Program().self().eventArg(0).call(161,2).run(ctx,event); });
     check(equals(Program().eventArg(0).call(457,1).self().call(457,1).call(38,2),5), "Location distance");
     check(equals(Program().self(false).self().call(37,2),-1), "Missing position");
     check(equals(Program().self().call(457,1).eventArg(2).self().call(457,1).call(462,2).call(38,2),-1),
