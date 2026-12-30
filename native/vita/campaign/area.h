@@ -66,6 +66,7 @@ struct Placeable {
     std::string keyName;
     const std::vector<InteractionState> *states{};
     const InstanceName *popup{};
+    std::optional<int> health, maxHealth;
 };
 struct Transition {
     std::string area, waypoint;

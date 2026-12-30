@@ -102,7 +102,7 @@ enum AreaCommand {
     GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
-    IsDead = 237, ClearAmbientDialogs = 626,
+    GetHealth = 233, GetMaxHealth = 235, IsDead = 237, ClearAmbientDialogs = 626,
     PlaySound = 477, PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485,
     GetCreatureTreasureCategory = 315, GetPlaceableTreasureCategory = 817,
     ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, GetNameStrRef = 838, SetPosition = 22,
@@ -2384,6 +2384,27 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!context.defaultDialog) throw UnsupportedScript("Missing object dialogue lookup");
         return context.defaultDialog(id);
     }
+    int health(unsigned id,bool maximum=false) const
+    {
+        if (creature(id)) {
+            // CCCreature::GetHealth and GetMaxHealth truncate before the
+            // script tests for death. A positive fraction can be dead.
+            const auto hp = property(id,ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                maximum ? ScriptConst::PROPERTY_VALUE_TOTAL : ScriptConst::PROPERTY_VALUE_CURRENT);
+            if (!std::isfinite(hp) || hp < std::numeric_limits<int>::min() ||
+                double(hp) > std::numeric_limits<int>::max()) invalid();
+            return int(hp);
+        }
+        if (id == ~0u || !ccObject(id) || owner(id).type != ScriptConst::OBJECT_TYPE_PLACEABLE)
+            return -1;
+        // The live lookup can include a save overlay for the current
+        // placeable too. A zero is an explicit destroyed state.
+        auto row = context.lookupPlaceable ? context.lookupPlaceable(id) : std::nullopt;
+        if (!row && id == context.owner.id) row = context.placeable;
+        const auto result = row ? (maximum ? row->maxHealth : row->health) : std::nullopt;
+        if (!result) throw UnsupportedScript("Missing placeable health");
+        return *result;
+    }
     bool beginConversation(int argc)
     {
         if (argc == 0) return false;
@@ -2394,15 +2415,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (speaker == ~0u) return false;
         if (speaker == target) target = controlledActor();
         if (!activeObject(speaker)) return false;
-        if (!creature(speaker)) {
-            if (owner(speaker).type == ScriptConst::OBJECT_TYPE_PLACEABLE)
-                throw UnsupportedScript("Missing placeable health");
-            return false;
-        }
-        const auto hp = property(speaker, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
-                                 ScriptConst::PROPERTY_VALUE_CURRENT);
-        if (!std::isfinite(hp)) invalid();
-        if (hp < 1.f) return false;
+        if (health(speaker) <= 0) return false;
         if (const auto pos = name.find('.'); pos != std::string::npos) name.resize(pos);
         if (name.empty()) name = defaultDialog(speaker);
         if (name.empty()) return false;
@@ -3912,29 +3925,11 @@ public:
             arity(1); vm.StackPushInteger(!defaultDialog(object()).empty()); break;
         case BeginConversation:
             vm.StackPushInteger(beginConversation(argc)); break;
-        case IsDead: {
+        case GetHealth: case GetMaxHealth: case IsDead: {
             arity(1);
             const auto target = object();
-            if (target == ~0u) { vm.StackPushInteger(0); break; }
-            if (creature(target)) {
-                // GetHealth converts the depletable's current value to int
-                // before ForScript_IsDead compares it with zero.
-                const auto hp = property(target, ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
-                                                 ScriptConst::PROPERTY_VALUE_CURRENT);
-                if (!std::isfinite(hp)) invalid();
-                vm.StackPushInteger(hp < 1.f);
-            } else {
-                const ScriptObject *obj = nullptr;
-                if (target == context.owner.id || target == context.area.id || target == context.module.id)
-                    obj = &owner(target);
-                else if (context.lookupObject) obj = context.lookupObject(target);
-                if (obj && obj->type == ScriptConst::OBJECT_TYPE_PLACEABLE)
-                    throw UnsupportedScript("Missing placeable health");
-                // CCObject::GetHealth returns -1 for ordinary objects.
-                // Module, map and absent entries are not CCObjects.
-                vm.StackPushInteger(obj && obj->type != ScriptConst::OBJECT_TYPE_MODULE &&
-                    obj->type != ScriptConst::OBJECT_TYPE_MAP && obj->type != ScriptConst::OBJECT_TYPE_MAPPATCH);
-            }
+            if (id == IsDead) vm.StackPushInteger(ccObject(target) && health(target) <= 0);
+            else vm.StackPushInteger(health(target,id == GetMaxHealth));
             break;
         }
         case CreatureProperty: case CreatureAttribute: {

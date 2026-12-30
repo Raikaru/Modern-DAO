@@ -115,11 +115,19 @@ std::optional<InstanceName> locName(const convert::Gff3 &file, Word record, cons
     return value;
 }
 
+std::optional<std::int16_t> healthField(const convert::Gff3::Record &fields,const char *name)
+{
+    const auto it = fields.find(name);
+    if (it == fields.end()) return {};
+    if (it->second.word(0) != 3) throw std::runtime_error("Expected signed placeable health");
+    return it->second.get<std::int16_t>(8);
+}
 void collectAreas(const Installation &game, const std::string &dir, Interactions &out)
 {
     std::set<std::string> handlers{"trigger_core","placeable_core"};
     struct Labels {
         std::optional<InstanceName> name, popup;
+        std::optional<std::int16_t> current, maximum;
     };
     std::map<std::string,Labels> templates;
     for (const auto &file : std::filesystem::directory_iterator(dir)) {
@@ -139,18 +147,34 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
             auto label = locName(placements,obj.record,location ? "Name" : "LocName");
             const bool placeable = obj.type == world::Type::placeable;
             auto popup = placeable ? locName(placements,obj.record,"LocPopupText") : std::nullopt;
-            if (!location && (!label || (placeable && !popup)) && obj.resource) {
+            std::optional<std::int16_t> current, maximum;
+            if (placeable) {
+                const auto row = placements.record(obj.record);
+                current = healthField(row,"Health");
+                maximum = healthField(row,"MaxHealth");
+            }
+            if (!location && (!label || (placeable && (!popup || !current || !maximum))) && obj.resource) {
                 const auto fileName = std::string(area.text(obj.resource)) + (creature ? ".utc" : ".utp");
                 auto [entry,fresh] = templates.try_emplace(fileName);
                 if (fresh && game.contains(fileName)) {
                     const auto source = game.read(fileName);
                     const convert::Gff3 definition(source,creature ? "UTC V3.2" : "UTP V3.2");
                     entry->second.name = locName(definition,0);
-                    if (placeable) entry->second.popup = locName(definition,0,"LocPopupText");
+                    if (placeable) {
+                        entry->second.popup = locName(definition,0,"LocPopupText");
+                        const auto row = definition.record(0);
+                        entry->second.current = healthField(row,"Health");
+                        entry->second.maximum = healthField(row,"MaxHealth");
+                    }
                 }
                 if (!label) label = entry->second.name;
                 if (!popup) popup = entry->second.popup;
+                if (!current) current = entry->second.current;
+                if (!maximum) maximum = entry->second.maximum;
             }
+            // CCPlaceable starts at 0/0. LoadTemplate precedes ReadFields,
+            // so an explicit zero on the placement overrides a live UTP.
+            if (placeable) out.placeableHealth[name][obj.record] = {current.value_or(0),maximum.value_or(0)};
             if (label && (!label->literal.empty() || (label->ref && label->ref != ~0u)))
                 out.names[name].emplace(obj.record,std::move(*label));
             if (popup && (!popup->literal.empty() || (popup->ref && popup->ref != ~0u)))

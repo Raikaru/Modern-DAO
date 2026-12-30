@@ -325,6 +325,17 @@ void areaScripts()
     check(reread.popupTexts.at("village").at(3).literal == "Open gate?");
     for (size_t i = named.size()+1; i < prompted.size(); ++i)
         reject([&] { Interactions::decode(Bytes(prompted.begin(),prompted.begin()+i)); });
+    check(reread.placeableHealth.empty());
+    prompts.placeableHealth["court"][3] = {-5,100};
+    prompts.placeableHealth["village"][3] = {0,0};
+    const auto durability = prompts.encode();
+    const auto restored = Interactions::decode(durability);
+    check(restored.encode() == durability &&
+          restored.placeableHealth.at("court").at(3).current == -5 &&
+          restored.placeableHealth.at("court").at(3).maximum == 100 &&
+          restored.placeableHealth.at("village").at(3).current == 0);
+    for (size_t i = prompted.size()+1; i < durability.size(); ++i)
+        reject([&] { Interactions::decode(Bytes(durability.begin(),durability.begin()+i)); });
     auto &item = pack.itemTemplates["medal"];
     item.resource = item.tag = "medal";
     item.traits.emplace().hasRunes = false;
@@ -555,6 +566,18 @@ void effectScripts()
     auto opened=run(begin);
     check(opened.beginDialog && opened.beginDialog->speaker==18 && opened.beginDialog->target==56 &&
           opened.locals.at(0).value==1);
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_PLACEABLE;
+    ctx.placeable.health=12;
+    ctx.placeable.maxHealth=15;
+    check(run(begin).beginDialog && !run(life).locals.at(0).value);
+    ctx.lookupPlaceable=[](unsigned) {
+        Placeable saved;
+        saved.health=0;
+        return saved;
+    };
+    check(!run(begin).beginDialog && run(life).locals.at(0).value);
+    ctx.lookupPlaceable={};
+    ctx.owner.type=ScriptConst::OBJECT_TYPE_CREATURE;
     hp=0;
     check(!run(begin).beginDialog);
     hp=2;
@@ -1213,6 +1236,24 @@ void queuedUse()
     };
     AreaEvent event{1019,8};
     event.objects = {5,9};
+    rules.placeableHealth["fixture"][1] = {10,50};
+    rules.placeableHealth["fixture"][2] = {0,20};
+    ScriptObject alive,broken;
+    alive.id=5;
+    broken.id=9;
+    alive.type=broken.type=ScriptConst::OBJECT_TYPE_PLACEABLE;
+    context.lookupObject = [&](unsigned id) { return id==5 ? &alive : id==9 ? &broken : nullptr; };
+    const auto health = test::Program()
+        .eventArg(0).call(233,1).record("current")
+        .eventArg(0).call(235,1).record("max")
+        .eventArg(0).call(237,1).record("alive")
+        .eventArg(1).call(237,1).record("dead")
+        .self(false).call(233,1).record("missing")
+        .self(false).call(237,1).record("invalid").run(context,event);
+    check(health.locals.size() == 6 && health.locals[0].value == 10 && health.locals[1].value == 50 &&
+          !health.locals[2].value && health.locals[3].value && health.locals[4].value == -1 &&
+          !health.locals[5].value);
+    context.lookupObject = {};
     rules.popupTexts["fixture"][1] = {710,{}};
     rules.popupTexts["fixture"][2] = {~0u,"37"};
     context.localized = [](unsigned id) { check(id == 710); return "24"; };

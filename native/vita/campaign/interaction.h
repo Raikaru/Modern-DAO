@@ -40,6 +40,8 @@ struct Interactions {
     // repeated templates aren't unique among placements.
     using InstanceText = std::map<std::string,std::map<unsigned,InstanceName>>;
     InstanceText names, popupTexts;
+    struct Durability { std::int16_t current, maximum; };
+    std::map<std::string,std::map<unsigned,Durability>> placeableHealth;
     std::map<std::string,InventoryItem> itemTemplates;
     std::optional<PerceptionRules> perception;
     void bindItems(AreaContext &context) const

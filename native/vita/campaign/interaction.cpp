@@ -12,6 +12,7 @@ namespace {
 constexpr unsigned magic = 0x31415644; // DVA1
 constexpr unsigned nameTable = 0x314d414e; // NAM1
 constexpr unsigned popupTable = 0x31504f50; // POP1
+constexpr unsigned healthTable = 0x314e4c50; // PLN1
 constexpr unsigned itemTable = 0x31495455; // UTI1
 constexpr unsigned perceptionTable = 0x31435250; // PRC1
 using binary::require;
@@ -184,12 +185,20 @@ std::optional<Placeable> Interactions::describePlaceable(const world::Area &area
         instance.autoRemoveKey = lock.autoRemoveKey != 0;
         instance.keyName = area.text(lock.keyName);
     }
-    if (!popupTexts.empty() && !area.objects.empty()) {
+    if ((!popupTexts.empty() || !placeableHealth.empty()) && !area.objects.empty()) {
         const auto key = std::string(area.text(area.objects.front().resource));
         const auto group = popupTexts.find(key);
         if (group != popupTexts.end()) {
             const auto row = group->second.find(object.record);
             if (row != group->second.end()) instance.popup = &row->second;
+        }
+        const auto values = placeableHealth.find(key);
+        if (values != placeableHealth.end()) {
+            const auto row = values->second.find(object.record);
+            if (row != values->second.end()) {
+                instance.health = row->second.current;
+                instance.maxHealth = row->second.maximum;
+            }
         }
     }
     return instance;
@@ -284,6 +293,21 @@ world::Bytes Interactions::encode() const
     };
     writeText(nameTable,names);
     writeText(popupTable,popupTexts);
+    if (!placeableHealth.empty()) {
+        require(placeableHealth.size() <= areas.size());
+        out.number(healthTable);
+        out.count(placeableHealth);
+        for (const auto &[area,rows] : placeableHealth) {
+            require(std::binary_search(areas.begin(),areas.end(),area));
+            require(!rows.empty() && rows.size() <= 65536);
+            out.write(area);
+            out.count(rows);
+            for (const auto &[record,value] : rows) {
+                out.number(record);
+                out.number(std::uint16_t(value.current) | (unsigned(std::uint16_t(value.maximum))<<16));
+            }
+        }
+    }
     if (!itemTemplates.empty()) {
         out.number(itemTable);
         require(itemTemplates.size() <= 32768);
@@ -372,6 +396,21 @@ Interactions Interactions::decode(const world::Bytes &bytes)
     }
     if (extension == popupTable) {
         readText(result.popupTexts);
+        if (in.pos == bytes.size()) return result;
+        extension = in.number();
+    }
+    if (extension == healthTable) {
+        for (auto n = in.count(unsigned(result.areas.size()),1); n; --n) {
+            const auto area = in.text();
+            require(std::binary_search(result.areas.begin(),result.areas.end(),area));
+            auto [it,inserted] = result.placeableHealth.try_emplace(area);
+            require(inserted);
+            for (auto k = in.count(65536,1); k; --k) {
+                const auto record = in.number(), values = in.number();
+                const Durability row{std::int16_t(values & 0xffff),std::int16_t(values >> 16)};
+                require(it->second.emplace(record,row).second);
+            }
+        }
         if (in.pos == bytes.size()) return result;
         extension = in.number();
     }
