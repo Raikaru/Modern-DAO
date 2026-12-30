@@ -222,6 +222,9 @@ its panel and script effects separately.
 
 ### Combat recording
 
+The optional [party survival checks](SURVIVAL.md) replay private new-game
+inputs on the host to verify incapacitation, paralysis and defeat recovery.
+
 Include the original party equipment, effects, placed actors and motion
 tracks in a private conversion. The Dalish bow test uses these extra
 options alongside the regular scene options.
