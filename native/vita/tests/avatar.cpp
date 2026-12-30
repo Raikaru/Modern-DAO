@@ -1,4 +1,5 @@
 #include "../area/stream.h"
+#include "../area/actor_bindings.h"
 #include "../area/scene.h"
 #include "../area/collision_pack.h"
 #include "../world/area.h"
@@ -238,10 +239,62 @@ void travel()
     catch (const std::runtime_error &) { rejected = true; }
     check(rejected,"Missing original actor accepted");
 }
+
+void encounters()
+{
+    Scratch files;
+    const auto path = files.path.string();
+    fixture(files,"start",false,true,1);
+    fixture(files,"ta_guide",true,false,1);
+    fixture(files,"ta_scout",true,false,1);
+    world::Area area;
+    area.strings = {0,'g','u','i','d','e',0,'s','c','o','u','t',0};
+    for (unsigned i=0; i<2; ++i) {
+        auto &o = area.objects.emplace_back();
+        o.record = 20+i;
+        o.type = world::Type::creature;
+        o.tag = o.resource = 1+6*i;
+        o.feet = {20+2*float(i),0,0};
+        o.active = !i;
+    }
+    AvatarSelection selection;
+    for (unsigned i=0; i<2; ++i) {
+        const auto candidate = placedEncounter(area,i,path);
+        check(bool(candidate),"Missing encounter candidate");
+        selection.encounters.push_back(*candidate);
+    }
+    auto pack = AssetPack::loadResource(path,"start",true,1u<<20,selection);
+    pack.validate();
+    check(pack.arrivalPartySize()==1 && pack.areaRigs()==1 && pack.rigCount()==2 &&
+          pack.encounterRig(1) && pack.streamed.attachedBytes==4 &&
+          placedResidentFor(area,1,pack.population)==1,"Duplicate or missing encounter");
+    Scene scene(std::move(pack),1,&area);
+    check(scene.residentFeet(0) && !scene.residentFeet(1) && scene.setResidentActive(1,true) &&
+          scene.residentFeet(1)->x==22 && scene.hasMotion(MotionActor::resident(1),"new") &&
+          scene.promoteResident(1) && scene.partyResident(1)==1 &&
+          scene.demoteResident(1) && scene.setResidentActive(1,false),
+          "Encounter did not preserve the placed actor");
+
+    auto invalid = selection;
+    invalid.encounters[1].character.sourceRecord++;
+    bool rejected = false;
+    try { Scene mismatch(AssetPack::loadResource(path,"start",true,0,invalid),1,&area); }
+    catch (const std::runtime_error &) { rejected = true; }
+    check(rejected,"Encounter accepted a mismatched record");
+    selection.companions.push_back(selection.encounters[1].character);
+    auto recruited = AssetPack::loadResource(path,"start",true,0,selection);
+    check(recruited.rigCount()==2 && recruited.arrivals.size()==1 &&
+          recruited.encounters.empty(),"Encounter duplicated a party member");
+    area.objects[1].tag = area.objects[0].tag;
+    check(!placedEncounter(area,1,path),"Ambiguous tag accepted as an encounter");
+    area.objects[1].tag = 7;
+    area.objects[1].feet = area.objects[0].feet;
+    check(!placedEncounter(area,1,path),"Ambiguous location accepted as an encounter");
+}
 } // namespace
 
 int main()
 {
-    try { replacement(); travel(); }
+    try { replacement(); travel(); encounters(); }
     catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
 }

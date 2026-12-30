@@ -10,6 +10,13 @@ struct TemplateActorSelection {
     unsigned sourceRecord = ~0u;
 };
 
+// A supplemental placed rig follows the local creature record, not the
+// leader. Carry the ARE position by value across the loading thread.
+struct EncounterSelection {
+    TemplateActorSelection character;
+    float feet[3]{}, yaw = 0;
+};
+
 inline std::string templateActorResource(std::string_view tag)
 {
     if (tag.empty() || tag.size()>29) return {};

@@ -163,14 +163,16 @@ void AssetPack::applyAvatar(AssetPack &avatar)
     h.textureBytes += a.textureBytes;
 }
 
-void AssetPack::appendArrival(AssetPack &actor, const TemplateActorSelection &selection)
+void AssetPack::appendActor(AssetPack &actor, const TemplateActorSelection &selection,
+                            const EncounterSelection *placement)
 {
     const auto span = playerRange(actor);
     const auto &a = actor.header;
     auto &h = header;
     check(!span.mesh && !span.vertex && !span.index && span.meshes==a.meshes &&
           span.vertices==a.vertices && span.indices==a.indices &&
-          population.count<ScenePopulation::capacity && arrivalPartySize()<PartyRoster::capacity &&
+          population.count<ScenePopulation::capacity &&
+          (placement || (encounters.empty() && arrivalPartySize()<PartyRoster::capacity)) &&
           h.bones+a.bones<=2048 && h.frames<=64 && h.textureBytes+a.textureBytes<=56u<<20);
     const unsigned rig = rigCount();
     auto &motions = placeables.motions;
@@ -218,11 +220,12 @@ void AssetPack::appendArrival(AssetPack &actor, const TemplateActorSelection &se
     // existing hero and NPCs. Preserve every shared placement and rig ID.
     auto *rows = population.residents;
     std::move_backward(rows+rig,rows+population.count,rows+population.count+1);
-    const auto &start = h.spawn;
-    rows[rig] = {{h.meshes,h.bones,{start[0],start[1],start[2]},h.yaw,a.height,a.radius},
+    const auto *start = placement ? placement->feet : h.spawn;
+    const auto yaw = placement ? placement->yaw : h.yaw;
+    rows[rig] = {{h.meshes,h.bones,{start[0],start[1],start[2]},yaw,a.height,a.radius},
                  float(h.frames-1)/a.fps};
     ++population.count;
-    arrivals.push_back({selection.resource,selection.sourceRecord});
+    (placement ? encounters : arrivals).push_back({selection.resource,selection.sourceRecord});
     h.version = crowdAreaVersion;
     h.meshes += a.meshes;
     h.instances += a.instances;

@@ -33,11 +33,13 @@ struct AssetPack {
         std::string resource;
         unsigned sourceRecord;
     };
-    std::vector<Arrival> arrivals;
+    std::vector<Arrival> arrivals, encounters;
     dpl::Data placeables;
     unsigned rigCount() const { return population.count-unsigned(placeables.actors.size()); }
-    unsigned areaRigs() const { return rigCount()-unsigned(arrivals.size()); }
-    bool arrivalRig(unsigned rig) const { return rig>=areaRigs() && rig<rigCount(); }
+    unsigned areaRigs() const { return rigCount()-unsigned(arrivals.size()+encounters.size()); }
+    unsigned encounterStart() const { return rigCount()-unsigned(encounters.size()); }
+    bool arrivalRig(unsigned rig) const { return rig>=areaRigs() && rig<encounterStart(); }
+    bool encounterRig(unsigned rig) const { return rig>=encounterStart() && rig<rigCount(); }
     unsigned rigFor(unsigned index) const {
         const auto count = rigCount();
         return index<count ? index : placeables.actors.at(index-count).rig;
@@ -108,6 +110,7 @@ private:
     void validateTables() const;
     void validateMotions() const;
     void applyAvatar(AssetPack &avatar);
-    void appendArrival(AssetPack &actor, const TemplateActorSelection &selection);
+    void appendActor(AssetPack &actor, const TemplateActorSelection &selection,
+                     const EncounterSelection *placement);
 };
 } // namespace dao::vita

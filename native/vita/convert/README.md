@@ -389,6 +389,15 @@ These operations only affect the scene in memory. Party membership,
 object identity, inventory and story progression belong to the
 campaign, so adding a preview alone does not recruit that character.
 
+To include a placed speaker outside the normal rig budget, prepare the
+same kind of preview for that speaker and supply it as a local encounter.
+`placedEncounter` checks the tag and placement for ambiguity and keeps
+initially hidden characters under script control. The loader reuses
+existing residents and never adds a second copy of a traveling companion.
+It cannot stage hidden-by-stealth or prone poses this way. Supplemental
+characters share the scene's total budget of 64 actor placements, 2,048
+bones, 256 motion tracks and the configured texture pool.
+
 ## Actor actions
 
 For large casts, `--resident-motion-fps 15` with `--area-actors` samples

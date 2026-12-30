@@ -1,7 +1,9 @@
 #pragma once
 
 #include "format.h"
+#include "template_actor.h"
 #include "../world/area.h"
+#include <optional>
 
 namespace dao::vita {
 // A living creature can start on the floor until a script wakes it.
@@ -38,6 +40,25 @@ inline bool uniqueActorPlacement(const world::Area &area, const world::Object &o
             other.feet.x==o.feet.x && other.feet.y==o.feet.y && other.feet.z==o.feet.z &&
             other.yaw==o.yaw) return false;
     return true;
+}
+
+// Resolve an optional external rig for a uniquely tagged character.
+// The ordinary area conversion owns prone poses and hidden templates.
+inline std::optional<EncounterSelection> placedEncounter(const world::Area &area, unsigned objectIndex,
+                                                          const std::string &directory)
+{
+    if (directory.empty() || objectIndex>=area.objects.size()) return {};
+    const auto &actor = area.objects[objectIndex];
+    if (actor.type!=world::Type::creature || actor.record==world::unknown ||
+        !actor.resource || startsProne(area,actor)) return {};
+    const auto *behavior = area.behavior(objectIndex);
+    if (behavior && behavior->stealth!=world::unknown && behavior->stealth) return {};
+    const auto tag = area.text(actor.tag);
+    const auto key = templateActorResource(tag);
+    if (key.empty() || area.unique(world::Type::creature,tag)!=&actor ||
+        !uniqueActorPlacement(area,actor,false)) return {};
+    return EncounterSelection{{directory,key,actor.record},
+                              {actor.feet.x,actor.feet.y,actor.feet.z},actor.yaw};
 }
 
 // For --area-actors scenes only. Match before snapping feet to collision.

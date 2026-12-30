@@ -565,6 +565,15 @@ void Scene::populate(const world::Area *placements)
                 throw std::runtime_error("SHARED ACTOR OWNER MISMATCH");
         }
     }
+    for (unsigned i=assets.encounterStart(); i<assets.rigCount(); ++i) {
+        const auto &guest = assets.encounters[i-assets.encounterStart()];
+        const auto *o = bound[i];
+        if (!placements || !o || o->record!=guest.sourceRecord ||
+            guest.resource!=templateActorResource(placements->text(o->tag)) ||
+            placements->unique(world::Type::creature,placements->text(o->tag))!=o ||
+            startsProne(*placements,*o))
+            throw std::runtime_error("ENCOUNTER ACTOR RECORD MISMATCH");
+    }
     // Reuse the original resident slot on a return trip. An area without
     // that placement has a separate travelling rig from the source ARE.
     std::array<bool,ScenePopulation::capacity> travelling{};
@@ -602,7 +611,8 @@ void Scene::populate(const world::Area *placements)
             visitors[i].body = world->addResident(world->feet(),cap,false);
             continue;
         }
-        if (assets.arrivalRig(rig) || rig>=actorLimit || (placements && !bound[i])) continue;
+        if (assets.arrivalRig(rig) || (rig>=actorLimit && !(actorLimit && assets.encounterRig(rig))) ||
+            (placements && !bound[i])) continue;
         const bool prone = bound[i] && startsProne(*placements,*bound[i]);
         if (bound[i]) initial[count++] = {i,bool(bound[i]->active)};
         auto &v = visitors[i];

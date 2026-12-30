@@ -9,6 +9,7 @@ namespace dao::vita {
 struct AvatarSelection {
     std::string directory, resource;
     std::vector<TemplateActorSelection> companions{};
+    std::vector<EncounterSelection> encounters{};
 };
 
 inline std::string avatarResource(int classId, const std::string &preset)

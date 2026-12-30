@@ -304,9 +304,10 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     require(crc32(data.collision.data(), world.size) == h.collisionCrc32, "COLLISION CHECK FAILED");
     std::unique_ptr<AssetPack> chosen;
     std::vector<AssetPack> travelling;
-    require(avatar.companions.empty() ||
+    require((avatar.companions.empty() && avatar.encounters.empty()) ||
             (graphics && avatar.companions.size()<PartyRoster::capacity &&
-             !hasPartyMember(h.version) && h.bones),"UNSUPPORTED TRAVELLING PARTY");
+             avatar.encounters.size()<=ScenePopulation::capacity &&
+             !hasPartyMember(h.version) && h.bones),"UNSUPPORTED ACTOR SELECTION");
     unsigned reserveVertices = h.vertices, reserveIndices = h.indices;
     const auto preview = [&](const auto &selection) {
         require(!selection.directory.empty() && world::resourceName(selection.resource),
@@ -336,6 +337,25 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         for (const auto &old : travelling)
             require(old.campaignArea!=guest.resource,"DUPLICATE TRAVELLING ACTOR");
         travelling.push_back(preview(guest));
+    }
+    struct Encounter {
+        const EncounterSelection *placement;
+        AssetPack pack;
+    };
+    std::vector<Encounter> staged;
+    staged.reserve(avatar.encounters.size());
+    for (const auto &placement : avatar.encounters) {
+        const auto &guest = placement.character;
+        require(guest.resource.size()>3 && guest.resource.compare(0,3,"ta_")==0 &&
+                guest.sourceRecord!=world::unknown && valid(placement.feet) && coord(placement.yaw),
+                "INVALID ENCOUNTER ACTOR");
+        if (std::any_of(travelling.begin(),travelling.end(),[&](const auto &other) {
+            return other.campaignArea==guest.resource;
+        })) continue;
+        for (const auto &other : staged)
+            require(other.placement->character.sourceRecord!=guest.sourceRecord &&
+                    other.pack.campaignArea!=guest.resource,"DUPLICATE ENCOUNTER ACTOR");
+        staged.push_back({&placement,preview(guest)});
     }
     // Avoid reallocating the complete scenery arrays when inserting bodies.
     data.vertices.reserve(reserveVertices);
@@ -381,11 +401,25 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         attached = std::move(chosen->texels);
         chosen.reset();
     }
-    for (unsigned i=0; i<travelling.size(); ++i) {
-        auto &actor = travelling[i];
-        data.appendArrival(actor,avatar.companions[i]);
+    const auto attach = [&](AssetPack &actor, const TemplateActorSelection &selection,
+                            const EncounterSelection *placement) {
+        data.appendActor(actor,selection,placement);
         attached.insert(attached.end(),actor.texels.begin(),actor.texels.end());
         actor = {};
+    };
+    for (unsigned i=0; i<travelling.size(); ++i)
+        attach(travelling[i],avatar.companions[i],nullptr);
+    for (auto &encounter : staged) {
+        // A matching resident or ACT1 instance keeps its original slot.
+        // Only insert a supplemental rig if the map has no such placement.
+        const auto &p = *encounter.placement;
+        bool present = false;
+        for (unsigned i=0; i<data.population.count; ++i) {
+            const auto &a = data.population.residents[i].actor;
+            if (!data.arrivalRig(i) && a.yaw==p.yaw && std::equal(p.feet,p.feet+3,a.spawn))
+                present = true;
+        }
+        if (!present) attach(encounter.pack,p.character,&p);
     }
     if (!attached.empty()) {
         // Logical bytes of the composed pack. Streaming still uses the
@@ -512,7 +546,7 @@ void AssetPack::validateTables() const
     }
     const bool populated = hasPopulation(h.version);
     require(population.count<=ScenePopulation::capacity && placeables.actors.size()<=population.count &&
-            arrivals.size()<=rigCount() && areaRigs()<=Population::capacity &&
+            arrivals.size()+encounters.size()<=rigCount() && areaRigs()<=Population::capacity &&
             arrivalPartySize()<=PartyRoster::capacity && (rigCount()>0)==populated,
             "INVALID RESIDENT COUNT");
     unsigned lastMesh = hasCompanion() ? member.firstMesh : 0, lastBone = 0;
