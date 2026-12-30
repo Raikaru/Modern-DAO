@@ -27,6 +27,9 @@
 #include "Math/Vector3f.h"
 #include "Renderer/EclipseUmbraCommander.h"
 #include "Port/VisibilityProvider.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/MaterialOrder.h"
+#endif
 #include "Renderer/IPartitionUmbraCommander.h"
 #include "Renderer/OrthogonalCamera.h"
 #include "Renderer/ShadowMaps.h"
@@ -335,8 +338,15 @@ bool EclipseUmbraScene::ApplyCutoffToNode(Graphics::IRenderableNode *node)
 void EclipseUmbraScene::ClearObjectsVisibleFlag()
 {
 #ifdef DAO_LINUX_ENGINE
-    // Clearing bit 0x20 cannot change scene membership.
-    scene->objects.each([this](GraphicsStructures::Object *object) { ClearObjectVisibleFlag(object); });
+    if (!dao::port::useSubmissionOrder())
+    {
+        scene->objects.each([this](GraphicsStructures::Object *object) { ClearObjectVisibleFlag(object); });
+        return;
+    }
+    // These are concrete Object instances. OnFlagsChanged only watches
+    // masks 1, 2 and 0x4000. Clearing the per-camera bit needs neither
+    // a virtual call nor a render-node or scene-membership update.
+    scene->objects.each([](GraphicsStructures::Object *object) { object->flags &= ~0x20u; });
 #else
     SceneObjectList *list = scene->GetObjects();
     SceneObjectList::Cursor cursor;

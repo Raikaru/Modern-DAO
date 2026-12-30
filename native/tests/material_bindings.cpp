@@ -1,7 +1,10 @@
 #include "Port/MaterialBindings.h"
+#include "Port/MaterialOrder.h"
+#include <array>
 #include <cstdio>
 #include <map>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace
@@ -51,6 +54,51 @@ void overrides()
     require(read() == &defaults.at(42));
 }
 
+// Compare against the live three-way lookup, including repeated node
+// identities and null handles. Refresh overrides between consecutive passes.
+void materialOrder()
+{
+    struct Node
+    {
+        const int *technique, *material;
+    };
+    std::array<int, 23> materials{};
+    std::array<Node, 257> nodes{};
+    dao::port::MaterialOrder<Node> order;
+    auto less = [](const Node *a, const Node *b) {
+        std::less<const void *> compare;
+        if (a->technique != b->technique)
+            return compare(a->technique, b->technique);
+        if (a->material != b->material)
+            return compare(a->material, b->material);
+        return compare(a, b);
+    };
+
+    for (unsigned pass = 0; pass < 6; ++pass)
+    {
+        for (unsigned i = 0; i < nodes.size(); ++i)
+        {
+            nodes[i].technique = (i + pass) % 5 ? &materials[(i + pass) % 3] : nullptr;
+            nodes[i].material = (i + pass) % 7 ? &materials[(2 * i + pass) % materials.size()] : nullptr;
+        }
+        for (auto count : {0u, 1u, 2u, 63u, 64u, 65u, 257u, 513u})
+        {
+            std::vector<Node *> actual;
+            for (unsigned i = 0; i < count; ++i)
+                actual.push_back(&nodes[(i * 71 + pass * 17) % nodes.size()]);
+            auto expected = actual;
+            std::sort(expected.begin(), expected.end(), less);
+            unsigned calls = 0;
+            order.sort(actual.data(), actual.size(), [&](Node *node) {
+                ++calls;
+                return std::make_pair(node->technique, node->material);
+            });
+            if (actual != expected || calls != (count < 2 ? 0 : count))
+                throw std::runtime_error("material ordering differs from live lookup");
+        }
+    }
+}
+
 void interleavedTypes()
 {
     dao::port::MaterialBindings bindings;
@@ -80,5 +128,6 @@ int main()
 {
     overrides();
     interleavedTypes();
+    materialOrder();
     std::puts("material binding tests passed");
 }

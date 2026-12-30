@@ -5,6 +5,7 @@
 #include <functional>
 #ifdef DAO_LINUX_ENGINE
 #include "Renderer/ThreadedGraphicsDriver.h"
+#include <utility>
 #endif
 #include "Renderer/SOSemanticOverride.h"
 #include "Renderer/SOMaterialSort.h"
@@ -922,6 +923,17 @@ void Renderer::SODistanceSort::Execute(ECBase::ECDynArray<Graphics::IRenderableN
 // FUNCTION: 0x00472230
 void Renderer::SOMaterialSort::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *nodes)
 {
+#ifdef DAO_LINUX_ENGINE
+    // Small groups need few comparisons. Keep their original in-place sort.
+    if (nodes->InlineSize() >= 64 && dao::port::useSubmissionOrder())
+    {
+        order.sort(nodes->Begin(), nodes->InlineSize(), [](Graphics::IRenderableNode *node) {
+            auto *instance = node->GetMaterialInstance();
+            return std::make_pair(GetTechnique(instance), instance->GetMaterialObjectHandle()->Get());
+        });
+        return;
+    }
+#endif
     nodes->Sort(Less());
 }
 

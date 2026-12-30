@@ -4,6 +4,11 @@
 
 Use this harness to compare two release builds of `dao_game` under the same Linux game loop. Compare direct Vulkan with DXVK Native or an earlier direct Vulkan revision. The main experiment loads a private campaign save, renders the party and HUD, opens the inventory, closes it and holds A to turn. A separate experiment moves the player character. An offscreen Vulkan layer replaces desktop presentation for both builds. No frame limiter or display refresh rate applies.
 
+The Linux campaign also supports same-binary comparisons of
+[material ordering and camera flag clearing](SUBMISSION_ORDER.md)
+and [repeated shader and texture bindings](QUEUE_BINDINGS.md).
+Keep all other options fixed when comparing either pair.
+
 ## Prerequisites
 
 * Follow [the engine instructions](../../ENGINE.md) to create separate builds. Use the same revision, compiler, release flags, SDKs and game data except for the variable under test. Keep the generated provider markers and any PhysX profiles in place.

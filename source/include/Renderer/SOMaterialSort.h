@@ -1,5 +1,8 @@
 #pragma once
 #include "Renderer/ISubmissionOperation.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/MaterialOrder.h"
+#endif
 
 #include "Graphics/MaterialSemantic.h"
 
@@ -12,6 +15,9 @@ namespace Renderer
 
 class SOMaterialSort : public ISubmissionOperation
 {
+#ifdef DAO_LINUX_ENGINE
+    dao::port::MaterialOrder<Graphics::IRenderableNode> order;
+#endif
   public:
     struct Less
     {
