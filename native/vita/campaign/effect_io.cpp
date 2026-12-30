@@ -31,7 +31,8 @@ binary::Bytes put(const ActiveEffects &source)
             out.number(e.animationPriority);
             out.number(e.flags);
             out.number(e.ability);
-            out.number(unsigned(e.invalid) | (unsigned(bool(e.engine)) << 1));
+            out.number(unsigned(e.invalid) | (unsigned(bool(e.engine)) << 1) |
+                       (unsigned(!e.vectors.empty()) << 2));
             out.count(e.integers);
             for (auto value : e.integers) out.number(value);
             out.count(e.floats);
@@ -49,6 +50,11 @@ binary::Bytes put(const ActiveEffects &source)
                 require(e.engine->floats.size() <= maxValues);
                 out.count(e.engine->floats);
                 for (auto value : e.engine->floats) out.scalar(value);
+            }
+            if (!e.vectors.empty()) {
+                require(e.vectors.size() <= maxValues);
+                out.count(e.vectors);
+                for (auto v : e.vectors) { out.scalar(v.x); out.scalar(v.y); out.scalar(v.z); }
             }
             require(out.bytes.size() <= binary::maximumSize);
         }
@@ -181,7 +187,7 @@ ActiveEffects ActiveEffects::read(const std::string &path, unsigned slot)
             e.animationPriority = int(in.number());
             e.flags = int(in.number());
             e.ability = int(in.number());
-            const auto fields = in.count(3);
+            const auto fields = in.count(7);
             e.invalid = fields & 1;
             for (auto n = in.count(maxValues); n; --n) e.integers.push_back(int(in.number()));
             for (auto n = in.count(maxValues); n; --n) e.floats.push_back(in.scalar());
@@ -198,6 +204,9 @@ ActiveEffects ActiveEffects::read(const std::string &path, unsigned slot)
                 for (auto n = in.count(maxValues); n; --n) engine->floats.push_back(in.scalar());
                 e.engine = std::move(engine);
             }
+            if (fields & 4)
+                for (auto n = in.count(maxValues); n; --n)
+                    e.vectors.push_back({in.scalar(),in.scalar(),in.scalar()});
         }
     }
     require(in.pos == bytes.size());

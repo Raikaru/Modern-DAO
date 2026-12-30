@@ -291,6 +291,12 @@ View Gff::Record::floats(Word key) const
     return listData(key, sizeof(float));
 }
 
+View Gff::Record::vectors(Word key) const
+{
+    require(kind(key) == 0x8000000a, "Expected 3D vector list");
+    return listData(key, 3 * sizeof(float));
+}
+
 std::vector<std::string> Gff::Record::strings(Word key, size_t maxEntries, size_t maxUnits) const
 {
     require(kind(key) == 0x8000000e, "Expected string list");

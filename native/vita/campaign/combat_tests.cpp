@@ -410,6 +410,74 @@ void effectInputs()
     reject([&] { Program().integer(1).self().call(326,2).record("death").run(ctx); });
 }
 
+struct EffectFixture {
+    std::filesystem::path path;
+    EffectFixture(const char *extension,const std::vector<std::uint8_t> &bytes)
+    {
+        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        path = std::filesystem::temp_directory_path()/("dao-effect-"+suffix+extension);
+        std::ofstream file(path,std::ios::binary);
+        check(bool(file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()))),
+              "Effect fixture");
+    }
+    ~EffectFixture() { std::error_code ec; std::filesystem::remove(path,ec); }
+};
+
+void areaEffect()
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ctx.area.type = OBJECT_TYPE_AREA;
+    ctx.area.active = true;
+    ActiveEffects state;
+    state.module = 1;
+    state.area = ctx.area.id;
+    ctx.effects = &state;
+    ctx.scriptEffects = true;
+    const auto prior = ctx.location;
+    ctx.location = [prior](unsigned id) -> std::optional<ScriptLocation> {
+        if (id == 7) return ScriptLocation{9,{1,2,3},{1,0,0}};
+        return prior(id);
+    };
+    AreaEvent event{1019,5};
+    event.objects = {7,ctx.area.id};
+    // Apply to the current area with implicit, local, and explicit area
+    // creators. A creator or destination in a different area is ignored.
+    const auto out = Program()
+        .self(false).scalar(2.25f).self().call(457,1)
+            .integer(4).call(19,1).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(596,5)
+        .integer(27).self().scalar(1).self().call(457,1)
+            .integer(4).call(19,1).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(596,6)
+        .eventArg(1).scalar(1).self().call(457,1)
+            .integer(4).call(19,1).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(596,5)
+        .eventArg(0).scalar(1).self().call(457,1)
+            .integer(4).call(19,1).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(596,5)
+        .self(false).scalar(1).eventArg(0).call(457,1)
+            .integer(4).call(19,1).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(596,5)
+        .run(ctx,event);
+    check(out.applications.size()==3 && out.applications[0].target==4 &&
+          out.applications[0].effect.durationMs==2250 && out.applications[0].effect.creator==4 &&
+          out.applications[1].effect.creator==5 && out.applications[1].effect.ability==27 &&
+          out.applications[2].effect.creator==4, "Area effect ownership");
+    const std::vector<ScriptVector> vectors{{1,2,3},{1,0,0}};
+    for (const auto &op : out.applications)
+        check(op.effect.vectors==vectors && op.effect.objects.at(0)==4,
+              "Area effect transform or owner");
+    state.applyChanges(out.applications,{});
+    auto legacy = state;
+    for (auto &entry : legacy.byOwner.at(4)) entry.vectors.clear();
+    const auto bytes = ActiveEffects::encode({legacy,state});
+    const EffectFixture fixtureFile(".dve",bytes);
+    const auto path = fixtureFile.path.string();
+    const auto old = ActiveEffects::read(path,0), restored = ActiveEffects::read(path,1);
+    check(old.byOwner.at(4).at(0).vectors.empty() && restored.byOwner.at(4).at(0).vectors==vectors &&
+          ActiveEffects::encode({old,restored})==bytes,"Area effect pack compatibility");
+    state.discardFinished(1000);
+    check(state.byOwner.at(4).size()==1,"Area effect expiry");
+    state.discardFinished(1250);
+    check(state.byOwner.at(4).empty(),"Area effect final expiry");
+}
+
 void linkedImpact()
 {
     CombatState combat;
@@ -560,18 +628,8 @@ void applyDeath()
         sheet.rows[1] = {1u,id == 0x66 ? 99u : 81u};
     }
     const auto bytes = worksheet::encode(book);
-    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    const auto path = std::filesystem::temp_directory_path()/("dao-effect-"+suffix+".dvg");
-    struct Clean {
-        std::filesystem::path name;
-        ~Clean() { std::error_code ec; std::filesystem::remove(name,ec); }
-    } clean{path};
-    {
-        std::ofstream file(path,std::ios::binary);
-        check(bool(file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()))),
-              "Death worksheet fixture");
-    }
-    Worksheets tables(path.string());
+    const EffectFixture fixtureFile(".dvg",bytes);
+    Worksheets tables(fixtureFile.path.string());
     bodyBags(tables);
     CombatState combat;
     auto ctx = fixture(combat);
@@ -1046,6 +1104,7 @@ int main() try
     weaponActions();
     threat();
     effectInputs();
+    areaEffect();
     linkedImpact();
     applyDeath();
     effectStages();

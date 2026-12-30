@@ -1,5 +1,6 @@
 #pragma once
 
+#include "location.h"
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -28,6 +29,7 @@ struct ScriptEffect {
     std::vector<unsigned> objects;
     std::vector<std::string> strings;
     std::shared_ptr<const EffectEngineData> engine;
+    std::vector<ScriptVector> vectors; // Area effects use 0 for position and 1 for orientation.
     bool outranks(const ScriptEffect *previous) const
     {
         return !invalid && animationPriority > 0 &&

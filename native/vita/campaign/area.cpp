@@ -31,7 +31,7 @@ namespace {
 // ScriptCommand.cpp, server-side campaign command table.
 enum AreaCommand {
     TableString = 9, TableRows = 11, TableColumns = 12, TableResource = 13,
-    NewEffect = 19, EffectValid = 595, ApplyEffect = 597,
+    NewEffect = 19, EffectValid = 595, ApplyAtLocation = 596, ApplyEffect = 597,
     SetAttackDuration = 353, SetAimLoopDuration = 394, GetAttackTarget = 522,
     HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
@@ -801,22 +801,35 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
         applied.push_back({target,std::move(value),true});
     }
-    void applyEffect(int argc)
+    void applyEffect(int argc, bool atLocation)
     {
         if (argc != 5 && argc != 6) invalid();
         const int durationType = integer();
         const auto *e = effectValue();
-        const auto target = object();
+        const auto *location = atLocation ? locations.read(vm,true) : nullptr;
+        const auto target = atLocation ? context.area.id : object();
         const auto duration = real();
-        const auto creator = object();
+        auto creator = object();
         const int ability = argc == 6 ? integer() : 0;
         if (!e || target == ~0u) return;
+        if (atLocation) {
+            // Location effects are owned by the area. The original accepts
+            // that area itself, or an object in it, as the creator.
+            if (!location || location->area != target) return;
+            if (creator == ~0u) creator = target;
+            if (creator != target && areaOf(creator,~0u) != target) return;
+        }
         const auto type = actor(target) ? ScriptConst::OBJECT_TYPE_CREATURE : owner(target).type;
         if (type != ScriptConst::OBJECT_TYPE_CREATURE && type != ScriptConst::OBJECT_TYPE_PLACEABLE &&
             type != ScriptConst::OBJECT_TYPE_AREA && type != ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT) return;
         if (out.applications.size() + applied.size() >= 256)
             throw std::runtime_error("Too many effect applications");
         auto value = *e;
+        if (location) {
+            if (value.vectors.size() < 2) value.vectors.resize(2);
+            value.vectors[0] = location->position;
+            value.vectors[1] = location->direction();
+        }
         value.creator = effectCreator(creator);
         value.ability = ability;
         const bool valid = durationType > 0 && (durationType <= 4 || durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH);
@@ -2911,7 +2924,9 @@ public:
             if (ccObject(target)) applyVisual(target,std::move(visual));
             break;
         }
-        case ApplyEffect: applyEffect(argc); break;
+        case ApplyAtLocation: case ApplyEffect:
+            applyEffect(argc,id == ApplyAtLocation);
+            break;
         case CurrentEvent:
             arity(0);
             vm.StackPushEngineStructure(0, const_cast<AreaEvent *>(current));

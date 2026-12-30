@@ -43,6 +43,12 @@ void collect(ActiveEffects &save, Row owner)
         values = data.words(SavegameDataarrayOID);
         for (size_t i = 0; i < values.size; i += 4) e.objects.push_back(values.word(i));
         e.strings = data.strings(SavegameDataarrayString, 4096, 65536);
+        if (data.has(SavegameDataarrayVector)) {
+            values = data.vectors(SavegameDataarrayVector);
+            check(values.size / 12 <= 4096, "Too many effect vectors");
+            for (size_t i = 0; i < values.size; i += 12)
+                e.vectors.push_back({values.get<float>(i),values.get<float>(i+4),values.get<float>(i+8)});
+        }
         if (row.has(SavegameEffectEngineData) &&
             (!(row.kind(SavegameEffectEngineData) & 0x20000000u) ||
              row.get<unsigned>(SavegameEffectEngineData) != ~0u)) {

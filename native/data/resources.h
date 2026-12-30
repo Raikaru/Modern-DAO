@@ -101,6 +101,7 @@ public:
         View words(Word key) const;
         View integers(Word key) const;
         View floats(Word key) const;
+        View vectors(Word key) const;
         // The UTF-16 unit limit covers the entire decoded list, including
         // repeated references to the same string.
         std::vector<std::string> strings(Word key, size_t maxEntries, size_t maxUnits) const;
