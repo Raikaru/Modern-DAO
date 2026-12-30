@@ -1,4 +1,5 @@
 #include "area.h"
+#include "regeneration.h"
 #include "combat.h"
 #include "combat_vm.h"
 #include "effect_stage.h"
@@ -897,6 +898,77 @@ void healthCrossings(const Worksheets &tables)
           "Restored health or persistent effect");
 }
 
+void regeneration(const Worksheets &tables)
+{
+    unsigned elapsed = 0;
+    check(!regenerationPulses(elapsed,3000,false) && regenerationPulses(elapsed,1,false) == 1 &&
+          elapsed == 1,"Strict exploration threshold");
+    check(!regenerationPulses(elapsed,1999,true) && regenerationPulses(elapsed,34,true) == 1 &&
+          elapsed == 34,"Strict combat threshold");
+    check(!regenerationPulses(elapsed,2400,false) && regenerationPulses(elapsed,33,true) == 1 &&
+          elapsed == 467,"Combat transition keeps elapsed time");
+    check(regenerationPulses(elapsed,6000,false) == 2 && elapsed == 467,"Delayed update catch-up");
+
+    CombatState combat;
+    auto ctx = fixture(combat);
+    Inventory inventory;
+    auto &holder = inventory.holders[5];
+    holder.type = OBJECT_TYPE_CREATURE;
+    holder.plotObject = false;
+    ctx.inventory = &inventory;
+    ctx.worksheets = &tables;
+    std::vector<PropertyDefinition> rows;
+    for (int id : {7,8}) rows.push_back({id,PROPERTY_TYPE_DEPLETABLE,0,0,100});
+    for (int id : {14,28,29,30}) rows.push_back({id,PROPERTY_TYPE_ATTRIBUTE,0,-100,100});
+    PropertyState stats(rows);
+    ctx.statistics = &stats;
+    ctx.immortal = [](unsigned) { return false; };
+    float health = 20, mana = 97, rate = 9;
+    ctx.property = [&](unsigned,int id,int mode) -> float {
+        if (mode == PROPERTY_VALUE_MODIFIER) return id == 14 ? 2 : 0;
+        if (mode == PROPERTY_VALUE_CURRENT) return id == 7 ? health : mana;
+        if (id == 7 || id == 8) return 100;
+        if (id == 14) return rate;
+        if (id == 28) return 1;
+        if (id == 29) return 6;
+        if (id == 30) return -3;
+        throw std::runtime_error("Unexpected regeneration property");
+    };
+    ActiveEffects effects;
+    ctx.effects = &effects;
+    ctx.scriptEffects = true;
+    Scripts scripts;
+    auto tick = [&] { return scripts.regenerate(ctx,{5}); };
+    const auto outside = tick();
+    check(outside.propertyChanges.size() == 2 && outside.propertyChanges[0].next.current == 31 &&
+          outside.propertyChanges[1].next.current == 100,"Exploration rate, modifier and maximum");
+    combat.actors[5].combatState = 1;
+    mana = 2;
+    const auto inside = tick();
+    check(inside.propertyChanges.size() == 2 && inside.propertyChanges[0].next.current == 21 &&
+          inside.propertyChanges[1].next.current == 0 && inside.queued.size() == 1 &&
+          inside.queued[0].event.type == EVENT_TYPE_MANA_STAM_DEPLETED &&
+          inside.queued[0].recipient == 5,"Combat drain and depleted event");
+    holder.plotObject = true;
+    holder.disabledEvents = {EVENT_TYPE_MANA_STAM_DEPLETED};
+    const auto plot = tick();
+    check(plot.propertyChanges.size() == 1 && plot.propertyChanges[0].id == 8 && plot.queued.empty(),
+          "Plot only suppresses health, disabled stamina event");
+    holder.plotObject = false;
+    health = 0;
+    check(tick().propertyChanges.empty(),"Cannot regenerate while dead");
+    health = 20;
+    rate = -32;
+    combat.actors[5].combatState = 0;
+    ctx.hasExecuteEffect = [](unsigned,const AreaEffects &) { return false; };
+    holder.eventScript = "attack";
+    scripts.add("attack",Program().call(108,0).call(111,1).record("callback").bytes());
+    const auto fatal = tick();
+    check(fatal.propertyChanges.at(0).next.current == 0 && fatal.applications.size() == 1 &&
+          fatal.applications[0].effect.durationType == EFFECT_DURATION_TYPE_DEATH &&
+          fatal.locals.at(0).value == EVENT_TYPE_APPLY_EFFECT,"Lethal regeneration uses normal health callbacks");
+}
+
 void defeat(const Worksheets &tables)
 {
     CombatState state;
@@ -928,6 +1000,8 @@ void applyDeath()
     worksheet::Book book;
     book[2] = {"Appearance",{{worksheetHash("id"),false},{0x98bfb469,false}},
                {{1,{1u,0u}},{2,{2u,3u}}}};
+    book[0x62] = {"Properties",{{worksheetHash("id"),false},{0x7a3df160,false},{0xe24b074d,false}},
+                  {{7,{7u,14u,28u}},{8,{8u,29u,30u}}}};
     book[0xcd] = {"DeathHints",{{worksheetHash("id"),false},{0x406341be,false}},{{11,{11u,53u}}}};
     book[0x77] = {"OtherHints",{{worksheetHash("id"),false},{0x406341be,false}},{{17,{17u,91u}}}};
     for (const auto id : {0x66,0x67}) {
@@ -943,6 +1017,7 @@ void applyDeath()
     propertyEffects(tables);
     healthCrossings(tables);
     defeat(tables);
+    regeneration(tables);
     CombatState combat;
     auto ctx = fixture(combat);
     ScriptObject target;

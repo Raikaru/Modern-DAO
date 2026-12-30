@@ -471,6 +471,8 @@ public:
     // Resource constants only. Runtime-computed references are not inferred.
     std::vector<std::string> references(std::string name) const;
     AreaEffects dispatch(const AreaContext &context, const AreaEvent &event) const;
+    // Apply due creature regeneration pulses in actor update order.
+    AreaEffects regenerate(const AreaContext &,const std::vector<unsigned> &actors) const;
     // RunScript(name, OBJECT_INVALID, false, -1), used by cutscene completion.
     AreaEffects standalone(const AreaContext &context, std::string name) const;
     // Run one complete dialogue turn, sharing uncommitted script state

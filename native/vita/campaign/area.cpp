@@ -833,13 +833,31 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto protectedActor = health ? immortal(actor) : std::nullopt;
         const auto count = out.propertyChanges.size();
         context.statistics->write(context,out.propertyChanges,actor,stat,mode,amount,increment,protectedActor);
-        if (!health || !context.scriptEffects || out.propertyChanges.size() == count) return;
-
+        if (!context.scriptEffects || out.propertyChanges.size() == count) return;
+        const auto &op = out.propertyChanges.back();
+        if (health) healthChanged(actor,op.previous.current,op.next.current,protectedActor);
+        else if (stat == ScriptConst::PROPERTY_DEPLETABLE_MANA_STAMINA)
+            staminaChanged(actor,op.previous.current,op.next.current);
+    }
+    void staminaChanged(unsigned actor,float before,float now)
+    {
+        if (before <= 0 || now > 0) return;
+        const int type = ScriptConst::EVENT_TYPE_MANA_STAM_DEPLETED;
+        if (auto *holder = context.holder(actor)) {
+            const auto &disabled = holder->disabledEvents;
+            if (std::find(disabled.begin(),disabled.end(),type) != disabled.end()) return;
+        }
+        if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
+        AreaEvent event;
+        event.type = type;
+        event.creator = actor;
+        out.queued.push_back({actor,actor,std::move(event),0});
+    }
+    void healthChanged(unsigned actor,float before,float now,std::optional<bool> protectedActor)
+    {
         // OnHealthChanged receives a float old value and calls GetHealth
         // for the new one, truncating positive fractions below 1 to zero.
         // Dispatch immediately so later commands can see the death effect.
-        const auto before = out.propertyChanges.back().previous.current;
-        const auto now = out.propertyChanges.back().next.current;
         if (before > 0 && now < 1) {
             if (!protectedActor.value_or(false)) {
                 auto death = makeEffect(7,actor);
@@ -2314,6 +2332,47 @@ public:
             (actor(context.owner.id) && context.owner.type != ScriptConst::OBJECT_TYPE_CREATURE) ||
             actor(context.module.id)) invalid();
         invoke(context.handler, context.owner.id);
+        return finish();
+    }
+
+    AreaEffects regenerate(const std::vector<unsigned> &actors)
+    {
+        using namespace ScriptConst;
+        if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
+        // LoadDefinitions links each depletable to a rate property, not
+        // an amount. Read each rate dynamically after equipment and buffs.
+        const auto &rules = worksheets();
+        for (unsigned actor : actors) {
+            const auto *holder = context.holder(actor);
+            if (!holder || !holder->plotObject) continue;
+            const auto *attack = context.combat ? context.combat->find(actor) : nullptr;
+            const bool fighting = attack && attack->combatState == 1;
+            const auto column = fighting ? 0xe24b074du : 0x7a3df160u;
+            const float health = property(actor,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT);
+            if (health <= 0) continue;
+            const auto protectedActor = immortal(actor);
+            auto replenish = [&](int stat,float before) {
+                const int rate = int(rules.number(0x62,stat,column).value_or(0));
+                if (rate <= 0) return before;
+                const float amount = property(actor,rate,PROPERTY_VALUE_TOTAL);
+                const auto count = out.propertyChanges.size();
+                context.statistics->write(context,out.propertyChanges,actor,stat,
+                                          PROPERTY_VALUE_CURRENT,amount,true,protectedActor);
+                if (out.propertyChanges.size() == count) return before;
+                const float next = out.propertyChanges.back().next.current;
+                if (next == before) out.propertyChanges.pop_back();
+                return next;
+            };
+            const float stamina = property(actor,PROPERTY_DEPLETABLE_MANA_STAMINA,PROPERTY_VALUE_CURRENT);
+            const float hp = *holder->plotObject ? health : replenish(PROPERTY_DEPLETABLE_HEALTH,health);
+            const float mp = replenish(PROPERTY_DEPLETABLE_MANA_STAMINA,stamina);
+            // UpdateRegeneration notifies after both writes. A lethal drain
+            // can dispatch an immediate effect that also reads stamina.
+            if (context.scriptEffects) {
+                if (hp != health) healthChanged(actor,health,hp,protectedActor);
+                staminaChanged(actor,stamina,mp);
+            }
+        }
         return finish();
     }
 
@@ -4130,6 +4189,12 @@ const std::vector<std::uint8_t> &Scripts::find(std::string name) const
 AreaEffects Scripts::dispatch(const AreaContext &context, const AreaEvent &event) const
 {
     return std::make_unique<Commands>(*this, context, event)->run();
+}
+AreaEffects Scripts::regenerate(const AreaContext &context,const std::vector<unsigned> &actors) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->regenerate(actors);
 }
 AreaEffects Scripts::standalone(const AreaContext &context, std::string name) const
 {
