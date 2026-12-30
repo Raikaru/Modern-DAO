@@ -168,6 +168,7 @@ public:
         abilities(actor,are,placed);
         auto &holder = source.holders[id] = InventoryCollector::templateHolder(utc,row);
         holder.rank = field("Rank");
+        holder.treasureCategory = field("TreasureCategory");
         holder.packageAI = field("PackageAI");
         holder.combatantType = field("Combatant",ScriptConst::CREATURE_TYPE_COMBATANT);
         holder.plotObject = field("Plot") != 0;

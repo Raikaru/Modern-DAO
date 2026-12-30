@@ -295,6 +295,10 @@ class InventoryCollector {
     {
         actor.packageAI = 0;
         actor.templateWeaponsDrawn = false;
+        if (auto it = root.find("TreasureCategory"); it != root.end()) {
+            require(it->second.word(0) == 5,"Invalid creature treasure category");
+            actor.treasureCategory = int(it->second.word(8));
+        }
         if (auto it = root.find("NoPermDeath"); it != root.end()) {
             require(it->second.word(0) == 0,"Invalid creature permanent death flag");
             actor.noPermanentDeath = (it->second.word(8) & 255u) != 0;
@@ -370,8 +374,10 @@ class InventoryCollector {
             list(SavegameBackpack,owner.backpack);
             list(SavegamePlotItems,owner.plot);
         }
+        if (type == ScriptConst::OBJECT_TYPE_CREATURE) loadCreature(owner,row);
+        if (row.has(SavegameObjectTreasureGroup))
+            owner.treasureCategory = int(row.number(SavegameObjectTreasureGroup));
         if (type != ScriptConst::OBJECT_TYPE_CREATURE) return;
-        loadCreature(owner,row);
         if (row.has(SavegameEquipmentActiveSet)) owner.activeSet = row.number(SavegameEquipmentActiveSet);
         if (row.has(SavegameEquipmentItems))
             for (auto current : row.children(SavegameEquipmentItems)) {

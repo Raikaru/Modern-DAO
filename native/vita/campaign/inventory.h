@@ -120,6 +120,7 @@ struct ItemHolder {
     bool statue{};
     int money{};
     unsigned bodyBagId{~0u};
+    int treasureCategory{};
     RoamState roam;
 };
 

@@ -190,7 +190,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.bodyBagId != ~0u) << 20) |
                             (unsigned(row.itemsScaled) << 21) |
                             (unsigned(row.statue) << 22) |
-                            (unsigned(row.roam.radius != 0 || !(row.roam.center == ScriptVector{})) << 23);
+                            (unsigned(row.roam.radius != 0 || !(row.roam.center == ScriptVector{})) << 23) |
+                            (unsigned(row.treasureCategory != 0) << 24);
         out.number(fields);
         if (row.money) out.number(row.money);
         if (row.bodyBagId != ~0u) out.number(row.bodyBagId);
@@ -200,6 +201,7 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             out.scalar(row.roam.center.z);
             out.scalar(row.roam.radius);
         }
+        if (row.treasureCategory) out.number(row.treasureCategory);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
             out.count(row.disabledEvents);
@@ -274,7 +276,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count((1u << 24)-1);
+        const auto fields = in.count((1u << 25)-1);
         row.noPermanentDeath = (fields & (1u << 17)) != 0;
         row.pooledCreature = (fields & (1u << 18)) != 0;
         row.itemsScaled = (fields & (1u << 21)) != 0;
@@ -285,6 +287,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             row.roam.center = {in.scalar(),in.scalar(),in.scalar()};
             row.roam.radius = in.scalar();
         }
+        if (fields & (1u << 24)) row.treasureCategory = int(in.number());
         require(!(fields & 65536) || (fields & 32768));
         if (fields & 32768) row.templateWeaponsDrawn = bool(fields & 65536);
         require(!(fields & 1024) || (fields & 512));

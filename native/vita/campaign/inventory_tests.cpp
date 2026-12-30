@@ -68,6 +68,8 @@ void ownership()
     data.holders.at(5).combatantType = 0;
     data.holders.at(5).itemsScaled = true;
     data.holders.at(5).statue = true;
+    data.holders.at(5).treasureCategory = 7;
+    data.holders.at(7).treasureCategory = 4;
     data.holders.at(5).roam = {{1,2,3},17.5f};
     data.holders.at(5).rank = 2;
     data.holders.at(5).nameId = 23;
@@ -134,6 +136,8 @@ void ownership()
     const auto &actor = restored.holders.at(5);
     check(actor.itemsScaled && !restored.holders.at(6).itemsScaled,"Saved equipment scaling flag");
     check(actor.statue && !restored.holders.at(6).statue,"Saved statue state");
+    check(actor.treasureCategory == 7 && !restored.holders.at(6).treasureCategory &&
+          restored.holders.at(7).treasureCategory == 4,"Saved and default treasure categories");
     check(actor.roam.center == ScriptVector{1,2,3} && actor.roam.radius == 17.5f &&
           !restored.holders.at(6).roam.radius,"Saved roaming center and distance");
     check(actor.nameId == 23 && actor.nameOverride == "h\xc3\xa9ro" &&
@@ -221,6 +225,34 @@ void ownership()
     reject([&] { data.validate(); });
     data.holders[7].backpack.clear();
     reject([&] { data.validate(); });
+}
+
+void treasure()
+{
+    auto saved = fixture();
+    saved.holders.at(7).treasureCategory = 2;
+    Inventory placed;
+    auto &wolf = placed.holders[10];
+    wolf.type = OBJECT_TYPE_CREATURE;
+    wolf.treasureCategory = 5;
+    AreaContext ctx;
+    ctx.handler = "treasure";
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.owner.id = 10;
+    ctx.hero = 5;
+    ctx.inventory = &saved;
+    ctx.templateInventory = &placed;
+    AreaEvent event{1019,5};
+    event.objects = {7};
+    const auto rows = Program()
+        .self().call(315,1).record("creature")
+        .self().call(817,1).record("nonplaceable")
+        .eventArg(0).call(817,1).record("placeable")
+        .eventArg(0).call(315,1).record("noncreature")
+        .self(false).call(315,1).record("absent").run(ctx,event);
+    check(rows.locals.at(0).value == 5 && rows.locals.at(1).value == 0 &&
+          rows.locals.at(2).value == 2 && rows.locals.at(3).value == 0 &&
+          rows.locals.at(4).value == 0,"Creature and placeable treasure lookup");
 }
 
 void statue()
@@ -824,6 +856,7 @@ void commands()
 int main() try
 {
     ownership();
+    treasure();
     statue();
     equip();
     grants();
