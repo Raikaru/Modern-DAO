@@ -5,6 +5,30 @@
 #include <stdexcept>
 
 namespace dao::vita::campaign {
+AreaArrival areaArrival(unsigned player,unsigned area,unsigned controlled,bool fromSave)
+{
+    using namespace ScriptConst;
+    if (player == ~0u || area == ~0u || controlled == ~0u || area == controlled)
+        throw std::invalid_argument("Invalid area arrival");
+    // CCArea::AddObject uses the controlled object as sender. The three
+    // GameModeLoading events use the player as sender. All four retain
+    // the controlled creature as creator. No trigger data is attached.
+    auto load = [&](int type) -> Signal { return {player,area,{type,controlled}}; };
+    return {
+        {controlled,area,{EVENT_TYPE_ENTER,controlled}},
+        load(fromSave ? EVENT_TYPE_AREALOADSAVE_SPECIAL : EVENT_TYPE_AREALOAD_SPECIAL),
+        load(fromSave ? EVENT_TYPE_AREALOADSAVE_PRELOADEXIT : EVENT_TYPE_AREALOAD_PRELOADEXIT),
+        load(fromSave ? EVENT_TYPE_AREALOADSAVE_POSTLOADEXIT : EVENT_TYPE_AREALOAD_POSTLOADEXIT)
+    };
+}
+
+Signal areaDeparture(unsigned area,unsigned controlled)
+{
+    if (area == ~0u || controlled == ~0u || area == controlled)
+        throw std::invalid_argument("Invalid area departure");
+    return {controlled,area,{ScriptConst::EVENT_TYPE_EXIT,controlled}};
+}
+
 Signal playerEntered(unsigned module, unsigned playerId, unsigned hero)
 {
     if (playerId == ~0u || module == ~0u || hero == ~0u || module == hero)

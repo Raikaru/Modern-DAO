@@ -32,6 +32,16 @@ Signal playerEntered(unsigned module, unsigned playerId, unsigned hero);
 Signal creationEvent(unsigned module, unsigned hero, int type,
                      std::vector<int> integers = {}, std::vector<std::string> strings = {});
 
+// The placement ENTER is queued. SPECIAL is synchronous. Queue preExit
+// before the first drain, update the objects and drain again. Send
+// postExit once the room and travel loaders are ready.
+struct AreaArrival {
+    Signal enter, special, preExit, postExit;
+};
+AreaArrival areaArrival(unsigned player, unsigned area, unsigned controlled, bool fromSave = false);
+// Only fired for the living controlled actor leaving an enabled area.
+Signal areaDeparture(unsigned area, unsigned controlled);
+
 // CCArea restores the area's own exploration, then combines only directly
 // linked saved maps whose byte counts match. The reader returns an empty
 // vector for a missing save entry.

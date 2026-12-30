@@ -625,6 +625,25 @@ void character()
 
 void startup()
 {
+    const auto arrival = areaArrival(12,19,23);
+    check(arrival.enter.source == 23 && arrival.enter.event.type == ScriptConst::EVENT_TYPE_ENTER);
+    for (const auto *signal : {&arrival.enter,&arrival.special,&arrival.preExit,&arrival.postExit}) {
+        check(signal->recipient == 19 && signal->event.creator == 23 && signal->delay == 0);
+        check(signal->event.integers.empty() && signal->event.objects.empty() && signal->event.target == ~0u);
+    }
+    check(arrival.special.source == 12 && arrival.special.event.type == ScriptConst::EVENT_TYPE_AREALOAD_SPECIAL);
+    check(arrival.preExit.source == 12 && arrival.preExit.event.type == ScriptConst::EVENT_TYPE_AREALOAD_PRELOADEXIT);
+    check(arrival.postExit.source == 12 && arrival.postExit.event.type == ScriptConst::EVENT_TYPE_AREALOAD_POSTLOADEXIT);
+    const auto fromSave = areaArrival(12,19,23,true);
+    check(fromSave.special.event.type == ScriptConst::EVENT_TYPE_AREALOADSAVE_SPECIAL &&
+          fromSave.preExit.event.type == ScriptConst::EVENT_TYPE_AREALOADSAVE_PRELOADEXIT &&
+          fromSave.postExit.event.type == ScriptConst::EVENT_TYPE_AREALOADSAVE_POSTLOADEXIT);
+    const auto departure = areaDeparture(19,23);
+    check(departure.source == 23 && departure.recipient == 19 &&
+          departure.event.type == ScriptConst::EVENT_TYPE_EXIT && departure.event.creator == 23);
+    reject([]{ areaArrival(~0u,19,23); });
+    reject([]{ areaDeparture(19,19); });
+
     Hostility pairs;
     check(!pairs.set(5, 5, 1) && !pairs.get(5, 5));
     check(pairs.set(4, 5, 1) && !pairs.set(5, 4, 1) && pairs.get(5, 4));
