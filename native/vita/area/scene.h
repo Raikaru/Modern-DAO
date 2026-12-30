@@ -98,6 +98,10 @@ public:
     // Run selects a visual gait only. The caller supplies the actual travel.
     PlayerStep moveResident(unsigned index, float dx, float dy, bool run = false);
     bool moving(MotionActor actor) const;
+    // A statue keeps its current pose, collision and identity. Ordinary
+    // movement and action clocks resume only when the script releases it.
+    bool isStatue(MotionActor actor) const;
+    bool setStatue(MotionActor actor, bool enabled);
     bool animationActive(MotionActor actor, unsigned animationRow) const;
     // True only on the last fixed tick of the requested non-looping action.
     bool motionEnding(MotionActor actor, unsigned animationRow) const;
@@ -187,6 +191,8 @@ private:
         unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
         float seconds = 0, sampled = -1;
         bool loop = false;
+        // An engaged value of ~0u holds the ordinary idle or party pose.
+        std::optional<unsigned> heldTrack;
         std::vector<Vertex> vertices;
     };
     std::vector<Playback> playback;

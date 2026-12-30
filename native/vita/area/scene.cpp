@@ -268,7 +268,10 @@ void Scene::reset()
     partyTurn = {};
     for (auto &v : visitors) v.pending = v.pendingMove = v.changed = v.moved = false;
     ticks = lastIdleUpdate = 0;
-    for (auto &action : playback) action.track = ~0u;
+    for (auto &action : playback) {
+        action.track = ~0u;
+        action.heldTrack.reset();
+    }
     for (auto &object : placed) object.from = object.current.state;
     messageTime = 0;
     updateCamera(true);
@@ -311,14 +314,17 @@ void Scene::tick(Input input, Physics::Clock clock)
         v.running = v.pendingRun;
         v.moved = std::exchange(v.pendingMove,false);
     }
-    for (auto &action : playback)
-        if (action.track!=~0u && !action.loop && float(ticks-action.started-1)>=30.f*action.seconds)
+    for (auto &action : playback) {
+        if (action.heldTrack) ++action.started;
+        else if (action.track!=~0u && !action.loop && float(ticks-action.started-1)>=30.f*action.seconds)
             action.track = ~0u;
+    }
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);
     if (!partyParts[0].empty()) distance = std::clamp(distance + input.zoom*4*tickSeconds, .6f, 7.f);
-    const float magnitude = std::hypot(input.right, input.forward);
+    const bool stationary = isStatue(MotionActor::hero());
+    const float magnitude = stationary ? 0.f : std::hypot(input.right, input.forward);
     float stride = 0;
     const auto start = clock ? clock() : 0;
     auto turn=[&](float angle) {
@@ -338,7 +344,7 @@ void Scene::tick(Input input, Physics::Clock clock)
             if (!step.accepted) break;
             stride += std::hypot(step.feet.x-before.x, step.feet.y-before.y);
         }
-    } else if (input.face && std::isfinite(*input.face)) turn(*input.face);
+    } else if (!stationary && input.face && std::isfinite(*input.face)) turn(*input.face);
     counts.travelled += stride;
     std::array<float,PartyRoster::capacity> travel{stride};
     if (input.order && hasCompanion()) {
@@ -348,6 +354,10 @@ void Scene::tick(Input input, Physics::Clock clock)
     }
     for (unsigned i=0; i<followers.size(); ++i) {
         auto &ally = followers[i];
+        if (isStatue(MotionActor::party(i+1))) {
+            if (partyResident(i+1)!=~0u) followResident(i+1,false);
+            continue;
+        }
         if (const auto &cmd = ally.command)
             previous.followers[i] = {cmd->origin,cmd->yaw,followerGround[i]};
         const auto member = ally.tick(*world,{followers.data(),unsigned(followers.size())});
@@ -370,10 +380,12 @@ void Scene::tick(Input input, Physics::Clock clock)
     // Gameplay owns only the two endpoint clocks. Defer skinning until
     // prepare(), avoiding two full pose evaluations on a simulation frame.
     previousCycles = cycles;
-    for (unsigned i=0; i<partySize(); ++i) cycles[i].advance(travel[i],assets.header);
+    for (unsigned i=0; i<partySize(); ++i)
+        if (!isStatue(MotionActor::party(i))) cycles[i].advance(travel[i],assets.header);
 #else
     PartyMask moved{};
-    for (unsigned i=0; i<partySize(); ++i) moved[i] = cycles[i].advance(travel[i],assets.header);
+    for (unsigned i=0; i<partySize(); ++i)
+        if (!isStatue(MotionActor::party(i))) moved[i] = cycles[i].advance(travel[i],assets.header);
     updatePartyPose(cycles,moved);
 #endif
 }
@@ -674,7 +686,7 @@ void Scene::Visitor::beginChange()
 
 bool Scene::faceParty(unsigned slot, Vec3 target)
 {
-    if (!slot || slot>=partySize()) return false;
+    if (!slot || slot>=partySize() || isStatue(MotionActor::party(slot))) return false;
     const auto angle = bearing(partyFeet(slot),target);
     if (!angle) return false;
     partyTurn[slot] = angle;
@@ -870,7 +882,7 @@ bool Scene::setResidentYaw(unsigned index, float radians)
 bool Scene::faceResident(unsigned index, Vec3 target)
 {
     const auto feet = residentFeet(index);
-    if (!feet) return false;
+    if (!feet || isStatue(MotionActor::resident(index))) return false;
     const auto angle = bearing(*feet,target);
     return angle && setResidentYaw(index,*angle);
 }
@@ -909,7 +921,7 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsig
 
 PlayerStep Scene::stepPartyFrom(unsigned slot, Vec3 feet, float dx, float dy) const
 {
-    if (!slot || slot>=partySize()) return {feet};
+    if (!slot || slot>=partySize() || isStatue(MotionActor::party(slot))) return {feet};
     const auto &record = followerRecord(slot);
     const auto cap = port::physics::creatureCapsule(record.height,record.radius,true);
     auto step = world->stepFrom(feet,cap,dx,dy);
@@ -926,7 +938,7 @@ PlayerStep Scene::movePartyMember(unsigned slot, float dx, float dy, bool run)
     if (!slot || slot>=partySize()) return {};
     auto &ally = followers[slot-1];
     const auto origin = ally.feet();
-    if (!std::isfinite(dx*dx+dy*dy)) return {origin};
+    if (isStatue(MotionActor::party(slot)) || !std::isfinite(dx*dx+dy*dy)) return {origin};
     const auto step = stepPartyFrom(slot,origin,dx,dy);
     ally.applyStep(step,run);
     // The script may read the resident and the party view of this same
@@ -958,7 +970,7 @@ PlayerStep Scene::stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy
 {
     if (index>=visitors.size()) return {feet};
     const auto &v = visitors[index];
-    if (!v.active || v.prone || v.partySlot) return {feet};
+    if (!v.active || v.prone || v.partySlot || isStatue(MotionActor::resident(index))) return {feet};
     const auto &a = assets.population.residents[index].actor;
     const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
     auto step = world->stepFrom(feet,cap,dx,dy,v.body);

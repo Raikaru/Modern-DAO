@@ -750,6 +750,61 @@ void loopingAction()
     expect(!scene.motionEnding(fallen,141u),"stopped action still ending");
 }
 
+void statues()
+{
+    world::Area area;
+    Scene scene(combatScene(area,2),1,&area);
+    const auto hero = MotionActor::hero(), ally = MotionActor::companion();
+    const auto first = MotionActor::resident(0), second = MotionActor::resident(1);
+    expect(!scene.setStatue(MotionActor::resident(3),true) && !scene.isStatue(first) &&
+           scene.playMotion(first,107u) && scene.playMotion(second,141u) &&
+           scene.playMotion(hero,107u),"statue setup");
+    for (unsigned i=0; i<15; ++i) scene.tick({});
+    const auto original = scene.partyFeet(1);
+    expect(scene.setStatue(first,true) && scene.setStatue(first,true) && scene.isStatue(first) &&
+           !scene.isStatue(second) && scene.setStatue(hero,true) && scene.setStatue(ally,true) &&
+           !scene.playMotion(first,141u) && !scene.faceResident(0,{1,0,0}) &&
+           !scene.moveResident(0,-1,0).accepted && !scene.faceParty(1,{1,0,0}) &&
+           !scene.movePartyMember(1,-1,0).accepted,"statue accepted movement or new action");
+    Frame frame;
+    Input input;
+    input.forward = 1;
+    for (unsigned i=0; i<45; ++i) {
+        scene.tick(input);
+        scene.prepare(frame,960,544,(i%3)*.5f);
+        unsigned seen = 0;
+        for (const auto &d : frame.batches) if (!d.mesh || (d.mesh==2 && d.model[12]==0)) {
+            ++seen;
+            expect(d.animated && d.animated[0].x==2,"held actor shared another pose or interpolated");
+        }
+        expect(seen==2 && scene.animationActive(first,107u) && !scene.motionEnding(first,107u) &&
+               !scene.moving(hero) && scene.partyFeet(0).y==0 && scene.residentFeet(0)->x==0,
+               "statue moved or finished playing");
+    }
+    expect(!scene.animationActive(second,141u) && scene.setStatue(hero,false) &&
+           scene.setStatue(first,false),"shared motion did not progress independently");
+    for (unsigned i=0; i<14; ++i) scene.tick(input);
+    expect(scene.motionEnding(first,107u) && scene.partyFeet(0).y>1 &&
+           scene.partyFeet(1).x==original.x && scene.partyFeet(1).y==original.y &&
+           scene.setStatue(ally,false) && scene.moveResident(0,-1,0).accepted,
+           "release failed to resume the correct clock");
+    scene.tick({});
+    expect(!scene.animationActive(first,107u) && scene.moving(first),"statue remained held");
+
+    world::Area other;
+    auto pack = combatScene(other,1);
+    pack.placeables.motions = {};
+    for (auto &m : pack.meshes) m.flags &= ~motionSet;
+    pack.validate();
+    Scene legacy(std::move(pack),1,&other);
+    expect(legacy.setStatue(second,true) && legacy.promoteResident(1) &&
+           legacy.isStatue(ally) && !legacy.movePartyMember(1,1,0).accepted,
+           "promotion lost the held pose on a pack without action tracks");
+    legacy.tick(input);
+    legacy.prepare(frame,960,544);
+    expect(legacy.setStatue(ally,false) && !legacy.isStatue(second),"recruit did not release");
+}
+
 void movingResidents()
 {
     world::Area area;
@@ -1233,6 +1288,7 @@ int main(int argc, char **argv) try
     savedParty();
     scriptPositions();
     loopingAction();
+    statues();
     movingResidents();
     residentGaits();
     combatMotions();
