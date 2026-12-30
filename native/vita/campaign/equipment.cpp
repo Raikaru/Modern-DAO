@@ -178,7 +178,9 @@ std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, 
         throw UnsupportedScript("Hand equipment requires weapon set refresh");
     if (!item->grouping) throw UnsupportedScript("Missing equipment properties");
     for (const auto &[property,power] : item->grouping->properties) {
-        auto cell = [&](unsigned column) { return rules.number(0x6b,property,column).value_or(0); };
+        auto cell = [&rules,property=property](unsigned column) {
+            return rules.number(0x6b,property,column).value_or(0);
+        };
         const auto type = cell(0x4fe5e973);
         if (type == 3) throw UnsupportedScript("Equipment requires use test");
         if (weaponSet != holder.activeSet) continue;
@@ -190,7 +192,7 @@ std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, 
         const auto effect = int(cell(0x3ba07a8a));
         if (!effect) continue;
         const auto scaled = worksheetHash(rules.text(0x6b,property,0x36001b03));
-        auto parameter = [&](unsigned column) {
+        auto parameter = [&,power=power](unsigned column) {
             const auto raw = cell(column);
             float value;
             std::memcpy(&value,&raw,sizeof(value));
