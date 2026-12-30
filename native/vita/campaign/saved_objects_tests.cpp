@@ -232,6 +232,7 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     unsigned digest{2166136261u};
     unsigned holders{}, items{}, worn{}, itemDigest{2166136261u};
     unsigned literal{}, named{}, references{};
+    unsigned creatures{}, actorLiterals{}, actorIds{}, actorLabels{};
     auto feed = [&](unsigned n) { itemDigest = (itemDigest ^ n) * 16777619u; };
     auto mix = [&](unsigned n) { digest = (digest ^ n) * 16777619u; };
     for (unsigned i = 0; i < actors.saves.size(); ++i) {
@@ -255,6 +256,17 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
                 }
             }
             for (const auto &[id,row] : inventory.holders) {
+                if (row.type == ScriptConst::OBJECT_TYPE_CREATURE) {
+                    ++creatures;
+                    if (!row.nameOverride.empty()) ++actorLiterals;
+                    else if (row.nameId != ~0u) {
+                        ++actorIds;
+                        if (text.count()) {
+                            const auto label = text.find(row.nameId);
+                            if (label && !label->empty()) ++actorLabels;
+                        }
+                    }
+                }
                 feed(id);
                 feed(row.activeSet);
                 if (row.shared != ~0u) check(snapshot.findActor(id), "Unknown shared inventory actor");
@@ -345,6 +357,8 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
                              holders,items,worn,itemDigest);
     if (holders) std::printf("literal_names=%u name_ids=%u resolved_names=%u tables=%zu\n",
                              literal,references,named,text.count());
+    if (holders) std::printf("actors=%u literal_actor_names=%u actor_name_ids=%u resolved_actor_names=%u\n",
+                             creatures,actorLiterals,actorIds,actorLabels);
     check(assigned && loaded, "No matched snapshots");
 }
 } // namespace

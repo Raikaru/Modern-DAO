@@ -220,7 +220,9 @@ Gff::Localized Gff::Record::localized(Word key, size_t maxUnits) const
     Localized result;
     result.id = value.word(0);
     const size_t at = value.word(4);
-    if (at != nullRef) {
+    // Some SAVE records leave an absent optional text child at zero.
+    // Zero addresses the root structure, never a child UTF-16 list.
+    if (at != 0 && at != nullRef) {
         const size_t units = doc.body.word(at);
         require(units <= maxUnits, "Localized string exceeds limit");
         result.literal = doc.body.utf16(at + 4, units);

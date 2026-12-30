@@ -5,6 +5,17 @@
 #include "utf.h"
 
 namespace dao::vita::campaign::binary {
+inline std::string getNameOverride(Reader &in)
+{
+    auto name = in.read<std::string>(4096);
+    if (!name.empty()) {
+        require(name.find('\0') == std::string::npos);
+        std::wstring units;
+        detail::appendUtf8(units,name);
+    }
+    return name;
+}
+
 inline void putCommand(Writer &out, const ActorCommand &value)
 {
     require(unsigned(value.type) < 256 && value.sequence == 0 && value.vectors.empty());
@@ -57,7 +68,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(bool(row.combatantType)) << 4) |
                             (unsigned(bool(row.rank)) << 5) |
                             (unsigned(bool(row.classRanks)) << 6) |
-                            (unsigned(bool(row.orders)) << 7);
+                            (unsigned(bool(row.orders)) << 7) |
+                            (unsigned(row.nameId != ~0u || !row.nameOverride.empty()) << 8);
         out.number(fields);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
@@ -76,6 +88,10 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             if (row.orders->current) putCommand(out,*row.orders->current);
             out.count(row.orders->pending);
             for (const auto &cmd : row.orders->pending) putCommand(out,cmd);
+        }
+        if (fields & 256) {
+            out.number(row.nameId);
+            out.write(row.nameOverride);
         }
         out.number(row.capacity);
         out.count(row.equipped);
@@ -127,7 +143,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count(255);
+        const auto fields = in.count(511);
         row.activeSet = fields & 1;
         if (fields & 2) row.eventScript = in.text();
         if (fields & 4) {
@@ -148,6 +164,11 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             if (in.count(1)) orders.current = getCommand(in);
             for (auto i = in.count(1024); i; --i) orders.pending.push_back(getCommand(in));
         }
+        if (fields & 256) {
+            row.nameId = in.number();
+            row.nameOverride = getNameOverride(in);
+            require(row.nameId != ~0u || !row.nameOverride.empty());
+        }
         row.capacity = int(in.number());
         for (auto i = in.count(510); i; --i)
             row.equipped.push_back({in.number(),in.count(254),in.count(1)});
@@ -163,12 +184,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         item.tag = in.text();
         item.resource = in.text();
         item.nameId = in.number();
-        item.nameOverride = in.read<std::string>(4096);
-        if (!item.nameOverride.empty()) {
-            require(item.nameOverride.find('\0') == std::string::npos);
-            std::wstring units;
-            detail::appendUtf8(units,item.nameOverride);
-        }
+        item.nameOverride = getNameOverride(in);
         item.base = int(in.number());
         item.stack = int(in.number());
         item.maximum = int(in.number());

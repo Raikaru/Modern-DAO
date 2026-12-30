@@ -47,6 +47,8 @@ struct ItemHolder {
     std::optional<int> rank;
     std::optional<std::map<int,int>> classRanks;
     std::optional<SavedOrders> orders;
+    unsigned nameId{~0u};
+    std::string nameOverride;
 };
 
 struct Inventory {

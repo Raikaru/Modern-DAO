@@ -119,6 +119,8 @@ void lists()
     setWord(refs,56,73);
     setWord(refs,60,nullRef);
     check(localized().id == 73 && !localized().hasLiteral);
+    setWord(refs,60,0); // Optional text child omitted by the SAVE writer
+    check(localized().id == 73 && !localized().hasLiteral);
     setWord(refs,60,16);
     reject(localized); // child truncated by one byte
     refs.resize(84);

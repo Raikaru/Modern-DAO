@@ -28,6 +28,45 @@ class InventoryCollector {
         if (!ok) throw std::runtime_error(message);
     }
 
+    static data::Gff::Localized templateName(const convert::Gff3 &source, data::View field)
+    {
+        // CResGFF::ReadFieldCExoLocString uses the first literal when
+        // present and retains the template's talk-table reference.
+        require(field.word(0) == 12, "Expected GFF 3.2 localized name");
+        const std::size_t at = field.word(8);
+        const auto span = source.values.sub(at+4,source.values.word(at));
+        data::Gff::Localized name;
+        name.id = span.word(0);
+        if (span.word(4)) {
+            const auto size = span.word(12);
+            require(size <= 2048, "Template name exceeds limit");
+            const auto literal = span.ascii(16,size);
+            detail::Text text;
+            for (unsigned char ch : literal) {
+                if (!ch) break;
+                text.push(ch);
+            }
+            name.literal = text.take();
+            name.hasLiteral = true;
+        }
+        return name;
+    }
+
+    template<class T> static void displayName(T &entry, Row row, data::Gff::Localized name = {})
+    {
+        using namespace Gff4::FieldId;
+        if (row.has(SavegameObjectName)) {
+            if (row.kind(SavegameObjectName) == 14) {
+                // CCObject::LoadFromSave replaces text only for nonempty
+                // strings. A TlkString replaces the full name instead.
+                auto text = row.text(SavegameObjectName);
+                if (!text.empty()) name = {name.id,std::move(text),true};
+            } else name = row.localized(SavegameObjectName,1024);
+        }
+        entry.nameId = name.hasLiteral && name.literal.empty() ? ~0u : name.id;
+        entry.nameOverride = std::move(name.literal);
+    }
+
     const Template &definition(const std::string &resource)
     {
         const auto name = data::lower(resource) + ".uti";
@@ -53,26 +92,8 @@ class InventoryCollector {
         }
         entry.droppable = byte("Droppable") != 0;
         entry.damaged = byte("Damaged") != 0;
-        if (auto it = row.find("LocalizedName"); it != row.end()) {
-            // CResGFF::ReadFieldCExoLocString uses the first literal
-            // when present, otherwise the talk-table string reference.
-            require(it->second.word(0) == 12, "Expected GFF 3.2 localized item name");
-            const size_t at = it->second.word(8);
-            const auto span = item.values.sub(at+4,item.values.word(at));
-            entry.name.id = span.word(0);
-            if (span.word(4)) {
-                const auto size = span.word(12);
-                require(size <= 2048, "Item name exceeds limit");
-                const auto literal = span.ascii(16,size);
-                detail::Text text;
-                for (unsigned char ch : literal) {
-                    if (!ch) break;
-                    text.push(ch);
-                }
-                entry.name.literal = text.take();
-                entry.name.hasLiteral = true;
-            }
-        }
+        if (auto it = row.find("LocalizedName"); it != row.end())
+            entry.name = templateName(item,it->second);
         return templates.emplace(name,std::move(entry)).first->second;
     }
 
@@ -102,15 +123,7 @@ class InventoryCollector {
         entry.damaged = source.damaged;
         if (row.has(SavegameItemStealable))
             entry.traits->stealable = row.number(SavegameItemStealable) != 0;
-        auto name = source.name;
-        if (row.has(SavegameObjectName)) {
-            if (row.kind(SavegameObjectName) == 14) {
-                auto text = row.text(SavegameObjectName);
-                if (!text.empty()) name = {name.id,std::move(text),true};
-            } else name = row.localized(SavegameObjectName,1024);
-        }
-        entry.nameId = name.hasLiteral && name.literal.empty() ? ~0u : name.id;
-        entry.nameOverride = std::move(name.literal);
+        displayName(entry,row,source.name);
         entry.stack = int(row.number(ItemStackSize));
         entry.maximum = int(tables.number(6,entry.base,0x39974122).value_or(0));
         entry.ability = int(row.number(ItemAbilityID));
@@ -175,12 +188,17 @@ class InventoryCollector {
             auto script = data::lower(row.text(SavegameObjectEventScript));
             if (!script.empty()) actor.eventScript = std::move(script);
         }
-        if (!row.has(TemplateResRef)) return;
-        const auto name = data::lower(row.text(TemplateResRef)) + ".utc";
-        if (!game.contains(name)) return;
+        const auto name = row.has(TemplateResRef) ? data::lower(row.text(TemplateResRef)) + ".utc" : "";
+        if (name.empty() || !game.contains(name)) {
+            displayName(actor,row);
+            return;
+        }
         const auto bytes = game.read(name);
         const convert::Gff3 source(bytes,"UTC V3.2");
         const auto root = source.record();
+        auto label = root.find("LocName");
+        if (label != root.end()) displayName(actor,row,templateName(source,label->second));
+        else displayName(actor,row);
         if (!actor.rank) {
             actor.rank = 0;
             if (auto it = root.find("Rank"); it != root.end()) {

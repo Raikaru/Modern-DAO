@@ -62,6 +62,9 @@ void ownership()
     data.holders.at(5).orientation = std::array<float,4>{0,0,1,0};
     data.holders.at(5).combatantType = 0;
     data.holders.at(5).rank = 2;
+    data.holders.at(5).nameId = 23;
+    data.holders.at(5).nameOverride = "h\xc3\xa9ro";
+    data.holders.at(6).nameId = 24;
     data.holders.at(5).classRanks.emplace() = {{9,3},{10,1}};
     auto &orders = data.holders.at(5).orders.emplace();
     orders.current = ActorCommand::attack(AttackOrder::player(5,9));
@@ -85,6 +88,9 @@ void ownership()
           restored.holders.at(5).combatantType == 0 && !restored.holders.at(6).combatantType &&
           !restored.holders.at(6).eventScript, "Actor event, combatant type and orientation records");
     const auto &actor = restored.holders.at(5);
+    check(actor.nameId == 23 && actor.nameOverride == "h\xc3\xa9ro" &&
+          restored.holders.at(6).nameId == 24 && restored.holders.at(6).nameOverride.empty() &&
+          restored.holders.at(9).nameId == ~0u, "Creature display names");
     check(actor.rank == 2 && actor.classRanks->at(9) == 3 && actor.orders &&
           actor.orders->current == orders.current && actor.orders->current->playerIssued &&
           actor.orders->pending == orders.pending && !restored.holders.at(6).orders,

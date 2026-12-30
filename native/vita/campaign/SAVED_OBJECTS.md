@@ -136,6 +136,11 @@ repeated slots, weapon sets and collisions with restored world IDs.
 * For display, prefer an item's UTF-8 `nameOverride` when present.
   Otherwise resolve `nameId` in the campaign and core talk tables.
   An untranslated item still has a resource name.
+* The same fields on creature holders preserve `SavegameObjectName`,
+  falling back to the template's `LocName` for missing or empty plain
+  string fields. A saved TlkString replaces the entire name. A missing
+  text child still permits a valid talk-table reference. Keep literal
+  character names private along with the source save.
 * Active and reserve companions share the party backpack and plot items.
   Each creature has its own equipment. The original engine looks up
   backpack items before equipped ones by tag. Inventory enumeration
@@ -248,6 +253,11 @@ completed all 20 trigger probes with eight animation requests and two
 effect removals. It had no eligible dialogue owners. Market completed 44
 of 48 walks. Completing an individual script here does not apply its
 output to a running game.
+
+The version with actor names occupied 302,268 bytes across all five
+slots. The reader resolved 203 of 203 creature references in the two
+talk tables and preserved five literal names. Both previous inventory
+layouts still loaded with the same item digest and no holder names.
 
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.
