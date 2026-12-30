@@ -36,6 +36,21 @@ class RoundTrip(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(self.report, self.root, "vita")
 
+    def test_menus_and_walk_cache(self):
+        schema = fields(2)
+        self.values.update({("world", 4): 2, ("party", 4): 3, ("party", 5): 2,
+                            ("render", 8): 0, ("render", 18): 0})
+        self.save(schema)
+        self.assertEqual(2, read(self.report, self.root, "vita")["party", 5])
+        for pair, value in ((("world", 4), 8), (("party", 3), 0), (("party", 5), 4),
+                            (("render", 5), 2), (("render", 18), 1), (("render", 14), 0)):
+            previous = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = previous
+
     def test_phases(self):
         for schema in (fields()[:-1], fields()+[("render", 30)], fields()[::-1]):
             self.save(schema)

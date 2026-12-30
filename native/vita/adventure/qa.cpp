@@ -63,6 +63,7 @@ void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
            unsigned side, const std::string &destination)
 {
     const auto &area=game.area();
+    const auto initial=game.scene().walkCacheStats();
     const auto start=game.scene().physics().feet();
     unsigned index=0;
     for (unsigned i=1;i<area.objects.size();++i) {
@@ -119,6 +120,12 @@ void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
     out.record("render",base+1,stats.residents);
     out.record("render",base+2,stats.residentDraws);
     out.record("render",base+3,stats.companionDraws);
+    const auto cache=game.scene().walkCacheStats();
+    out.record("render",base+4,cache.bytes);
+    out.record("render",base+5,cache.meshes);
+    out.record("render",base+6,cache.eligible,cache.meshes<=cache.eligible);
+    out.record("render",base+7,cache.hits-initial.hits,cache.hits>=initial.hits);
+    out.record("render",base+8,cache.misses-initial.misses,cache.misses>=initial.misses);
     if (!game.busy()) throw std::runtime_error("NO DEPARTURE");
     out.phase++;
     poll(job);
@@ -135,6 +142,58 @@ void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
     out.memory(20+base);
 }
 
+// Navigate the same panels and button edges as the interactive VPK.
+// Report only counts. Names, item IDs and save contents stay on device.
+void checkMenus(Session &game,Renderer &renderer,const Benchmark &job,Checks &out)
+{
+    Frame frame;
+    const auto &view=game.activePanel();
+    auto draw=[&] {
+        poll(job);
+        render(game,renderer,frame,960,544);
+        if (!game.paused() || frame.ui.empty()) throw std::runtime_error("MISSING MENU");
+    };
+    auto choose=[&](unsigned index) {
+        for (unsigned i=0;i<index;++i) game.press(Key::down);
+        game.press(Key::confirm);
+        draw();
+    };
+    choose(1);
+    out.record("party",2,view.rowCount(),view.rowCount()>0);
+    game.press(Key::cancel);
+    choose(3);
+    out.record("party",3,view.showingText(),view.showingText());
+    game.press(Key::cancel);
+    std::size_t categories=0,details=0;
+    if (game.inventory()) {
+        choose(4);
+        categories=view.rowCount();
+        if (categories<3 || categories>64) throw std::runtime_error("BAD INVENTORY INDEX");
+        for (std::size_t page=0;page<categories;++page) {
+            if (page) game.press(Key::down);
+            if (view.selected()!=page) throw std::runtime_error("MISSING INVENTORY CATEGORY");
+            choose(0);
+            const auto count=view.rowCount();
+            game.press(Key::pageDown);
+            const auto selected=view.selected();
+            game.press(Key::confirm);
+            if (view.showingText()) {
+                draw();
+                ++details;
+                game.press(Key::cancel);
+            }
+            if (!count || view.rowCount()!=count || view.selected()!=selected)
+                throw std::runtime_error("LOST ITEM SELECTION");
+            game.press(Key::cancel);
+            if (view.rowCount()!=categories || view.selected()!=page)
+                throw std::runtime_error("LOST INVENTORY CATEGORY");
+        }
+        game.press(Key::cancel);
+    }
+    out.record("party",4,categories);
+    out.record("party",5,details);
+}
+
 void verify(Session &game, Renderer &renderer, const Benchmark &job, Checks &out)
 {
     const auto origin=game.scene().pack().campaignArea;
@@ -144,10 +203,13 @@ void verify(Session &game, Renderer &renderer, const Benchmark &job, Checks &out
     game.pause();
     const auto start=game.scene().physics().feet();
     const auto stream=game.stream().state;
+    const auto queued=game.pendingEvents();
     render(game,renderer,frame,960,544);
     game.tick({0,1});
+    checkMenus(game,renderer,job,out);
     const auto end=game.scene().physics().feet();
     const bool paused=game.paused() && !frame.ui.empty() && stream==game.stream().state &&
+                      queued==game.pendingEvents() && !game.stats().orders &&
                       start.x==end.x && start.y==end.y && start.z==end.z;
     out.record("party",0,paused,paused);
     game.press(Key::cancel);
@@ -182,6 +244,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
     try {
         out.phase=1;
         poll(job);
+        out.record("world",4,2);
         out.memory(0);
         selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
         renderer.resize(w,h);

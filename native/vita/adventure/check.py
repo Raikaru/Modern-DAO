@@ -17,19 +17,23 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def fields():
+def fields(version=1):
     def group(label, *codes):
         return [(label, code) for code in codes]
 
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    result = (sample(0) + group("world", 3) + group("party", 1) +
-              group("timing", 0, 3) + sample(10) + group("party", 0))
+    require(version in (1, 2), "unsupported check format")
+    result = group("world", 4) if version == 2 else []
+    result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
+    if version == 2:
+        result += group("party", 2, 3, 4, 5)
+    result += group("party", 0)
     for base in (0, 10):
         result += group("motion", *range(base, base+4))
         result += group("timing", base+1) + group("dialog", base+3)
-        result += group("render", *range(base, base+4))
+        result += group("render", *range(base, base+(9 if version == 2 else 4)))
         result += group("timing", base+2) + group("world", base+1)
         result += sample(base+20)
     return result + group("world", 0, 2) + group("script", *range(8)) + group("dialog", 0, 1, 2) + group("render", 30)
@@ -49,7 +53,8 @@ def read(path, plans, source):
         data = csv.reader(stream, strict=True)
         require(next(data, []) == COLUMNS, "unknown check schema")
         rows = list(data)
-    schema = fields()
+    extended = bool(rows) and rows[0][4:6] == ["world", "4"]
+    schema = fields(2 if extended else 1)
     result = {}
     for seq, row in enumerate(rows):
         require(len(row) == len(COLUMNS) and row[:3] == expected and row[3] == str(seq),
@@ -65,11 +70,21 @@ def read(path, plans, source):
         require((value >= 0 or kind in ("clock", "memory")) and value < 2**63, "out of range")
         result[kind, index] = value
     require(len(result) == len(schema), "incomplete trip")
+    if extended:
+        require(result["world", 4] == 2, "unsupported check version")
+        require(result["party", 2] > 0 and result["party", 3] == 1, "menu was unavailable")
+        categories = result["party", 4]
+        require((categories == 0 or 3 <= categories <= 64) and result["party", 5] <= categories,
+                "invalid inventory traversal")
     require(result["party", 0] == 1 and result["world", 3] in (0, 1), "bad pause or snapshot flag")
     require(result["world", 0] == 2 and result["world", 2] == 0, "wrong transition count")
     require(result["script", 0] and result["script", 7] >= 2, "missing script dispatch")
     require(not (result["script", 4] or result["script", 5] or result["render", 30]), "runtime errors")
     for offset in (0, 10):
+        if extended:
+            size, meshes, eligible, hits, misses = (result["render", offset+k] for k in range(4, 9))
+            require(meshes <= eligible and bool(size) == bool(meshes) and
+                    (not hits or meshes) and (not misses or meshes < eligible), "invalid walk cache")
         require(0 < result["motion", offset] <= 480 and result["motion", offset+1] > 0 and
                 result["motion", offset+3] == 1 and result["world", offset+1] == 1 and
                 result["render", offset] > 0, "no traversed link or player draw")
@@ -94,6 +109,9 @@ def main():
         sys.exit(f"Cannot validate campaign check. {ex}")
     print(args.source, "party", r["party", 1], "initial load ms", (r["timing", 0]+r["timing", 3])/1000)
     for name, base in (("outbound", 0), ("return", 10)):
+        if ("world", 4) in r:
+            print(name, "walk cache bytes", r["render", base+4],
+                  "hits", r["render", base+7], "misses", r["render", base+8])
         print(name, "inputs", r["motion", base], "distance m", r["motion", base+1]/1000,
               "load ms", r["timing", base+2]/1000)
     print("arrivals", r["world", 0], "script instructions", r["script", 0],
