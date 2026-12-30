@@ -341,6 +341,27 @@ void encounters()
           !prone.moveResident(1,.1f,0).accepted && !prone.promoteResident(1),
           "Prone local placement was activated standing");
     area.objects[1].variables = 0;
+    auto repeated = area;
+    auto copy = area.objects[1];
+    copy.record = 22;
+    copy.feet.x = 24;
+    repeated.objects.push_back(copy);
+    byRecord.encounters.push_back(placedEncounter(repeated,2,path,"start").value());
+    const auto second = placedActorResource("start",22);
+    fixture(files,second,true,false,1);
+    auto shared = AssetPack::loadResource(path,"start",true,1u<<20,byRecord);
+    shared.validate();
+    check(shared.population.count==3 && shared.rigCount()==2 && shared.rigFor(2)==1 &&
+          shared.streamed.attachedBytes==4,"identical local rig loaded twice");
+    Scene group(std::move(shared),1,&repeated);
+    check(group.setResidentsActive({{1,true},{2,true}}) && group.residentFeet(1)->x==22 &&
+          group.residentFeet(2)->x==24 && group.playMotion(MotionActor::resident(2),"new") &&
+          group.setResidentActive(1,false) && group.residentFeet(2)->x==24,
+          "shared encounter lost independent actor state");
+    fixture(files,second,true,false,2);
+    auto distinct = AssetPack::loadResource(path,"start",true,1u<<20,byRecord);
+    check(distinct.rigCount()==3 && distinct.rigFor(2)==2 && distinct.streamed.attachedBytes==12,
+          "local equipment override discarded");
     area.objects[1].tag = 7;
     area.objects[1].feet = area.objects[0].feet;
     check(!placedEncounter(area,1,path),"Ambiguous location accepted as an encounter");

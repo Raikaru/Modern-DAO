@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
+#include <type_traits>
 
 namespace dao::vita {
 namespace {
@@ -15,6 +16,28 @@ constexpr unsigned MiB = 1u << 20;
 void require(bool value, const char *message)
 {
     if (!value) throw std::runtime_error(message);
+}
+
+// UTC names alone do not distinguish local equipment and appearance
+// overrides. Share a rig only after comparing the complete converted
+// character, including the held pose, action samples and event timeline.
+template <class T>
+bool sameRows(const std::vector<T> &a, const std::vector<T> &b)
+{
+    static_assert(std::is_trivially_copyable_v<T>);
+    return a.size()==b.size() && (a.empty() || !std::memcmp(a.data(),b.data(),a.size()*sizeof(T)));
+}
+
+bool sameCharacter(const AssetPack &a, const AssetPack &b)
+{
+    const auto &x = a.placeables.motions;
+    const auto &y = b.placeables.motions;
+    return !std::memcmp(&a.header,&b.header,sizeof(Header)) &&
+           sameRows(a.meshes,b.meshes) && sameRows(a.instances,b.instances) &&
+           sameRows(a.textures,b.textures) && sameRows(a.texels,b.texels) &&
+           sameRows(a.vertices,b.vertices) && sameRows(a.indices,b.indices) &&
+           sameRows(a.skins,b.skins) && sameRows(a.palettes,b.palettes) &&
+           sameRows(x.tracks,y.tracks) && sameRows(x.samples,y.samples) && sameRows(x.events,y.events);
 }
 
 struct File {
@@ -339,8 +362,8 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         travelling.push_back(preview(guest));
     }
     struct Encounter {
-        const EncounterSelection *placement;
         AssetPack pack;
+        std::vector<const EncounterSelection *> placements;
     };
     std::vector<Encounter> staged;
     staged.reserve(avatar.encounters.size());
@@ -353,10 +376,22 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         if (std::any_of(travelling.begin(),travelling.end(),[&](const auto &other) {
             return other.campaignArea==guest.resource;
         })) continue;
-        for (const auto &other : staged)
-            require(other.placement->character.sourceRecord!=guest.sourceRecord &&
-                    other.pack.campaignArea!=guest.resource,"DUPLICATE ENCOUNTER ACTOR");
-        staged.push_back({&placement,preview(guest)});
+        for (const auto &other : staged) for (const auto *p : other.placements)
+            require(p->character.sourceRecord!=guest.sourceRecord &&
+                    p->character.resource!=guest.resource,"DUPLICATE ENCOUNTER ACTOR");
+        auto actor = preview(guest);
+        const auto match = std::find_if(staged.begin(),staged.end(),[&](const auto &other) {
+            const auto &original = *other.placements.front();
+            return !placement.sourceTemplate.empty() && original.prone==placement.prone &&
+                   world::equal(original.sourceTemplate,placement.sourceTemplate) &&
+                   sameCharacter(other.pack,actor);
+        });
+        if (match==staged.end()) staged.push_back({std::move(actor),{&placement}});
+        else {
+            reserveVertices -= actor.header.vertices;
+            reserveIndices -= actor.header.indices;
+            match->placements.push_back(&placement);
+        }
     }
     // Avoid reallocating the complete scenery arrays when inserting bodies.
     data.vertices.reserve(reserveVertices);
@@ -411,16 +446,33 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     for (unsigned i=0; i<travelling.size(); ++i)
         attach(travelling[i],avatar.companions[i],nullptr);
     for (auto &encounter : staged) {
-        // A matching resident or ACT1 instance keeps its original slot.
-        // Only insert a supplemental rig if the map has no such placement.
-        const auto &p = *encounter.placement;
-        bool present = false;
-        for (unsigned i=0; i<data.population.count; ++i) {
-            const auto &a = data.population.residents[i].actor;
-            if (!data.arrivalRig(i) && a.yaw==p.yaw && std::equal(p.feet,p.feet+3,a.spawn))
-                present = true;
+        unsigned rig = world::unknown;
+        for (const auto *p : encounter.placements) {
+            // The map may already have this actor. Preserve that binding,
+            // even if another actor in the same group needs a new rig.
+            bool present = false;
+            for (unsigned i=0; i<data.population.count; ++i) {
+                const auto &a = data.population.residents[i].actor;
+                if (!data.arrivalRig(i) && a.yaw==p->yaw && std::equal(p->feet,p->feet+3,a.spawn))
+                    present = true;
+            }
+            if (present) continue;
+            if (rig==world::unknown) {
+                rig = data.rigCount();
+                attach(encounter.pack,p->character,p);
+                continue;
+            }
+            require(data.population.count<ScenePopulation::capacity &&
+                    data.placeables.actors.size()<dpl::extraActors,"TOO MANY ENCOUNTER ACTORS");
+            auto &row = data.population.residents[data.population.count++];
+            row = data.population.residents[rig];
+            std::copy_n(p->feet,3,row.actor.spawn);
+            row.actor.yaw = p->yaw;
+            data.meshes.at(row.actor.firstMesh).flags |= sharedResident;
+            const auto source = data.encounters.back().sourceRecord;
+            data.placeables.actors.push_back({p->character.sourceRecord,source,rig,unsigned(p->active),
+                                              {p->feet[0],p->feet[1],p->feet[2]},p->yaw});
         }
-        if (!present) attach(encounter.pack,p.character,&p);
     }
     if (!attached.empty()) {
         // Logical bytes of the composed pack. Streaming still uses the

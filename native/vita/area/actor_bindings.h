@@ -60,7 +60,8 @@ inline std::optional<EncounterSelection> placedEncounter(const world::Area &area
     if (key.empty() || (sourceArea.empty() && area.unique(world::Type::creature,tag)!=&actor) ||
         !uniqueActorPlacement(area,actor,false)) return {};
     return EncounterSelection{{directory,key,actor.record},
-                              {actor.feet.x,actor.feet.y,actor.feet.z},actor.yaw};
+                              {actor.feet.x,actor.feet.y,actor.feet.z},actor.yaw,
+                              std::string(area.text(actor.resource)),startsProne(area,actor),bool(actor.active)};
 }
 
 // For --area-actors scenes only. Match before snapping feet to collision.

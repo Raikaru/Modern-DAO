@@ -15,6 +15,8 @@ struct TemplateActorSelection {
 struct EncounterSelection {
     TemplateActorSelection character;
     float feet[3]{}, yaw = 0;
+    std::string sourceTemplate{};
+    bool prone = false, active = false;
 };
 
 inline std::string templateActorResource(std::string_view tag)

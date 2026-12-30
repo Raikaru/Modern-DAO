@@ -405,8 +405,12 @@ Repeat `--placed-preview` in the same command to include other records.
 The loader resolves each `ea_<area>_<record>` key in its source area
 only. The complete key must fit 32 characters. These actors use the
 original placement and activation state. A record with unresolved
-stealth or ambiguous coordinates cannot be staged. Supplemental
-characters share the scene's total budget of 64 actor placements, 2,048
+stealth or ambiguous coordinates cannot be staged. Two local records
+can share one rig when they have the same UTC, initial stance and
+byte-identical converted mesh, materials, poses and motion data.
+Each instance keeps its own activation state, position and action clock.
+Prone rigs carry the original death reaction and final loop.
+Supplemental characters share the scene's total budget of 64 actor placements, 2,048
 bones, 256 motion tracks and the configured texture pool.
 
 ## Actor actions

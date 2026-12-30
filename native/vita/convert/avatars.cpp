@@ -1,5 +1,6 @@
 #include "preset.h"
 #include "animation_clip.h"
+#include "area_actors.h"
 #include "gff3.h"
 #include "world.h"
 #include "scene/internal.h"
@@ -130,11 +131,12 @@ void actorPreviews(const data::Installation &game, const fs::path &directory,
         } else require(!key.empty() && area.unique(world::Type::creature,tag)==&*it,
                        "Actor preview needs a unique, short creature tag");
         require(keys.insert(key).second,"Duplicate actor preview");
+        const bool prone = local && startsProne(area,*it);
         Pack pack;
         pack.compressed = true;
-        pack.motionRequest = motions;
+        pack.motionRequest = placedMotions(motions,prone);
         const auto duration = templateCharacter(pack,game,source,it->record,std::string(area.text(it->resource)),
-                                                lod,maxSize,frames,local && startsProne(area,*it));
+                                                lod,maxSize,frames,prone);
         require(duration>0 && !pack.placeables.motions.empty(),"Missing actor preview motion");
         pack.write(scenes/key,{floor.data(),floor.size()});
         previewArea(areas,key);
