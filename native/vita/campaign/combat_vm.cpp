@@ -4,9 +4,11 @@
 #include "utf.h"
 #include "CVirtualMachine.h"
 #include "Game/ScriptConstants.h"
+#include "ScriptArray.h"
 
 #include <cmath>
 #include <limits>
+#include <memory>
 
 namespace dao::vita::campaign::detail {
 namespace {
@@ -16,7 +18,7 @@ enum OrderCommand {
     GetInteger = 544, GetFloat = 546, SetFloat = 547,
     GetObject = 550, SetObject = 551, PlayerIssued = 628, EnableWeaponTrail = 185,
     Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578,
-    UseAbility = 582, ShowSpecialMoveFloaties = 601
+    UseAbility = 582, ShowSpecialMoveFloaties = 601, MovePoints = 644
 };
 
 void check(bool ok)
@@ -249,6 +251,33 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
             text.push(unsigned(c));
         }
         command.strings = {text.take()};
+        break;
+    }
+    case MovePoints: {
+        check(argc == 4);
+        ScriptArray *value = nullptr;
+        check(vm.StackPopArray(&value));
+        std::unique_ptr<ScriptArray> points(value);
+        check(points && points->type == ScriptArray::kStructure + LocationValues::kind);
+        const int count = points->Size();
+        check(count >= 0 && count <= 4096);
+        const auto run = integer(), first = integer(), loop = integer();
+        auto *elements = points->GetStructureVector();
+        check(!count || elements);
+        command.type = COMMAND_TYPE_MOVE_TO_POINTS;
+        // Slots 0..4 belong to the movement controller. Null entries
+        // retain their original index, like CDataArrays::SetVector.
+        for (int i = 0; i < count; ++i) {
+            const auto *p = static_cast<const ScriptLocation *>(*elements->At(unsigned(i)));
+            if (!p) continue;
+            command.vectors.resize(unsigned(i)+6);
+            command.vectors[unsigned(i)+5] = p->position;
+        }
+        const int start = std::min(first,count-1);
+        command.integers = {0,0,0,0,count,start,start};
+        command.flags.resize(16);
+        command.flags[1] = run;
+        command.flags[15] = loop;
         break;
     }
     case MoveLocation: {

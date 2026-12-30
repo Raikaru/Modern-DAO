@@ -1117,6 +1117,38 @@ void perception()
           "Perception clear scope");
 }
 
+void pointOrders()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    ctx.location = [](unsigned actor) -> std::optional<ScriptLocation> {
+        if (actor == 7) return ScriptLocation{4,{5,6,7},{0,1,0}};
+        if (actor == 5) return ScriptLocation{4,{1,2,3},{1,0,0}};
+        return {};
+    };
+    const auto event = AttackOrder::player(5,7).pending();
+    constexpr auto locations = Scripting::ScriptType::EngineStructureArray +
+        Scripting::ScriptType::Location - Scripting::ScriptType::EngineStructure;
+    auto out = Program().integer(1).integer(0).integer(1).integer(9).integer(1)
+        .op(Scripting::VMOpcode::ReserveSpace,locations)
+        .self().call(457,1).writeIndex(0)
+        .eventArg(1).call(457,1).writeIndex(1)
+        .call(644,4).self().call(533,4).record("path").run(ctx,event);
+    const auto &command = out.orders.at(0).command;
+    check(command.type == COMMAND_TYPE_MOVE_TO_POINTS && command.isStatic &&
+          command.integers == std::vector<int>{0,0,0,0,2,1,1} &&
+          command.flags.at(1) == 1 && command.flags.at(15) == 1 &&
+          command.vectors.size() == 7 && command.vectors[5] == ScriptVector{1,2,3} &&
+          command.vectors[6] == ScriptVector{5,6,7},"Indexed route points and clamped start");
+    auto empty = Program().integer(0).integer(0).integer(0).integer(0).integer(0)
+        .op(Scripting::VMOpcode::ReserveSpace,locations).call(644,4)
+        .self().call(533,4).record("empty").run(ctx);
+    check(empty.orders.at(0).command.integers.at(5) == -1,"Empty route preserves invalid start");
+    reject([&] { Program().integer(0).integer(0).integer(0)
+        .op(Scripting::VMOpcode::ReserveSpace,Scripting::ScriptType::ObjectArray)
+        .call(644,4).run(ctx); });
+}
+
 void orders()
 {
     CombatState state;
@@ -1366,6 +1398,7 @@ int main() try
     applyDeath();
     effectStages();
     perception();
+    pointOrders();
     orders();
     actorInputs();
     activation();
