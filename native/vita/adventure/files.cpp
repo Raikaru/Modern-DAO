@@ -97,6 +97,7 @@ Files Files::readCache(const std::string &dir, const std::string &release, std::
     Files files;
     files.directory=dir;
     files.budget=textureBudget;
+    files.release=release;
     for (auto pos=magic.size();pos<body.size();) {
         const auto end=body.find('\n',pos);
         const std::string_view row(body.data()+pos,end-pos);

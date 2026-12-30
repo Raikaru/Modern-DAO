@@ -47,12 +47,7 @@ std::optional<V> Session::aimPoint(unsigned id) const
     float height=pack.header.height;
     if (actor->role==MotionActor::Role::resident)
         height=pack.population.residents[actor->index].actor.height;
-    else if (actor->role==MotionActor::Role::companion) {
-        const auto slot=actor->index+1;
-        const auto resident=scene().partyResident(slot);
-        height=resident==world::unknown ? pack.follower(slot).height :
-                                        pack.population.residents[resident].actor.height;
-    }
+    else if (actor->role==MotionActor::Role::companion) height=scene().followerRecord(actor->index+1).height;
     // The current packed rig does not retain named body hooks. Keep the
     // endpoint inside the live capsule until the hooks are available.
     pos.z+=height*.5f;

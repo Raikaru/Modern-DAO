@@ -13,7 +13,9 @@ PHASE = {1: "data", 2: "session", 3: "initial scene", 4: "pause",
          31: "encounter approach", 32: "target selection", 33: "combat",
          41: "character creation", 42: "character confirmation", 43: "new game arrival",
          44: "first frame", 45: "opening inputs", 46: "opening conversation",
-         47: "return to exploration"}
+         47: "return to exploration", 48: "local save", 49: "load and replay",
+         50: "movement after load", 51: "origin traversal", 52: "origin arrival",
+         53: "party reload", 54: "autosave reload"}
 
 
 def require(ok, message):
@@ -28,17 +30,29 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(version in (1, 2, 3, 4, 5), "unsupported check format")
+    require(version in (1, 2, 3, 4, 5, 6, 7), "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
     if version >= 4:
+        result += (group("party", *range(6, 15)) + group("world", 5, 6, 7)
+                   + group("script", *range(30, 35)) + group("render", 31, 32, 33))
+        if version == 7:
+            return (result + group("timing", 6) + group("motion", 40, 50, 51, 55, 56)
+                    + group("party", *range(15, 21)) + group("world", 0, 1, 2)
+                    + group("script", *range(7), 12, *range(35, 41), *range(42, 46))
+                    + group("dialog", 0, 1, 2, 6) + group("render", 30) + sample(20)
+                    + group("timing", 7) + group("world", 8) + group("motion", 52, 53)
+                    + group("timing", 8) + group("world", 9) + group("render", 35)
+                    + group("world", 10) + group("timing", 9) + group("world", 11)
+                    + group("motion", 54) + group("script", 41) + group("render", 34) + sample(30))
+        resume = (group("timing", 7) + group("world", 8) + group("motion", 52, 53)
+                  + group("timing", 8) + group("world", 9) + group("motion", 54)
+                  + group("script", 41) + group("render", 34) + sample(30)) if version >= 6 else []
         story = (group("dialog", 3, 4, 5, 6) + group("party", 15)
                  + group("script", *range(35, 41))) if version >= 5 else []
-        return (result + group("party", *range(6, 15)) + group("world", 5, 6, 7)
-                + group("script", *range(30, 35)) + group("render", 31, 32, 33)
-                + story
+        return (result + story
                 + group("timing", 6) + group("motion", 50, 51) + group("script", *range(7))
-                + group("dialog", 0, 1, 2) + group("render", 30) + sample(20))
+                + group("dialog", 0, 1, 2) + group("render", 30) + sample(20) + resume)
     if version == 3:
         return (result + group("timing", 4) + group("motion", 40, 41, 42, 43)
                 + group("timing", 5) + group("motion", 44)
@@ -71,7 +85,7 @@ def read(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"]), "unsupported check version")
+        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"], ["6"], ["7"]), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -91,7 +105,7 @@ def read(path, plans, source):
     require(len(result) == len(schema), "incomplete campaign check")
     require(result["world", 3] in (0, 1), "bad snapshot flag")
     require(not (result["script", 4] or result["script", 5] or result["render", 30]), "runtime errors")
-    for offset in ((0, 10, 20) if version >= 3 else (0, 10, 20, 30)):
+    for offset in ((0, 10, 20) if 3 <= version < 6 else (0, 10, 20, 30)):
         for k in range(offset, offset+4):
             mhz = result["clock", k]
             require(mhz == -1 or 0 < mhz < 2000, "invalid frequency")
@@ -108,9 +122,27 @@ def read(path, plans, source):
         require(result["script", 30] >= 4 and 0 < result["script", 31] <= result["script", 0]
                 and result["script", 33] == result["script", 34] == 1, "missing campaign startup")
         require(result["render", 31] > 0 and result["render", 32] > 0, "missing character draw")
-        require(result["motion", 50] <= 90 and (result["motion", 51] > 0 or result["dialog", 0] > 0),
-                "no movement or opening dialogue")
-        if version >= 5:
+        if version == 7:
+            require(result["motion", 40] < 2**32 and result["motion", 50] > 0 and
+                    0 < result["motion", 55] <= 60000-result["motion", 50] and
+                    result["motion", 51] > 0 and result["motion", 56] > 0, "missing travel inputs")
+            require(result["party", 15] > result["party", 10] and
+                    2 <= result["party", 16] == result["party", 17] <= 4 and
+                    all(result["party", n] for n in range(18, 21)), "incomplete recruitment")
+            require(result["world", 0] > 0 and result["world", 1] == 1 and not result["world", 2]
+                    and result["script", 2] > 0 and result["script", 3] > 0 and
+                    result["script", 6] > 0, "missing area transition")
+            require(not result["script", 12] and not result["script", 39] and all(
+                result["script", n] > 0 for n in (35, 36, 37, 38, 40, 42, 43, 44)),
+                "incomplete origin events")
+            require(result["dialog", 0] >= 2 and result["dialog", 1] > result["dialog", 6]
+                    and 0 < result["dialog", 2] <= result["motion", 55], "missing dialogue")
+            require(result["world", 10] == result["world", 11] == 1 and result["render", 35] > 0,
+                    "incomplete party or autosave load")
+        else:
+            require(result["motion", 50] <= 90 and (result["motion", 51] > 0 or result["dialog", 0] > 0),
+                    "no movement or opening dialogue")
+        if 5 <= version <= 6:
             require(all(result["script", n] == 1 for n in range(35, 39)) and
                     not result["script", 39] and result["script", 40] > 0, "incomplete event delivery")
             require(result["dialog", 0] == 1 and result["dialog", 1] > result["dialog", 6] and
@@ -121,6 +153,12 @@ def read(path, plans, source):
                     "missing story item or plot change")
             require(result["motion", 50] == 15 and result["motion", 51] > 0 and
                     result["script", 2] > 0, "missing post-dialogue input")
+        if version >= 6:
+            require(result["world", 8] == result["world", 9] == 1 and
+                    result["motion", 52] > result["motion", 50] and
+                    0 < result["motion", 53] <= 4 << 20, "invalid local checkpoint")
+            require(result["motion", 54] > 0 and not result["script", 41] and not result["render", 34],
+                    "resume failed")
         return result
     if version == 3:
         require(result["motion", 40] < 2**32 and result["motion", 41] <= 1800 and
@@ -173,6 +211,16 @@ def main():
             print("turns", r["dialog", 1], "silent cuts", r["dialog", 6], "replies", r["dialog", 2],
                   "items after", r["party", 15], "plot changes", r["script", 6],
                   "area resumed", r["script", 38], "undelivered", r["script", 39])
+        if r["world", 4] == 7:
+            print("controller CRC32", r["motion", 40], "ticks", r["motion", 50],
+                  "buttons", r["motion", 55], "party", r["party", 16], "recruits", r["script", 42],
+                  "follower steps", r["motion", 56], "heartbeat events", r["script", 43])
+            print("arrivals", r["world", 0], "companion gear", r["party", 18], "abilities",
+                  r["party", 19], "quickslots", r["party", 20], "autosave reload ms", r["timing", 9]/1000)
+        if r["world", 4] >= 6:
+            print("saved inputs", r["motion", 52], "journal bytes", r["motion", 53],
+                  "save ms", r["timing", 7]/1000, "reload ms", r["timing", 8]/1000,
+                  "matched", r["world", 9], "walk after load m", r["motion", 54]/1000)
         return
     if r.get(("world", 4)) == 3:
         print("fixture crc32", r["motion", 40], "inputs", r["motion", 41], "target row", r["motion", 42],

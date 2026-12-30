@@ -1,4 +1,5 @@
 #include "session.h"
+#include "area/avatar.h"
 
 #include "campaign/startup.h"
 #include "Game/ScriptConstants.h"
@@ -179,7 +180,7 @@ void Session::creationKey(ui::Panel::Key key)
     menu.press(key);
     if (menu.accepted()) {
         try {
-            confirmHero();
+            confirmHero(menu.draft());
         } catch (const std::runtime_error &e) {
             failure=e.what();
             menu.error(failure);
@@ -187,13 +188,12 @@ void Session::creationKey(ui::Panel::Key key)
     }
 }
 
-void Session::confirmHero()
+void Session::confirmHero(const creation::Draft &draft)
 {
     // Character editing stays local until the player confirms. Execute the
     // complete sequence against staged state. Invalid input or missing
     // assets leave the draft and the original module available for retry.
     auto &o=*opening;
-    const auto &draft=o.menu.draft();
     const auto &identity=draft.identity;
     if (!creation::preview(o.rules,draft).ready()) throw std::runtime_error("INCOMPLETE CHARACTER");
     const auto voice=std::find_if(o.rules.voices.begin(),o.rules.voices.end(),[&](const auto &entry) {
@@ -305,7 +305,7 @@ void Session::confirmHero()
         throw std::runtime_error("MISSING OR MISMATCHED ORIGIN");
     auto party=creation::snapshot(result);
     party.hostility=groups;
-    const auto key=o.menu.avatar();
+    const auto key=avatarResource(identity.classId,identity.preset);
     AvatarSelection selected;
     selected.resource=key;
     selected.directory=files.scenes(key);
@@ -316,7 +316,9 @@ void Session::confirmHero()
     party.party.front().position={spawn.x,spawn.y,spawn.z};
     files.party=std::move(party);
     files.createdInventory=std::move(result.inventory);
+    packages[hero]=result.package;
     profile=std::move(static_cast<creation::Profile &>(result));
+    progression.quickslots[hero]=profile->quickslots;
     nextId=firstFree;
     random=stream;
     totals=progress;
@@ -332,6 +334,7 @@ void Session::confirmHero()
     statistics=std::move(stats);
     registerParty();
     commands.restore(*inventory(),ticks);
+    acceptedDraft=draft;
     opening.reset();
     failure.clear();
 }

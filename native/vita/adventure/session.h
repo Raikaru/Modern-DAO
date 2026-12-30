@@ -37,6 +37,7 @@ struct Start {
 };
 struct Files {
     std::string directory;
+    std::string release; // Immutable QA content identity, empty for standalone packs.
     // Only the QA edition reads a catalog. The standalone build uses
     // the converter's ordinary areas, scenes and root directories.
     std::map<std::string,std::string> catalog;
@@ -90,12 +91,14 @@ struct Progress {
     unsigned openingEvents=0, openingInstructions=0, skippedCutscenes=0;
     unsigned creationRequests=0, createdHeroes=0;
     unsigned areaEnter=0, areaSpecial=0, areaPreExit=0, areaPostExit=0, areaExit=0;
+    unsigned joined=0, departed=0, heartbeats=0, autosaveRequests=0;
 };
 
 // Executes one gameplay session. The renderer and its GXM context stay on
 // the owner thread. The loader stages only one target's immutable data.
 class Session {
     friend std::uint32_t checkpoint::snapshot(const Session &);
+    friend class Play;
 public:
     explicit Session(Files files);
     const Creator *creator() const { return opening ? &opening->menu : nullptr; }
@@ -113,6 +116,11 @@ public:
     // interpolated frame is being presented.
     std::optional<campaign::ScriptLocation> location(unsigned id) const;
     unsigned leaderId() const { return files.party.party.front().id; }
+    const campaign::Quickslots *quickslots(unsigned id) const
+    {
+        const auto it=progression.quickslots.find(id);
+        return it==progression.quickslots.end() ? nullptr : &it->second;
+    }
     std::size_t pendingEvents() const { return posted.size(); }
     const campaign::TravelState &travel() const { return map; }
     bool partySelection() const { return picker; }
@@ -170,11 +178,13 @@ private:
     };
     std::unique_ptr<Opening> opening;
     std::optional<creation::Profile> profile;
+    std::optional<creation::Draft> acceptedDraft;
+    bool slotsEnabled=false;
     AvatarSelection avatar;
     unsigned playerId=world::unknown;
     campaign::AreaContext openingContext();
     void beginGame();
-    void confirmHero();
+    void confirmHero(const creation::Draft &draft);
     void registerParty();
     void arrive();
     void leaveArea();
@@ -184,6 +194,7 @@ private:
     struct State {
         unsigned id = world::unknown;
         std::map<unsigned, unsigned> ids, states, interactive, active;
+        std::map<unsigned,Vec3> positions;
         std::map<unsigned, campaign::Locals> locals;
         std::map<unsigned, bool> plotGivers;
         campaign::Teams teams;
@@ -208,6 +219,7 @@ private:
     GameRandom random;
     world::Area active;
     std::unique_ptr<Scene> current;
+    bool finishTransition(Renderer *renderer);
     std::unique_ptr<Staging> pending;
     campaign::ScriptObject module;
     std::map<std::string, State> states;
@@ -245,6 +257,17 @@ private:
     std::map<unsigned,unsigned> instances;
     // Area object index to active roster slot for recruited placements.
     std::map<unsigned,unsigned> partyPlacements;
+    struct Heartbeat { float period,elapsed; };
+    std::map<unsigned,Heartbeat> heartbeats;
+    std::map<unsigned,int> packages,aiLevels;
+    std::set<unsigned> changedScripts;
+    std::optional<std::vector<unsigned>> selection;
+    std::optional<int> decayMs;
+    void checkFollowers(const campaign::AreaEffects &effects) const;
+    std::vector<unsigned> recruitModels(const campaign::PartyUpdate &) const;
+    void moveFollowers(const campaign::PartyUpdate &next);
+    void updateFollowers(const campaign::AreaEffects &effects);
+    void advanceHeartbeats();
     unsigned renderedPartySize() const;
     std::optional<unsigned> partySlot(unsigned id) const;
     std::map<unsigned,unsigned> residents;
@@ -364,6 +387,7 @@ private:
     unsigned controlled() const;
     void validate(unsigned index, campaign::AreaEffects &effects);
     Scene::ResidentChanges actorsToChange(const campaign::AreaEffects &effects) const;
+    Scene::ResidentPositions positionsToChange(const campaign::AreaEffects &effects) const;
     Scene::PlaceableChanges objectsToChange(unsigned owner, const campaign::AreaEffects &effects) const;
     bool dispatch(unsigned index, campaign::AreaEffects effects);
     void say(const char *text);

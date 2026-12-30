@@ -225,6 +225,11 @@ void Session::prepareActors(Staging &load,const std::string &resource,unsigned p
 
 bool Session::finish(Renderer &renderer)
 {
+    return finishTransition(&renderer);
+}
+
+bool Session::finishTransition(Renderer *renderer)
+{
     if (!pending) throw std::logic_error("NO AREA LOAD");
     auto load=std::move(pending);
     std::unique_ptr<Scene> replacement;
@@ -300,6 +305,17 @@ bool Session::finish(Renderer &renderer)
         }
         replacement=std::make_unique<Scene>(std::move(next),files.maxActors,
             files.start.placedActors ? &load->target : nullptr);
+        if (found!=states.end() && !found->second.positions.empty()) {
+            Scene::ResidentPositions restore;
+            for (unsigned i=1;i<area.objects.size();++i) {
+                const auto pos=found->second.positions.find(area.objects[i].record);
+                if (pos==found->second.positions.end()) continue;
+                const auto slot=placedResidentFor(area,i,replacement->pack().population);
+                if (slot==world::unknown) throw std::runtime_error("Missing returning actor");
+                restore.push_back({slot,pos->second});
+            }
+            if (!replacement->setResidentPositions(restore)) throw std::runtime_error("Blocked returning actor");
+        }
     } catch (const std::exception &) {
         // A bad file or blocked spawn does not retire the old graphics,
         // consume random input or partially apply script state.
@@ -322,7 +338,9 @@ bool Session::finish(Renderer &renderer)
                 if (id!=module.id && !persistent.count(id)) state.locals.emplace(id,values);
         }
     }
-    replacement->upload(renderer);
+    // Replay retains the final staging buffers until all state checks
+    // pass. Scene::upload consumes those buffers and must run only once.
+    if (renderer) replacement->upload(*renderer);
     if (current) {
         talking.reset();
         apply(load->owner,std::move(load->effects),std::move(load->commands));
@@ -331,6 +349,14 @@ bool Session::finish(Renderer &renderer)
     }
     active=std::move(load->target);
     current=std::move(replacement);
+    if (files.createdInventory && totals.loaded) {
+        files.party.area=destination;
+        files.createdInventory->area=files.party.areaId=state.id;
+        for (unsigned slot=0;slot<renderedPartySize();++slot) {
+            const auto foot=scene().partyFeet(slot);
+            files.party.party[slot].position={foot.x,foot.y,foot.z};
+        }
+    }
     activate();
     ++totals.loaded;
     messageTicks=0;
@@ -363,6 +389,7 @@ campaign::AreaContext Session::context(unsigned owner)
         throw campaign::UnsupportedScript("No group for object");
     });
     c.savedActor=[this](unsigned id) { return actor(id); };
+    if (selection) c.selected=*selection;
     c.immortal=[this](unsigned id) -> std::optional<bool> {
         if (auto *a=actor(id)) return a->immortal;
         return {};
@@ -371,7 +398,8 @@ campaign::AreaContext Session::context(unsigned owner)
         c.hasAbility=[this](unsigned id, int ability) {
             const auto *a=actor(id);
             const auto *placed=placedInventory();
-            if (!a || (a->saved.empty() && !(placed && placed->templateActors.count(id))))
+            if (!a || (a->saved.empty() && !files.templates &&
+                       !(placed && placed->templateActors.count(id))))
                 throw campaign::UnsupportedScript("Missing actor abilities");
             return std::find(a->abilities.begin(),a->abilities.end(),ability)!=a->abilities.end();
         };
@@ -394,9 +422,13 @@ campaign::AreaContext Session::context(unsigned owner)
 void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Update edits)
 {
     auto &state=states.at(name());
-    if ((effects.state || !effects.activeChanges.empty()) &&
-        !current->applyChanges(actorsToChange(effects),objectsToChange(owner,effects)))
+    if (effects.partyUpdate) moveFollowers(*effects.partyUpdate);
+    if ((effects.state || !effects.activeChanges.empty() || !effects.positions.empty()) &&
+        !current->applyChanges(actorsToChange(effects),objectsToChange(owner,effects),
+                               nullptr,nullptr,positionsToChange(effects)))
         throw std::logic_error("ACTIVATION CHANGED AFTER VALIDATION");
+    for (const auto &[id,pos] : effects.positions)
+        state.positions[active.objects.at(instances.at(id)).record]={pos.x,pos.y,pos.z};
     if (effects.state) {
         auto &o=active.objects.at(owner);
         o.state=unsigned(*effects.state);
@@ -446,6 +478,8 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     for (const auto &op : effects.objectLocals) variables(op.object).objects[lower(op.name)]=op.value;
     for (const auto &op : effects.reals) variables(op.object).reals[lower(op.name)]=op.value;
     for (const auto &op : effects.strings) variables(op.object).strings[lower(op.name)]=op.value;
+    if (effects.partyUpdate || !effects.actorUpdates.empty()) updateFollowers(effects);
+    if (effects.requestAutoSave) ++totals.autosaveRequests;
     map.apply(effects.map,active.text(active.objects.front().tag));
     if (effects.hint) hint=effects.hint;
     hostility.apply(effects.groupChanges);
@@ -455,7 +489,8 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     // Keep area sound switch state separate from one-shot requests. No
     // playback device is opened by the portable campaign interpreter.
     for (const auto &change : effects.audio) state.audio[{change.kind,change.tag}]=change.value;
-    totals.soundRequests+=unsigned(effects.soundSets.size());
+    totals.soundRequests+=unsigned(effects.soundSets.size()+effects.positionalSounds.size());
+    if (effects.timeBeforeDecay) decayMs=effects.timeBeforeDecay;
     if (!effects.applications.empty() || !effects.removals.empty()) {
         files.effects->applyChanges(effects.applications,effects.removals);
         totals.effectApplications+=unsigned(effects.applications.size());
@@ -660,6 +695,7 @@ void Session::tick(Input controls, Physics::Clock clock)
     controls.inspect=false;
     current->tick(controls,clock);
     advanceMissiles();
+    advanceHeartbeats();
     crossings();
     if (interact && !busy() && !paused() && !requestedDialog) {
         if (const auto t=nearest()) use(t->index);

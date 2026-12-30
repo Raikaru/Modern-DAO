@@ -1,8 +1,9 @@
-# Campaign exploration on Vita
+# Campaign gameplay on Vita
 
 The campaign build shares the [area renderer](../area/README.md), Box3D,
 [world records](../world/area.h) and [script VM](../campaign/INTERACTIONS.md).
-It reads a private conversion of an installed game and a selected saved party.
+It reads a private conversion of an installed game. Start a Dalish hero
+from the creation screen or import a saved party during conversion.
 The separate three-scene explorer still works without that conversion.
 
 ## Build and convert
@@ -10,7 +11,7 @@ The separate three-scene explorer still works without that conversion.
 Use a fresh build directory and the normal
 [VitaSDK flags](../area/README.md#build-the-vpk). Add
 `-DDAO_AREA_CAMPAIGN=ON`. DAO Trail is the name of the Vita program.
-Campaign mode loads converted Dragon Age areas, scripts and a saved party.
+Campaign mode loads converted Dragon Age areas, scripts and character templates.
 The interactive title and the USB QA target
 are separate. Never put game data in either VPK.
 
@@ -26,6 +27,47 @@ Create a plain text file outside the repository listing one area and
 arrival waypoint per line. The first line sets the initial spawn.
 The converter retains world descriptors for other areas so that scripts
 can resolve their references. Only listed scenes have render data.
+
+## New Dalish game
+
+Build the [creation tools](../creation/README.md) on the same desktop.
+Set `CREATION` to the directory containing `dao_creation_collect`.
+Use the following four lines for the private route file. The script
+chooses the starting area and waypoint. Listing subsequent areas makes
+their data available to the loader. It grants no travel or plot state.
+
+```text
+bed100ar_forest_clearing bed100wp_start
+bed110ar_elven_ruins bed110wp_from_forest
+bed200ar_dalish_camp bed200wp_from_forest
+pre100ar_kings_camp prelude_start
+```
+
+```sh
+python3 native/vita/adventure/prepare.py \
+    --new-game --game "$GAME" --converter "$CONVERTER" --scripts "$SCRIPTS" \
+    --creation "$CREATION" --route "$ROUTE_LIST" --output "$OUT" --host "$HOST" \
+    --resident-motion-fps 14 --max-texture 256 \
+    --actor-preview bed100ar_forest_clearing:27 \
+    --actor-preview bed200ar_dalish_camp:5 --actor-preview bed200ar_dalish_camp:105 \
+    --actor-preview pre100ar_kings_camp:68 --actor-preview pre100ar_kings_camp:231 \
+    --actor-preview pre100ar_kings_camp:300
+```
+
+These record numbers select the actors to convert from the tested base
+game installation. Check the records again after changing the installation
+or loading mods. The conversion includes starting presets, item definitions,
+placed equipment, movement and combat motions. The runtime still depends on
+the original event handlers to decide when to show or recruit each actor.
+
+Set `-DDAO_AREA_ORIGIN="$OUT"` in the desktop area build to exercise
+male and female warriors and rogues. The acceptance path navigates
+the menu, previews the model, chooses recommended attributes and abilities,
+and submits the choices to the character scripts. It checks that no
+automatic second allocation occurs. The first conversation holds the last
+area event until the dialogue completes. See the [physical results](../../../evidence/vita/dalish-origin.md).
+
+## Import a saved party
 
 ```text
 bed100ar_forest_clearing bed100wp_from_ruins
@@ -73,13 +115,37 @@ rendered images private.
 | `areas/<resource>.daw` | Authored placements, variables and triggers |
 | `scenes/<resource>.dav` and `.bin` | Meshes, poses, textures and Box3D data |
 | `scenes/<resource>.dpl` | Optional animated placeables and collision states |
-| `rules.dvi`, `rules.dvo`, `rules.dve` | Party, saved objects and optional inventories, optional saved effects |
-| `rules.dva`, `rules.dvm`, `rules.dvp` | Action rules, module, maps and plots |
+| `rules.dvi`, `rules.dvo`, `rules.dve` | Party catalog, either new-game templates or saved objects, optional saved effects |
+| `rules.dva`, `rules.dvm`, `rules.dvp` | Action rules and item templates, module, maps and plots |
 | `rules.dvs`, `rules.dvg`, `rules.dvc` | Script bank, worksheets and conversations |
 | `core.tlk`, `campaign.tlk` | Localized strings |
 
-An absent start file leaves the interactive app in explorer mode. This
-build keeps changes in memory. It never writes to the original saves.
+An absent start file leaves the interactive app in explorer mode.
+
+## Local campaign saves
+
+Use Start and choose Save game or Load game. A new session offers a
+startup picker when slots exist. The interactive title uses
+`ux0:data/dao-area/saves`. Slots 1 through 7 are manual, slot 0 is
+reserved for script-requested autosaves. Confirming an overwrite keeps
+one earlier generation. The QA title has its own test directory.
+
+Local saves preserve the character choices and external actions. Loading
+rebuilds the campaign from the same data, replays those actions, verifies
+each transition and checks the final simulation state before resuming.
+Longer sessions take longer to load. Each journal is limited to one
+million ticks and a 4 MiB file. A stopped recording leaves the previous
+saves in place. Keep the matching application and converted data with the
+saves. This format does not write to or replace PC saves.
+
+For a private QA run, configure `DAO_AREA_QA_ORIGIN_INPUT` with a local
+controller recording. Each line holds two stick axes in thousandths and
+a zero or one for Cross, or a single menu button. See `encode_route.py`.
+The recording is compiled into that QA title only. Clear this option
+before building a normal application. The extended check requires a new
+game, a recruited party member, a story autosave, a walk to another area,
+and a successful reload from each slot. It renders selected frames and
+cannot measure gameplay frame rate.
 
 ## Controls
 
@@ -89,7 +155,7 @@ build keeps changes in memory. It never writes to the original saves.
 | L or R | Zoom, or change page in a panel |
 | Cross | Use an object or talk to a visible character in reach, confirm a choice |
 | L + Cross | Issue the explorer's companion order |
-| Start | Pause and inspect party, map, controls and inventory, or select Attack |
+| Start | Pause and inspect party, map, controls and inventory, attack, save or load |
 | Up or Down | Navigate a panel |
 | Circle | Go back. Hold outside a panel to exit |
 | Left or Right | Cycle internal resolution |
@@ -160,7 +226,7 @@ The scope includes selected trigger handlers, scheduled events, dialogue
 turns and reply choices, map, party and inventory views, and travel through supported
 scripted entrances. The picker can confirm the current group. It cannot
 yet rebuild an arbitrary formation. Full combat, autonomous AI, tutorial
-actions, cutscenes, equipment changes, audio and save writing remain
+actions, cutscenes, equipment changes, audio and PC save export remain
 incomplete. Unsupported commands are reported as limitations. A loaded
 scene or a successful interaction alone does not establish campaign
 playability or sustained frame rate.

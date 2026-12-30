@@ -18,11 +18,12 @@ struct OpeningInput {
     unsigned buttons{}, choices{}, pages{}, items{};
 };
 
-inline OpeningInput answerOpening(Session &game,const std::function<void()> &present)
+template<class Controls>
+OpeningInput answerOpening(Session &game,Controls &controls,const std::function<void()> &present)
 {
     using Key=ui::Panel::Key;
     OpeningInput test;
-    game.tick({});
+    controls.tick({});
     if (!game.conversing() || !game.paused() || game.stats().areaPostExit || !game.pendingEvents())
         throw std::runtime_error("MISSING OPENING SCENE");
     while (game.conversing()) {
@@ -31,18 +32,23 @@ inline OpeningInput answerOpening(Session &game,const std::function<void()> &pre
         present();
         if (game.activePanel().showingText()) ++test.pages;
         else ++test.choices;
-        game.press(Key::confirm);
+        controls.press(Key::confirm);
         if (game.stats().eventErrors) throw std::runtime_error(game.lastError());
     }
     // Resume through the normal 30 Hz path. Queued POSTLOADEXIT and
     // inventory notifications are delivered in their original order.
-    game.tick({});
+    controls.tick({});
     if (!game.inventory() || game.busy() || game.paused() || !game.stats().areaPostExit ||
         game.stats().replies!=test.choices || !test.choices || game.stats().eventErrors ||
         game.stats().pendingReceivers || game.stats().triggerErrors)
         throw std::runtime_error("ORIGIN DID NOT RESUME");
     test.items=unsigned(game.inventory()->items.size());
     return test;
+}
+
+inline OpeningInput answerOpening(Session &game,const std::function<void()> &present)
+{
+    return answerOpening(game,game,present);
 }
 
 inline CreationInput createThroughMenus(Session &game, Renderer &renderer, int gender, int classId,

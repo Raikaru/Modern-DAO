@@ -5,9 +5,20 @@ import unittest
 
 from check import COLUMNS, fields, read
 from encode_engagement import encode
+from encode_route import encode as encode_route
 
 
 class RoundTrip(unittest.TestCase):
+    def test_route_inputs(self):
+        header = encode_route(b"0 1000 0\n0 1000 0\nconfirm\n0 0 1\n")
+        self.assertIn("ticks=3", header)
+        self.assertIn("{0,1000,0,2}", header)
+        self.assertNotIn("confirm", header)
+        for raw in (b"confirm\n", b"0 0 1", b"warp\n", b"0 0 2\n",
+                    b"-1000 500 0\n", b"0 0 0\n0 0 0;\n", b"0 0 0\n"*60001):
+            with self.assertRaises(ValueError):
+                encode_route(raw)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -87,6 +98,44 @@ class RoundTrip(unittest.TestCase):
         for pair, value in ((("dialog", 2), 0), (("dialog", 3), 3), (("dialog", 6), 3),
                             (("party", 15), 1), (("script", 38), 0), (("script", 39), 1),
                             (("script", 40), 0), (("motion", 51), 0), (("script", 2), 0)):
+            old = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = old
+
+    def test_local_reload(self):
+        schema = fields(6)
+        self.values.update({("world", 4): 6, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("dialog", 1): 3, ("dialog", 3): 2, ("motion", 50): 15,
+                            ("script", 41): 0, ("render", 34): 0, ("motion", 52): 28})
+        self.save(schema)
+        self.assertEqual(28, read(self.report, self.root, "vita")["motion", 52])
+        for pair, value in ((("world", 9), 0), (("motion", 53), 0), (("motion", 54), 0),
+                            (("script", 41), 1), (("render", 34), 1), (("clock", 33), 0)):
+            old = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = old
+
+    def test_follow_and_resume(self):
+        schema = fields(7)
+        self.values.update({("world", 4): 7, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("party", 16): 2, ("party", 17): 2, ("script", 12): 0,
+                            ("dialog", 0): 2, ("dialog", 1): 3, ("motion", 50): 100,
+                            ("script", 41): 0, ("render", 34): 0, ("motion", 52): 105})
+        self.save(schema)
+        self.assertEqual(2, read(self.report, self.root, "vita")["party", 16])
+        for pair, value in ((("motion", 40), 2**32), (("motion", 55), 59901),
+                            (("motion", 56), 0), (("world", 1), 0), (("party", 17), 1),
+                            (("party", 18), 0), (("party", 20), 0), (("script", 12), 1),
+                            (("script", 44), 0), (("world", 10), 0), (("world", 11), 0),
+                            (("dialog", 0), 1), (("motion", 54), 0), (("render", 35), 0)):
             old = self.values.get(pair, 1)
             self.values[pair] = value
             self.save(schema)

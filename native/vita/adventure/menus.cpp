@@ -43,7 +43,7 @@ void Session::pause()
 {
     if (paused() || busy() || !current || requestedDialog) return;
     menu=Menu::pause;
-    panel.openList("Campaign",{
+    std::vector<Choice> rows{
         {"Resume",true,"Return to the current area"},
         {"Party",true,"View the active party and available followers"},
         {"World map",map.primary!=~0u,map.primary!=~0u ?
@@ -53,7 +53,12 @@ void Session::pause()
             "Inspect the shared backpack and equipped items" : "No inventory snapshot available"},
         {"Attack",inventory() && files.tables && controlled()==leaderId(),
             "Choose a hostile target for the controlled hero"}
-    });
+    };
+    if (slotsEnabled) {
+        rows.push_back({"Save game",true,"Save progress on this device"});
+        rows.push_back({"Load game",true,"Return to an earlier save"});
+    }
+    panel.openList("Campaign",std::move(rows));
 }
 
 void Session::partyMenu(bool picking)

@@ -352,7 +352,8 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
     const auto found=instances.find(id);
     const auto index=found==instances.end() ? world::unknown : found->second;
     std::string_view fallback;
-    if (index!=world::unknown) fallback=active.text(active.objects.at(index).script);
+    if (index!=world::unknown && !changedScripts.count(id))
+        fallback=active.text(active.objects.at(index).script);
     ctx.handler=campaign::eventHandler(ctx,event,fallback);
     if (ctx.handler.empty()) return;
     auto effects=files.rules.scripts.dispatch(ctx,event);
@@ -369,6 +370,18 @@ void Session::populate(campaign::AreaContext &c)
         if (auto it=changes.edited.find(id); it!=changes.edited.end()) return unsigned(it->second.waiting.size());
         const auto *queue=commands.find(id);
         return queue ? unsigned(queue->waiting.size()) : 0u;
+    };
+    c.hasExecuteEffect=[this](unsigned id,const campaign::AreaEffects &pending) {
+        if (!files.tables) throw campaign::UnsupportedScript("Missing effect command worksheet");
+        const auto changes=commands.prepare(pending,*files.tables,combat);
+        const auto staged=changes.edited.find(id);
+        const auto *queue=staged!=changes.edited.end() ? &staged->second : commands.find(id);
+        if (!queue) return false;
+        constexpr int executeEffect=0x20;
+        return (queue->action && queue->action->command.type==executeEffect) ||
+            std::any_of(queue->waiting.begin(),queue->waiting.end(),[](const auto &command) {
+                return command.type==executeEffect;
+            });
     };
     c.combat=&combat;
     c.combatRandom=visual.state;
@@ -391,6 +404,16 @@ void Session::populate(campaign::AreaContext &c)
     if (files.definition.packages) c.packages=&*files.definition.packages;
     c.worldSeconds=int(ticks/30);
     c.location=[this](unsigned id) { return location(id); };
+    c.safePosition=[this](unsigned id,campaign::ScriptVector requested,bool formation)
+        -> std::optional<campaign::ScriptVector> {
+        const auto actor=instances.find(id);
+        if (formation || actor==instances.end() || !residents.count(actor->second))
+            throw campaign::UnsupportedScript("Position search needs a resident actor");
+        const Vec3 desired{requested.x,requested.y,requested.z};
+        const auto pos=scene().resolveResidentPosition({residents.at(actor->second),desired,{},true});
+        if (!pos) return {};
+        return campaign::ScriptVector{pos->x,pos->y,pos->z};
+    };
     c.byTag=[this](std::string_view tag,int offset) { return tags.find(tag,offset); };
     c.nearest=[this](const auto &query) { return search(query); };
     c.interactive=[this](unsigned id) {
@@ -401,6 +424,7 @@ void Session::populate(campaign::AreaContext &c)
         return active.objects.at(it->second).interactive!=0;
     };
     c.localized=[this](unsigned id){ return label(id,{}); };
+    c.objectName=[this](unsigned id){ return displayName(id,{}); };
     c.defaultDialog=[this](unsigned id) {
         if (auto it=instances.find(id); it!=instances.end())
             if (const auto *b=active.behavior(it->second))
@@ -444,6 +468,19 @@ void Session::populate(campaign::AreaContext &c)
     };
     c.statistics=statistics ? &*statistics : nullptr;
     c.teams=&states.at(name()).teams;
+    c.charType=[this](unsigned id) {
+        if (auto it=instances.find(id);it!=instances.end())
+            if (auto *b=active.behavior(it->second);b && b->charType!=world::unknown)
+                return b->charType;
+        return 0u;
+    };
+    c.package=[this](unsigned id) {
+        if (auto it=packages.find(id);it!=packages.end()) return it->second;
+        if (auto it=instances.find(id);it!=instances.end())
+            if (auto *b=active.behavior(it->second);b && b->package!=world::unknown)
+                return int(b->package);
+        throw campaign::UnsupportedScript("Missing creature package");
+    };
     c.appearance=[this](unsigned id) {
         if (auto *a=actor(id); a && a->appearance) return *a->appearance;
         const auto it=instances.find(id);
@@ -467,6 +504,18 @@ Scene::ResidentChanges Session::actorsToChange(const campaign::AreaEffects &effe
     for (const auto &[id,enabled] : effects.activeChanges) {
         const auto it=residents.find(instances.at(id));
         if (it!=residents.end()) changes.emplace_back(it->second,enabled);
+    }
+    return changes;
+}
+
+Scene::ResidentPositions Session::positionsToChange(const campaign::AreaEffects &effects) const
+{
+    Scene::ResidentPositions changes;
+    for (const auto &[id,target] : effects.positions) {
+        auto it=instances.find(id);
+        if (it==instances.end() || !residents.count(it->second))
+            throw campaign::UnsupportedScript("Missing position actor");
+        changes.push_back({residents.at(it->second),{target.x,target.y,target.z}});
     }
     return changes;
 }
@@ -567,9 +616,11 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     }
     for (const auto &op : effects.activeChanges)
         if (!instances.count(op.first)) throw campaign::UnsupportedScript("Missing activation target");
-    if ((effects.state || !effects.activeChanges.empty()) &&
-        !scene().canApplyChanges(actorsToChange(effects),objectsToChange(index,effects)))
+    if ((effects.state || !effects.activeChanges.empty() || !effects.positions.empty()) &&
+        !scene().canApplyChanges(actorsToChange(effects),objectsToChange(index,effects),
+                                 nullptr,nullptr,positionsToChange(effects)))
         throw campaign::UnsupportedScript("Occupied or unsupported actor or door placement");
+    checkFollowers(effects);
 }
 
 bool Session::dispatch(unsigned index,campaign::AreaEffects effects)

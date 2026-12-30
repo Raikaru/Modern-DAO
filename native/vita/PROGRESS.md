@@ -4,9 +4,25 @@
 
 [DAO Trail](area/README.md) is the working name for the native 32-bit
 Vita program. The [campaign build](adventure/README.md) uses the same
-renderer and movement code with data converted from the PC installation
-and a selected save. This is a partial port of the original campaign.
+renderer and movement code with data converted from the PC installation.
+The campaign can start a new Dalish hero or import a selected save.
+This is a partial port of the original campaign.
 The separate three-area explorer can run without campaign files.
+
+The [fresh Dalish start on hardware](../../evidence/vita/dalish-origin.md)
+went through character creation, Forest Clearing arrival, five dialogue
+choices, an item award and movement after a save and reload. The
+presentation currently uses localized text and skips cinematic playback.
+All 54 comparable counters in the reload check matched the desktop run.
+
+| Campaign gate | Evidence | Still to verify |
+| --- | --- | --- |
+| Character creation | Four class and gender combinations on desktop, female rogue on Vita | More creation choices and other origins |
+| Dalish origin | Opening dialogue and quest item on Vita. Desktop controller input recruited Tamlen and reached the ruins | Unlock the story route, return to camp and finish the origin |
+| Combat | Imported battle test with attacks and health loss | Win a campaign encounter with active party and enemy AI |
+| Save and travel | Fresh character restored on Vita, two-person manual and automatic saves restored on desktop | Verify a party save across an entrance on Vita and a cold restart |
+| Ostagar | Daytime area converted on desktop | Reach it through story progression |
+| Performance | Historical scene and traversal measurements below | Resume optimization after integrated gameplay |
 
 The 1.04 QA title has walked through two scripted entrances on the
 physical handheld. The [28 measured campaign tours](../../evidence/vita/trail-104-campaign.md)
@@ -29,7 +45,7 @@ and [the USB testing workflow](companion/Stock-USB.md).
 | Exploration | The original three-area viewer has terrain motion, camera, companion controls, inspection and animated walking | Follower overlap persists. This mode lacks campaign scripts |
 | [Campaign exploration](adventure/README.md) | The [physical round trip](../../evidence/vita/trail-104-campaign.md) executed 4,677 script instructions, one dialogue line and two plot changes. Converted inventory, map and roster are viewable. Desktop tests cover rejected travel and menus | Check choices, new areas, party changes, actor placement, battles and saved state on hardware |
 | [Private campaign transfers](companion/Stock-USB.md#campaign-data-on-an-existing-station) | The physical USB station verified a 263-file campaign conversion with seven scenes. Later programs and starting locations reached the same QA title unattended | Keep the content private and monitor card space. The serial interface has no free-space report |
-| Campaign portability | [Item restrictions and interactions](campaign/README.md), saved equipment, typed orders and original script events run in portable C++. The converter reads the game data offline | Gameplay AI, combat resolution, effects, audio, cinematics, save writing and a complete UI remain. See the [dependency map](../physics/DEPENDENCIES.md) |
+| Campaign portability | [Item restrictions and interactions](campaign/README.md), saved equipment, typed orders and original script events run in portable C++. The converter reads the game data offline | Gameplay AI, combat resolution, effects, audio, cinematics, full save compatibility and a complete UI remain. See the [dependency map](../physics/DEPENDENCIES.md) |
 
 ## Physical PlayStation Vita
 

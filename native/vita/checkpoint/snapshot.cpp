@@ -149,7 +149,7 @@ class StateDigest {
         fields(v.enabled,v.target,v.condition,v.command,v.parameter,v.targetObject,
                v.conditionObject,v.itemTag);
     }
-    void put(const c::SavedTactics &v) { fields(v.enabled,v.entries); }
+    void put(const c::SavedTactics &v) { fields(v.enabled,v.entries,v.presetIds,v.preset); }
     void put(const c::ItemHolder &v)
     {
         fields(v.type,v.shared,v.activeSet,v.equipped,v.backpack,v.plot,v.capacity,v.eventScript,
@@ -162,7 +162,7 @@ class StateDigest {
     void put(const c::Progression &v)
     {
         const auto &t=v.training;
-        fields(v.levels,v.memberships,t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
+        fields(v.levels,v.memberships,v.quickslots,t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
     }
     void put(const c::TravelState::Location &v)
     {
@@ -231,6 +231,8 @@ std::uint32_t snapshot(const Session &s)
     // 'visual' also supplies the combat random stream and arrow trajectories.
     d.fields(s.name(),s.ticks,s.random.state,s.visual.state,s.floatSeed,s.playerId,
              s.nextId,s.nextEffectId,s.reserved,s.profile,s.files.party);
+    d.fields(s.selection,s.packages,s.changedScripts,s.aiLevels,s.decayMs,unsigned(s.heartbeats.size()));
+    for (const auto &[id,h] : s.heartbeats) d.fields(id,h.period,h.elapsed);
     const auto *inventory=s.inventory();
     d.fields(bool(inventory));
     if (inventory) d.fields(*inventory);
@@ -241,7 +243,7 @@ std::uint32_t snapshot(const Session &s)
     d.fields(s.module,s.persistent,s.partyInteraction,s.instances,s.partyPlacements,
              s.residents,s.tags.entries(),unsigned(s.states.size()));
     for (const auto &[name,a] : s.states)
-        d.fields(name,a.id,a.ids,a.states,a.interactive,a.active,a.locals,a.plotGivers,
+        d.fields(name,a.id,a.ids,a.states,a.interactive,a.active,a.positions,a.locals,a.plotGivers,
                  a.teams.entries(),a.equipment,a.perception.perceived,a.perception.seenByParty,
                  a.audio,a.registered);
     d.fields(unsigned(s.zones.size()));

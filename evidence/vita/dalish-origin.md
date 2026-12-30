@@ -1,0 +1,102 @@
+# Dalish campaign acceptance runs
+
+## Physical handheld
+
+The USB test program used a fresh conversion from the PC installation
+without a save file. The signed batch completed status, campaign check
+and a separate photo request. The photo starts a second session. It
+confirms that the first visible page contains dialogue from the selected
+language tables. Images and game files stay in the owner's private storage.
+
+The acceptance path through `6fd55bf` uses the normal controller panels,
+the campaign script interpreter, the native GXM renderer and Box3D.
+The test chooses a female Dalish rogue, previews a character, accepts
+the recommended allocation and confirms the first available reply at
+each choice. It never sets a quest flag or edits an inventory directly.
+
+| Check | Physical result |
+| --- | --- |
+| Initial state | Zero imported heroes and no save snapshot |
+| Creation | 21 button presses across 11 views, 9 preview draws |
+| Campaign startup | 20 events and 21,170 instructions, one skipped cinematic |
+| Starting character | 9 abilities, 3 quickslots, 16 items and 101 stat records |
+| Forest arrival | 12 placed actor templates, 9 player draws, 22 resident draws |
+| Opening dialogue | 14 script turns including one silent cut, 5 replies, 19 button presses |
+| After dialogue | 17 items, 16 cumulative plot changes and 31,181 cumulative script instructions |
+| Return to play | Deferred area event delivered once, 15 movement ticks, 1.069 m walked |
+| Errors | Zero script, trigger, texture or undelivered event errors |
+
+All 47 non-timing, non-memory and non-clock report fields matched the
+desktop run against the same release. The displayed scene is a portable
+interpretation of the campaign. The movie is skipped, and a silent camera
+cue follows its original continuation instead of showing an empty page.
+This check does not exercise voice playback, the full cinematic, all
+dialogue branches or a complete origin.
+
+### Resource samples
+
+| Physical measurement | Result |
+| --- | ---: |
+| Read campaign files | 625.898 ms |
+| Session, scripted creation, preview and first scene | 6,612.223 ms |
+| Heap used after scene load | 24,896,504 bytes |
+| Heap used after dialogue and movement | 25,056,248 bytes |
+| Largest free heap block after movement | 96,634,352 bytes |
+| Free CDRAM after movement | 80,740,352 bytes |
+
+The three clock samples all reported ARM 333, GPU 111, bus 222 and
+crossbar 111 MHz. These are sampled values. The test draws selected frames
+and waits for storage, so it does not establish a peak memory figure,
+a sustained frame rate or a complete hardware performance profile.
+
+## Earlier controls
+
+The first fresh-start hardware run created the same class and walked
+6.412 m before the area lifecycle was wired up. The next run stopped
+movement for dialogue but displayed an unavailable-cinematic placeholder.
+The five-reply run above supersedes both for campaign acceptance.
+
+The [earlier campaign round trip](trail-104-campaign.md) used a saved
+party. A separate imported battle exercised hostile movement and attacks.
+Those tests cover specific engine paths. They cannot establish a trip
+from a new character to Ostagar.
+
+## Save and reload
+
+The physical version 6 check used the pause menu to choose the first
+manual QA slot, saved, advanced the simulation, and then loaded it.
+The replay matched the pre-save state. Three more movement ticks
+covered 0.214 m without an event or texture failure. The journal held
+45 actions in 99 bytes before file framing. The save and inspection
+together took 76.721 ms and the reload took 7.917 s on this run.
+The 54 non-timing, non-clock and non-memory counters matched desktop.
+This was an in-app reload. A cold process restart remains unverified.
+
+The interactive Vita application with a startup picker and separate
+saves also compiled and passed a VPK integrity check. The linked test
+used the QA application.
+
+## Desktop journey
+
+A private controller recording started from the same preset, made
+six reply choices in two conversations, recruited Tamlen and entered
+the Elven Ruins. The player walked 235.367 m in 2,537 simulation ticks.
+The companion had six equipped items, five abilities and three quickslots.
+The test checked 82 heartbeat events, seven trigger entries, six exits
+and 65,529 cumulative instructions. The arrival save reproduced the
+party state. The earlier autosave restored both characters in the forest.
+No script or trigger failed and no order was deferred. Host rendering in
+this test checks submitted frames. It does not exercise the GXM device.
+Autonomous enemy acquisition was still missing in this build.
+
+## Reproduction
+
+Follow the [new-game conversion instructions](../../native/vita/adventure/README.md#new-dalish-game).
+The local data root is separate from the application. Use the same
+converter and player sources. On an existing linked station, run the
+campaign check for the verified private release, verify the signed batch
+with `trail-results`, and run `adventure/check.py` on the result and
+reconstructed plans. A version 5 report checks the opening replies and
+movement. Version 4 stops at the beginning of the first conversation.
+Version 6 adds the opening save, load and movement. Version 7 uses a
+private controller recording for recruitment, travel and two reloads.

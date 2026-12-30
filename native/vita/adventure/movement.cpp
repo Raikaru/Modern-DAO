@@ -49,8 +49,9 @@ std::optional<Session::Body> Session::body(unsigned id) const
         return Body{*actor,*feet,npc.height,npc.radius,scene().residentYaw(actor->index).value_or(npc.yaw)};
     }
     const unsigned slot=actor->role==MotionActor::Role::hero ? 0 : actor->index+1;
-    const float height=slot ? pack.follower(slot).height : pack.header.height;
-    const float radius=slot ? pack.follower(slot).radius : pack.header.radius;
+    const auto *member=slot ? &scene().followerRecord(slot) : nullptr;
+    const float height=member ? member->height : pack.header.height;
+    const float radius=member ? member->radius : pack.header.radius;
     return Body{*actor,scene().partyFeet(slot),height,radius,scene().partyYaw(slot)};
 }
 
@@ -87,8 +88,6 @@ void Session::approach(unsigned id,const Body &a,Vec3 goal,float gap,Input &inpu
         input.forward=stride*std::cos(bearing);
         return;
     }
-    if (a.rig.role!=MotionActor::Role::resident)
-        return deferOrder(id,"Party formation owns this actor's movement");
     const auto *state=combat.find(id);
     const bool attack=order.command.type==COMMAND_TYPE_ATTACK;
     const bool inCombat=state && state->combatState!=0;
@@ -109,7 +108,9 @@ void Session::approach(unsigned id,const Body &a,Vec3 goal,float gap,Input &inpu
     const auto change=8.f*seconds;
     order.speed+=std::clamp(target-order.speed,-change,change);
     const auto scale=std::min(gap,order.speed*seconds)/length;
-    const auto moved=current->moveResident(a.rig.index,scale*dx,scale*dy,order.run);
+    const auto moved=a.rig.role==MotionActor::Role::companion ?
+        current->movePartyMember(a.rig.index+1,scale*dx,scale*dy,order.run) :
+        current->moveResident(a.rig.index,scale*dx,scale*dy,order.run);
     if (moved.accepted && std::hypot(moved.feet.x-a.feet.x,moved.feet.y-a.feet.y)>.0001f)
         ++totals.npcMoves;
     else ++totals.npcBlocked;

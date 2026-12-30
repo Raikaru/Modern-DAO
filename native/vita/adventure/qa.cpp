@@ -2,9 +2,13 @@
 // The owner can interrupt loading, play or readback with the normal QA stop.
 #include "session.h"
 #include "creation_input.h"
+#include "saves.h"
 #include "area/preset.h"
 #include "area/pace/pace.h"
 #include "area/simd/simd.h"
+#ifdef DAO_QA_ORIGIN_INPUT
+#include "origin_recording.h"
+#endif
 #ifdef DAO_QA_ENCOUNTER
 #include "engagement.h"
 #include "encounter_recording.h"
@@ -225,9 +229,10 @@ void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
 
 // Navigate the same panels and button edges as the interactive VPK.
 // Report only counts. Names, item IDs and save contents stay on device.
-void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks &out,
+void verifyNewGame(adventure::Play &play,Renderer &renderer,const Benchmark &job,Checks &out,
                    const adventure::CreationInput &keys)
 {
+    auto &game=play.game();
     out.phase=43;
     const auto &p=game.stats();
     const auto &party=game.party();
@@ -263,10 +268,11 @@ void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks 
     out.record("render",31,keys.previewDraws,keys.previewDraws>0);
     out.record("render",32,scene.stats().playerDraws,scene.stats().playerDraws>0);
     out.record("render",33,scene.stats().residentDraws);
+    if (out.version>=7) return;
     out.phase=45;
     if (out.version>=5) {
         out.phase=46;
-        const auto opening=adventure::answerOpening(game,[&] {
+        const auto opening=adventure::answerOpening(game,play,[&] {
             poll(job);
             render(game,renderer,frame,960,544);
         });
@@ -290,7 +296,7 @@ void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks 
     const unsigned duration=out.version>=5 ? 15 : 90;
     while (steps<duration && !game.busy() && !game.paused()) {
         poll(job);
-        game.tick(input,micros);
+        play.tick(input,micros);
         ++steps;
         if (steps%15==0 || game.paused()) render(game,renderer,frame,960,544);
     }
@@ -309,6 +315,241 @@ void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks 
     out.record("dialog",2,p.replies);
     out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
     out.memory(20);
+}
+
+#ifdef DAO_QA_ORIGIN_INPUT
+// The recording is built privately from menu edges and analog controller
+// samples. It contains no object indices, map names or scripted outcomes.
+void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,Checks &out)
+{
+    namespace route=adventure::route;
+    const auto start=micros();
+    auto &game=play.game();
+    Frame frame;
+    unsigned steps=0,buttons=0,followerMoves=0;
+    double distance=0;
+    auto measure=[&] {
+        distance+=game.scene().stats().travelled;
+        followerMoves+=game.scene().stats().companionMoves;
+    };
+    out.phase=51;
+    for (const auto &span : route::recording) {
+        for (unsigned n=0;n<span.count;++n) {
+            poll(job);
+            if (span.input<2) {
+                if (game.paused()) throw std::runtime_error("UNEXPECTED PANEL");
+                Input input;
+                input.right=span.right/1000.f;
+                input.forward=span.forward/1000.f;
+                input.inspect=span.input==1;
+                play.tick(input,micros);
+                ++steps;
+            } else if (span.input==8) {
+                if (game.paused()) throw std::runtime_error("ALREADY PAUSED");
+                play.pause();
+                ++buttons;
+            } else {
+                if (!game.paused() || play.press(Key(span.input-2))!=adventure::Play::Action::none)
+                    throw std::runtime_error("UNEXPECTED MENU ACTION");
+                ++buttons;
+            }
+            const bool travel=game.busy();
+            if (travel) {
+                out.phase=52;
+                measure();
+                frame={};
+                if (job.progress) job.progress("ENTERING NEXT AREA",55);
+                if (!play.finish(renderer)) throw std::runtime_error("ROUTE TRANSITION");
+            }
+            if (game.paused() || travel || steps%60==0)
+                render(game,renderer,frame,960,544);
+            const auto &p=game.stats();
+            if (p.eventErrors || p.triggerErrors || p.ordersDeferred || p.pendingReceivers) {
+                out.record("motion",50,steps);
+                throw std::runtime_error("INCOMPLETE ORIGIN EVENT");
+            }
+            out.phase=51;
+        }
+    }
+    measure();
+    out.record("timing",6,micros()-start);
+    out.record("motion",40,route::checksum);
+    out.record("motion",50,steps,steps==route::ticks);
+    out.record("motion",51,std::llround(distance*1000.),distance>0);
+    out.record("motion",55,buttons,buttons>0);
+    out.record("motion",56,followerMoves,followerMoves>0);
+}
+
+void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,Checks &out)
+{
+    namespace cp=adventure::checkpoint;
+    const std::string origin=play.game().scene().pack().campaignArea;
+    const auto prior=play.inspect(adventure::Play::automatic).generation;
+    followRoute(play,renderer,job,out);
+    out.phase=52;
+    {
+        const auto &game=play.game();
+        const auto &p=game.stats();
+        const auto &party=game.party().party;
+        const auto *items=game.inventory();
+        out.record("party",15,items ? items->items.size() : 0,items!=nullptr);
+        out.record("party",16,party.size(),party.size()>=2);
+        out.record("party",17,game.scene().partySize(),game.scene().partySize()==party.size());
+        const auto &member=party.at(1);
+        const auto *slots=game.quickslots(member.id);
+        const bool equipped=items && items->holders.count(member.id);
+        out.record("party",18,equipped ? items->holders.at(member.id).equipped.size() : 0,equipped);
+        out.record("party",19,member.abilities.size(),!member.abilities.empty());
+        out.record("party",20,slots ? slots->size() : 0,slots && !slots->empty());
+        out.record("world",0,p.arrivals,p.arrivals>0);
+        const bool moved=!world::equal(origin,game.scene().pack().campaignArea) &&
+            world::equal(game.party().area,game.scene().pack().campaignArea);
+        out.record("world",1,moved,moved);
+        out.record("world",2,p.refused,!p.refused);
+        out.record("script",0,p.instructions);
+        out.record("script",1,p.randomWords);
+        out.record("script",2,p.triggerEntries);
+        out.record("script",3,p.triggerExits);
+        out.record("script",4,p.triggerErrors,!p.triggerErrors);
+        out.record("script",5,p.eventErrors,!p.eventErrors);
+        out.record("script",6,p.plotChanges);
+        out.record("script",12,p.ordersDeferred,!p.ordersDeferred);
+        out.record("script",35,p.areaEnter);
+        out.record("script",36,p.areaSpecial);
+        out.record("script",37,p.areaPreExit);
+        out.record("script",38,p.areaPostExit);
+        out.record("script",39,p.pendingReceivers,!p.pendingReceivers);
+        out.record("script",40,p.actorEvents);
+        out.record("script",42,p.joined,p.joined>0);
+        out.record("script",43,p.heartbeats,p.heartbeats>0);
+        out.record("script",44,p.autosaveRequests,p.autosaveRequests>0);
+        out.record("script",45,p.areaExit);
+        out.record("dialog",0,p.conversations);
+        out.record("dialog",1,p.lines);
+        out.record("dialog",2,p.replies);
+        out.record("dialog",6,p.silentCuts);
+        out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
+        out.memory(20);
+    }
+    out.phase=53;
+    auto progress=[&](unsigned,unsigned) { poll(job); };
+    const auto saved=cp::snapshot(play.game());
+    const auto events=play.events();
+    const auto write=micros();
+    play.save(1);
+    const auto slot=play.inspect(1);
+    out.record("timing",7,micros()-write);
+    out.record("world",8,slot.status==cp::Status::ready,slot.status==cp::Status::ready);
+    out.record("motion",52,events,events && events==slot.events);
+    out.record("motion",53,play.bytes(),play.bytes()>0);
+    if (job.progress) job.progress("RELOADING JOURNEY",65);
+    const auto read=micros();
+    play.load(1,renderer,false,progress);
+    out.record("timing",8,micros()-read);
+    const bool same=events==play.events() && saved==cp::snapshot(play.game());
+    out.record("world",9,same,same);
+    {
+        Frame frame;
+        render(play.game(),renderer,frame,960,544);
+        out.record("render",35,play.game().scene().stats().playerDraws);
+    }
+    out.phase=54;
+    constexpr auto automatic=adventure::Play::automatic;
+    const auto autosave=play.inspect(automatic);
+    const bool valid=autosave.status==cp::Status::ready && autosave.generation>prior &&
+                     autosave.events>0 && autosave.events<events;
+    out.record("world",10,valid,valid);
+    if (!valid) throw std::runtime_error("MISSING AUTOSAVE");
+    if (job.progress) job.progress("RELOADING AUTOSAVE",88);
+    const auto resume=micros();
+    play.load(automatic,renderer,false,progress);
+    out.record("timing",9,micros()-resume);
+    auto &game=play.game();
+    const bool joined=game.party().party.size()>=2 && game.scene().hasCompanion() &&
+                      world::equal(origin,game.scene().pack().campaignArea);
+    out.record("world",11,joined,joined);
+    const auto start=game.scene().stats().travelled;
+    Input controls;
+    controls.forward=.75f;
+    for (int n=0;n<3;++n) play.tick(controls);
+    Frame frame;
+    render(game,renderer,frame,960,544);
+    const auto moved=game.scene().stats().travelled-start;
+    const auto &p=game.stats();
+    out.record("motion",54,std::lround(moved*1000),moved>0);
+    const auto failed=p.eventErrors+p.triggerErrors+p.pendingReceivers+p.ordersDeferred;
+    out.record("script",41,failed,!failed);
+    out.record("render",34,renderer.textureStats().errors,!renderer.textureStats().errors);
+    out.memory(30);
+}
+#endif
+
+// Use the dedicated QA directory, never an interactive save slot. Only
+// aggregate counters are returned through the linked campaign protocol.
+void verifyResume(adventure::Play &play,Renderer &renderer,const Benchmark &job,Checks &out)
+{
+    using adventure::Saves;
+    using Action=adventure::Play::Action;
+    namespace cp=adventure::checkpoint;
+    auto open=[&](unsigned row,Action action) {
+        play.pause();
+        const auto &panel=play.game().activePanel();
+        for (unsigned n=0;n<16 && panel.selected()!=row;++n) play.press(Key::down);
+        if (panel.selected()!=row || play.press(Key::confirm)!=action)
+            throw std::runtime_error("CHECKPOINT MENU");
+    };
+    auto pick=[&](Saves::Mode mode,Saves::Result expected) {
+        Saves slots(play,mode);
+        Frame page;
+        slots.panel().draw(page);
+        if (page.ui.empty()) throw std::runtime_error("EMPTY SLOTS");
+        renderer.render(page);
+        if (mode==Saves::Mode::load) slots.press(Key::down);
+        slots.press(Key::confirm);
+        if (slots.result()==Saves::Result::browsing) {
+            slots.press(Key::down);
+            slots.press(Key::confirm);
+        }
+        if (slots.result()!=expected || slots.slot()!=1 || slots.previous())
+            throw std::runtime_error("CHECKPOINT PICKER");
+    };
+    poll(job);
+    out.phase=48;
+    open(6,Action::save);
+    pick(Saves::Mode::save,Saves::Result::save);
+    const auto saved=cp::snapshot(play.game());
+    const auto events=play.events();
+    const auto write=micros();
+    play.save(1);
+    const auto slot=play.inspect(1);
+    out.record("timing",7,micros()-write);
+    out.record("world",8,slot.status==cp::Status::ready,slot.status==cp::Status::ready);
+    out.record("motion",52,events,events>0 && events==slot.events);
+    out.record("motion",53,play.bytes(),play.bytes()>0);
+    play.tick({});
+    if (saved==cp::snapshot(play.game())) throw std::runtime_error("EXPECTED CHANGED STATE");
+    out.phase=49;
+    open(7,Action::load);
+    pick(Saves::Mode::load,Saves::Result::load);
+    const auto read=micros();
+    play.load(1,renderer,false,[&](unsigned,unsigned) { poll(job); });
+    out.record("timing",8,micros()-read);
+    const bool restored=events==play.events() && saved==cp::snapshot(play.game());
+    out.record("world",9,restored,restored);
+    out.phase=50;
+    const float start=play.game().scene().stats().travelled;
+    Input controls;
+    controls.forward=.75f;
+    for (int n=0;n<3;++n) play.tick(controls);
+    Frame frame;
+    render(play.game(),renderer,frame,960,544);
+    const auto &p=play.game().stats();
+    const auto moved=play.game().scene().stats().travelled-start;
+    out.record("motion",54,std::lround(moved*1000),moved>0);
+    out.record("script",41,p.eventErrors+p.triggerErrors+p.pendingReceivers,
+               !p.eventErrors && !p.triggerErrors && !p.pendingReceivers);
+    out.record("render",34,renderer.textureStats().errors,!renderer.textureStats().errors);
+    out.memory(30);
 }
 
 void checkMenus(Session &game,Renderer &renderer,const Benchmark &job,Checks &out)
@@ -421,7 +662,10 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         const auto start=micros();
         auto files=adventure::Files::readCache(job.directory+"/qa-cache",req.release,
                                               trial ? trial->budget() : textureBudget);
-        if (files.templates) out.version=files.rules.itemTemplates.empty() ? 4 : 5;
+        if (files.templates) out.version=files.rules.itemTemplates.empty() ? 4 : 6;
+#ifdef DAO_QA_ORIGIN_INPUT
+        if (files.templates && out.version==6) out.version=7;
+#endif
         if (trial) files.maxActors=trial->actorLimit();
         out.record("world",3,files.saved.has_value());
         out.record("party",1,files.party.party.size());
@@ -430,7 +674,13 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         poll(job);
         if (job.progress) job.progress("PREPARING WORLD",10);
         const auto loaded=micros();
-        adventure::Session game(std::move(files));
+        std::unique_ptr<adventure::Play> recording;
+        std::unique_ptr<Session> direct;
+        if (files.templates && (req.command==Command::campaignCheck ||
+                               (out.version==7 && req.command==Command::photo)))
+            recording=std::make_unique<adventure::Play>(std::move(files),job.directory+"/qa-replay");
+        else direct=std::make_unique<Session>(std::move(files));
+        auto &game=recording ? recording->game() : *direct;
         adventure::CreationInput keys;
         if (game.creator()) {
             out.phase=41;
@@ -440,7 +690,8 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
             out.phase=42;
         }
         out.phase=3;
-        if (!game.finish(renderer)) throw std::runtime_error("INITIAL AREA");
+        if (!(recording ? recording->finish(renderer) : game.finish(renderer)))
+            throw std::runtime_error("INITIAL AREA");
         out.record("timing",3,micros()-loaded);
         out.memory(10);
         poll(job);
@@ -448,7 +699,13 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         if (!game.character()) approachEncounter(game,job,out);
 #endif
         if (req.command==Command::campaignCheck) {
-            if (game.character()) verifyNewGame(game,renderer,job,out,keys);
+            if (recording) {
+                verifyNewGame(*recording,renderer,job,out,keys);
+#ifdef DAO_QA_ORIGIN_INPUT
+                if (out.version==7) verifyRoute(*recording,renderer,job,out);
+#endif
+                if (out.version==6) verifyResume(*recording,renderer,job,out);
+            }
 #ifdef DAO_QA_ENCOUNTER
             else verifyEncounter(game,renderer,job,out);
 #else
@@ -467,6 +724,9 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
             return {pace::campaign(job,renderer,{game.scene(),tick,prepare}),{}};
         }
         if (req.command!=Command::photo) throw std::invalid_argument("BAD CAMPAIGN PRESET");
+#ifdef DAO_QA_ORIGIN_INPUT
+        if (recording) followRoute(*recording,renderer,job,out);
+#endif
         Frame frame;
         for (unsigned i=0;i<trial->ticks() && !game.paused();++i) {
             poll(job);
