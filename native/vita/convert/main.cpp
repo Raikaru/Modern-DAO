@@ -30,7 +30,7 @@ struct AreaName {
 struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
-    bool useAreaActors = false, inactiveActors = false;
+    bool useAreaActors = false, inactiveActors = false, fullParty = false;
     bool placeables = false;
     MotionRequest motions;
     fs::path partySave;
@@ -74,8 +74,8 @@ data::Character arrival(const Bytes &bytes, std::string_view target)
     return result;
 }
 
-std::string addCompanion(Pack &pack, const data::Installation &game, const fs::path &save,
-                         const data::Party &local, const Options &options)
+std::vector<std::string> addCompanions(Pack &pack, const data::Installation &game, const fs::path &save,
+                                       const data::Party &local, const Options &options)
 {
     const auto &path = options.partySave.empty() ? save : options.partySave;
     if (path.empty()) {
@@ -87,27 +87,37 @@ std::string addCompanion(Pack &pack, const data::Installation &game, const fs::p
     data::Party visiting;
     if (!options.partySave.empty()) visiting = data::readParty(game,path);
     const auto &party = options.partySave.empty() ? local : visiting;
-    Pack guest;
-    guest.compressed = true;
-    guest.motionRequest = pack.motionRequest;
     const Word limit = options.maxTexture ? std::min(options.maxTexture,256u) : 256;
-    std::string tag;
-    try {
-        tag = companion(guest,game,path,party,options.playerLod,limit);
-    } catch (const std::runtime_error &error) {
-        if (!options.optionalActors) throw;
-        std::printf("companion=0 reason=%s\n",error.what());
-        return {};
-    } catch (const std::out_of_range &) {
-        if (!options.optionalActors) throw;
-        std::puts("companion=0 reason=unsupported-equipment");
-        return {};
+    if (options.fullParty) {
+        require(!party.characters.empty() && party.characters.size()<=PartyRoster::capacity &&
+                party.characters.front().id==pack.roster.actors[0].id,"Unsupported or mismatched saved party");
     }
-    if (options.waypointStart || save.empty() || !options.partySave.empty())
-        atArrival(pack.header,party.characters.at(0),guest.header);
-    attachCompanion(pack,guest);
-    std::puts("companion=1");
-    return tag;
+    std::vector<std::string> tags;
+    const Word count = options.fullParty ? Word(party.characters.size()) : 2;
+    for (Word slot=1; slot<count; ++slot) {
+        Pack guest;
+        guest.compressed = true;
+        guest.motionRequest = pack.motionRequest;
+        PartyIdentity identity;
+        try {
+            tags.push_back(companion(guest,game,path,party,options.playerLod,limit,slot,
+                                     options.fullParty ? &identity : nullptr));
+        } catch (const std::runtime_error &error) {
+            if (options.fullParty || !options.optionalActors) throw;
+            std::printf("companion=0 reason=%s\n",error.what());
+            return {};
+        } catch (const std::out_of_range &) {
+            if (options.fullParty || !options.optionalActors) throw;
+            std::puts("companion=0 reason=unsupported-equipment");
+            return {};
+        }
+        if (options.waypointStart || save.empty() || !options.partySave.empty())
+            atArrival(pack.header,party.characters.at(0),guest.header);
+        if (options.fullParty) attachPartyMember(pack,guest,identity);
+        else attachCompanion(pack,guest);
+    }
+    std::printf("companion=%zu\n",tags.size());
+    return tags;
 }
 
 void convert(const data::Installation &game, AreaName area, const fs::path &folder,
@@ -159,16 +169,18 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     const auto playerLimit = options.maxTexture ? options.maxTexture : 256;
     if (options.savedPlayer) {
         const auto &profile = options.partySave.empty() ? save : options.partySave;
-        savedCharacter(pack,game,profile,options.playerLod,playerLimit);
+        PartyIdentity hero;
+        savedCharacter(pack,game,profile,options.playerLod,playerLimit,options.fullParty ? &hero : nullptr);
+        if (options.fullParty) startRoster(pack,hero);
         std::puts("saved_player=1");
     } else if (options.character) pack.character(game,options.playerLod,playerLimit);
-    std::string companionTag;
-    if (options.withCompanion) companionTag = addCompanion(pack,game,save,party,options);
+    std::vector<std::string> companionTags;
+    if (options.withCompanion) companionTags = addCompanions(pack,game,save,party,options);
     if (options.residentCount) {
         const auto lod = options.residentLod == data::nullRef ? options.playerLod : options.residentLod;
         const auto size = options.maxTexture ? std::min(options.maxTexture,128u) : 128;
         if (options.useAreaActors) {
-            areaActors(pack,game,area.resource,companionTag,options.residentCount,lod,size,
+            areaActors(pack,game,area.resource,companionTags,options.residentCount,lod,size,
                        options.optionalActors,options.inactiveActors,options.actorInstances);
             pack.navigation(grid);
         } else if (save.empty()) {
@@ -210,7 +222,7 @@ int run(int argc, char **argv)
                            "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
-                           "Actor options include [--saved-player] [--with-companion] [--party-save FILE] "
+                           "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables] "
                            "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
@@ -222,6 +234,10 @@ int run(int argc, char **argv)
         if (key == "--static") { options.character = false; continue; }
         if (key == "--companion") { companionOnly = true; continue; }
         if (key == "--with-companion") { options.withCompanion = true; continue; }
+        if (key == "--full-party") {
+            options.savedPlayer = options.withCompanion = options.fullParty = true;
+            continue;
+        }
         if (key == "--saved-player") { options.savedPlayer = true; continue; }
         if (key == "--allow-missing-actors") { options.optionalActors = true; continue; }
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }

@@ -22,18 +22,6 @@ float length(Vec3 v) { return std::sqrt(dot(v,v)); }
 Vec3 cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
 float unit(float f) { return std::clamp(f, 0.f, 1.f); }
 
-// The party is moved by controller sweeps, not registered as rigid bodies.
-// Test the distance between the two vertical capsule axes, including the
-// end caps, against the same dimensions used for those sweeps.
-bool capsulesOverlap(Vec3 a, port::physics::Capsule ca, Vec3 b, port::physics::Capsule cb)
-{
-    const float dx = a.x-b.x, dy = a.y-b.y;
-    const float centers = (a.z+ca.centerAboveFeet)-(b.z+cb.centerAboveFeet);
-    const float dz = std::max(0.f,std::abs(centers)-.5f*(ca.height+cb.height));
-    const float radius = ca.radius+cb.radius;
-    return dx*dx+dy*dy+dz*dz < radius*radius;
-}
-
 GroundContact contact(Vec3 feet, const std::optional<collision::Hit> &ground, float radius)
 {
     if (!ground || ground->normal.z < .5f ||
@@ -127,6 +115,11 @@ Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors, const world
 Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
     : assets(std::move(pack)), world(assets.makePhysics()), actorLimit(maxActors)
 {
+    // The QA zero-actor mode remains a solo rendering baseline. A
+    // positive resident rig cap never drops members of a saved party.
+    if (!assets.partySize() || assets.partySize()>PartyRoster::capacity)
+        throw std::runtime_error("INVALID PARTY SIZE");
+    if (actorLimit) followers.resize(assets.partySize()-1);
     avatar.resize(assets.meshes.size());
     populate(placements);
     installPlaceables(placements);
@@ -143,10 +136,11 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
         a.bind.assign(start, assets.skins.data() + m.firstSkin, m.vertexCount);
         a.result.assign(start, start + m.vertexCount);
 #ifdef DAO_AREA_WALK_CACHE_MIB
-        if (a.resident<0 && (hasCompanion() || !assets.companionMesh(unsigned(i)))) {
+        if (a.resident<0 && assets.partySlot(unsigned(i))<partySize()) {
             const auto &h = assets.header;
+            const auto range = assets.bonesFor(unsigned(i));
             budget -= a.walk.build(start,assets.skins.data()+m.firstSkin,m.vertexCount,
-                                   assets.palettes.data(),h.frames,h.bones,assets.partyBones(),budget);
+                                   assets.palettes.data()+range.first,h.frames,h.bones,range.count,budget);
         }
 #endif
     }
@@ -156,16 +150,16 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
         // Validation guarantees distinct player and companion meshes.
         // All storage addressed here stays fixed for the entire scene.
         std::vector<skinning::Pair::Part> parts;
-        parts.reserve(playerParts.size() + memberParts.size());
-        for (const auto *actor : {&playerParts, &memberParts}) {
-            for (const auto index : *actor) {
+        parts.reserve(partyParts[0].size() + partyParts[1].size());
+        for (unsigned slot=0; slot<2; ++slot) {
+            for (const auto index : partyParts[slot]) {
                 const auto i = assets.instances[index].mesh;
                 auto &anim = avatar[i];
                 if (anim.bind.empty()) continue;
                 parts.push_back({&anim.bind, anim.result.data(), &anim.revision});
 #ifdef DAO_AREA_WALK_CACHE_MIB
                 parts.back().walk = &anim.walk;
-                parts.back().companion = actor==&memberParts;
+                parts.back().companion = slot==1;
 #endif
             }
         }
@@ -183,9 +177,8 @@ WalkCacheStats Scene::walkCacheStats() const
     // published exactly once after each serial or worker mesh update.
     // Repeated displays and one-shot action streams never advance it.
     WalkCacheStats stats;
-    for (const auto *parts : {&playerParts,&memberParts}) {
-        if (parts==&memberParts && !hasCompanion()) continue;
-        for (const auto index : *parts) {
+    for (unsigned slot=0; slot<partySize(); ++slot) {
+        for (const auto index : partyParts[slot]) {
             const auto &part = avatar[assets.instances[index].mesh];
             if (part.bind.empty()) continue;
             ++stats.eligible;
@@ -221,7 +214,7 @@ void Scene::partition()
         if (assets.meshes[obj.mesh].flags & player) {
             const int index = avatar[obj.mesh].resident;
             if (index >= 0) visitors[index].parts.push_back(j);
-            else (assets.companionMesh(obj.mesh) ? memberParts : playerParts).push_back(j);
+            else partyParts.at(assets.partySlot(obj.mesh)).push_back(j);
             continue;
         }
         const auto p = vec(obj.center);
@@ -246,10 +239,10 @@ void Scene::reset()
     if (!world->snap(vec(assets.header.spawn))) throw std::runtime_error("SPAWN NO LONGER CLEAR");
     yaw = facing = assets.header.yaw;
     pitch = -.21f;
-    distance = playerParts.empty() ? 0.f : 3.35f;
-    leaderCycle = memberCycle = {};
+    distance = partyParts[0].empty() ? 0.f : 3.35f;
+    cycles = {};
 #ifdef DAO_AREA_INTERPOLATED_POSES
-    previousLeader = previousMember = displayedLeader = displayedMember = {};
+    previousCycles = displayedCycles = {};
 #endif
     counts = {};
     ticks = lastIdleUpdate = 0;
@@ -258,11 +251,13 @@ void Scene::reset()
     messageTime = 0;
     updateCamera(true);
     facing = yaw;
-    animate(leaderCycle,false);
-    if (hasCompanion()) {
-        ally.reset(*world,assets.member,assets.header.radius,yaw,assets.waypointArrival);
-        companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
-        animate(memberCycle,true);
+    animate(cycles[0],0);
+    for (unsigned i=0; i<followers.size(); ++i) {
+        const auto &record = assets.follower(i+1);
+        auto &ally = followers[i];
+        ally.reset(*world,record,assets.header.radius,yaw,assets.waypointArrival,{followers.data(),i});
+        followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),record.radius);
+        animate(cycles[i+1],i+1);
     }
     std::array<bool,Population::capacity> sampled{};
     for (unsigned i = 0; i < visitors.size(); ++i) {
@@ -286,7 +281,7 @@ void Scene::tick(Input input, Physics::Clock clock)
     if (messageTime) --messageTime;
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);
-    if (!playerParts.empty()) distance = std::clamp(distance + input.zoom*4*tickSeconds, .6f, 7.f);
+    if (!partyParts[0].empty()) distance = std::clamp(distance + input.zoom*4*tickSeconds, .6f, 7.f);
     const float magnitude = std::hypot(input.right, input.forward);
     float stride = 0;
     const auto start = clock ? clock() : 0;
@@ -309,16 +304,18 @@ void Scene::tick(Input input, Physics::Clock clock)
         }
     } else if (input.face && std::isfinite(*input.face)) turn(*input.face);
     counts.travelled += stride;
-    Follower::Update member;
-    if (hasCompanion()) {
-        if (input.order) {
-            ally.toggle();
-            std::snprintf(notice,sizeof(notice),"%s",ally.waiting() ? "PARTY  WAIT HERE" : "PARTY  FOLLOW");
-            messageTime = 75;
-        }
-        member = ally.tick(*world);
+    std::array<float,PartyRoster::capacity> travel{stride};
+    if (input.order && hasCompanion()) {
+        for (auto &ally : followers) ally.toggle();
+        std::snprintf(notice,sizeof(notice),"%s",companion().waiting() ? "PARTY  WAIT HERE" : "PARTY  FOLLOW");
+        messageTime = 75;
+    }
+    for (unsigned i=0; i<followers.size(); ++i) {
+        auto &ally = followers[i];
+        const auto member = ally.tick(*world,{followers.data(),unsigned(followers.size())});
+        travel[i+1] = member.travelled;
         if (member.moves)
-            companionGround = contact(ally.feet(),world->terrain(ally.feet()),assets.member.radius);
+            followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),assets.follower(i+1).radius);
         counts.companionMoves += member.moves;
         counts.companionBlocked += member.blocked;
         counts.companionTravelled += member.travelled;
@@ -329,37 +326,37 @@ void Scene::tick(Input input, Physics::Clock clock)
 #ifdef DAO_AREA_INTERPOLATED_POSES
     // Gameplay owns only the two endpoint clocks. Defer skinning until
     // prepare(), avoiding two full pose evaluations on a simulation frame.
-    previousLeader = leaderCycle;
-    previousMember = memberCycle;
-    leaderCycle.advance(stride,assets.header);
-    if (hasCompanion()) memberCycle.advance(member.travelled,assets.header);
+    previousCycles = cycles;
+    for (unsigned i=0; i<partySize(); ++i) cycles[i].advance(travel[i],assets.header);
 #else
-    const bool leaderMoved = leaderCycle.advance(stride,assets.header);
-    const bool memberMoved = hasCompanion() && memberCycle.advance(member.travelled,assets.header);
-    updatePartyPose(leaderCycle,memberCycle,leaderMoved,memberMoved);
+    PartyMask moved{};
+    for (unsigned i=0; i<partySize(); ++i) moved[i] = cycles[i].advance(travel[i],assets.header);
+    updatePartyPose(cycles,moved);
 #endif
 }
 
-void Scene::updatePartyPose(const Cycle &leader, const Cycle &member, bool leaderMoved, bool memberMoved)
+void Scene::updatePartyPose(const PartyCycles &poses, const PartyMask &moved)
 {
+    for (unsigned i=2; i<partySize(); ++i)
+        if (moved[i]) animate(poses[i],i);
 #ifdef DAO_AREA_PARALLEL_SKINNING
-    if (leaderMoved && memberMoved && partySkinning) {
+    if (moved[0] && moved[1] && partySkinning) {
         // The NEON kernel transposes the shared moving-party palette.
         // Finish both playheads before either thread starts reading it.
         const unsigned bones = assets.partyBones();
-        samplePalette(leader, 0, assets.member.firstBone);
-        samplePalette(member, assets.member.firstBone, bones);
+        samplePalette(poses[0], 0, assets.member.firstBone);
+        samplePalette(poses[1], assets.member.firstBone, bones);
         partySkinning->update(pose.data(), bones, usingNeon(),
-                              leader.phase(assets.header),member.phase(assets.header));
+                              poses[0].phase(assets.header),poses[1].phase(assets.header));
         return;
     }
 #endif
-    if (leaderMoved) animate(leader,false);
-    if (memberMoved) animate(member,true);
+    if (moved[0]) animate(poses[0],0);
+    if (moved[1]) animate(poses[1],1);
 }
 
 #ifdef DAO_AREA_INTERPOLATED_POSES
-void Scene::renderPartyPose(float fraction, bool leaderVisible, bool memberVisible)
+void Scene::renderPartyPose(float fraction, const PartyMask &visible)
 {
     if (!assets.header.bones) return;
     const auto sample = [&](Cycle start, Cycle end) {
@@ -377,12 +374,13 @@ void Scene::renderPartyPose(float fraction, bool leaderVisible, bool memberVisib
     const auto changed = [](Cycle a, Cycle b) {
         return a.blend != b.blend || (b.blend > 0 && a.walk != b.walk);
     };
-    const auto leader = sample(previousLeader,leaderCycle);
-    const auto member = sample(previousMember,memberCycle);
-    updatePartyPose(leader,member,leaderVisible && changed(displayedLeader,leader),
-                    memberVisible && changed(displayedMember,member));
-    if (leaderVisible) displayedLeader = leader;
-    if (memberVisible) displayedMember = member;
+    PartyMask moved{};
+    for (unsigned i=0; i<partySize(); ++i) if (visible[i]) {
+        const auto current = sample(previousCycles[i],cycles[i]);
+        moved[i] = changed(displayedCycles[i],current);
+        displayedCycles[i] = current;
+    }
+    updatePartyPose(displayedCycles,moved);
 }
 #endif
 
@@ -450,13 +448,18 @@ bool Scene::Cycle::advance(float stride, const Header &h)
     return previous > 0 || blend > 0;
 }
 
-void Scene::animate(const Cycle &cycle, bool guest)
+void Scene::animate(const Cycle &cycle, unsigned slot)
 {
     const auto &h = assets.header;
     if (!h.bones) return;
+    if (slot>=2) {
+        const auto range = assets.bonesFor(assets.follower(slot).firstMesh);
+        poseParts(cycle,partyParts[slot],range.first,range.first+range.count,true);
+        return;
+    }
     const auto partyEnd = assets.partyBones();
     const unsigned split = assets.hasCompanion() ? assets.member.firstBone : partyEnd;
-    poseParts(cycle,guest ? memberParts : playerParts,guest ? split : 0,guest ? partyEnd : split,false);
+    poseParts(cycle,partyParts[slot],slot ? split : 0,slot ? partyEnd : split,false);
 }
 
 skinning::WalkPhase Scene::Cycle::phase(const Header &h) const
@@ -490,7 +493,7 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
 #ifdef DAO_AREA_WALK_CACHE_MIB
-        if (local || !anim.walk.sample(anim.result.data(),cycle.phase(assets.header),usingNeon()))
+        if (!anim.walk.sample(anim.result.data(),cycle.phase(assets.header),usingNeon()))
 #endif
             anim.bind.update(anim.result.data(), pose.data()+(local ? first : 0), boneCount, usingNeon());
         if (!++anim.revision) ++anim.revision;
@@ -574,6 +577,17 @@ std::optional<Vec3> Scene::residentFeet(unsigned index) const
     return vec(visitors[index].model.data()+12);
 }
 
+bool Scene::setResidentYaw(unsigned index, float radians)
+{
+    const auto feet = residentFeet(index);
+    if (!feet || !std::isfinite(radians)) return false;
+    auto &v = visitors[index];
+    // The upright collision capsule is invariant under a yaw rotation.
+    // Shared meshes retain separate placement transforms.
+    v.model = v.prone ? onSlope(*feet,radians,v.ground) : place(*feet,radians);
+    return true;
+}
+
 bool Scene::planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                           unsigned *refused, bool checkFollower) const
 {
@@ -599,9 +613,9 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
         if (!v.supported()) return reject(i);
         const auto p = vec(v.model.data()+12);
         const auto cap = capsule(assets.population.residents[i].actor);
-        if (capsulesOverlap(p,cap,world->feet(),capsule(assets.header,true)) ||
-            (checkFollower && hasCompanion() &&
-             capsulesOverlap(p,cap,ally.feet(),capsule(assets.member,true)))) return reject(i);
+        if (capsulesOverlap(p,cap,world->feet(),capsule(assets.header,true))) return reject(i);
+        if (checkFollower) for (unsigned j=1; j<partySize(); ++j)
+            if (capsulesOverlap(p,cap,partyFeet(j),capsule(assets.follower(j),true))) return reject(i);
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &other = visitors[j];
             if (j==i || !target[j] || other.prone || !other.supported()) continue;
@@ -675,8 +689,10 @@ void Scene::sampleResident(unsigned i)
 
 Scene::View Scene::currentView() const
 {
-    return {world->feet(), ally.feet(), eye, ahead, yaw, pitch, facing, ally.yaw(),
-            leaderGround, companionGround, visibleRooms, firstPerson};
+    View view{world->feet(), eye, ahead, yaw, pitch, facing, leaderGround, visibleRooms, firstPerson};
+    for (unsigned i=0; i<followers.size(); ++i)
+        view.followers[i] = {followers[i].feet(),followers[i].yaw(),followerGround[i]};
+    return view;
 }
 
 Scene::View Scene::renderView(float fraction) const
@@ -691,11 +707,15 @@ Scene::View Scene::renderView(float fraction) const
             for (unsigned i=0; i<3; ++i) b.center[i] += (1-fraction)*(a.center[i]-b.center[i]);
     };
     view.feet = blend(previous.feet,view.feet);
-    view.companionFeet = blend(previous.companionFeet,view.companionFeet);
     view.facing = angle(previous.facing,view.facing);
-    view.companionFacing = angle(previous.companionFacing,view.companionFacing);
     shadow(previous.leaderGround,view.leaderGround);
-    shadow(previous.companionGround,view.companionGround);
+    for (unsigned i=0; i<followers.size(); ++i) {
+        const auto &old = previous.followers[i];
+        auto &next = view.followers[i];
+        next.feet = blend(old.feet,next.feet);
+        next.facing = angle(old.facing,next.facing);
+        shadow(old.ground,next.ground);
+    }
     view.yaw = angle(previous.yaw,view.yaw);
     view.pitch = previous.pitch + fraction*(view.pitch-previous.pitch);
     const float c = std::cos(view.pitch);
@@ -722,7 +742,8 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     const auto right = Vec3{std::cos(view.yaw),-std::sin(view.yaw),0};
     const auto vp = cameraMatrix(eye, right, ahead, float(width)/height);
     const Frustum frustum(vp);
-    const auto body = place(view.feet, view.facing);
+    std::array<Matrix,PartyRoster::capacity> bodies;
+    bodies[0] = place(view.feet, view.facing);
     counts.visible = counts.visited = counts.playerDraws = counts.companionDraws = counts.triangles = 0;
     counts.residentActors = counts.residents = counts.residentDraws = counts.residentUpdates = 0;
     counts.cells = unsigned(cells.size());
@@ -764,17 +785,18 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         const auto &model = assets.placeables.models[o.model];
         for (unsigned j=0; j<model.parts; ++j) show(o.firstInstance+j,d2,i);
     }
-    const bool leaderVisible = !view.firstPerson && !playerParts.empty();
-    if (leaderVisible) {
+    static_assert(PartyRoster::capacity < GroundContacts::capacity);
+    PartyMask visible{};
+    visible[0] = !view.firstPerson && !partyParts[0].empty();
+    if (visible[0]) {
         if (view.leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = view.leaderGround;
-        for (auto j : playerParts) show(j, distance*distance);
+        for (auto j : partyParts[0]) show(j,distance*distance,0);
     }
-    Matrix memberBody{};
-    [[maybe_unused]] bool memberVisible = false;
-    if (hasCompanion()) {
-        memberBody = place(view.companionFeet,view.companionFacing);
-        const auto height = assets.member.height;
-        const auto center = add(view.companionFeet,{0,0,height*.5f});
+    for (unsigned i=1; i<partySize(); ++i) {
+        const auto &ally = view.followers[i-1];
+        const auto &member = assets.follower(i);
+        const auto height = member.height;
+        const auto center = add(ally.feet,{0,0,height*.5f});
         const auto relative = sub(center,eye);
         const auto d2 = dot(relative,relative);
         // Prevent the camera entering an ally's head. Use a sphere that
@@ -782,18 +804,19 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         const float depth = dot(relative,ahead);
         const float leaderDepth = dot(sub(view.feet,eye),ahead);
         const bool obstructs = !view.firstPerson && depth > 0 && depth < leaderDepth-.3f &&
-                               std::abs(dot(relative,right)) < assets.member.radius &&
-                               std::abs(view.companionFeet.z-view.feet.z) < height;
+                               std::abs(dot(relative,right)) < member.radius &&
+                               std::abs(ally.feet.z-view.feet.z) < height;
         if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f)) {
-            memberVisible = true;
-            if (view.companionGround.radius) frame.contacts.discs[frame.contacts.count++] = view.companionGround;
-            for (auto j : memberParts) show(j,d2);
+            visible[i] = true;
+            bodies[i] = place(ally.feet,ally.facing);
+            if (ally.ground.radius) frame.contacts.discs[frame.contacts.count++] = ally.ground;
+            for (auto j : partyParts[i]) show(j,d2,i);
         }
     }
 #ifdef DAO_AREA_INTERPOLATED_POSES
     // The playheads keep advancing when hidden. On re-entry sample the
     // current phase directly, with no catch-up poses or stale streams.
-    renderPartyPose(fraction,leaderVisible,memberVisible);
+    renderPartyPose(fraction,visible);
 #endif
     // Only the visual pose of active ambient residents is decimated.
     // Collision and interaction state change only through gameplay.
@@ -875,9 +898,8 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
                     model = multiply(visitors[v.object].model,model);
                     ++counts.residentDraws;
                 } else {
-                    const bool guest = assets.companionMesh(v.mesh);
-                    model = multiply(guest ? memberBody : body,model);
-                    if (guest) ++counts.companionDraws;
+                    model = multiply(bodies[v.object],model);
+                    if (v.object) ++counts.companionDraws;
                     else ++counts.playerDraws;
                 }
             }
@@ -890,7 +912,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
             draw.poseRevision = avatar[v.mesh].revision;
             if (draw.animated && !playback.empty()) {
                 const auto actor = avatar[v.mesh].resident>=0 ? MotionActor::resident(v.object) :
-                                   assets.companionMesh(v.mesh) ? MotionActor::companion() : MotionActor::hero();
+                                   MotionActor::party(v.object);
                 const auto slot = motionSlot(actor);
                 if (const auto *vertices = motionVertices(slot,v.mesh,fraction)) {
                     draw.animated = vertices;

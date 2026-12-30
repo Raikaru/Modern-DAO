@@ -4,6 +4,27 @@
 #include <stdexcept>
 
 namespace dao::vita {
+// The party is moved by controller sweeps, not registered as rigid bodies.
+// Compare vertical axes and end caps using the same controller dimensions.
+bool capsulesOverlap(Vec3 a, port::physics::Capsule ca, Vec3 b, port::physics::Capsule cb)
+{
+    const float dx = a.x-b.x, dy = a.y-b.y;
+    const float centers = (a.z+ca.centerAboveFeet)-(b.z+cb.centerAboveFeet);
+    const float dz = std::max(0.f,std::abs(centers)-.5f*(ca.height+cb.height));
+    const float radius = ca.radius+cb.radius;
+    return dx*dx+dy*dy+dz*dz < radius*radius;
+}
+
+const Follower *Follower::Neighbors::overlap(Vec3 point, port::physics::Capsule cap,
+                                             const Follower *self) const
+{
+    for (unsigned i=0; i<count; ++i) {
+        const auto &other = actors[i];
+        if (&other!=self && capsulesOverlap(point,cap,other.position,other.capsule)) return &other;
+    }
+    return nullptr;
+}
+
 namespace {
 float planar(Vec3 a, Vec3 b) { return std::hypot(a.x-b.x,a.y-b.y); }
 bool close(Vec3 a, Vec3 b, float range)
@@ -15,7 +36,7 @@ bool close(Vec3 a, Vec3 b, float range)
 // the preferred side first, then alternate around it. A clear floor behind
 // a wall is not a valid spawn. Sweep the same capsule that will walk there.
 std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
-                            const port::physics::Capsule &cap, float separation)
+                            const port::physics::Capsule &cap, float separation, Follower::Neighbors placed)
 {
     namespace settings = port::physics;
     const auto leader = world.feet();
@@ -42,7 +63,7 @@ std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
             if (planar(foot,leader)<separation+settings::controllerSkin) continue;
             const auto settled = world.standAt(foot,cap);
             if (settled && close(*settled,foot,settings::controllerSkin) &&
-                planar(*settled,leader)>=separation) clear = settled;
+                planar(*settled,leader)>=separation && !placed.overlap(*settled,cap)) clear = settled;
         }
         if (clear) return clear;
     }
@@ -51,24 +72,41 @@ std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
 } // namespace
 
 void Follower::reset(const Physics &world, const PartyMember &record, float leaderRadius,
-                     float leaderYaw, bool waypointArrival)
+                     float leaderYaw, bool waypointArrival, Neighbors placed)
 {
     namespace settings = port::physics;
     capsule = settings::creatureCapsule(record.height,record.radius,true);
     separation = std::max(leaderRadius,settings::partyMinRadius) +
                  std::max(record.radius,settings::partyMinRadius);
     const Vec3 saved{record.spawn[0],record.spawn[1],record.spawn[2]};
-    const auto settled = waypointArrival ? arrival(world,saved,capsule,separation) :
-                                           world.standAt(saved,capsule);
+    const auto leader = world.feet();
+    auto settled = waypointArrival ? std::optional<Vec3>{} : world.standAt(saved,capsule);
+    const bool occupied = placed.overlap(settled.value_or(saved),capsule)!=nullptr;
+    if (waypointArrival || (settled && occupied)) {
+        auto target = saved;
+        if (occupied) {
+            // A bounded waypoint projection can collapse several members
+            // onto the same point. Try each follower's own lane before
+            // searching around it, avoiding crossed paths on the first tick.
+            const Vec3 lane = placed.count==1 ? placed.actors[0].side :
+                                               Vec3{std::sin(leaderYaw),std::cos(leaderYaw),0};
+            const float gap = planar(saved,leader);
+            target = {leader.x-lane.x*gap,leader.y-lane.y*gap,leader.z};
+        }
+        settled = arrival(world,target,capsule,separation,placed);
+    }
     if (!settled) throw std::runtime_error("NO SUPPORT AT PARTY START");
     position = *settled;
     facing = record.yaw;
     start = count = 0;
     hold = following = false;
-    const auto leader = world.feet();
     side = {std::cos(leaderYaw),-std::sin(leaderYaw),0};
     if ((position.x-leader.x)*side.x + (position.y-leader.y)*side.y < 0)
         side = {-side.x,-side.y,0};
+    // Give the two flanks opposite targets. A third follower can use the
+    // leader's own traversed track without vying for either flank.
+    if (placed.count==1) side = {-placed.actors[0].side.x,-placed.actors[0].side.y,0};
+    centerTrack = placed.count>=2;
     remember(world);
 }
 
@@ -96,7 +134,7 @@ void Follower::remember(const Physics &world)
     const Vec3 aim{next.x+offset*side.x,next.y+offset*side.y,next.z};
     Vec3 goal = next;
     const auto height = capsule.centerAboveFeet;
-    if (!world.ray({next.x,next.y,next.z+height},{aim.x-next.x,aim.y-next.y,0})) {
+    if (!centerTrack && !world.ray({next.x,next.y,next.z+height},{aim.x-next.x,aim.y-next.y,0})) {
         if (const auto clear = world.standAt(aim,capsule);
             clear && std::abs(clear->z-next.z) <= port::physics::stepOffset)
             goal = *clear;
@@ -108,7 +146,7 @@ void Follower::remember(const Physics &world)
     trail[(start+count++)%capacity] = {next,goal};
 }
 
-Follower::Update Follower::tick(const Physics &world)
+Follower::Update Follower::tick(const Physics &world, Neighbors party)
 {
     const auto leader = world.feet();
     remember(world);
@@ -123,6 +161,17 @@ Follower::Update Follower::tick(const Physics &world)
     if (level && gap <= trailing + (following ? .01f : .35f)) {
         following = false;
         if (!yield) return {};
+    }
+    // The leader may pass a waiting rear guard. Resume from the most
+    // recent point already reached instead of retracing the old approach.
+    if (centerTrack) {
+        for (unsigned n=count; n>1; --n) {
+            const auto point = (start+n-1)%capacity;
+            if (!close(position,trail[point].goal,.25f)) continue;
+            start = point;
+            count -= n-1;
+            break;
+        }
     }
     while (count > 1 && close(position,trail[start].goal,.25f)) {
         start = (start+1)%capacity;
@@ -150,10 +199,23 @@ Follower::Update Follower::tick(const Physics &world)
     const auto begin = position;
     Update out;
     for (unsigned i = 0; i < steps; ++i) {
-        const auto step = world.stepFrom(position,capsule,dx*scale,dy*scale);
+        auto step = world.stepFrom(position,capsule,dx*scale,dy*scale);
         ++out.moves;
-        out.blocked += !step.accepted || step.side;
-        if (!step.accepted) break;
+        if (!step.accepted) { ++out.blocked; break; }
+        if (const auto *other = party.overlap(step.feet,capsule,this)) {
+            // A corner can funnel the party onto one path. Slide along
+            // the blocking capsule using a second bounded world sweep.
+            const float x = position.x-other->position.x, y = position.y-other->position.y;
+            const float distance = std::hypot(x,y);
+            ++out.blocked;
+            if (distance<.001f) break;
+            const float tangent = (dy*x-dx*y)*scale/(distance*distance);
+            if (std::abs(tangent)*distance<.001f) break;
+            step = world.stepFrom(position,capsule,-y*tangent,x*tangent);
+            ++out.moves;
+            if (!step.accepted || party.overlap(step.feet,capsule,this)) { ++out.blocked; break; }
+        }
+        out.blocked += step.side;
         out.travelled += planar(step.feet,position);
         position = step.feet;
     }

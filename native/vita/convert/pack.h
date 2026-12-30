@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vita/area/format.h"
+#include "vita/area/party_roster.h"
 #include "vita/area/placeables.h"
 #include "scene/scene.h"
 #include <array>
@@ -23,6 +24,7 @@ struct MotionRequest {
 struct Pack {
     Header header{};
     PartyMember member{};
+    PartyRoster roster;
     Population population{};
     dpl::Data placeables;
     MotionRequest motionRequest;

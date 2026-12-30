@@ -1,14 +1,35 @@
 """Local validation of tour requests, responses and refresh counters."""
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 import zlib
 
 from recordings import compile_batch, parse_plan
-from report import campaign_start, validate_refresh, validate_plan
+from report import campaign_start, party_size, validate_refresh, validate_plan
 
 
 class Recordings(unittest.TestCase):
+    def test_scene_party_size(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"party.dav"
+            for version, count in [(2, 1), (3, 2), (4, 1), (5, 2), (6, 1), (6, 4), (7, 3), (7, 5)]:
+                data = bytearray(136)
+                struct.pack_into("<8sI", data, 0, b"DAOVITA\0", version)
+                struct.pack_into("<I", data, 44, 64)
+                if version in (3, 5, 6, 7):
+                    data += bytes(32)
+                if version >= 6:
+                    data += struct.pack("<I", count) + bytes(736)
+                if version in (4, 5, 7):
+                    data += bytes(436)
+                path.write_bytes(data + bytes(64))
+                if count > 4:
+                    with self.assertRaises(ValueError):
+                        party_size(path)
+                else:
+                    self.assertEqual(party_size(path), count)
+
     def test_original_build(self):
         lines = ["status"] + [area + "-" + test for area in ("forest", "ruins", "denerim")
                               for test in ("physics", "render", "shot", "walk", "pace")]

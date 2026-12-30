@@ -270,27 +270,29 @@ void Pack::write(const fs::path &file, View physics)
     auto &h = header;
     const bool characterOnly = !physics.p && !physics.size;
     const bool crowd = hasPopulation(h.version);
-    const bool party = hasPartyMember(h.version);
+    const bool extended = hasRoster(h.version);
+    const bool party = extended ? roster.count>1 : hasPartyMember(h.version);
+    require(extended ? (!characterOnly && roster.valid() && h.bones && h.frames>=2) : !roster.count,
+            "Invalid saved party roster");
+    Word first = party ? member.firstMesh : 0, bone = 0;
+    const auto nextRig = [&](const PartyMember &actor) {
+        require(actor.firstMesh>first && actor.firstMesh<meshes.size() &&
+                actor.firstBone>bone && actor.firstBone<=bone+256 && actor.firstBone<h.bones &&
+                (bone || !party || actor.firstBone>member.firstBone),"Invalid actor bounds");
+        first = actor.firstMesh;
+        bone = actor.firstBone;
+    };
+    for (Word slot=2; slot<roster.count; ++slot) nextRig(roster.extra[slot-2]);
     if (crowd) {
         require(!characterOnly && population.count && population.count<=Population::capacity && h.frames<=64,
                 "Invalid resident count");
-        if (party) {
-            const auto &first = population.residents[0].actor;
-            require(first.firstMesh > member.firstMesh && first.firstBone > member.firstBone,
-                    "Resident overlaps party");
-        }
-        Word first = 0, bone = 0;
         for (Word i = 0; i < population.count; ++i) {
             const auto &entry = population.residents[i];
-            const auto &actor = entry.actor;
-            require(actor.firstMesh>first && actor.firstMesh<meshes.size() &&
-                    actor.firstBone>bone && actor.firstBone<=bone+256 && actor.firstBone<h.bones &&
-                    entry.seconds>0 && std::isfinite(entry.seconds),"Invalid resident bounds");
-            first = actor.firstMesh;
-            bone = actor.firstBone;
+            nextRig(entry.actor);
+            require(entry.seconds>0 && std::isfinite(entry.seconds),"Invalid resident duration");
         }
-        require(h.bones-bone<=256,"Resident exceeds byte bone range");
     }
+    require(h.bones-bone<=256,"Actor exceeds byte bone range");
     require(supportedAreaVersion(h.version) &&
             (!party ||
              (!characterOnly && member.firstMesh && member.firstMesh < meshes.size() &&
@@ -304,7 +306,7 @@ void Pack::write(const fs::path &file, View physics)
     require(pixels.size()<=56*1024*1024,"Texture payload exceeds 56 MiB, use --bc or reduce --max-texture");
     require(!meshes.empty() && meshes.size() <= 8192 && instances.size() <= 32768 &&
             vertices.size() <= 1500000 && indices.size() <= 6000000 && textures.size() <= 2048 &&
-            rooms.size() <= 32 && h.bones <= (crowd ? 2048u : 256u) && h.frames <= 600 &&
+            rooms.size() <= 32 && h.bones <= (crowd || extended ? 2048u : 256u) && h.frames <= 600 &&
             (characterOnly || (physics.p && physics.size >= 16 && physics.size <= 16*1024*1024)),
             "Area exceeds handheld limits");
     h.rooms = Word(rooms.size());
@@ -352,8 +354,9 @@ void Pack::write(const fs::path &file, View physics)
     writeVector(out,skins);
     writeVector(out,palettes);
     writeVector(out,rooms);
-    if (party)
+    if (hasPartyMember(h.version))
         out.write(reinterpret_cast<const char *>(&member),sizeof(member));
+    if (extended) out.write(reinterpret_cast<const char *>(&roster),sizeof(roster));
     if (crowd) out.write(reinterpret_cast<const char *>(&population),sizeof(population));
     writeVector(out,pixels);
     require(out.tellp() <= std::streamoff(80*1024*1024),"Area exceeds 80 MiB file limit");

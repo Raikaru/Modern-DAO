@@ -10,11 +10,16 @@ constexpr std::uint32_t areaVersion = 2;
 constexpr std::uint32_t partyAreaVersion = 3;
 constexpr std::uint32_t crowdAreaVersion = 4;
 constexpr std::uint32_t populatedPartyVersion = 5;
+constexpr std::uint32_t rosterAreaVersion = 6;
+constexpr std::uint32_t populatedRosterVersion = 7;
+constexpr bool hasRoster(std::uint32_t version) {
+    return version == rosterAreaVersion || version == populatedRosterVersion;
+}
 constexpr bool hasPartyMember(std::uint32_t version) {
-    return version == partyAreaVersion || version == populatedPartyVersion;
+    return version == partyAreaVersion || version == populatedPartyVersion || hasRoster(version);
 }
 constexpr bool hasPopulation(std::uint32_t version) {
-    return version == crowdAreaVersion || version == populatedPartyVersion;
+    return version == crowdAreaVersion || version == populatedPartyVersion || version == populatedRosterVersion;
 }
 constexpr bool supportedAreaVersion(std::uint32_t v) {
     return v == areaVersion || hasPartyMember(v) || hasPopulation(v);

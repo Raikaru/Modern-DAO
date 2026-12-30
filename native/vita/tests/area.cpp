@@ -397,7 +397,17 @@ void sharedActors()
            scene.stats().residentActors==20 && scene.stats().residentDraws==20 &&
            frame.contacts.count==GroundContacts::capacity && scene.stats().culled==0,
            "shared actor count, contact budget or culling");
+    expect(scene.setResidentYaw(1,1.57079633f) && !scene.setResidentYaw(1,NAN) &&
+           !scene.setResidentYaw(20,0),"resident heading validation");
+    scene.prepare(frame,960,544);
+    unsigned turned=0;
+    for (const auto &draw : frame.batches) if (draw.model[4]>.99f) {
+        expect(draw.model[12]==-1 && draw.model[13]==4,"rotation leaked to another shared rig");
+        ++turned;
+    }
+    expect(turned==1 && scene.residentFeet(1)->x==-1,"resident turn changed supported feet");
     expect(scene.setResidentActive(0,false) && !scene.residentFeet(0) &&
+           !scene.setResidentYaw(0,1) &&
            scene.residentFeet(19) && scene.interactionVisible({-1,3,.8f},{0,1.4f,0},11,1) &&
            !scene.interactionVisible({-1,3,.8f},{0,1.4f,0},12,2),
            "disabling the original removed a shared body or changed its identity");
@@ -477,7 +487,7 @@ struct DryRun final : Renderer {
     }
 };
 
-void combatMotions()
+AssetPack combatScene(world::Area &area, unsigned partySize)
 {
     dao::collision::Area floor;
     auto &ground = floor.actors.emplace_back().shapes.emplace_back();
@@ -487,21 +497,29 @@ void combatMotions()
     AssetPack pack;
     pack.collision = packCollision(floor);
     auto &h = pack.header;
-    h.version = populatedPartyVersion;
+    const bool extended = partySize!=2;
+    h.version = extended ? populatedRosterVersion : populatedPartyVersion;
     h.collisionBytes = unsigned(pack.collision.size());
-    h.meshes = h.instances = h.bones = 3;
-    h.vertices = h.indices = h.skins = 9;
+    h.meshes = h.instances = h.bones = partySize+1;
+    h.vertices = h.indices = h.skins = 3*h.meshes;
     h.frames = 2;
     h.textures = 1;
     h.textureBytes = 4;
     pack.textures = {{1,1,rgba8,1,0,4}};
     pack.texels.resize(4,255);
-    pack.member = {1,1,{-1,0,0},0,1.6f,.35f};
-    pack.fileSize = sizeof(Header)+3*(sizeof(Mesh)+sizeof(Instance))+sizeof(Texture)+9*(sizeof(Skin)+
-                    sizeof(Vertex))+10*sizeof(std::uint16_t)+6*sizeof(Palette)+sizeof(PartyMember)+
-                    sizeof(Population)+4;
+    if (partySize>=2) pack.member = {1,1,{-1,0,0},0,1.6f,.35f};
+    if (extended) {
+        pack.roster.count = partySize;
+        for (unsigned slot=0; slot<partySize; ++slot) pack.roster.actors[slot].id=100+slot;
+        if (partySize>=3) pack.roster.extra[0] = {2,2,{1,0,0},.5f,1.6f,.35f};
+        if (partySize==4) pack.roster.extra[1] = {3,3,{0,1,0},-.5f,1.6f,.35f};
+    }
+    pack.fileSize = sizeof(Header)+h.meshes*(sizeof(Mesh)+sizeof(Instance))+sizeof(Texture)+
+                    h.vertices*(sizeof(Skin)+sizeof(Vertex))+(h.indices+h.indices%2)*sizeof(std::uint16_t)+
+                    h.bones*h.frames*sizeof(Palette)+sizeof(PartyMember)+sizeof(Population)+
+                    (extended ? sizeof(PartyRoster) : 0)+4;
     auto &motions = pack.placeables.motions;
-    for (unsigned i=0; i<3; ++i) {
+    for (unsigned i=0; i<h.meshes; ++i) {
         pack.meshes.push_back({3*i,3,3*i,3,0,player|motionSet,3*i});
         auto &instance = pack.instances.emplace_back();
         instance.mesh = i;
@@ -509,7 +527,7 @@ void combatMotions()
         instance.radius = 1;
         for (unsigned j=0; j<3; ++j) {
             pack.vertices.push_back({0,0,float(j),0xff778899u,0,0,0,127,0,0});
-            pack.skins.push_back({{std::uint8_t(i==1),0,0,0},{255,0,0,0}});
+            pack.skins.push_back({{std::uint8_t(i==1 && partySize>=2),0,0,0},{255,0,0,0}});
             pack.indices.push_back(std::uint16_t(j));
         }
         for (int sign : {1,-1}) {
@@ -539,8 +557,7 @@ void combatMotions()
             }
         }
     }
-    pack.meshes[2].flags |= sharedResident;
-    world::Area area;
+    pack.meshes[partySize].flags |= sharedResident;
     area.strings = {0,'r',0};
     for (unsigned i=0; i<3; ++i) {
         auto &o = area.objects.emplace_back();
@@ -548,11 +565,108 @@ void combatMotions()
         o.record = 10+i;
         o.resource = 1;
         o.feet = {float(i),4,0};
-        pack.population.residents[i] = {{2,2,{o.feet.x,4,0},0,1.6f,.35f},1};
+        pack.population.residents[i] = {{partySize,partySize,{o.feet.x,4,0},0,1.6f,.35f},1};
         ++pack.population.count;
         if (i) pack.placeables.actors.push_back({o.record,10,0,1,{o.feet.x,4,0},0});
     }
     pack.validate();
+    return pack;
+}
+
+void savedParty()
+{
+    for (const auto count : {1u,3u}) {
+        world::Area placements;
+        Scene smaller(combatScene(placements,count),1,&placements);
+        expect(smaller.partySize()==count && smaller.hasCompanion()==(count>1) &&
+               smaller.hasMotion(MotionActor::party(count-1),107u) &&
+               !smaller.hasMotion(MotionActor::party(count),107u) &&
+               smaller.hasMotion(MotionActor::resident(0),107u),"partial roster changed motion slots");
+    }
+    world::Area area;
+    auto pack = combatScene(area,4);
+    pack.meshes[2].flags |= bodyLod2;
+    pack.meshes[3].flags |= bodyLod3;
+    expect(pack.partySize()==4 && pack.partyBones()==2 && pack.partySlot(0)==0 &&
+           pack.partySlot(2)==2 && pack.partySlot(3)==3 && pack.partySlot(4)==~0u &&
+           pack.bonesFor(3).first==3 && pack.bonesFor(3).count==1 &&
+           pack.partyIdentity(3)->id==103 && !pack.partyIdentity(4),"invalid roster addressing");
+    const auto reject = [&](auto change) {
+        auto bad = pack;
+        change(bad);
+        invalid([&] { bad.validate(); });
+    };
+    reject([](auto &p) { p.roster.count=5; });
+    reject([](auto &p) { p.roster.count=0; });
+    reject([](auto &p) { p.roster.actors[2].activeSet=2; });
+    reject([](auto &p) { p.roster.actors[2].id=p.roster.actors[3].id; });
+    reject([](auto &p) { p.roster.extra[0].firstMesh=1; });
+    reject([](auto &p) { p.roster.extra[1].firstMesh=4; });
+    reject([](auto &p) { p.roster.extra[0].firstBone=1; });
+    reject([](auto &p) { p.roster.extra[1].firstBone=2; });
+    reject([](auto &p) { p.roster.extra[1].yaw=NAN; });
+    reject([](auto &p) { p.skins[6].bone[0]=1; });
+    reject([](auto &p) { p.placeables.motions.tracks[6].bones=2; });
+    Scene scene(pack,1,&area);
+    expect(scene.partySize()==4 && scene.partyFeet(0).x==scene.physics().feet().x &&
+           scene.partyFeet(1).x==scene.companion().feet().x && scene.partyYaw(2)==.5f &&
+           scene.partyYaw(3)==-.5f && scene.modelLod(MotionActor::party(2))==2 &&
+           scene.modelLod(MotionActor::party(3))==3,"saved party inputs");
+    expect(scene.walkCacheStats().eligible==4 && scene.playMotion(MotionActor::party(2),107u) &&
+           scene.playMotion(MotionActor::party(3),Motion::hit,2) &&
+           scene.playMotion(MotionActor::resident(0),Motion::hit) &&
+           !scene.playMotion(MotionActor::party(4),Motion::attack),"motion slot overlap");
+    for (unsigned i=0; i<15; ++i) scene.tick({});
+    Frame frame;
+    scene.prepare(frame,960,544);
+    const auto x = [&](unsigned mesh) {
+        for (const auto &draw : frame.batches)
+            if (draw.mesh==mesh && (mesh!=4 || draw.model[12]==0)) return draw.animated[0].x;
+        throw std::runtime_error("saved party draw missing");
+    };
+    expect(x(0)==0 && x(1)==0 && x(2)==2 && x(3)==-1.5f && x(4)==-2 &&
+           scene.stats().companionDraws==3 && frame.contacts.count==7,"independent party animations");
+    scene.stopMotion(MotionActor::party(2));
+    scene.prepare(frame,960,544);
+    expect(x(2)==0 && x(3)==-1.5f && x(4)==-2,"stopped motion affected other placements");
+
+    // A narrow arrival can project several saved positions onto one side.
+    // Resolve those slots without overlapping the other followers.
+    for (auto &member : pack.roster.extra) {
+        member.spawn[0]=pack.member.spawn[0];
+        member.spawn[1]=pack.member.spawn[1];
+    }
+    pack.arrive({0,0,0},0);
+    Scene entering(pack,1,&area);
+    Input forward;
+    forward.forward = -1;
+    forward.order = true;
+    entering.tick(forward);
+    forward.order = false;
+    for (unsigned i=0; i<15; ++i) entering.tick(forward);
+    expect(!entering.stats().companionMoves,"wait order ignored by party");
+    forward.order = true;
+    entering.tick(forward);
+    forward.order = false;
+    const auto cap=dao::port::physics::creatureCapsule(1.6f,.35f,true);
+    for (unsigned i=0; i<48; ++i) {
+        entering.tick(forward);
+        for (unsigned j=1; j<4; ++j) for (unsigned k=1; k<j; ++k)
+            expect(!capsulesOverlap(entering.partyFeet(j),cap,entering.partyFeet(k),cap),
+                   "followers overlapped after arrival");
+    }
+    for (unsigned i=1; i<4; ++i) expect(entering.partyFeet(i).y<-2,"party member lost track");
+    Scene solo(pack,0,&area);
+    solo.prepare(frame,960,544);
+    expect(solo.partySize()==1 && frame.batches.size()==1 && !solo.hasMotion(MotionActor::party(1),107u),
+           "solo test mode leaked party actors");
+}
+
+void combatMotions()
+{
+    world::Area area;
+    auto pack = combatScene(area,2);
+    expect(!pack.partyIdentity(0) && pack.partySize()==2,"legacy pack acquired an identity");
     const auto reject = [&](auto change) {
         auto bad = pack;
         change(bad.placeables.motions);
@@ -730,6 +844,7 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
     if (pack.hasCompanion()) {
         const auto originalHeader = pack.header;
         const auto originalMember = pack.member;
+        const auto originalParty = pack.roster;
         const auto originalRoster = pack.population;
         pack.arrive({1,2,3},.5f);
         const auto gap = std::hypot(pack.member.spawn[0]-1,pack.member.spawn[1]-2);
@@ -738,6 +853,7 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
                "arrival changed resident positions or overlapped the moving party");
         pack.header = originalHeader;
         pack.member = originalMember;
+        pack.roster = originalParty;
         pack.waypointArrival = false;
         const auto split = pack.member.firstBone;
         pack.member.firstBone = pack.header.bones;
@@ -750,9 +866,10 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         pack.skins[pos] = skin;
         if (pack.population.count) {
             const auto &resident = pack.population.residents[0].actor;
-            expect(pack.header.version == populatedPartyVersion &&
+            const auto end = pack.partySize()>2 ? pack.follower(2).firstBone : resident.firstBone;
+            expect((pack.header.version == populatedPartyVersion || pack.header.version == populatedRosterVersion) &&
                    pack.companionMesh(pack.member.firstMesh) && !pack.companionMesh(resident.firstMesh) &&
-                   pack.partyBones() == resident.firstBone && pack.partyBones() <= 256,
+                   pack.partyBones() == end && pack.partyBones() <= 256,
                    "combined roster boundaries");
             const auto member = pack.member;
             pack.member.firstMesh = resident.firstMesh;
@@ -905,6 +1022,7 @@ int main(int argc, char **argv) try
     residentActivation();
     placeableActivation();
     sharedActors();
+    savedParty();
     combatMotions();
     if (argc == 1) return 0;
     DryRun renderer;

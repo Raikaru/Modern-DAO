@@ -273,6 +273,55 @@ void party()
           !extra.placeables.motions.tracks[0].firstSample,"Actor motions were not rebased independently");
 }
 
+void savedRoster()
+{
+    struct Worn { Word id, slot, set; };
+    PartyIdentity hero;
+    hero.id = 17;
+    hero.activeSet = 1;
+    check(hero.add(11,0,0) && hero.add(13,0,1) && hero.add(16,19,0) &&
+          !hero.add(14,0,1) && !hero.add(15,20,1),"Invalid equipment acceptance");
+    std::vector<Worn> worn = {{13,0,1},{16,19,0},{11,0,0}};
+    check(hero.matches(17,1,worn) && !hero.matches(17,0,worn) && !hero.matches(18,1,worn),
+          "Equipment matching depends on item order or ignored active set");
+    worn.back().id = 14;
+    check(!hero.matches(17,1,worn),"Inactive equipment mutation was ignored");
+
+    auto area = animated(127,0);
+    startRoster(area,hero);
+    auto guest = animated(129,1);
+    const auto reject = [&](const PartyIdentity &id) {
+        const auto count=area.roster.count;
+        try { attachPartyMember(area,guest,id); }
+        catch (const std::invalid_argument &) {
+            check(area.roster.count==count && area.meshes.size()==count,"Rejected party mutated area");
+            return;
+        }
+        throw std::runtime_error("Invalid saved party accepted");
+    };
+    reject(hero);
+    reject(PartyIdentity{});
+    PartyIdentity actor;
+    actor.id = 18;
+    attachPartyMember(area,guest,actor);
+    reject(actor);
+    actor.id = 19;
+    attachPartyMember(area,animated(256,2),actor);
+    actor.id = 20;
+    attachPartyMember(area,guest,actor);
+    actor.id = 21;
+    reject(actor);
+    check(area.header.version==rosterAreaVersion && area.roster.count==4 &&
+          area.roster.extra[0].firstBone==256 && area.roster.extra[1].firstBone==512 &&
+          area.roster.actors[3].id==20 && area.skins[3].bone[1]==255 &&
+          area.skins[6].bone[0]==0 && area.skins[6].bone[1]==255 &&
+          area.skins[9].bone[0]==0 && area.skins[9].bone[1]==128,"Extra party palette indexing");
+    attachResident(area,guest,float(guest.header.frames-1)/guest.header.fps);
+    check(area.header.version==populatedRosterVersion && area.population.count==1 &&
+          area.population.residents[0].actor.firstBone==641 &&
+          area.population.residents[0].actor.firstMesh==4,"Resident overlaps saved party");
+}
+
 void rotations()
 {
     const std::map<Word,Word> nodes{{0,7},{3,9},{5,11}};
@@ -435,6 +484,7 @@ int main()
         textureLevels();
         spatialBatches();
         party();
+        savedRoster();
         rotations();
         residentPalettes();
         distantMesh();

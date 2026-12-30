@@ -112,6 +112,24 @@ def campaign_start(root):
     return folder, words[1]
 
 
+def party_size(scene):
+    with scene.open("rb") as stream:
+        header = stream.read(136)
+        check(len(header) == 136, "short scene header")
+        sig, version = struct.unpack_from("<8sI", header)
+        check(sig == b"DAOVITA\0" and 2 <= version <= 7, "wrong scene")
+        if version <= 5:
+            return 2 if version in (3, 5) else 1
+        # The roster precedes the optional resident table and texture bytes.
+        pixels, = struct.unpack_from("<I", header, 44)
+        start = scene.stat().st_size - pixels - (436 if version == 7 else 0) - 740
+        check(start >= 136 + 32, "missing party roster")
+        stream.seek(start)
+        size, = struct.unpack("<I", stream.read(4))
+        check(1 <= size <= 4, "invalid party roster")
+        return size
+
+
 def read(path, source, packs=None, legacy_wrap=False, requests=None):
     check(not path.is_symlink() and path.is_file() and 0 < path.stat().st_size <= 65536, "bad size")
     with path.open(encoding="ascii", newline="") as stream:
@@ -151,11 +169,8 @@ def read(path, source, packs=None, legacy_wrap=False, requests=None):
         check(not collision.is_symlink() and not scene.is_symlink() and
               collision.is_file() and scene.is_file(), "missing scene pair")
         check(zlib.crc32(collision.read_bytes()) == row["collision_crc"], "wrong collision")
-        with scene.open("rb") as f:
-            sig, version = struct.unpack("<8sI", f.read(12))
-        party = version in (3, 5) and row.get("actor_limit",1)>0
-        check(sig == b"DAOVITA\0" and version in (2, 3, 4, 5) and row["companion"] == int(party)
-              and scene.stat().st_size == row["dav_bytes"], "wrong scene")
+        party = party_size(scene) > 1 and row.get("actor_limit",1)>0
+        check(row["companion"] == int(party) and scene.stat().st_size == row["dav_bytes"], "wrong scene")
     for i, r in enumerate(rows):
         label, frames = ("warmup", 60) if not i else ("total", 1800) if i == 11 else (str(i), 180)
         check(all(r[k] == row[k] for k in CONSTANTS), "scene changed during run")

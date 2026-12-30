@@ -2,6 +2,8 @@
 #include "renderer.h"
 #include "physics.h"
 #include "placeables.h"
+#include "party_roster.h"
+#include <stdexcept>
 #include <string>
 
 namespace dao::vita {
@@ -22,6 +24,7 @@ struct AssetPack {
     }
     Header header;
     PartyMember member;
+    PartyRoster roster;
     ScenePopulation population;
     dpl::Data placeables;
     unsigned rigCount() const { return population.count-unsigned(placeables.actors.size()); }
@@ -29,13 +32,33 @@ struct AssetPack {
         const auto count = rigCount();
         return index<count ? index : placeables.actors.at(index-count).rig;
     }
-    bool hasCompanion() const { return hasPartyMember(header.version); }
+    unsigned partySize() const {
+        return hasRoster(header.version) ? roster.count : hasPartyMember(header.version) ? 2 : 1;
+    }
+    const PartyIdentity *partyIdentity(unsigned slot) const {
+        return hasRoster(header.version) && slot<roster.count && slot<PartyRoster::capacity ?
+               &roster.actors[slot] : nullptr;
+    }
+    bool hasCompanion() const { return partySize()>1; }
+    const PartyMember &follower(unsigned slot) const {
+        if (!slot || slot>=partySize() || slot>=PartyRoster::capacity)
+            throw std::out_of_range("Invalid companion slot");
+        return slot==1 ? member : roster.extra[slot-2];
+    }
+    // Palette shared by the original pair only. Further companions use
+    // the same local bone addressing as the independently animated NPCs.
     unsigned partyBones() const {
+        if (partySize()>2) return roster.extra[0].firstBone;
         return population.count ? population.residents[0].actor.firstBone : header.bones;
     }
+    unsigned partySlot(unsigned mesh) const {
+        if (population.count && mesh>=population.residents[0].actor.firstMesh) return ~0u;
+        for (unsigned slot=partySize(); slot>1; --slot)
+            if (mesh>=follower(slot-1).firstMesh) return slot-1;
+        return 0;
+    }
     bool companionMesh(unsigned mesh) const {
-        return hasCompanion() && mesh >= member.firstMesh &&
-               (!population.count || mesh < population.residents[0].actor.firstMesh);
+        return partySlot(mesh)==1;
     }
     struct BoneRange { unsigned first, count; };
     // DAV v3 weights address a shared palette. Version 4 indices are

@@ -72,7 +72,8 @@ The [optional companion](../convert/README.md#optional-party-member) uses
 their own starting point, equipment, face, skeleton and animation phase.
 The companion follows a bounded trail of accepted player positions, with
 a lateral offset where the terrain and available space allow. Each step
-uses a second capsule against the same world. The characters can overlap.
+uses a second capsule against the same world. The leader can pass a
+waiting companion.
 A companion between the camera and the player can disappear temporarily
 to keep the player visible. There is no long-range pathfinding, combat,
 campaign script execution or writing back to saves. Resetting or changing
@@ -100,12 +101,38 @@ placement identity. Unsupported starts, dormant actors and moving party
 members never trigger the search. Campaign staging refuses an unresolved
 active placement.
 
+## Saved party slots
+
+Use [full-party conversion](../convert/README.md#saved-party-roster)
+to include up to three followers. `scene.partySize()` includes the hero
+at slot 0. `scene.partyFeet(slot)` and `scene.partyYaw(slot)` read the
+last simulation tick. Rendering interpolates independently for each
+visible actor. A zero actor limit keeps the solo benchmark, while a
+positive limit applies only to resident rigs.
+
+The first two followers aim for opposite sides of the trail. A third
+takes the center. At a waypoint, the loader resolves occupied slots
+against already placed followers. Each walking follower checks the
+others' capsules after its world sweep and can make one additional
+tangential sweep per step. Wait and follow apply to the whole group.
+Narrow passages can still separate the party. There is no long-range
+path search for these companions.
+
+`scene.pack().partyIdentity(slot)` returns a pointer for DAV v6 and v7,
+or null for earlier formats and missing slots. Its `matches` method checks
+the actor ID, active weapon set and every equipped item ID by slot and
+set. It ignores inventory order. A changed outfit needs another
+conversion to change the visuals. Check the identity before attaching a
+campaign actor to a rendered slot.
+
 ## Playing actor actions
 
 With [actor actions](../convert/README.md#actor-actions) in the area pack,
-use `MotionActor::hero()`, `MotionActor::companion()` or
-`MotionActor::resident(slot)`. The slot is the placement index even if
-several placements share a rig. For example, a campaign event can call
+use `MotionActor::party(slot)` or `MotionActor::resident(index)`.
+`MotionActor::hero()` and `MotionActor::companion()` still select slots
+0 and 1. Resident indices identify individual placements even if several
+share a rig. `scene.setResidentYaw(index, radians)` turns one active
+placement around its supported position. A campaign event can call
 `scene.playMotion(actor, Motion::attack)` or
 `scene.playMotion(actor, Motion::hit, 0.5f)`. The same interface accepts
 an unsigned animation row or a case-insensitive ANB node or ANI filename.

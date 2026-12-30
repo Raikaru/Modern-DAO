@@ -177,6 +177,39 @@ Use this example with local copies of a saved party and a save from the Market. 
 * `--resident-lod` accepts 0, 2 or 3 for resident equipment. It defaults to the player detail setting. Compiled face geometry stays at its authored detail.
 * `--allow-missing-actors` explicitly permits an absent roster or unsupported actors. It reports omissions and writes the appropriate solo, party or resident format for the actors actually added. An unreadable supplied save, a mismatched local area, missing waypoint or invalid combined geometry still fails conversion.
 
+## Saved party roster
+
+Add `--full-party` to a single-area conversion to capture the saved
+hero and up to three active followers in save order. This requires the
+current source builds of both the converter and the loader. Existing
+1.00–1.04 viewer kits expect earlier formats. Keep these new files in a
+separate private directory.
+
+    dao_vita_convert --game "$GAME" --out "$OUT" --resource den200ar_market \
+        --waypoint den200wp_from_wonders --full-party --party-save "$PARTY_SAVE" \
+        --area-actors 12 --player-lod 2 --resident-lod 3 --max-texture 256 \
+        --combat-motions --bc --simplify --packed-collision
+
+Use `--save` instead of `--party-save` for a local save. Without a
+waypoint the loader keeps each actor's saved starting point where
+possible. Slot 0 is always the hero regardless of the selected portrait.
+An unsupported party member, duplicate identity or incompatible walk
+cycle fails conversion. With `--full-party`, `--allow-missing-actors`
+applies to optional residents only. The same appearance and equipment
+restrictions apply as for a single companion.
+
+**DAV v6** holds the roster alone. **DAV v7** also holds residents.
+Both retain the first companion descriptor after the room table and
+add a 740-byte roster immediately after it. The roster records the
+party size, two extra follower descriptors and four equipment
+identities. These include both weapon sets and the original object IDs,
+so keep the files private. The hero and first follower share a palette
+of up to 256 bones. Each subsequent follower and resident uses local
+byte indices into its own range of up to 256 bones. The optional
+resident table and texture payload follow as before. The loader still
+accepts DAV v2 through v5. Omitting `--full-party` keeps the existing
+output formats.
+
 ## Actors from original area placements
 
 Use `--area-actors 1..12` instead of `--residents` to build the local

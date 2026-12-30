@@ -38,6 +38,9 @@ struct MotionActor {
     unsigned index;
     static constexpr MotionActor hero() { return {Role::hero,0}; }
     static constexpr MotionActor companion() { return {Role::companion,0}; }
+    static constexpr MotionActor party(unsigned slot) {
+        return slot ? MotionActor{Role::companion,slot-1} : hero();
+    }
     static constexpr MotionActor resident(unsigned slot) { return {Role::resident,slot}; }
 };
 

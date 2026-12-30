@@ -60,11 +60,17 @@ public:
     // Cumulative over the lifetime of this scene, including reset poses.
     WalkCacheStats walkCacheStats() const;
     std::size_t walkCacheBytes() const { return walkCacheStats().bytes; }
-    bool hasCompanion() const { return actorLimit && assets.hasCompanion(); }
-    const Follower &companion() const { return ally; }
+    unsigned partySize() const { return 1+unsigned(followers.size()); }
+    bool hasCompanion() const { return !followers.empty(); }
+    const Follower &companion() const { return followers.at(0); }
+    // Party positions are simulation endpoints. Slot zero is the leader.
+    Vec3 partyFeet(unsigned slot) const { return slot ? followers.at(slot-1).feet() : world->feet(); }
+    float partyYaw(unsigned slot) const { return slot ? followers.at(slot-1).yaw() : facing; }
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
+    // Turn one active placement in radians, preserving its supported feet.
+    bool setResidentYaw(unsigned index, float radians);
     // Entries are (resident index, active) in script order. Only the final
     // value for each actor matters. A failed batch changes no resident.
     using ResidentChange = std::pair<unsigned,bool>;
@@ -152,12 +158,14 @@ private:
         bool advance(float stride, const Header &h);
         skinning::WalkPhase phase(const Header &h) const;
     };
-    void updatePartyPose(const Cycle &leader, const Cycle &member, bool playerMoved, bool memberMoved);
+    using PartyCycles = std::array<Cycle,PartyRoster::capacity>;
+    using PartyMask = std::array<bool,PartyRoster::capacity>;
+    void updatePartyPose(const PartyCycles &cycles, const PartyMask &moved);
 #ifdef DAO_AREA_INTERPOLATED_POSES
-    void renderPartyPose(float fraction, bool leaderVisible, bool memberVisible);
-    Cycle previousLeader, previousMember, displayedLeader, displayedMember;
+    void renderPartyPose(float fraction, const PartyMask &visible);
+    PartyCycles previousCycles{}, displayedCycles{};
 #endif
-    void animate(const Cycle &cycle, bool guest);
+    void animate(const Cycle &cycle, unsigned slot);
     void samplePalette(const Cycle &cycle, unsigned first, unsigned end);
     void poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
                    unsigned first, unsigned end, bool local);
@@ -198,12 +206,18 @@ private:
     void sampleResident(unsigned i);
     void updateCamera(bool findClearView = false);
     void inspect();
+    struct FollowerView {
+        Vec3 feet{};
+        float facing = 0;
+        GroundContact ground{};
+    };
     struct View {
-        Vec3 feet, companionFeet, eye, ahead;
-        float yaw, pitch, facing, companionFacing;
-        GroundContact leaderGround, companionGround;
+        Vec3 feet, eye, ahead;
+        float yaw, pitch, facing;
+        GroundContact leaderGround;
         std::uint32_t rooms;
         bool firstPerson;
+        std::array<FollowerView,PartyRoster::capacity-1> followers{};
     };
     View currentView() const;
     View renderView(float fraction) const;
@@ -216,13 +230,13 @@ private:
 #ifdef DAO_AREA_PARALLEL_SKINNING
     std::unique_ptr<skinning::Pair> partySkinning;
 #endif
-    std::vector<unsigned> playerParts, memberParts;
-    Follower ally;
+    std::array<std::vector<unsigned>,PartyRoster::capacity> partyParts;
+    std::vector<Follower> followers;
     unsigned actorLimit;
     std::vector<Visitor> visitors;
     unsigned drawSlots = 0;
     unsigned ticks = 0, lastIdleUpdate = 0;
-    Cycle leaderCycle, memberCycle;
+    PartyCycles cycles{};
     std::vector<Visible> opaque, alpha;
     SceneStats counts;
     Vec3 eye{}, ahead{};
@@ -230,7 +244,8 @@ private:
     bool firstPerson = false;
     std::uint32_t visibleRooms = ~0u;
     Vec3 lastRoomCheck{};
-    GroundContact leaderGround{}, companionGround{};
+    GroundContact leaderGround{};
+    std::array<GroundContact,PartyRoster::capacity-1> followerGround{};
     std::uint64_t lastPhysics = 0;
     unsigned messageTime = 0;
     char notice[80]{};

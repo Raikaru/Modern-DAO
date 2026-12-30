@@ -7,13 +7,12 @@
 namespace dao::vita {
 namespace {
 constexpr unsigned none = ~0u;
-constexpr unsigned heroSlot = 0, companionSlot = 1, firstResident = 2;
+constexpr unsigned heroSlot = 0, companionSlot = 1, firstResident = PartyRoster::capacity;
 }
 
 const std::vector<unsigned> &Scene::motionParts(unsigned slot) const
 {
-    if (slot==heroSlot) return playerParts;
-    if (slot==companionSlot) return memberParts;
+    if (slot<firstResident) return partyParts[slot];
     return visitors[assets.rigFor(slot-firstResident)].parts;
 }
 
@@ -22,6 +21,7 @@ void Scene::initMotions()
     if (assets.placeables.motions.empty()) return;
     playback.resize(firstResident+visitors.size());
     for (unsigned slot=0; slot<playback.size(); ++slot) {
+        if (slot<firstResident && slot>=partySize()) continue;
         unsigned offset = 0;
         for (auto part : motionParts(slot)) {
             const auto mesh = assets.instances[part].mesh;
@@ -38,7 +38,7 @@ unsigned Scene::motionSlot(MotionActor actor) const
     case MotionActor::Role::hero:
         return !actor.index ? heroSlot : none;
     case MotionActor::Role::companion:
-        return !actor.index && hasCompanion() ? companionSlot : none;
+        return actor.index<followers.size() ? companionSlot+actor.index : none;
     case MotionActor::Role::resident:
         if (actor.index<visitors.size() && assets.rigFor(actor.index)<actorLimit)
             return firstResident+actor.index;
@@ -173,8 +173,8 @@ const Vertex *Scene::motionVertices(unsigned slot, unsigned mesh, float fraction
     if (state.sampled!=phase) {
         const unsigned frame = std::min(unsigned(phase),track.frames-2);
         const float t = phase-frame;
-        // Party skin indices share one palette. Each resident rig starts
-        // at zero. All ordinary pose work has finished for this view.
+        // The first companion shares the hero palette. All other actors
+        // index from zero. Ordinary pose work has finished for this view.
         const unsigned base = slot==companionSlot ? assets.member.firstBone : 0;
         const auto *a = motions.samples.data()+track.firstSample+frame*track.bones;
         const auto *b = a+track.bones;

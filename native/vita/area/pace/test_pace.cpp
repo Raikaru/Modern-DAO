@@ -18,7 +18,7 @@ void expect(bool ok, const char *what)
 
 struct Mock final : Renderer {
     std::deque<Presentation> ready, pending;
-    bool present = true, enabled = false, party = false;
+    bool present = true, enabled = false;
     bool inspectViews = false;
     gfx::Matrix priorClip{};
     unsigned viewChanges = 0;
@@ -28,7 +28,6 @@ struct Mock final : Renderer {
 
     void upload(const Upload &u) override
     {
-        party = hasPartyMember(u.header.version);
         if (!u.streamed) return;
         cache.budgetBytes = u.streamed->budgetBytes;
         cache.poolBytes = u.streamed->poolBytes;
@@ -178,6 +177,7 @@ void fullRefresh(const std::string &dir)
 void profile(const std::string &dir, AreaId area, bool present)
 {
     Mock r;
+    const bool party = AssetPack::load(dir,area).hasCompanion();
     r.present = present;
     const Benchmark job{dir,std::string(32,'a'),area,{},{}};
     const auto result = pace::benchmark(job,r,false);
@@ -210,8 +210,8 @@ void profile(const std::string &dir, AreaId area, bool present)
         expect(fields.at("submit_us") == "750.000" && fields.at("wait_us") == "125.000" &&
                fields.at("pace_us") == "0.000" && fields.at("gpu_us") == "-1.000","components");
         expect(fields.at("moves") == std::to_string(total ? 1440 : row ? 144 : 0) &&
-               fields.at("companion") == (r.party ? "1" : "0"),"movement and party");
-        if (r.party && total) {
+               fields.at("companion") == (party ? "1" : "0"),"movement and party");
+        if (party && total) {
             std::printf("%s long walk  player %s m  party %s m  moves %s  blocked %s\n",
                         areaName(area),fields.at("distance").c_str(),fields.at("companion_distance").c_str(),
                         fields.at("companion_moves").c_str(),fields.at("companion_blocked").c_str());

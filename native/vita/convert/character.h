@@ -61,7 +61,7 @@ gfx::Image characterTexture(const data::Installation &game, const Textures &maps
                             const MorphNode &node, Word maxSize);
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
 void savedCharacter(Pack &pack, const data::Installation &game, const data::fs::path &save,
-                    Word lod, Word maxSize);
+                    Word lod, Word maxSize, PartyIdentity *identity = nullptr);
 glm::quat decodeRotation(std::uint64_t packed, unsigned width);
 glm::quat decodeRotation48(const std::array<std::uint16_t,3> &words);
 float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
@@ -69,7 +69,8 @@ float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit,
 void residents(Pack &pack, const data::Installation &game, const data::fs::path &save,
                const data::Party &party, Word count, Word lod, Word maxSize, bool optional = false);
 std::string companion(Pack &pack, const data::Installation &game, const data::fs::path &save,
-                      const data::Party &party, Word lod, Word maxSize);
+                      const data::Party &party, Word lod, Word maxSize, Word partySlot = 1,
+                      PartyIdentity *identity = nullptr);
 float templateCharacter(Pack &pack, const data::Installation &game, const Gff3 &area,
                         Word record, const std::string &name, Word lod, Word maxSize,
                         Word totalFrames, bool prone);

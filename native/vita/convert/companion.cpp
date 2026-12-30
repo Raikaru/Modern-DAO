@@ -248,9 +248,14 @@ Equipment clothing(Equipment items)
     return items;
 }
 
-Equipment inventory(const Installation &game, Gff::Record member)
+Equipment inventory(const Installation &game, Gff::Record member, PartyIdentity *identity = nullptr)
 {
     const auto activeSet = member.number(SavegameEquipmentActiveSet);
+    if (identity) {
+        *identity = {};
+        identity->id = member.number(ObjectID);
+        identity->activeSet = activeSet;
+    }
     Equipment items;
     for (auto item : member.children(SavegameEquipmentItems)) {
         // ItemLocation stores slot and weapon set in the position vector.
@@ -258,6 +263,11 @@ Equipment inventory(const Installation &game, Gff::Record member)
         const auto pos = item.get<vec3>(Position);
         require(pos.x>=0 && pos.x<20 && std::floor(pos.x)==pos.x,"Invalid equipment slot");
         const auto slot = Word(pos.x);
+        if (identity) {
+            // Capture both sets before filtering down to visible items.
+            require((pos.y==0 || pos.y==1) && identity->add(item.number(ObjectID),slot,Word(pos.y)),
+                    "Invalid or repeated equipment identity");
+        }
         if (slot<=offHand && pos.y!=float(activeSet)) continue;
         if (!visibleSlot(slot)) continue;
         const auto bytes = game.read(resource(item.text(TemplateResRef),".uti"));
@@ -626,7 +636,7 @@ float templateCharacter(Pack &pack, const Installation &game, const Gff3 &area,
 }
 
 void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &save,
-                    Word lod, Word maxSize)
+                    Word lod, Word maxSize, PartyIdentity *identity)
 {
     const Gff file(data::readFile(save),"SAVE");
     const auto actor = file.root().child(SavegamePlayerchar).child(SavegamePlayerCharChar);
@@ -634,14 +644,15 @@ void savedCharacter(Pack &pack, const Installation &game, const data::fs::path &
     // Character templates can instead reference an installed morph.
     const auto morph = actor.has(SavegamePlayerMorph) ? actor.blob(SavegamePlayerMorph) : View{};
     const auto visual = resolveAppearance(game,actor,morph.size != 0);
-    skinCharacter(pack,game,outfitFor(game,inventory(game,actor),lod,visual,morph),maxSize);
+    skinCharacter(pack,game,outfitFor(game,inventory(game,actor,identity),lod,visual,morph),maxSize);
 }
 
 std::string companion(Pack &pack, const Installation &game, const data::fs::path &save,
-                      const data::Party &party, Word lod, Word maxSize)
+                      const data::Party &party, Word lod, Word maxSize, Word partySlot,
+                      PartyIdentity *identity)
 {
-    require(party.characters.size()>1,"The save has no active companion");
-    const auto &actor = party.characters[1];
+    require(partySlot && partySlot<party.characters.size(),"The save has no active companion in that slot");
+    const auto &actor = party.characters[partySlot];
     const Gff file(data::readFile(save),"SAVE");
     for (auto member : file.root().child(SavegamePartyList).children(SavegamePartyPoolMembers)) {
         if (member.number(ObjectID)!=actor.id ||
@@ -654,7 +665,7 @@ std::string companion(Pack &pack, const Installation &game, const data::fs::path
         h.height = actor.height;
         h.radius = actor.radius;
         const auto visual = resolveAppearance(game,member);
-        skinCharacter(pack,game,outfitFor(game,inventory(game,member),lod,visual),maxSize);
+        skinCharacter(pack,game,outfitFor(game,inventory(game,member,identity),lod,visual),maxSize);
         const auto tag = member.has(SavegameObjectTag) ? member.text(SavegameObjectTag) : std::string{};
         return tag.empty() ? member.text(TemplateResRef) : tag;
     }

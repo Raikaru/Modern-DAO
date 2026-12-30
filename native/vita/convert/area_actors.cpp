@@ -12,16 +12,20 @@
 
 namespace dao::vita::convert {
 void areaActors(Pack &pack, const data::Installation &game, const std::string &resource,
-                const std::string &companionTag, Word count, Word lod, Word maxSize, bool optional,
+                const std::vector<std::string> &companionTags, Word count, Word lod, Word maxSize, bool optional,
                 bool includeInactive, Word extraInstances)
 {
     ImportCounts counts;
     const auto area = importArea(game,resource,counts);
     const auto bytes = game.read(resource+".are");
     const Gff3 placements(bytes,"ARE V3.2");
-    const auto traveling = activeActorFor(area,companionTag);
-    if (traveling!=world::unknown)
-        std::printf("traveling_actor_record=%u\n",area.objects[traveling].record);
+    std::vector<bool> traveling(area.objects.size());
+    for (const auto &tag : companionTags) {
+        const auto index = activeActorFor(area,tag);
+        if (index==world::unknown) continue;
+        traveling[index] = true;
+        std::printf("traveling_actor_record=%u\n",area.objects[index].record);
+    }
 
     // Initially active actors consume the budget first. Within each
     // group prefer speakers, then distance and original order.
@@ -31,7 +35,7 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
     for (unsigned i = 0; i < area.objects.size(); ++i) {
         const auto &o = area.objects[i];
         if (o.type!=world::Type::creature || (!o.active && !includeInactive) ||
-            !o.resource || i==traveling) continue;
+            !o.resource || traveling[i]) continue;
         if (!uniqueActorPlacement(area,o,false)) {
             std::printf("skipped_actor_record=%u reason=ambiguous-placement\n",o.record);
             ++skipped;

@@ -15,21 +15,25 @@ inline void atArrival(const Header &leader, const data::Character &source, Heade
 
 // Compose in memory, before serializing. The loader, texture streaming
 // path and companion can still process a single file per area.
-enum class Role { follower, resident };
+enum class Role { follower, extraFollower, resident };
 inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
 {
     auto &a = area.header;
     const auto &g = guest.header;
     const bool resident = role==Role::resident;
+    const bool additional = role==Role::extraFollower;
     const bool party = hasPartyMember(a.version);
-    const Word limit = resident ? 2048 : 256;
+    const bool firstInRoster = a.version==rosterAreaVersion && area.roster.count==1;
+    const Word limit = resident || additional ? 2048 : 256;
     if (resident) {
         if (!supportedAreaVersion(a.version) || a.frames > 64 ||
             (hasPopulation(a.version) != (area.population.count > 0)) ||
             area.population.count>=Population::capacity || !std::isfinite(seconds) || seconds<=0 ||
             std::abs(g.fps*seconds-float(g.frames-1))>.001f)
             throw std::invalid_argument("Invalid resident animation or roster");
-    } else if (a.version!=areaVersion || a.fps!=g.fps) {
+    } else if (a.version!=(additional || firstInRoster ? rosterAreaVersion : areaVersion) || a.fps!=g.fps ||
+               (additional && (!area.roster.valid() || area.roster.count<2 ||
+                               area.roster.count>=PartyRoster::capacity))) {
         throw std::invalid_argument("Incompatible companion animation");
     }
     const auto validActor = [](const Header &h) {
@@ -39,7 +43,7 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
     };
     if (g.version != areaVersion || !a.bones || !g.bones || g.bones>256 ||
         !validActor(a) || !validActor(g) || a.bones > limit - g.bones ||
-        (!hasPopulation(a.version) && a.bones>256) ||
+        (!hasPopulation(a.version) && !hasRoster(a.version) && a.bones>256) ||
         a.frames < 2 || a.frames > 600 || g.collisionBytes || g.collisionCrc32 ||
         a.frames != g.frames ||
         area.palettes.size() != a.bones * a.frames || guest.palettes.size() != g.bones * g.frames ||
@@ -108,6 +112,7 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
     }
     const PartyMember actor{meshBase,a.bones,{g.spawn[0],g.spawn[1],g.spawn[2]},g.yaw,g.height,g.radius};
     if (resident) area.population.residents[area.population.count++] = {actor,seconds};
+    else if (additional) area.roster.extra[area.roster.count-2] = actor;
     else area.member = actor;
     for (auto track : extra.tracks) {
         track.firstMesh += meshBase;
@@ -132,10 +137,10 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
         t.offset += byteBase;
         area.textures.push_back(t);
     }
-    // The two moving actors share a byte-addressed palette. Each
-    // resident restarts at bone zero within its own suffix range.
+    // Only the legacy pair shares a byte-addressed palette. Subsequent
+    // rigs restart at bone zero within their own ranges.
     for (auto s : guest.skins) {
-        if (!resident) for (unsigned j = 0; j < 4; ++j)
+        if (role==Role::follower) for (unsigned j = 0; j < 4; ++j)
             s.bone[j] = s.weight[j] ? std::uint8_t(a.bones + s.bone[j]) : 0;
         area.skins.push_back(s);
     }
@@ -144,12 +149,43 @@ inline void attachActor(Pack &area, const Pack &guest, Role role, float seconds)
     area.pixels.insert(area.pixels.end(),guest.pixels.begin(),guest.pixels.end());
     area.palettes = std::move(poses);
     a.bones += g.bones;
-    a.version = !resident ? partyAreaVersion : party ? populatedPartyVersion : crowdAreaVersion;
+    if (resident) a.version = hasRoster(a.version) ? populatedRosterVersion :
+                              party ? populatedPartyVersion : crowdAreaVersion;
+    else if (!hasRoster(a.version)) a.version = partyAreaVersion;
 }
 
 inline void attachCompanion(Pack &area, const Pack &guest)
 {
+    if (hasRoster(area.header.version))
+        throw std::invalid_argument("A saved party requires the companion identity");
     attachActor(area,guest,Role::follower,0);
+}
+
+inline void startRoster(Pack &area, const PartyIdentity &hero)
+{
+    PartyRoster roster;
+    roster.actors[roster.count++] = hero;
+    if (area.header.version!=areaVersion || !area.header.bones || !roster.valid())
+        throw std::invalid_argument("A roster requires a saved hero");
+    area.roster = roster;
+    area.header.version = rosterAreaVersion;
+}
+
+inline void attachPartyMember(Pack &area, const Pack &guest, const PartyIdentity &identity)
+{
+    auto &roster = area.roster;
+    if (area.header.version!=rosterAreaVersion || !roster.valid() || roster.count>=PartyRoster::capacity)
+        throw std::invalid_argument("Missing or full party roster");
+    auto next = roster;
+    next.actors[next.count++] = identity;
+    if (!next.valid()) throw std::invalid_argument("Invalid or repeated companion");
+    if (roster.count==1) {
+        // The first companion retains the v3 shared-palette layout.
+        attachActor(area,guest,Role::follower,0);
+    } else {
+        attachActor(area,guest,Role::extraFollower,0);
+    }
+    roster.actors[roster.count++] = identity;
 }
 
 inline void attachResident(Pack &area, const Pack &guest, float seconds)

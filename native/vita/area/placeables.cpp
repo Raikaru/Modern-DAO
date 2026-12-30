@@ -244,10 +244,13 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
         const auto &actor = world->world().actor(v.body);
         if (closing) {
             const auto &h = assets.header;
-            const auto &a = assets.member;
-            if (occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)) ||
-                (!staging && hasCompanion() && occupied(actor,ally.feet(),creatureCapsule(a.height,a.radius,true))))
+            if (occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)))
                 return reject(o.record);
+            if (!staging) for (unsigned slot=1; slot<partySize(); ++slot) {
+                const auto &a = assets.follower(slot);
+                if (occupied(actor,partyFeet(slot),creatureCapsule(a.height,a.radius,true)))
+                    return reject(o.record);
+            }
         }
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &r = visitors[j];
