@@ -46,16 +46,18 @@ inline void putCommand(Writer &out, const ActorCommand &value)
 {
     require(unsigned(value.type) < 256 && value.sequence == 0);
     out.number(value.type);
-    out.number(unsigned(value.isStatic) | (unsigned(value.playerIssued) << 1));
+    out.number(unsigned(value.isStatic) | (unsigned(value.playerIssued) << 1) |
+               (unsigned(!value.signalComplete) << 2));
     putActionData(out,value);
 }
 inline ActorCommand getCommand(Reader &in)
 {
     ActorCommand value;
     value.type = int(in.count(255));
-    const auto flags = in.count(3);
+    const auto flags = in.count(7);
     value.isStatic = flags & 1;
     value.playerIssued = flags & 2;
+    value.signalComplete = !(flags & 4);
     getActionData(in,value);
     return value;
 }

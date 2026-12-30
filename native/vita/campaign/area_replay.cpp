@@ -198,13 +198,14 @@ struct AttackTotals {
         unsigned attempts{}, completed{}, silent{}, sounds{};
     };
     std::map<int,EventCounts> events;
-    std::map<int,unsigned> results, signalTypes, applicationTypes;
+    std::map<int,unsigned> results, signalTypes, applicationTypes, orderTypes;
     unsigned actors{}, loadouts{}, ranged{}, hostiles{}, unknownHealth{}, records{};
     unsigned attempted{}, delivered{}, silent{}, instructions{}, signals{}, queuedOrders{}, applications{};
     unsigned consumed{};
     unsigned floatAdvances{}, deferred{}, statWrites{};
     std::deque<Signal> posted;
     unsigned healthWrites{}, decreases{}, invalidated{}, indicators{};
+    unsigned facings{}, transitions{}, overlays{};
     double healthLost{};
     std::map<std::pair<int,std::string>,unsigned> blocked;
 
@@ -224,6 +225,7 @@ struct AttackTotals {
             if (effects.nextEffectId) context.nextEffectId = *effects.nextEffectId;
             if (effects.floatSeed) { ++floatAdvances; context.floatSeed = *effects.floatSeed; }
             if (effects.nextCommandSequence) context.nextCommandSequence = *effects.nextCommandSequence;
+            if (effects.nextCombatRandom) context.combatRandom = *effects.nextCombatRandom;
             statWrites += unsigned(effects.propertyChanges.size());
             for (const auto &op : effects.propertyChanges) if (op.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH) {
                 ++healthWrites;
@@ -250,6 +252,10 @@ struct AttackTotals {
             instructions += effects.instructions;
             signals += unsigned(effects.queued.size());
             queuedOrders += unsigned(effects.orders.size());
+            for (const auto &order : effects.orders) ++orderTypes[order.command.type];
+            facings += unsigned(effects.facings.size());
+            transitions += unsigned(effects.combatTransitions.size());
+            overlays += unsigned(effects.overlays.size());
             applications += unsigned(effects.applications.size());
             return true;
         } catch (const UnsupportedScript &e) {
@@ -354,6 +360,7 @@ struct AttackTotals {
                     }
                     followSignals(input,trial);
                     context.floatSeed = input.floatSeed;
+                    context.combatRandom = input.combatRandom;
                     for (auto i = prior; i < consumed; ++i) random.next();
                 }
             }
@@ -377,6 +384,9 @@ struct AttackTotals {
         for (auto [type,count] : results) std::printf("attack_result=%d records=%u\n",type,count);
         for (auto [type,count] : signalTypes) std::printf("attack_signal=%d count=%u\n",type,count);
         for (auto [type,count] : applicationTypes) std::printf("attack_effect=%d count=%u\n",type,count);
+        for (auto [type,count] : orderTypes) std::printf("attack_order=%d count=%u\n",type,count);
+        if (hostiles) std::printf("attack_facings=%u combat_transitions=%u overlays=%u\n",
+                                  facings,transitions,overlays);
     }
 };
 

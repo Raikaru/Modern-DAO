@@ -70,6 +70,7 @@ void ownership()
     orders.current = ActorCommand::attack(AttackOrder::player(5,9));
     orders.pending.push_back(*orders.current);
     orders.pending.front().isStatic = true;
+    orders.pending.front().signalComplete = false;
     orders.pending.front().floats = {1.5f};
     orders.pending.front().flags = {0,1};
     orders.pending.front().strings = {"order"};
@@ -115,7 +116,8 @@ void ownership()
           restored.holders.at(9).nameId == ~0u, "Creature display names");
     check(actor.rank == 2 && actor.classRanks->at(9) == 3 && actor.orders &&
           actor.orders->current == orders.current && actor.orders->current->playerIssued &&
-          actor.orders->pending == orders.pending && !restored.holders.at(6).orders,
+          actor.orders->pending == orders.pending && !actor.orders->pending.front().signalComplete &&
+          actor.orders->current->signalComplete && !restored.holders.at(6).orders,
           "Actor rank and current/pending commands");
     const auto &s = actor.orders->subactions.value().at(0);
     check(s.type == 51 && s.uninterruptible && s.interruptable == 2 &&

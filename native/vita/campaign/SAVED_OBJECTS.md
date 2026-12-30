@@ -172,6 +172,12 @@ template when it is empty. The equipment set remains in bit zero of the
 holder descriptor. Higher bits signal additional fields. An absent
 saved order list means unknown, distinct from an explicitly empty list.
 
+The collector also retains the UTC weapon posture, the saved appearance
+level and the current party tactics table. Tactics are one-based. A
+disabled table reports zero available tactics but preserves its entries
+for direct queries. The item tag is separate from the target and
+condition object IDs. Older packs with no such fields remain readable.
+
 For command queries, `ItemHolder::orders` separates the current action
 from commands waiting in the queue. These records preserve type, player
 and static flags, integers, byte flags, floats, object IDs and strings.
@@ -206,16 +212,32 @@ consequences. Paired alignment requires additional actor state.
   the clear mode from table 94, then deliver `received()`. Preserve the
   order of script-generated inserts and clears with
   `AreaEffects::commandEdits`. Current actions are excluded from
-  `AreaContext::pendingCommandCount`.
+  `AreaContext::pendingCommandCount`. Bind `previewPendingCount` to
+  preflight the staged edits when a script reads its own pending count.
 * Use `AttackSetup` for weapon style and approach distance. Start the
   action with `CombatState::begin`. Dispatch `pending()` only at the
   attack phase, committing `AreaEffects::combat` after preflight.
   `AttackState::impact` supplies a self-signal for each populated hand
   at its animation marker or projectile contact. Retrieve each damage
   effect once. Delayed impacts can outlive `CombatState::finish`.
+  Event location slots store position vectors. The event creator
+  supplies the area when the script reads them.
+* Bind `AreaContext::combatPose` for draw and sheathe transitions. Pass
+  the live hand, controller, queue and animation state, plus the UTC
+  weapon posture. Commit `nextCombatRandom` independently of the script
+  RNG. A script-only replay with no pose binding reports the transition
+  and leaves the choice of animations to the host. Honor the
+  command's `signalComplete` flag when dispatching completion events.
+* Call `CombatState::tickCooldowns` with unpaused game seconds. Cooldowns
+  are live timers. Item abilities are keyed by ability and item tag.
+  `AreaEffects::facings` carries desired directions to the movement
+  controller. A staged change in appearance level requires the host
+  renderer to update the corresponding materials.
 * In the private trigger replay command, replace `--triggers` with
   `--attacks` to probe active, living party members against active,
-  living hostile creatures. Supply matching object, effect and worksheet
+  living hostile creatures. Use `--enemy-attacks` to reverse the parties
+  and issue an AI order without the player-added and receipt signals.
+  Supply matching object, effect and worksheet
   packs. Each manual order starts with no follow-up queued. The probe
   isolates script dispatch and counts unsupported calls separately.
   `--rounds N` repeats each pair with advancing deterministic RNG
@@ -287,10 +309,10 @@ All three Forest slots completed 14 of 14 trigger probes and both dialogue
 walks. Market completed 54 of 54 trigger probes and 43 of 48 dialogue
 walks. With location and sound commands bound, the remaining walks
 needed movement commands, item removal and material changes.
-The original Gates pass completed 16 of 20 trigger probes.
+The original Elven Ruins pass completed 16 of 20 trigger probes.
 
 The order-enabled DVO1 conversion held 208 creature records, 21 current
-commands and 25 queued commands. In the updated x86-64 host replay, Gates
+commands and 25 queued commands. In the updated x86-64 host replay, Elven Ruins
 completed all 20 trigger probes with eight animation requests and two
 effect removals. It had no eligible dialogue owners. Market completed 44
 of 48 walks. Completing an individual script here does not apply its
@@ -300,6 +322,29 @@ The version with actor names occupied 302,268 bytes across all five
 slots. The reader resolved 203 of 203 creature references in the two
 talk tables and preserved five literal names. Both previous inventory
 layouts still loaded with the same item digest and no holder names.
+
+The five-slot inventory with saved subactions, spell-area trigger IDs,
+appearance and tactics occupied 308,820 bytes. The order was three
+Forest slots, Market, then Elven Ruins. Of 208 creatures, 10 had party
+AI enabled and held 20 tactics entries. All 208 UTC templates started
+with weapons sheathed. The effect loader matched all 13 ExecuteEffect
+subactions to their highest-priority animations. Four had already
+signaled death. The x86-64 host completed 116 of 116 trigger probes
+and 51 of 54 dialogue walks. The three remaining Market walks reached
+item material changes and removal by tag.
+
+Four isolated rounds per hostile pair in each Forest slot gave these
+x86-64 host results. The same deterministic streams were used in each
+slot. Market and Elven Ruins had no eligible hostile pairs in these saves.
+
+| Orders per Forest slot | Impacts | Immediate script events completed | Health decreases | HP lost | Deferred signals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Player ranged | 16 | 122 / 122 | 10 | 122.762482 | 16 |
+| Enemy melee | 16 | 85 / 85 | 5 | 19.679695 | 32 |
+
+These figures cover script dispatch with original save data. They provide
+no frame-rate measurement or evidence of continuous combat on hardware.
+The probe records follow-up commands without running their locomotion.
 
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.

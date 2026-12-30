@@ -40,6 +40,7 @@ enum AreaCommand {
     EventLocation = 131, SetEventLocation = 132,
     SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24,
     GetGore = 719, SetGore = 720,
+    SetCooldown = 194, RemainingCooldown = 195,
     IsPartyAIEnabled = 787, GetNumTactics = 772, IsTacticEnabled = 774,
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
@@ -233,10 +234,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const int mode = argc == 5 ? integer() : -1;
         const bool valid = command && ccObject(id);
         if (valid) {
-            if (out.orders.size() >= 256) throw std::runtime_error("Actor order limit");
-            out.commandEdits.emplace_back(true,unsigned(out.orders.size()));
-            auto &request = out.orders.emplace_back(CommandRequest{id,*command,front,mode});
-            request.command.isStatic = fixed;
+            detail::queueCommand(out,{id,*command,front,mode});
+            out.orders.back().command.isStatic = fixed;
         }
         vm.StackPushInteger(valid);
     }
@@ -1080,6 +1079,38 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         default: invalid();
         }
     }
+    void cooldown(int command, int argc)
+    {
+        const bool write = command == SetCooldown;
+        const int minimum = write ? 3 : 2;
+        if (argc != minimum && argc != minimum+1) invalid();
+        const auto id = object();
+        const int ability = integer();
+        const float duration = write ? real() : 0.f;
+        const auto tag = argc == minimum ? std::string{} : text();
+        const bool valid = creature(id);
+        if (!write) {
+            const auto *state = valid ? combatState(id) : nullptr;
+            vm.StackPushFloat(state ? state->remainingCooldown(ability,tag) : 0.f);
+            return;
+        }
+        if (!valid) return;
+        // SetCooldown only starts an entry still known to the creature.
+        // An item ability has a separate timer for each distinct item tag.
+        if (tag.empty()) {
+            if (!context.hasAbility) throw UnsupportedScript("Missing actor abilities");
+            if (!context.hasAbility(id,ability)) return;
+        } else {
+            const auto &items = belongings(id);
+            const auto held = items.list(id,1,0,{},false);
+            const Cooldown key{ability,tag,0,0};
+            if (std::none_of(held.begin(),held.end(),[&](unsigned itemId) {
+                const auto &item = items.items.at(itemId);
+                return key.matches(item.ability,item.tag);
+            })) return;
+        }
+        editCombat(id).setCooldown(ability,tag,duration);
+    }
     void setFacing(int command, int argc)
     {
         if (argc != 2 && (argc != 3 || command == SetFacingPosition)) invalid();
@@ -1641,6 +1672,8 @@ public:
         }
         case SetFacing: case SetFacingObject: case SetFacingPosition:
             setFacing(id,argc); break;
+        case SetCooldown: case RemainingCooldown:
+            cooldown(id,argc); break;
         case IsPartyAIEnabled: case GetNumTactics:
             arity(1); tacticsQuery(id); break;
         case IsTacticEnabled: case GetTacticTargetType: case GetTacticTargetObject:
@@ -1709,6 +1742,7 @@ public:
             out.combatTransitions.push_back({actor,entry.combatState,next,setup.humanoid});
             entry.combatState = next;
             if (next != 1) entry.target = ~0u;
+            detail::postureChange(context,out,out.combatTransitions.back());
             break;
         }
         case GetCombatState: {

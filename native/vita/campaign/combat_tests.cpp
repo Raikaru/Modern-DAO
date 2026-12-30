@@ -1,5 +1,6 @@
 #include "area.h"
 #include "combat.h"
+#include "combat_vm.h"
 #include "effect_stage.h"
 #include "inventory.h"
 #include "test_program.h"
@@ -183,6 +184,86 @@ void tacticsAndAppearance()
           turned.facings[1].second == ScriptVector{0,-1,0} &&
           turned.facings[2].second == ScriptVector{1,0,0} &&
           turned.facings[3].second == ScriptVector::fromAngle(0,true),"Desired facing requests");
+}
+
+void cooldowns()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    Inventory inventory;
+    ctx.inventory = &inventory;
+    auto &holder = inventory.holders[5];
+    holder.type = OBJECT_TYPE_CREATURE;
+    holder.backpack = {7};
+    auto &potion = inventory.items[7];
+    potion.tag = "Heal";
+    potion.ability = 9;
+    ctx.hasAbility = [](unsigned id,int ability){ return id == 5 && ability == 9; };
+    auto result = Program()
+        .scalar(4).integer(9).self().call(194,3)
+        .text("heal").scalar(2).integer(9).self().call(194,4)
+        .scalar(8).integer(10).self().call(194,3)
+        .integer(9).self().call(195,2).call(49,1).record("base")
+        .text("HEAL").integer(9).self().call(195,3).call(49,1).record("item")
+        .integer(10).self().call(195,2).call(49,1).record("unknown")
+        .run(ctx);
+    check(result.locals[0].value == 4 && result.locals[1].value == 2 && !result.locals[2].value &&
+          !state.find(5),"Independent staged cooldowns");
+    state.apply(result.combat);
+    state.tickCooldowns(1.5f);
+    check(state.find(5)->remainingCooldown(9,"heal") == .5f &&
+          state.find(5)->remainingCooldown(9,{}) == 2.5f,"Cooldown fixed step");
+    state.tickCooldowns(.5f);
+    check(state.find(5)->cooldowns.size() == 1 && !state.find(5)->remainingCooldown(9,"Heal"),
+          "Cooldown expiry");
+    state.apply(Program().scalar(-2).integer(9).self().call(194,3).run(ctx).combat);
+    check(state.find(5)->cooldowns.empty(),"Cooldown cancellation");
+}
+
+void posture()
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    CombatPose pose;
+    int animation = -1;
+    pose.animationActive = [&](int id){ return id == animation; };
+    ctx.combatPose = [&](unsigned id,const AreaEffects &) {
+        check(id == 5,"Posture actor");
+        return pose;
+    };
+    auto test = [&](int next,bool humanoid = true) {
+        AreaEffects out;
+        out.combatTransitions.push_back({5,!next,next,humanoid});
+        detail::postureChange(ctx,out,out.combatTransitions.front());
+        return out;
+    };
+    auto draw = test(1);
+    const auto &order = draw.orders.at(0);
+    check(order.command.type == 39 && !order.command.signalComplete && !order.front && order.mode == 0 &&
+          order.command.integers == std::vector<int>{1,41} && draw.nextCommandSequence == 2 &&
+          draw.nextCombatRandom == 2745024 && !draw.randomConsumed &&
+          draw.combatTransitions.front().combatTrees == true,"Original draw delay and independent stream");
+    pose.weaponsDrawn = true;
+    auto sheathe = test(0);
+    check(sheathe.orders.at(0).command.integers == std::vector<int>{0,1041} &&
+          !sheathe.combatTransitions.front().combatTrees,"Sheathe when stationary");
+    pose.templateWeaponsDrawn = true;
+    check(test(0).orders.empty(),"Template posture persists");
+    pose.templateWeaponsDrawn = false;
+    pose.moving = pose.commandRunning = true;
+    check(test(0).overlays.at(0).animation == 109,"Moving sheathe");
+    pose.weaponsDrawn = false;
+    check(test(1).overlays.at(0).animation == 108,"Moving draw");
+    animation = 109;
+    check(test(1).overlays.empty(),"Opposing animation suppresses draw");
+    pose.commandRunning = false;
+    auto animal = test(0,false);
+    const auto &action = animal.orders.at(0);
+    check(action.front && action.command.isStatic && action.command.signalComplete &&
+          action.command.type == COMMAND_TYPE_PLAY_ANIMATION &&
+          action.command.integers == std::vector<int>{101,0,0,1} &&
+          !animal.nextCombatRandom && !animal.combatTransitions[0].combatTrees,
+          "Nonhumanoid exit posture");
 }
 
 void effectInputs()
@@ -541,6 +622,14 @@ void orders()
         .integer(0).integer(0).scalar(.25f).call(578,1).self().call(533,4).record("wait")
         .self().call(724,1).record("after").run(ctx);
     check(after.locals.back().value == 1,"Preview pending count");
+    const auto modified = Program()
+        .integer(0).integer(0).integer(1).self().integer(3).scalar(.75f).eventArg(1)
+            .call(566,1).call(547,3).call(551,3).self().call(533,4).record("modified")
+        .run(ctx,event);
+    const auto &command = modified.orders.at(0).command;
+    check(command.objects == std::vector<unsigned>{7,5} &&
+          command.floats == std::vector<float>{0,0,0,.75f} &&
+          modified.nextCommandSequence == 0,"Command setters preserve sequence");
 }
 
 void actorInputs()
@@ -699,6 +788,8 @@ int main() try
 {
     events();
     tacticsAndAppearance();
+    cooldowns();
+    posture();
     threat();
     effectInputs();
     linkedImpact();

@@ -75,6 +75,17 @@ struct CombatTransition {
     unsigned actor;
     int previous, state;
     bool humanoid;
+    std::optional<bool> combatTrees;
+};
+struct CombatPose {
+    bool weaponsDrawn{}, templateWeaponsDrawn{}, moving{}, commandRunning{};
+    std::function<bool(int)> animationActive;
+};
+struct Cooldown {
+    int ability;
+    std::string tag;
+    float duration, remaining;
+    bool matches(int id, std::string_view item) const;
 };
 struct ThreatTable {
     std::vector<ThreatEntry> entries;
@@ -93,6 +104,9 @@ struct AttackState {
     ThreatTable threat;
     int combatState{}; // CCCombatData default, separate from the current order.
     std::optional<float> gore; // Updated appearance overrides the original save.
+    std::vector<Cooldown> cooldowns; // Only running entries consume space.
+    float remainingCooldown(int ability, std::string_view tag) const;
+    void setCooldown(int ability, std::string_view tag, float seconds);
     void setHand(unsigned hand, int result, const ScriptEffect *effect);
     std::optional<ScriptEffect> takeImpact(unsigned effectId);
     std::optional<SwingResult> swing(int weaponStyle) const;
@@ -109,6 +123,7 @@ struct CombatState {
     const AttackState *find(unsigned actor) const;
     AttackState &begin(const AttackOrder &);
     void finish(unsigned actor);
+    void tickCooldowns(float seconds);
     void validate(const CombatChanges &) const;
     void apply(const CombatChanges &);
 };
@@ -126,7 +141,7 @@ struct ActionData {
 struct ActorCommand : ActionData {
     int type{};
     unsigned sequence{};
-    bool playerIssued{}, isStatic{};
+    bool playerIssued{}, isStatic{}, signalComplete{true};
     bool operator==(const ActorCommand &) const;
     static ActorCommand attack(const AttackOrder &);
 };

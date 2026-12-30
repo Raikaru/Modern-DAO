@@ -342,11 +342,58 @@ void CombatState::finish(unsigned actor)
     // persists until ClearTargetIfGone, combat exit or another attack.
 }
 
+bool Cooldown::matches(int id, std::string_view item) const
+{
+    // Script item tags use ASCII. CooldownManager::Find compares them
+    // case-insensitively, unlike inventory lookups by tag.
+    if (id != ability || item.size() != tag.size()) return false;
+    auto fold = [](char c){ return c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : int(c); };
+    for (size_t i = 0; i < item.size(); ++i) if (fold(tag[i]) != fold(item[i])) return false;
+    return true;
+}
+
+float AttackState::remainingCooldown(int ability, std::string_view tag) const
+{
+    for (const auto &entry : cooldowns) if (entry.matches(ability,tag)) return entry.remaining;
+    return 0;
+}
+
+void AttackState::setCooldown(int ability, std::string_view tag, float seconds)
+{
+    require(std::isfinite(seconds) && tag.size() <= 128);
+    for (auto it=cooldowns.begin(); it!=cooldowns.end(); ++it) {
+        if (!it->matches(ability,tag)) continue;
+        if (seconds <= 0) cooldowns.erase(it);
+        else it->remaining = it->duration = seconds;
+        return;
+    }
+    if (seconds > 0) {
+        require(cooldowns.size() < 1024);
+        cooldowns.push_back({ability,std::string(tag),seconds,seconds});
+    }
+}
+
+void CombatState::tickCooldowns(float seconds)
+{
+    require(seconds >= 0 && std::isfinite(seconds));
+    for (auto &[id,actor] : actors) {
+        auto &running = actor.cooldowns;
+        running.erase(std::remove_if(running.begin(),running.end(),[seconds](Cooldown &entry) {
+            entry.remaining -= seconds;
+            return entry.remaining <= 0;
+        }),running.end());
+    }
+}
+
 void CombatState::validate(const CombatChanges &changes) const
 {
     for (const auto &[id,state] : changes) {
         require(id != ~0u && state.actor == id && state.impacts.size() <= 5);
         require(!state.gore || (*state.gore >= 0 && *state.gore <= 1));
+        require(state.cooldowns.size() <= 1024);
+        for (const auto &entry : state.cooldowns)
+            require(std::isfinite(entry.duration) && entry.remaining > 0 &&
+                    entry.remaining <= entry.duration && entry.tag.size() <= 128);
         require(state.threat.entries.size() <= 6);
         for (const auto &e : state.threat.entries)
             require(std::isfinite(e.total()) && e.amount >= 0 && e.proximity >= 0 && e.proximity <= 100);

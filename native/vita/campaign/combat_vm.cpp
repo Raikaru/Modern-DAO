@@ -12,7 +12,8 @@ namespace {
 using namespace ScriptConst;
 enum OrderCommand {
     Previous = 20, Current = 539, Type = 541, Priority = 730,
-    GetInteger = 544, GetFloat = 546, GetObject = 550, PlayerIssued = 628,
+    GetInteger = 544, GetFloat = 546, SetFloat = 547,
+    GetObject = 550, SetObject = 551, PlayerIssued = 628,
     Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578
 };
 
@@ -31,6 +32,71 @@ int milliseconds(float seconds)
     const double ms = seconds * 1000.0;
     check(ms >= std::numeric_limits<int>::min() && ms <= std::numeric_limits<int>::max());
     return int(ms);
+}
+
+static unsigned commandSequence(const AreaContext &context, AreaEffects &out)
+{
+    // NewCommand hands out 16-bit sequence IDs before a script chooses
+    // whether to enqueue the command. Preserve its wrap-to-one behavior.
+    const unsigned sequence = out.nextCommandSequence.value_or(context.nextCommandSequence);
+    check(sequence <= 0xffff);
+    out.nextCommandSequence = sequence ? (sequence + 1) & 0xffff : 1;
+    return sequence ? sequence : 1;
+}
+
+void queueCommand(AreaEffects &out, CommandRequest request)
+{
+    if (out.orders.size() >= 256) throw std::runtime_error("Actor order limit");
+    out.commandEdits.emplace_back(true,unsigned(out.orders.size()));
+    out.orders.push_back(std::move(request));
+}
+
+void postureChange(const AreaContext &context, AreaEffects &out, CombatTransition &change)
+{
+    // EnterCombat and LeaveCombat use the current movement controller,
+    // queue and animation state. A replay without those inputs only
+    // records the transition for a host to resolve.
+    if (!context.combatPose) return;
+    const auto pose = context.combatPose(change.actor,out);
+    const bool enter = change.state == 1;
+    auto enqueue = [&](ActorCommand value, bool front, int mode) {
+        value.sequence = commandSequence(context,out);
+        queueCommand(out,{change.actor,std::move(value),front,mode});
+    };
+    if (!change.humanoid) {
+        if (!pose.commandRunning) {
+            ActorCommand animation;
+            animation.type = ScriptConst::COMMAND_TYPE_PLAY_ANIMATION;
+            animation.integers = {enter ? 100 : 101,0,0,1};
+            animation.isStatic = true;
+            enqueue(std::move(animation),true,-1);
+            return;
+        }
+    } else {
+        if (!enter && pose.templateWeaponsDrawn) return;
+        if (enter != pose.weaponsDrawn) {
+            if (enter ? !pose.commandRunning : !pose.moving) {
+                // These delays use the original MSVC CRT rand stream.
+                // Do not consume a word from script Random or RandomF.
+                const auto state = out.nextCombatRandom.value_or(context.combatRandom);
+                out.nextCombatRandom = state * 214013u + 2531011u;
+                const int word = int((*out.nextCombatRandom >> 16) & 0x7fffu);
+                ActorCommand draw;
+                draw.type = 0x27;
+                draw.integers = {int(enter),enter ? word % 100 : 1000 + word % 2000};
+                draw.signalComplete = false;
+                enqueue(std::move(draw),false,0);
+            } else if (pose.moving) {
+                if (!pose.animationActive) throw UnsupportedScript("Missing combat animation lookup");
+                if (!pose.animationActive(enter ? 100 : 101) && !pose.animationActive(enter ? 109 : 108)) {
+                    if (out.overlays.size() >= 256) throw std::runtime_error("Overlay animation limit");
+                    out.overlays.push_back({change.actor,enter ? 108 : 109,false,3.f});
+                }
+            }
+            if (!enter) return;
+        }
+    }
+    change.combatTrees = enter;
 }
 
 const ActorCommand *CommandValues::read(CVirtualMachine &vm) const
@@ -103,6 +169,28 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         if (id == GetObject) check(vm.StackPushObject(value ? int(at(value->objects,i,~0u)) : -1));
         return true;
     }
+    case SetFloat: case SetObject: {
+        check(argc == 3);
+        const auto *source = read(vm);
+        const auto number = id == SetFloat ? real() : 0.f;
+        const auto target = id == SetObject ? object() : ~0u;
+        const auto index = unsigned(integer());
+        if (!source) {
+            check(vm.StackPushEngineStructure(kind,nullptr));
+            return true;
+        }
+        check(index < 4096);
+        command = *source;
+        if (id == SetFloat) {
+            if (index >= command.floats.size()) command.floats.resize(index+1);
+            command.floats[index] = number;
+        } else {
+            if (index >= command.objects.size()) command.objects.resize(index+1);
+            command.objects[index] = target;
+        }
+        push(vm,std::move(command));
+        return true;
+    }
     case Attack: {
         check(argc == 1 || argc == 2);
         const auto target = object();
@@ -152,12 +240,7 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         break;
     default: return false;
     }
-    // NewCommand hands out 16-bit sequence IDs before a script chooses
-    // whether to enqueue the command. Preserve its wrap-to-one behavior.
-    const unsigned sequence = out.nextCommandSequence.value_or(context.nextCommandSequence);
-    check(sequence <= 0xffff);
-    command.sequence = sequence ? sequence : 1;
-    out.nextCommandSequence = sequence ? (sequence + 1) & 0xffff : 1;
+    command.sequence = commandSequence(context,out);
     push(vm,std::move(command));
     return true;
 }

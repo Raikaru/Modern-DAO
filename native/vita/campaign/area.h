@@ -173,6 +173,10 @@ struct AreaContext {
     std::function<unsigned(unsigned actor)> pendingCommandCount;
     // Preview staged command edits in script order, without mutating live queues.
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
+    // Hosts with movement and animation state can resolve weapon posture
+    // changes directly into ordered command and overlay requests.
+    std::function<CombatPose(unsigned actor,const AreaEffects &)> combatPose;
+    unsigned combatRandom{1}; // PC CRT rand stream, independent of script Random.
     unsigned nextCommandSequence{1};
     int difficultyLevel{1}; // CClientOptions::RegisterOption default
     bool showGore{true};
@@ -336,6 +340,7 @@ struct AreaEffects {
     // indexes clearCommands. Neither list is reordered by priority here.
     std::vector<std::pair<bool,unsigned>> commandEdits;
     std::optional<unsigned> nextCommandSequence;
+    std::optional<unsigned> nextCombatRandom;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

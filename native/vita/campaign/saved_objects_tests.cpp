@@ -250,6 +250,7 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     unsigned literal{}, named{}, references{};
     unsigned creatures{}, actorLiterals{}, actorIds{}, actorLabels{};
     unsigned current{}, pending{}, stages{}, executing{}, linked{}, marked{}, engineCount{};
+    unsigned appearances{}, stained{}, tactics{}, enabled{}, entries{}, posture{}, drawn{};
     auto feed = [&](unsigned n) { itemDigest = (itemDigest ^ n) * 16777619u; };
     auto mix = [&](unsigned n) { digest = (digest ^ n) * 16777619u; };
     for (unsigned i = 0; i < actors.saves.size(); ++i) {
@@ -283,6 +284,15 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
             for (const auto &[id,row] : inventory.holders) {
                 if (row.type == ScriptConst::OBJECT_TYPE_CREATURE) {
                     ++creatures;
+                    appearances += bool(row.gore);
+                    stained += row.gore.value_or(0.f) > 0;
+                    posture += bool(row.templateWeaponsDrawn);
+                    drawn += row.templateWeaponsDrawn.value_or(false);
+                    if (row.tactics) {
+                        ++tactics;
+                        enabled += row.tactics->enabled;
+                        entries += unsigned(row.tactics->entries.size());
+                    }
                     if (row.orders) {
                         current += bool(row.orders->current);
                         pending += unsigned(row.orders->pending.size());
@@ -403,6 +413,8 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     if (holders) std::printf("active_orders=%u pending=%u subactions=%u execute_effect=%u linked=%u "
                              "death_marked=%u engine_records=%u\n",
                              current,pending,stages,executing,linked,marked,engineCount);
+    if (holders) std::printf("appearance_levels=%u nonzero=%u posture=%u drawn=%u tactics=%u enabled=%u entries=%u\n",
+                             appearances,stained,posture,drawn,tactics,enabled,entries);
     check(assigned && loaded, "No matched snapshots");
 }
 } // namespace
