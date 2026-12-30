@@ -20,8 +20,8 @@ std::vector<PropertyDefinition> load(const Worksheets &sheets)
         if (rows.size() > 1000) throw std::runtime_error("Too many creature property rows");
         for (int row : rows) {
             if (row != first++) throw std::runtime_error("Non-contiguous creature property rows");
-            auto number = [&](unsigned column) {
-                const auto value = sheets.number(table, row, column);
+            auto number = [&sheets,tableId=table,row](unsigned column) {
+                const auto value = sheets.number(tableId, row, column);
                 if (!value) throw std::runtime_error("Missing creature property cell");
                 return *value;
             };
