@@ -257,6 +257,16 @@ void PropertyState::write(const AreaContext &context, std::vector<PropertyChange
     pending.push_back({actor, owner, id, before, after});
 }
 
+void PropertyState::restore(std::map<std::pair<unsigned,int>,PropertyValues> values,
+                            std::set<unsigned> templateActors)
+{
+    if (templateActors.count(~0u)) throw std::invalid_argument("Invalid creature template ID");
+    for (const auto &entry : values)
+        if (!rule(entry.first.second)) throw std::invalid_argument("Unknown saved property");
+    live=std::move(values);
+    templates=std::move(templateActors);
+}
+
 void PropertyState::apply(const std::vector<PropertyChange> &changes)
 {
     for (const auto &change : changes) live[{change.owner, change.id}] = change.next;

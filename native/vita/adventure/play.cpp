@@ -1,4 +1,5 @@
 #include "play.h"
+#include "checkpoint/entry.h"
 #include "checkpoint/identity.h"
 #include "checkpoint/snapshot.h"
 #include "Game/ScriptConstants.h"
@@ -41,7 +42,8 @@ void Play::disableRecording()
 
 bool Play::finish(Renderer &renderer)
 {
-    const auto accepted=active->finish(renderer);
+    cp::Arrival fresh;
+    const auto accepted=active->finishTransition(&renderer,disabled ? nullptr : &fresh);
     if (!journal && !disabled) {
         try {
             journal.emplace(identity,active->acceptedDraft);
@@ -50,7 +52,14 @@ bool Play::finish(Renderer &renderer)
         }
     }
     record([&](auto &log) {
-        log.transition(active->name(),accepted,cp::snapshot(*active));
+        const auto stamp=cp::snapshot(*active);
+        log.transition(active->name(),accepted,stamp);
+        if (!fresh.data.empty()) {
+            fresh.stamp=stamp;
+            fresh.events=log.events();
+            fresh.ticks=log.ticks();
+            arrival=std::move(fresh);
+        }
     });
     serviceAutosave();
     return accepted;
@@ -135,7 +144,7 @@ bool Play::savable() const
 std::uint64_t Play::save(unsigned slot) const
 {
     if (!savable()) throw std::runtime_error("Cannot save an incomplete campaign");
-    return storage.save(slot,*journal,cp::snapshot(*active));
+    return storage.save(slot,*journal,cp::snapshot(*active),arrival ? &*arrival : nullptr);
 }
 
 void Play::serviceAutosave()
@@ -151,26 +160,34 @@ void Play::serviceAutosave()
     }
 }
 
-void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCallback &poll)
+std::unique_ptr<Session> Play::replay(const cp::Saved &saved,const cp::Arrival *image,
+                                      cp::Journal *upgraded,const ProgressCallback &poll) const
 {
-    auto saved=storage.load(slot,identity,previous,legacyRevision);
-    auto &log=saved.journal;
+    const auto &log=saved.journal;
     const auto recorded=log.identity().revision;
-    // Rebuild transition stamps only after verifying the original ones.
-    // A failed migration leaves the old slots and live session untouched.
-    std::optional<cp::Journal> upgraded;
-    if (recorded!=revision) upgraded.emplace(identity,log.draft());
-    if (poll) poll(0,log.events());
     auto source=reopen();
     require(cp::identify(source,revision)==identity);
     auto restored=std::make_unique<Session>(std::move(source));
     restored->slotsEnabled=true;
     require(bool(restored->creator())==bool(log.draft()));
-    if (log.draft()) restored->confirmHero(*log.draft());
+    if (log.draft()) restored->confirmHero(*log.draft(),image!=nullptr);
     cp::Cursor cursor(log);
     cp::Event entry;
     unsigned done=0,replayedTicks=0;
     const unsigned originalTicks=upgraded ? log.ticks() : log.legacyTicks();
+    if (image) {
+        // Match a real journal boundary. No data from the image can
+        // select an arbitrary scene or skip the final state check.
+        for (;done<image->events;++done) {
+            require(cursor.next(entry));
+            if (entry.kind==cp::Kind::tick) ++replayedTicks;
+        }
+        require(entry.kind==cp::Kind::transition && entry.committed &&
+                entry.stamp==image->stamp && replayedTicks==image->ticks);
+        cp::restoreEntry(*restored,*image,entry.area);
+        require(restored->name()==entry.area && cp::snapshot(*restored,recorded)==entry.stamp);
+        if (poll) poll(done,log.events());
+    }
     while (cursor.next(entry)) {
         require(restored->busy()==(entry.kind==cp::Kind::transition));
         switch (entry.kind) {
@@ -230,8 +247,40 @@ void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCal
         require(upgraded->events()==done);
         upgraded->finishLegacyReplay();
     }
-    if (poll) poll(done,done);
+    return restored;
+}
+
+void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCallback &poll)
+{
+    auto saved=storage.load(slot,identity,previous,legacyRevision);
+    auto &log=saved.journal;
+    std::optional<cp::Journal> upgraded;
+    if (log.identity().revision!=revision) upgraded.emplace(identity,log.draft());
+
+    // A failed attempt never uploads an unverified scene. Progress
+    // callbacks may cancel loading and must not be retried on failure.
+    if (poll) poll(0,log.events());
+    auto image=!upgraded && log.draft() ? storage.arrival(slot,saved) : std::nullopt;
+    std::unique_ptr<Session> restored;
+    if (image) {
+        bool polling=false;
+        try {
+            restored=replay(saved,&*image,nullptr,[&](unsigned done,unsigned count) {
+                polling=true;
+                if (poll) poll(done,count);
+                polling=false;
+            });
+        } catch (const std::exception &) {
+            if (polling) throw;
+            image.reset();
+            if (poll) poll(0,log.events());
+        }
+    }
+    if (!restored) restored=replay(saved,nullptr,upgraded ? &*upgraded : nullptr,poll);
+    if (poll) poll(log.events(),log.events());
     restored->current->upload(renderer);
+    lastReplay=log.ticks()-(image ? image->ticks : 0);
+    arrival=std::move(image);
     journal.emplace(upgraded ? std::move(*upgraded) : std::move(log));
     active=std::move(restored);
     disabled=false;

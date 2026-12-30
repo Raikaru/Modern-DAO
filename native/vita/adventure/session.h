@@ -29,6 +29,7 @@
 #include <string>
 
 namespace dao::vita::adventure {
+namespace checkpoint { class EntryCodec; struct Arrival; }
 struct Start {
     std::string resource, waypoint;
     unsigned snapshot = 0;
@@ -105,6 +106,7 @@ struct Progress {
 class Session {
     friend std::uint32_t checkpoint::snapshot(const Session &,unsigned);
     friend class Play;
+    friend class checkpoint::EntryCodec;
 public:
     explicit Session(Files files);
     const Creator *creator() const { return opening ? &opening->menu : nullptr; }
@@ -204,7 +206,7 @@ private:
     unsigned playerId=world::unknown;
     campaign::AreaContext openingContext();
     void beginGame();
-    void confirmHero(const creation::Draft &draft);
+    void confirmHero(const creation::Draft &draft,bool deferScene=false);
     void registerParty();
     void arrive();
     void leaveArea();
@@ -232,6 +234,7 @@ private:
     };
     struct Staging {
         world::Area target;
+        std::string waypoint;
         world::Object entry;
         bool overrideEntry = false;
         std::map<unsigned,unsigned> savedIds;
@@ -246,7 +249,7 @@ private:
     GameRandom random;
     world::Area active;
     std::unique_ptr<Scene> current;
-    bool finishTransition(Renderer *renderer);
+    bool finishTransition(Renderer *renderer,checkpoint::Arrival *capture=nullptr);
     void refuseTransition();
     std::unique_ptr<Staging> pending;
     campaign::ScriptObject module;

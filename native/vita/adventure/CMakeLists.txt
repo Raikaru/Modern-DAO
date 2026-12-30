@@ -1,7 +1,8 @@
 add_library(dao_adventure STATIC files.cpp templates.cpp creator.cpp opening.cpp session.cpp events.cpp menus.cpp inventory_menu.cpp
     conversation.cpp orders.cpp actions.cpp battle.cpp projectile.cpp archery.cpp posture.cpp death.cpp deathblow.cpp
     combat_hud.cpp combat_view.cpp paths.cpp regeneration.cpp volumes.cpp
-    movement.cpp followers.cpp awareness.cpp abilities.cpp play.cpp saves.cpp ../checkpoint/snapshot.cpp ../checkpoint/identity.cpp)
+    movement.cpp followers.cpp awareness.cpp abilities.cpp play.cpp saves.cpp
+    ../checkpoint/snapshot.cpp ../checkpoint/identity.cpp ../checkpoint/entry.cpp)
 target_include_directories(dao_adventure PUBLIC .. PRIVATE ../../../source/include)
 target_compile_features(dao_adventure PUBLIC cxx_std_17)
 target_link_libraries(dao_adventure PUBLIC dao_area dao_area_ui dao_creation dao_campaign_world dao_campaign_text
@@ -32,6 +33,9 @@ if(NOT handheld AND BUILD_TESTING)
         include(survival.cmake)
     endif()
     add_executable(dao_wolf_test wolf_test.cpp)
+    add_executable(dao_entry_test entry_test.cpp)
+    target_include_directories(dao_entry_test PRIVATE ../../../source/include)
+    target_link_libraries(dao_entry_test PRIVATE dao_adventure dao_area_simd)
     target_include_directories(dao_wolf_test PRIVATE ../../../source/include)
     target_link_libraries(dao_wolf_test PRIVATE dao_adventure dao_area_simd)
     add_executable(dao_party_test party_test.cpp)

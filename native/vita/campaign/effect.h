@@ -107,6 +107,7 @@ struct ActiveEffects {
     float alpha(unsigned owner) const;
     float movementSpeedMultiplier(unsigned owner) const;
     const auto &pendingCounts() const { return appended; }
+    void restorePending(const std::map<unsigned,unsigned> &counts);
     static ActiveEffects read(const std::string &path, unsigned slot);
     static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);
 private:

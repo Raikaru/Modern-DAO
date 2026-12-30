@@ -1,4 +1,5 @@
 #include "session.h"
+#include "checkpoint/entry.h"
 #include "area/actor_bindings.h"
 #include "campaign/actor_templates.h"
 #include "campaign/object_ids.h"
@@ -184,6 +185,7 @@ void Session::stage(const std::string &key, const std::string &tag,
         const auto *point=load->target.arrival({key,tag});
         if (!point) throw std::runtime_error("MISSING OR AMBIGUOUS WAYPOINT");
         load->entry=*point;
+        load->waypoint=tag;
         load->overrideEntry=true;
     } else if (current) {
         throw std::runtime_error("EMPTY TRANSITION WAYPOINT");
@@ -268,7 +270,7 @@ void Session::refuseTransition()
     refreshMenu();
 }
 
-bool Session::finishTransition(Renderer *renderer)
+bool Session::finishTransition(Renderer *renderer,checkpoint::Arrival *capture)
 {
     if (!pending) throw std::logic_error("NO AREA LOAD");
     auto load=std::move(pending);
@@ -424,6 +426,8 @@ bool Session::finishTransition(Renderer *renderer)
             files.party.party[slot].position={foot.x,foot.y,foot.z};
         }
     }
+    if (capture && profile && totals.loaded)
+        checkpoint::captureEntry(*this,load->waypoint,*capture);
     activate();
     // Re-entering an area reconstructs its scene from the installed pack.
     // Weapon choice and statue changes belong to the actor across maps.

@@ -5,8 +5,8 @@
 
 namespace dao::vita::adventure {
 // Input boundary for the handheld and private route tests. Only external
-// actions enter the journal. Commands, RNG and area events are regenerated
-// from the original rules during load, never copied out of the simulation.
+// actions enter the journal. A matching area image can accelerate replay
+// while the journal remains independently sufficient for loading.
 class Play {
 public:
     using Key=ui::Panel::Key;
@@ -28,8 +28,11 @@ public:
     bool quickAttack();
 
     bool recording() const { return bool(journal); }
+    const checkpoint::Journal &recordedInputs() const { return journal.value(); }
     unsigned events() const { return journal ? journal->events() : 0; }
     unsigned bytes() const { return journal ? journal->bytes() : 0; }
+    unsigned lastLoadReplayedTicks() const { return lastReplay; }
+    unsigned cachedTicks() const { return arrival ? arrival->ticks : 0; }
     checkpoint::Info inspect(unsigned slot) const;
     std::uint64_t save(unsigned slot) const;
     // Verifies the whole replay before uploading the final scene. Rejected
@@ -43,6 +46,8 @@ private:
     checkpoint::Store storage;
     std::unique_ptr<Session> active;
     std::optional<checkpoint::Journal> journal;
+    std::optional<checkpoint::Arrival> arrival;
+    unsigned lastReplay=0;
     unsigned autosaves=0;
     bool disabled=false;
 
@@ -60,5 +65,9 @@ private:
     void serviceAutosave();
     bool savable() const;
     Files reopen() const;
+    std::unique_ptr<Session> replay(const checkpoint::Saved &saved,
+                                    const checkpoint::Arrival *image,
+                                    checkpoint::Journal *upgraded,
+                                    const ProgressCallback &poll) const;
 };
 } // namespace dao::vita::adventure

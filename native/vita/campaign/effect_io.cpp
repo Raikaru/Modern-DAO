@@ -208,6 +208,17 @@ void ActiveEffects::applyChanges(const std::vector<EffectApplication> &applicati
     }
 }
 
+void ActiveEffects::restorePending(const std::map<unsigned,unsigned> &counts)
+{
+    for (const auto &[owner,start] : counts) {
+        const auto found=byOwner.find(owner);
+        if (found==byOwner.end() || start>found->second.size())
+            throw std::invalid_argument("Bad pending effect range");
+    }
+    appended.clear();
+    appended.insert(counts.begin(),counts.end());
+}
+
 void ActiveEffects::discardFinished(unsigned elapsedMs)
 {
     advance(elapsedMs);

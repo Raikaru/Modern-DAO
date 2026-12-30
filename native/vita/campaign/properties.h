@@ -44,6 +44,8 @@ public:
     void useTemplate(unsigned actor);
     const auto &overrides() const { return live; }
     const auto &templateIds() const { return templates; }
+    void restore(std::map<std::pair<unsigned,int>,PropertyValues> values,
+                 std::set<unsigned> templateActors);
     int type(int id) const;
     // Stored depletables can override a worksheet link, including with zero.
     int regenerationRate(int id,bool fighting,const Actor *saved = nullptr) const;

@@ -188,7 +188,7 @@ void Session::creationKey(ui::Panel::Key key)
     }
 }
 
-void Session::confirmHero(const creation::Draft &draft)
+void Session::confirmHero(const creation::Draft &draft,bool deferScene)
 {
     // Character editing stays local until the player confirms. Execute the
     // complete sequence against staged state. Invalid input or missing
@@ -312,9 +312,11 @@ void Session::confirmHero(const creation::Draft &draft)
     selected.directory=files.scenes(key);
     if (!files.hasScene(key)) throw std::runtime_error("MISSING PLAYER APPEARANCE");
     avatar=std::move(selected);
-    stage(result.origin.area,result.origin.waypoint,{},world::unknown);
-    const auto &spawn=pending->entry.feet;
-    party.party.front().position={spawn.x,spawn.y,spawn.z};
+    if (!deferScene) {
+        stage(result.origin.area,result.origin.waypoint,{},world::unknown);
+        const auto &spawn=pending->entry.feet;
+        party.party.front().position={spawn.x,spawn.y,spawn.z};
+    }
     files.party=std::move(party);
     files.createdInventory=std::move(result.inventory);
     packages[hero]=result.package;
