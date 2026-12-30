@@ -177,7 +177,7 @@ void Session::commitTurn(Exchange next,campaign::DialogTurn turn)
     auto previous=std::exchange(talking,std::nullopt);
     try {
         const auto object=instances.find(id);
-        dispatch(object==instances.end() ? world::unknown : object->second,std::move(effects));
+        dispatch(object==instances.end() ? world::unknown : object->second,std::move(effects),id);
     } catch (...) {
         talking=std::move(previous);
         throw;

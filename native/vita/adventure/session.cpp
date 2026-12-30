@@ -25,6 +25,23 @@ bool matches(const std::vector<std::string> &names, std::string_view key)
     return std::binary_search(names.begin(),names.end(),lower(key));
 }
 
+// A script can change the party in the same dispatch that requests a new
+// area. Stage the destination with that roster without changing the live
+// party or its inventory until the new scene has loaded successfully.
+struct ArrivalParty {
+    const campaign::Snapshot &source;
+    const campaign::AreaEffects &changes;
+    std::size_t size() const
+    {
+        return changes.partyUpdate ? changes.partyUpdate->active.size() : source.party.size();
+    }
+    const campaign::Object &operator[](unsigned slot) const
+    {
+        if (changes.partyUpdate) return changes.partyUpdate->active.at(slot);
+        return source.party.at(slot);
+    }
+};
+
 bool actionSide(const world::Object &target, Vec3 feet)
 {
     // The DAV camera and imported GFF orientation use +Y as forward.
@@ -172,8 +189,9 @@ void Session::stage(const std::string &key, const std::string &tag,
     auto selection=avatar;
     if (files.templates) {
         const auto &area=load->target;
-        for (unsigned slot=1;slot<files.party.party.size();++slot) {
-            const auto &member=files.party.party.at(slot);
+        const ArrivalParty arrivals{files.party,load->effects};
+        for (unsigned slot=1;slot<arrivals.size();++slot) {
+            const auto &member=arrivals[slot];
             const auto rig=templateActorResource(member.tag);
             if (!files.hasScene(rig)) throw std::runtime_error("MISSING TRAVELING PARTY MODEL");
             const auto source=activeActorFor(area,member.tag);
@@ -211,8 +229,9 @@ void Session::prepareActors(Staging &load,const std::string &resource,unsigned p
     const auto &area=load.target;
     // The save's placement matches and already recruited members take
     // precedence. Never give a party member another copy of its gear.
-    for (unsigned slot=1;slot<std::min<unsigned>(partySize,files.party.party.size());++slot) {
-        const auto &member=files.party.party[slot];
+    const ArrivalParty arrivals{files.party,load.effects};
+    for (unsigned slot=1;slot<std::min<unsigned>(partySize,arrivals.size());++slot) {
+        const auto &member=arrivals[slot];
         const auto i=activeActorFor(area,member.tag);
         if (i==world::unknown) continue;
         const auto found=std::find_if(load.savedIds.begin(),load.savedIds.end(),
@@ -251,10 +270,11 @@ bool Session::finishTransition(Renderer *renderer)
         // Verify before uploading anything or retiring the current scene.
         if (next.partyIdentity(0)) {
             const auto *items=inventory();
-            if (!items || next.partySize()!=files.party.party.size())
+            const ArrivalParty arrivals{files.party,load->effects};
+            if (!items || next.partySize()!=arrivals.size())
                 throw std::runtime_error("SCENE PARTY SIZE OR INVENTORY MISMATCH");
             for (unsigned slot=0;slot<next.partySize();++slot) {
-                const auto id=files.party.party[slot].id;
+                const auto id=arrivals[slot].id;
                 const auto holder=items->holders.find(id);
                 const auto *identity=next.partyIdentity(slot);
                 if (!identity || holder==items->holders.end() ||
@@ -597,7 +617,17 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         state.interactive[o.record]=o.interactive=value;
     }
     for (const auto &[id,value] : effects.activeChanges) {
-        auto &o=active.objects.at(instances.at(id));
+        const auto found=instances.find(id);
+        if (found==instances.end()) {
+            // The party edit already parked this travelling actor and its
+            // equipment. Preserve deactivation on any previous area visit
+            // that registered its original placement under the same ID.
+            for (auto &[area,history] : states)
+                for (const auto &[record,object] : history.ids)
+                    if (object==id) history.active[record]=value;
+            continue;
+        }
+        auto &o=active.objects.at(found->second);
         state.active[o.record]=o.active=value;
         liveObjects.erase(id);
     }

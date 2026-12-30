@@ -519,7 +519,9 @@ Scene::ResidentChanges Session::actorsToChange(const campaign::AreaEffects &effe
 {
     Scene::ResidentChanges changes;
     for (const auto &[id,enabled] : effects.activeChanges) {
-        const auto it=residents.find(instances.at(id));
+        const auto source=instances.find(id);
+        if (source==instances.end()) continue;
+        const auto it=residents.find(source->second);
         if (it!=residents.end()) changes.emplace_back(it->second,enabled);
     }
     return changes;
@@ -568,7 +570,9 @@ Scene::PlaceableChanges Session::objectsToChange(unsigned index, const campaign:
     if (effects.placeableStates.empty() && effects.state) set(index,*effects.state);
     for (const auto &[id,next] : effects.placeableStates) set(instances.at(id),next);
     for (const auto &[id,enabled] : effects.activeChanges) {
-        const auto &o=active.objects.at(instances.at(id));
+        const auto source=instances.find(id);
+        if (source==instances.end()) continue;
+        const auto &o=active.objects.at(source->second);
         if (o.type==world::Type::placeable && scene().hasPlaceable(o.record))
             changes.push_back({o.record,{},enabled});
     }
@@ -664,8 +668,17 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
         effects.activeChanges.insert(effects.activeChanges.begin(),changes.begin(),changes.end());
         effects.actorSwitches.clear();
     }
-    for (const auto &op : effects.activeChanges)
-        if (!instances.count(op.first)) throw campaign::UnsupportedScript("Missing activation target");
+    for (const auto &[id,enabled] : effects.activeChanges) {
+        if (instances.count(id)) continue;
+        // Travelling recruits have a party rig but may have no local ARE
+        // record. Only a validated departure on this transition can consume
+        // their deactivation without a resident placement.
+        if (enabled || !effects.transition || !effects.partyUpdate || !partySlot(id) ||
+            !persistent.count(id) ||
+            std::any_of(effects.partyUpdate->active.begin(),effects.partyUpdate->active.end(),
+                        [member=id](const auto &row) { return row.id==member; }))
+            throw campaign::UnsupportedScript("Missing activation target");
+    }
     const auto wakes=wakesToChange(effects);
     if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() ||
          !effects.activeChanges.empty() || !effects.positions.empty()) &&
@@ -676,6 +689,11 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
 }
 
 bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
+{
+    return dispatch(index,std::move(effects),world::unknown);
+}
+
+bool Session::dispatch(unsigned index,campaign::AreaEffects &&effects,unsigned dialogOwner)
 {
     Orders::Update edits;
     if (effects.nextCommandSequence || !effects.commandEdits.empty() ||
@@ -688,8 +706,12 @@ bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
     validate(index,effects);
     if (effects.transition) {
         const auto request=*effects.transition;
-        const auto owner=index==world::unknown ? module.id : live(index);
-        if (request.source!=owner) throw std::runtime_error("BAD TRANSITION SOURCE");
+        // A dialogue speaker may be a travelling companion with no ARE
+        // index. Nested plot scripts execute as the controlled creature.
+        const auto owner=dialogOwner!=world::unknown ? dialogOwner :
+                         index==world::unknown ? module.id : live(index);
+        if (request.source!=owner && !(dialogOwner!=world::unknown && request.source==controlled()))
+            throw std::runtime_error("BAD TRANSITION SOURCE");
         std::string key=request.area;
         for (auto &c : key) if (c>='A' && c<='Z') c+='a'-'A';
         stage(key,request.waypoint,std::move(effects),index);

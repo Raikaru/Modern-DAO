@@ -435,6 +435,7 @@ private:
     Scene::ResidentWakes wakesToChange(const campaign::AreaEffects &effects) const;
     Scene::PlaceableChanges objectsToChange(unsigned owner, const campaign::AreaEffects &effects) const;
     bool dispatch(unsigned index, campaign::AreaEffects effects);
+    bool dispatch(unsigned index, campaign::AreaEffects &&effects,unsigned dialogOwner);
     void say(const char *text);
     void stage(const std::string &key, const std::string &tag,
                campaign::AreaEffects effects, unsigned owner);
