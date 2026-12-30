@@ -13,6 +13,7 @@ constexpr unsigned magic = 0x31415644; // DVA1
 constexpr unsigned nameTable = 0x314d414e; // NAM1
 constexpr unsigned popupTable = 0x31504f50; // POP1
 constexpr unsigned healthTable = 0x314e4c50; // PLN1
+constexpr unsigned treasureTable = 0x31525450; // PTR1
 constexpr unsigned itemTable = 0x31495455; // UTI1
 constexpr unsigned perceptionTable = 0x31435250; // PRC1
 using binary::require;
@@ -185,12 +186,16 @@ std::optional<Placeable> Interactions::describePlaceable(const world::Area &area
         instance.autoRemoveKey = lock.autoRemoveKey != 0;
         instance.keyName = area.text(lock.keyName);
     }
-    if ((!popupTexts.empty() || !placeableHealth.empty()) && !area.objects.empty()) {
+    if ((!popupTexts.empty() || !placeableHealth.empty() || !placeableTreasure.empty()) && !area.objects.empty()) {
         const auto key = std::string(area.text(area.objects.front().resource));
         const auto group = popupTexts.find(key);
         if (group != popupTexts.end()) {
             const auto row = group->second.find(object.record);
             if (row != group->second.end()) instance.popup = &row->second;
+        }
+        if (const auto entries=placeableTreasure.find(key);entries!=placeableTreasure.end()) {
+            const auto row=entries->second.find(object.record);
+            if (row!=entries->second.end()) instance.treasure=row->second;
         }
         const auto values = placeableHealth.find(key);
         if (values != placeableHealth.end()) {
@@ -308,6 +313,22 @@ world::Bytes Interactions::encode() const
             }
         }
     }
+    if (!placeableTreasure.empty()) {
+        require(placeableTreasure.size()<=areas.size());
+        out.number(treasureTable);
+        out.count(placeableTreasure);
+        for (const auto &[area,rows] : placeableTreasure) {
+            require(std::binary_search(areas.begin(),areas.end(),area));
+            require(!rows.empty() && rows.size()<=65536);
+            out.write(area);
+            out.count(rows);
+            for (const auto &[record,value] : rows) {
+                out.number(record);
+                out.number(value.rank);
+                out.number(value.category);
+            }
+        }
+    }
     if (!itemTemplates.empty()) {
         out.number(itemTable);
         require(itemTemplates.size() <= 32768);
@@ -413,6 +434,21 @@ Interactions Interactions::decode(const world::Bytes &bytes)
         }
         if (in.pos == bytes.size()) return result;
         extension = in.number();
+    }
+    if (extension == treasureTable) {
+        for (auto n=in.count(unsigned(result.areas.size()),1);n;--n) {
+            const auto area=in.text();
+            require(std::binary_search(result.areas.begin(),result.areas.end(),area));
+            auto [it,inserted]=result.placeableTreasure.try_emplace(area);
+            require(inserted);
+            for (auto k=in.count(65536,1);k;--k) {
+                const auto record=in.number();
+                const Treasure row{int(in.number()),int(in.number())};
+                require(it->second.emplace(record,row).second);
+            }
+        }
+        if (in.pos==bytes.size()) return result;
+        extension=in.number();
     }
     if (extension == itemTable) {
         for (auto n = in.count(32768,1); n; --n) {

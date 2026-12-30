@@ -58,6 +58,9 @@ struct InstanceName {
     unsigned ref{~0u};
     std::string literal;
 };
+struct Treasure {
+    int rank{}, category{};
+};
 struct Placeable {
     int baseType{}, state{}, action{};
     bool interactive{}, plot{};
@@ -67,6 +70,7 @@ struct Placeable {
     const std::vector<InteractionState> *states{};
     const InstanceName *popup{};
     std::optional<int> health, maxHealth;
+    Treasure treasure;
 };
 struct Transition {
     std::string area, waypoint;

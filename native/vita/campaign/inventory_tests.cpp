@@ -71,6 +71,7 @@ void ownership()
     data.holders.at(5).statue = true;
     data.holders.at(5).treasureCategory = 7;
     data.holders.at(7).treasureCategory = 4;
+    data.holders.at(7).rank = 3;
     data.holders.at(5).roam = {{1,2,3},17.5f};
     data.holders.at(5).rank = 2;
     data.holders.at(5).nameId = 23;
@@ -144,7 +145,8 @@ void ownership()
     check(actor.itemsScaled && !restored.holders.at(6).itemsScaled,"Saved equipment scaling flag");
     check(actor.statue && !restored.holders.at(6).statue,"Saved statue state");
     check(actor.treasureCategory == 7 && !restored.holders.at(6).treasureCategory &&
-          restored.holders.at(7).treasureCategory == 4,"Saved and default treasure categories");
+          restored.holders.at(7).treasureCategory == 4 && restored.holders.at(7).rank==3,
+          "Saved and default treasure categories and rank");
     check(actor.roam.center == ScriptVector{1,2,3} && actor.roam.radius == 17.5f &&
           !restored.holders.at(6).roam.radius,"Saved roaming center and distance");
     check(actor.nameId == 23 && actor.nameOverride == "h\xc3\xa9ro" &&
@@ -239,6 +241,7 @@ void treasure()
 {
     auto saved = fixture();
     saved.holders.at(7).treasureCategory = 2;
+    saved.holders.at(7).rank = 0;
     Inventory placed;
     auto &wolf = placed.holders[10];
     wolf.type = OBJECT_TYPE_CREATURE;
@@ -252,6 +255,12 @@ void treasure()
     ctx.templateInventory = &placed;
     AreaEvent event{1019,5};
     event.objects = {7};
+    ctx.lookupPlaceable=[](unsigned id) -> std::optional<Placeable> {
+        if (id!=7) return {};
+        Placeable entry;
+        entry.treasure={3,1};
+        return entry;
+    };
     const auto rows = Program()
         .self().call(315,1).record("creature")
         .self().call(817,1).record("nonplaceable")
@@ -261,6 +270,12 @@ void treasure()
     check(rows.locals.at(0).value == 5 && rows.locals.at(1).value == 0 &&
           rows.locals.at(2).value == 2 && rows.locals.at(3).value == 0 &&
           rows.locals.at(4).value == 0,"Creature and placeable treasure lookup");
+    auto readRank=[&] { return Program().eventArg(0).call(818,1).record("rank").run(ctx,event).locals.at(0).value; };
+    check(readRank()==0,"Explicit saved rank zero must override a placed rank");
+    saved.holders.at(7).rank=5;
+    check(readRank()==5,"Saved placeable rank");
+    saved.holders.at(7).rank.reset();
+    check(readRank()==3,"Older save falls back to the area rank");
 }
 
 void statue()

@@ -289,6 +289,11 @@ void exploration()
 
 void conversions()
 {
+    const auto powers=Program().scalar(3).scalar(2).call(35,2).text("power").self().call(67,3)
+        .scalar(-1).scalar(0).call(35,2).text("singular").self().call(67,3)
+        .scalar(-1).scalar(2).call(35,2).text("fraction").self().call(67,3).run(source());
+    check(powers.reals.size()==3 && powers.reals[0].value==8 && powers.reals[1].value==0 &&
+          powers.reals[2].value==.5f,"Power argument order and zero handling");
     auto folded=Program().text("Az-_01.B").call(98,1).text("lower").self().call(70,3)
         .text("Az-_01.b").call(97,1).text("upper").self().call(70,3)
         .text("").call(98,1).text("empty").self().call(70,3).run(source());

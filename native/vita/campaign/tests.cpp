@@ -336,6 +336,15 @@ void areaScripts()
           restored.placeableHealth.at("village").at(3).current == 0);
     for (size_t i = prompted.size()+1; i < durability.size(); ++i)
         reject([&] { Interactions::decode(Bytes(durability.begin(),durability.begin()+i)); });
+    check(restored.placeableTreasure.empty());
+    prompts.placeableTreasure["court"][3] = {1,12};
+    prompts.placeableTreasure["village"][3] = {-2,0};
+    const auto ranks=prompts.encode();
+    const auto treasure=Interactions::decode(ranks);
+    check(treasure.encode()==ranks && treasure.placeableTreasure.at("court").at(3).category==12 &&
+          treasure.placeableTreasure.at("village").at(3).rank==-2);
+    for (size_t i=durability.size()+1;i<ranks.size();++i)
+        reject([&] { Interactions::decode(Bytes(ranks.begin(),ranks.begin()+i)); });
     auto &item = pack.itemTemplates["medal"];
     item.resource = item.tag = "medal";
     item.traits.emplace().hasRunes = false;
@@ -1294,6 +1303,14 @@ void queuedUse()
     AreaEvent event{1019,8};
     event.objects = {5,9};
     rules.placeableHealth["fixture"][1] = {10,50};
+    rules.placeableTreasure["fixture"][1] = {3,12};
+    const auto rewards = test::Program()
+        .eventArg(0).call(818,1).record("rank")
+        .eventArg(0).call(817,1).record("category")
+        .eventArg(1).call(818,1).record("empty")
+        .self().call(818,1).record("wrong").run(context,event);
+    check(rewards.locals.size()==4 && rewards.locals[0].value==3 && rewards.locals[1].value==12 &&
+          !rewards.locals[2].value && !rewards.locals[3].value);
     const auto traps = test::Program()
         .integer(1).eventArg(0).call(416,2)
         .integer(0).eventArg(0).call(416,2)

@@ -76,7 +76,7 @@ enum AreaCommand {
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
-    Abs = 26, FAbs = 27, GetTime = 705,
+    Abs = 26, FAbs = 27, Pow = 35, GetTime = 705,
     HasAchievementId = 603, UnlockAchievementId = 616, IncrementAchievement = 617,
     AchievementCount = 618, HasAchievement = 629, UnlockAchievement = 638,
     LogStoryEvent = 837,
@@ -110,7 +110,7 @@ enum AreaCommand {
     IsObjectValid = 206, GetObjectType = 207,
     GetHealth = 233, GetMaxHealth = 235, IsDead = 237, ClearAmbientDialogs = 626,
     PlaySound = 477, PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485,
-    GetCreatureTreasureCategory = 315, GetPlaceableTreasureCategory = 817,
+    GetCreatureTreasureCategory = 315, GetPlaceableTreasureCategory = 817, GetPlaceableTreasureRank = 818,
     ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, GetNameStrRef = 838, SetPosition = 22,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
@@ -3509,12 +3509,21 @@ public:
             // forwarding the message to the player or the log.
             arity(3); (void)text(); (void)integer(); (void)real(); break;
         case SetPosition: arity(3); setPosition(); break;
-        case GetCreatureTreasureCategory: case GetPlaceableTreasureCategory: {
+        case GetCreatureTreasureCategory: case GetPlaceableTreasureCategory: case GetPlaceableTreasureRank: {
             arity(1);
-            const auto *holder = context.holder(object());
-            const int type = id == GetCreatureTreasureCategory
-                ? ScriptConst::OBJECT_TYPE_CREATURE : ScriptConst::OBJECT_TYPE_PLACEABLE;
-            vm.StackPushInteger(holder && holder->type == type ? holder->treasureCategory : 0);
+            const auto target=object();
+            const auto *holder=context.holder(target);
+            const bool rank=id==GetPlaceableTreasureRank;
+            int value=0;
+            if (id==GetCreatureTreasureCategory) {
+                if (holder && holder->type==ScriptConst::OBJECT_TYPE_CREATURE) value=holder->treasureCategory;
+            } else if (holder && holder->type==ScriptConst::OBJECT_TYPE_PLACEABLE && (!rank || holder->rank)) {
+                value=rank ? *holder->rank : holder->treasureCategory;
+            } else if (target==context.owner.id || context.lookupPlaceable) {
+                if (const auto placed=placeableFor(target))
+                    value=rank ? placed->treasure.rank : placed->treasure.category;
+            }
+            vm.StackPushInteger(value);
             break;
         }
         case GetNameStrRef: {
@@ -3933,6 +3942,12 @@ public:
             break;
         }
         case FAbs: arity(1); vm.StackPushFloat(std::fabs(real())); break;
+        case Pow: {
+            arity(2);
+            const float base=real(), exponent=real();
+            vm.StackPushFloat(base==0 && exponent<0 ? 0.f : std::pow(base,exponent));
+            break;
+        }
         case Abs: {
             arity(1);
             const auto n = integer();

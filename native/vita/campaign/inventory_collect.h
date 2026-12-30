@@ -379,6 +379,8 @@ class InventoryCollector {
         if (type == ScriptConst::OBJECT_TYPE_CREATURE) loadCreature(owner,row);
         if (row.has(SavegameObjectTreasureGroup))
             owner.treasureCategory = int(row.number(SavegameObjectTreasureGroup));
+        if (type==ScriptConst::OBJECT_TYPE_PLACEABLE && row.has(SavegameObjectRank))
+            owner.rank = int(row.number(SavegameObjectRank));
         if (type != ScriptConst::OBJECT_TYPE_CREATURE) return;
         if (row.has(SavegameEquipmentActiveSet)) owner.activeSet = row.number(SavegameEquipmentActiveSet);
         if (row.has(SavegameEquipmentItems))

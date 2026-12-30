@@ -122,12 +122,20 @@ std::optional<std::int16_t> healthField(const convert::Gff3::Record &fields,cons
     if (it->second.word(0) != 3) throw std::runtime_error("Expected signed placeable health");
     return it->second.get<std::int16_t>(8);
 }
+std::optional<int> treasureField(const convert::Gff3::Record &fields,const char *name)
+{
+    const auto it=fields.find(name);
+    if (it==fields.end()) return {};
+    if (it->second.word(0)!=5) throw std::runtime_error("Expected signed placeable treasure field");
+    return int(it->second.word(8));
+}
 void collectAreas(const Installation &game, const std::string &dir, Interactions &out)
 {
     std::set<std::string> handlers{"trigger_core","placeable_core"};
     struct Labels {
         std::optional<InstanceName> name, popup;
         std::optional<std::int16_t> current, maximum;
+        std::optional<int> rank, category;
     };
     std::map<std::string,Labels> templates;
     for (const auto &file : std::filesystem::directory_iterator(dir)) {
@@ -148,12 +156,16 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
             const bool placeable = obj.type == world::Type::placeable;
             auto popup = placeable ? locName(placements,obj.record,"LocPopupText") : std::nullopt;
             std::optional<std::int16_t> current, maximum;
+            std::optional<int> rank, category;
             if (placeable) {
                 const auto row = placements.record(obj.record);
                 current = healthField(row,"Health");
                 maximum = healthField(row,"MaxHealth");
+                rank = treasureField(row,"Rank");
+                category = treasureField(row,"TreasureCategory");
             }
-            if (!location && (!label || (placeable && (!popup || !current || !maximum))) && obj.resource) {
+            if (!location && (!label || (placeable && (!popup || !current || !maximum || !rank || !category))) &&
+                obj.resource) {
                 const auto fileName = std::string(area.text(obj.resource)) + (creature ? ".utc" : ".utp");
                 auto [entry,fresh] = templates.try_emplace(fileName);
                 if (fresh && game.contains(fileName)) {
@@ -165,16 +177,22 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
                         const auto row = definition.record(0);
                         entry->second.current = healthField(row,"Health");
                         entry->second.maximum = healthField(row,"MaxHealth");
+                        entry->second.rank = treasureField(row,"Rank");
+                        entry->second.category = treasureField(row,"TreasureCategory");
                     }
                 }
                 if (!label) label = entry->second.name;
                 if (!popup) popup = entry->second.popup;
                 if (!current) current = entry->second.current;
                 if (!maximum) maximum = entry->second.maximum;
+                if (!rank) rank = entry->second.rank;
+                if (!category) category = entry->second.category;
             }
             // CCPlaceable starts at 0/0. LoadTemplate precedes ReadFields,
             // so an explicit zero on the placement overrides a live UTP.
             if (placeable) out.placeableHealth[name][obj.record] = {current.value_or(0),maximum.value_or(0)};
+            if (placeable && (rank.value_or(0) || category.value_or(0)))
+                out.placeableTreasure[name][obj.record] = {rank.value_or(0),category.value_or(0)};
             if (label && (!label->literal.empty() || (label->ref && label->ref != ~0u)))
                 out.names[name].emplace(obj.record,std::move(*label));
             if (popup && (!popup->literal.empty() || (popup->ref && popup->ref != ~0u)))

@@ -459,7 +459,8 @@ void Inventory::validate() const
         ensure(creature || (row.roam.center == ScriptVector{} && !row.roam.radius &&
                             !row.roam.timerMs && !row.roam.returning));
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
-                            !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
+                            !row.combatantType && (!row.rank || row.type==OBJECT_TYPE_PLACEABLE) &&
+                            !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
                             !row.templateWeaponsDrawn && !row.noPermanentDeath && !row.pooledCreature &&
                             !row.itemsScaled && !row.statue && row.controllable && !row.money && row.bodyBagId == ~0u &&
