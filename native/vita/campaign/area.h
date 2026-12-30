@@ -391,6 +391,7 @@ struct AreaEffects {
     std::vector<MinimapLink> minimapLinks;
     std::optional<unsigned> revealArea;
     std::map<unsigned,AchievementProgress> achievements;
+    std::vector<StoryEvent> story;
     ApprovalChanges approvalChanges;
     std::vector<std::pair<unsigned,int>> approvalNotices;
     std::optional<StageSelection> stage;

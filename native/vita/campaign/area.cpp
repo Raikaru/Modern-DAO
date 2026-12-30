@@ -76,6 +76,7 @@ enum AreaCommand {
     Abs = 26, FAbs = 27, GetTime = 705,
     HasAchievementId = 603, UnlockAchievementId = 616, IncrementAchievement = 617,
     AchievementCount = 618, HasAchievement = 629, UnlockAchievement = 638,
+    LogStoryEvent = 837,
     StringToInt = 51, FloatToString = 52, StringToFloat = 53, ObjectToString = 54, VectorToString = 55,
     IntToHexString = 57, HexStringToInt = 58, ClearAllCommands = 538,
     SetRoamLocation = 824, SetRoamRadius = 825, GetRoamLocation = 826,
@@ -3784,6 +3785,17 @@ public:
             arity(1);
             const auto n = integer();
             vm.StackPushInteger(n < 0 ? int(0u - unsigned(n)) : n);
+            break;
+        }
+        case LogStoryEvent: {
+            arity(1);
+            const auto eventId = integer();
+            if (eventId > 0 && context.progression) {
+                // SaveGame appends each occurrence, even when another
+                // story entry with the same title already exists.
+                const auto seconds = std::max(0,context.worldSeconds.value_or(0));
+                out.story.push_back({unsigned(eventId),unsigned(seconds)});
+            }
             break;
         }
         case HasAchievementId: case UnlockAchievementId: case IncrementAchievement:

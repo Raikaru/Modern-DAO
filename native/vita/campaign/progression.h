@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace dao::vita::campaign {
 struct AreaEffects;
@@ -56,6 +57,12 @@ struct TrainingState {
     }
 };
 
+// The deterministic part of SavegameStorySoFarEventList. The script log
+// command supplies no screenshot. A wall clock belongs to a save exporter.
+struct StoryEvent {
+    unsigned id, playSeconds;
+};
+
 // Live changes over the immutable actor snapshot and authored area data.
 // The host applies these only after a successful complete event or turn.
 struct Progression {
@@ -64,6 +71,7 @@ struct Progression {
     std::map<unsigned, Quickslots> quickslots;
     TrainingState training;
     std::map<unsigned,AchievementProgress> achievements;
+    std::vector<StoryEvent> story;
     ApprovalChanges approvalChanges;
     std::set<unsigned> exploredAreas; // full-map reveals keyed by live area ID
     std::map<unsigned,bool> lookAtEnabled;

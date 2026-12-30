@@ -246,6 +246,24 @@ void achievements()
           "Achievement increments cap at the threshold without repeat awards");
 }
 
+void storyEvents()
+{
+    auto ctx = source();
+    Progression state;
+    ctx.progression = &state;
+    ctx.worldSeconds = 153;
+    auto turn = Program().integer(-1).call(837,1).integer(43).call(837,1)
+                         .integer(0).call(837,1).integer(43).call(837,1).run(ctx);
+    check(state.story.empty() && turn.story.size()==2 && turn.captures.empty(),
+          "Positive story entries stage independently of screenshots");
+    state.apply(turn);
+    ctx.worldSeconds = 181;
+    state.apply(Program().integer(51).call(837,1).run(ctx));
+    check(state.story.size()==3 && state.story.at(0).id==43 && state.story[1].id==43 &&
+          state.story[1].playSeconds==153 && state.story[2].id==51 &&
+          state.story[2].playSeconds==181,"Story log preserves order, duplicates and playing time");
+}
+
 void exploration()
 {
     auto ctx = source();
@@ -304,6 +322,7 @@ int main() try
     groups();
     tutorial();
     achievements();
+    storyEvents();
     exploration();
     conversions();
     return 0;

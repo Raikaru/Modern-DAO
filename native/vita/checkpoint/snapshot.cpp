@@ -188,6 +188,10 @@ class StateDigest {
         fields(v.levels,v.memberships,v.quickslots);
         if (modern) {
             if (!v.approvalChanges.empty()) fields(v.approvalChanges);
+            if (!v.story.empty()) {
+                fields(unsigned(v.story.size()));
+                for (const auto &event : v.story) fields(event.id,event.playSeconds);
+            }
             fields(v.exploredAreas,v.lookAtEnabled,unsigned(v.achievements.size()));
             for (const auto &[id,a] : v.achievements) fields(id,a.count,a.unlocked);
         }

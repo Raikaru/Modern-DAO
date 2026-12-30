@@ -46,6 +46,7 @@ void Progression::apply(const AreaEffects &effects)
         if (entry.lookAtEnabled) lookAtEnabled[id] = *entry.lookAtEnabled;
     }
     for (const auto &[id,entry] : effects.achievements) achievements[id] = entry;
+    story.insert(story.end(),effects.story.begin(),effects.story.end());
     for (const auto &[id,entry] : effects.approvalChanges) approvalChanges[id] = entry;
     if (effects.revealArea) exploredAreas.insert(*effects.revealArea);
     if (effects.training) training = *effects.training;
