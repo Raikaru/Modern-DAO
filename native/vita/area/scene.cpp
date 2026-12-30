@@ -264,10 +264,11 @@ void Scene::reset()
     facing = yaw;
     animate(cycles[0],0);
     for (unsigned i=0; i<followers.size(); ++i) {
-        const auto &record = assets.follower(i+1);
+        const auto &record = followerRecord(i+1);
         auto &ally = followers[i];
         ally.reset(*world,record,assets.header.radius,yaw,assets.waypointArrival,{followers.data(),i});
         followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),record.radius);
+        if (partyResident(i+1)!=~0u) followResident(i+1,false);
         animate(cycles[i+1],i+1);
     }
     std::array<bool,Population::capacity> sampled{};
@@ -288,6 +289,7 @@ void Scene::tick(Input input, Physics::Clock clock)
     previous = currentView();
     ++ticks;
     for (auto &v : visitors) {
+        if (v.partySlot) continue;
         v.changed = std::exchange(v.pending,false);
         if (v.pendingMove && (!v.moved || v.running!=v.pendingRun)) v.movementStart = ticks-1;
         v.running = v.pendingRun;
@@ -333,8 +335,10 @@ void Scene::tick(Input input, Physics::Clock clock)
         travel[i+1] = member.travelled;
         if (const auto turn = std::exchange(partyTurn[i+1],{}); turn && member.travelled<=.001f)
             ally.face(*turn);
-        if (member.moves)
-            followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),assets.follower(i+1).radius);
+        if (partyResident(i+1)!=~0u)
+            followResident(i+1,member.travelled>.001f);
+        else if (member.moves)
+            followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),followerRecord(i+1).radius);
         counts.companionMoves += member.moves;
         counts.companionBlocked += member.blocked;
         counts.companionTravelled += member.travelled;
@@ -470,6 +474,7 @@ bool Scene::Cycle::advance(float stride, const Header &h)
 
 void Scene::animate(const Cycle &cycle, unsigned slot)
 {
+    if (partyParts[slot].empty()) return;
     const auto &h = assets.header;
     if (!h.bones) return;
     if (slot>=2) {
@@ -629,12 +634,117 @@ std::optional<float> Scene::residentYaw(unsigned index) const
     return visitors[index].yaw;
 }
 
+unsigned Scene::partyResident(unsigned slot) const
+{
+    const auto first = partySize()-unsigned(recruits.size());
+    return slot<first || slot>=partySize() ? ~0u : recruits[slot-first];
+}
+
+const PartyMember &Scene::followerRecord(unsigned slot) const
+{
+    const auto index = partyResident(slot);
+    return index==~0u ? assets.follower(slot) : assets.population.residents[index].actor;
+}
+
+bool Scene::promoteResident(unsigned index)
+{
+    const auto feet = residentFeet(index);
+    if (!feet || partySize()>=PartyRoster::capacity) return false;
+    auto &v = visitors[index];
+    if (v.prone || v.partySlot || !v.supported()) return false;
+    auto record = assets.population.residents[index].actor;
+    record.spawn[0] = feet->x;
+    record.spawn[1] = feet->y;
+    record.spawn[2] = feet->z;
+    record.yaw = v.yaw;
+    const auto slot = partySize();
+    // Reserve all growing buffers before changing the collision world.
+    followers.reserve(PartyRoster::capacity-1);
+    recruits.reserve(PartyRoster::capacity-1);
+    const auto action = motionSlot(MotionActor::resident(index));
+    if (action<playback.size() && playback[action].walk!=~0u) prepareMotion(action);
+    Follower ally;
+    world->setPlacementActive(v.body,false);
+    try {
+        ally.reset(*world,record,assets.header.radius,facing,false,{followers.data(),slot-1},true);
+    } catch (const std::runtime_error &) {
+        world->setPlacementActive(v.body,true);
+        return false;
+    } catch (...) {
+        world->setPlacementActive(v.body,true);
+        throw;
+    }
+    followers.push_back(ally);
+    recruits.push_back(index);
+    v.partySlot = slot;
+    partyTurn[slot].reset();
+    partyMoved[slot] = false;
+    followerGround[slot-1] = v.ground;
+    previous.followers[slot-1] = {*feet,v.yaw,v.ground};
+    return true;
+}
+
+void Scene::followResident(unsigned slot, bool moved)
+{
+    const auto index = partyResident(slot);
+    auto &v = visitors[index];
+    const auto feet = partyFeet(slot);
+    const auto yaw = partyYaw(slot);
+    const bool changed = moved || yaw!=v.yaw || length(sub(feet,vec(v.model.data()+12)))>0;
+    if (changed) {
+        v.beginChange();
+        v.yaw = yaw;
+        v.model = place(feet,yaw);
+        support(v,feet,followerRecord(slot).radius);
+        followerGround[slot-1] = v.ground;
+    }
+    v.changed = std::exchange(v.pending,false);
+    if (moved && (!v.moved || v.running)) v.movementStart = ticks-1;
+    v.moved = moved;
+    v.pendingMove = v.running = false;
+}
+
+bool Scene::demoteResident(unsigned index)
+{
+    if (index>=visitors.size()) return false;
+    auto &v = visitors[index];
+    const auto slot = v.partySlot;
+    if (!slot) return false;
+    const auto feet = partyFeet(slot);
+    const auto &record = followerRecord(slot);
+    const auto cap = port::physics::creatureCapsule(record.height,record.radius,false);
+    const auto ground = world->standAt(feet,cap,v.body);
+    if (!ground || length(sub(feet,*ground))>port::physics::stepOffset) return false;
+    for (unsigned i=0; i<partySize(); ++i) {
+        if (i==slot) continue;
+        const auto other = i ? port::physics::creatureCapsule(followerRecord(i).height,
+                                                               followerRecord(i).radius,true) :
+                               port::physics::creatureCapsule(assets.header.height,assets.header.radius,true);
+        if (capsulesOverlap(feet,cap,partyFeet(i),other)) return false;
+    }
+    world->positionResident(v.body,feet,cap);
+    world->setPlacementActive(v.body,true);
+    v.partySlot = 0;
+    v.moved = false;
+    for (unsigned i=slot+1; i<partySize(); ++i) {
+        visitors[partyResident(i)].partySlot = i-1;
+        partyTurn[i-1] = partyTurn[i];
+        partyMoved[i-1] = partyMoved[i];
+        followerGround[i-2] = followerGround[i-1];
+        previous.followers[i-2] = previous.followers[i-1];
+    }
+    recruits.erase(recruits.begin()+(slot-(partySize()-unsigned(recruits.size()))));
+    followers.erase(followers.begin()+(slot-1));
+    return true;
+}
+
 bool Scene::setResidentYaw(unsigned index, float radians)
 {
     const auto feet = residentFeet(index);
     if (!feet || !std::isfinite(radians)) return false;
     auto &v = visitors[index];
     if (v.yaw==radians) return true;
+    if (v.partySlot) followers[v.partySlot-1].face(radians);
     v.beginChange();
     v.yaw = radians;
     // The upright collision capsule is invariant under a yaw rotation.
@@ -664,7 +774,7 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
         const auto body = [](const auto &a) {
             return port::physics::creatureCapsule(a.height,a.radius,true);
         };
-        const auto other = slot ? body(assets.follower(slot)) : body(assets.header);
+        const auto other = slot ? body(followerRecord(slot)) : body(assets.header);
         const auto hit = [&](float t) {
             return capsulesOverlap(add(start,mul(d,unit(t))),cap,p,other);
         };
@@ -683,7 +793,7 @@ bool Scene::canStandResident(unsigned index, Vec3 target) const
 {
     if (index>=visitors.size()) return false;
     const auto &v = visitors[index];
-    if (!v.active || v.prone) return false;
+    if (!v.active || v.prone || v.partySlot) return false;
     const auto &a = assets.population.residents[index].actor;
     const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
     const auto feet = world->standAt(target,cap,v.body);
@@ -695,7 +805,7 @@ PlayerStep Scene::stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy
 {
     if (index>=visitors.size()) return {feet};
     const auto &v = visitors[index];
-    if (!v.active || v.prone) return {feet};
+    if (!v.active || v.prone || v.partySlot) return {feet};
     const auto &a = assets.population.residents[index].actor;
     const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
     auto step = world->stepFrom(feet,cap,dx,dy,v.body);
@@ -752,13 +862,14 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
     // and the final set of capsules, including simultaneous activations.
     for (unsigned i=0; i<visitors.size(); ++i) {
         const auto &v = visitors[i];
+        if (v.partySlot && !target[i]) return reject(i);
         if (!target[i] || v.active || v.prone) continue;
         if (!v.supported()) return reject(i);
         const auto p = vec(v.model.data()+12);
         const auto cap = capsule(assets.population.residents[i].actor);
         if (capsulesOverlap(p,cap,world->feet(),capsule(assets.header,true))) return reject(i);
         if (checkFollower) for (unsigned j=1; j<partySize(); ++j)
-            if (capsulesOverlap(p,cap,partyFeet(j),capsule(assets.follower(j),true))) return reject(i);
+            if (capsulesOverlap(p,cap,partyFeet(j),capsule(followerRecord(j),true))) return reject(i);
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &other = visitors[j];
             if (j==i || !target[j] || other.prone || !other.supported()) continue;
@@ -939,6 +1050,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         for (auto j : partyParts[0]) show(j,distance*distance,0);
     }
     for (unsigned i=1; i<partySize(); ++i) {
+        if (partyParts[i].empty()) continue; // A recruit is drawn once by its original rig.
         const auto &ally = view.followers[i-1];
         const auto &member = assets.follower(i);
         const auto height = member.height;
@@ -1058,7 +1170,8 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
                 if (npc >= 0) {
                     const auto &resident = visitors[v.object];
                     model = multiply(interpolate(resident) ? resident.display : resident.model,model);
-                    ++counts.residentDraws;
+                    if (resident.partySlot) ++counts.companionDraws;
+                    else ++counts.residentDraws;
                 } else {
                     model = multiply(bodies[v.object],model);
                     if (v.object) ++counts.companionDraws;

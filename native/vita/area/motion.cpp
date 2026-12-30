@@ -45,7 +45,11 @@ unsigned Scene::motionSlot(MotionActor actor) const
     case MotionActor::Role::hero:
         return !actor.index ? heroSlot : none;
     case MotionActor::Role::companion:
-        return actor.index<followers.size() ? companionSlot+actor.index : none;
+        if (actor.index<followers.size()) {
+            const auto index = partyResident(actor.index+1);
+            return index==none ? companionSlot+actor.index : firstResident+index;
+        }
+        break;
     case MotionActor::Role::resident:
         if (actor.index<visitors.size() && assets.rigFor(actor.index)<actorLimit)
             return firstResident+actor.index;

@@ -249,7 +249,7 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
             if (occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)))
                 return reject(o.record);
             if (!staging) for (unsigned slot=1; slot<partySize(); ++slot) {
-                const auto &a = assets.follower(slot);
+                const auto &a = followerRecord(slot);
                 if (occupied(actor,partyFeet(slot),creatureCapsule(a.height,a.radius,true)))
                     return reject(o.record);
             }

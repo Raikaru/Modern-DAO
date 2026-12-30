@@ -1,4 +1,6 @@
 #include "../area/stream.h"
+#include "../area/scene.h"
+#include "../area/collision_pack.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -54,7 +56,13 @@ void fixture(const Scratch &out, const std::string &name, bool avatar, bool resi
     h.spawn[0] = avatar ? 0 : 19;
     h.fps = avatar ? 15 : 30;
     h.textureBytes = h.textures*4;
-    const Bytes collision(16,avatar ? 12 : 34);
+    dao::collision::Area world;
+    auto &platform = world.actors.emplace_back();
+    platform.pose.position = {h.spawn[0],0,-.5f};
+    auto &shape = platform.shapes.emplace_back();
+    shape.extents = {10,10,.5f};
+    shape.mask = 0x20;
+    const auto collision = packCollision(world);
     h.collisionBytes = unsigned(collision.size());
     h.collisionCrc32 = crc32(collision.data(),collision.size());
     out.write(name+".bin",collision);
@@ -92,7 +100,7 @@ void fixture(const Scratch &out, const std::string &name, bool avatar, bool resi
     if (resident) {
         Population population{};
         population.count = 1;
-        population.residents[0] = {{first+parts,heroBones,{2,0,0},0,1.8f,.35f},1};
+        population.residents[0] = {{first+parts,heroBones,{20,0,0},0,1.8f,.35f},1};
         append(data,population);
     }
     data.insert(data.end(),h.textureBytes,avatar ? 56 : 78);
@@ -139,7 +147,8 @@ void replacement()
         auto p = AssetPack::loadResource(path,"start",true,0,avatar);
         p.validate();
         check(p.header.spawn[0]==19 && p.header.height==1.55f && p.header.fps==15 &&
-              p.collision.front()==34 && p.population.count==unsigned(resident),"World or capsule mismatch");
+              p.collision==AssetPack::loadResource(path,"start",false).collision &&
+              p.population.count==unsigned(resident),"World or capsule mismatch");
         check(p.header.meshes==3+unsigned(resident) && p.meshes[1].firstSkin==0 &&
               p.meshes[2].firstVertex==6 && p.vertices[3].x==100 &&
               p.texels[p.textures[p.meshes[2].texture].offset]==56,"Wrong hero geometry or texture");
@@ -164,6 +173,24 @@ void replacement()
         try { AssetPack::loadResource(path,"start",true,0,{path,"start"}); }
         catch (const std::runtime_error &) { rejected = true; }
         check(rejected,"Ordinary map accepted as an avatar");
+        if (!resident) continue;
+        Scene scene(std::move(p));
+        const auto feet = scene.residentFeet(0);
+        const auto ally = MotionActor::party(1);
+        check(feet && scene.playMotion(MotionActor::resident(0),"base") &&
+              scene.promoteResident(0) && !scene.promoteResident(0) &&
+              scene.partySize()==2 && scene.partyResident(1)==0 && scene.hasMotion(ally,"base") &&
+              scene.partyFeet(1).x==feet->x && scene.partyFeet(1).y==feet->y &&
+              scene.partyFeet(1).z==feet->z,"Promotion lost position or action");
+        check(!scene.setResidentActive(0,false) && !scene.moveResident(0,.1f,0).accepted,
+              "Resident control leaked into party");
+        for (unsigned i=0; i<48; ++i) scene.tick({0,.8f});
+        const auto end = scene.partyFeet(1);
+        check(scene.stats().companionTravelled>0 && scene.demoteResident(0) &&
+              !scene.demoteResident(0) && scene.partySize()==1 && scene.partyResident(1)==~0u &&
+              scene.residentFeet(0)->x==end.x && scene.residentFeet(0)->y==end.y &&
+              scene.residentFeet(0)->z==end.z && scene.setResidentActive(0,false) &&
+              scene.setResidentActive(0,true),"Demotion lost controller support");
     }
 }
 } // namespace

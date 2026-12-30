@@ -21,7 +21,7 @@ public:
                                 const Follower *self = nullptr) const;
     };
     void reset(const Physics &world, const PartyMember &record, float leaderRadius, float leaderYaw,
-               bool waypointArrival = false, Neighbors placed = {});
+               bool waypointArrival = false, Neighbors placed = {}, bool keepFeet = false);
     Update tick(const Physics &world, Neighbors party = {});
     void toggle() { hold = !hold; }
     bool waiting() const { return hold; }

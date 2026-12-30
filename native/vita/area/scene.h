@@ -68,6 +68,11 @@ public:
     float partyYaw(unsigned slot) const { return slot ? followers.at(slot-1).yaw() : facing; }
     // Applied on the next tick if that follower remains stationary.
     bool faceParty(unsigned slot, Vec3 target);
+    // Runtime recruits keep their placement, model, motion clock and
+    // campaign identity. The session owns inventory and script state.
+    bool promoteResident(unsigned index);
+    bool demoteResident(unsigned index);
+    unsigned partyResident(unsigned slot) const;
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
@@ -202,11 +207,14 @@ private:
         bool pending = false, pendingMove = false, changed = false, moved = false;
         bool pendingRun = false, running = false;
         unsigned movementStart = 0;
+        unsigned partySlot = 0; // Zero while controlled as a resident.
         gfx::Matrix display{};
         void beginChange();
     };
     bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const;
     void support(Visitor &v, Vec3 feet, float radius);
+    const PartyMember &followerRecord(unsigned slot) const;
+    void followResident(unsigned slot, bool moved);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true) const;
@@ -260,6 +268,7 @@ private:
 #endif
     std::array<std::vector<unsigned>,PartyRoster::capacity> partyParts;
     std::vector<Follower> followers;
+    std::vector<unsigned> recruits;
     unsigned actorLimit;
     std::vector<Visitor> visitors;
     unsigned drawSlots = 0;

@@ -72,7 +72,7 @@ std::optional<Vec3> arrival(const Physics &world, Vec3 preferred,
 } // namespace
 
 void Follower::reset(const Physics &world, const PartyMember &record, float leaderRadius,
-                     float leaderYaw, bool waypointArrival, Neighbors placed)
+                     float leaderYaw, bool waypointArrival, Neighbors placed, bool keepFeet)
 {
     namespace settings = port::physics;
     capsule = settings::creatureCapsule(record.height,record.radius,true);
@@ -82,6 +82,8 @@ void Follower::reset(const Physics &world, const PartyMember &record, float lead
     const auto leader = world.feet();
     auto settled = waypointArrival ? std::optional<Vec3>{} : world.standAt(saved,capsule);
     const bool occupied = placed.overlap(settled.value_or(saved),capsule)!=nullptr;
+    if (keepFeet && (!settled || occupied || !close(*settled,saved,settings::controllerSkin)))
+        throw std::runtime_error("NO SUPPORT AT RECRUITMENT");
     if (waypointArrival || (settled && occupied)) {
         auto target = saved;
         if (occupied) {
@@ -96,7 +98,7 @@ void Follower::reset(const Physics &world, const PartyMember &record, float lead
         settled = arrival(world,target,capsule,separation,placed);
     }
     if (!settled) throw std::runtime_error("NO SUPPORT AT PARTY START");
-    position = *settled;
+    position = keepFeet ? saved : *settled;
     facing = record.yaw;
     start = count = 0;
     hold = following = false;
