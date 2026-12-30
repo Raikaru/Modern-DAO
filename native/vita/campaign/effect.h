@@ -31,6 +31,8 @@ struct EffectEngineData {
 struct ScriptEffect {
     // CCItem::ApplyProperty synchronizes these effects to the worn item.
     static constexpr int equipmentDuration = 4;
+    static constexpr int protectedVisualDuration = 5;
+    static bool visualDuration(int duration) { return (duration>=1 && duration<=3) || duration==protectedVisualDuration; }
     static constexpr int abilityUpkeep = 0x3f8;
     // ApplyParalyze disables the eight basic actor actions and ranks
     // directly below death in EffectList::GetTopAnimationEffect.

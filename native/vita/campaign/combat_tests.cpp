@@ -470,6 +470,26 @@ void effectInputs()
     permanent.applyChanges({},clear.removals);
     permanent.discardFinished(0);
     check(permanent.byOwner.at(5).empty(),"Permanent visual removed without scripted effect event");
+    ActiveEffects protectedList;
+    ctx.effects=&protectedList;
+    auto protect=[&] {
+        return Program().integer(18).scalar(0).integer(5).integer(17).self().self().call(635,6).run(ctx);
+    };
+    const auto attached=protect();
+    protectedList.applyChanges(attached.applications,{});
+    protectedList.discardFinished(60000);
+    const auto remove=Program().self().integer(18).integer(4).self().call(593,4).run(ctx);
+    check(protectedList.byOwner.at(5).at(0).engine && remove.removals.empty(),
+          "Protected visual survived elapsed time and ordinary script removal");
+    ScriptEffect death;
+    death.type=7;
+    death.durationType=EFFECT_DURATION_TYPE_DEATH;
+    death.animationPriority=15;
+    protectedList.byOwner[5].push_back(death);
+    const auto suppressed=protect();
+    check(suppressed.applications.size()==1 && !suppressed.applications[0].effect.engine &&
+          !suppressed.applications[0].effect.invalid,"Death suppresses protected visual without invalidation");
+    ctx.effects=&permanent;
     ctx.effectOwners = [](unsigned creator) {
         check(creator == 5,"Creator area lookup");
         return std::vector<unsigned>{7,5};

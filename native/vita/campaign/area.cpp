@@ -843,10 +843,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         if (!context.effects) throw UnsupportedScript("Missing live effect state");
         const bool instant = value.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT;
-        if (!instant && value.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY &&
-            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)
+        if (!ScriptEffect::visualDuration(value.durationType))
             throw UnsupportedScript("Unsupported visual duration " + std::to_string(value.durationType));
-        if (activeObject(target)) {
+        // ApplyVisualEffect retains the protected record but does not start
+        // its presentation while a death effect owns the animation.
+        const auto *top=value.durationType==ScriptEffect::protectedVisualDuration ? topAnimation(target) : nullptr;
+        if (activeObject(target) && (!top || top->durationType!=ScriptConst::EFFECT_DURATION_TYPE_DEATH)) {
             if (instant && !context.modelLod) throw UnsupportedScript("Missing effect model LOD");
             if (instant && context.modelLod(target) > 2) value.invalid = true;
             if (!value.invalid) {

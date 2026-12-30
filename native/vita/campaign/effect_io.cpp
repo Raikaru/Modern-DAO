@@ -177,9 +177,7 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                             !e.integers.empty() && !e.objects.empty() && e.objects.front()!=~0u;
         const bool scale = (e.type == 9 || e.type == 10 || e.type == 11) &&
                            (timed || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
-        const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
-                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
-                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
+        const bool visual = e.type == 4 && ScriptEffect::visualDuration(e.durationType);
         const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
                            (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
         const bool paralyze = timed && e.type == ScriptEffect::paralyze &&
