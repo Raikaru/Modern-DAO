@@ -118,6 +118,11 @@ struct AreaContext {
     // objects. Returning ~0u means the named slot really is absent.
     std::function<unsigned(std::string_view, int)> byTag;
     std::function<std::optional<ScriptLocation>(unsigned)> location;
+    // Flagged SETPOSITION resolves through the actor's movement grid
+    // within five metres. A failed safe search leaves the actor in place.
+    std::function<std::optional<ScriptVector>(unsigned actor, ScriptVector desired, bool formation)>
+        safePosition;
+    std::optional<ScriptLocation> currentLocation(unsigned id, const AreaEffects &) const;
     std::function<std::vector<unsigned>(const NearestQuery &)> nearest;
     std::function<const ScriptObject *(unsigned)> lookupObject;
     // Externally supplied settings only. No script receives a file path.
@@ -145,6 +150,7 @@ struct AreaContext {
     bool autoSaveEnabled{true};
     const PlotState *livePlots{};
     std::function<std::string(unsigned)> localized;
+    std::function<std::string(unsigned)> objectName;
     std::function<bool(unsigned actor, int ability)> hasAbility;
     unsigned floatSeed{}; // RANDOMFLOAT has its own stream beginning with zero.
     std::function<int(unsigned actor)> money;
@@ -235,6 +241,11 @@ struct CreatureSound {
     unsigned actor;
     int soundSet;
     float volume;
+};
+struct PositionalSound {
+    unsigned actor;
+    std::string name;
+    ScriptVector position;
 };
 struct OverlayAnimation {
     unsigned actor;
@@ -382,12 +393,15 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,int>> templateCapacities;
     std::vector<AreaAudioChange> audio;
     std::vector<CreatureSound> soundSets;
+    std::vector<PositionalSound> positionalSounds;
+    std::optional<int> timeBeforeDecay; // milliseconds, applied to future corpse decay
     // The animation host skips overlays if the current state is 1.
     std::vector<OverlayAnimation> overlays;
     std::vector<CombatTransition> combatTransitions;
     // Active creatures receive movement-controller desired facing. Other
     // scene objects apply their orientation immediately.
     std::vector<std::pair<unsigned,ScriptVector>> facings;
+    std::vector<std::pair<unsigned,ScriptVector>> positions;
     // The display layer checks attacker hostility and screen bounds.
     // SignalDamage only requests an indicator, never a health change.
     std::vector<std::pair<unsigned,unsigned>> damageIndicators;

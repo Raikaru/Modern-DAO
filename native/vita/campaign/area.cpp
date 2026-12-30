@@ -90,7 +90,8 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
-    PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485, ActivateSound = 487, SetMusicVolume = 488,
+    PlaySound = 477, PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485,
+    ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, SetPosition = 22,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
@@ -1504,6 +1505,33 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         editCombat(id).setCooldown(ability,tag,duration);
     }
+    void setPosition()
+    {
+        const auto target = object();
+        float v[3];
+        if (!vm.StackPopVector(v) || !std::isfinite(v[0]) || !std::isfinite(v[1]) ||
+            !std::isfinite(v[2])) invalid();
+        const bool safe = integer() != 0;
+        if (!ccObject(target)) return;
+        ScriptVector desired{v[0],v[1],v[2]};
+        if (safe && creature(target)) {
+            if (!context.safePosition) throw UnsupportedScript("Missing safe position lookup");
+            bool formation = false;
+            if (target != controlledActor() && partyContains(target)) {
+                if (const auto origin = context.currentLocation(controlledActor(),out)) {
+                    const float x = desired.x-origin->position.x;
+                    const float y = desired.y-origin->position.y;
+                    formation = x*x + y*y < .01f;
+                }
+            }
+            auto found = context.safePosition(target,desired,formation);
+            if (!found) return;
+            desired = *found;
+            if (!std::isfinite(desired.x) || !std::isfinite(desired.y) || !std::isfinite(desired.z)) invalid();
+        }
+        if (out.positions.size() >= 512) throw UnsupportedScript("Position update limit");
+        out.positions.emplace_back(target,desired);
+    }
     void setFacing(int command, int argc)
     {
         if (argc != 2 && (argc != 3 || command == SetFacingPosition)) invalid();
@@ -1515,7 +1543,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         } else {
             auto position = [&](unsigned id) {
                 if (!context.location) throw UnsupportedScript("Missing facing location lookup");
-                const auto location = context.location(id);
+                const auto location = context.currentLocation(id,out);
                 if (!location) throw UnsupportedScript("Missing facing location");
                 return location->position;
             };
@@ -1593,7 +1621,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         if (observer == target || !creature(observer) || !creature(target) || perceived(observer,target)) return false;
         if (!context.location) throw UnsupportedScript("Missing object location lookup");
-        const auto a = context.location(observer), b = context.location(target);
+        const auto a = context.currentLocation(observer,out), b = context.currentLocation(target,out);
         if (!a || !b || a->area != b->area || !activeObject(target)) return false;
         // CCCreature::CanPerceive checks planar distance inside visible
         // rooms. It does not perform a geometry ray test here.
@@ -2441,6 +2469,38 @@ public:
                 if (out.soundSets.size() >= 512) throw std::runtime_error("Creature sound limit");
                 out.soundSets.push_back({actor,soundSet,volume});
             }
+            break;
+        }
+        case SetPosition: arity(3); setPosition(); break;
+        case GetName: {
+            arity(1);
+            const unsigned target = object();
+            std::string value;
+            if (target != ~0u) {
+                unsigned reference = ~0u;
+                if (const auto *entry = item(target)) {
+                    value = entry->nameOverride;
+                    reference = entry->nameId;
+                } else if (const auto *holder = context.holder(target)) {
+                    value = holder->nameOverride;
+                    reference = holder->nameId;
+                }
+                if (value.empty() && reference != ~0u && context.localized) value = context.localized(reference);
+                if (value.empty() && context.objectName) value = context.objectName(target);
+            }
+            pushText(value.c_str());
+            break;
+        }
+        case SetTimeBeforeDecay: arity(1); out.timeBeforeDecay = integer(); break;
+        case PlaySound: {
+            arity(2);
+            const auto target = object();
+            auto name = text();
+            if (!ccObject(target)) break;
+            if (out.positionalSounds.size() >= 512) throw UnsupportedScript("Positional sound limit");
+            const auto location = context.currentLocation(target,out);
+            if (!location) throw UnsupportedScript("Missing positional sound location");
+            out.positionalSounds.push_back({target,std::move(name),location->position});
             break;
         }
         case PlayMusic: case StopMusic:
@@ -3412,7 +3472,7 @@ public:
             if (argc == 8) text();
             break;
         default:
-            if (!locations.execute(vm,context,id,argc) &&
+            if (!locations.execute(vm,context,out,id,argc) &&
                 !actionCommands.execute(vm,context,out,locations,id,argc))
                 throw UnsupportedScript("Unimplemented area script command " + std::to_string(id));
         }

@@ -1,4 +1,5 @@
 #include "test_program.h"
+#include "Game/ScriptConstants.h"
 #include <cmath>
 #include <cstdio>
 
@@ -86,6 +87,32 @@ void scripts()
     check(requests.size() == 2 && requests[0].tag == "wind" && requests[0].area == 7 &&
           requests[0].value == 1 && requests[1].kind == AreaAudioChange::Kind::musicVolume &&
           requests[1].value == 5, "Area audio requests");
+    ctx.owner.type = ScriptConst::OBJECT_TYPE_CREATURE;
+    ctx.objectName = [](unsigned id) { return id == 5 ? "name" : ""; };
+    check(test(Program().self().call(275,1).call(96,1)) == 4,"Name lookup");
+    Inventory inventory;
+    inventory.holders[5].nameOverride = "Renamed";
+    ctx.inventory = &inventory;
+    check(test(Program().self().call(275,1).call(96,1)) == 7,"Overridden name");
+    auto move = Program().integer(0).scalar(12).scalar(4).scalar(3).call(41,3).self().call(22,3);
+    auto result = move.text("door").self().call(477,2).integer(60000).call(702,1)
+        .self().call(21,1).call(42,1).scalar(13).op(op::Equal,aux::FloatFloat).record("moved")
+        .run(ctx,event);
+    check(result.positions.size() == 1 && result.positions[0].first == 5 &&
+          result.positionalSounds.size() == 1 && result.positionalSounds[0].name == "door" &&
+          result.positionalSounds[0].position == ScriptVector{3,4,12} &&
+          result.timeBeforeDecay == 60000 && result.locals.front().value == 1 &&
+          ctx.location(5)->position == ScriptVector{3,4,0},"Read staged position and sound source");
+    auto safe = Program().integer(1).scalar(0).scalar(4).scalar(3).call(41,3).eventArg(0).call(22,3);
+    ctx.party = {{5,"hero"},{6,"member"}};
+    missing([&] { safe.run(ctx,event); });
+    ctx.safePosition = [](unsigned id, ScriptVector point, bool formation) -> std::optional<ScriptVector> {
+        if (id == 6 && point == ScriptVector{3,4,0} && formation) return ScriptVector{3,4,1};
+        return std::nullopt;
+    };
+    check(safe.run(ctx,event).positions.at(0).second == ScriptVector{3,4,1},"Safe formation placement");
+    ctx.controlled = 6;
+    check(safe.run(ctx,event).positions.empty(),"Failed safe search leaves position unchanged");
     ctx.controlled = ~0u;
     check(Program().integer(1).text("wind").call(487,2).run(ctx,event).audio.empty(), "No controlled actor");
 }

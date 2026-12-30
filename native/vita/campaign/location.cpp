@@ -5,6 +5,23 @@
 #include <cmath>
 
 namespace dao::vita::campaign {
+std::optional<ScriptLocation> AreaContext::currentLocation(unsigned id, const AreaEffects &pending) const
+{
+    if (id == ~0u) return std::nullopt;
+    if (!location) throw UnsupportedScript("Missing object location lookup");
+    auto result = location(id);
+    if (!result) return std::nullopt;
+    for (auto it=pending.positions.rbegin();it!=pending.positions.rend();++it)
+        if (it->first == id) { result->position = it->second; break; }
+    for (auto it=pending.facings.rbegin();it!=pending.facings.rend();++it)
+        if (it->first == id) {
+            result->orientation = it->second;
+            result->orientationKnown = true;
+            break;
+        }
+    return result;
+}
+
 float ScriptVector::magnitude() const { return std::sqrt(x*x + y*y + z*z); }
 
 ScriptVector ScriptVector::normalized() const
@@ -95,7 +112,8 @@ void LocationValues::push(CVirtualMachine &vm, ScriptLocation value)
     check(vm.StackPushEngineStructure(kind,&values.back()));
 }
 
-bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context, int command, int argc)
+bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context,
+                             const AreaEffects &pending, int command, int argc)
 {
     auto arity = [&](int count) { check(count == argc); };
     auto object = [&] {
@@ -103,11 +121,7 @@ bool LocationValues::execute(CVirtualMachine &vm, const AreaContext &context, in
         check(vm.StackPopObject(&id));
         return unsigned(id);
     };
-    auto lookup = [&](unsigned id) -> std::optional<ScriptLocation> {
-        if (id == ~0u) return std::nullopt;
-        if (!context.location) throw UnsupportedScript("Missing object location lookup");
-        return context.location(id);
-    };
+    auto lookup = [&](unsigned id) { return context.currentLocation(id,pending); };
     auto number = [&] {
         float f;
         check(vm.StackPopFloat(&f) && std::isfinite(f));
