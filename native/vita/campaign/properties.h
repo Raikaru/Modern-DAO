@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace dao::vita::campaign {
+struct Actor;
 struct AreaContext;
 class Worksheets;
 
@@ -16,6 +17,7 @@ class Worksheets;
 struct PropertyDefinition {
     int id, type, engineLink;
     float lower, upper;
+    int regeneration{}, combatRegeneration{};
 };
 struct PropertyValues {
     float base{}, modifier{}, current{};
@@ -43,6 +45,8 @@ public:
     const auto &overrides() const { return live; }
     const auto &templateIds() const { return templates; }
     int type(int id) const;
+    // Stored depletables can override a worksheet link, including with zero.
+    int regenerationRate(int id,bool fighting,const Actor *saved = nullptr) const;
     float get(const AreaContext &, const std::vector<PropertyChange> &, unsigned actor,
               int id, int mode) const;
     void write(const AreaContext &, std::vector<PropertyChange> &, unsigned actor, int id,

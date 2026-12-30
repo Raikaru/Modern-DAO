@@ -38,7 +38,12 @@ std::vector<PropertyDefinition> load(const Worksheets &sheets)
             if (kind == "ATTRIBUTE") type = ScriptConst::PROPERTY_TYPE_ATTRIBUTE;
             if (kind == "DEPLETABLE") type = ScriptConst::PROPERTY_TYPE_DEPLETABLE;
             if (kind == "DERIVED") type = ScriptConst::PROPERTY_TYPE_DERIVED;
-            result.push_back({row, type, int(number(0x106ccdd5)), real(0xb8f84387), real(0x61d4debf)});
+            PropertyDefinition definition{row,type,int(number(0x106ccdd5)),real(0xb8f84387),real(0x61d4debf)};
+            if (table == 0x62 && type == ScriptConst::PROPERTY_TYPE_DEPLETABLE) {
+                definition.regeneration = int(sheets.number(table,row,0x7a3df160).value_or(0));
+                definition.combatRegeneration = int(sheets.number(table,row,0xe24b074d).value_or(0));
+            }
+            result.push_back(definition);
         }
     }
     return result;
@@ -106,6 +111,18 @@ void PropertyState::useTemplate(unsigned actor)
 {
     if (actor == ~0u) throw std::invalid_argument("Invalid creature template ID");
     templates.insert(actor);
+}
+
+int PropertyState::regenerationRate(int id,bool fighting,const Actor *saved) const
+{
+    const auto *definition = rule(id);
+    if (!definition || definition->type != ScriptConst::PROPERTY_TYPE_DEPLETABLE) return 0;
+    if (saved) {
+        for (const auto &field : saved->saved)
+            if (field.list == SavedStat::List::ordinary && field.id == unsigned(id) && field.current)
+                return fighting ? field.combatRegen : field.regen;
+    }
+    return fighting ? definition->combatRegeneration : definition->regeneration;
 }
 
 PropertyValues PropertyState::inputs(const AreaContext &context, const std::vector<PropertyChange> &pending,

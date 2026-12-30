@@ -142,6 +142,16 @@ void roundTrip(const Rules &rules, const Draft &draft, const Result &result,
                const campaign::Worksheets &tables, campaign::Replay *replay)
 {
     auto saved = snapshot(result);
+    unsigned regenerating = 0;
+    for (const auto &value : saved.party.front().saved) {
+        if (value.list != campaign::SavedStat::List::ordinary || !value.current) continue;
+        const auto id = int(value.id);
+        check(value.regen == int(tables.number(0x62,id,0x7a3df160).value_or(0)) &&
+              value.combatRegen == int(tables.number(0x62,id,0xe24b074d).value_or(0)),
+              "New hero lost regeneration property links");
+        if (value.regen || value.combatRegen) ++regenerating;
+    }
+    check(regenerating >= 2,"New hero cannot restore health and stamina");
     saved.party.front().position.emplace(std::array<float,3>{1,2,3});
     check(saved.party.front().id == saved.controlled && saved.leader == saved.controlled &&
           saved.area == result.origin.area && saved.money == 0 &&

@@ -2341,18 +2341,17 @@ public:
         if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
         // LoadDefinitions links each depletable to a rate property, not
         // an amount. Read each rate dynamically after equipment and buffs.
-        const auto &rules = worksheets();
         for (unsigned actor : actors) {
             const auto *holder = context.holder(actor);
             if (!holder || !holder->plotObject) continue;
             const auto *attack = context.combat ? context.combat->find(actor) : nullptr;
             const bool fighting = attack && attack->combatState == 1;
-            const auto column = fighting ? 0xe24b074du : 0x7a3df160u;
+            const auto *saved = context.actorData(actor);
             const float health = property(actor,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT);
             if (health <= 0) continue;
             const auto protectedActor = immortal(actor);
             auto replenish = [&](int stat,float before) {
-                const int rate = int(rules.number(0x62,stat,column).value_or(0));
+                const int rate = context.statistics->regenerationRate(stat,fighting,saved);
                 if (rate <= 0) return before;
                 const float amount = property(actor,rate,PROPERTY_VALUE_TOTAL);
                 const auto count = out.propertyChanges.size();

@@ -918,11 +918,16 @@ void regeneration(const Worksheets &tables)
     ctx.inventory = &inventory;
     ctx.worksheets = &tables;
     std::vector<PropertyDefinition> rows;
-    for (int id : {7,8}) rows.push_back({id,PROPERTY_TYPE_DEPLETABLE,0,0,100});
+    rows.push_back({7,PROPERTY_TYPE_DEPLETABLE,0,0,100,14,28});
+    rows.push_back({8,PROPERTY_TYPE_DEPLETABLE,0,0,100,29,30});
     for (int id : {14,28,29,30}) rows.push_back({id,PROPERTY_TYPE_ATTRIBUTE,0,-100,100});
     PropertyState stats(rows);
     ctx.statistics = &stats;
     ctx.immortal = [](unsigned) { return false; };
+    Actor restored;
+    restored.saved.push_back({SavedStat::List::ordinary,7,100,0,20,0,14});
+    check(!stats.regenerationRate(7,false,&restored) && stats.regenerationRate(7,true,&restored) == 14 &&
+          stats.regenerationRate(8,true,&restored) == 30,"Saved rate links take precedence over worksheet");
     float health = 20, mana = 97, rate = 9;
     ctx.property = [&](unsigned,int id,int mode) -> float {
         if (mode == PROPERTY_VALUE_MODIFIER) return id == 14 ? 2 : 0;
@@ -1000,8 +1005,6 @@ void applyDeath()
     worksheet::Book book;
     book[2] = {"Appearance",{{worksheetHash("id"),false},{0x98bfb469,false}},
                {{1,{1u,0u}},{2,{2u,3u}}}};
-    book[0x62] = {"Properties",{{worksheetHash("id"),false},{0x7a3df160,false},{0xe24b074d,false}},
-                  {{7,{7u,14u,28u}},{8,{8u,29u,30u}}}};
     book[0xcd] = {"DeathHints",{{worksheetHash("id"),false},{0x406341be,false}},{{11,{11u,53u}}}};
     book[0x77] = {"OtherHints",{{worksheetHash("id"),false},{0x406341be,false}},{{17,{17u,91u}}}};
     for (const auto id : {0x66,0x67}) {

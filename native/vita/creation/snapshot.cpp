@@ -58,7 +58,11 @@ void detail::captureStats(campaign::Actor &actor, const campaign::PropertyState 
             field.base = p.base;
             if (type == PROPERTY_TYPE_ATTRIBUTE || type == PROPERTY_TYPE_DEPLETABLE)
                 field.modifier = p.modifier;
-            if (type == PROPERTY_TYPE_DEPLETABLE) field.current = p.current;
+            if (type == PROPERTY_TYPE_DEPLETABLE) {
+                field.current = p.current;
+                field.regen = state.regenerationRate(id,false,&actor);
+                field.combatRegen = state.regenerationRate(id,true,&actor);
+            }
             saved.push_back(field);
         }
     }
