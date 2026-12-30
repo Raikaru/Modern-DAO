@@ -1,4 +1,5 @@
 #include "orders.h"
+#include "paths.h"
 #include "projectile.h"
 #include "Game/ScriptConstants.h"
 #include "campaign/area.h"
@@ -22,6 +23,51 @@ ActorCommand attack(unsigned target,bool fixed=false)
     auto result=ActorCommand::attack(AttackOrder::player(10,target));
     result.isStatic=fixed;
     return result;
+}
+
+void waypointOrders()
+{
+    SavedSubAction step;
+    step.type=PathStep::subaction;
+    step.integers={0,0,2,0,2,0,0};
+    step.vectors.resize(7);
+    step.vectors[5]={3,0,2};
+    step.vectors[6]={6,0,2};
+    int calls=0;
+    auto project=[&](ScriptVector p,float search) {
+        ++calls;
+        check(search==.5f,"Minimum safe position search radius");
+        p.z=3;
+        return p;
+    };
+    auto plan=updatePath(step,{},project);
+    check(plan.status==PathStep::moving && plan.gap==3 && plan.goal.z==3 && calls==2,
+          "Project each waypoint once");
+    auto restored=step;
+    plan=updatePath(restored,{1.46f,0,0},project);
+    check(plan.status==PathStep::reached && plan.index==0 && plan.count==2 &&
+          restored.integers[5]==1 && restored.integers[6]==1 && calls==2,
+          "Resumed waypoints preserve projected goals and advance within the intermediate band");
+    plan=updatePath(restored,{5,0,3},project);
+    check(plan.status==PathStep::moving && plan.gap==1 && plan.index==1,
+          "Last point uses the final tolerance");
+    auto loop=restored;
+    check(updatePath(restored,{5.96f,0,3},project).status==PathStep::complete,
+          "No extra waypoint callback for a completed command");
+    loop.flags[15]=1;
+    plan=updatePath(loop,{5,0,3},project);
+    check(plan.status==PathStep::reached && plan.index==1 && loop.integers[5]==0 &&
+          loop.integers[6]==0 && calls==2,"Loop reports the last index and restarts");
+    step.flags[0]=0;
+    step.floats={1.25f,1.f};
+    plan=updatePath(step,{},project);
+    check(plan.goal.x==2 && plan.gap==1.75f && step.vectors[6].x==5,
+          "Offset goals from the original actor position and preserve the approach band");
+    step.integers[5]=-1;
+    check(updatePath(step,{},project).status==PathStep::invalid,"Invalid point index");
+    step.integers[5]=0;
+    step.vectors.pop_back();
+    check(updatePath(step,{},project).status==PathStep::invalid,"Truncated point list");
 }
 
 void arrows()
@@ -190,6 +236,7 @@ void edits(const Worksheets &rules)
 
 int main(int argc,char **argv)
 try {
+    waypointOrders();
     arrows();
     queues();
     if (argc==2) edits(Worksheets(argv[1]));
