@@ -1,6 +1,9 @@
 #include "assets.h"
 #include "light_streams.h"
 #include "vertex_reuse.h"
+#ifdef DAO_GXM_CULL_STATIC
+#include "winding.h"
+#endif
 #ifdef DAO_GXM_STABLE_DEPTH
 #include "depth_order.h"
 #endif
@@ -256,11 +259,21 @@ void Assets::loadLighting(const Upload &data, VertexReuse &layout)
     for (unsigned slot = 0; slot < 2; ++slot) reserveFrame(slot, 0, streams.moving);
     colors.allocate("DAO baked colors", streams.baked * sizeof(std::uint32_t), Block::Kind::asset);
     auto *dst = colors.data<std::uint32_t>();
+#ifdef DAO_GXM_CULL_STATIC
+    std::vector<gfx::Cull> fronts(header.meshes);
+    for (unsigned i = 0; i < header.meshes; ++i) {
+        const auto &m = data.meshes[i];
+        fronts[i] = staticWinding(m,data.vertices+m.firstVertex,data.indices+m.firstIndex);
+    }
+#endif
     lighting.reserve(header.instances);
     for (unsigned i = 0; i < header.instances; ++i) {
         const auto &instance = data.instances[i];
         const auto &m = geometry[instance.mesh].mesh;
         Light light{instance.mesh, instance.tint};
+#ifdef DAO_GXM_CULL_STATIC
+        light.front = instanceWinding(fronts[instance.mesh],instance);
+#endif
         if (streams.source[i] != i) {
             light.stream = lighting[streams.source[i]].stream;
         } else if (!(m.flags & (player | billboard))) {
@@ -386,11 +399,19 @@ void Assets::prepare(const Frame &frame, unsigned slot, std::vector<Draw> &out)
             throw std::runtime_error("Unexpected animation on a static mesh");
         Draw &draw = out[i];
         draw.colors = nullptr;
+#ifdef DAO_GXM_CULL_STATIC
+        draw.front = gfx::Cull::none;
+#endif
         if (batch.instance != 0xffffffffu) {
             if (batch.instance >= lighting.size() || lighting[batch.instance].mesh != batch.mesh)
                 throw std::runtime_error("Invalid cached lighting reference");
             const auto &light = lighting[batch.instance];
-            if (light.tint == batch.tint) draw.colors = light.stream;
+            if (light.tint == batch.tint) {
+                draw.colors = light.stream;
+#ifdef DAO_GXM_CULL_STATIC
+                draw.front = light.front;
+#endif
+            }
         }
         draw.vertices = vertices.data<TexturedVertex>() + m.firstVertex;
         bool pending = false;

@@ -45,7 +45,7 @@ this metadata count.
   each pass and never moves a draw across a blended surface. Exact depth
   ties between solid and cutout pixels can favor the cutout. Use
   `-DDAO_GXM_OPAQUE_FIRST=OFF` for the original submission order.
-  Face culling is disabled.
+  Face culling defaults to disabled.
 * The input clip matrix is column-major with downward Y and depth in
   `[0,w]`. For `mul(mvp_matrix, float4(in_pos, 1))` the uniform contains
   matrix rows. Its Y row is negated and its Z row becomes `2 Z - W`.
@@ -83,6 +83,32 @@ supplements the scene culler and leaves texture requests unchanged.
 With `DAO_AREA_PACKS` set, `vita_gxm_visibility_packs` replays the
 three routes on the host and independently projects every omitted index
 to check that the complete run shares at least one outside plane.
+
+### Optional single-sided scenery
+
+`-DDAO_GXM_CULL_STATIC=ON` uses the desktop scene builder's choice of
+single-sided materials. The pack's `twoSided` flag excludes mixed and
+unspecified windings. To recover the retained side, the loader compares
+each triangle's cross product with its first corner's normal. It ignores
+ambiguous votes within the signed-byte rounding interval. A disagreement
+or no reliable vote leaves both faces enabled.
+
+At upload, mirrored, near-singular and translucent instances keep both
+faces. Characters, movable props, billboards and cutouts always keep
+both faces. The submitter resets culling before shadows and the HUD.
+Back faces of open scenery may have been visible in the two-sided
+renderer. Compare the same camera views against the desktop geometry
+and check the retained winding on a physical Vita before enabling it.
+The triangle counter still measures submitted indices. Hardware culling
+can only reduce work after vertices have been transformed.
+
+The Linux source audit compared 20,868 scenery placements from seven
+campaign layouts with their desktop draw flags. All decisions matched,
+including the front winding on 5,039 single-sided placements. A separate
+host projection of 50 samples per saved-party route estimated 55,325
+back-facing triangles per Palace District view and 54,062 per Market
+view after range trimming. Some of these triangles would also be
+rejected by clipping. These estimates cannot predict a frame rate.
 
 ### Optional exact depth ties
 

@@ -1,6 +1,7 @@
 #include "visibility.h"
 #include "depth_order.h"
 #include "index_order.h"
+#include "winding.h"
 #ifdef DAO_VISIBILITY_PACKS
 #include "../pace/pace.h"
 #include "../simd/simd.h"
@@ -31,6 +32,49 @@ void order()
 }
 
 using Index = std::uint16_t;
+
+void winding()
+{
+    using gfx::Cull;
+    Mesh mesh{0,3,0,3,0,0};
+    Vertex vertices[3]{};
+    vertices[0].nz = 127;
+    vertices[1].x = 1;
+    vertices[2].y = 1;
+    const Index triangles[] = {0,1,2, 0,2,1};
+    const auto vote = [&] { return staticWinding(mesh,vertices,triangles); };
+    require(vote() == Cull::frontCCW, "Lost front winding");
+    require(staticWinding(mesh,vertices,triangles+3) == Cull::frontCW, "Lost reverse winding");
+    mesh.indexCount = 6;
+    require(vote() == Cull::none, "Mixed winding supplied a front face");
+    mesh.indexCount = 3;
+    vertices[1].z = 1;
+    vertices[0].nx = 89;
+    vertices[0].nz = 90;
+    require(vote() == Cull::none, "Tangent normal within rounding error selected a sign");
+    vertices[0].nx = 0;
+    for (unsigned flag : {twoSided,cutout,billboard,player,placeable}) {
+        mesh.flags = flag;
+        require(vote() == Cull::none, "Unsupported surface became single-sided");
+    }
+    mesh.flags = 0;
+    vertices[2] = vertices[1];
+    require(vote() == Cull::none, "Degenerate triangle selected a sign");
+
+    Instance object{};
+    std::copy(gfx::identity.begin(),gfx::identity.end(),object.model);
+    object.model[0] = 3;
+    object.model[4] = .5f;
+    object.model[12] = -1000;
+    require(instanceWinding(Cull::frontCW,object) == Cull::frontCW, "Affine transform changed winding");
+    object.tint = 0xfeffffff;
+    require(instanceWinding(Cull::frontCCW,object) == Cull::none, "Fading instance became single-sided");
+    object.tint = 0xffffffff;
+    for (float scale : {-1.f,0.f,1.e-8f}) {
+        object.model[0] = scale;
+        require(instanceWinding(Cull::frontCW,object) == Cull::none, "Uncertain instance winding");
+    }
+}
 
 void ties()
 {
@@ -282,6 +326,9 @@ struct Probe final : Renderer {
                 ++changed;
                 const auto *src = opaque.data() + offsets[i];
                 permutation(indices.data()+m.firstIndex, src, m.indexCount);
+                require(staticWinding(m,vertices.data()+m.firstVertex,src) ==
+                        staticWinding(m,vertices.data()+m.firstVertex,indices.data()+m.firstIndex),
+                        "Reordered mesh changed front face");
                 appendBounds(reordered[i], vertices.data()+m.firstVertex, src, m.indexCount);
             }
         }
@@ -331,6 +378,7 @@ int main(int argc, char **argv)
 {
     try {
         order();
+        winding();
         ties();
         reuse();
         boundaries();

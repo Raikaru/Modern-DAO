@@ -282,11 +282,24 @@ void RendererImpl::world(gfx::Timing &timing)
     const Draw *previous = nullptr;
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool pending = contactCount != 0;
+#ifdef DAO_GXM_CULL_STATIC
+    auto winding = gfx::Cull::none;
+#endif
 #ifdef DAO_GXM_STABLE_DEPTH
     auto mode = DepthPass::forward;
 #endif
     auto submit = [&](const Draw &d) {
         if (!d.count) return;
+#ifdef DAO_GXM_CULL_STATIC
+        if (winding != d.front) {
+            // Projection and viewport each invert Y, preserving the
+            // desktop screen winding. GXM takes the winding to reject.
+            winding = d.front;
+            sceGxmSetCullMode(ctx, winding == gfx::Cull::frontCCW ? SCE_GXM_CULL_CW :
+                                   winding == gfx::Cull::frontCW ? SCE_GXM_CULL_CCW :
+                                                                  SCE_GXM_CULL_NONE);
+        }
+#endif
         if (pending && d.blend) {
             shadows(timing);
             pending = false;
@@ -331,6 +344,9 @@ void RendererImpl::world(gfx::Timing &timing)
     opaqueFirst(draws, submit);
 #else
     for (const auto &d : draws) submit(d);
+#endif
+#ifdef DAO_GXM_CULL_STATIC
+    if (winding != gfx::Cull::none) sceGxmSetCullMode(ctx, SCE_GXM_CULL_NONE);
 #endif
     if (pending) shadows(timing);
 }

@@ -19,6 +19,9 @@ struct Draw {
     const std::uint32_t *colors;
     unsigned count;
     bool wide, cut, blend;
+#ifdef DAO_GXM_CULL_STATIC
+    gfx::Cull front;
+#endif
 #ifdef DAO_GXM_STABLE_DEPTH
     bool atClear;
     const std::uint8_t *reverse;
@@ -55,6 +58,9 @@ private:
         unsigned mesh;
         std::uint32_t tint;
         const std::uint32_t *stream = nullptr;
+#ifdef DAO_GXM_CULL_STATIC
+        gfx::Cull front = gfx::Cull::none;
+#endif
     };
     struct Actor {
         unsigned first;
