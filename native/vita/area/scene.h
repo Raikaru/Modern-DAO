@@ -143,16 +143,21 @@ public:
     // duration on play and indicates an unavailable clip on lookup.
     float motionDuration(MotionActor actor, Motion action) const;
     float motionDuration(MotionActor actor, std::string_view name) const;
-    float motionDuration(MotionActor actor, unsigned animationRow) const;
+    // Paired effects and deathblows can apply the partner's sync tree.
+    // Omit the APR row to select the ordinary weapon or body track.
+    float motionDuration(MotionActor actor, unsigned animationRow, unsigned partnerAppearance = ~0u) const;
     MotionEvents motionEvents(MotionActor actor, Motion action) const;
     MotionEvents motionEvents(MotionActor actor, std::string_view name) const;
-    MotionEvents motionEvents(MotionActor actor, unsigned animationRow) const;
+    MotionEvents motionEvents(MotionActor actor, unsigned animationRow, unsigned partnerAppearance = ~0u) const;
     bool hasMotion(MotionActor actor, Motion action) const { return motionDuration(actor,action)>0; }
     bool hasMotion(MotionActor actor, std::string_view name) const { return motionDuration(actor,name)>0; }
-    bool hasMotion(MotionActor actor, unsigned animationRow) const { return motionDuration(actor,animationRow)>0; }
+    bool hasMotion(MotionActor actor, unsigned animationRow, unsigned partnerAppearance = ~0u) const {
+        return motionDuration(actor,animationRow,partnerAppearance)>0;
+    }
     bool playMotion(MotionActor actor, Motion action, float seconds = 0);
     bool playMotion(MotionActor actor, std::string_view name, float seconds = 0);
-    bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0, bool loop = false);
+    bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0, bool loop = false,
+                    unsigned partnerAppearance = ~0u);
     void stopMotion(MotionActor actor);
     unsigned modelLod(MotionActor actor) const;
     // Placeables use authored ARE record numbers, independent of the
@@ -213,7 +218,8 @@ private:
     void initMotions();
     unsigned motionSlot(MotionActor actor) const;
     const std::vector<unsigned> &motionParts(unsigned slot) const;
-    unsigned motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row = ~0u) const;
+    unsigned motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row = ~0u,
+                         unsigned partnerAppearance = ~0u) const;
     void prepareMotion(unsigned slot);
     bool startMotion(unsigned slot, unsigned track, float seconds, bool loop = false);
     std::pair<unsigned,float> motionSample(unsigned slot, float fraction) const;

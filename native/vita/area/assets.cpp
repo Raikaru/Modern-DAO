@@ -579,6 +579,8 @@ void AssetPack::validateMotions() const
                 track.translationScale<=32 && track.firstSample==next &&
                 track.firstEvent==nextEvent && track.events<=motions.events.size()-nextEvent &&
                 range(next,track.bones*track.frames,unsigned(motions.samples.size())),"INVALID MOTION TRACK");
+        require(track.partner()==~0u || (track.kind()==Motion::named && track.animationRow!=~0u),
+                "INVALID MOTION PARTNER");
         if (track.weapon()!=WeaponTrack::common) {
             require(track.weapon()<=WeaponTrack::alternate && !equipment.empty() &&
                     equipment[track.firstMesh].parts==weaponMeshes,"MISSING OR INVALID WEAPON SET");
@@ -596,7 +598,7 @@ void AssetPack::validateMotions() const
             if (&old==&track) break;
             if (old.firstMesh!=track.firstMesh) continue;
             first = false;
-            if (old.weapon()!=track.weapon()) continue;
+            if (old.weapon()!=track.weapon() || old.partner()!=track.partner()) continue;
             require((track.kind()==Motion::named || old.kind()!=track.kind()) &&
                     (track.animationRow==~0u || old.animationRow!=track.animationRow) &&
                     !world::equal(old.node,track.node),"AMBIGUOUS MOTION TRACK");

@@ -64,11 +64,17 @@ struct MotionTrack {
     // A second weapon tree can use the same row and node as the first
     // with a different clip and impact time. Preserve both, keeping
     // MOT1's existing record size and primary-only encodings unchanged.
+    // A creature's sync tree can replace an ordinary actor clip with a
+    // different reaction on exactly the same GDA row. Store the other
+    // actor's APR row plus one, leaving old rows as generic fallbacks.
     static constexpr std::uint32_t weaponMask = 3u<<30;
+    static constexpr std::uint32_t partnerLimit = 0xffffu;
+    static constexpr std::uint32_t partnerMask = partnerLimit<<8;
     WeaponTrack weapon() const { return WeaponTrack(std::uint32_t(action)&weaponMask); }
-    Motion kind() const { return Motion(std::uint32_t(action)&~weaponMask); }
-    void bind(Motion value, WeaponTrack tree) {
-        action = Motion(std::uint32_t(value) | std::uint32_t(tree));
+    std::uint32_t partner() const { return ((std::uint32_t(action)&partnerMask)>>8)-1u; }
+    Motion kind() const { return Motion(std::uint32_t(action)&~(weaponMask|partnerMask)); }
+    void bind(Motion value, WeaponTrack tree, std::uint32_t appearance = ~0u) {
+        action = Motion(std::uint32_t(value) | std::uint32_t(tree) | ((appearance+1u)<<8));
     }
 };
 struct MotionSample {

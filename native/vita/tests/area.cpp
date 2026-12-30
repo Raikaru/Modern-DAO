@@ -943,6 +943,47 @@ void weaponSets()
            "Recruitment lost the active set or rendered both sets");
 }
 
+void pairedMotions()
+{
+    world::Area area;
+    auto pack = combatScene(area,1);
+    auto &motions = pack.placeables.motions;
+    auto paired = motions.tracks.at(3);
+    paired.bind(Motion::named,WeaponTrack::common,0);
+    paired.seconds = .5f;
+    paired.firstSample = unsigned(motions.samples.size());
+    paired.firstEvent = unsigned(motions.events.size());
+    paired.events = 1;
+    std::strcpy(paired.resource,"sample.paired.ani");
+    motions.events.push_back({.1,7,0,""});
+    for (int x : {400,600}) motions.samples.emplace_back().m[3] = std::int16_t(x);
+    motions.tracks.push_back(paired);
+    pack.validate();
+    invalid([&] {
+        auto bad = pack;
+        bad.placeables.motions.tracks.back().bind(Motion::hit,WeaponTrack::common,0);
+        bad.validate();
+    });
+    invalid([&] {
+        auto bad = pack;
+        bad.placeables.motions.tracks.back().animationRow = ~0u;
+        bad.validate();
+    });
+    Scene scene(std::move(pack),1,&area);
+    const auto actor = MotionActor::resident(0), other = MotionActor::resident(1);
+    expect(scene.hasMotion(actor,141u,0) && scene.motionDuration(actor,141u,0)==.5f &&
+           scene.motionDuration(actor,141u)==1 && scene.motionDuration(actor,141u,5)==1 &&
+           scene.motionDuration(actor,Motion::hit)==1 && scene.motionDuration(actor,"hit_node")==1 &&
+           !scene.hasMotion(actor,"sample.paired.ani") && scene.motionEvents(actor,141u).empty() &&
+           scene.motionEvents(actor,141u,0).size()==1 && scene.motionEvents(actor,141u,0).begin()->type==7,
+           "Partner clip overrides must be scoped to an appearance");
+    expect(scene.playMotion(actor,141u,0,false,0) && scene.playMotion(other,141u),
+           "Failed to start paired and ordinary reactions on a shared rig");
+    for (unsigned i=0; i<16; ++i) scene.tick({});
+    expect(!scene.animationActive(actor,141u) && scene.animationActive(other,141u),
+           "Reaction durations crossed placements");
+}
+
 void localPaths()
 {
     const auto npc = MotionActor::resident(0);
@@ -1515,6 +1556,7 @@ int main(int argc, char **argv) try
     statues();
     movingResidents();
     weaponSets();
+    pairedMotions();
     localPaths();
     residentGaits();
     combatMotions();

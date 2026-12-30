@@ -163,12 +163,13 @@ unsigned Scene::weaponSet(MotionActor actor) const
     return slot<playback.size() && playback[slot].alternate ? 1u : 0u;
 }
 
-unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row) const
+unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row,
+                            unsigned partnerAppearance) const
 {
     if (slot>=playback.size() || (action==Motion::named && name.empty() && row==none)) return none;
     const auto &tracks = assets.placeables.motions.tracks;
     const auto selected = playback[slot].alternate ? WeaponTrack::alternate : WeaponTrack::primary;
-    unsigned common = none;
+    unsigned best = none, priority = 0;
     for (unsigned i=0; i<tracks.size(); ++i) {
         const auto &track = tracks[i];
         if (track.firstMesh!=playback[slot].firstMesh) continue;
@@ -177,10 +178,17 @@ unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name,
         } else if (action!=Motion::named) {
             if (action!=track.kind()) continue;
         } else if (!world::equal(name,track.node) && !world::equal(name,track.resource)) continue;
-        if (track.weapon()==selected) return i;
-        if (track.weapon()==WeaponTrack::common && common==none) common = i;
+        if (track.weapon()!=WeaponTrack::common && track.weapon()!=selected) continue;
+        if (track.partner()!=none && track.partner()!=partnerAppearance) continue;
+        // A matching sync tree overrides a generic track. Within either
+        // tree prefer the current weapon set to the shared body clip.
+        const unsigned rank = 1 + unsigned(track.weapon()==selected) + 2*unsigned(track.partner()!=none);
+        if (rank>priority) {
+            best = i;
+            priority = rank;
+        }
     }
-    return common;
+    return best;
 }
 
 float Scene::motionDuration(MotionActor actor, Motion action) const
@@ -195,9 +203,9 @@ float Scene::motionDuration(MotionActor actor, std::string_view name) const
     return track==none ? 0 : assets.placeables.motions.tracks[track].seconds;
 }
 
-float Scene::motionDuration(MotionActor actor, unsigned animationRow) const
+float Scene::motionDuration(MotionActor actor, unsigned animationRow, unsigned partnerAppearance) const
 {
-    const auto track = motionIndex(motionSlot(actor),Motion::named,{},animationRow);
+    const auto track = motionIndex(motionSlot(actor),Motion::named,{},animationRow,partnerAppearance);
     return track==none ? 0 : assets.placeables.motions.tracks[track].seconds;
 }
 
@@ -211,9 +219,9 @@ MotionEvents Scene::motionEvents(MotionActor actor, std::string_view name) const
     return assets.placeables.motions.cues(motionIndex(motionSlot(actor),Motion::named,name));
 }
 
-MotionEvents Scene::motionEvents(MotionActor actor, unsigned animationRow) const
+MotionEvents Scene::motionEvents(MotionActor actor, unsigned animationRow, unsigned partnerAppearance) const
 {
-    return assets.placeables.motions.cues(motionIndex(motionSlot(actor),Motion::named,{},animationRow));
+    return assets.placeables.motions.cues(motionIndex(motionSlot(actor),Motion::named,{},animationRow,partnerAppearance));
 }
 
 bool Scene::playMotion(MotionActor actor, Motion action, float seconds)
@@ -228,10 +236,10 @@ bool Scene::playMotion(MotionActor actor, std::string_view name, float seconds)
     return startMotion(slot,motionIndex(slot,Motion::named,name),seconds);
 }
 
-bool Scene::playMotion(MotionActor actor, unsigned animationRow, float seconds, bool loop)
+bool Scene::playMotion(MotionActor actor, unsigned animationRow, float seconds, bool loop, unsigned partnerAppearance)
 {
     const auto slot = motionSlot(actor);
-    return startMotion(slot,motionIndex(slot,Motion::named,{},animationRow),seconds,loop);
+    return startMotion(slot,motionIndex(slot,Motion::named,{},animationRow,partnerAppearance),seconds,loop);
 }
 
 void Scene::stopMotion(MotionActor actor)
