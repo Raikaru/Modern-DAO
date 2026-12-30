@@ -486,5 +486,6 @@ public:
     // across all gates and actions. A failed turn leaves the cursor intact.
     AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;
     AreaEffects expire(const AreaContext &,const std::vector<EffectRemoval> &due) const;
+    AreaEffects deathblow(const AreaContext &,unsigned target,int row,bool placement) const;
 };
 } // namespace dao::vita::campaign

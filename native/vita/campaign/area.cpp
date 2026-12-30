@@ -2433,6 +2433,25 @@ public:
         return std::move(out);
     }
 
+    AreaEffects deathblow(unsigned target,int row,bool placement)
+    {
+        if (!context.effects || !context.scriptEffects || !creature(context.owner.id) ||
+            !creature(target) || row < 0)
+            throw UnsupportedScript("Invalid deathblow input");
+        // CSCommandHandler::DeathblowStart uses the selected paired row.
+        // A miss in the selector requests row 1 of the unpaired table.
+        auto effect = makeEffect(7,context.owner.id);
+        effect.durationType = ScriptConst::EFFECT_DURATION_TYPE_DEATH;
+        effect.integers = {row ? row : 1, row ? 1 : 0};
+        if (placement) {
+            auto engine = std::make_shared<EffectEngineData>();
+            engine->integers = {0,0,0,1};
+            effect.engine = std::move(engine);
+        }
+        applyDeath(target,std::move(effect));
+        return finish();
+    }
+
     AreaEffects expire(const std::vector<EffectRemoval> &due)
     {
         if (!context.effects || !context.scriptEffects) throw UnsupportedScript("Missing effect state");
@@ -4360,6 +4379,12 @@ AreaEffects Scripts::regenerate(const AreaContext &context,const std::vector<uns
     AreaEvent empty;
     empty.type = -1;
     return std::make_unique<Commands>(*this,context,empty)->regenerate(actors);
+}
+AreaEffects Scripts::deathblow(const AreaContext &context,unsigned target,int row,bool placement) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->deathblow(target,row,placement);
 }
 AreaEffects Scripts::expire(const AreaContext &context,const std::vector<EffectRemoval> &due) const
 {

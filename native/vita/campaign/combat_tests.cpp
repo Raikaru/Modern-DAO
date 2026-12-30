@@ -1178,6 +1178,20 @@ void applyDeath()
         check(id == 7 && e.orders.empty(),"Wrong ExecuteEffect owner");
         return executing;
     };
+    Scripts native;
+    native.add("target",Program().call(681,0).call(607,1).record("animation").bytes());
+    const auto selected = native.deathblow(ctx,7,1,true);
+    check(selected.applications.size() == 1 && selected.applications[0].target == 7 &&
+          selected.applications[0].effect.creator == ctx.owner.id && selected.locals[0].value == 99 &&
+          selected.applications[0].effect.integers == std::vector<int>({1,1}) &&
+          selected.applications[0].effect.engine->integers == std::vector<int>({0,0,0,1}) &&
+          selected.orders.size() == 1 && selected.orders[0].command.type == 0x20,
+          "Deathblow command applies paired target effect with placement");
+    const auto unpaired = native.deathblow(ctx,7,0,false);
+    check(unpaired.locals[0].value == 81 &&
+          unpaired.applications[0].effect.integers == std::vector<int>({1,0}),
+          "Deathblow command falls back to unpaired row one");
+    reject([&] { native.deathblow(ctx,ctx.area.id,1,true); });
     auto dispatch = [&](int row,int paired,bool cancel = false) {
         Scripts scripts;
         Program handler;
