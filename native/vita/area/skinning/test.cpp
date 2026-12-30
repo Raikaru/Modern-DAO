@@ -98,6 +98,49 @@ struct Comparison {
     }
 };
 
+#ifdef DAO_AREA_WALK_CACHE_MIB
+void checkWalk(const Vertex *vertices, const Skin *weights, unsigned count, const Palette *poses,
+               unsigned frames, unsigned stride, unsigned bones)
+{
+    if (frames<2) return;
+    skinning::WalkCache cache;
+    const auto budget = std::size_t((count+3)/4)*frames*sizeof(skinning::detail::WalkBlock);
+    check(!cache.build(vertices,weights,count,poses,frames,stride,bones,budget-1) &&
+          !cache.size() && !cache.sample(nullptr,{},true),"Exceeded the walk cache budget");
+    check(cache.build(vertices,weights,count,poses,frames,stride,bones,budget)==budget &&
+          cache.bytes()==budget && cache.size()==count,"Failed to compile a walk");
+    check(!cache.sample(nullptr,{1,frames,0,1},true),"Accepted an out-of-range walk key");
+    const Vertex guard{8,7,6,0xdeadc0de,0x5678,0x1234,65,64,63,-64};
+    std::vector<Vertex> output(count+1,guard);
+    std::vector<Palette> palette(bones);
+    Comparison result;
+    for (unsigned a=1; a<frames; ++a) {
+        const unsigned b = a+1<frames ? a+1 : 1;
+        for (float t : {0.f,.375f,.875f}) {
+            const float blend = t==.375f ? .4375f : 1.f;
+            for (unsigned k=0; k<bones; ++k) for (int j=0; j<12; ++j) {
+                const float rest = poses[k].m[j], u = poses[a*stride+k].m[j], v = poses[b*stride+k].m[j];
+                palette[k].m[j] = rest+blend*(u+t*(v-u)-rest);
+            }
+            for (bool neon : {false,true}) {
+                check(cache.sample(output.data(),{a,b,t,blend},neon),"Missing walk phase");
+                for (unsigned i=0; i<count; ++i) {
+                    auto expected = guard;
+                    reference(vertices[i],weights[i],palette.data(),expected);
+                    result.compare(output[i],expected);
+                }
+                check(!std::memcmp(&output.back(),&guard,sizeof(guard)),"Walk overran the output mesh");
+            }
+        }
+    }
+    // Moving the weighted sum before interpolation changes rounding at
+    // very low bits. Normals are quantized only after the final blend.
+    check(result.positionError<=.00001f && result.normalError<=1,"Walk diverged from palette skinning");
+    check(!cache.build(vertices,weights,count,poses,frames,stride,bones,0) && !cache.bytes(),
+          "Failed rebuild retained old walk data");
+}
+#endif
+
 void synthetic()
 {
     skinning::apply(nullptr, nullptr, nullptr, 0, nullptr, 0, true);
@@ -151,6 +194,12 @@ void synthetic()
     comparison.compare(inplace, expected);
     comparison.poses = 1;
     comparison.finish("synthetic");
+#ifdef DAO_AREA_WALK_CACHE_MIB
+    const Palette keys[]{bones[0],bones[1],bones[2],{},
+                         bones[1],bones[2],bones[0],{},
+                         bones[2],bones[0],bones[1],{}};
+    for (unsigned count=1; count<=5; ++count) checkWalk(vertices,weights,count,keys,3,4,3);
+#endif
 }
 
 void weightLanes()
@@ -302,6 +351,11 @@ void animation(const char *directory, AreaId area)
         const auto &m = pack.meshes[j];
         if (m.firstSkin == noSkin) continue;
         plans[j].assign(pack.vertices.data() + m.firstVertex, pack.skins.data() + m.firstSkin, m.vertexCount);
+#ifdef DAO_AREA_WALK_CACHE_MIB
+        if (!pack.population.count || j<pack.population.residents[0].actor.firstMesh)
+            checkWalk(pack.vertices.data()+m.firstVertex,pack.skins.data()+m.firstSkin,m.vertexCount,
+                      pack.palettes.data(),h.frames,h.bones,pack.partyBones());
+#endif
         transforms += plans[j].transforms();
         used += plans[j].weightedBones();
         full += pack.bonesFor(j).count;

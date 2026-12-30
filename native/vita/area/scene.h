@@ -29,6 +29,12 @@ struct SceneStats {
     float travelled = 0;
 };
 
+struct WalkCacheStats {
+    std::size_t bytes = 0;
+    std::uint64_t hits = 0, misses = 0;
+    unsigned meshes = 0, eligible = 0;
+};
+
 class Scene {
 public:
     Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity,
@@ -46,6 +52,9 @@ public:
     const Physics &physics() const { return *world; }
     const AssetPack &pack() const { return assets; }
     const SceneStats &stats() const { return counts; }
+    // Cumulative over the lifetime of this scene, including reset poses.
+    WalkCacheStats walkCacheStats() const;
+    std::size_t walkCacheBytes() const { return walkCacheStats().bytes; }
     bool hasCompanion() const { return actorLimit && assets.hasCompanion(); }
     const Follower &companion() const { return ally; }
     // Collision-supported position, including vertical ground correction.
@@ -106,6 +115,9 @@ private:
     };
     struct Animated {
         skinning::BindPose bind;
+#ifdef DAO_AREA_WALK_CACHE_MIB
+        skinning::WalkCache walk;
+#endif
         std::vector<Vertex> result;
         std::uint32_t revision = 0;
         int resident = -1;
@@ -132,10 +144,11 @@ private:
     struct Cycle {
         float walk = 0, blend = 0;
         bool advance(float stride, const Header &h);
+        skinning::WalkPhase phase(const Header &h) const;
     };
     void updatePartyPose(const Cycle &leader, const Cycle &member, bool playerMoved, bool memberMoved);
 #ifdef DAO_AREA_INTERPOLATED_POSES
-    void renderPartyPose(float fraction);
+    void renderPartyPose(float fraction, bool leaderVisible, bool memberVisible);
     Cycle previousLeader, previousMember, displayedLeader, displayedMember;
 #endif
     void animate(const Cycle &cycle, bool guest);

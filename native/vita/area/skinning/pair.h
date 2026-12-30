@@ -12,6 +12,10 @@ public:
         const BindPose *bind;
         Vertex *output;
         std::uint32_t *revision;
+#ifdef DAO_AREA_WALK_CACHE_MIB
+        const WalkCache *walk = nullptr;
+        bool companion = false;
+#endif
     };
     static std::unique_ptr<Pair> create(std::vector<Part> parts);
     ~Pair();
@@ -20,7 +24,8 @@ public:
 
     // The caller and helper read the same complete palette. This call
     // returns only after both independent output ranges are ready.
-    void update(const Palette *pose, unsigned boneCount, bool neon);
+    void update(const Palette *pose, unsigned boneCount, bool neon,
+                WalkPhase leader = {}, WalkPhase companion = {});
 
 private:
     struct Worker;

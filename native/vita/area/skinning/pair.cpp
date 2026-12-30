@@ -10,6 +10,7 @@ struct Pair::Worker {
     const Palette *pose = nullptr;
     unsigned bones = 0;
     bool neon = false;
+    WalkPhase leader, companion;
     AreaWorker helper;
 
     explicit Worker(std::vector<Part> input) : parts(std::move(input))
@@ -17,9 +18,15 @@ struct Pair::Worker {
         // The companion can cost more than the player. Choose a fixed
         // mesh boundary nearest half the actual transform count.
         std::size_t total = 0, prefix = 0, best = std::size_t(-1);
-        for (const auto &part : parts) total += part.bind->transforms();
+        const auto work = [](const auto &part) {
+#ifdef DAO_AREA_WALK_CACHE_MIB
+            if (part.walk && part.walk->size()) return part.walk->size();
+#endif
+            return part.bind->transforms();
+        };
+        for (const auto &part : parts) total += work(part);
         for (unsigned i = 1; i < parts.size(); ++i) {
-            prefix += parts[i-1].bind->transforms();
+            prefix += work(parts[i-1]);
             const auto load = std::max(prefix, total - prefix);
             if (load < best) {
                 best = load;
@@ -40,7 +47,10 @@ struct Pair::Worker {
     {
         for (unsigned i = first; i < end; ++i) {
             const auto &part = parts[i];
-            part.bind->update(part.output, pose, bones, neon);
+#ifdef DAO_AREA_WALK_CACHE_MIB
+            if (!part.walk || !part.walk->sample(part.output,part.companion ? companion : leader,neon))
+#endif
+                part.bind->update(part.output, pose, bones, neon);
             if (!++*part.revision) ++*part.revision;
         }
     }
@@ -57,12 +67,15 @@ std::unique_ptr<Pair> Pair::create(std::vector<Part> parts)
     return pair;
 }
 
-void Pair::update(const Palette *pose, unsigned boneCount, bool neon)
+void Pair::update(const Palette *pose, unsigned boneCount, bool neon,
+                  WalkPhase leader, WalkPhase companion)
 {
     auto &w = *worker;
     w.pose = pose;
     w.bones = boneCount;
     w.neon = neon;
+    w.leader = leader;
+    w.companion = companion;
     AreaWorker::Run other(&w.helper);
     w.skin(0, w.split);
     other.wait();

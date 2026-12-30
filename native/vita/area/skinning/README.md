@@ -95,3 +95,44 @@ scene preparation, so compare the sum of those counters. While walking at
 full-size pose arrays are allocated. The same optional two-thread split
 handles both members when both are moving. A populated DAV v5 uses the
 two moving members' shared palette and keeps resident clips separate.
+
+Only visible members need an interpolated pose. Their walk clocks still
+advance while hidden. The first visible frame samples the current phase
+directly, including when the camera leaves first person.
+
+## Optional walk cache
+
+`-DDAO_AREA_WALK_CACHE_MIB=20` permits 20 MiB of additional main memory per
+scene. The default is zero. Use the same value in the application and any
+code linking the area library. CMake propagates the definition to linked
+targets. A scene staged for travel has its own budget until the outgoing
+scene is released. A mesh that would exceed the remaining budget or
+cannot allocate its cache uses the ordinary palette path.
+
+The cache stores full-precision positions and unnormalized normals for
+each original party walk key and resting pose. A mesh consumes 96 bytes
+per four vertices per key, rounding its last group up. Weighting before
+interpolation is possible because each influence is linear in the palette
+entries and has a constant weight. Normalization and conversion to signed
+bytes still happen after the final blend. The ARMv7 NEON path interpolates
+four vertices together and refines an inverse square root twice. The
+portable path handles the final one to three vertices. Different float
+rounding can move a vertex by a small fraction of a millimetre or change
+a quantized normal component by one. Residents, action clips, collision
+and controller sampling all use their existing paths.
+
+`Scene::walkCacheStats()` reports reserved bytes, cached and eligible party
+mesh counts, and cumulative hits and misses. One completed pose update
+counts once per mesh. Capture a before and after sample around the replay
+to exclude area staging. A repeated display of the same phase contributes
+no updates. The optional paired worker supports partial caches on either
+member.
+
+Two private Denerim Market replays on a Linux host compared 1,800 views
+each against the previous palette path. Both retained identical transforms,
+ordered draws, controller positions, tint and UVs. Over 113,303,186 animated
+vertices the largest position difference was under 0.0000005 m and 436
+normals differed by one signed byte. The six-resident and expanded packs
+used 16,716,672 and 15,071,616 bytes respectively. ARMv7 QEMU also passed
+the synthetic scalar and NEON tests. These checks do not measure Vita
+frame times.

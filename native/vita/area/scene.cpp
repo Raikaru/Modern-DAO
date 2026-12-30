@@ -132,6 +132,9 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
     installPlaceables(placements);
     partition();
     pose.resize(assets.header.bones);
+#ifdef DAO_AREA_WALK_CACHE_MIB
+    std::size_t budget = DAO_AREA_WALK_CACHE_MIB*1024u*1024u;
+#endif
     for (std::size_t i = 0; i < assets.meshes.size(); ++i) {
         const auto &m = assets.meshes[i];
         if (m.firstSkin == noSkin) continue;
@@ -139,6 +142,13 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
         const auto *start = assets.vertices.data() + m.firstVertex;
         a.bind.assign(start, assets.skins.data() + m.firstSkin, m.vertexCount);
         a.result.assign(start, start + m.vertexCount);
+#ifdef DAO_AREA_WALK_CACHE_MIB
+        if (a.resident<0 && (hasCompanion() || !assets.companionMesh(unsigned(i)))) {
+            const auto &h = assets.header;
+            budget -= a.walk.build(start,assets.skins.data()+m.firstSkin,m.vertexCount,
+                                   assets.palettes.data(),h.frames,h.bones,assets.partyBones(),budget);
+        }
+#endif
     }
     initMotions();
 #ifdef DAO_AREA_PARALLEL_SKINNING
@@ -153,6 +163,10 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
                 auto &anim = avatar[i];
                 if (anim.bind.empty()) continue;
                 parts.push_back({&anim.bind, anim.result.data(), &anim.revision});
+#ifdef DAO_AREA_WALK_CACHE_MIB
+                parts.back().walk = &anim.walk;
+                parts.back().companion = actor==&memberParts;
+#endif
             }
         }
         partySkinning = skinning::Pair::create(std::move(parts));
@@ -161,6 +175,32 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
     opaque.reserve(drawSlots);
     alpha.reserve(drawSlots);
     reset();
+}
+
+WalkCacheStats Scene::walkCacheStats() const
+{
+    // An immutable per-mesh choice is made at load. A revision is
+    // published exactly once after each serial or worker mesh update.
+    // Repeated displays and one-shot action streams never advance it.
+    WalkCacheStats stats;
+    for (const auto *parts : {&playerParts,&memberParts}) {
+        if (parts==&memberParts && !hasCompanion()) continue;
+        for (const auto index : *parts) {
+            const auto &part = avatar[assets.instances[index].mesh];
+            if (part.bind.empty()) continue;
+            ++stats.eligible;
+#ifdef DAO_AREA_WALK_CACHE_MIB
+            if (part.walk.size()) {
+                ++stats.meshes;
+                stats.bytes += part.walk.bytes();
+                stats.hits += part.revision;
+                continue;
+            }
+#endif
+            stats.misses += part.revision;
+        }
+    }
+    return stats;
 }
 
 void Scene::upload(Renderer &renderer)
@@ -306,7 +346,8 @@ void Scene::updatePartyPose(const Cycle &leader, const Cycle &member, bool leade
         const unsigned bones = assets.partyBones();
         samplePalette(leader, 0, assets.member.firstBone);
         samplePalette(member, assets.member.firstBone, bones);
-        partySkinning->update(pose.data(), bones, usingNeon());
+        partySkinning->update(pose.data(), bones, usingNeon(),
+                              leader.phase(assets.header),member.phase(assets.header));
         return;
     }
 #endif
@@ -315,7 +356,7 @@ void Scene::updatePartyPose(const Cycle &leader, const Cycle &member, bool leade
 }
 
 #ifdef DAO_AREA_INTERPOLATED_POSES
-void Scene::renderPartyPose(float fraction)
+void Scene::renderPartyPose(float fraction, bool leaderVisible, bool memberVisible)
 {
     if (!assets.header.bones) return;
     const auto sample = [&](Cycle start, Cycle end) {
@@ -335,10 +376,10 @@ void Scene::renderPartyPose(float fraction)
     };
     const auto leader = sample(previousLeader,leaderCycle);
     const auto member = sample(previousMember,memberCycle);
-    updatePartyPose(leader,member,changed(displayedLeader,leader),
-                    hasCompanion() && changed(displayedMember,member));
-    displayedLeader = leader;
-    displayedMember = member;
+    updatePartyPose(leader,member,leaderVisible && changed(displayedLeader,leader),
+                    memberVisible && changed(displayedMember,member));
+    if (leaderVisible) displayedLeader = leader;
+    if (memberVisible) displayedMember = member;
 }
 #endif
 
@@ -415,13 +456,17 @@ void Scene::animate(const Cycle &cycle, bool guest)
     poseParts(cycle,guest ? memberParts : playerParts,guest ? split : 0,guest ? partyEnd : split,false);
 }
 
+skinning::WalkPhase Scene::Cycle::phase(const Header &h) const
+{
+    const unsigned a = h.frames > 1 ? unsigned(walk)+1 : 0;
+    const unsigned b = a+1 < h.frames ? a+1 : a ? 1 : 0;
+    return {a,b,walk-std::floor(walk),blend};
+}
+
 void Scene::samplePalette(const Cycle &cycle, unsigned first, unsigned end)
 {
     const auto &h = assets.header;
-    const auto walk = cycle.walk, blend = cycle.blend;
-    const unsigned a = h.frames > 1 ? unsigned(walk) + 1 : 0;
-    const unsigned b = a + 1 < h.frames ? a + 1 : a ? 1 : 0;
-    const float t = walk - std::floor(walk);
+    const auto [a,b,t,blend] = cycle.phase(h);
     for (unsigned k = first; k < end; ++k) {
         const auto *pal = assets.palettes.data() + k;
         const auto *u = pal[a * h.bones].m, *v = pal[b * h.bones].m;
@@ -441,7 +486,10 @@ void Scene::poseParts(const Cycle &cycle, const std::vector<unsigned> &parts,
         const auto i = assets.instances[index].mesh;
         auto &anim = avatar[i];
         if (anim.bind.empty()) continue;
-        anim.bind.update(anim.result.data(), pose.data()+(local ? first : 0), boneCount, usingNeon());
+#ifdef DAO_AREA_WALK_CACHE_MIB
+        if (local || !anim.walk.sample(anim.result.data(),cycle.phase(assets.header),usingNeon()))
+#endif
+            anim.bind.update(anim.result.data(), pose.data()+(local ? first : 0), boneCount, usingNeon());
         if (!++anim.revision) ++anim.revision;
     }
 }
@@ -666,9 +714,6 @@ Scene::View Scene::renderView(float fraction) const
 
 void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fraction)
 {
-#ifdef DAO_AREA_INTERPOLATED_POSES
-    renderPartyPose(fraction);
-#endif
     const auto view = renderView(fraction);
     const auto &eye = view.eye, &ahead = view.ahead;
     const auto right = Vec3{std::cos(view.yaw),-std::sin(view.yaw),0};
@@ -716,11 +761,13 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
         const auto &model = assets.placeables.models[o.model];
         for (unsigned j=0; j<model.parts; ++j) show(o.firstInstance+j,d2,i);
     }
-    if (!view.firstPerson && !playerParts.empty()) {
+    const bool leaderVisible = !view.firstPerson && !playerParts.empty();
+    if (leaderVisible) {
         if (view.leaderGround.radius) frame.contacts.discs[frame.contacts.count++] = view.leaderGround;
         for (auto j : playerParts) show(j, distance*distance);
     }
     Matrix memberBody{};
+    [[maybe_unused]] bool memberVisible = false;
     if (hasCompanion()) {
         memberBody = place(view.companionFeet,view.companionFacing);
         const auto height = assets.member.height;
@@ -735,10 +782,16 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
                                std::abs(dot(relative,right)) < assets.member.radius &&
                                std::abs(view.companionFeet.z-view.feet.z) < height;
         if (!obstructs && d2 > .25f && !frustum.outside(center,height*1.35f)) {
+            memberVisible = true;
             if (view.companionGround.radius) frame.contacts.discs[frame.contacts.count++] = view.companionGround;
             for (auto j : memberParts) show(j,d2);
         }
     }
+#ifdef DAO_AREA_INTERPOLATED_POSES
+    // The playheads keep advancing when hidden. On re-entry sample the
+    // current phase directly, with no catch-up poses or stale streams.
+    renderPartyPose(fraction,leaderVisible,memberVisible);
+#endif
     // Only the visual pose of active ambient residents is decimated.
     // Collision and interaction state change only through gameplay.
     // Refresh the most overdue visible pose first to spread skinning work.

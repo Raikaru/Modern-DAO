@@ -566,6 +566,14 @@ void combatMotions()
     Scene reference(pack,1,&area);
     DryRun renderer;
     Scene scene(std::move(pack),renderer,1,&area);
+    const auto walk = scene.walkCacheStats();
+    expect(walk.eligible==2 && walk.hits+walk.misses==2,"Walk telemetry included a resident or skipped a mover");
+#ifdef DAO_AREA_WALK_CACHE_MIB
+    expect(walk.meshes==2 && walk.bytes==4*sizeof(skinning::detail::WalkBlock) && !walk.misses,
+           "Small party did not fit walk cache");
+#else
+    expect(!walk.meshes && !walk.bytes && !walk.hits,"Walk cache unexpectedly active");
+#endif
     const auto hero = MotionActor::hero(), companion = MotionActor::companion();
     const auto a = MotionActor::resident(0), b = MotionActor::resident(1);
     const auto events = scene.motionEvents(a,Motion::attack);

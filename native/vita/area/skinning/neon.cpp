@@ -129,4 +129,54 @@ void applyCompiledNeon(const detail::Point *bind, Vertex *result, unsigned count
 {
     transform(bind, nullptr, result, count, pose, boneCount, used.data(), unsigned(used.size()));
 }
+
+#ifdef DAO_AREA_WALK_CACHE_MIB
+namespace {
+template<bool blend>
+void walkBlocks(Vertex *out, const detail::WalkBlock *rest, const detail::WalkBlock *a,
+                const detail::WalkBlock *b, unsigned blocks, WalkPhase phase)
+{
+    using Block = detail::WalkBlock;
+    for (unsigned i=0; i<blocks; ++i,out+=4) {
+        // In steady walking the idle key need not enter the CPU cache.
+        const auto mix = [&](auto member) {
+            const auto u = vld1q_f32(a[i].*member), v = vld1q_f32(b[i].*member);
+            const auto moving = vmlaq_n_f32(u,vsubq_f32(v,u),phase.t);
+            if constexpr (!blend) return moving;
+            const auto base = vld1q_f32(rest[i].*member);
+            return vmlaq_n_f32(base,vsubq_f32(moving,base),phase.blend);
+        };
+        const auto nx = mix(&Block::nx), ny = mix(&Block::ny), nz = mix(&Block::nz);
+        auto sq = vmlaq_f32(vmlaq_f32(vmulq_f32(nx,nx),ny,ny),nz,nz);
+        sq = vmaxq_f32(sq,vdupq_n_f32(.001f*.001f));
+        auto inv = vrsqrteq_f32(sq);
+        inv = vmulq_f32(inv,vrsqrtsq_f32(vmulq_f32(sq,inv),inv));
+        inv = vmulq_f32(inv,vrsqrtsq_f32(vmulq_f32(sq,inv),inv));
+        const auto scale = vmulq_n_f32(inv,127.f);
+        const auto quantize = [&](float32x4_t v) {
+            const auto value = vmulq_f32(v,scale);
+            const auto clamped = vmaxq_f32(vdupq_n_f32(-127.f),vminq_f32(value,vdupq_n_f32(127.f)));
+            const auto halves = vmovn_s32(vcvtq_s32_f32(clamped));
+            return vmovn_s16(vcombine_s16(halves,halves));
+        };
+        const int8x8x3_t n{{quantize(nx),quantize(ny),quantize(nz)}};
+        const auto x = mix(&Block::x), y = mix(&Block::y), z = mix(&Block::z);
+        const float32x2x3_t lo{{vget_low_f32(x),vget_low_f32(y),vget_low_f32(z)}};
+        const float32x2x3_t hi{{vget_high_f32(x),vget_high_f32(y),vget_high_f32(z)}};
+        // Preserve every byte of color, UV and the fourth normal byte.
+        vst3_lane_f32(&out[0].x,lo,0); vst3_lane_s8(&out[0].nx,n,0);
+        vst3_lane_f32(&out[1].x,lo,1); vst3_lane_s8(&out[1].nx,n,1);
+        vst3_lane_f32(&out[2].x,hi,0); vst3_lane_s8(&out[2].nx,n,2);
+        vst3_lane_f32(&out[3].x,hi,1); vst3_lane_s8(&out[3].nx,n,3);
+    }
+}
+} // namespace
+
+void sampleWalkNeon(Vertex *out, const detail::WalkBlock *rest, const detail::WalkBlock *a,
+                    const detail::WalkBlock *b, unsigned blocks, WalkPhase phase)
+{
+    if (phase.blend==1) walkBlocks<false>(out,rest,a,b,blocks,phase);
+    else walkBlocks<true>(out,rest,a,b,blocks,phase);
+}
+#endif
 } // namespace dao::vita::skinning
