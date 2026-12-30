@@ -241,7 +241,9 @@ bool visibleSlot(Word slot)
 
 Equipment clothing(Equipment items)
 {
-    require(items.count(chest),"Missing chest equipment");
+    // An unarmored creature can still have a complete appearance. Empty
+    // body slots carry the same base/variation sentinels in saves and UTCs.
+    items.try_emplace(chest,Item{0xffff,0xff,0});
     if (const auto it = items.find(helmet); it!=items.end() &&
         (it->second.base==0xffff || it->second.variation==0xff))
         items.erase(it); // Empty appearance slot in CAppearance::HeadModels.
@@ -301,7 +303,7 @@ Equipment templateInventory(const Installation &game, const Gff3 &file, const Gf
                             bool weaponsOnly = false, bool alternate = false)
 {
     Equipment items;
-    if (weaponsOnly && !fields.count("Equip_ItemList")) return items;
+    if (!fields.count("Equip_ItemList")) return weaponsOnly ? items : clothing({});
     const auto list = fields.at("Equip_ItemList");
     require(list.word(0)==15,"Missing template equipment list");
     const std::size_t offset = list.word(8);
@@ -380,11 +382,15 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     const auto append = [&](Slot slot, const Equipment &gear, Word flags) {
         if (!gear.count(slot)) return;
         const auto &item = gear.at(slot);
-        const bool uncovered = (slot==gloves || slot==boots) &&
+        // CAppearance::EquipmentVariationTable uses table 80 for an empty
+        // part. PartModelName substitutes the body part index only when
+        // the variation itself is unset. These indices differ from slots.
+        const bool uncovered = (slot==chest || slot==gloves || slot==boots) &&
                                (item.base==0xffff || item.variation==0xff);
         const auto table = uncovered ? 0x50u : items.number(item.base,0x43b54707);
         const Table variation(game,rules.text(table,0xabd5a48d));
-        const auto model = variationName(variation,uncovered ? (slot==gloves ? 1u : 2u) : item.variation);
+        const auto bodyPart = slot==chest ? 0u : slot==gloves ? 1u : 2u;
+        const auto model = variationName(variation,uncovered && item.variation==0xff ? bodyPart : item.variation);
         // A boot integrated into a robe may have an equipped item but
         // an intentionally empty variation. BodyModels omits this part.
         if (model.empty() && (slot==boots || slot==gloves)) return;
@@ -406,7 +412,8 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
             require(!part.socket.empty(),"Missing sheathed weapon attachment");
             const auto offset = [&](Word row) {
                 if (!sockets.number(row,0x15a045b8)) return 0.f;
-                return (equipped.count(chest) ? items.offset(equipped.at(chest).base) : 0.f)+
+                return (equipped.count(chest) && equipped.at(chest).base!=0xffff ?
+                        items.offset(equipped.at(chest).base) : 0.f)+
                        items.offset(item.base)+appearance.offset(type)*(gender==2 ? .2f : 1.f);
             };
             part.displacement = offset(id);
