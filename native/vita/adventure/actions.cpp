@@ -423,11 +423,15 @@ void Session::advanceEffect(unsigned id,RunningOrder &action,MotionActor actor)
     if (plan.zeroHealth)
         statistics->write(ctx,writes,id,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT,0,false,ctx.immortal(id));
     if (plan.death && posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
-    if (plan.pause && *plan.pause) return deferOrder(id,"Effect requires animation pause");
+    if (plan.pause && !current->pauseMotion(actor,*plan.pause))
+        return deferOrder(id,"Missing effect pause actor");
     // The PC animation controller follows Anim_base.TransitionTo after
     // each one-shot. Schedule the next pose before the scene advances,
     // without restarting the subaction clock or moving its death event.
     unsigned requested=plan.play ? unsigned(plan.play->animation) : 0;
+    // The held track already points at the current pose. Replaying the
+    // same row on entry or release would reset the actor's animation.
+    if (plan.pause && (*plan.pause || int(requested)==action.playing)) requested=0;
     if (!requested && plan.status==campaign::EffectStage::running && action.playing>1 &&
         scene().motionEnding(actor,unsigned(action.playing))) {
         const auto next=files.tables->number(0,action.playing,0xffc372e7).value_or(0);

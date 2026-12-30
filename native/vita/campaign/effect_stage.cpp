@@ -50,14 +50,19 @@ int defaultEffectFlags(const AreaContext &context, unsigned owner)
     return int(context.worksheets->number(2,int(context.appearance(owner)),0x88d2a3e7).value_or(0));
 }
 
+int ActiveEffects::flags(unsigned owner) const
+{
+    int result = 0;
+    auto it = byOwner.find(owner);
+    if (it != byOwner.end())
+        for (const auto &effect : it->second) if (!effect.invalid) result |= effect.flags;
+    return result;
+}
+
 int effectFlags(const AreaContext &context, unsigned owner)
 {
     if (!context.effects) throw UnsupportedScript("Missing active effects");
-    int result = defaultEffectFlags(context,owner);
-    auto it = context.effects->byOwner.find(owner);
-    if (it != context.effects->byOwner.end())
-        for (const auto &effect : it->second) if (!effect.invalid) result |= effect.flags;
-    return result;
+    return defaultEffectFlags(context,owner) | context.effects->flags(owner);
 }
 
 SavedSubAction beginEffect(const ActorCommand &command)

@@ -578,7 +578,12 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     for (auto id : edits.interrupted) {
         releaseHeld(id,true);
         if (const auto *attack=combat.find(id); attack && attack->current) combat.finish(id);
-        if (const auto actor=animationActor(id)) current->stopMotion(*actor);
+        if (const auto actor=animationActor(id)) {
+            // A hard command clear can interrupt ExecuteEffect without
+            // advancing its recovery stage. Preserve any script statue.
+            current->pauseMotion(*actor,false);
+            current->stopMotion(*actor);
+        }
     }
     commands.commit(std::move(edits));
     updatePostures(effects);
@@ -813,6 +818,13 @@ void Session::tick(Input controls, Physics::Clock clock)
     // actor must not consume the selected companion's stick movement.
     const auto direct=controlled();
     const auto member=partySlot(direct).value_or(0);
+    if (files.effects && (files.effects->flags(direct)&ScriptConst::EFFECT_FLAG_DISABLE_INPUT)) {
+        // Keep camera and party-selection input while the actor is disabled.
+        // A stick deflection must not cancel an earlier queued command.
+        controls.right=controls.forward=0;
+        controls.inspect=controls.reset=controls.order=false;
+        controls.face.reset();
+    }
     Input autonomous;
     advanceCommands(controls,member?autonomous:controls);
     if (busy() || paused() || requestedDialog) return;
