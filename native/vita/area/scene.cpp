@@ -347,12 +347,14 @@ void Scene::tick(Input input, Physics::Clock clock)
     }
     for (unsigned i=0; i<followers.size(); ++i) {
         auto &ally = followers[i];
+        if (const auto &cmd = ally.command)
+            previous.followers[i] = {cmd->origin,cmd->yaw,followerGround[i]};
         const auto member = ally.tick(*world,{followers.data(),unsigned(followers.size())});
         travel[i+1] = member.travelled;
         if (const auto turn = std::exchange(partyTurn[i+1],{}); turn && member.travelled<=.001f)
             ally.face(*turn);
         if (partyResident(i+1)!=~0u)
-            followResident(i+1,member.travelled>.001f);
+            followResident(i+1,member.travelled>.001f,member.run);
         else if (member.moves)
             followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),followerRecord(i+1).radius);
         counts.companionMoves += member.moves;
@@ -823,7 +825,7 @@ bool Scene::setRecruits(const std::vector<unsigned> &indices)
     return true;
 }
 
-void Scene::followResident(unsigned slot, bool moved)
+void Scene::followResident(unsigned slot, bool moved, bool run)
 {
     const auto index = partyResident(slot);
     auto &v = visitors[index];
@@ -838,9 +840,10 @@ void Scene::followResident(unsigned slot, bool moved)
         followerGround[slot-1] = v.ground;
     }
     v.changed = std::exchange(v.pending,false);
-    if (moved && (!v.moved || v.running)) v.movementStart = ticks-1;
+    if (moved && (!v.moved || v.running!=run)) v.movementStart = ticks-1;
     v.moved = moved;
-    v.pendingMove = v.running = false;
+    v.running = moved && run;
+    v.pendingMove = false;
 }
 
 
@@ -868,7 +871,7 @@ bool Scene::faceResident(unsigned index, Vec3 target)
     return angle && setResidentYaw(index,*angle);
 }
 
-bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
+bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsigned self) const
 {
     // Party controllers have no registered bodies. The squared distance
     // to their vertical segments has up to three quadratic pieces. Check
@@ -877,6 +880,7 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
     const auto d = sub(end,start);
     const float xy = d.x*d.x+d.y*d.y, full = xy+d.z*d.z;
     for (unsigned slot=0; slot<partySize(); ++slot) {
+        if (slot==self) continue;
         const auto p = partyFeet(slot);
         const auto body = [](const auto &a) {
             return port::physics::creatureCapsule(a.height,a.radius,true);
@@ -886,6 +890,9 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
             return capsulesOverlap(add(start,mul(d,unit(t))),cap,p,other);
         };
         const float projection = (p.x-start.x)*d.x+(p.y-start.y)*d.y;
+        // The player can walk through an ally that was waiting. Permit
+        // that ally to separate, while still rejecting a step across it.
+        if (self!=~0u && slot==0 && xy>0 && projection<=0 && hit(0)) continue;
         if (hit(xy>0 ? projection/xy : 0.f)) return true;
         if (!d.z) continue;
         const float z = p.z+other.centerAboveFeet-start.z-cap.centerAboveFeet;
@@ -894,6 +901,41 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const
             return true;
     }
     return false;
+}
+
+PlayerStep Scene::stepPartyFrom(unsigned slot, Vec3 feet, float dx, float dy) const
+{
+    if (!slot || slot>=partySize()) return {feet};
+    const auto &record = followerRecord(slot);
+    const auto cap = port::physics::creatureCapsule(record.height,record.radius,true);
+    auto step = world->stepFrom(feet,cap,dx,dy);
+    if (step.accepted && crossesParty(feet,step.feet,cap,slot)) {
+        step.feet = feet;
+        step.accepted = false;
+        step.side = true;
+    }
+    return step;
+}
+
+PlayerStep Scene::movePartyMember(unsigned slot, float dx, float dy, bool run)
+{
+    if (!slot || slot>=partySize()) return {};
+    auto &ally = followers[slot-1];
+    const auto origin = ally.feet();
+    if (!std::isfinite(dx*dx+dy*dy)) return {origin};
+    const auto step = stepPartyFrom(slot,origin,dx,dy);
+    ally.applyStep(step,run);
+    // The script may read the resident and the party view of this same
+    // actor before tick(). Preserve the previous endpoint for rendering.
+    const unsigned index = partyResident(slot);
+    if (index!=~0u && step.accepted && length(sub(step.feet,origin))>0) {
+        auto &v = visitors[index];
+        v.beginChange();
+        v.yaw = ally.yaw();
+        v.model = place(step.feet,v.yaw);
+        support(v,step.feet,followerRecord(slot).radius);
+    }
+    return step;
 }
 
 bool Scene::canStandResident(unsigned index, Vec3 target) const

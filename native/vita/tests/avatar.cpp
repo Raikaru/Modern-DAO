@@ -315,10 +315,57 @@ void encounters()
     area.objects[1].feet = area.objects[0].feet;
     check(!placedEncounter(area,1,path),"Ambiguous location accepted as an encounter");
 }
+
+void followerCommands()
+{
+    Scratch files;
+    const auto path = files.path.string();
+    fixture(files,"start",false,true,1);
+    fixture(files,"ta_scout",true,false,1);
+    world::Area area;
+    area.strings = {0,'s','c','o','u','t',0};
+    area.objects.resize(2);
+    auto &guide = area.objects[0];
+    guide.type = world::Type::creature;
+    guide.feet = {20,0,0};
+    auto &scout = area.objects[1];
+    scout.type = world::Type::creature;
+    scout.tag = scout.resource = 1;
+    scout.record = 1;
+    scout.feet = {22,0,0};
+    AvatarSelection selection;
+    selection.encounters.push_back(placedEncounter(area,1,path).value());
+    Scene scene(AssetPack::loadResource(path,"start",true,0,selection),1,&area);
+    check(scene.setRecruits({0,1}),"Cannot stage follower movement");
+    const auto start = scene.partyFeet(2);
+    check(!scene.movePartyMember(0,0,1).accepted && !scene.movePartyMember(3,0,1).accepted &&
+          !scene.stepPartyFrom(2,start,-4,0).accepted && !scene.moveResident(1,0,1).accepted,
+          "Invalid party movement accepted");
+    auto prediction = scene.stepPartyFrom(2,start,0,.12f);
+    check(prediction.accepted && prediction.feet.y>start.y && scene.partyFeet(2).y==start.y,
+          "Follower preview changed the scene");
+    auto actual = scene.movePartyMember(2,0,.12f,true);
+    check(actual.accepted && actual.feet.y==prediction.feet.y && scene.residentFeet(1)->y==actual.feet.y &&
+          scene.setRecruits({1,0}),"Follower move lost its resident binding");
+    scene.tick({});
+    check(scene.partyFeet(1).y==actual.feet.y && scene.partyFeet(1).x==actual.feet.x &&
+          scene.moving(MotionActor::party(1)) && scene.moving(MotionActor::resident(1)),
+          "Formation moved the same follower twice");
+    check(scene.movePartyMember(1,0,0).accepted,"Follower could not hold");
+    scene.tick({});
+    check(scene.partyFeet(1).x==actual.feet.x && scene.partyFeet(1).y==actual.feet.y &&
+          !scene.moving(MotionActor::party(1)),"Stationary order drifted");
+    const auto blocked = scene.movePartyMember(1,-4,0);
+    scene.tick({});
+    check(!blocked.accepted && blocked.side && scene.partyFeet(1).x==actual.feet.x,
+          "Blocked order let formation take over");
+    for (unsigned i=0; i<15; ++i) scene.tick({});
+    check(scene.partyFeet(1).x<actual.feet.x,"Following did not resume");
+}
 } // namespace
 
 int main()
 {
-    try { replacement(); travel(); encounters(); }
+    try { replacement(); travel(); encounters(); followerCommands(); }
     catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
 }

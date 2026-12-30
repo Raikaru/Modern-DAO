@@ -79,6 +79,11 @@ public:
     // Live follower slots include both saved party rigs and promoted
     // residents. The leader occupies slot zero and uses pack().header.
     const PartyMember &followerRecord(unsigned slot) const;
+    // Run a follower command before tick(). A submitted step owns that
+    // tick even if blocked. A zero displacement holds while another
+    // command executes. Formation resumes with the next unclaimed tick.
+    PlayerStep stepPartyFrom(unsigned slot, Vec3 feet, float dx, float dy) const;
+    PlayerStep movePartyMember(unsigned slot, float dx, float dy, bool run = false);
     // Collision-supported position, including vertical ground correction.
     // A capped or unsupported resident has no live placement.
     std::optional<Vec3> residentFeet(unsigned index) const;
@@ -217,9 +222,9 @@ private:
         gfx::Matrix display{};
         void beginChange();
     };
-    bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap) const;
+    bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsigned self = ~0u) const;
     void support(Visitor &v, Vec3 feet, float radius);
-    void followResident(unsigned slot, bool moved);
+    void followResident(unsigned slot, bool moved, bool run = false);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
                        unsigned *refused, bool checkFollower = true) const;

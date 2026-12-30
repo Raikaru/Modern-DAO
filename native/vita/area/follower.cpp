@@ -101,6 +101,7 @@ void Follower::reset(const Physics &world, const PartyMember &record, float lead
     if (!settled) throw std::runtime_error("NO SUPPORT AT PARTY START");
     position = keepFeet ? saved : *settled;
     facing = record.yaw;
+    command.reset();
     start = count = 0;
     hold = following = false;
     side = {std::cos(leaderYaw),-std::sin(leaderYaw),0};
@@ -149,10 +150,31 @@ void Follower::remember(const Physics &world, collision::BodyId self)
     trail[(start+count++)%capacity] = {next,goal};
 }
 
+void Follower::applyStep(const PlayerStep &step, bool run)
+{
+    if (!command) command = Command{position,facing,{}};
+    auto &out = command->result;
+    ++out.moves;
+    out.blocked += !step.accepted || step.side;
+    if (!step.accepted) return;
+    const float distance = planar(position,step.feet);
+    if (distance>.001f) {
+        facing = std::atan2(step.feet.x-position.x,step.feet.y-position.y);
+        out.run = run;
+    }
+    out.travelled += distance;
+    position = step.feet;
+}
+
 Follower::Update Follower::tick(const Physics &world, Neighbors party)
 {
     const auto leader = world.feet();
     remember(world);
+    if (command) {
+        const auto out = command->result;
+        command.reset();
+        return out;
+    }
     if (hold) return {};
 
     // Allow a little extra space before starting again, so a stationary

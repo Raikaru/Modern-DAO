@@ -13,6 +13,7 @@ public:
     struct Update {
         float travelled = 0;
         unsigned moves = 0, blocked = 0;
+        bool run = false;
     };
     struct Neighbors {
         const Follower *actors;
@@ -31,6 +32,14 @@ public:
     void face(float radians) { facing = radians; }
 
 private:
+    friend class Scene;
+    struct Command {
+        Vec3 origin;
+        float yaw;
+        Update result;
+    };
+    std::optional<Command> command;
+    void applyStep(const PlayerStep &step, bool run);
     void remember(const Physics &world, collision::BodyId self = collision::noBody);
     struct TrailPoint { Vec3 leader{}, goal{}; };
     static constexpr unsigned capacity = 96;
