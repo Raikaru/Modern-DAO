@@ -40,7 +40,8 @@ enum AreaCommand {
     SetAbilityResult = 715, SetModalAbility = 725,
     GetConditionedAbilities = 816, CanUseConditionedAbility = 819,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
-    GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
+    GetEffectsFlags = 192, RemoveEffectsByParameters = 593, RemoveEffect = 598,
+    CurrentEffect = 681, SetCurrentEffectValid = 682,
     GetPackage = 317, GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
     EventLocation = 131, SetEventLocation = 132,
     SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24, SetOrientation = 657,
@@ -3345,6 +3346,18 @@ public:
         }
         case GetEffectsFlags: arity(1); vm.StackPushInteger(effectsFlags(object())); break;
         case RemoveEffectsByParameters: arity(4); removeEffects(); break;
+        case RemoveEffect: {
+            arity(2);
+            const auto target=object();
+            const auto *value=effectValue();
+            if (target!=~0u && value && value->id!=~0u && value->durationType!=5 &&
+                value->durationType!=ScriptConst::EFFECT_DURATION_TYPE_DEATH) {
+                EffectQuery query;
+                query.id=value->id;
+                removeEffects(target,query,false);
+            }
+            break;
+        }
         case GetEffects: case HasEffect: case EffectsByCreator: queryEffects(id, argc); break;
         case EffectType: case EffectValid: case EffectId: case EffectFlags: case EffectAnimation:
         case EffectCreator: case EffectAbility: case EffectDurationType:

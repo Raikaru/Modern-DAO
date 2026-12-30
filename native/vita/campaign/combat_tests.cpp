@@ -801,6 +801,17 @@ void temporaryEffects()
           state.topAnimation(5)->animation==286,"Temporary reaction stays active before expiry");
     check(state.advance(100,[](unsigned) { return false; }).empty() &&
           state.topAnimation(5)->elapsedMs==249,"Suspended actor timer");
+    auto copy=*state.topAnimation(5);
+    copy.ability=12;
+    Scripts removal;
+    removal.add("attack",Program().call(681,0).self().call(598,2).bytes());
+    removal.add("actor",Program().integer(1).record("removed").bytes());
+    auto remove=removal.dispatch(ctx,effectEvent(5,copy,false));
+    check(remove.removals.size()==2 && remove.removals[0].index==0 && remove.removals[1].index==1,
+          "RemoveEffect selects each record with the copied effect ID, regardless of ability");
+    copy.durationType=EFFECT_DURATION_TYPE_DEATH;
+    check(removal.dispatch(ctx,effectEvent(5,copy,false)).removals.empty(),
+          "Protected effect arguments cannot select removable records");
     Scripts expire;
     expire.add("actor",Program()
         .integer(0).integer(1003).self().call(177,3).record("remaining").bytes());
