@@ -13,6 +13,10 @@ class RoundTrip(unittest.TestCase):
         header = encode_route(b"0 1000 0\n0 1000 0\nconfirm\n0 0 1\n")
         self.assertIn("ticks=3", header)
         self.assertIn("{0,1000,0,2}", header)
+        self.assertIn("combat=false", header)
+        attack = encode_route(b"attack\n0 0 0\n")
+        self.assertIn("combat=true", attack)
+        self.assertIn("{0,0,9,1}", attack)
         self.assertNotIn("confirm", header)
         for raw in (b"confirm\n", b"0 0 1", b"warp\n", b"0 0 2\n",
                     b"-1000 500 0\n", b"0 0 0\n0 0 0;\n", b"0 0 0\n"*60001):
@@ -142,6 +146,25 @@ class RoundTrip(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(self.report, self.root, "vita")
             self.values[pair] = old
+
+    def test_completed_battle(self):
+        schema = fields(8)
+        self.values.update({("world", 4): 8, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("party", 16): 2, ("party", 17): 2, ("script", 12): 0,
+                            ("dialog", 1): 3, ("motion", 50): 100, ("world", 0): 0,
+                            ("script", 41): 0, ("render", 34): 0, ("motion", 52): 105,
+                            ("script", 62): 0, ("script", 63): 0, ("script", 58): 54})
+        self.save(schema)
+        self.assertEqual(54, read(self.report, self.root, "vita")["script", 58])
+        for n, value in ((46, 0), (50, 0), (51, 2), (52, 0), (56, 0), (58, 0), (62, 1), (63, 1)):
+            key = "script", n
+            old = self.values.get(key, 1)
+            self.values[key] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[key] = old
 
     def test_encounter(self):
         schema = fields(3)

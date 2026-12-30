@@ -66,6 +66,7 @@ void render(Session &game, Renderer &renderer, Frame &frame, unsigned w, unsigne
 {
     game.prepare(frame,w,h,1.f);
     drawHud(frame,game.scene(),{Overlay::Mode::minimal,w,h});
+    game.combatOverlay(frame);
     game.overlay(frame);
     renderer.render(frame);
 }
@@ -344,6 +345,9 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
                 input.inspect=span.input==1;
                 play.tick(input,micros);
                 ++steps;
+            } else if (span.input==9) {
+                if (!play.quickAttack()) throw std::runtime_error("ATTACK REJECTED");
+                ++buttons;
             } else if (span.input==8) {
                 if (game.paused()) throw std::runtime_error("ALREADY PAUSED");
                 play.pause();
@@ -385,6 +389,8 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     namespace cp=adventure::checkpoint;
     const std::string origin=play.game().scene().pack().campaignArea;
     const auto prior=play.inspect(adventure::Play::automatic).generation;
+    const auto initial=play.game().experience(play.game().leaderId());
+    const bool fight=out.version>=8;
     followRoute(play,renderer,job,out);
     out.phase=52;
     {
@@ -401,10 +407,11 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         out.record("party",18,equipped ? items->holders.at(member.id).equipped.size() : 0,equipped);
         out.record("party",19,member.abilities.size(),!member.abilities.empty());
         out.record("party",20,slots ? slots->size() : 0,slots && !slots->empty());
-        out.record("world",0,p.arrivals,p.arrivals>0);
-        const bool moved=!world::equal(origin,game.scene().pack().campaignArea) &&
-            world::equal(game.party().area,game.scene().pack().campaignArea);
-        out.record("world",1,moved,moved);
+        out.record("world",0,p.arrivals,fight || p.arrivals>0);
+        const bool sameArea=world::equal(origin,game.scene().pack().campaignArea);
+        const bool consistent=world::equal(game.party().area,game.scene().pack().campaignArea) &&
+            (p.arrivals>1 || (p.arrivals==1 && !sameArea) || (fight && !p.arrivals && sameArea));
+        out.record("world",1,consistent,consistent);
         out.record("world",2,p.refused,!p.refused);
         out.record("script",0,p.instructions);
         out.record("script",1,p.randomWords);
@@ -424,6 +431,30 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         out.record("script",43,p.heartbeats,p.heartbeats>0);
         out.record("script",44,p.autosaveRequests,p.autosaveRequests>0);
         out.record("script",45,p.areaExit);
+        if (fight) {
+            const auto now=game.experience(game.leaderId());
+            const float delta=initial && now ? *now-*initial : 0.f;
+            const bool gained=std::isfinite(delta) && delta>=1.f && delta<2147483648.f;
+            out.record("script",46,p.perceptionChecks,p.perceptionChecks>0);
+            out.record("script",47,p.appearances,p.appearances>0);
+            out.record("script",48,p.npcMoves);
+            out.record("script",49,p.npcBlocked);
+            out.record("script",50,p.npcAttacks,p.npcAttacks>0);
+            out.record("script",51,p.npcImpacts);
+            out.record("script",52,p.attackOrders,p.attackOrders>0);
+            out.record("script",53,p.impacts,p.impacts>0);
+            out.record("script",54,p.damageIndicators);
+            out.record("script",55,p.healthDrops,p.healthDrops>0);
+            out.record("script",56,p.hostileDeaths,p.hostileDeaths>0);
+            out.record("script",57,p.partyDeaths);
+            out.record("script",58,gained ? std::llround(delta) : 0,gained);
+            out.record("script",59,p.casts);
+            out.record("script",60,p.castImpacts);
+            out.record("script",61,p.weaponChanges);
+            out.record("script",62,game.mode(),game.mode()==0);
+            out.record("script",63,game.incapacitated(game.leaderId()),!game.incapacitated(game.leaderId()));
+            out.record("script",64,p.combatTransitions,p.combatTransitions>0);
+        }
         out.record("dialog",0,p.conversations);
         out.record("dialog",1,p.lines);
         out.record("dialog",2,p.replies);
@@ -482,7 +513,7 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     if (job.progress) job.progress("CHECKING MOVEMENT",97);
     auto &game=play.game();
     const bool joined=game.party().party.size()>=2 && game.scene().hasCompanion() &&
-                      world::equal(origin,game.scene().pack().campaignArea);
+                      world::equal(fight ? game.party().area : origin,game.scene().pack().campaignArea);
     out.record("world",11,joined,joined);
     const auto start=game.scene().stats().travelled;
     Input controls;
@@ -680,7 +711,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
                                               trial ? trial->budget() : textureBudget);
         if (files.templates) out.version=files.rules.itemTemplates.empty() ? 4 : 6;
 #ifdef DAO_QA_ORIGIN_INPUT
-        if (files.templates && out.version==6) out.version=7;
+        if (files.templates && out.version==6) out.version=adventure::route::combat ? 8 : 7;
 #endif
         if (trial) files.maxActors=trial->actorLimit();
         out.record("world",3,files.saved.has_value());
@@ -693,7 +724,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         std::unique_ptr<adventure::Play> recording;
         std::unique_ptr<Session> direct;
         if (files.templates && (req.command==Command::campaignCheck ||
-                               (out.version==7 && req.command==Command::photo)))
+                               (out.version>=7 && req.command==Command::photo)))
             recording=std::make_unique<adventure::Play>(std::move(files),job.directory+"/qa-replay");
         else direct=std::make_unique<Session>(std::move(files));
         bool restored=false;
@@ -734,7 +765,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
             if (recording) {
                 verifyNewGame(*recording,renderer,job,out,keys);
 #ifdef DAO_QA_ORIGIN_INPUT
-                if (out.version==7) verifyRoute(*recording,renderer,job,out);
+                if (out.version>=7) verifyRoute(*recording,renderer,job,out);
 #endif
                 if (out.version==6) verifyResume(*recording,renderer,job,out);
             }
@@ -768,6 +799,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         }
         game.prepare(frame,w,h,1.f);
         drawHud(frame,game.scene(),{Overlay::Mode::minimal,w,h});
+        game.combatOverlay(frame);
         game.overlay(frame);
         auto image=captureFrame(job,renderer,frame);
         return {"DAOV1 "+req.id+" "+platform+" campaign-photo 960 544\n",std::move(image.rgba)};

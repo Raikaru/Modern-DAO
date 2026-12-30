@@ -30,16 +30,17 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(version in (1, 2, 3, 4, 5, 6, 7), "unsupported check format")
+    require(1 <= version <= 8, "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
     if version >= 4:
         result += (group("party", *range(6, 15)) + group("world", 5, 6, 7)
                    + group("script", *range(30, 35)) + group("render", 31, 32, 33))
-        if version == 7:
+        if version >= 7:
             return (result + group("timing", 6) + group("motion", 40, 50, 51, 55, 56)
                     + group("party", *range(15, 21)) + group("world", 0, 1, 2)
                     + group("script", *range(7), 12, *range(35, 41), *range(42, 46))
+                    + (group("script", *range(46, 65)) if version == 8 else [])
                     + group("dialog", 0, 1, 2, 6) + group("render", 30) + sample(20)
                     + group("timing", 7) + group("world", 8) + group("motion", 52, 53)
                     + group("timing", 8) + group("world", 9) + group("render", 35)
@@ -85,7 +86,7 @@ def read(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"], ["6"], ["7"]), "unsupported check version")
+        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"]), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -122,21 +123,27 @@ def read(path, plans, source):
         require(result["script", 30] >= 4 and 0 < result["script", 31] <= result["script", 0]
                 and result["script", 33] == result["script", 34] == 1, "missing campaign startup")
         require(result["render", 31] > 0 and result["render", 32] > 0, "missing character draw")
-        if version == 7:
+        if version >= 7:
             require(result["motion", 40] < 2**32 and result["motion", 50] > 0 and
                     0 < result["motion", 55] <= 60000-result["motion", 50] and
                     result["motion", 51] > 0 and result["motion", 56] > 0, "missing travel inputs")
             require(result["party", 15] > result["party", 10] and
                     2 <= result["party", 16] == result["party", 17] <= 4 and
                     all(result["party", n] for n in range(18, 21)), "incomplete recruitment")
-            require(result["world", 0] > 0 and result["world", 1] == 1 and not result["world", 2]
+            require((version == 8 or result["world", 0] > 0) and result["world", 1] == 1 and not result["world", 2]
                     and result["script", 2] > 0 and result["script", 3] > 0 and
                     result["script", 6] > 0, "missing area transition")
             require(not result["script", 12] and not result["script", 39] and all(
                 result["script", n] > 0 for n in (35, 36, 37, 38, 40, 42, 43, 44)),
                 "incomplete origin events")
-            require(result["dialog", 0] >= 2 and result["dialog", 1] > result["dialog", 6]
+            require(result["dialog", 0] >= (1 if version == 8 else 2) and result["dialog", 1] > result["dialog", 6]
                     and 0 < result["dialog", 2] <= result["motion", 55], "missing dialogue")
+            if version == 8:
+                require(all(result["script", n] > 0 for n in (46, 47, 50, 52, 53, 55, 56, 58, 64))
+                        and result["script", 51] <= result["script", 53]
+                        and result["script", 52] <= result["motion", 55]
+                        and not result["script", 62] and not result["script", 63],
+                        "missing battle, experience or return to exploration")
             require(result["world", 10] == result["world", 11] == 1 and result["render", 35] > 0,
                     "incomplete party or autosave load")
         else:
@@ -211,12 +218,17 @@ def main():
             print("turns", r["dialog", 1], "silent cuts", r["dialog", 6], "replies", r["dialog", 2],
                   "items after", r["party", 15], "plot changes", r["script", 6],
                   "area resumed", r["script", 38], "undelivered", r["script", 39])
-        if r["world", 4] == 7:
+        if r["world", 4] >= 7:
             print("controller CRC32", r["motion", 40], "ticks", r["motion", 50],
                   "buttons", r["motion", 55], "party", r["party", 16], "recruits", r["script", 42],
                   "follower steps", r["motion", 56], "heartbeat events", r["script", 43])
             print("arrivals", r["world", 0], "companion gear", r["party", 18], "abilities",
                   r["party", 19], "quickslots", r["party", 20], "autosave reload ms", r["timing", 9]/1000)
+        if r["world", 4] == 8:
+            print("player orders", r["script", 52], "enemy attacks", r["script", 50],
+                  "enemy impact events", r["script", 51], "hostile deaths", r["script", 56],
+                  "party deaths", r["script", 57], "experience gained", r["script", 58],
+                  "weapon changes", r["script", 61])
         if r["world", 4] >= 6:
             print("saved inputs", r["motion", 52], "journal bytes", r["motion", 53],
                   "save ms", r["timing", 7]/1000, "reload ms", r["timing", 8]/1000,

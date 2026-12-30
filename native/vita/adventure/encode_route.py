@@ -11,7 +11,7 @@ def encode(data):
         raise ValueError("invalid controller recording length")
     spans = []
     controls = {name: (0, 0, i+2) for i, name in enumerate(
-        (b"up", b"down", b"page-up", b"page-down", b"confirm", b"cancel", b"pause"))}
+        (b"up", b"down", b"page-up", b"page-down", b"confirm", b"cancel", b"pause", b"attack"))}
     ticks = 0
     for row in rows:
         current = controls.get(row)
@@ -34,6 +34,7 @@ def encode(data):
         "namespace dao::vita::adventure::route {",
         "struct Span { short right,forward; unsigned char input; unsigned short count; };",
         f"inline constexpr unsigned checksum={zlib.crc32(data)}u,ticks={ticks};",
+        "inline constexpr bool combat=" + ("true;" if b"attack" in rows else "false;"),
         "inline constexpr Span recording[]={",
     ]
     for (x, y, key), count in spans:
