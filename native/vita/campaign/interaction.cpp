@@ -155,26 +155,27 @@ AreaEffects Interactions::use(const world::Area &area, const world::Object &obje
         object.interactive == 0 || creator == ~0u)
         throw std::runtime_error("Placeable action unavailable");
     bind(area, object, context);
-    bindPlaceable(area, object, context);
+    context.placeable = *describePlaceable(area,object);
     context.placeable.action = id;
     // CSSubActionHandler sends USE to the placeable. The actor's earlier
     // PLACEABLE_ONCLICK event and navigation are separate gameplay steps.
     return scripts.dispatch(context, {ScriptConst::EVENT_TYPE_USE, creator, {int(side)}});
 }
 
-void Interactions::bindPlaceable(const world::Area &area, const world::Object &object,
-                                 AreaContext &context) const
+std::optional<Placeable> Interactions::describePlaceable(const world::Area &area,
+                                                       const world::Object &object) const
 {
-    const int initial = object.state == world::unknown ? 0 : int(object.state);
-    const auto &appearance = appearances.at(object.appearance);
-    auto &instance = context.placeable;
-    instance = Placeable{};
-    instance.baseType = appearance.baseType;
-    instance.state = initial;
+    if (object.type != world::Type::placeable) return {};
+    Placeable instance;
+    instance.state = object.state == world::unknown ? 0 : int(object.state);
     instance.action = ScriptConst::PLACEABLE_ACTION_INVALID;
     instance.interactive = object.interactive != 0;
     instance.plot = object.plot != world::unknown && object.plot != 0;
-    instance.states = &states.at(appearance.table);
+    if (const auto it = appearances.find(object.appearance); it != appearances.end()) {
+        instance.baseType = it->second.baseType;
+        const auto table = states.find(it->second.table);
+        if (table != states.end()) instance.states = &table->second;
+    }
     if (object.lock != world::unknown) {
         const auto &lock = area.locks.at(object.lock);
         instance.pickLock = lock.pickLock;
@@ -182,6 +183,7 @@ void Interactions::bindPlaceable(const world::Area &area, const world::Object &o
         instance.autoRemoveKey = lock.autoRemoveKey != 0;
         instance.keyName = area.text(lock.keyName);
     }
+    return instance;
 }
 
 AreaEffects Interactions::receive(const world::Area &area, const world::Object &object,
@@ -191,7 +193,7 @@ AreaEffects Interactions::receive(const world::Area &area, const world::Object &
     bind(area, object, context);
     if (object.type == world::Type::placeable) {
         if (!state(object)) throw UnsupportedScript("Missing placeable appearance");
-        bindPlaceable(area, object, context);
+        context.placeable = *describePlaceable(area,object);
     }
     if (!signal.event.script.empty()) context.handler = signal.event.script;
     const auto suffix = context.handler.find('.');

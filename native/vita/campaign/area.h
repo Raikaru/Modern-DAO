@@ -100,6 +100,8 @@ struct AreaContext {
     ScriptObject owner, area, module;
     std::string handler;        // Compiled script resource without extension
     Placeable placeable;
+    // A script dispatched on an area can operate on a door in that area.
+    std::function<std::optional<Placeable>(unsigned)> lookupPlaceable;
     std::vector<Object> party;  // Active actors
     std::vector<unsigned> selected;
     unsigned hero{~0u}, controlled{~0u}, leader{~0u};
@@ -343,6 +345,9 @@ struct AreaEffects {
     std::optional<LoadHint> hint;
     std::optional<ActionResult> action;
     std::optional<int> state;
+    // All state transitions in script order, including the dispatch owner.
+    // state above remains the owner's final value for standalone consumers.
+    std::vector<std::pair<unsigned,int>> placeableStates;
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
     std::vector<RealWrite> reals;

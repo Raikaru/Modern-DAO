@@ -1179,6 +1179,7 @@ void queuedUse()
     door.state = 1; // Same action moved to the secondary slot.
     const auto result = rules.arrive(area, door, context, order, false);
     check(result && result->state == 2 && result->interactive == false && result->locals.size() == 2);
+    check(result->placeableStates == std::vector<std::pair<unsigned,int>>{{5,2}});
     check(result->locals[0].value == 25 && result->locals[1].value == 2);
     check(door.state == 1 && context.owner.locals.integers.empty());
     door.state = 2; // The action disappeared entirely while approaching.
@@ -1186,6 +1187,40 @@ void queuedUse()
     door.state = 0;
     context.owner.id = 9;
     check(!rules.arrive(area, door, context, order, false));
+
+    // A group event is delivered to the area. The two object arguments
+    // name independent doors, neither of which is the script owner.
+    auto second = door;
+    second.state = 1;
+    context.owner.id = context.area.id;
+    context.owner.type = ScriptConst::OBJECT_TYPE_AREA;
+    context.handler = "room";
+    context.lookupPlaceable = [&](unsigned id) -> std::optional<Placeable> {
+        if (id == 5) return rules.describePlaceable(area,door);
+        if (id == 9) return rules.describePlaceable(area,second);
+        return {};
+    };
+    AreaEvent event{1019,8};
+    event.objects = {5,9};
+    auto edits = test::Program()
+        .eventArg(0).call(286,1).record("before")
+        .integer(1).eventArg(0).call(287,2)
+        .integer(1).eventArg(0).call(287,2)
+        .integer(2).eventArg(1).call(287,2)
+        .eventArg(1).call(677,1).record("disabled")
+        .eventArg(0).call(286,1).record("first")
+        .eventArg(1).call(286,1).record("second")
+        .integer(-1).eventArg(0).call(287,2)
+        .eventArg(0).call(286,1).record("fallback")
+        .integer(2).self().call(287,2)
+        .self().call(286,1).record("area")
+        .self(false).call(286,1).record("invalid").run(context,event);
+    check(!edits.state && !edits.interactive && door.state == 0 && second.state == 1);
+    check(edits.placeableStates == std::vector<std::pair<unsigned,int>>{{5,1},{9,2},{5,0}});
+    check(edits.interactionChanges == std::vector<std::pair<unsigned,bool>>{{9,false}});
+    std::vector<int> reads;
+    for (const auto &entry : edits.locals) reads.push_back(entry.value);
+    check(reads == std::vector<int>{0,0,1,2,0,-1,-1});
 }
 } // namespace
 

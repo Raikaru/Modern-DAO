@@ -1165,16 +1165,41 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             vm.StackPushInteger(1);
         } else vm.StackPushInteger(0);
     }
-    void setState(int requested)
+    std::optional<Placeable> placeableFor(unsigned id) const
     {
-        const auto &object = context.placeable;
+        if (id == ~0u) return {};
+        if (id == context.owner.id) {
+            if (context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE) return context.placeable;
+            return {};
+        }
+        if (context.lookupPlaceable) return context.lookupPlaceable(id);
+        if (actor(id) || id == context.area.id || id == context.module.id) return {};
+        if (context.lookupObject) {
+            const auto *target = context.lookupObject(id);
+            if (!target || target->type != ScriptConst::OBJECT_TYPE_PLACEABLE) return {};
+        }
+        throw UnsupportedScript("Missing placeable state lookup");
+    }
+    int placeableState(unsigned id,const Placeable &object) const
+    {
+        for (auto it=out.placeableStates.rbegin(); it!=out.placeableStates.rend(); ++it)
+            if (it->first == id) return it->second;
+        return object.state;
+    }
+    void setState(unsigned id,const Placeable &object,int requested)
+    {
         if (!object.states || object.states->empty()) return;
         const auto index = std::uint16_t(requested);
-        if (out.state.value_or(object.state) == index) return;
+        if (placeableState(id,object) == index) return;
         const unsigned next = index < object.states->size() ? index : 0;
-        out.state = int(next);
+        if (out.placeableStates.size() >= 512) throw UnsupportedScript("Placeable state change limit");
+        out.placeableStates.emplace_back(id,int(next));
+        if (id == context.owner.id) out.state = int(next);
         const auto &row = object.states->at(next);
-        if (!row[0].id && !row[1].id) out.interactive = false;
+        if (!row[0].id && !row[1].id) {
+            if (id == context.owner.id) out.interactive = false;
+            else out.interactionChanges.emplace_back(id,false);
+        }
     }
     void actionResult()
     {
@@ -1186,7 +1211,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 for (auto entry : object.states->at(currentState)) {
                     if (entry.id != result.action) continue;
                     const auto next = result.variation ? entry.alternate : entry.normal;
-                    if (next != 0xffff) setState(next);
+                    if (next != 0xffff) setState(context.owner.id,object,next);
                     break;
                 }
         }
@@ -3495,8 +3520,20 @@ public:
         case GetKeyTag: arity(1); placeable(); pushText(p.keyName.c_str()); break;
         case GetPickLockLevel: arity(1); placeable(); vm.StackPushInteger(p.pickLock); break;
         case GetPlaceableAction: arity(1); placeable(); vm.StackPushInteger(out.action ? 0 : p.action); break;
-        case GetPlaceableState: arity(1); placeable(); vm.StackPushInteger(out.state.value_or(p.state)); break;
-        case SetPlaceableState: arity(2); placeable(); setState(integer()); break;
+        case GetPlaceableState: {
+            arity(1);
+            const auto target = object();
+            const auto row = placeableFor(target);
+            vm.StackPushInteger(row ? placeableState(target,*row) : -1);
+            break;
+        }
+        case SetPlaceableState: {
+            arity(2);
+            const auto target = object();
+            const int value = integer();
+            if (auto row = placeableFor(target)) setState(target,*row,value);
+            break;
+        }
         case SetInteractive: {
             arity(2);
             const auto obj = object();

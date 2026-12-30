@@ -54,6 +54,7 @@ struct Interactions {
     // Use the currently active object's state. The caller supplies live
     // object IDs, party, property reads, random stream and area lookup.
     int action(const world::Object &object, unsigned slot) const;
+    std::optional<Placeable> describePlaceable(const world::Area &, const world::Object &) const;
     UseOrder order(const world::Object &object, unsigned target, unsigned actor, unsigned slot) const;
     // A queued action can become stale while walking. Recheck the action
     // itself against both slots instead of reusing a stale slot number.
@@ -71,7 +72,6 @@ struct Interactions {
     static Interactions decode(const world::Bytes &bytes);
 private:
     void bind(const world::Area &area, const world::Object &object, AreaContext &context) const;
-    void bindPlaceable(const world::Area &area, const world::Object &object, AreaContext &context) const;
     const InteractionState *state(const world::Object &object) const;
 };
 } // namespace dao::vita::campaign
