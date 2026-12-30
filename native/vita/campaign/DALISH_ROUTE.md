@@ -139,3 +139,42 @@ Vita frame time or verify that every creature has a visible model. The
 Ostagar conversion used here had 96 authored creature placements, 95
 initially active and 21 bound to visual models. Dialogue and event
 handling can operate on actors without a visible model.
+
+## Through the Ostagar gate
+
+For a longer check, continue from the opening conversations. The
+recorded route used the first offered reply throughout Ostagar. The
+coordinates below are approximate positions in a Linux host replay.
+
+| Location | Interaction | Result |
+| --- | --- | --- |
+| Across the bridge | Walk into camp and let the soldier finish his salute | The bridge and merchant triggers run |
+| East of the camp, near (661, 471) | Speak to Alistair | He joins as the second party member |
+| Duncan's fire, near (569, 499) | Talk to Duncan again | Daveth and Jory join the party |
+| Wilds gate, near (577, 549) | Speak to the soldier at the gate | All four travel to the Korcari Wilds |
+
+Set `DAO_AREA_WILDS_RECORDING` to the private recording from a fresh
+female rogue through the guard's last reply. Use the same build settings
+as the [handoff test](#continuous-handoff-test), with a campaign that
+includes the Wilds, the recruited party models and their equipment.
+The two recordings can be configured independently.
+
+```sh
+cmake --build "$HOST" --target dao_wilds_test dao_entry_test
+ctest --test-dir "$HOST" -R '^vita_origin_wilds$' -V
+"$HOST/adventure/dao_entry_test" "$CAMPAIGN" "$HOST/adventure/wilds/slots" 1 "$NEW_TEST_DIRECTORY"
+```
+
+This check keeps the original farewell, world map and opening dialogue
+assertions. It also verifies the recruitment order, the guard's dialogue
+owner, arrival near `pre200wp_from_camp`, each active member's object ID,
+equipped items and active weapon set, and continued movement after loading.
+
+In a Linux host run, 30,893 gameplay ticks and 546 button inputs reached
+the Wilds with zero script errors, trigger errors, missing recipients or
+deferred orders. The final input entered the area. A new play session
+loaded the arrival directly, replayed zero ticks, matched the gameplay
+digest and walked 0.997 m in 15 ticks. The arrival image occupied
+451,800 bytes and the input journal occupied 7,043 bytes. This checks
+the transfer into the Wilds. Later Wilds encounters, full creature
+visibility and Vita performance need separate coverage.

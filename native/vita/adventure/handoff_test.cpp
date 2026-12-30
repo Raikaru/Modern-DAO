@@ -5,12 +5,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <stdexcept>
+#include <string_view>
+#include <vector>
 
 namespace {
 using namespace dao::vita;
 using namespace dao::vita::adventure;
-constexpr auto destination="pre100ar_kings_camp";
+constexpr auto ostagar="pre100ar_kings_camp";
+constexpr auto wilds="pre200ar_korcari_wilds";
 
 void check(bool ok,const char *message)
 {
@@ -34,19 +38,41 @@ void healthy(const Session &game)
         throw std::runtime_error("Unresolved campaign event. "+game.lastError());
 }
 
-bool carriesArtifacts(const Session &game)
+const campaign::Inventory &inventory(const Session &game)
 {
     const auto *bag=game.inventory();
     check(bag,"Missing hero inventory");
-    return std::any_of(bag->items.begin(),bag->items.end(),[](const auto &entry) {
+    return *bag;
+}
+
+bool carriesArtifacts(const Session &game)
+{
+    const auto &items=inventory(game).items;
+    return std::any_of(items.begin(),items.end(),[](const auto &entry) {
         return world::equal(entry.second.resource,"bed100im_elven_artifacts") ||
                world::equal(entry.second.resource,"bed100im_elven_artifacts.uti");
     });
 }
 
+void checkEntry(const Session &game,const char *area,const char *waypoint)
+{
+    const auto *entry=game.area().arrival({area,waypoint});
+    check(entry,"Missing or ambiguous arrival waypoint");
+    const auto p=game.scene().physics().feet();
+    check(std::hypot(p.x-entry->feet.x,p.y-entry->feet.y)<.1f,"Wrong arrival waypoint");
+}
+
+struct Recruit {
+    unsigned id,set;
+    std::vector<campaign::WornItem> worn;
+};
+
 struct Handoff {
     unsigned marker=world::unknown,arrival{},postExits{},storyCount{},storyId{};
     bool hadArtifacts{},cailan{},duncan{};
+    bool alistair{},guard{};
+    unsigned gateTicks{};
+    std::vector<Recruit> travelling;
 
     explicit Handoff(const Files &files)
     {
@@ -59,8 +85,23 @@ struct Handoff {
 
     void checkParty(const Session &game) const
     {
-        check(game.party().party.size()==1 && game.controlled()==game.leaderId() &&
-              game.scene().partySize()==1,"Origin companion travelled with the hero");
+        check(game.controlled()==game.leaderId(),"Unexpected player at destination");
+        const auto &party=game.party().party;
+        if (!gateTicks) {
+            check(party.size()==1 && game.scene().partySize()==1,"Origin companion travelled with the hero");
+        } else {
+            check(party.size()==travelling.size() && game.scene().partySize()==party.size(),
+                  "Wrong Wilds roster size");
+            for (unsigned i=0;i<party.size();++i) {
+                const auto &before=travelling[i];
+                check(party[i].id==before.id && party[i].active,"Recruit missing or reordered");
+                const auto &items=inventory(game).holders.at(before.id);
+                check(items.activeSet==before.set && items.equipped==before.worn,
+                      "Equipment changed across the gate");
+                for (const auto &item : items.equipped)
+                    check(inventory(game).items.count(item.id),"Missing equipped item");
+            }
+        }
         check(!carriesArtifacts(game),"Farewell failed to remove the elven artifacts");
         check(storyCount && game.story().size()>=storyCount && game.story()[storyCount-1].id==storyId,
               "Missing departure story event");
@@ -71,18 +112,40 @@ struct Handoff {
               "Ostagar world map marker unavailable");
     }
 
+    void departing(const Session &game)
+    {
+        if (game.scene().pack().campaignArea!=ostagar) return;
+        const auto &party=game.party().party;
+        // This recording talks to Alistair first, then recruits both soldiers at Duncan's fire.
+        constexpr const char *names[]={"player","gen00fl_alistair","pre100cr_daveth","pre100cr_jory"};
+        check(duncan && alistair && guard && party.size()==std::size(names) && travelling.empty(),
+              "Missing Ostagar recruitment or gate guard conversation");
+        for (unsigned i=0;i<party.size();++i) {
+            const auto &actor=party[i];
+            const auto &items=inventory(game).holders.at(actor.id);
+            check(world::equal(actor.tag,names[i]) && actor.active && !items.equipped.empty(),
+                  "Unexpected party or equipment at the gate");
+            travelling.push_back({actor.id,items.activeSet,items.equipped});
+        }
+    }
+
     void loaded(const Session &game,unsigned ticks)
     {
-        if (game.scene().pack().campaignArea!=destination) return;
+        const auto &area=game.scene().pack().campaignArea;
+        if (area==wilds) {
+            check(arrival && !gateTicks && !travelling.empty(),"Unexpected Wilds arrival");
+            gateTicks=ticks;
+            checkEntry(game,wilds,"pre200wp_from_camp");
+            checkParty(game);
+            return;
+        }
+        if (area!=ostagar) return;
         check(!arrival && ticks && hadArtifacts,"Expected the Dalish farewell before Ostagar");
         arrival=ticks;
         postExits=game.stats().areaPostExit;
         storyCount=unsigned(game.story().size());
         if (storyCount) storyId=game.story().back().id;
-        const auto *entry=game.area().arrival({destination,"prelude_start"});
-        check(entry,"Missing or ambiguous arrival waypoint");
-        const auto p=game.scene().physics().feet();
-        check(std::hypot(p.x-entry->feet.x,p.y-entry->feet.y)<.1f,"Wrong Ostagar entry");
+        checkEntry(game,ostagar,"prelude_start");
         checkParty(game);
     }
 
@@ -92,6 +155,9 @@ struct Handoff {
             if (!hadArtifacts) hadArtifacts=carriesArtifacts(game);
             return;
         }
+        if (gateTicks) return;
+        const auto &party=game.party().party;
+        if (duncan && party.size()==2 && world::equal(party[1].tag,"gen00fl_alistair")) alistair=true;
         if (!game.conversing()) return;
         const auto *actors=game.placedInventory();
         check(actors,"Missing local Ostagar actors");
@@ -99,6 +165,7 @@ struct Handoff {
         if (owner==actors->templateActors.end()) return;
         if (world::equal(owner->second.tag,"pre100cr_cailan")) cailan=true;
         if (cailan && world::equal(owner->second.tag,"pre100cr_duncan")) duncan=true;
+        if (alistair && world::equal(owner->second.tag,"pre100cr_soldier_wilds_gate")) guard=true;
     }
 };
 
@@ -123,6 +190,7 @@ void drive(Play &play,Display &screen,Handoff &test)
             else check(game.paused() && play.press(Play::Key(input.input-2))==Play::Action::none,
                        "Recording and campaign menus diverged");
             if (game.busy()) {
+                test.departing(game);
                 check(play.finish(screen),"Area transition failed");
                 test.loaded(game,ticks);
             }
@@ -139,7 +207,10 @@ void drive(Play &play,Display &screen,Handoff &test)
 
 int main(int argc,char **argv) try
 {
-    check(argc==3,"Expected a private campaign and an isolated slot directory");
+    check(argc==3 || argc==4,"Expected a private campaign, an isolated slot directory and optional goal");
+    const std::string_view goal=argc==4 ? argv[3] : "handoff";
+    check(goal=="handoff" || goal=="wilds","Unknown destination");
+    const auto destination=goal=="wilds" ? wilds : ostagar;
     auto files=Files::read(argv[1],8u<<20);
     Display screen;
     Handoff test(files);
@@ -147,6 +218,7 @@ int main(int argc,char **argv) try
     {
         Play play(std::move(files),argv[2]);
         drive(play,screen,test);
+        check(play.game().scene().pack().campaignArea==destination,"Recording ended in the wrong area");
         digest=checkpoint::snapshot(play.game());
         play.save(1);
     }
@@ -155,8 +227,9 @@ int main(int argc,char **argv) try
     const auto &restored=cold.game();
     check(checkpoint::snapshot(restored)==digest && restored.scene().pack().campaignArea==destination,
           "Cold restore changed the campaign");
-    check(cold.cachedTicks()==test.arrival && cold.lastLoadReplayedTicks()==route::ticks-test.arrival,
-          "Cold restore did not use the Ostagar arrival");
+    const auto entry=test.gateTicks ? test.gateTicks : test.arrival;
+    check(cold.cachedTicks()==entry && cold.lastLoadReplayedTicks()==route::ticks-entry,
+          "Cold restore did not use the final area arrival");
     test.checkParty(restored);
     const auto start=restored.scene().physics().feet();
     Input move;
@@ -166,8 +239,8 @@ int main(int argc,char **argv) try
     const auto end=restored.scene().physics().feet();
     const auto distance=std::hypot(start.x-end.x,start.y-end.y);
     check(distance>.1f,"Movement failed after loading");
-    std::printf("Campaign handoff passed. Arrival %u, total %u, story %u, replayed %u, moved %.3f m.\n",
-                test.arrival,route::ticks,test.storyId,cold.lastLoadReplayedTicks(),distance);
+    std::printf("Campaign handoff passed. Area %s at %u, total %u, story %u, replayed %u, moved %.3f m.\n",
+                destination,entry,route::ticks,test.storyId,cold.lastLoadReplayedTicks(),distance);
     return 0;
 } catch (const std::exception &error) {
     std::fprintf(stderr,"%s\n",error.what());
