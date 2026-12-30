@@ -1,0 +1,130 @@
+#include "orders.h"
+#include "campaign/area.h"
+#include "campaign/inventory.h"
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+namespace dao::vita::adventure {
+using campaign::CommandClear;
+
+std::optional<campaign::ActorCommand> ActorOrders::get(bool old) const
+{
+    if (old) return previous;
+    if (action) return action->command;
+    return {};
+}
+
+bool ActorOrders::start(std::uint64_t tick)
+{
+    if (action || waiting.empty()) return false;
+    action=RunningOrder{std::move(waiting.front()),tick};
+    waiting.pop_front();
+    return true;
+}
+
+void ActorOrders::finish()
+{
+    if (!action) throw std::logic_error("No running command");
+    previous=std::move(action->command);
+    action.reset();
+}
+
+bool ActorOrders::clear(bool hard)
+{
+    // ForScript_ClearAllCommands keeps fixed actions even on a hard clear.
+    waiting.erase(std::remove_if(waiting.begin(),waiting.end(),
+        [](const auto &order) { return !order.isStatic; }),waiting.end());
+    if (!action || action->command.isStatic || (!hard && action->protectedAction)) return false;
+    finish();
+    return true;
+}
+
+bool ActorOrders::add(const campaign::CommandRequest &request, CommandClear mode)
+{
+    const bool stopped=mode!=CommandClear::none && clear(mode==CommandClear::hard);
+    if (request.front) waiting.push_front(request.command);
+    else waiting.push_back(request.command);
+    return stopped;
+}
+
+const ActorOrders *Orders::find(unsigned id) const
+{
+    auto it=actors.find(id);
+    return it==actors.end() ? nullptr : &it->second;
+}
+
+void Orders::restore(const campaign::Inventory &snapshot,std::uint64_t tick)
+{
+    if (!actors.empty()) throw std::logic_error("Order state already initialized");
+    for (const auto &[id,owner] : snapshot.holders) {
+        if (!owner.orders) continue;
+        const auto &saved=*owner.orders;
+        if (!saved.current && saved.pending.empty()) continue;
+        auto &queue=actors[id];
+        if (saved.current) queue.action=RunningOrder{*saved.current,tick};
+        queue.waiting.assign(saved.pending.begin(),saved.pending.end());
+    }
+}
+
+void Orders::bind(campaign::AreaContext &context) const
+{
+    context.nextCommandSequence=next;
+    context.actorCommand=[this](unsigned id,bool previous) -> std::optional<campaign::ActorCommand> {
+        if (const auto *entry=find(id)) return entry->get(previous);
+        return {};
+    };
+    context.pendingCommandCount=[this](unsigned id) {
+        auto *entry=find(id);
+        return entry ? unsigned(entry->waiting.size()) : 0u;
+    };
+}
+
+Orders::Update Orders::prepare(const campaign::AreaEffects &effects,const campaign::Worksheets &rules,
+                               const campaign::CombatState &state) const
+{
+    Update update;
+    update.sequence=effects.nextCommandSequence;
+    if (update.sequence && *update.sequence>0xffffu)
+        throw campaign::UnsupportedScript("Invalid command sequence");
+    auto touch=[&](unsigned actor) -> ActorOrders & {
+        if (actor==~0u) throw campaign::UnsupportedScript("Invalid actor command");
+        auto [it,inserted]=update.edited.try_emplace(actor);
+        if (inserted)
+            if (const auto *old=find(actor)) it->second=*old;
+        return it->second;
+    };
+    unsigned added=0, removed=0;
+    for (auto [add,index] : effects.commandEdits) {
+        if (add) {
+            if (index!=added++ || index>=effects.orders.size())
+                throw campaign::UnsupportedScript("Invalid command order");
+            const auto &request=effects.orders[index];
+            auto &queue=touch(request.actor);
+            const auto *combat=state.find(request.actor);
+            const bool repeat=queue.action && queue.action->command.type==request.command.type;
+            const auto mode=request.clearMode(rules,repeat,combat ? combat->target : ~0u);
+            if (queue.add(request,mode)) update.interrupted.push_back(request.actor);
+        } else {
+            if (index!=removed++ || index>=effects.clearCommands.size())
+                throw campaign::UnsupportedScript("Invalid command clear");
+            const auto [actor,hard]=effects.clearCommands[index];
+            if (touch(actor).clear(hard)) update.interrupted.push_back(actor);
+        }
+    }
+    if (added!=effects.orders.size() || removed!=effects.clearCommands.size())
+        throw campaign::UnsupportedScript("Incomplete command ordering");
+    return update;
+}
+
+void Orders::commit(Update update)
+{
+    if (update.sequence) next=*update.sequence;
+    for (auto &[actor,queue] : update.edited) {
+        auto it=actors.find(actor);
+        if (it!=actors.end()) it->second=std::move(queue);
+    }
+    actors.merge(update.edited);
+}
+} // namespace dao::vita::adventure
