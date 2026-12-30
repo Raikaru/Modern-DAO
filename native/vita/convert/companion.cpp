@@ -647,12 +647,15 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
         if (request.combat && !movement) {
             // A launcher draws from the weapon tree. Load, release and
             // recovery can have separate tracks and event timelines.
-            if (files.count("fire") && files.count("aim")) {
-                add(Motion::attack,"fire");
+            const bool separateAim = files.count("fire") && files.count("aim");
+            const bool melee = files.count("attk_v1") && !separateAim;
+            if (melee) add(Motion::attack,"attk_v1");
+            if (files.count("fire")) {
+                // A staff retains a melee strike and loads and releases
+                // the projectile inside fire. Expose that row even when
+                // attk_v1 already holds the generic attack binding.
+                add(melee ? Motion::named : Motion::attack,"fire");
                 for (const auto name : {"aim","aimloop","withdraw"}) add(Motion::named,name);
-            } else {
-                add(Motion::attack,"attk_v1");
-                add(Motion::attack,"fire");
             }
             add(Motion::hit,"hvydam");
         }

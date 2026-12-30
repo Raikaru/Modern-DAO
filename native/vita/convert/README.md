@@ -444,6 +444,8 @@ appearance's combat and normal trees provide further clips. The converter
 uses `attk_v1` for a melee attack and `hvydam` for the hit. On a launcher
 tree with both `fire` and `aim`, it also resolves `aimloop` and
 `withdraw`. The load and release markers stay on their respective clips.
+Staff trees keep the melee strike and a separate `fire` row with both
+projectile markers. They recover with `withdraw` and have no bow aim loop.
 A weapon on a sheath socket moves to its equipped hand socket during
 combat. Motion-enabled conversions carry the selected body detail level
 on the first mesh, including when the model falls back to full detail.
