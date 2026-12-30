@@ -381,7 +381,31 @@ bool Session::finishTransition(Renderer *renderer)
     if (renderer) replacement->upload(*renderer);
     if (current) {
         talking.reset();
+        // A transition may remove a follower from the pool and signal it
+        // in the same script. Its inventory and locals now belong to the
+        // area we are about to retire. Run those immediate callbacks here
+        // after committing the roster, while the receiver is still bound.
+        std::vector<campaign::Signal> departures;
+        if (const auto &party=load->effects.partyUpdate) {
+            auto &signals=load->effects.queued;
+            for (auto it=signals.begin(); it!=signals.end();) {
+                const auto stays=[&](const auto &m) { return m.id==it->recipient; };
+                if (!it->delay && partySlot(it->recipient) &&
+                    std::none_of(party->pool.begin(),party->pool.end(),stays)) {
+                    departures.push_back(std::move(*it));
+                    it=signals.erase(it);
+                } else ++it;
+            }
+        }
         apply(load->owner,std::move(load->effects),std::move(load->commands));
+        for (auto &signal : departures) {
+            try {
+                actorEvent(signal.recipient,std::move(signal.event));
+            } catch (const std::runtime_error &error) {
+                failure=error.what();
+                ++totals.eventErrors;
+            }
+        }
         if (profile) leaveArea();
         ++totals.arrivals;
     }

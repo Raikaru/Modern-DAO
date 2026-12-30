@@ -178,14 +178,23 @@ const campaign::ScriptObject *Session::lookup(unsigned id)
         const auto *placed=placedInventory();
         if (!placed) return nullptr;
         const auto item=placed->items.find(id);
-        if (item==placed->items.end()) return nullptr;
+        // A travelling companion dismissed here can have no local ARE
+        // record. The placed inventory still owns the actor and its script.
+        const auto actor=placed->templateActors.find(id);
+        if (item==placed->items.end() && actor==placed->templateActors.end()) return nullptr;
         auto [row,added]=liveObjects.try_emplace(id);
         if (added) {
             auto &o=row->second;
             o.id=id;
-            o.tag=item->second.tag;
-            o.type=ScriptConst::OBJECT_TYPE_ITEM;
-            o.active=true;
+            if (actor!=placed->templateActors.end()) {
+                o.tag=actor->second.tag;
+                o.type=ScriptConst::OBJECT_TYPE_CREATURE;
+                o.active=actor->second.active;
+            } else {
+                o.tag=item->second.tag;
+                o.type=ScriptConst::OBJECT_TYPE_ITEM;
+                o.active=true;
+            }
             const auto &locals=states.at(name()).locals;
             if (auto it=locals.find(id); it!=locals.end()) o.locals=it->second;
         }
@@ -683,7 +692,8 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     auto valid=[&](unsigned id) {
         return id==module.id || instances.count(id) || persistent.count(id) || granted.count(id) ||
                states.at(name()).volumes.count(id) ||
-               (placedInventory() && placedInventory()->items.count(id));
+               (placedInventory() && (placedInventory()->items.count(id) ||
+                                      placedInventory()->templateActors.count(id)));
     };
     for (const auto &op : effects.locals)
         if (!valid(op.object)) throw campaign::UnsupportedScript("Unknown local owner");
