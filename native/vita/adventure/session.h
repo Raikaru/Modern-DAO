@@ -199,6 +199,7 @@ private:
     std::optional<creation::Profile> profile;
     std::optional<creation::Draft> acceptedDraft;
     bool slotsEnabled=false;
+    bool leaving=false; // Only while retiring the current area's event receivers.
     AvatarSelection avatar;
     unsigned playerId=world::unknown;
     campaign::AreaContext openingContext();

@@ -1,4 +1,5 @@
 #include "orders.h"
+#include "departure.h"
 #include "paths.h"
 #include "projectile.h"
 #include "Game/ScriptConstants.h"
@@ -43,6 +44,35 @@ void partySelection()
           "Switch on death");
     check(!choice.deselect(9,roster,[](unsigned) { return false; }) && choice.ids.front()==9,
           "Keep final selection through party wipe");
+}
+
+void departureSignals()
+{
+    std::multimap<std::uint64_t,Signal> posts;
+    const auto local=[](unsigned id) { return id==17 || id==21; };
+    auto post=[&](unsigned due,unsigned target,int type,float delay=0) {
+        Signal signal{3,target,{},delay};
+        signal.event.type=type;
+        signal.event.creator=signal.source;
+        posts.emplace(due,std::move(signal));
+    };
+    post(90,17,1,.2f);
+    post(91,3,2);
+    post(91,21,3);
+    post(91,17,4);
+    post(92,21,5);
+    std::vector<int> delivered;
+    while (true) {
+        auto it=departureSignal(posts,90,local);
+        if (it==posts.end()) break;
+        const auto event=posts.extract(it);
+        delivered.push_back(event.mapped().event.type);
+        if (delivered.size()==1) post(91,17,6);
+    }
+    check(delivered==std::vector<int>({3,4,6}),"Lost or repeated source-area signal");
+    std::vector<int> remaining;
+    for (const auto &row : posts) remaining.push_back(row.second.event.type);
+    check(remaining==std::vector<int>({1,2,5}),"Departure consumed delayed or persistent signals");
 }
 
 void waypointOrders()
@@ -333,6 +363,7 @@ void cancellations(const Worksheets &rules)
 int main(int argc,char **argv)
 try {
     partySelection();
+    departureSignals();
     waypointOrders();
     arrows();
     queues();

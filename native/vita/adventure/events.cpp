@@ -1,4 +1,5 @@
 #include "session.h"
+#include "departure.h"
 #include "area/actor_bindings.h"
 #include "campaign/object_ids.h"
 #include "campaign/search.h"
@@ -653,6 +654,8 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     }
     if (effects.cutscene || effects.preloadCharacterCreation || effects.stage)
         throw campaign::UnsupportedScript("Character stage or movie host required");
+    if (leaving && (effects.transition || effects.partyUpdate || effects.beginDialog))
+        throw campaign::UnsupportedScript("Cannot replace a committed area arrival");
     if (effects.beginDialog && (effects.transition || requestedDialog || !effects.beginDialog->graph ||
         (!instances.count(effects.beginDialog->speaker) && !persistent.count(effects.beginDialog->speaker))))
         throw campaign::UnsupportedScript("Invalid concurrent dialogue");
@@ -843,9 +846,19 @@ void Session::sendArea(const campaign::Signal &signal)
 
 void Session::leaveArea()
 {
+    // ClientAIMaster drains due object events while the old scene is
+    // still bound. A dialogue can post a signal and start loading without
+    // allowing another regular gameplay tick between the two operations.
+    struct Reset {
+        bool &flag;
+        ~Reset() { flag=false; }
+    } reset{leaving};
+    leaving=true;
+    deliver();
     const auto hero=controlled();
     if (alive(context(hero),hero).value_or(false))
         sendArea(campaign::areaDeparture(states.at(name()).id,hero));
+    deliver();
 }
 
 void Session::arrive()
@@ -875,8 +888,24 @@ void Session::deliver()
 {
     // Extract one event at a time. All undelivered signals still count
     // against the bound, even when the handler schedules further events.
-    while (!busy() && !paused() && !requestedDialog && !posted.empty() && posted.begin()->first<=ticks) {
-        auto entry=posted.extract(posted.begin());
+    unsigned drained=0;
+    while (!posted.empty()) {
+        auto next=posted.begin();
+        if (leaving) {
+            const auto &area=states.at(name());
+            next=departureSignal(posted,ticks,[&](unsigned id) {
+                if (persistent.count(id)) return false;
+                return id==area.id || instances.count(id) || area.volumes.count(id) ||
+                       (area.equipment && area.equipment->templateActors.count(id));
+            });
+            if (next==posted.end()) break;
+            if (++drained>4096) {
+                failure="Recursive departure event queue";
+                ++totals.eventErrors;
+                break;
+            }
+        } else if (busy() || paused() || requestedDialog || next->first>ticks) break;
+        auto entry=posted.extract(next);
         const auto &signal=entry.mapped();
         try {
             if (signal.recipient==module.id) {
