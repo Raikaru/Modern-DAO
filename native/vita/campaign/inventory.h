@@ -105,7 +105,7 @@ class InventoryChanges {
     struct Edit {
         int material, stack;
         InventoryItem next;
-        bool erased{}, created{};
+        bool droppable, erased{}, created{};
     };
     struct Bag {
         unsigned owner;
@@ -144,6 +144,7 @@ struct Inventory {
     // limit. Return the stack which received the last unit.
     unsigned insert(unsigned owner, InventoryItem value, InventoryChanges &,
                     const std::vector<std::pair<unsigned,bool>> &flags = {}) const;
+    void setDroppable(unsigned id,bool value,InventoryChanges &) const;
     void setMaterial(unsigned id,int value,InventoryChanges &,
                      const std::vector<std::pair<unsigned,bool>> &flags = {},
                      const Worksheets *rules = nullptr) const;

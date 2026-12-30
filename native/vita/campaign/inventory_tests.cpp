@@ -622,6 +622,18 @@ void commands()
           ctx.inventoryOf(20) == &data && ctx.inventoryOf(102) == &placed &&
           eventHandler(ctx,event) == "placement","Saved and template ownership");
     event.objects = {20,102};
+    const auto drops = Program()
+        .eventArg(0).call(296,1)
+        .integer(-1).eventArg(1).call(296,2)
+        .self().call(296,1)
+        .eventArg(0).call(295,1).record("saved_drop")
+        .eventArg(1).call(295,1).record("placed_drop").run(ctx,event);
+    check(!drops.locals.at(0).value && drops.locals.at(1).value &&
+          data.items.at(20).droppable && !placed.items.at(102).droppable,"Staged item drop flags");
+    data.apply({},{},drops.inventoryChanges);
+    placed.apply({},{},drops.templateInventoryChanges);
+    check(!data.items.at(20).droppable && placed.items.at(102).droppable,"Committed item drop flags");
+    reject([&] { data.apply({},{},drops.inventoryChanges); });
     auto mixed = Program().self().call(763,1).record("combatant")
         .self().call(219,1).record("immortal")
         .self().call(269,1).record("race")

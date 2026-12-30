@@ -74,7 +74,7 @@ enum AreaCommand {
     ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
     GetStringLength = 96, IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
     SetItemMaterial = 137, RemoveItemsByTag = 379, GetItemValue = 291,
-    InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295,
+    InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295, SetItemDroppable = 296,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
     ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
@@ -2638,6 +2638,16 @@ public:
             break;
         }
         case RemoveItemsByTag: removeItems(argc); break;
+        case SetItemDroppable: {
+            if (argc != 1 && argc != 2) invalid();
+            const auto target = object();
+            const bool value = argc == 2 && integer() != 0;
+            if (item(target)) {
+                const auto &source = inventory(target);
+                source.setDroppable(target,value,edits(source));
+            }
+            break;
+        }
         case SetItemMaterial: {
             arity(2);
             const auto target = object();

@@ -94,7 +94,7 @@ InventoryChanges::Edit &InventoryChanges::edit(const InventoryItem &item)
 {
     for (auto &entry : edits) if (entry.next.id == item.id) return entry;
     if (edits.size() >= 1024) throw UnsupportedScript("Inventory edit limit");
-    return edits.emplace_back(Edit{item.material,item.stack,item});
+    return edits.emplace_back(Edit{item.material,item.stack,item,item.droppable});
 }
 
 std::vector<unsigned> &InventoryChanges::editBag(unsigned id,bool plot,const std::vector<unsigned> &items)
@@ -215,6 +215,12 @@ int Inventory::count(unsigned owner, std::string_view tag,const InventoryChanges
         return true;
     });
     return int(result);
+}
+
+void Inventory::setDroppable(unsigned id,bool value,InventoryChanges &pending) const
+{
+    const auto *item = find(id,&pending);
+    if (item && item->droppable != value) pending.edit(*item).next.droppable = value;
 }
 
 void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
@@ -426,6 +432,7 @@ void Inventory::validateChanges(const std::vector<std::pair<unsigned,bool>> &cha
             continue;
         }
         ensure(item && item->material == entry.material && item->stack == entry.stack &&
+               item->droppable == entry.droppable &&
                item->resource == entry.next.resource && item->tag == entry.next.tag);
     }
     for (const auto &bag : pending.bags) {
@@ -449,6 +456,7 @@ void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
             auto &item = items.at(entry.next.id);
             item.material = entry.next.material;
             item.stack = entry.next.stack;
+            item.droppable = entry.next.droppable;
             item.price = entry.next.price;
         }
     }
