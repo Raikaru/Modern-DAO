@@ -344,6 +344,10 @@ void placeableActivation()
     expect(!scene.canApplyChanges({},{{7,0,{}}},&resident,&record) && resident==0 && record==7 &&
            !scene.setPlaceableState(7,0) && !hit() && scene.residentFeet(0),
            "closing on a resident did not roll back");
+    expect(scene.applyChanges({},{{7,0,{}}},nullptr,nullptr,{{0,{2,2,0}}}) && hit() &&
+           !scene.setResidentPositions({{0,{0,2,0}}}) && scene.residentFeet(0)->x==2 &&
+           scene.applyChanges({},{{7,1,{}}},nullptr,nullptr,{{0,{0,2,0},{},true}}) &&
+           scene.residentFeet(0)->x==0 && !hit(),"door collision used old occupant or old state");
     expect(scene.applyChanges({{0,false}},{{7,0,{}}}) && hit() &&
            scene.setPlaceableActive(7,false) && !hit() && scene.placeableUsePoints(7).empty(),
            "hidden door retained collision or use points");
@@ -661,6 +665,57 @@ void savedParty()
     solo.prepare(frame,960,544);
     expect(solo.partySize()==1 && frame.batches.size()==1 && !solo.hasMotion(MotionActor::party(1),107u),
            "solo test mode leaked party actors");
+}
+
+void scriptPositions()
+{
+    world::Area area;
+    auto pack = combatScene(area,1);
+    dpl::GridHeader h;
+    h.cell = .5f;
+    h.columns = h.rows = 48;
+    h.originX = h.originY = -12;
+    pack.placeables.navigation = {h,std::vector<dpl::GridRun>(h.rows,{0x2f1,0})};
+    Scene scene(std::move(pack),1,&area);
+    unsigned refused = ~0u;
+    const Scene::ResidentPositions swap{{0,{1,4,0},.5f},{1,{0,4,0}}};
+    expect(scene.canSetResidentPositions(swap) && scene.residentFeet(0)->x==0 &&
+           scene.setResidentPositions(swap) && scene.residentFeet(0)->x==1 &&
+           scene.residentFeet(1)->x==0 && *scene.residentYaw(0)==.5f,"script swap lost pose");
+    expect(!scene.setResidentPositions({{0,{6,4,0}},{1,{NAN,4,0}}},&refused) && refused==1 &&
+           !scene.setResidentPositions({{0,{2,4,0}}}) && !scene.setResidentPositions({{3,{}}}) &&
+           !scene.canSetResidentPositions({{0,{1,4,0},NAN}}) && scene.residentFeet(0)->x==1,
+           "invalid position changed the scene");
+    const Scene::ResidentPosition search{0,{-1,4,.4f},{},true};
+    const auto first = scene.resolveResidentPosition(search);
+    const auto next = scene.resolveResidentPosition(search,{{1,{-1,4,0}}});
+    expect(first && next && first->x==-1 && std::abs(first->z)<.00001f &&
+           next->x==-1.5f && next->y==3.5f &&
+           scene.setResidentPositions({{1,{-1,4,0}},search}) && scene.residentFeet(0)->x==next->x,
+           "pending occupants or search order incorrect");
+    const Scene::ResidentPosition miss{0,{30,30,0},1.f,true};
+    expect(!scene.resolveResidentPosition(miss) && scene.setResidentPositions({miss}) &&
+           scene.residentFeet(0)->x==next->x && *scene.residentYaw(0)==.5f,
+           "failed search changed position or heading");
+    expect(scene.setResidentActive(0,false) && scene.applyChanges({{0,true}},{},nullptr,nullptr,
+           {{0,{6,4,.2f},.1f},{0,{7,4,.3f}}}) && scene.residentFeet(0)->z==.3f &&
+           *scene.residentYaw(0)==.1f && scene.pack().population.residents[0].actor.spawn[0]==0,
+           "ordered exact positions lost height, orientation or spawn identity");
+    expect(scene.promoteResident(2) && scene.setResidentPositions({{2,{3,4,0},.2f}}) &&
+           scene.partyFeet(1).x==3 && scene.partyYaw(1)==.2f && scene.demoteResident(2) &&
+           scene.residentFeet(2)->x==3,"recruit placement lost its party or resident binding");
+
+    world::Area sleeping;
+    auto other = combatScene(sleeping,1);
+    const char field[] = "CREATURE_SPAWN_DEAD";
+    const auto name = unsigned(sleeping.strings.size());
+    sleeping.strings.insert(sleeping.strings.end(),field,field+sizeof(field));
+    sleeping.variables = {{name,world::Value::integer,2}};
+    for (auto &actor : sleeping.objects) actor.variables = 1;
+    Scene prone(std::move(other),1,&sleeping);
+    expect(prone.setResidentPositions({search}) && prone.residentFeet(0)->x==-1 &&
+           !prone.moveResident(0,0,1).accepted && !prone.promoteResident(0) &&
+           !prone.physics().ray({-1,2,.8f},{0,3,0}),"prone actor gained a standing collider");
 }
 
 void movingResidents()
@@ -1144,6 +1199,7 @@ int main(int argc, char **argv) try
     placeableActivation();
     sharedActors();
     savedParty();
+    scriptPositions();
     movingResidents();
     residentGaits();
     combatMotions();

@@ -63,6 +63,11 @@ public:
     // collision may need CCCreature's snap-to-ground safe location search.
     std::optional<Vec3> placeResident(Vec3 feet, const port::physics::Capsule &cap,
                                       const dpl::NavigationGrid &grid) const;
+    // Script placement queries check the static world here. The caller
+    // supplies dynamic occupancy for its pending actor and door state.
+    std::optional<Vec3> safePosition(Vec3 feet, const port::physics::Capsule &cap,
+                                     const dpl::NavigationGrid &grid, bool prone,
+                                     const std::function<bool(Vec3)> &available) const;
     PlayerStep stepFrom(Vec3 feet, const port::physics::Capsule &cap, float dx, float dy,
                         collision::BodyId self = collision::noBody) const;
     // Keep the same NPC body for movement sweeps and look-at queries

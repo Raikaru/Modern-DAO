@@ -991,8 +991,31 @@ PlayerStep Scene::moveResident(unsigned index, float dx, float dy, bool run)
     return step;
 }
 
+bool Scene::clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
+                          const PositionPlan *positions, bool checkFollower) const
+{
+    const auto capsule = [](const auto &actor, bool party) {
+        return port::physics::creatureCapsule(actor.height,actor.radius,party);
+    };
+    const auto &residents = assets.population.residents;
+    const auto cap = capsule(residents[index].actor,visitors[index].partySlot!=0);
+    if (capsulesOverlap(feet,cap,world->feet(),capsule(assets.header,true))) return false;
+    // Recruits have an entry in visitors, including any pending move.
+    if (checkFollower) for (unsigned i=1; i<partySize(); ++i) {
+        if (partyResident(i)!=~0u) continue;
+        if (capsulesOverlap(feet,cap,partyFeet(i),capsule(followerRecord(i),true))) return false;
+    }
+    for (unsigned i=0; i<visitors.size(); ++i) {
+        const auto &other = visitors[i];
+        if (index==i || !active[i] || other.prone || !other.supported()) continue;
+        const auto point = positions && (*positions)[i] ? (*positions)[i]->feet : vec(other.model.data()+12);
+        if (capsulesOverlap(feet,cap,point,capsule(residents[i].actor,other.partySlot!=0))) return false;
+    }
+    return true;
+}
+
 bool Scene::planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
-                          unsigned *refused, bool checkFollower) const
+                          unsigned *refused, bool checkFollower, const PositionPlan *positions) const
 {
     const auto reject = [&](unsigned index) {
         if (refused) *refused = index;
@@ -1004,29 +1027,48 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
         if (index>=visitors.size()) return reject(index);
         target[index] = active;
     }
-    const auto capsule = [](const auto &actor, bool party = false) {
-        return port::physics::creatureCapsule(actor.height,actor.radius,party);
-    };
-    // Check only newly activated actors against the current moving party
-    // and the final set of capsules, including simultaneous activations.
+    // Check changes against the final set, so two actors may trade
+    // positions without making either one temporarily non-colliding.
     for (unsigned i=0; i<visitors.size(); ++i) {
         const auto &v = visitors[i];
         if (v.partySlot && !target[i]) return reject(i);
-        if (!target[i] || v.active || v.prone) continue;
+        const bool moved = positions && (*positions)[i];
+        if (!target[i] || (v.active && !moved) || v.prone) continue;
         if (!v.supported()) return reject(i);
-        const auto p = vec(v.model.data()+12);
-        const auto cap = capsule(assets.population.residents[i].actor);
-        if (capsulesOverlap(p,cap,world->feet(),capsule(assets.header,true))) return reject(i);
-        if (checkFollower) for (unsigned j=1; j<partySize(); ++j)
-            if (capsulesOverlap(p,cap,partyFeet(j),capsule(followerRecord(j),true))) return reject(i);
-        for (unsigned j=0; j<visitors.size(); ++j) {
-            const auto &other = visitors[j];
-            if (j==i || !target[j] || other.prone || !other.supported()) continue;
-            if (capsulesOverlap(p,cap,vec(other.model.data()+12),
-                                capsule(assets.population.residents[j].actor))) return reject(i);
-        }
+        const auto p = moved ? (*positions)[i]->feet : vec(v.model.data()+12);
+        if (!clearOfActors(i,p,target,positions,checkFollower)) return reject(i);
     }
     return true;
+}
+
+void Scene::applyPositions(const PositionPlan &positions)
+{
+    for (unsigned i=0; i<visitors.size(); ++i) {
+        if (!positions[i]) continue;
+        auto &v = visitors[i];
+        const auto &a = assets.population.residents[i].actor;
+        const auto feet = positions[i]->feet;
+        v.yaw = positions[i]->yaw.value_or(v.yaw);
+        support(v,feet,a.radius);
+        v.model = v.prone ? onSlope(feet,v.yaw,v.ground) : place(feet,v.yaw);
+        // Teleports do not interpolate through intervening walls or
+        // carry a controller's movement command across the jump.
+        v.pending = v.pendingMove = v.changed = v.moved = false;
+        if (const auto slot = v.partySlot) {
+            auto &member = followers[slot-1];
+            member.position = feet;
+            member.face(v.yaw);
+            member.command.reset();
+            member.start = member.count = 0;
+            member.following = false;
+            partyTurn[slot].reset();
+            partyMoved[slot] = false;
+            followerGround[slot-1] = v.ground;
+            previous.followers[slot-1] = {feet,v.yaw,v.ground};
+        } else if (!v.prone) {
+            world->positionResident(v.body,feet,port::physics::creatureCapsule(a.height,a.radius,false));
+        }
+    }
 }
 
 void Scene::applyResidents(const ResidentPlan &target, bool animate)
@@ -1066,7 +1108,7 @@ bool Scene::canSetResidentActive(unsigned index, bool active) const
     const ResidentChange one{index,active};
     ResidentPlan plan{};
     PlaceablePlan props;
-    return planResidents(&one,1,plan,nullptr) && planPlaceables({},props,plan,nullptr,nullptr);
+    return planResidents(&one,1,plan,nullptr) && checkPlaceables(props,plan,nullptr,nullptr);
 }
 
 bool Scene::setResidentActive(unsigned index, bool active)
@@ -1074,7 +1116,7 @@ bool Scene::setResidentActive(unsigned index, bool active)
     const ResidentChange one{index,active};
     ResidentPlan plan{};
     PlaceablePlan props;
-    if (!planResidents(&one,1,plan,nullptr) || !planPlaceables({},props,plan,nullptr,nullptr)) return false;
+    if (!planResidents(&one,1,plan,nullptr) || !checkPlaceables(props,plan,nullptr,nullptr)) return false;
     applyResidents(plan,true);
     return true;
 }

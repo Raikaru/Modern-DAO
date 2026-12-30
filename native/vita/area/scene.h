@@ -107,6 +107,19 @@ public:
     bool setResidentsActive(const ResidentChanges &changes, unsigned *refused = nullptr);
     bool canSetResidentActive(unsigned index, bool active) const;
     bool setResidentActive(unsigned index, bool active);
+    // Explicit script positions apply in order. Safe searches project
+    // onto reachable ground. A miss leaves the existing position alone.
+    struct ResidentPosition {
+        unsigned index;
+        Vec3 feet;
+        std::optional<float> yaw{};
+        bool search = false;
+    };
+    using ResidentPositions = std::vector<ResidentPosition>;
+    std::optional<Vec3> resolveResidentPosition(const ResidentPosition &position,
+                                                const ResidentPositions &pending = {}) const;
+    bool canSetResidentPositions(const ResidentPositions &, unsigned *refused = nullptr) const;
+    bool setResidentPositions(const ResidentPositions &, unsigned *refused = nullptr);
     // Visual one-shots. Durations are seconds. Zero requests the authored
     // duration on play and indicates an unavailable clip on lookup.
     float motionDuration(MotionActor actor, Motion action) const;
@@ -138,9 +151,11 @@ public:
     bool interactionVisible(Vec3 start, Vec3 delta, unsigned record, unsigned targetSlot = ~0u,
                             unsigned sourceSlot = ~0u) const;
     bool canApplyChanges(const ResidentChanges &, const PlaceableChanges &,
-                         unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr) const;
+                         unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr,
+                         const ResidentPositions &positions = {}) const;
     bool applyChanges(const ResidentChanges &, const PlaceableChanges &,
-                      unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr);
+                      unsigned *refusedResident = nullptr, unsigned *refusedRecord = nullptr,
+                      const ResidentPositions &positions = {});
     bool setPlaceableState(unsigned record, unsigned state);
     bool setPlaceableActive(unsigned record, bool active);
     const char *message() const { return messageTime > 0 ? notice : ""; }
@@ -226,8 +241,13 @@ private:
     void support(Visitor &v, Vec3 feet, float radius);
     void followResident(unsigned slot, bool moved, bool run = false);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;
+    using PositionPlan = std::array<std::optional<ResidentPosition>,ScenePopulation::capacity>;
+    bool clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
+                       const PositionPlan *positions, bool checkFollower = true) const;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,
-                       unsigned *refused, bool checkFollower = true) const;
+                       unsigned *refused, bool checkFollower = true,
+                       const PositionPlan *positions = nullptr) const;
+    void applyPositions(const PositionPlan &positions);
     void applyResidents(const ResidentPlan &target, bool animate);
     struct PlaceableState {
         unsigned state = 0;
@@ -242,8 +262,14 @@ private:
     using PlaceablePlan = std::vector<PlaceableState>;
     unsigned placeableIndex(unsigned record) const;
     void installPlaceables(const world::Area *placements);
-    bool planPlaceables(const PlaceableChanges &, PlaceablePlan &, const ResidentPlan &,
-                        unsigned *refusedResident, unsigned *refusedRecord, bool staging = false) const;
+    bool planPlaceables(const PlaceableChanges &, PlaceablePlan &, unsigned *refusedRecord) const;
+    bool checkPlaceables(const PlaceablePlan &, const ResidentPlan &,
+                        unsigned *refusedResident, unsigned *refusedRecord, bool staging = false,
+                        const PositionPlan *positions = nullptr) const;
+    bool planPositions(const ResidentPositions &, const ResidentChanges &, const PlaceablePlan &,
+                       PositionPlan &, unsigned *refused, bool requireLast = false) const;
+    bool planChanges(const ResidentChanges &, const PlaceableChanges &, const ResidentPositions &,
+                     ResidentPlan &, PlaceablePlan &, PositionPlan &, unsigned *, unsigned *) const;
     void applyPlaceables(const PlaceablePlan &, bool animate);
     bool blocks(unsigned index, PlaceableState state) const;
     gfx::Matrix placeableModel(unsigned index, unsigned instance, float fraction) const;

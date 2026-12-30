@@ -352,6 +352,34 @@ std::optional<Vec3> Physics::standAt(Vec3 feet, const Capsule &cap, BodyId self)
     return standing(*this,feet,cap,nullptr,self);
 }
 
+namespace {
+template <typename Candidate>
+std::optional<Vec3> searchRings(Vec3 seed, const dpl::NavigationGrid &grid,
+                                float maxRadius, const Candidate &candidate)
+{
+    if (grid.empty()) return {};
+    // CCArea::GetSafeLocation visits horizontal pairs including corners
+    // before vertical pairs. Integer indices guarantee forward progress
+    // even when float coordinates have less precision than a half cell.
+    const float step = grid.header().cell*.5f;
+    const int rings = int(maxRadius/step);
+    for (int i=1; i<=rings; ++i) {
+        const float ring = step*i;
+        for (int j=-i; j<=i; ++j) {
+            const float x = seed.x+step*j;
+            if (const auto feet = candidate(x,seed.y-ring)) return feet;
+            if (const auto feet = candidate(x,seed.y+ring)) return feet;
+        }
+        for (int j=1-i; j<i; ++j) {
+            const float y = seed.y+step*j;
+            if (const auto feet = candidate(seed.x-ring,y)) return feet;
+            if (const auto feet = candidate(seed.x+ring,y)) return feet;
+        }
+    }
+    return {};
+}
+} // namespace
+
 std::optional<Vec3> Physics::placeResident(Vec3 seed, const Capsule &cap,
                                            const dpl::NavigationGrid &grid) const
 {
@@ -377,27 +405,53 @@ std::optional<Vec3> Physics::placeResident(Vec3 seed, const Capsule &cap,
         if (!feet || std::abs(feet->z-*z)>settings::stepOffset) return {};
         return feet;
     };
+    return searchRings(seed,grid,10.f,candidate);
+}
 
-    // CCArea::GetSafeLocation visits horizontal pairs including corners
-    // before vertical pairs. Integer indices guarantee forward progress
-    // even when float coordinates have less precision than a half cell.
-    const float step = grid.header().cell*.5f;
-    constexpr float maxRadius = 10.f;
-    const int rings = int(maxRadius/step);
-    for (int i=1; i<=rings; ++i) {
-        const float ring = step*i;
-        for (int j=-i; j<=i; ++j) {
-            const float x = seed.x+step*j;
-            if (const auto feet = candidate(x,seed.y-ring)) return feet;
-            if (const auto feet = candidate(x,seed.y+ring)) return feet;
+std::optional<Vec3> Physics::safePosition(Vec3 seed, const Capsule &cap,
+                                          const dpl::NavigationGrid &grid, bool prone,
+                                          const std::function<bool(Vec3)> &available) const
+{
+    if (!finite(seed)) return {};
+    auto filter = movementFilter();
+    // The live kinematic bodies can still be at their old positions.
+    // Scene checks the pending doors and residents for each candidate.
+    filter.dynamics = false;
+    const float r = cap.radius;
+    const auto origin = terrain(seed);
+    const auto start = origin ? origin->point : seed;
+    const auto candidate = [&](float x, float y) -> std::optional<Vec3> {
+        const bool first = x==seed.x && y==seed.y;
+        const auto z = grid.empty() ? std::optional<float>(seed.z) : grid.clearHeight(x,y,.5f*r);
+        if (!z) return {};
+        const auto floor = first ? origin : terrain({x,y,*z});
+        if (!floor || floor->normal.z<.5f ||
+            (!grid.empty() && std::abs(floor->point.z-*z)>settings::stepOffset)) return {};
+        const auto p = floor->point;
+        const Vec3 high{p.x+r,p.y+r,p.z+2*r+.500001f};
+        if (sim::raycastClosest(world(),high,{-2*r,-2*r,-2*r},filter)) return {};
+        if (!first && sim::raycastClosest(world(),raise(start,.500001f),
+                                           {p.x-start.x,p.y-start.y,p.z-start.z},filter)) return {};
+        if (!prone) {
+            const auto center = raise(p,cap.centerAboveFeet+settings::controllerSkin);
+            const auto shape = sim::QueryShape::capsule(raise(center,-.5f*cap.height),
+                                                         raise(center,.5f*cap.height),r);
+            for (const auto &hit : sim::overlap(world(),shape,filter))
+                if (hit.penetration>.0001f) return {};
         }
-        for (int j=1-i; j<i; ++j) {
-            const float y = seed.y+step*j;
-            if (const auto feet = candidate(seed.x-ring,y)) return feet;
-            if (const auto feet = candidate(seed.x+ring,y)) return feet;
-        }
-    }
-    return {};
+        if (!available(p)) return {};
+        return p;
+    };
+    if (const auto p = candidate(seed.x,seed.y)) return p;
+    // GetSafeLocation(reachable=true) stops here if the seed itself
+    // lies inside solid scenery. Do not relocate through a wall.
+    const float radius = std::min(.15f,r);
+    const auto probe = sim::QueryShape::sphere(raise(start,radius+.500001f),radius);
+    auto blockers = filter;
+    blockers.groups = 0x2011124u;
+    blockers.include = blockers.groups;
+    if (!sim::overlap(world(),probe,blockers).empty()) return {};
+    return searchRings(seed,grid,5.f,candidate);
 }
 
 sim::BodyId Physics::addResident(Vec3 feet, const Capsule &cap, bool active)

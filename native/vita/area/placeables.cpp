@@ -205,7 +205,7 @@ void Scene::installPlaceables(const world::Area *placements)
     for (unsigned i=0; i<visitors.size(); ++i) occupants[i] = visitors[i].active;
     PlaceablePlan plan;
     unsigned record = world::unknown;
-    if (!planPlaceables(changes,plan,occupants,nullptr,&record,true))
+    if (!planPlaceables(changes,plan,&record) || !checkPlaceables(plan,occupants,nullptr,&record,true))
         throw std::runtime_error("BLOCKED PLACEABLE "+std::to_string(record));
     applyPlaceables(plan,false);
 }
@@ -218,8 +218,7 @@ bool Scene::blocks(unsigned index, PlaceableState state) const
 }
 
 bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &target,
-                            const ResidentPlan &residents, unsigned *refusedResident,
-                            unsigned *refusedRecord, bool staging) const
+                            unsigned *refusedRecord) const
 {
     const auto reject = [&](unsigned record) {
         if (refusedRecord) *refusedRecord = record;
@@ -236,11 +235,26 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
         }
     }
     const auto &d = assets.placeables;
+    for (unsigned i=0; i<target.size(); ++i) {
+        const auto &o = d.objects[i];
+        if (target[i].state>=d.models[o.model].states) return reject(o.record);
+    }
+    return true;
+}
+
+bool Scene::checkPlaceables(const PlaceablePlan &target, const ResidentPlan &residents,
+                             unsigned *refusedResident, unsigned *refusedRecord, bool staging,
+                             const PositionPlan *positions) const
+{
+    const auto reject = [&](unsigned record) {
+        if (refusedRecord) *refusedRecord = record;
+        return false;
+    };
+    const auto &d = assets.placeables;
     for (unsigned i=0; i<placed.size(); ++i) {
         const auto &v = placed[i];
         const auto &o = d.objects[i];
         const auto next = target.empty() ? v.current : target[i];
-        if (next.state>=d.models[o.model].states) return reject(o.record);
         if (!blocks(i,next)) continue;
         const bool closing = !blocks(i,v.current);
         const auto &actor = world->world().actor(v.body);
@@ -249,6 +263,7 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
             if (occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)))
                 return reject(o.record);
             if (!staging) for (unsigned slot=1; slot<partySize(); ++slot) {
+                if (partyResident(slot)!=~0u) continue;
                 const auto &a = followerRecord(slot);
                 if (occupied(actor,partyFeet(slot),creatureCapsule(a.height,a.radius,true)))
                     return reject(o.record);
@@ -256,9 +271,11 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
         }
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &r = visitors[j];
-            if (!residents[j] || r.prone || (!closing && r.active)) continue;
+            const bool moved = positions && (*positions)[j];
+            if (!residents[j] || r.prone || (!closing && r.active && !moved)) continue;
             const auto &a = assets.population.residents[j].actor;
-            if (occupied(actor,xyz(r.model.data()+12),creatureCapsule(a.height,a.radius,false))) {
+            const auto feet = moved ? (*positions)[j]->feet : xyz(r.model.data()+12);
+            if (occupied(actor,feet,creatureCapsule(a.height,a.radius,r.partySlot!=0))) {
                 if (refusedResident) *refusedResident = j;
                 return reject(o.record);
             }
@@ -280,22 +297,119 @@ void Scene::applyPlaceables(const PlaceablePlan &target, bool animate)
     }
 }
 
+bool Scene::planPositions(const ResidentPositions &requests, const ResidentChanges &actors,
+                           const PlaceablePlan &objects, PositionPlan &positions,
+                           unsigned *refused, bool requireLast) const
+{
+    if (requests.empty()) return true;
+    const auto reject = [&](unsigned index) {
+        if (refused) *refused = index;
+        return false;
+    };
+    ResidentPlan active{};
+    for (unsigned i=0; i<visitors.size(); ++i) active[i] = visitors[i].active;
+    for (const auto &[index,enabled] : actors) {
+        if (index>=visitors.size()) return reject(index);
+        active[index] = enabled;
+    }
+    for (const auto &request : requests) {
+        const auto index = request.index;
+        auto feet = request.feet;
+        if (index>=visitors.size() || !visitors[index].supported() ||
+            !std::isfinite(feet.x) || !std::isfinite(feet.y) || !std::isfinite(feet.z) ||
+            (request.yaw && !std::isfinite(*request.yaw))) return reject(index);
+        if (request.search) {
+            const auto &v = visitors[index];
+            const auto &a = assets.population.residents[index].actor;
+            const auto cap = creatureCapsule(a.height,a.radius,v.partySlot!=0);
+            const auto leader = world->feet();
+            if (v.partySlot && std::hypot(feet.x-leader.x,feet.y-leader.y)<.1f) {
+                // PartyFollow::s_arrivalFormation, oriented relative to
+                // the controlled actor, keeping this follower's flank.
+                const float c = std::cos(facing), s = std::sin(facing);
+                const auto &member = followers[v.partySlot-1];
+                const float flank = member.side.x*c-member.side.y*s<0 ? -1.f : 1.f;
+                const float side = member.centerTrack ? 0.f : flank;
+                const float back = member.centerTrack ? 1.f : .5f;
+                feet = {leader.x+c*side-s*back,leader.y-s*side-c*back,leader.z};
+            }
+            const auto available = [&](Vec3 candidate) {
+                if (!clearOfActors(index,candidate,active,&positions)) return false;
+                for (unsigned i=0; i<placed.size(); ++i) {
+                    const auto next = objects.empty() ? placed[i].current : objects[i];
+                    if (blocks(i,next) && occupied(world->world().actor(placed[i].body),candidate,cap))
+                        return false;
+                }
+                return true;
+            };
+            const auto p = world->safePosition(feet,cap,assets.placeables.navigation,v.prone,available);
+            if (!p) {
+                // SETPOSITION silently preserves the previous pose on a
+                // failed search. Preview must distinguish a miss from a
+                // successful relocation to the same position.
+                if (requireLast && &request==&requests.back()) return false;
+                continue;
+            }
+            feet = *p;
+        }
+        auto &next = positions[index];
+        const auto heading = !request.yaw && next ? next->yaw : request.yaw;
+        next = ResidentPosition{index,feet,heading};
+    }
+    return true;
+}
+
+std::optional<Vec3> Scene::resolveResidentPosition(const ResidentPosition &request,
+                                                    const ResidentPositions &pending) const
+{
+    auto requests = pending;
+    requests.push_back(request);
+    PositionPlan positions{};
+    if (!planPositions(requests,{},{},positions,nullptr,true)) return {};
+    return positions[request.index]->feet;
+}
+
+bool Scene::canSetResidentPositions(const ResidentPositions &positions, unsigned *refused) const
+{
+    return canApplyChanges({},{},refused,nullptr,positions);
+}
+
+bool Scene::setResidentPositions(const ResidentPositions &positions, unsigned *refused)
+{
+    return applyChanges({},{},refused,nullptr,positions);
+}
+
+bool Scene::planChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
+                         const ResidentPositions &requests, ResidentPlan &residents,
+                         PlaceablePlan &props, PositionPlan &positions,
+                         unsigned *refusedResident, unsigned *refusedRecord) const
+{
+    return planPlaceables(objects,props,refusedRecord) &&
+           planPositions(requests,actors,props,positions,refusedResident) &&
+           planResidents(actors.data(),actors.size(),residents,refusedResident,true,&positions) &&
+           checkPlaceables(props,residents,refusedResident,refusedRecord,false,&positions);
+}
+
 bool Scene::canApplyChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
-                            unsigned *refusedResident, unsigned *refusedRecord) const
+                            unsigned *refusedResident, unsigned *refusedRecord,
+                            const ResidentPositions &requests) const
 {
     ResidentPlan residents{};
     PlaceablePlan props;
-    return planResidents(actors.data(),actors.size(),residents,refusedResident) &&
-           planPlaceables(objects,props,residents,refusedResident,refusedRecord);
+    PositionPlan positions{};
+    return planChanges(actors,objects,requests,residents,props,positions,refusedResident,refusedRecord);
 }
 
 bool Scene::applyChanges(const ResidentChanges &actors, const PlaceableChanges &objects,
-                         unsigned *refusedResident, unsigned *refusedRecord)
+                         unsigned *refusedResident, unsigned *refusedRecord,
+                         const ResidentPositions &requests)
 {
     ResidentPlan residents{};
     PlaceablePlan props;
-    if (!planResidents(actors.data(),actors.size(),residents,refusedResident) ||
-        !planPlaceables(objects,props,residents,refusedResident,refusedRecord)) return false;
+    PositionPlan positions{};
+    if (!planChanges(actors,objects,requests,residents,props,positions,refusedResident,refusedRecord))
+        return false;
+    if (!requests.empty()) applyPositions(positions);
     applyResidents(residents,true);
     applyPlaceables(props,true);
     return true;
