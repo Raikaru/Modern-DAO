@@ -41,6 +41,25 @@ void sleepingActors()
           placedMotions({},true,true).empty(),"Incorrect sleeping and dead actor clips");
 }
 
+void pairedMotions()
+{
+    for (Word row : {263,268,270,278,283,336,338,341,343,364,366,2019,2053,2054,2055,2056,2057})
+        check(pairedAnimation(row),"Missing get-up, deathblow or Overwhelm track");
+    for (Word row : {0,3,107,250,264,271,277,284,335,346,363,367,2021,2058})
+        check(!pairedAnimation(row),"Unrelated action added to paired tracks");
+    dpl::MotionTrack track{};
+    for (const auto weapon : {WeaponTrack::common,WeaponTrack::primary,WeaponTrack::alternate}) {
+        for (Word partner : {0u,1u,dpl::MotionTrack::partnerLimit-1u,data::nullRef}) {
+            track.bind(Motion::named,weapon,partner);
+            check(track.kind()==Motion::named && track.weapon()==weapon && track.partner()==partner,
+                  "Paired track lost its appearance or weapon selection");
+        }
+        track.bind(Motion::hit,weapon);
+        check(track.partner()==data::nullRef && track.kind()==Motion::hit &&
+              Word(track.action)==(Word(weapon)|Word(Motion::hit)),"Legacy action coding changed");
+    }
+}
+
 void motionEvents()
 {
     dpl::Motions out;
@@ -606,6 +625,7 @@ int main()
     try {
         using namespace dao::vita::convert;
         sleepingActors();
+        pairedMotions();
         motionEvents();
         headPresets();
         materialCulling();

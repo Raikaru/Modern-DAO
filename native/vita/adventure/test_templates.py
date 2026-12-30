@@ -6,7 +6,7 @@ import unittest
 import zlib
 
 from templates import write_templates
-from prepare import actor_previews, read_route
+from prepare import actor_previews, paired_options, read_route
 
 
 class Templates(unittest.TestCase):
@@ -52,6 +52,19 @@ class Templates(unittest.TestCase):
                        ["camp:4294967295"], ["camp:01"], ["cave:1.5"]):
             with self.assertRaises(ValueError):
                 actor_previews(values, route)
+
+    def test_paired_motion_selection(self):
+        trees = ["--sync-appearance", "0", "--sync-appearance", "91"]
+        self.assertEqual(paired_options(False, [], [0, 91]), [])
+        self.assertEqual(paired_options(False, [], [0, 91], 15), [])
+        self.assertEqual(paired_options(True, [], []), ["--paired-motions"])
+        self.assertEqual(paired_options(True, [], [0, 91]), ["--paired-motions", *trees])
+        actors = ["--paired-actor", "3", "--paired-actor", "16"]
+        self.assertEqual(paired_options(False, ["3", "16"], [0, 91]), [*actors, *trees])
+        self.assertEqual(paired_options(True, ["3", "16"], [0, 91]),
+                         ["--paired-motions", *actors, *trees])
+        self.assertEqual(paired_options(False, ["3", "16"], [0, 91], 15),
+                         [*actors, *trees, "--paired-motion-fps", "15"])
 
 
 if __name__ == "__main__":

@@ -523,6 +523,17 @@ std::string idleAnimation(const Installation &game, const Table &appearance, Wor
 void resolveMotionRows(const Installation &game, MotionRequest &request)
 {
     if (request.empty()) return;
+    // CCCreature::GetSyncTreeName selects the partner's appearance row.
+    // Loading these only for requested partners avoids copying every
+    // possible creature reaction into each party member's model.
+    if (!request.syncTrees.empty()) {
+        const Table appearance(game,"apr_base");
+        for (auto &[row,tree] : request.syncTrees) {
+            tree = appearance.text(row,0xd56e6e09);
+            require(row<dpl::MotionTrack::partnerLimit && !tree.empty() &&
+                    game.contains(resource(tree,".anb")),"Missing partner animation tree");
+        }
+    }
     // Both tables use the same animation IDs in script arguments. Each
     // appearance's ANB resolves those names to its own clip resources.
     std::map<Word,std::string> nodes;
@@ -589,7 +600,8 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
 {
     if (request.empty()) return {};
     std::vector<MotionSource> sources;
-    auto read = [&](std::string tree, bool drawn, bool body, bool movement = false, bool alternate = false) {
+    auto read = [&](std::string tree, bool drawn, bool body, bool movement = false, bool alternate = false,
+                    Word partner = data::nullRef) {
         if (tree.empty()) return;
         tree = resource(tree,".anb");
         if (body && outfit.gender==2) {
@@ -604,6 +616,24 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
             const auto clip = data::lower(entry.text(AnimationTreeNodeFile));
             if (dpl::motionName(name) && name.size()<sizeof(dpl::MotionTrack::node) &&
                 dpl::motionName(clip) && game.contains(clip)) files.emplace(name,clip);
+        }
+        if (partner!=data::nullRef) {
+            // A sync tree replaces existing animation nodes for an
+            // interaction. Keep the actor's weapon selection and ordinary
+            // fallback clip. Unchanged nodes need no duplicate samples.
+            const auto count = sources.size();
+            for (std::size_t i=0; i<count; ++i) {
+                auto track = sources[i];
+                if (track.partner!=data::nullRef || track.action!=Motion::named) continue;
+                const auto row = request.animationRows.find(track.node);
+                if (row==request.animationRows.end() || !pairedAnimation(row->second)) continue;
+                const auto clip = files.find(track.node);
+                if (clip==files.end() || clip->second==track.file) continue;
+                track.partner = partner;
+                track.file = clip->second;
+                sources.push_back(std::move(track));
+            }
+            return;
         }
         const auto add = [&](Motion action, const std::string &name) {
             if (!files.count(name)) return;
@@ -626,6 +656,11 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
             }
             add(Motion::hit,"hvydam");
         }
+        if (request.paired && !movement)
+            for (const auto &[node,clip] : files) {
+                const auto row = request.animationRows.find(node);
+                if (row!=request.animationRows.end() && pairedAnimation(row->second)) add(Motion::named,node);
+            }
         for (const auto &requested : request.names) {
             if (files.count(requested)) add(Motion::named,requested);
             else for (const auto &[node,clip] : files) if (clip==requested) {
@@ -657,6 +692,8 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
         if (!request.names.empty())
             moves(appearance.text(outfit.appearance,0x75f492ec),appearance.text(outfit.appearance,0xeb48d02a));
     }
+    if (request.paired)
+        for (const auto &[row,tree] : request.syncTrees) read(tree,true,true,false,false,row);
     return sources;
 }
 

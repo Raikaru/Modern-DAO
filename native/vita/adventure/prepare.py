@@ -52,6 +52,19 @@ def actor_previews(values, route):
     return result
 
 
+def paired_options(hero, records, appearances, fps=None):
+    """Only send sync trees to converters that requested a receiving rig."""
+    result = ["--paired-motions"] if hero else []
+    for record in records:
+        result.extend(("--paired-actor", record))
+    if result:
+        for row in appearances:
+            result.extend(("--sync-appearance", str(row)))
+        if fps:
+            result.extend(("--paired-motion-fps", str(fps)))
+    return result
+
+
 def check_file(name):
     if not name.is_file() or name.is_symlink() or not name.stat().st_size:
         raise ValueError(f"missing generated data {name.name}")
@@ -61,6 +74,7 @@ def prepare(args):
     route = read_route(args.route.read_text(encoding="ascii").splitlines())
     previews = actor_previews(args.actor_preview, route)
     placements = actor_previews(args.placed_preview, route)
+    paired = actor_previews(args.paired_actor, route)
     if any(set(records).intersection(placements.get(name, [])) for name, records in previews.items()):
         raise ValueError("a placed actor and a traveler cannot share the same source record")
     if not args.new_game and not 0 <= args.snapshot < len(args.save):
@@ -146,8 +160,9 @@ def prepare(args):
         if args.alternate_weapons:
             motions.append("--alternate-weapons")
         if args.new_game:
+            partner = paired_options(args.paired_motions, (), args.sync_appearance, args.paired_motion_fps)
             run(convert, "--game", game, "--out", out, "--dalish-avatars",
-                "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
+                "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions, *partner)
             classes = ("av1", "av3") if args.alternate_weapons else ("av0",)
             sets = [{p.stem[3:] for p in scenes.glob(prefix + "*.dav")} for prefix in classes]
             if not sets[0] or any(presets != sets[0] for presets in sets):
@@ -155,6 +170,9 @@ def prepare(args):
             for flag, actors in (("--actor-preview", previews), ("--placed-preview", placements)):
                 for source_area, records in actors.items():
                     options = [v for record in records for v in (flag, record)]
+                    travel = flag == "--actor-preview" and args.paired_motions
+                    marked = [r for r in records if r in paired.get(source_area, ())]
+                    options.extend(paired_options(travel, marked, args.sync_appearance, args.paired_motion_fps))
                     run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
                         "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
         for index, (area, waypoint) in enumerate(route):
@@ -190,6 +208,10 @@ def prepare(args):
                 command.append("--placeables")
             if args.combat_motions:
                 command.append("--combat-motions")
+            # New-game scenes carry a placeholder hero. Give the additional
+            # tracks to the installed avatars and selected placements only.
+            command.extend(paired_options(args.paired_motions and not args.new_game,
+                                          paired.get(area, ()), args.sync_appearance, args.paired_motion_fps))
             command.extend(motions)
             if not args.keep_geometry:
                 command.append("--simplify")
@@ -242,6 +264,14 @@ def main():
     parser.add_argument("--saved-position", action="store_true",
                         help="start the first area at the saved player position instead of the listed waypoint")
     parser.add_argument("--combat-motions", action="store_true", help="pack weapon actions and hit reactions")
+    parser.add_argument("--paired-motions", action="store_true",
+                        help="pack deathblows and Overwhelm on heroes and travelling actor previews")
+    parser.add_argument("--paired-actor", action="append", default=[], metavar="AREA:RECORD",
+                        help="include paired actions for this resident or placed preview")
+    parser.add_argument("--sync-appearance", action="append", type=int, default=[], metavar="APR",
+                        help="add partner-specific reaction tracks from an appearance's sync tree")
+    parser.add_argument("--paired-motion-fps", type=int, choices=range(10,31), metavar="10..30",
+                        help="cap paired pose sampling only; new campaigns default to 15")
     parser.add_argument("--alternate-weapons", action="store_true",
                         help="pack both weapon sets for new heroes and placed creatures")
     parser.add_argument("--motion", action="append", default=[], help="additional animation row, node or resource")
@@ -270,6 +300,8 @@ def main():
         args.templates = args.combat_motions = args.inactive_actors = args.placeables = True
         args.area_actors = args.area_actors or 12
         args.actor_instances = args.actor_instances or 52
+        if args.paired_motions or args.paired_actor:
+            args.paired_motion_fps = args.paired_motion_fps or 15
         if args.alternate_weapons and not args.resident_motion_fps:
             # Leave room in the 4 MiB area motion file for the second
             # weapon tree. Hero and travel previews keep 30 Hz sampling.
@@ -286,11 +318,19 @@ def main():
         parser.error("--creation, --actor-preview and --placed-preview require --new-game")
     if args.full_party:
         args.saved_player = args.with_companion = args.inventory = True
+    if args.paired_actor and not args.area_actors:
+        parser.error("--paired-actor requires --area-actors or --new-game")
+    if (args.sync_appearance or args.paired_motion_fps) and not (args.paired_motions or args.paired_actor):
+        parser.error("paired animation options require --paired-motions or --paired-actor")
+    if len(set(args.sync_appearance)) != len(args.sync_appearance) or len(args.sync_appearance) > 16 or any(
+            not 0 <= row < 65535 for row in args.sync_appearance):
+        parser.error("expected up to 16 different sync appearance IDs between 0 and 65534")
     if args.test_doors and not args.host:
         parser.error("--test-doors requires --host")
     if args.templates and not args.new_game and not args.inventory:
         parser.error("--templates requires --inventory or --new-game")
-    if args.resident_motion_fps and not (args.area_actors and (args.motion or args.combat_motions)):
+    if args.resident_motion_fps and not (args.area_actors and (args.motion or args.combat_motions or
+                                                                args.paired_motions or args.paired_actor)):
         parser.error("--resident-motion-fps requires placed actors and motion clips")
     if args.inactive_actors and not args.area_actors:
         parser.error("--inactive-actors requires --area-actors")

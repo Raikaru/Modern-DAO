@@ -6,6 +6,7 @@
 #include "scene/scene.h"
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,11 @@ struct MotionRequest {
     std::map<std::string,Word> animationRows;
     Word poseFps = 30;
     bool alternateWeapons = false;
-    bool empty() const { return !combat && names.empty(); }
+    bool paired = false;
+    Word pairedPoseFps = 30;
+    std::set<Word> pairedActors;
+    std::map<Word,std::string> syncTrees;
+    bool empty() const { return !combat && !paired && names.empty(); }
 };
 
 struct Pack {

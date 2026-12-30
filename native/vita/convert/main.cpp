@@ -234,6 +234,8 @@ int run(int argc, char **argv)
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--resident-motion-fps 10..30] [--allow-missing-actors] [--placeables] "
                            "[--combat-motions] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "Paired clips: [--paired-motions] [--paired-actor RECORD ...] [--sync-appearance APR ...] "
+                           "[--paired-motion-fps 10..30]\n"
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
                            "[--max-texture 64..2048] [--player-lod 0|2|3] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD --resource AREA "
@@ -257,6 +259,10 @@ int run(int argc, char **argv)
         if (key == "--inactive-actors") { options.inactiveActors = true; continue; }
         if (key == "--placeables") { options.placeables = true; continue; }
         if (key == "--combat-motions") { options.motions.combat = true; continue; }
+        if (key == "--paired-motions") {
+            options.motions.paired = options.motions.combat = true;
+            continue;
+        }
         if (key == "--alternate-weapons") {
             options.motions.alternateWeapons = options.motions.combat = true;
             continue;
@@ -285,12 +291,25 @@ int run(int argc, char **argv)
         }
         else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
                  key == "--residents" || key == "--area-actors" || key=="--actor-instances" ||
-                 key == "--resident-motion-fps" || key=="--actor-preview" || key=="--placed-preview") {
+                 key == "--resident-motion-fps" || key=="--actor-preview" || key=="--placed-preview" ||
+                 key=="--sync-appearance" || key=="--paired-actor" || key=="--paired-motion-fps") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--actor-preview" || key=="--placed-preview") {
+            if (key=="--paired-motion-fps") {
+                require(number>=10 && number<=30,"Expected paired pose rate from 10 through 30");
+                options.motions.pairedPoseFps = number;
+            } else if (key=="--sync-appearance") {
+                auto &trees = options.motions.syncTrees;
+                require(number<dpl::MotionTrack::partnerLimit && trees.size()<16 &&
+                        trees.emplace(number,std::string{}).second,"Invalid or duplicate sync appearance");
+            } else if (key=="--paired-actor") {
+                auto &records = options.motions.pairedActors;
+                require(number<65536 && records.size()<64 && records.insert(number).second,
+                        "Invalid or duplicate paired actor");
+                options.motions.combat = true;
+            } else if (key=="--actor-preview" || key=="--placed-preview") {
                 require(number<65536 && previews.size()<64,"Invalid actor preview record or count");
                 require(previews.empty() || localPreview==(key=="--placed-preview"),
                         "Select travelling or placed previews separately");
@@ -325,6 +344,10 @@ int run(int argc, char **argv)
         else throw std::invalid_argument("Unknown option "+key);
     }
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
+    require(options.motions.syncTrees.empty() || options.motions.paired || !options.motions.pairedActors.empty(),
+            "A sync appearance requires --paired-motions or --paired-actor");
+    require(options.motions.pairedActors.empty() || options.useAreaActors || !previews.empty(),
+            "Paired actors require creature placements or previews");
     require(!options.motions.alternateWeapons || allAvatars || !avatars.empty() ||
             !previews.empty() || options.useAreaActors,
             "Alternate weapons require a Dalish avatar or placed creature templates");

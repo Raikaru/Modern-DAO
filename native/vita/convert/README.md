@@ -462,6 +462,40 @@ before relying on a particular clip. A missing tree entry, prone starting
 pose or partial overlay without root translation and rotation omits that
 action. If no requested clip can be packed, conversion fails.
 
+### Paired actions
+
+`--paired-motions` requests the creature deathblow attacks and responses,
+Overwhelm entry, loop and exit tracks, and the recovery animation on the
+selected hero or preview. `--paired-actor RECORD` selects a placed actor
+for the same treatment. A shared rig covers all its placements. These
+options look up each model's own nodes in the installed animation tables.
+Some creatures have only a subset of these clips.
+
+Use `--sync-appearance APR` for each partner whose appearance can supply
+a different clip. APR is the partner's `apr_base` row. The converter
+reads its sync tree and adds only the overrides that replace an existing
+paired node on the receiving rig. For example, the same elf can react
+differently to a wolf and a large bear.
+
+Add these options to a new Dalish campaign prepared with `prepare.py` and
+the relevant traveling previews. In this example Tamlen's placement and
+the common wolf rig in the forest receive the extra tracks alongside the
+heroes and traveling actors.
+
+    --paired-motions --sync-appearance 49 --sync-appearance 68 \
+    --paired-actor bed100ar_forest_clearing:27 \
+    --paired-actor bed100ar_forest_clearing:62
+
+The campaign script accepts `AREA:RECORD` and forwards each record to its
+own area. Include the source of each traveling actor in `--actor-preview`.
+Area placements and their traveling previews have separate pose data.
+Their converters enforce a 4 MiB DPL limit per file. The scene combines
+up to 512 motion tracks and 16 MiB of motion data. New campaigns cap paired
+poses at 15 Hz to accommodate multiple party members. Use
+`--paired-motion-fps 10..30` to change this cap. Lower resident rates
+still apply. The converter retains the original clip duration and event
+times at every pose rate.
+
 Add `--motion 56 --motion 70` to include forward walk and run cycles for
 [moving residents](../area/README.md#moving-campaign-residents).
 With `--combat-motions` the appearance's combat movement tree takes

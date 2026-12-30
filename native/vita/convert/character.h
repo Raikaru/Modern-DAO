@@ -46,7 +46,16 @@ struct MotionSource {
     std::string node, file;
     bool drawn;
     WeaponTrack weapon = WeaponTrack::common;
+    Word partner = data::nullRef;
 };
+// IDs in anim_base/anim_combat. Creature finishers have separate weapon
+// reactions and looping poses. The effect handler can also request get-up.
+inline bool pairedAnimation(Word row)
+{
+    return row==263 || (row>=268 && row<=270) || (row>=278 && row<=283) ||
+           (row>=336 && row<=345) || (row>=364 && row<=366) ||
+           row==2019 || (row>=2053 && row<=2057);
+}
 // Returns false for an authored cue beyond the end of the selected ANI.
 bool appendMotionEvent(dpl::Motions &out, dpl::MotionTrack &track, MotionEvent cue,
                        std::string_view text);

@@ -140,6 +140,8 @@ void actorPreviews(const data::Installation &game, const fs::path &directory,
         Pack pack;
         pack.compressed = true;
         pack.motionRequest = placedMotions(motions,prone,simulatesDeath(area,*it));
+        if (pack.motionRequest.combat && motions.pairedActors.count(record))
+            pack.motionRequest.paired = true;
         const auto duration = templateCharacter(pack,game,source,it->record,std::string(area.text(it->resource)),
                                                 lod,maxSize,frames,prone);
         require(duration>0 && !pack.placeables.motions.empty(),"Missing actor preview motion");

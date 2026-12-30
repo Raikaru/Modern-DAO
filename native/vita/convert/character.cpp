@@ -440,12 +440,17 @@ void bakeAction(Pack &pack, const data::Installation &game, Word first, const Ri
     dpl::MotionTrack track{};
     track.firstMesh = first;
     track.firstSample = Word(out.samples.size());
-    track.bind(action.source.action,action.source.weapon);
+    track.bind(action.source.action,action.source.weapon,action.source.partner);
     const auto &rows = pack.motionRequest.animationRows;
     if (auto it = rows.find(action.source.node); it!=rows.end()) track.animationRow = it->second;
     track.seconds = clip.duration;
     appendEvents(game,action,out,track);
-    const auto fps = pack.motionRequest.poseFps;
+    // Pair-specific reaction poses account for several additional seconds
+    // per partner. Keep the authored clip duration and EVT timeline above
+    // even when this optional stream has a lower sampling budget.
+    const auto &request = pack.motionRequest;
+    const auto fps = request.paired && pairedAnimation(track.animationRow) ?
+                     std::min(request.poseFps,request.pairedPoseFps) : request.poseFps;
     require(fps>=10 && fps<=30,"Invalid motion sample rate");
     track.frames = 1 + std::max(1u,Word(std::lround(clip.duration*fps)));
     track.bones = Word(palette.size());

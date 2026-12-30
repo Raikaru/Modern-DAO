@@ -177,6 +177,15 @@ to check the active set. The selected tree supplies new attacks and
 weapon-specific clips. Body reactions and locomotion stay available in
 both sets. A switch leaves an already playing clip's timeline intact.
 
+For [paired actions](../convert/README.md#paired-actions), pass the other
+actor's appearance row to `scene.motionDuration(actor, row, partner)`,
+`scene.hasMotion(actor, row, partner)`, `scene.motionEvents(actor, row, partner)`
+and `scene.playMotion(actor, row, seconds, loop, partner)`. Use the same
+partner for timing, cues and playback. A missing override falls back to
+the actor's ordinary clip for the selected weapon or body. The current
+animation keeps its original numeric row, including during a paired
+reaction. The scene leaves effect timing and attack resolution to gameplay.
+
 `scene.motionEvents(actor, key)` returns an immutable range valid while
 the scene is alive. Iterate it for the event's `type`, `target`, original
 `seconds` and `value()` string view. The range is empty for absent clips
