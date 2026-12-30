@@ -43,7 +43,7 @@ bool Creator::supported(int g,int c) const
         return r.classId==c;
     })) return false;
     for (const auto &preset : rules.presets.at(g-1))
-        if (hasScene(avatarResource(c,preset))) return true;
+        if (hasScene(avatarResource(c,preset,hasScene))) return true;
     return false;
 }
 
@@ -52,7 +52,7 @@ void Creator::start(int g,int c)
     auto next=defaults(rules,g,c);
     presets.clear();
     for (const auto &s : rules.presets.at(g-1))
-        if (hasScene(avatarResource(c,s))) presets.push_back(s);
+        if (hasScene(avatarResource(c,s,hasScene))) presets.push_back(s);
     if (presets.empty()) throw std::runtime_error("NO MATCHING APPEARANCE");
     const auto old=hero.identity;
     if (old.gender==g && !old.preset.empty()) {
@@ -72,7 +72,8 @@ void Creator::start(int g,int c)
 
 std::string Creator::avatar() const
 {
-    return avatarResource(hero.identity.classId,on==Page::model ? presets.at(editIndex) : hero.identity.preset);
+    const auto &preset=on==Page::model ? presets.at(editIndex) : hero.identity.preset;
+    return avatarResource(hero.identity.classId,preset,hasScene);
 }
 
 void Creator::summary()

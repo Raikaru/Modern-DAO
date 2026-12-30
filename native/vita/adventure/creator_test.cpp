@@ -42,6 +42,9 @@ void exercise(const Files &files,const creation::Rules &rules,int g,int c)
     choose(menu,0);
     check(menu.page()==Page::model && files.hasScene(menu.avatar()),"Missing preview");
     const auto original=menu.avatar();
+    const auto armed=armedAvatarResource(c,original.substr(3));
+    if (files.hasScene(armed))
+        check(original==armed,"Wrong class preview");
     Frame frame;
     menu.draw(frame);
     check(frame.ui.size()<4096 && !frame.ui.empty(),"Invalid preview label");
@@ -109,12 +112,13 @@ int main(int argc,char **argv) try
     check(files.templates && !files.saved && !files.effects && files.party.party.empty() &&
           files.plots.saves.empty(),"Imported save state in new game");
     const auto rules=creation::load(*files.tables,files.templates->creation());
+    const auto present=[&](const auto &id) { return files.hasScene(id); };
     unsigned count=0;
     for (const auto g : {creation::male,creation::female})
         for (const auto c : {creation::warrior,creation::rogue}) {
             const auto &presets=rules.presets[g-1];
             if (std::none_of(presets.begin(),presets.end(),[&](const auto &p) {
-                    return files.hasScene(avatarResource(c,p)); })) continue;
+                    return present(avatarResource(c,p,present)); })) continue;
             exercise(files,rules,g,c);
             ++count;
         }

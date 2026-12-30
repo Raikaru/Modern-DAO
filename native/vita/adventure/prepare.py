@@ -143,11 +143,15 @@ def prepare(args):
             shutil.copyfile(source, out / target)
             check_file(out / target)
         motions = [arg for key in args.motion for arg in ("--motion", key)]
+        if args.alternate_weapons:
+            motions.append("--alternate-weapons")
         if args.new_game:
             run(convert, "--game", game, "--out", out, "--dalish-avatars",
                 "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
-            if not any(scenes.glob("av0*.dav")):
-                raise ValueError("missing converted appearances")
+            classes = ("av1", "av3") if args.alternate_weapons else ("av0",)
+            sets = [{p.stem[3:] for p in scenes.glob(prefix + "*.dav")} for prefix in classes]
+            if not sets[0] or any(presets != sets[0] for presets in sets):
+                raise ValueError("missing or mismatched converted appearances")
             for flag, actors in (("--actor-preview", previews), ("--placed-preview", placements)):
                 for source_area, records in actors.items():
                     options = [v for record in records for v in (flag, record)]
@@ -238,6 +242,8 @@ def main():
     parser.add_argument("--saved-position", action="store_true",
                         help="start the first area at the saved player position instead of the listed waypoint")
     parser.add_argument("--combat-motions", action="store_true", help="pack weapon actions and hit reactions")
+    parser.add_argument("--alternate-weapons", action="store_true",
+                        help="pack both weapon sets for new heroes and placed creatures")
     parser.add_argument("--motion", action="append", default=[], help="additional animation row, node or resource")
     parser.add_argument("--with-companion", action="store_true")
     parser.add_argument("--full-party", action="store_true",
@@ -264,10 +270,18 @@ def main():
         args.templates = args.combat_motions = args.inactive_actors = args.placeables = True
         args.area_actors = args.area_actors or 12
         args.actor_instances = args.actor_instances or 52
+        if args.alternate_weapons and not args.resident_motion_fps:
+            # Leave room in the 4 MiB area motion file for the second
+            # weapon tree. Hero and travel previews keep 30 Hz sampling.
+            args.resident_motion_fps = 10
         if not args.motion:
             # Installed gait and weapon transition rows. The converter
             # resolves authored clips separately for each actor.
             args.motion = "56 70 100 101 108 109 110 111 177 178".split()
+            if args.alternate_weapons:
+                args.motion.extend(("250", "3", "2021"))
+    elif args.alternate_weapons:
+        parser.error("--alternate-weapons requires --new-game")
     elif args.creation or args.actor_preview or args.placed_preview:
         parser.error("--creation, --actor-preview and --placed-preview require --new-game")
     if args.full_party:

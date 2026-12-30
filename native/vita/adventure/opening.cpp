@@ -305,7 +305,8 @@ void Session::confirmHero(const creation::Draft &draft)
         throw std::runtime_error("MISSING OR MISMATCHED ORIGIN");
     auto party=creation::snapshot(result);
     party.hostility=groups;
-    const auto key=avatarResource(identity.classId,identity.preset);
+    const auto key=avatarResource(identity.classId,identity.preset,
+                                  [this](const auto &id) { return files.hasScene(id); });
     AvatarSelection selected;
     selected.resource=key;
     selected.directory=files.scenes(key);
