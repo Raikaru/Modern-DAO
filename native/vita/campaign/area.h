@@ -447,6 +447,8 @@ struct AreaEffects {
     // enter a FIFO. Current mode changes on the controller's next tick.
     std::optional<int> requestedGameMode;
     std::vector<int> queuedGameModes;
+    std::optional<bool> capturedOnDeath;
+    std::optional<unsigned> deathHint;
     std::vector<unsigned> openStores;
     void applyLocals(unsigned object, Locals &target) const;
 };

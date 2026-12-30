@@ -853,6 +853,30 @@ void healthCrossings(const Worksheets &tables)
           "Restored health or persistent effect");
 }
 
+void defeat(const Worksheets &tables)
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    ctx.worksheets = &tables;
+    const auto lost = Program()
+        .integer(11).call(321,1)
+        .integer(17).call(321,1)
+        .integer(0).call(771,1).call(529,0).record("prior").run(ctx);
+    check(lost.capturedOnDeath == false && lost.deathHint == 53 && lost.locals.at(0).value == GM_EXPLORE &&
+          !lost.requestedGameMode && lost.queuedGameModes == std::vector<int>{GM_DEAD},
+          "Uncaptured defeat or preserved hint after unknown row");
+    const auto captured = Program()
+        .integer(GM_DIALOG).call(530,1)
+        .integer(0x77).integer(17).call(321,2)
+        .integer(1).call(771,1).run(ctx);
+    check(captured.capturedOnDeath == true && captured.deathHint == 91 &&
+          captured.queuedGameModes == std::vector<int>{GM_DIALOG,GM_DEAD},
+          "Captured defeat, alternate hint table and mode order");
+    const auto unknown = Program().integer(0x88).integer(11).call(321,2).run(ctx);
+    check(!unknown.deathHint && !unknown.capturedOnDeath,"Missing hint table has no effect");
+    reject([&] { Program().call(321,0).run(ctx); });
+}
+
 void applyDeath()
 {
     // Distinguish the two original target-animation columns and default
@@ -860,6 +884,8 @@ void applyDeath()
     worksheet::Book book;
     book[2] = {"Appearance",{{worksheetHash("id"),false},{0x98bfb469,false}},
                {{1,{1u,0u}},{2,{2u,3u}}}};
+    book[0xcd] = {"DeathHints",{{worksheetHash("id"),false},{0x406341be,false}},{{11,{11u,53u}}}};
+    book[0x77] = {"OtherHints",{{worksheetHash("id"),false},{0x406341be,false}},{{17,{17u,91u}}}};
     for (const auto id : {0x66,0x67}) {
         auto &sheet = book[id];
         sheet.name = id == 0x66 ? "Paired" : "Unpaired";
@@ -872,6 +898,7 @@ void applyDeath()
     bodyBags(tables);
     propertyEffects(tables);
     healthCrossings(tables);
+    defeat(tables);
     CombatState combat;
     auto ctx = fixture(combat);
     ScriptObject target;

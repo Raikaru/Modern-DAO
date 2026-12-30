@@ -47,7 +47,7 @@ enum AreaCommand {
     GetGore = 719, SetGore = 720,
     SetCooldown = 194, RemainingCooldown = 195,
     TogglePause = 188, GetAutoPauseCombat = 189,
-    SetGameMode = 530, OpenStore = 447,
+    SetGameMode = 530, OpenStore = 447, ShowDeathScreen = 771, SetDeathHint = 321,
     IsPartyAIEnabled = 787, GetNumTactics = 772, IsTacticEnabled = 774,
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
@@ -3822,9 +3822,22 @@ public:
             vm.StackPushInteger(context.gameMode == ScriptConst::GM_FLYCAM
                                 ? context.previousGameMode : context.gameMode);
             break;
-        case SetGameMode: {
+        case SetDeathHint: {
+            if (argc != 1 && argc != 2) invalid();
+            const int row = integer();
+            const int table = argc == 2 ? integer() : 0xcd;
+            if (auto hint = worksheets().number(table,row,0x406341be)) out.deathHint = *hint;
+            break;
+        }
+        case ShowDeathScreen: case SetGameMode: {
             arity(1);
-            const int mode = integer();
+            // The argument indicates capture. Both outcomes enter GM_DEAD
+            // through the controller's ordinary non-base mode queue.
+            int mode = integer();
+            if (id == ShowDeathScreen) {
+                out.capturedOnDeath = mode == 1;
+                mode = ScriptConst::GM_DEAD;
+            }
             if (mode < ScriptConst::GM_INVALID || mode > ScriptConst::GM_PARTYPICKER) invalid();
             if (mode == ScriptConst::GM_INVALID || mode == ScriptConst::GM_EXPLORE ||
                 mode == ScriptConst::GM_COMBAT || mode == ScriptConst::GM_FIXED)
