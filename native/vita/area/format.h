@@ -31,8 +31,10 @@ enum MeshFlag : std::uint32_t {
     sharedResident = 64, // First mesh of a resident with extra DPL1 placements.
     navigationGrid = 128, // First resident mesh when DPL1 includes NAV1.
     motionSet = 256, // First mesh of a rig with extra MOT1 animation tracks.
-    bodyLod2 = 512, bodyLod3 = 1024 // Converted body level, independent of the face.
+    bodyLod2 = 512, bodyLod3 = 1024, // Converted body level, independent of the face.
+    primaryWeapon = 2048, alternateWeapon = 4096 // Optional paired weapon sets on a skinned rig.
 };
+constexpr unsigned weaponMeshes = primaryWeapon | alternateWeapon;
 enum TextureFormat : std::uint32_t { rgba8 = 0, bc1 = 1, bc3 = 3 };
 
 struct Header {

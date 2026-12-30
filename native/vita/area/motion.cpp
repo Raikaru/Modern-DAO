@@ -26,6 +26,7 @@ void Scene::initMotions()
         for (auto part : motionParts(slot)) {
             const auto mesh = assets.instances[part].mesh;
             if (assets.meshes[mesh].flags&motionSet) playback[slot].firstMesh = mesh;
+            if (assets.meshes[mesh].flags&alternateWeapon) playback[slot].hasAlternate = true;
             avatar[mesh].motionOffset = offset;
             offset += unsigned(avatar[mesh].result.size());
         }
@@ -148,20 +149,38 @@ bool Scene::motionEnding(MotionActor actor, unsigned animationRow) const
     return elapsed<length && elapsed+1.f>=length;
 }
 
+bool Scene::setWeaponSet(MotionActor actor, unsigned set)
+{
+    const auto slot = motionSlot(actor);
+    if (slot>=playback.size() || set>1 || (set && !playback[slot].hasAlternate)) return false;
+    playback[slot].alternate = set!=0;
+    return true;
+}
+
+unsigned Scene::weaponSet(MotionActor actor) const
+{
+    const auto slot = motionSlot(actor);
+    return slot<playback.size() && playback[slot].alternate ? 1u : 0u;
+}
+
 unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row) const
 {
     if (slot>=playback.size() || (action==Motion::named && name.empty() && row==none)) return none;
     const auto &tracks = assets.placeables.motions.tracks;
+    const auto selected = playback[slot].alternate ? WeaponTrack::alternate : WeaponTrack::primary;
+    unsigned common = none;
     for (unsigned i=0; i<tracks.size(); ++i) {
         const auto &track = tracks[i];
         if (track.firstMesh!=playback[slot].firstMesh) continue;
         if (row!=none) {
-            if (track.animationRow==row) return i;
+            if (track.animationRow!=row) continue;
         } else if (action!=Motion::named) {
-            if (action==track.action) return i;
-        } else if (world::equal(name,track.node) || world::equal(name,track.resource)) return i;
+            if (action!=track.kind()) continue;
+        } else if (!world::equal(name,track.node) && !world::equal(name,track.resource)) continue;
+        if (track.weapon()==selected) return i;
+        if (track.weapon()==WeaponTrack::common && common==none) common = i;
     }
-    return none;
+    return common;
 }
 
 float Scene::motionDuration(MotionActor actor, Motion action) const

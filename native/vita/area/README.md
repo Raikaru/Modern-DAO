@@ -167,6 +167,16 @@ an unsigned animation row or a case-insensitive ANB node or ANI filename.
 `scene.motionDuration(actor, key)` returns the authored length in seconds
 or zero for an unavailable clip.
 
+For packs converted with `--alternate-weapons`, apply the equipped
+inventory set with `scene.setWeaponSet(actor, set)` on entry and when
+the actor changes weapons. Set 0 selects the first set and set 1 the
+second. An unavailable set returns false and keeps the current choice.
+An actor retains that choice across promotion to the party. Other actors
+sharing its rig keep independent choices. Read `scene.weaponSet(actor)`
+to check the active set. The selected tree supplies new attacks and
+weapon-specific clips. Body reactions and locomotion stay available in
+both sets. A switch leaves an already playing clip's timeline intact.
+
 `scene.motionEvents(actor, key)` returns an immutable range valid while
 the scene is alive. Iterate it for the event's `type`, `target`, original
 `seconds` and `value()` string view. The range is empty for absent clips

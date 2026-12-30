@@ -272,6 +272,7 @@ void Scene::reset()
     for (auto &path : paths) path.reset();
     for (auto &action : playback) {
         action.track = ~0u;
+        action.alternate = false;
         action.stood = 0;
         action.heldTrack.reset();
     }
@@ -1290,6 +1291,11 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     auto show = [&](unsigned j, float d2, unsigned object = world::unknown) {
         const auto idx = assets.instances[j].mesh;
         const auto flags = assets.meshes[idx].flags;
+        if (flags&weaponMeshes) {
+            const auto actor = avatar[idx].resident>=0 ? MotionActor::resident(object) :
+                                                       MotionActor::party(object);
+            if (!(flags & (weaponSet(actor) ? alternateWeapon : primaryWeapon))) return;
+        }
         const bool blended = !(flags & cutout) &&
             ((flags & billboard) || (assets.instances[j].tint >> 24) != 255);
         auto &queue = blended ? alpha : opaque;

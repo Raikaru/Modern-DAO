@@ -549,17 +549,42 @@ void AssetPack::validateMotions() const
     const auto validName = [](const auto &s) {
         return std::memchr(s,0,sizeof(s)) && dpl::motionName(s);
     };
+    // A weapon switch needs both an attached model and an authored
+    // attack in each set. Never bind either to a neighbouring actor.
+    struct Loadout {
+        unsigned parts = 0;
+        bool attacks[2]{};
+    };
+    std::vector<Loadout> equipment;
+    if (std::any_of(meshes.begin(),meshes.end(),[](const auto &m){ return m.flags&weaponMeshes; })) {
+        equipment.resize(meshes.size());
+        unsigned first = ~0u;
+        for (unsigned i=0; i<meshes.size(); ++i) {
+            const auto flags = meshes[i].flags;
+            if (!(flags&player)) continue;
+            if (trackBones(i)) first = i;
+            if (!(flags&weaponMeshes)) continue;
+            require(first<i && (meshes[first].flags&motionSet),"WEAPON WITHOUT A BODY");
+            equipment[first].parts |= flags&weaponMeshes;
+        }
+    }
     unsigned next = 0, nextEvent = 0;
     std::ptrdiff_t sets = 0;
     for (const auto &track : motions.tracks) {
         require(track.firstMesh<meshes.size() && (meshes[track.firstMesh].flags&motionSet) &&
                 track.bones && track.bones<=256 && track.bones==trackBones(track.firstMesh) &&
                 track.frames>=2 && track.frames<=451 && track.seconds>0 && track.seconds<15 &&
-                track.action<=Motion::hit && validName(track.node) && validName(track.resource) &&
+                track.kind()<=Motion::hit && validName(track.node) && validName(track.resource) &&
                 track.linearScale>0 && track.linearScale<=1 && track.translationScale>0 &&
                 track.translationScale<=32 && track.firstSample==next &&
                 track.firstEvent==nextEvent && track.events<=motions.events.size()-nextEvent &&
                 range(next,track.bones*track.frames,unsigned(motions.samples.size())),"INVALID MOTION TRACK");
+        if (track.weapon()!=WeaponTrack::common) {
+            require(track.weapon()<=WeaponTrack::alternate && !equipment.empty() &&
+                    equipment[track.firstMesh].parts==weaponMeshes,"MISSING OR INVALID WEAPON SET");
+            if (track.kind()==Motion::attack)
+                equipment[track.firstMesh].attacks[track.weapon()==WeaponTrack::alternate] = true;
+        }
         next += track.bones*track.frames;
         for (unsigned i=0; i<track.events; ++i) {
             const auto &event = motions.events[nextEvent++];
@@ -570,13 +595,17 @@ void AssetPack::validateMotions() const
         for (const auto &old : motions.tracks) {
             if (&old==&track) break;
             if (old.firstMesh!=track.firstMesh) continue;
-            require((track.action==Motion::named || old.action!=track.action) &&
+            first = false;
+            if (old.weapon()!=track.weapon()) continue;
+            require((track.kind()==Motion::named || old.kind()!=track.kind()) &&
                     (track.animationRow==~0u || old.animationRow!=track.animationRow) &&
                     !world::equal(old.node,track.node),"AMBIGUOUS MOTION TRACK");
-            first = false;
         }
         sets += first;
     }
+    for (const auto &set : equipment)
+        require(!set.parts || (set.parts==weaponMeshes && set.attacks[0] && set.attacks[1]),
+                "INCOMPLETE WEAPON SET");
     require(next==motions.samples.size() && nextEvent==motions.events.size() &&
             std::count_if(meshes.begin(),meshes.end(),[](const Mesh &m) {
                 return (m.flags&motionSet)!=0;
@@ -640,7 +669,9 @@ void AssetPack::validateTables() const
         const auto &m = meshes[mesh];
         require(m.texture < h.textures &&
                 !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident |
-                              navigationGrid | motionSet | bodyLod2 | bodyLod3)) &&
+                              navigationGrid | motionSet | bodyLod2 | bodyLod3 | weaponMeshes)) &&
+                (!(m.flags & weaponMeshes) || ((m.flags & player) && m.firstSkin!=noSkin &&
+                    (m.flags & weaponMeshes)!=weaponMeshes)) &&
                 (!(m.flags & (bodyLod2|bodyLod3)) ||
                     ((m.flags & player) && (m.flags & (bodyLod2|bodyLod3))!=(bodyLod2|bodyLod3))) &&
                 (!(m.flags & motionSet) || ((m.flags & player) && m.firstSkin!=noSkin)) &&

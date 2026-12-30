@@ -19,4 +19,20 @@ inline std::string avatarResource(int classId, const std::string &preset)
     if (classId!=1 && classId!=3) return {};
     return "av0"+preset;
 }
+
+inline std::string armedAvatarResource(int classId, const std::string &preset)
+{
+    // Warrior and rogue have different melee sets. Preserve the same
+    // original preset resource so a save still identifies the face.
+    if (classId!=1 && classId!=3) return {};
+    return "av"+std::to_string(classId)+preset;
+}
+
+template<class HasScene>
+std::string avatarResource(int classId, const std::string &preset, const HasScene &present)
+{
+    auto key = armedAvatarResource(classId,preset);
+    if (!key.empty() && present(key)) return key;
+    return avatarResource(classId,preset);
+}
 } // namespace dao::vita

@@ -106,6 +106,10 @@ public:
     // movement and action clocks resume only when the script releases it.
     bool isStatue(MotionActor actor) const;
     bool setStatue(MotionActor actor, bool enabled);
+    // Select preconverted visuals only. Inventory and command ordering
+    // are owned by the campaign, independently of the available rig.
+    bool setWeaponSet(MotionActor actor, unsigned set);
+    unsigned weaponSet(MotionActor actor) const;
     bool animationActive(MotionActor actor, unsigned animationRow) const;
     // True only on the last fixed tick of the requested non-looping action.
     bool motionEnding(MotionActor actor, unsigned animationRow) const;
@@ -200,7 +204,7 @@ private:
         unsigned walk = ~0u, run = ~0u, sampledTrack = ~0u;
         unsigned standingIdle = ~0u, stood = 0;
         float seconds = 0, sampled = -1;
-        bool loop = false;
+        bool loop = false, hasAlternate = false, alternate = false;
         // An engaged value of ~0u holds the ordinary idle or party pose.
         std::optional<unsigned> heldTrack;
         std::vector<Vertex> vertices;

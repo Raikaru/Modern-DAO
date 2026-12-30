@@ -866,6 +866,83 @@ void statues()
     expect(legacy.setStatue(ally,false) && !legacy.isStatue(second),"recruit did not release");
 }
 
+void weaponSets()
+{
+    world::Area area;
+    auto pack = combatScene(area,1);
+    for (auto flag : {primaryWeapon,alternateWeapon}) {
+        auto mesh = pack.meshes[1];
+        mesh.flags = player|flag;
+        auto instance = pack.instances[1];
+        instance.mesh = unsigned(pack.meshes.size());
+        pack.meshes.push_back(mesh);
+        pack.instances.push_back(instance);
+        ++pack.header.meshes;
+        ++pack.header.instances;
+        pack.fileSize += sizeof(mesh)+sizeof(instance);
+    }
+    auto &motions = pack.placeables.motions;
+    // Same attack row and name, different weapon, pose and event time.
+    motions.tracks.at(2).bind(Motion::attack,WeaponTrack::primary);
+    auto attack = motions.tracks.at(2);
+    attack.bind(Motion::attack,WeaponTrack::alternate);
+    std::strcpy(attack.resource,"sample.slash.ani");
+    attack.seconds = .5f;
+    attack.firstSample = unsigned(motions.samples.size());
+    attack.firstEvent = unsigned(motions.events.size());
+    attack.events = 1;
+    motions.events.push_back({.14,1,1,""});
+    for (int x : {500,700}) motions.samples.emplace_back().m[3] = std::int16_t(x);
+    motions.tracks.push_back(attack);
+    pack.validate();
+    invalid([&] {
+        auto bad = pack;
+        bad.meshes.back().flags = player;
+        bad.validate();
+    });
+    invalid([&] {
+        auto bad = pack;
+        bad.placeables.motions.tracks.back().bind(Motion::attack,WeaponTrack::primary);
+        bad.validate();
+    });
+    invalid([&] {
+        auto bad = pack;
+        bad.meshes[2].flags = bad.meshes[3].flags = player;
+        bad.validate();
+    });
+    Scene scene(std::move(pack),1,&area);
+    const auto first = MotionActor::resident(0), second = MotionActor::resident(1);
+    expect(!scene.setWeaponSet(MotionActor::hero(),1) && !scene.setWeaponSet(first,2) &&
+           !scene.setWeaponSet(MotionActor::resident(3),1) && !scene.weaponSet(first) &&
+           scene.setWeaponSet(first,1) && scene.weaponSet(first)==1 && !scene.weaponSet(second),
+           "Weapon selection leaked to another placement");
+    expect(scene.motionDuration(first,Motion::attack)==.5f &&
+           scene.motionDuration(first,107u)==.5f && scene.motionDuration(first,"attack_node")==.5f &&
+           !scene.hasMotion(first,"sample.swing.ani") && scene.hasMotion(first,"sample.slash.ani") &&
+           !scene.hasMotion(second,"sample.slash.ani") && scene.hasMotion(second,"sample.swing.ani") &&
+           scene.motionDuration(first,Motion::hit)==1 && scene.motionDuration(second,107u)==1 &&
+           scene.motionEvents(first,Motion::attack).begin()->seconds==.14 &&
+           scene.motionEvents(second,107u).begin()->seconds==.20 &&
+           scene.playMotion(first,Motion::attack),"Weapon tree or common track lookup");
+    Frame frame;
+    scene.prepare(frame,960,544);
+    unsigned firstCount = 0, secondCount = 0;
+    for (const auto &d : frame.batches) if (d.mesh==2 || d.mesh==3) {
+        if (d.model[12]==0) {
+            expect(d.mesh==3 && d.animated && d.animated[0].x==5,"Incorrect alternate weapon pose");
+            ++firstCount;
+        }
+        if (d.model[12]==1) {
+            expect(d.mesh==2,"Incorrect primary weapon");
+            ++secondCount;
+        }
+    }
+    expect(firstCount==1 && secondCount==1 && scene.promoteResident(0) &&
+           scene.weaponSet(MotionActor::party(1))==1 && scene.setWeaponSet(MotionActor::party(1),0) &&
+           scene.weaponSet(first)==0 && scene.motionDuration(first,107u)==1,
+           "Recruitment lost the active set or rendered both sets");
+}
+
 void localPaths()
 {
     const auto npc = MotionActor::resident(0);
@@ -1437,6 +1514,7 @@ int main(int argc, char **argv) try
     loopingAction();
     statues();
     movingResidents();
+    weaponSets();
     localPaths();
     residentGaits();
     combatMotions();

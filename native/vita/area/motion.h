@@ -7,6 +7,9 @@
 
 namespace dao::vita {
 enum class Motion : std::uint32_t { named, attack, hit };
+// The top two bits distinguish authored weapon trees from shared body
+// and locomotion tracks, without changing the size of a MOT1 record.
+enum class WeaponTrack : std::uint32_t { common, primary = 1u<<30, alternate = 1u<<31 };
 
 // EVT records use double-precision seconds. Keep them in file order,
 // including multiple events with the same time.
@@ -58,6 +61,15 @@ struct MotionTrack {
     std::uint32_t firstEvent, events;
     float seconds, linearScale, translationScale;
     char node[48], resource[64];
+    // A second weapon tree can use the same row and node as the first
+    // with a different clip and impact time. Preserve both, keeping
+    // MOT1's existing record size and primary-only encodings unchanged.
+    static constexpr std::uint32_t weaponMask = 3u<<30;
+    WeaponTrack weapon() const { return WeaponTrack(std::uint32_t(action)&weaponMask); }
+    Motion kind() const { return Motion(std::uint32_t(action)&~weaponMask); }
+    void bind(Motion value, WeaponTrack tree) {
+        action = Motion(std::uint32_t(value) | std::uint32_t(tree));
+    }
 };
 struct MotionSample {
     // Quantized 3x4 skin matrix. Translation and linear terms have
