@@ -28,6 +28,7 @@ struct SavedObject : Object {
     std::optional<unsigned> group;
     std::optional<int> team, state, stealth, deathTime;
     std::optional<float> health;
+    std::optional<int> areaEffectAbility;
 };
 
 // One indexed snapshot per DVI save. IDs refer to original save objects.
@@ -58,6 +59,9 @@ struct SavedObjects {
     // their original IDs and returns the restored player and pin state.
     TravelState restoreTravel(const Module &, NamedObjects &) const;
     const Actor *findActor(unsigned id) const;
+    // A snapshot with ability-bearing area effects requires live trigger
+    // geometry before a host can supply an actor's area ability list.
+    bool needsAreaAbilityTriggers() const;
     void overlayLocals(unsigned id, Locals &target) const;
     static SavedObjects read(const std::string &path, unsigned snapshot);
     static world::Bytes encode(const std::vector<SavedObjects> &);

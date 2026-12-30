@@ -97,7 +97,9 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
         const bool instant = e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT &&
                              e.type >= 12 && e.type != 0x3f8 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
-        if (!op.dispatched || op.target == ~0u || (!instant && !camera) || e.animationPriority > 0)
+        const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
+                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY);
+        if (!op.dispatched || op.target == ~0u || (!instant && !camera && !visual) || e.animationPriority > 0)
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();
@@ -120,8 +122,8 @@ void ActiveEffects::applyChanges(const std::vector<EffectApplication> &applicati
 void ActiveEffects::discardFinished(unsigned elapsedMs)
 {
     // EffectsManager::Update drops started instant effects without
-    // raising REMOVE_EFFECT. Camera shakes have a duration but their
-    // native teardown also raises no script notification.
+    // raising REMOVE_EFFECT. Camera shakes and visual effects have native
+    // teardown and also raise no script notification.
     for (auto it = appended.begin(); it != appended.end();) {
         const auto [owner,start] = *it;
         auto &list = byOwner.at(owner);

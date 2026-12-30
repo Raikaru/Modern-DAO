@@ -85,6 +85,7 @@ void putObject(Writer &out, const SavedObject &o)
     mark(o.stealth);
     mark(o.deathTime);
     mark(o.health);
+    mark(o.areaEffectAbility);
     out.number(mask);
     if (o.position) {
         out.scalar(o.position->x);
@@ -97,6 +98,7 @@ void putObject(Writer &out, const SavedObject &o)
     if (o.group) out.number(*o.group);
     for (const auto &word : {o.team,o.state,o.stealth,o.deathTime}) if (word) out.number(*word);
     if (o.health) out.scalar(*o.health);
+    if (o.areaEffectAbility) out.number(*o.areaEffectAbility);
 }
 
 SavedObject getObject(Reader &in)
@@ -115,7 +117,7 @@ SavedObject getObject(Reader &in)
     o.tag = in.text();
     o.resource = in.text();
     o.script = in.text();
-    unsigned fields = in.count(65535);
+    unsigned fields = in.count(131071);
     auto present = [&] {
         bool value = fields & 1;
         fields >>= 1;
@@ -128,6 +130,10 @@ SavedObject getObject(Reader &in)
     if (present()) o.group = in.number();
     for (auto word : {&o.team,&o.state,&o.stealth,&o.deathTime}) if (present()) *word = int(in.number());
     if (present()) o.health = in.scalar();
+    if (present()) {
+        require(o.type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT);
+        o.areaEffectAbility = int(in.number());
+    }
     return o;
 }
 

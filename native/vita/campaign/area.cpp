@@ -39,6 +39,7 @@ enum AreaCommand {
     GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219,
+    EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
     IsPackageLoaded = 862, TriggerPerception = 166, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
@@ -579,6 +580,31 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (e) pushEffect(std::move(value));
         else if (!vm.StackPushEngineStructure(effectKind, nullptr)) invalid();
     }
+    void applyVisual(unsigned target, ScriptEffect value)
+    {
+        if (out.applications.size() + applied.size() >= 256)
+            throw std::runtime_error("Too many visual applications");
+        if (!context.scriptEffects) {
+            out.applications.push_back({target,std::move(value)});
+            return;
+        }
+        if (!context.effects) throw UnsupportedScript("Missing live effect state");
+        const bool instant = value.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT;
+        if (!instant && value.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY)
+            throw UnsupportedScript("Unsupported visual duration " + std::to_string(value.durationType));
+        if (activeObject(target)) {
+            if (instant && !context.modelLod) throw UnsupportedScript("Missing effect model LOD");
+            if (instant && context.modelLod(target) > 2) value.invalid = true;
+            if (!value.invalid) {
+                auto engine = std::make_shared<EffectEngineData>();
+                engine->integers = {0,0,value.integers.empty() ? 0 : value.integers[0]};
+                value.engine = std::move(engine);
+                if (value.objects.empty()) value.objects.push_back(target);
+                else value.objects[0] = target;
+            }
+        }
+        applied.push_back({target,std::move(value),true});
+    }
     void applyEffect(int argc)
     {
         if (argc != 5 && argc != 6) invalid();
@@ -603,6 +629,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             const auto ms = std::trunc(double(duration)*1000.0);
             if (ms < std::numeric_limits<int>::min() || ms > std::numeric_limits<int>::max()) invalid();
             value.durationMs = int(ms);
+        }
+        if (value.type == 4) {
+            applyVisual(target,std::move(value));
+            return;
         }
         if (!context.scriptEffects) {
             out.applications.push_back({target,std::move(value)});
@@ -1520,6 +1550,34 @@ public:
             }
             break;
         }
+        case GetAbilitiesDueToAreas: {
+            arity(1);
+            const auto actor = object();
+            ScriptArray::IntArray abilities;
+            if (creature(actor)) {
+                if (!context.areaAbilities) throw UnsupportedScript("Missing area effect trigger membership");
+                const auto values = context.areaAbilities(actor);
+                if (values.size() > 4096) throw std::runtime_error("Area effect ability limit");
+                for (int value : values) if (value) abilities.push_back(value);
+            }
+            ScriptArray result(&abilities);
+            if (!vm.StackPushArray(&result)) invalid();
+            break;
+        }
+        case SetCombatState: {
+            arity(2);
+            const auto actor = object();
+            const int next = integer();
+            if (!creature(actor)) break;
+            auto &entry = editCombat(actor);
+            if (entry.combatState == next) break;
+            if (out.combatTransitions.size() >= 256) throw std::runtime_error("Combat transition limit");
+            const auto setup = AttackSetup::load(context,actor);
+            out.combatTransitions.push_back({actor,entry.combatState,next,setup.humanoid});
+            entry.combatState = next;
+            if (next != 1) entry.target = ~0u;
+            break;
+        }
         case GetCombatState: {
             arity(1);
             const auto actor = object();
@@ -1775,6 +1833,18 @@ public:
             arity(2); writeEffect(id); break;
         case SetEffectInt: case SetEffectFloat: case SetEffectString: case SetEffectObject:
             arity(3); writeEffect(id); break;
+        case EffectVisual: {
+            arity(6);
+            const auto creator = object(), target = object();
+            auto visual = makeEffect(4);
+            visual.integers.push_back(integer());
+            visual.durationType = int(std::uint8_t(integer()));
+            visual.durationMs = detail::milliseconds(real());
+            visual.ability = integer();
+            visual.creator = effectCreator(creator);
+            if (ccObject(target)) applyVisual(target,std::move(visual));
+            break;
+        }
         case ApplyEffect: applyEffect(argc); break;
         case CurrentEvent:
             arity(0);

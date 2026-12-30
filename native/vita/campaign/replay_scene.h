@@ -204,6 +204,8 @@ struct Scene {
             for (const auto &[id,item] : context.inventory->items)
                 registry.restore(item, ScriptConst::OBJECT_TYPE_ITEM, true, true);
         }
+        if (saved && !saved->needsAreaAbilityTriggers())
+            context.areaAbilities = [](unsigned) { return std::vector<int>{}; };
         if (saved) for (const auto &row : saved->objects) {
             registry.restore(row, row.type, row.active.value_or(true), true);
             saved->overlayLocals(row.id, registry.objects.at(row.id).locals);

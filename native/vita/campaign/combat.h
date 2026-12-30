@@ -71,6 +71,11 @@ struct ThreatEntry {
     float amount{}, proximity{};
     float total() const { return amount + proximity; }
 };
+struct CombatTransition {
+    unsigned actor;
+    int previous, state;
+    bool humanoid;
+};
 struct ThreatTable {
     std::vector<ThreatEntry> entries;
     const ThreatEntry *find(unsigned enemy) const;

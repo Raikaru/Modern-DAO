@@ -146,6 +146,8 @@ struct AreaContext {
     std::function<AddInStatus(std::string_view)> addIn;
     bool autoScreenshots{};
     std::function<unsigned(unsigned)> appearance;
+    std::function<unsigned(unsigned)> modelLod;
+    std::function<std::vector<int>(unsigned)> areaAbilities;
     const PropertyState *statistics{};
     std::function<std::optional<bool>(unsigned)> immortal;
     const Teams *teams{};
@@ -314,6 +316,7 @@ struct AreaEffects {
     std::vector<CreatureSound> soundSets;
     // The animation host skips overlays if the current state is 1.
     std::vector<OverlayAnimation> overlays;
+    std::vector<CombatTransition> combatTransitions;
     // The display layer checks attacker hostility and screen bounds.
     // SignalDamage only requests an indicator, never a health change.
     std::vector<std::pair<unsigned,unsigned>> damageIndicators;

@@ -119,6 +119,8 @@ void readObject(SavedObjects &save, Row row, unsigned sourceIndex, int type, con
     if (row.has(SavegameCreatureStealth)) o.stealth = int(row.number(SavegameCreatureStealth));
     if (row.has(SavegameCreatureTimeSinceDeath)) o.deathTime = int(row.number(SavegameCreatureTimeSinceDeath));
     if (row.has(SavegameObjectHealth)) o.health = float(int(row.number(SavegameObjectHealth)));
+    if (type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT && row.has(SavegameAOEAbilityID))
+        o.areaEffectAbility = int(row.number(SavegameAOEAbilityID));
     variables(save, row);
     if (type != ScriptConst::OBJECT_TYPE_CREATURE) return;
     auto actor = saved::traits(row, game);

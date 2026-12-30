@@ -17,6 +17,14 @@ int savedType(world::Type type)
 }
 } // namespace
 
+bool SavedObjects::needsAreaAbilityTriggers() const
+{
+    for (const auto &o : objects)
+        if (o.type == ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT &&
+            (!o.areaEffectAbility || *o.areaEffectAbility)) return true;
+    return false;
+}
+
 const Actor *SavedObjects::findActor(unsigned id) const
 {
     const auto it = actors.find(id);

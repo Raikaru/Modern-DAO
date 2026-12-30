@@ -148,6 +148,26 @@ void effectInputs()
         .run(ctx,event);
     check(data.locals.size() == 4 && data.locals[0].value == 19 && data.locals[1].value == 0 &&
           data.locals[2].value == 8 && data.locals[3].value == 1,"Typed events and combat reads");
+    ctx.scriptEffects = true;
+    ctx.owner.active = true;
+    ctx.modelLod = [](unsigned){ return 2u; };
+    ctx.areaAbilities = [](unsigned){ return std::vector<int>{0,19,19}; };
+    auto visual = [&] {
+        return Program()
+            .integer(1).integer(27).self().call(196,3)
+            .self().call(389,1).call(708,1).record("areas")
+            .integer(18).scalar(0).integer(1).integer(17).self().self().call(635,6)
+            .integer(0).integer(4).self().call(177,3).record("effect").run(ctx);
+    };
+    auto shown = visual();
+    check(shown.overlays.size() == 1 && shown.overlays[0].animation == 27 &&
+          shown.overlays[0].flag && shown.overlays[0].blend == 5 &&
+          shown.locals[0].value == 2 && shown.locals[1].value == 1 &&
+          shown.applications.at(0).effect.engine->integers.at(2) == 17 &&
+          shown.applications.at(0).effect.objects.at(0) == 5,"Visual request and trigger abilities");
+    ctx.modelLod = [](unsigned){ return 3u; };
+    auto hidden = visual();
+    check(hidden.applications.at(0).effect.invalid && !hidden.locals.at(1).value,"Instant effect LOD");
     list.push_back(dying);
     check(state.topAnimation(5) == &list.back(),"Latest top animation");
     list.back().invalid = true;
@@ -362,6 +382,24 @@ void perception()
     check(result.queued.size() == 1 && result.queued[0].event.type == EVENT_TYPE_PERCEPTION_APPEAR &&
           result.queued[0].event.integers == std::vector<int>{1,0,0,0} &&
           seen.contains(5,7) && !test().locals[0].value,"Ordered perception event");
+    ctx.nearest = [&](const NearestQuery &query) {
+        check(query.relation && query.seen && query.perceived && query.living && query.source == 5 &&
+              query.count == 10 && query.types == OBJECT_TYPE_CREATURE,"Nearest object arguments");
+        std::vector<unsigned> result;
+        if (query.relation(7) && query.seen(7)) result.push_back(7);
+        return result;
+    };
+    const auto nearby = Program()
+        .eventArg(1).self().call(170,2).record("seen")
+        .integer(1).integer(1).integer(10).integer(OBJECT_TYPE_CREATURE).integer(7).self()
+            .call(436,6).call(708,1).record("group")
+        .integer(1).integer(1).integer(10).integer(OBJECT_TYPE_CREATURE).integer(5).self()
+            .call(436,6).call(708,1).record("other")
+        .integer(1).integer(1).integer(10).integer(OBJECT_TYPE_CREATURE).integer(1).self()
+            .call(127,6).call(708,1).record("hostile")
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(nearby.locals[0].value && nearby.locals[1].value && !nearby.locals[2].value &&
+          nearby.locals[3].value,"Perceived group and hostility filters");
 }
 
 void orders()

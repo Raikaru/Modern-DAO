@@ -157,6 +157,9 @@ struct AttackTrial {
         input.effects = &active;
         input.statistics = &stats;
         input.scriptEffects = true;
+        // This script-only probe requests the full-detail presentation
+        // path. It does not measure visibility or actual rendering.
+        input.modelLod = [](unsigned) { return 0u; };
         input.lookupObject = [this,base = input.lookupObject](unsigned id) -> const ScriptObject * {
             if (auto it = edited.find(id); it != edited.end()) return &it->second;
             return base(id);
