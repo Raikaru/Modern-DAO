@@ -326,7 +326,8 @@ void recruitment()
     PerceptionState perception;
     ctx.perception = &perception;
     perception.perceived[5].insert(9);
-    auto effects = Program{}.self().call(400,1).record("before")
+    auto effects = Program{}.scalar(15.f).integer(12).text("debug").call(81,3)
+        .self().call(400,1).record("before")
         .self().call(165,1).record("hostile")
         .integer(1).self().call(706,2)
         .integer(2).self().call(144,2)

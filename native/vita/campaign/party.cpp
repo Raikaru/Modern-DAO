@@ -117,9 +117,9 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         if (change.rank) holder.rank = *change.rank;
         if (change.tactics) holder.tactics = *change.tactics;
         if (change.immortal || change.abilities) {
-            auto edit = [&](Actor &actor) {
-                if (change.immortal) actor.immortal = *change.immortal;
-                if (change.abilities) actor.abilities = *change.abilities;
+            auto edit = [&update=change](Actor &actor) {
+                if (update.immortal) actor.immortal = *update.immortal;
+                if (update.abilities) actor.abilities = *update.abilities;
             };
             for (auto *list : {&snapshot.party,&snapshot.reserve})
                 for (auto &actor : *list)
