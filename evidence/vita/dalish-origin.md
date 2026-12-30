@@ -125,7 +125,7 @@ No script or trigger failed and no order was deferred. Host rendering in
 this test checks submitted frames. It does not exercise the GXM device.
 Autonomous enemy acquisition was still missing in this build.
 
-## Forest wolf encounter
+## Forest wolf encounter on desktop and physical Vita
 
 The desktop campaign check at `2b40b8d` used a fresh female Dalish rogue.
 The recording started before the opening conversation. It used 21
@@ -134,7 +134,7 @@ The route stayed in Forest Clearing. There were no injected enemies,
 plot writes, teleports or imported battle saves. The recording and data
 remain private.
 
-| Observation | Desktop campaign |
+| Observation | Both platforms |
 | --- | ---: |
 | Player attack orders | 21 |
 | Enemy attacks started | 17 |
@@ -145,6 +145,19 @@ remain private.
 | Trigger errors, script errors, deferred orders and missing receivers | 0 |
 | Journal events / encoded event bytes | 2,809 / 494 |
 | Movement after restoring the earlier story autosave | 0.214 m |
+
+The physical USB campaign check agreed with desktop on all 89 compared
+fields, including the 88.863 m route, 495,099 script instructions and
+1,860 companion steps. Clock readings, memory and timings were excluded
+from the comparison. The handheld spent 48.589 ms saving and inspecting
+the manual slot, 48.536 seconds restoring it and 10.386 seconds loading
+the earlier autosave. Restore reconstructs the game from the start by
+replaying recorded inputs. Its cost grows with play time.
+
+A separate physical run stopped during combat to capture a 960×544 GXM
+frame. It showed both wolves, the party, health and stamina, and target
+health at 1.6 m. Foreground foliage obscured the characters at this angle.
+This remains a gameplay visibility issue.
 
 An impact event can include a miss. A win required the scripted death
 and XP changes and a return to exploration. Loading the manual save
@@ -166,6 +179,7 @@ reconstructed plans. A version 5 report checks the opening replies and
 movement. Version 4 stops at the beginning of the first conversation.
 Version 6 adds the opening save, load and movement. Version 7 uses a
 private controller recording for recruitment, travel and two reloads.
+Version 8 also requires a combat victory and return to exploration.
 To test a cold load, build a second QA executable against the same
 campaign data with `DAO_AREA_QA_RESTORE_PHOTO=ON` and the same recording.
 The photo request reads the existing QA manual slot 1, while the normal
