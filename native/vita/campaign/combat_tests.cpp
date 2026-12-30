@@ -1938,6 +1938,13 @@ void orders()
     check(out.orders[3].command.integers.at(0) == 750 && out.orders[4].command.integers.at(7) == 2 &&
           out.orders[4].command.flags.at(4) == 1, "Wait and animation arguments");
     reject([&] { Program().scalar(1e25f).call(578,1).run(ctx); });
+    auto jump = Program().integer(0).integer(1).self().call(457,1).call(581,1)
+        .self().call(533,4).record("jump").run(ctx,event);
+    const auto &teleport = jump.orders.at(0).command;
+    check(teleport.type == COMMAND_TYPE_JUMP_TO_LOCATION && teleport.objects.at(0) == ctx.area.id &&
+          teleport.vectors.size() == 2 && teleport.vectors[0] == ScriptVector{1,2,3} &&
+          teleport.vectors[1] == ScriptVector{1,0,0} && teleport.flags.at(0) == 1 &&
+          jump.positions.empty(), "Queued jump destination");
     auto turn = Program().integer(0).integer(1).scalar(0).call(327,1)
         .self().call(533,4).record("turn").run(ctx,event);
     check(turn.orders.at(0).command.type == 0x29 &&

@@ -18,7 +18,7 @@ enum OrderCommand {
     GetInteger = 544, GetFloat = 546, SetFloat = 547,
     GetObject = 550, SetObject = 551, PlayerIssued = 628, EnableWeaponTrail = 185, SwitchWeapons = 162,
     Deathblow = 246, Turn = 327, MoveLocation = 559, MoveObject = 560, MoveAway = 561,
-    Attack = 566, PlayAnimation = 569, Wait = 578,
+    Attack = 566, PlayAnimation = 569, Wait = 578, JumpLocation = 581,
     UseAbility = 582, ShowSpecialMoveFloaties = 601, MovePoints = 644
 };
 
@@ -294,6 +294,17 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         command.flags.resize(16);
         command.flags[1] = run;
         command.flags[15] = loop;
+        break;
+    }
+    case JumpLocation: {
+        check(argc == 1);
+        const auto *where = locations.read(vm);
+        // COMMANDJUMPTOLOCATION defers both the safe-position search and
+        // any party formation adjustment until subaction 33 executes.
+        command.type = COMMAND_TYPE_JUMP_TO_LOCATION;
+        command.objects = {where->area};
+        command.vectors = {where->position,where->direction()};
+        command.flags = {1};
         break;
     }
     case MoveLocation: {

@@ -13,7 +13,7 @@ namespace dao::vita::adventure {
 using namespace ScriptConst;
 namespace {
 constexpr int executeEffect=0x20,weaponPosture=0x27,turn=0x29;
-constexpr int waitStep=0x24,playStep=0x25,effectStep=0x33;
+constexpr int jumpStep=0x21,waitStep=0x24,playStep=0x25,effectStep=0x33;
 
 template<typename T> T at(const std::vector<T> &values,std::size_t index)
 {
@@ -141,6 +141,30 @@ void Session::updateOrder(unsigned id,Input &input)
             finishOrder(id,*living ? COMMAND_SUCCESSFUL : COMMAND_FAILED);
         }
         return;
+    }
+    case COMMAND_TYPE_JUMP_TO_LOCATION: {
+        if (step && step->type!=jumpStep) return deferOrder(id,"Unexpected jump stage");
+        const campaign::ActionData &args=step ? static_cast<const campaign::ActionData &>(*step) : command;
+        if (args.objects.empty() || args.vectors.size()<2) return finishOrder(id,COMMAND_FAILED_INVALID_DATA);
+        auto &state=states.at(name());
+        if (args.objects.front()!=state.id) return deferOrder(id,"Jump needs a different area");
+        const auto living=alive(context(id),id);
+        if (!living) return deferOrder(id,"Missing jumping actor health");
+        if (!*living) return finishOrder(id,COMMAND_FAILED);
+        const auto model=positionModel(id);
+        if (model==world::unknown) return deferOrder(id,"Jump needs a resident actor");
+        const auto destination=args.vectors[0],facing=args.vectors[1];
+        // JumpToLocation resolves against the scene when the subaction
+        // starts. A failed search leaves the old position and yaw intact.
+        const auto goal=current->resolveResidentPosition(
+            {model,{destination.x,destination.y,destination.z},{},at(args.flags,0)!=0});
+        if (!goal) return finishOrder(id,COMMAND_FAILED);
+        const auto yaw=std::atan2(facing.x,facing.y);
+        if (!current->setResidentPositions({{model,*goal,yaw}}))
+            return finishOrder(id,COMMAND_FAILED);
+        state.positions[active.objects.at(instances.at(id)).record]=*goal;
+        current->stopMotion(*animationActor(id));
+        return finishOrder(id,COMMAND_SUCCESSFUL);
     }
     case COMMAND_TYPE_DEATHBLOW:
         return advanceDeathblow(id,action,input);
