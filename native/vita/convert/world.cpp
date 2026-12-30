@@ -120,6 +120,16 @@ class Builder {
             intField("IsPlotGiver",b.plotGiver);
             if (r.count("Conversation")) b.conversation=intern(text(src,r,"Conversation"));
             if (o.type==Type::creature) {
+                // CAppearance reads a nested UTC structure. "Appearance"
+                // alone only covers the placeable and older simple fields.
+                if (const auto it=r.find("Appearance Data"); it!=r.end()) {
+                    check(it->second.word(0)==14,"Expected appearance structure");
+                    const auto model=src.record(it->second.word(8));
+                    if (const auto item=model.find("Appearance_Type"); item!=model.end()) {
+                        check(item->second.word(0)<=5,"Expected actor appearance index");
+                        o.appearance=item->second.get<std::uint16_t>(8);
+                    }
+                }
                 if (r.count("DialogResRef")) b.conversation=intern(text(src,r,"DialogResRef"));
                 intField("Race",b.race);
                 intField("Rank",b.rank);
