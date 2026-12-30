@@ -21,6 +21,48 @@ from trial import Trial
 SCENES = {"market": 60, "gates": 5, "palace": 5, "gates_stress": 24, "palace_stress": 24}
 RESOLUTION = "1920x1080"
 
+# Disable only the named work in the baseline. Launches share the exact
+# same executable, renderer library and compiler profile.
+LOOKUP_SETTINGS = ("object_lookup", "archive_sweep", "material_plan")
+LOOKUP_TESTS = {
+    "objects": {"object_lookup"},
+    "archives": {"archive_sweep"},
+    "materials": {"material_plan"},
+    "both": {"object_lookup", "archive_sweep"},
+}
+
+
+def lookup_settings(mode, backend):
+    require(mode in LOOKUP_TESTS and backend in ("baseline", "direct"), "Unknown lookup comparison")
+    disabled = LOOKUP_TESTS[mode] if backend == "baseline" else ()
+    return {key: "0" if key in disabled else "1" for key in LOOKUP_SETTINGS}
+
+
+def check_lookup_fields(row, mode, backend):
+    if mode is None:
+        require("lookup_test" not in row and all(key not in row for key in LOOKUP_SETTINGS),
+                "Use --lookup-test for comparisons within one build")
+        return {}
+    settings = lookup_settings(mode, backend)
+    require(row.get("lookup_test") == mode and all(row.get(k) == v for k, v in settings.items()),
+            "Unexpected lookup comparison settings")
+    return settings
+
+
+def check_trial_build(folder, test, revisions, lookup_test=None):
+    """Keep two-build checks strict. A switch comparison must use one build throughout."""
+    meta = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
+    settings = check_lookup_fields(meta, lookup_test, test["backend"])
+    if settings:
+        expected = "bench: " + " ".join(f"{k}={v}" for k, v in settings.items())
+        with (folder / "game.log").open(errors="replace") as log:
+            markers = [line.rstrip() for line in log if line.startswith("bench: object_lookup=")]
+        require(markers == [expected], f"{folder.name} expected one matching lookup marker")
+        check_revision(folder, "shared", revisions)
+    else:
+        check_revision(folder, test["backend"], revisions)
+    return settings
+
 
 def warm_seconds(area):
     return 7 if area == "market" else 3 if area.endswith("_stress") else 1
@@ -188,6 +230,10 @@ class ScenarioTrial(Trial):
         super().__init__(dst, options)
         self.area = area = options["area"]
         self.env["DAO_SCENARIO"] = area.removesuffix("_stress")
+        if options.get("lookup_test"):
+            settings = lookup_settings(options["lookup_test"], options["backend"])
+            self.env.update({"DAO_" + k.upper(): v for k, v in settings.items()})
+            self.meta.update(lookup_test=options["lookup_test"], **settings)
         if options.get("trace_updates"):
             self.env["DAO_TRACE_UPDATES"] = "1"
             self.meta["audit"] = True
@@ -372,14 +418,16 @@ def training_plan():
             for tag, area in (("mt", "market"), ("pt", "palace_stress"), ("gt", "gates_stress"))]
 
 
-def gather(root, rounds=4):
+def gather(root, rounds=4, *, lookup_test=None):
     devices, revisions, layouts = set(), {}, set()
     for test in schedule(rounds):
         folder = root / test["tag"]
-        check_revision(folder, test["backend"], revisions)
+        settings = check_trial_build(folder, test, revisions, lookup_test)
         devices.add(device_profile(folder, test))
         require(len(devices) == 1, "Device, timer, image format or present chain changed")
         result = row(folder, test)
+        if settings:
+            result.update(lookup_test=lookup_test, **settings)
         check_allocation(layouts, result)
         yield result
 
@@ -388,6 +436,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--baseline", type=Path, help="Baseline build for paired trials")
+    modes.add_argument("--lookup-test", choices=LOOKUP_TESTS,
+                       help="Use --direct for both launches and disable the named optimization in the baseline")
     modes.add_argument("--box3d-audit", action="store_true", help="Replay static queries in a diagnostic build")
     modes.add_argument("--trace-updates", choices=SCENES, help="Trace one unscored game-thread workload")
     modes.add_argument("--collect-profile", action="store_true", help="Collect three private unscored Clang profiles")
@@ -409,7 +459,7 @@ def main():
         parser.error("--solver-cpu requires an unscored --trace-updates run")
     if args.record_moves and not args.trace_updates:
         parser.error("--record-moves requires an unscored --trace-updates run")
-    if args.check_physics and (args.box3d_audit or args.collect_profile):
+    if args.check_physics and not (args.baseline or args.trace_updates):
         parser.error("Use --check-physics with --baseline or --trace-updates")
     if args.trace_resolution and not args.trace_updates:
         parser.error("--trace-resolution requires --trace-updates")
@@ -428,8 +478,9 @@ def main():
         require(not args.smoke and not args.pair, "Training has its own unscored schedule")
         plan = training_plan()
     else:
-        inputs.append(args.baseline)
-        require(args.direct.resolve() != args.baseline.resolve(), "Use separate build trees")
+        if args.baseline:
+            inputs.append(args.baseline)
+            require(args.direct.resolve() != args.baseline.resolve(), "Use separate build trees")
         plan = [test for test in schedule(1 if args.smoke else 4)
                 if not args.pair or args.pair == test["tag"][:-1]]
         require(plan, "Unknown pair")
@@ -440,10 +491,11 @@ def main():
     for test in plan:
         dst = output / "runs" / test["tag"]
         dst.mkdir(mode=0o700, parents=True)
+        build = args.direct if args.lookup_test else getattr(args, test["backend"])
         config = dict(test, quick=args.smoke, training=args.collect_profile, box3d=args.box3d_audit,
                       trace_updates=bool(args.trace_updates),
                       compare_revisions=True, nvml=args.nvml,
-                      build=str(getattr(args, test["backend"]).resolve()),
+                      build=str(build.resolve()), lookup_test=args.lookup_test,
                       **{key: str(getattr(args, key).resolve()) for key in ("layer", "game", "trees", "saves")})
         if args.check_physics or args.record_moves or args.solver_cpu:
             provider = (Path(config["build"]) / "engine/campaign-physics.txt").read_text().strip()
@@ -458,7 +510,7 @@ def main():
         flags = f"-screen 0 {test['resolution']}x24 -nolisten tcp +extension XTEST -noreset"
         subprocess.run(["xvfb-run", "-a", "-s", flags, sys.executable, "-B", __file__, "--worker", str(dst)],
                        input=json.dumps(config), text=True, env=dict(os.environ, DAO_PRIVATE_XVFB="1"), check=True)
-        check_revision(dst, test["backend"], revisions)
+        check_trial_build(dst, test, revisions, args.lookup_test)
         devices.add(device_profile(dst, test))
         require(len(devices) == 1, "Changed device or presentation settings")
         if args.trace_updates:
@@ -492,8 +544,8 @@ def main():
             print(f"{values['fps']:.1f} FPS, 1% low {values['low1_fps']:.1f}, max {values['worst_ms']:.2f} ms")
     if args.box3d_audit:
         save_csv(queries, output / "static-rays.csv")
-    elif args.baseline and not args.pair and not args.smoke:
-        save_csv(list(gather(output / "runs")), output / "timings.csv")
+    elif (args.baseline or args.lookup_test) and not args.pair and not args.smoke:
+        save_csv(list(gather(output / "runs", lookup_test=args.lookup_test)), output / "timings.csv")
     print("Review the private gameplay captures before accepting these measurements.")
 
 

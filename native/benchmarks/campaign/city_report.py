@@ -5,11 +5,11 @@ import math
 from pathlib import Path
 from statistics import median
 
-from denerim import SCENES, check_allocation, gather, schedule
+from denerim import LOOKUP_TESTS, SCENES, check_allocation, check_lookup_fields, gather, schedule
 from report import check_pacing, require, save_csv
 
 
-def verify(rows, rounds=4):
+def verify(rows, rounds=4, *, lookup_test=None):
     expected = {test["tag"]: test for test in schedule(rounds)}
     require(len(rows) == len(expected), "Expected one row per scheduled run")
     layouts = set()
@@ -19,6 +19,7 @@ def verify(rows, rounds=4):
         test = expected.pop(tag, None)
         require(test and all(test[k] == row[k] for k in ("area", "backend", "resolution")),
                 f"Missing, duplicate or misordered case {tag}")
+        check_lookup_fields(row, lookup_test, test["backend"])
         check_pacing(row)
         stress = row["area"].endswith("_stress")
         require((int(row["protected_actors"]) > 0) == stress, f"Protection changed in {tag}")
@@ -72,14 +73,17 @@ def main():
     source.add_argument("--csv", type=Path, help="Summarize previously exported rows")
     source.add_argument("--runs", type=Path, help="Recompute from a complete private runs directory")
     args.add_argument("--export", type=Path, help="Write a new aggregate file after a raw audit")
+    args.add_argument("--lookup-test", choices=LOOKUP_TESTS, help="Audit a paired switch comparison")
     options = args.parse_args()
     if options.runs:
-        rows = list(gather(options.runs))
+        rows = list(gather(options.runs, lookup_test=options.lookup_test))
     else:
         require(not options.export, "Use --runs to regenerate the aggregate file")
         with options.csv.open(encoding="ascii", newline="") as source_file:
             rows = list(csv.DictReader(source_file))
-    verify(rows)
+    verify(rows, lookup_test=options.lookup_test)
+    if options.lookup_test:
+        print(f"Same build, baseline disabled {', '.join(sorted(LOOKUP_TESTS[options.lookup_test]))}")
     if options.export:
         save_csv(rows, options.export)
     summarize(rows)

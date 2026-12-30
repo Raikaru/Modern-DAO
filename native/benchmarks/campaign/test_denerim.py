@@ -1,11 +1,12 @@
 """Run with unittest from this directory. No game files or GPU required."""
 from collections import Counter
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from denerim import (SCENES, activity, cpu_layout, motion_stats, party_visible, schedule,
-                     scheduler_stats, training_plan)
+from denerim import (SCENES, activity, check_trial_build, cpu_layout, lookup_settings,
+                     motion_stats, party_visible, schedule, scheduler_stats, training_plan)
 from report import Frame
 from city_report import paired_changes, verify
 from update_trace import STAGES, present_intervals, presentation_tail, read_updates, summarize
@@ -136,6 +137,52 @@ def log(case="gates", alive=34, nearby=14, stationary=False):
     return "\n".join(lines)
 
 
+class LookupChecks(unittest.TestCase):
+    def test_switch_groups(self):
+        enabled = dict(object_lookup="1", archive_sweep="1", material_plan="1")
+        for mode, expected in (("both", dict(enabled, object_lookup="0", archive_sweep="0")),
+                               ("objects", dict(enabled, object_lookup="0")),
+                               ("archives", dict(enabled, archive_sweep="0")),
+                               ("materials", dict(enabled, material_plan="0"))):
+            self.assertEqual(lookup_settings(mode, "baseline"), expected)
+            self.assertEqual(lookup_settings(mode, "direct"), enabled)
+        with self.assertRaises(ValueError):
+            lookup_settings("other", "baseline")
+
+    def test_one_binary_and_verified_settings_required(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            log = folder / "game.log"
+            meta = folder / "trial.json"
+            hashes = ["a" * 64, "b" * 64]
+            revisions = {}
+            for backend, value in (("baseline", "0"), ("direct", "1")):
+                test = dict(backend=backend)
+                settings = lookup_settings("both", backend)
+                trial = dict(binary_sha256=hashes, lookup_test="both", **settings)
+                meta.write_text(json.dumps(trial))
+                marker = f"bench: object_lookup={value} archive_sweep={value} material_plan=1\n"
+                for bad in ("", marker * 2, marker.replace("material_plan=1", "material_plan=0")):
+                    log.write_text(bad)
+                    with self.assertRaises(ValueError):
+                        check_trial_build(folder, test, revisions, "both")
+                log.write_text("bench: submission_order=1 view_planes=1\n" + marker)
+                self.assertEqual(check_trial_build(folder, test, revisions, "both"), settings)
+                for wrong in (None, "objects"):
+                    with self.assertRaises(ValueError):
+                        check_trial_build(folder, test, revisions, wrong)
+                for bad in (dict(trial, material_plan="0"), dict(trial, binary_sha256=["c" * 64, hashes[1]]),
+                            dict(trial, binary_sha256=[hashes[0], "d" * 64])):
+                    meta.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        check_trial_build(folder, test, revisions, "both")
+            revisions = {}
+            meta.write_text(json.dumps(dict(binary_sha256=hashes)))
+            check_trial_build(folder, dict(backend="baseline"), revisions)
+            with self.assertRaises(ValueError):
+                check_trial_build(folder, dict(backend="direct"), revisions)
+
+
 class CampaignChecks(unittest.TestCase):
     window = dict(start=1_000_000_000, end=3_000_000_000)
 
@@ -251,6 +298,12 @@ class CampaignChecks(unittest.TestCase):
                      protected_actors=2 if t["area"].endswith("_stress") else 0)
                 for t in schedule()]
         verify(rows)
+        lookups = [dict(r, lookup_test="objects", **lookup_settings("objects", r["backend"])) for r in rows]
+        verify(lookups, lookup_test="objects")
+        for mode, invalid in ((None, lookups), ("both", lookups), ("objects", rows),
+                              ("objects", [dict(lookups[0], archive_sweep="0"), *lookups[1:]])):
+            with self.assertRaises(ValueError):
+                verify(invalid, lookup_test=mode)
         verify([dict(r, logical_cpus=8, reported_cores=4, quota_cpus="max") for r in rows])
         for bad in (rows[1:], rows[1:] + [rows[1]], [dict(rows[0], protected_actors=2)] + rows[1:],
                     [dict(rows[0], reported_cores=3)] + rows[1:],

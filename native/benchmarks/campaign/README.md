@@ -164,6 +164,29 @@ Compare each build with the other launch in its pair on the same machine. The su
 
 Linux CPU pressure gives the percentage of the interval during which at least one runnable task on the host was waiting for CPU time. The busiest game thread is the one with the largest increase in CPU time across the interval. Its runnable wait percentage uses the scheduler's queue counter. When the kernel omits those counters the corresponding fields can be empty or zero. These diagnostic counters are sampled outside the timed window.
 
+### Compare switch settings in one build
+
+To isolate [game-object reads and archive sweeps](CAMPAIGN_LOOKUPS.md), use
+the current scenario-enabled `CITY` build for every launch. The same executable
+and Vulkan library must run throughout the comparison.
+
+```bash
+OUT="$PRIVATE/city-lookups"
+python3 -B "$TOOL/denerim.py" --lookup-test both --direct "$CITY" \
+    "${inputs[@]}" --output "$OUT"
+python3 -B "$TOOL/city_report.py" --lookup-test both --runs "$OUT/runs"
+```
+
+The `direct` side enables all three optimizations. Choose the baseline with
+`--lookup-test` and supply the same choice when auditing runs or reading the
+exported CSV. The `both` baseline disables the game-object and archive changes
+together. Use `objects`, `archives` or `materials` for a separate comparison
+that disables only game-object reads through the index, the open-archive
+shortcut or the ordered material plan, respectively. A raw audit checks
+that each launch reported the requested settings exactly once. The CSV
+records the choice and settings but has no raw logs or binary identities.
+Ordinary `--baseline` comparisons continue to require two different builds.
+
 ### Trace a slow Denerim update
 
 Use a separate build for diagnosis. With the variables from the Denerim example above, run one full market route as follows.
