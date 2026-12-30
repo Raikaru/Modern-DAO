@@ -59,10 +59,11 @@ public:
         word(bits,4);
         return *this;
     }
-    Program &text(std::string_view value)
+    Program &text(std::string_view value, bool resource = false)
     {
         if (value.size() > 65535) throw std::runtime_error("Oversized test string");
-        data.insert(data.end(), {Scripting::VMOpcode::Const, Scripting::ScriptType::String});
+        data.insert(data.end(), {Scripting::VMOpcode::Const,
+                                resource ? Scripting::ScriptType::Resource : Scripting::ScriptType::String});
         word(unsigned(value.size()),2);
         data.insert(data.end(),value.begin(),value.end());
         return *this;

@@ -163,6 +163,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     };
     EffectFrame effectFrame;
     AreaEffects out;
+    unsigned itemOrdinal{};
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
     int parameter{};
@@ -330,6 +331,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     const Inventory &inventory(unsigned id) const
     {
         if (auto *owner = context.inventoryOf(id)) return *owner;
+        if (context.templateInventory && context.templateInventory->find(id,&out.templateInventoryChanges))
+            return *context.templateInventory;
         if (context.inventory) return *context.inventory;
         if (context.templateInventory) return *context.templateInventory;
         throw UnsupportedScript("Missing saved inventory");
@@ -344,10 +347,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     const InventoryItem *item(unsigned id) const
     {
-        const auto *source = context.inventoryOf(id);
-        if (!source) return nullptr;
-        return source->find(id,source == context.templateInventory ? &out.templateInventoryChanges
-                                                                   : &out.inventoryChanges);
+        if (context.inventory)
+            if (auto *value = context.inventory->find(id,&out.inventoryChanges)) return value;
+        return context.templateInventory ? context.templateInventory->find(id,&out.templateInventoryChanges)
+                                         : nullptr;
     }
     const InventoryItem *queryItem(unsigned id)
     {
@@ -395,6 +398,56 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         if (!change) vm.StackPushInteger(result);
     }
+    void notifyInventory(const Inventory &items,unsigned owner,unsigned id,int type,bool split = false)
+    {
+        unsigned receiver = owner == items.party ? context.controlled : owner;
+        if (receiver == ~0u) return;
+        const auto &holder = items.holders.at(owner);
+        if (holder.type == ScriptConst::OBJECT_TYPE_CREATURE && !partyContains(receiver)) return;
+        auto recipient = items.holders.find(receiver);
+        if (recipient != items.holders.end()) {
+            const auto &disabled = recipient->second.disabledEvents;
+            if (std::find(disabled.begin(),disabled.end(),type) != disabled.end()) return;
+        }
+        if (split) throw UnsupportedScript("Inventory split needs a new object ID");
+        if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
+        AreaEvent event{type,receiver,{0},receiver,{id}};
+        out.queued.push_back({receiver,receiver,std::move(event),0});
+    }
+    unsigned createItems(unsigned target,const std::string &name,const std::string &tag,int count,bool droppable)
+    {
+        if (!context.itemTemplates) throw UnsupportedScript("Missing inventory templates");
+        const auto entry = context.itemTemplates->find(name);
+        if (entry == context.itemTemplates->end()) return ~0u;
+        const auto &items = belongings(target);
+        const auto row = items.holders.find(target);
+        if (row == items.holders.end()) return ~0u;
+        const auto owner = row->second.shared == ~0u ? target : row->second.shared;
+        const auto &definition = entry->second;
+        if (owner == items.party && definition.ability && definition.ability != 200000)
+            throw UnsupportedScript("Addition requires party item ability update");
+        if (!context.allocateItem) throw UnsupportedScript("Missing item ID allocator");
+        const int limit = std::max(1,definition.maximum);
+        const bool split = count > 1;
+        unsigned last = ~0u;
+        while (count > 0) {
+            if (itemOrdinal >= 1024) throw UnsupportedScript("Inventory creation limit");
+            last = context.allocateItem(itemOrdinal++);
+            if (last == ~0u || last == context.owner.id || last == context.area.id ||
+                last == context.module.id || actor(last) || item(last) || context.inventoryOf(last) ||
+                (context.lookupObject && context.lookupObject(last))) invalid();
+            auto value = definition;
+            value.id = last;
+            if (!tag.empty()) value.tag = tag;
+            value.droppable = droppable;
+            const int amount = std::min(count,limit);
+            if (split && limit > 1) value.stack = amount;
+            count -= amount;
+            const auto added = items.insert(target,std::move(value),edits(items),itemFlags(items));
+            notifyInventory(items,owner,added,ScriptConst::EVENT_TYPE_INVENTORY_ADDED);
+        }
+        return last;
+    }
     void removeItems(int argc)
     {
         if (argc != 2 && argc != 3) invalid();
@@ -404,26 +457,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (target == ~0u) return;
         const auto &items = belongings(target);
         for (auto op : items.removeByTag(target,tag,count,edits(items))) {
-            const auto &holder = items.holders.at(op.owner);
-            unsigned receiver = op.owner;
             if (op.owner == items.party) {
-                const auto ability = items.items.at(op.item).ability;
+                const auto *original = items.find(op.item);
+                const auto ability = original ? original->ability : 0;
                 if (ability && ability != 200000)
                     throw UnsupportedScript("Removal requires party item ability update");
-                receiver = context.controlled;
-            } else if (holder.type == ScriptConst::OBJECT_TYPE_CREATURE && !partyContains(receiver))
-                continue; // Nonparty creatures suppress inventory notifications.
-            if (receiver == ~0u) continue;
-            auto recipient = items.holders.find(receiver);
-            if (recipient != items.holders.end()) {
-                const auto &disabled = recipient->second.disabledEvents;
-                if (std::find(disabled.begin(),disabled.end(),ScriptConst::EVENT_TYPE_INVENTORY_REMOVED)
-                    != disabled.end()) continue;
             }
-            if (op.split) throw UnsupportedScript("Inventory split needs a new object ID");
-            if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
-            AreaEvent event{ScriptConst::EVENT_TYPE_INVENTORY_REMOVED,receiver,{0},receiver,{op.item}};
-            out.queued.push_back({receiver,receiver,std::move(event),0});
+            notifyInventory(items,op.owner,op.item,ScriptConst::EVENT_TYPE_INVENTORY_REMOVED,op.split);
         }
     }
     void itemProperty(int command)
@@ -1750,14 +1790,16 @@ public:
             integer(); // Silent acquisition flag
             bool droppable = argc < 6 || integer() != 0;
             unsigned result = ~0u;
-            if (selfValid && count > 0 && target != ~0u) {
-                if (!context.creationItem || !context.creation || count != 1 ||
-                    (target != context.creation->actor.id && target != context.creation->inventory.party))
-                    throw UnsupportedScript("Missing item creation host");
-                auto value = context.creationItem(name);
-                if (!tag.empty()) value.tag = std::move(tag);
-                value.droppable = droppable;
-                result = creation(context.creation->actor.id).addItem(std::move(value));
+            if (selfValid && count > 0 && target != ~0u && !name.empty()) {
+                if (context.creation) {
+                    if (!context.creationItem || count != 1 ||
+                        (target != context.creation->actor.id && target != context.creation->inventory.party))
+                        throw UnsupportedScript("Missing creation item template");
+                    auto value = context.creationItem(name);
+                    if (!tag.empty()) value.tag = std::move(tag);
+                    value.droppable = droppable;
+                    result = creation(context.creation->actor.id).addItem(std::move(value));
+                } else result = createItems(target,name,tag,count,droppable);
             }
             vm.StackPushObject(int(result));
             break;

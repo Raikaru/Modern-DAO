@@ -201,6 +201,80 @@ void ownership()
     reject([&] { data.validate(); });
 }
 
+void grants()
+{
+    auto data = fixture();
+    auto &party = data.holders.at(data.party);
+    party.capacity = 2;
+    auto &stack = data.items.at(20);
+    stack.ability = 200000;
+    stack.grouping.emplace();
+    auto quest = stack;
+    quest.id = 0;
+    quest.plot = true;
+    quest.resource = quest.tag = "quest";
+    quest.maximum = 0;
+    quest.stack = 1;
+    auto edible = stack;
+    edible.id = 0;
+    edible.resource = "food";
+    edible.stack = 1;
+    const std::map<std::string,InventoryItem> records{{"quest",quest},{"food",edible}};
+    AreaContext ctx;
+    ctx.handler = "test";
+    ctx.owner.id = ctx.hero = ctx.controlled = 5;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.party = {{5,"hero"}};
+    ctx.itemTemplates = &records;
+    ctx.inventory = &data;
+    ctx.lookupObject = [](unsigned) -> const ScriptObject * { return nullptr; };
+    ctx.allocateItem = [](unsigned index){ return 80+index; };
+    auto grant = Program{}.integer(0).integer(1).text("reward").integer(1).self()
+        .text("QUEST.uti",true).call(212,6).call(207,1).record("type");
+    auto effects = grant.run(ctx);
+    Locals locals;
+    effects.applyLocals(5,locals);
+    auto &pending = effects.inventoryChanges;
+    check(locals.integers.at("type") == OBJECT_TYPE_ITEM && data.count(5,"reward",&pending) == 1 &&
+          !data.find(80) && data.find(80,&pending) && !data.find(80,&pending)->droppable,
+          "Read pending quest item");
+    check(pending.addedItems() == std::vector<unsigned>{80} && effects.queued.size() == 1 &&
+          effects.queued[0].event.type == EVENT_TYPE_INVENTORY_ADDED && effects.queued[0].recipient == 5 &&
+          effects.queued[0].event.objects.at(0) == 80,"Quest item notification");
+    auto duplicate = data;
+    duplicate.items[80] = quest;
+    reject([&]{duplicate.apply({},{},pending);});
+    auto stale = data;
+    stale.holders.at(4).plot.clear();
+    reject([&]{stale.apply({},{},pending);});
+    data.apply({},{},pending);
+    data.validate();
+    check(party.plot.back() == 80 && data.count(5,"reward") == 1,"Commit plot reward");
+    reject([&]{grant.run(ctx);});
+    ctx.allocateItem = [](unsigned index){ return 81+index; };
+    // A script can grant items above capacity. The first stack fills
+    // a partial stack and the second merges with the staged one.
+    effects = Program{}.integer(0).text("").integer(105).self().text("food",true)
+        .call(212,5).call(206,1).record("merged").run(ctx);
+    check(pending.addedItems() == std::vector<unsigned>{81} &&
+          data.find(20,&pending)->stack == 99 && data.find(81,&pending)->stack == 13 &&
+          data.find(20)->stack == 7 && !data.find(82,&pending),"Stacked reward");
+    data.apply({},{},pending);
+    data.validate();
+    check(party.backpack.size() == 3 && data.find(81)->stack == 13,"Over-capacity script grant");
+    InventoryChanges replacement;
+    auto extra = quest;
+    extra.id = 83;
+    extra.tag = "reward";
+    data.insert(5,extra,replacement);
+    check(data.first(5,"reward",&replacement) == 83,"Group insertion order");
+    data.removeByTag(5,"reward",1,replacement);
+    check(replacement.addedItems().empty(),"Reclaimed pending grant");
+    data.apply({},{},replacement);
+    data.validate();
+    check(data.first(5,"reward") == 80,"Remove staged grant");
+}
+
 void edits()
 {
     auto data = fixture();
@@ -443,6 +517,7 @@ void commands()
 int main() try
 {
     ownership();
+    grants();
     edits();
     commands();
     return 0;

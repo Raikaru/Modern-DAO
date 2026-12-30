@@ -315,6 +315,26 @@ void areaScripts()
     check(!view.displayName("court",4) && !view.displayName("ruins",3));
     for (size_t i = unnamedSize+1; i < named.size(); ++i)
         reject([&] { Interactions::decode(Bytes(named.begin(),named.begin()+i)); });
+    auto &item = pack.itemTemplates["medal"];
+    item.resource = item.tag = "medal";
+    item.traits.emplace().hasRunes = false;
+    item.grouping.emplace().properties = {{7,2}};
+    item.price = InventoryItem::Price{10,20};
+    auto withItems = pack.encode();
+    auto templates = Interactions::decode(withItems);
+    check(templates.encode() == withItems);
+    AreaContext items;
+    templates.bindItems(items);
+    check(items.itemTemplates && items.itemTemplates->at("medal").price->current == 20);
+    view.bindItems(items);
+    check(!items.itemTemplates);
+    for (size_t i = named.size()+1; i < withItems.size(); ++i)
+        reject([&] { Interactions::decode(Bytes(withItems.begin(),withItems.begin()+i)); });
+    templates.names.clear();
+    check(Interactions::decode(templates.encode()).itemTemplates.size() == 1);
+    item.resource.clear();
+    reject([&] { pack.encode(); });
+    pack.itemTemplates.clear();
     pack.names["village"][3].literal = "\xc0\x81";
     reject([&] { pack.encode(); });
     pack.names["village"][3].literal.clear();

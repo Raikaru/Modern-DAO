@@ -148,3 +148,41 @@ the initial party's single-item recipe grants, immediate inventory
 destruction and character equipment swaps. Delayed object destruction,
 general item generation, passive-effect simulation and GUI notifications
 remain outside this adapter.
+
+## Arrival and plot rewards
+
+The world collector can include installed UTI item definitions in its
+private DVA1. Pass the worksheet pack after the destination path.
+
+```sh
+"$BIN/dao_interaction_collect" "$GAME" "$WORLD/areas" "$WORK/rules.dva" "$WORLD/rules.dvg"
+```
+
+Use `rules.bindItems(ctx)` and supply `ctx.allocateItem(ordinal)`.
+This callback looks up free live IDs from a stable view of the current
+world, starting at ordinal zero. No ID is reserved by the lookup. On
+successful commit register the IDs in `effects.inventoryChanges.addedItems()`
+and `effects.templateInventoryChanges.addedItems()` from the corresponding
+updated inventories. The two lists exclude items consumed by merging or
+removed by a later command in the same event. Older packs still load.
+An unbound catalog stops the grant transaction, while a resource absent
+from a bound complete catalog returns the invalid object ID. Script
+grants respect the original capacity override, grouping, stack limits,
+plot inventory and recipient event 6. Currency and party item abilities
+need additional handlers.
+
+Place the controlled actor at the resolved waypoint. Queue the
+`areaArrival` entry event on placement, deliver the special event
+synchronously, queue preExit and drain the pending signals. Update
+objects and drain their events. Queue postExit after rooms and travel
+are ready. The area uses the controlled actor as creator of all four
+events. Exiting a trigger uses a separate trigger signal.
+
+The x86-64 host test reached event 38 and the opening conversation.
+It stopped at the first four-way choice without input. A repeat with
+explicit test inputs selected the first offered option at five choice
+points. The original plot script requested its quest item, which went
+into the party plot inventory. The conversation finished and queued
+events 39 and 6 completed. This verifies that particular input path.
+Other replies can invoke scripted deaths that require a death effect
+handler. The start trigger tests for exit before hiring a follower.

@@ -1,4 +1,5 @@
 #include "interaction.h"
+#include "inventory_io.h"
 #include "pack_io.h"
 #include "utf.h"
 #include "Game/ScriptConstants.h"
@@ -10,7 +11,17 @@ namespace dao::vita::campaign {
 namespace {
 constexpr unsigned magic = 0x31415644; // DVA1
 constexpr unsigned nameTable = 0x314d414e; // NAM1
+constexpr unsigned itemTable = 0x31495455; // UTI1
 using binary::require;
+
+void validateItem(const InventoryItem &item)
+{
+    require(!item.id && world::resourceName(item.resource) && !item.tag.empty() &&
+            item.traits && item.grouping && item.price && item.stack > 0);
+    const auto &properties = item.grouping->properties;
+    require(properties.size() <= 1024);
+    for (unsigned i=1; i<properties.size(); ++i) require(properties[i-1].first < properties[i].first);
+}
 
 void validateName(const InstanceName &value)
 {
@@ -258,6 +269,16 @@ world::Bytes Interactions::encode() const
             }
         }
     }
+    if (!itemTemplates.empty()) {
+        out.number(itemTable);
+        require(itemTemplates.size() <= 32768);
+        out.count(itemTemplates);
+        for (const auto &[name,item] : itemTemplates) {
+            require(item.resource == name);
+            validateItem(item);
+            binary::putItem(out,item);
+        }
+    }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -297,8 +318,9 @@ Interactions Interactions::decode(const world::Bytes &bytes)
         require(inserted);
         for (auto k = in.count(65536); k; --k) it->second.push_back(int(in.number()));
     }
-    if (in.pos != bytes.size()) {
-        require(in.number() == nameTable);
+    if (in.pos == bytes.size()) return result;
+    auto extension = in.number();
+    if (extension == nameTable) {
         for (auto n = in.count(unsigned(result.areas.size()),1); n; --n) {
             const auto area = in.text();
             require(std::binary_search(result.areas.begin(),result.areas.end(),area));
@@ -311,6 +333,16 @@ Interactions Interactions::decode(const world::Bytes &bytes)
                 require(it->second.emplace(record,std::move(value)).second);
             }
         }
+        if (in.pos == bytes.size()) return result;
+        extension = in.number();
+    }
+    require(extension == itemTable);
+    for (auto n = in.count(32768,1); n; --n) {
+        InventoryItem item;
+        binary::getItem(in,item);
+        validateItem(item);
+        auto name = item.resource;
+        require(result.itemTemplates.emplace(std::move(name),std::move(item)).second);
     }
     require(in.pos == bytes.size());
     return result;

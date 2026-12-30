@@ -87,6 +87,76 @@ inline SavedSubAction getSubAction(Reader &in)
     return step;
 }
 
+inline void putItem(Writer &out,const InventoryItem &item)
+{
+    out.write(item.tag);
+    out.write(item.resource);
+    out.number(item.nameId);
+    out.write(item.nameOverride);
+    out.number(item.base);
+    out.number(item.stack);
+    out.number(item.maximum);
+    out.number(item.ability);
+    out.number(item.material);
+    unsigned flags = unsigned(item.plot) | (unsigned(item.damaged)<<1) |
+                     (unsigned(item.droppable)<<2) | (unsigned(item.indestructible)<<3);
+    // Earlier collectors did not retain the Unique or Stealable
+    // values. Keep missing traits distinct from explicitly cleared ones.
+    if (item.traits)
+        flags |= 0x10 | (unsigned(item.traits->stealable)<<5) | (unsigned(item.traits->unique)<<8);
+    if (item.traits && item.traits->hasRunes)
+        flags |= 0x40 | (unsigned(*item.traits->hasRunes) << 7);
+    if (item.grouping)
+        flags |= 0x10000 | (unsigned(item.grouping->irremovable) << 17) |
+                 (unsigned(item.grouping->infinite) << 18);
+    if (item.price) flags |= 0x80000;
+    out.number(flags);
+    if (item.traits) out.number(item.traits->materialProgression);
+    if (item.grouping) {
+        out.count(item.grouping->properties);
+        for (auto [key,power] : item.grouping->properties) {
+            out.number(key);
+            out.number(power);
+        }
+    }
+    if (item.price) {
+        out.number(item.price->base);
+        out.number(item.price->current);
+    }
+}
+
+inline void getItem(Reader &in,InventoryItem &item)
+{
+    item.tag = in.text();
+    item.resource = in.text();
+    item.nameId = in.number();
+    item.nameOverride = getNameOverride(in);
+    item.base = int(in.number());
+    item.stack = int(in.number());
+    item.maximum = int(in.number());
+    item.ability = int(in.number());
+    item.material = int(in.number());
+    const auto bits = in.number();
+    require(bits < 0x100000 && ((bits & 0x10) || (bits & 0xffff) < 16) &&
+            (!(bits & 0x80) || (bits & 0x40)) && (!(bits & 0x60000) || (bits & 0x10000)));
+    if (bits & 0x10) item.traits = ItemTraits{std::uint8_t(bits>>8), bool(bits & 0x20), int(in.number()),std::nullopt};
+    if (bits & 0x40) item.traits->hasRunes = bool(bits & 0x80);
+    if (bits & 0x10000) {
+        auto &group = item.grouping.emplace();
+        group.irremovable = bits & 0x20000;
+        group.infinite = bits & 0x40000;
+        for (auto i=in.count(1024); i; --i) {
+            const int key = int(in.number());
+            group.properties.emplace_back(key,int(in.number()));
+        }
+    }
+    if (bits & 0x80000) item.price = InventoryItem::Price{int(in.number()),int(in.number())};
+    item.plot = bits & 1;
+    item.damaged = bits & 2;
+    item.droppable = bits & 4;
+    item.indestructible = bits & 8;
+}
+
 inline void putInventory(Writer &out, const Inventory &inventory)
 {
     inventory.validate();
@@ -172,40 +242,7 @@ inline void putInventory(Writer &out, const Inventory &inventory)
     out.count(inventory.items);
     for (const auto &[id,item] : inventory.items) {
         out.number(id);
-        out.write(item.tag);
-        out.write(item.resource);
-        out.number(item.nameId);
-        out.write(item.nameOverride);
-        out.number(item.base);
-        out.number(item.stack);
-        out.number(item.maximum);
-        out.number(item.ability);
-        out.number(item.material);
-        unsigned flags = unsigned(item.plot) | (unsigned(item.damaged)<<1) |
-                         (unsigned(item.droppable)<<2) | (unsigned(item.indestructible)<<3);
-        // Earlier collectors did not retain the Unique or Stealable
-        // values. Keep missing traits distinct from explicitly cleared ones.
-        if (item.traits)
-            flags |= 0x10 | (unsigned(item.traits->stealable)<<5) | (unsigned(item.traits->unique)<<8);
-        if (item.traits && item.traits->hasRunes)
-            flags |= 0x40 | (unsigned(*item.traits->hasRunes) << 7);
-        if (item.grouping)
-            flags |= 0x10000 | (unsigned(item.grouping->irremovable) << 17) |
-                     (unsigned(item.grouping->infinite) << 18);
-        if (item.price) flags |= 0x80000;
-        out.number(flags);
-        if (item.traits) out.number(item.traits->materialProgression);
-        if (item.grouping) {
-            out.count(item.grouping->properties);
-            for (auto [key,power] : item.grouping->properties) {
-                out.number(key);
-                out.number(power);
-            }
-        }
-        if (item.price) {
-            out.number(item.price->base);
-            out.number(item.price->current);
-        }
+        putItem(out,item);
     }
 }
 
@@ -280,34 +317,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         require(added);
         auto &item = it->second;
         item.id = id;
-        item.tag = in.text();
-        item.resource = in.text();
-        item.nameId = in.number();
-        item.nameOverride = getNameOverride(in);
-        item.base = int(in.number());
-        item.stack = int(in.number());
-        item.maximum = int(in.number());
-        item.ability = int(in.number());
-        item.material = int(in.number());
-        const auto bits = in.number();
-        require(bits < 0x100000 && ((bits & 0x10) || (bits & 0xffff) < 16) &&
-                (!(bits & 0x80) || (bits & 0x40)) && (!(bits & 0x60000) || (bits & 0x10000)));
-        if (bits & 0x10) item.traits = ItemTraits{std::uint8_t(bits>>8), bool(bits & 0x20), int(in.number())};
-        if (bits & 0x40) item.traits->hasRunes = bool(bits & 0x80);
-        if (bits & 0x10000) {
-            auto &group = item.grouping.emplace();
-            group.irremovable = bits & 0x20000;
-            group.infinite = bits & 0x40000;
-            for (auto i=in.count(1024); i; --i) {
-                const int key = int(in.number());
-                group.properties.emplace_back(key,int(in.number()));
-            }
-        }
-        if (bits & 0x80000) item.price = InventoryItem::Price{int(in.number()),int(in.number())};
-        item.plot = bits & 1;
-        item.damaged = bits & 2;
-        item.droppable = bits & 4;
-        item.indestructible = bits & 8;
+        getItem(in,item);
     }
     inventory.validate();
     return inventory;

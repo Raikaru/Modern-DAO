@@ -34,6 +34,11 @@ struct Interactions {
     std::map<int, std::vector<int>> rowIds;
     std::vector<std::string> areas;
     std::map<std::string,std::map<unsigned,InstanceName>> names;
+    std::map<std::string,InventoryItem> itemTemplates;
+    void bindItems(AreaContext &context) const
+    {
+        context.itemTemplates = itemTemplates.empty() ? nullptr : &itemTemplates;
+    }
     const InstanceName *displayName(const std::string &area, unsigned record) const;
 
     // Use the currently active object's state. The caller supplies live

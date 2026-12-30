@@ -173,6 +173,10 @@ struct AreaContext {
     // resource names from the converted character assets.
     std::function<Inventory(const std::string &)> creationTemplate;
     std::function<InventoryItem(const std::string &)> creationItem;
+    const std::map<std::string,InventoryItem> *itemTemplates{};
+    // Read-only lookup of the nth unallocated ID in the current dispatch.
+    // Reserve surviving IDs only after the full event is committed.
+    std::function<unsigned(unsigned ordinal)> allocateItem;
     // Newly visited areas have their own persistent loadouts. A saved
     // owner takes precedence over all placement metadata for that ID.
     const Inventory *templateInventory{};

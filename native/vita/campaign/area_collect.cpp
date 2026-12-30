@@ -1,6 +1,7 @@
 #include "campaign/interaction.h"
 #include "convert/gff3.h"
 #include "tables.h"
+#include "template_collect.h"
 #include "utf.h"
 
 #include <algorithm>
@@ -131,23 +132,31 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
 
 int collectAreas(int argc, char **argv)
 {
-    if (argc != 4) {
-        std::fprintf(stderr, "usage: dao_interaction_collect GAME AREA_DIRECTORY NEW_PRIVATE.dva\n");
+    if (argc != 4 && argc != 5) {
+        std::fprintf(stderr, "usage: dao_interaction_collect GAME AREA_DIRECTORY NEW_PRIVATE.dva [RULES.dvg]\n");
         return 2;
     }
     const Installation game(argv[1]);
     Interactions pack;
     collectAreas(game, argv[2], pack);
     readTables(game, pack);
+    if (argc == 5) {
+        const Worksheets worksheets(argv[4]);
+        templates::Collector items(game,worksheets);
+        for (auto file : game.list("",".uti")) {
+            file.resize(file.size()-4);
+            pack.itemTemplates.emplace(file,items.definition(file));
+        }
+    }
     const auto bytes = pack.encode();
     if (Interactions::decode(bytes).encode() != bytes) throw std::runtime_error("Interaction pack round trip");
     auto file = std::fopen(argv[3], "wbx");
     if (!file) throw std::runtime_error("Cannot create a new private interaction pack");
     const auto written = std::fwrite(bytes.data(), 1, bytes.size(), file);
     if (std::fclose(file) || written != bytes.size()) throw std::runtime_error("Interaction pack write failed");
-    std::printf("areas=%zu handlers=%zu appearances=%zu states=%zu hint_tables=%zu bytes=%zu\n",
+    std::printf("areas=%zu handlers=%zu appearances=%zu states=%zu hint_tables=%zu items=%zu bytes=%zu\n",
                 pack.areas.size(), pack.scripts.resources().size(), pack.appearances.size(),
-                pack.states.size(), pack.rowIds.size(), bytes.size());
+                pack.states.size(), pack.rowIds.size(), pack.itemTemplates.size(), bytes.size());
     return 0;
 }
 } // namespace dao::vita::campaign

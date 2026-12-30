@@ -18,6 +18,21 @@ void ensure(bool valid)
     if (!valid) throw std::runtime_error("Invalid inventory ownership");
 }
 
+bool sameGroup(const InventoryItem &item,int material,const InventoryItem &other,
+               const std::vector<std::pair<unsigned,bool>> &flags)
+{
+    auto indestructible = [&](const InventoryItem &entry) {
+        for (auto it=flags.rbegin(); it!=flags.rend(); ++it)
+            if (it->first == entry.id) return it->second;
+        return entry.indestructible;
+    };
+    if (item.tag != other.tag || material != other.material || item.ability != other.ability ||
+        item.damaged != other.damaged || indestructible(item) != indestructible(other)) return false;
+    if (!item.grouping || !other.grouping) throw UnsupportedScript("Missing item grouping");
+    return item.grouping->irremovable == other.grouping->irremovable &&
+           item.grouping->properties == other.grouping->properties;
+}
+
 template<class F>
 void possessions(const Inventory &state, unsigned owner, const InventoryChanges *pending, F visit)
 {
@@ -103,6 +118,47 @@ const InventoryItem *Inventory::find(unsigned id,const InventoryChanges *pending
     return it == items.end() ? nullptr : &it->second;
 }
 
+std::vector<unsigned> InventoryChanges::addedItems() const
+{
+    std::vector<unsigned> result;
+    for (const auto &entry : edits)
+        if (entry.created && !entry.erased) result.push_back(entry.next.id);
+    return result;
+}
+
+unsigned Inventory::insert(unsigned owner,InventoryItem value,InventoryChanges &pending,
+                           const std::vector<std::pair<unsigned,bool>> &flags) const
+{
+    auto row = holders.find(owner);
+    ensure(row != holders.end());
+    const auto bagId = row->second.shared == ~0u ? owner : row->second.shared;
+    const auto &holder = holders.at(bagId);
+    const auto id = value.id;
+    ensure(id != ~0u && id != module && id != area && !holders.count(id) && !items.count(id));
+    for (const auto &edit : pending.edits) ensure(edit.next.id != id);
+    ensure(value.stack >= 1 && (value.maximum <= 1 || value.stack <= value.maximum));
+    if (value.base == 0x11 && !value.plot)
+        throw UnsupportedScript("Currency item requires inventory money transfer");
+    auto &bag = pending.editBag(bagId,value.plot,value.plot ? holder.plot : holder.backpack);
+    auto at = bag.end();
+    for (auto it = bag.begin(); it != bag.end(); ++it) {
+        const auto &other = *find(*it,&pending);
+        if (value.maximum > 1 && other.stack >= other.maximum) continue;
+        if (!sameGroup(value,value.material,other,flags)) continue;
+        if (value.maximum <= 1) { at = it; break; }
+        if (value.grouping->infinite || other.grouping->infinite)
+            throw UnsupportedScript("Infinite item merge");
+        const int units = std::min(value.stack,other.maximum-other.stack);
+        pending.edit(other).next.stack += units;
+        value.stack -= units;
+        if (!value.stack) return *it;
+    }
+    if (bag.size() >= 65536) throw UnsupportedScript("Inventory size limit");
+    pending.edit(value).created = true;
+    bag.insert(at,id);
+    return id;
+}
+
 std::vector<unsigned> Inventory::list(unsigned owner, int mode, int base, std::string_view tag,
                                       bool backpackOnly,const InventoryChanges *pending) const
 {
@@ -178,18 +234,6 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
             // before the first matching group, even for unchanged values.
             auto next = bag;
             next.erase(next.begin() + (it-bag.begin()));
-            auto indestructible = [&](const InventoryItem &entry) {
-                for (auto f=flags.rbegin(); f!=flags.rend(); ++f)
-                    if (f->first == entry.id) return f->second;
-                return entry.indestructible;
-            };
-            auto compatible = [&](const InventoryItem &other) {
-                if (item->tag != other.tag || value != other.material || item->ability != other.ability ||
-                    item->damaged != other.damaged || indestructible(*item) != indestructible(other)) return false;
-                if (!item->grouping || !other.grouping) throw UnsupportedScript("Missing item grouping");
-                return item->grouping->irremovable == other.grouping->irremovable &&
-                       item->grouping->properties == other.grouping->properties;
-            };
             auto at = next.end();
             int remaining = item->stack;
             const bool stackable = item->maximum > 1;
@@ -197,7 +241,7 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
             for (auto candidate=next.begin(); candidate!=next.end(); ++candidate) {
                 const auto &other = *find(*candidate,&pending);
                 if (stackable && other.maximum <= other.stack) continue;
-                if (!compatible(other)) continue;
+                if (!sameGroup(*item,value,other,flags)) continue;
                 if (!stackable) { at = candidate; break; }
                 if (item->grouping->infinite || other.grouping->infinite)
                     throw UnsupportedScript("Infinite item merge");
@@ -210,12 +254,12 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
             if (!merged) next.insert(at,id);
             if (item->material == value && next == bag && stacks.empty() &&
                 (!item->price || cost == item->price->current)) return;
-            auto &update = pending.edit(items.at(id));
+            auto &update = pending.edit(*item);
             update.next.material = value;
             if (update.next.price) update.next.price->current = cost;
             update.next.stack = remaining;
             update.erased = merged;
-            for (auto [target,size] : stacks) pending.edit(items.at(target)).next.stack = size;
+            for (auto [target,size] : stacks) pending.edit(*find(target,&pending)).next.stack = size;
             pending.editBag(owner,plot,bag) = std::move(next);
             return;
         }
@@ -260,7 +304,7 @@ std::vector<InventoryRemoval> Inventory::removeByTag(unsigned owner,std::string_
             if (items.at(worn.id).tag == tag) throw UnsupportedScript("Removal requires unequip action");
     }
     for (const auto &op : removed) {
-        auto &edit = pending.edit(items.at(op.item));
+        auto &edit = pending.edit(*find(op.item,&pending));
         edit.next.stack -= op.count;
         edit.erased = !op.split;
         for (bool plot : {false,true}) {
@@ -363,11 +407,16 @@ void Inventory::validateChanges(const std::vector<std::pair<unsigned,bool>> &cha
                                 const std::vector<std::pair<unsigned,int>> &capacities,
                                 const InventoryChanges &pending) const
 {
-    for (const auto &entry : changes) ensure(items.count(entry.first));
+    for (const auto &entry : changes) ensure(items.count(entry.first) || find(entry.first,&pending));
     for (auto [id,value] : capacities)
         ensure(holders.count(id) && holders.at(id).shared == ~0u && value >= 1 && value <= 125);
     for (const auto &entry : pending.edits) {
         const auto *item = find(entry.next.id);
+        if (entry.created) {
+            ensure(!item && entry.next.id != module && entry.next.id != area &&
+                   !holders.count(entry.next.id) && entry.next.id != ~0u);
+            continue;
+        }
         ensure(item && item->material == entry.material && item->stack == entry.stack &&
                item->resource == entry.next.resource && item->tag == entry.next.tag);
     }
@@ -375,7 +424,7 @@ void Inventory::validateChanges(const std::vector<std::pair<unsigned,bool>> &cha
         const auto holder = holders.find(bag.owner);
         ensure(holder != holders.end());
         const auto &now = bag.plot ? holder->second.plot : holder->second.backpack;
-        ensure(now == bag.original && bag.next.size() <= now.size());
+        ensure(now == bag.original && bag.next.size() <= 65536);
     }
 }
 
@@ -384,10 +433,10 @@ void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
                       const InventoryChanges &pending)
 {
     validateChanges(changes,capacities,pending);
-    for (auto [id,flag] : changes) items.at(id).indestructible = flag;
     for (auto [id,value] : capacities) holders.at(id).capacity = value;
     for (const auto &entry : pending.edits) {
         if (entry.erased) items.erase(entry.next.id);
+        else if (entry.created) items.emplace(entry.next.id,entry.next);
         else {
             auto &item = items.at(entry.next.id);
             item.material = entry.next.material;
@@ -395,6 +444,8 @@ void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
             item.price = entry.next.price;
         }
     }
+    for (auto [id,flag] : changes)
+        if (auto found = items.find(id); found != items.end()) found->second.indestructible = flag;
     for (const auto &bag : pending.bags) {
         auto &holder = holders.at(bag.owner);
         auto &target = bag.plot ? holder.plot : holder.backpack;

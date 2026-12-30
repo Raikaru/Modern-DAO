@@ -96,7 +96,7 @@ class InventoryChanges {
     struct Edit {
         int material, stack;
         InventoryItem next;
-        bool erased{};
+        bool erased{}, created{};
     };
     struct Bag {
         unsigned owner;
@@ -109,6 +109,7 @@ class InventoryChanges {
     std::vector<unsigned> &editBag(unsigned owner,bool plot,const std::vector<unsigned> &);
 public:
     bool empty() const { return edits.empty(); }
+    std::vector<unsigned> addedItems() const;
     const std::vector<unsigned> &contents(unsigned owner,bool plot,const ItemHolder &) const;
 };
 struct InventoryRemoval {
@@ -129,6 +130,10 @@ struct Inventory {
                                bool backpackOnly,const InventoryChanges * = nullptr) const;
     unsigned first(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
     int count(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
+    // CREATEITEMONOBJECT allows script grants above the ordinary bag
+    // limit. Return the stack which received the last unit.
+    unsigned insert(unsigned owner, InventoryItem value, InventoryChanges &,
+                    const std::vector<std::pair<unsigned,bool>> &flags = {}) const;
     void setMaterial(unsigned id,int value,InventoryChanges &,
                      const std::vector<std::pair<unsigned,bool>> &flags = {},
                      const Worksheets *rules = nullptr) const;
