@@ -52,6 +52,13 @@ void abilityLocation()
         .self().call(533,4).record("swap").run(ctx,event);
     check(swap.orders.at(0).command.type==ScriptConst::COMMAND_TYPE_SWITCH_WEAPON_SETS &&
           swap.orders.at(0).command.integers.at(0)==-1,"Switch to next weapon set");
+    const auto away=Program().integer(0).integer(1)
+        .integer(1).scalar(4.5f).eventArg(1).call(561,3)
+        .self().call(533,4).record("away").run(ctx,event);
+    const auto &retreat=away.orders.at(0).command;
+    check(retreat.type==ScriptConst::COMMAND_TYPE_MOVE_TO_OBJECT && retreat.objects.at(0)==7 &&
+          retreat.flags.at(1)==1 && retreat.flags.at(5)==1 &&
+          retreat.floats==std::vector<float>({.5f,0,0,0,4.5f}),"Move-away command preserves its distance");
     for (const bool partner : {false,true}) {
         auto code=Program().integer(partner).integer(1);
         if (partner) code.eventArg(1);

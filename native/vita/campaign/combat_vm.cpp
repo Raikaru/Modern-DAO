@@ -17,7 +17,8 @@ enum OrderCommand {
     Previous = 20, Current = 539, Type = 541, Priority = 730,
     GetInteger = 544, GetFloat = 546, SetFloat = 547,
     GetObject = 550, SetObject = 551, PlayerIssued = 628, EnableWeaponTrail = 185, SwitchWeapons = 162,
-    Deathblow = 246, Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578,
+    Deathblow = 246, Turn = 327, MoveLocation = 559, MoveObject = 560, MoveAway = 561,
+    Attack = 566, PlayAnimation = 569, Wait = 578,
     UseAbility = 582, ShowSpecialMoveFloaties = 601, MovePoints = 644
 };
 
@@ -303,6 +304,16 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         command.flags.resize(11);
         command.flags[1] = integer();
         if (argc == 3) command.flags[10] = integer();
+        break;
+    }
+    case MoveAway: {
+        check(argc == 3);
+        command.type = COMMAND_TYPE_MOVE_TO_OBJECT;
+        command.objects.push_back(object());
+        command.floats = {.5f,0,0,0,real()};
+        command.flags.resize(6);
+        command.flags[1] = integer();
+        command.flags[5] = 1; // Pick a fixed goal once, even if the target moves.
         break;
     }
     case MoveObject: {
