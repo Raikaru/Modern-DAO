@@ -141,6 +141,55 @@ struct TriggerTotals {
 // Isolate the command event handlers on actual saved actor pairs. This
 // deliberately bypasses approach, visibility, animation and pathfinding.
 // Only a hand populated by a completed pending handler can raise impact.
+// Each attempted order has isolated state. A signal during the order
+// observes the preceding script's writes, including writes to other actors.
+struct AttackTrial {
+    CombatState combat;
+    PerceptionState perception;
+    ActiveEffects active;
+    PropertyState stats;
+    std::map<unsigned,ScriptObject> edited;
+
+    explicit AttackTrial(AreaContext &input) : active(*input.effects), stats(*input.statistics)
+    {
+        input.combat = &combat;
+        input.perception = &perception;
+        input.effects = &active;
+        input.statistics = &stats;
+        input.scriptEffects = true;
+        input.lookupObject = [this,base = input.lookupObject](unsigned id) -> const ScriptObject * {
+            if (auto it = edited.find(id); it != edited.end()) return &it->second;
+            return base(id);
+        };
+    }
+    void apply(AreaContext &context, const AreaEffects &updates)
+    {
+        std::set<unsigned> touched;
+        auto note = [&](const auto &ops) {
+            for (const auto &op : ops) touched.insert(op.object);
+        };
+        note(updates.locals);
+        note(updates.objectLocals);
+        note(updates.reals);
+        note(updates.strings);
+        for (auto id : touched) {
+            if (id == context.module.id) updates.applyLocals(id,context.module.locals);
+            else if (id == context.area.id) updates.applyLocals(id,context.area.locals);
+            else {
+                const auto *obj = context.lookupObject(id);
+                check(obj,"Unknown attack local owner");
+                auto &value = edited.try_emplace(id,*obj).first->second;
+                updates.applyLocals(id,value.locals);
+                if (context.owner.id == id) context.owner.locals = value.locals;
+            }
+        }
+        combat.apply(updates.combat);
+        perception.apply(updates.perception);
+        active.applyChanges(updates.applications,updates.removals);
+        stats.apply(updates.propertyChanges);
+    }
+};
+
 struct AttackTotals {
     struct EventCounts {
         unsigned attempts{}, completed{}, silent{}, sounds{};
@@ -152,10 +201,11 @@ struct AttackTotals {
     unsigned consumed{};
     unsigned floatAdvances{}, deferred{}, statWrites{};
     std::deque<Signal> posted;
-    PerceptionState perception;
+    unsigned healthWrites{}, decreases{}, invalidated{}, indicators{};
+    double healthLost{};
     std::map<std::pair<int,std::string>,unsigned> blocked;
 
-    bool testEvent(AreaContext &context, CombatState &state, const AreaEvent &event)
+    bool testEvent(AreaContext &context, AttackTrial &trial, const AreaEvent &event)
     {
         static int lastCommand, lastArguments;
         lastCommand = lastArguments = 0;
@@ -167,15 +217,18 @@ struct AttackTotals {
             context.handler = eventHandler(context,event);
             if (context.handler.empty()) { ++silent; ++counts.silent; return false; }
             auto effects = Scripts{}.dispatch(context,event);
-            state.apply(effects.combat);
-            perception.apply(effects.perception);
+            trial.apply(context,effects);
             if (effects.nextEffectId) context.nextEffectId = *effects.nextEffectId;
             if (effects.floatSeed) { ++floatAdvances; context.floatSeed = *effects.floatSeed; }
             if (effects.nextCommandSequence) context.nextCommandSequence = *effects.nextCommandSequence;
-            effects.applyLocals(context.owner.id,context.owner.locals);
-            effects.applyLocals(context.module.id,context.module.locals);
-            effects.applyLocals(context.area.id,context.area.locals);
             statWrites += unsigned(effects.propertyChanges.size());
+            for (const auto &op : effects.propertyChanges) if (op.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH) {
+                ++healthWrites;
+                if (op.previous.current > op.next.current) {
+                    ++decreases;
+                    healthLost += op.previous.current - op.next.current;
+                }
+            }
             consumed += effects.randomConsumed;
             context.random.erase(context.random.begin(),context.random.begin()+effects.randomConsumed);
             for (const auto &op : effects.queued) {
@@ -183,7 +236,11 @@ struct AttackTotals {
                 if (op.delay > 0) ++deferred;
                 else posted.push_back(op);
             }
-            for (const auto &op : effects.applications) ++applicationTypes[op.effect.type];
+            for (const auto &op : effects.applications) {
+                ++applicationTypes[op.effect.type];
+                invalidated += op.effect.invalid;
+            }
+            indicators += unsigned(effects.damageIndicators.size());
             ++counts.completed;
             counts.sounds += unsigned(effects.soundSets.size());
             ++delivered;
@@ -200,27 +257,28 @@ struct AttackTotals {
             throw;
         }
     }
-    void followSignals(AreaContext &input, CombatState &state, const Scene &scene)
+    void followSignals(AreaContext &input, AttackTrial &trial)
     {
         unsigned remaining = 256;
         while (!posted.empty()) {
             check(remaining-- > 0, "Unbounded combat signal cascade");
             auto next = std::move(posted.front());
             posted.pop_front();
-            auto it = scene.registry.objects.find(next.recipient);
-            if (it == scene.registry.objects.end() || it->second.type != ScriptConst::OBJECT_TYPE_CREATURE) {
+            const auto *actor = input.lookupObject(next.recipient);
+            if (!actor || actor->type != ScriptConst::OBJECT_TYPE_CREATURE) {
                 ++deferred;
                 continue;
             }
-            if (input.owner.id != next.recipient) input.owner = it->second;
+            if (input.owner.id != next.recipient) input.owner = *actor;
             if (next.event.target == ~0u) next.event.target = next.recipient;
-            testEvent(input,state,next.event);
+            testEvent(input,trial,next.event);
         }
     }
     void sample(AreaContext context, const Scene &scene, unsigned rounds)
     {
         check(context.hostility && context.groupMember && context.inventory && context.bank &&
-              context.worksheets && context.effects, "Incomplete attack snapshot");
+              context.worksheets && context.effects && context.statistics && context.lookupObject,
+              "Incomplete attack snapshot");
         // Continue the original RNG streams across orders. Each trial
         // reads the original saved positions and living actors.
         adventure::GameRandom random{{10000000,10000001,10000002,10000003}};
@@ -250,30 +308,27 @@ struct AttackTotals {
                 ++hostiles;
                 const auto order = AttackOrder::player(member.id,target);
                 for (unsigned round = 0; round < rounds; ++round) {
-                    CombatState state;
                     auto input = context;
-                    input.combat = &state;
-                    perception = {};
-                    input.perception = &perception;
+                    AttackTrial trial(input);
                     auto preview = random;
                     const auto prior = consumed;
                     input.random.resize(128);
                     for (auto &word : input.random) word = preview.next();
                     // Isolated manual order, with no follow-up orders behind it.
                     input.pendingCommandCount = [](unsigned) { return 0u; };
-                    testEvent(input,state,order.added());
-                    testEvent(input,state,order.received());
-                    state.begin(order);
-                    if (testEvent(input,state,order.pending())) {
+                    testEvent(input,trial,order.added());
+                    testEvent(input,trial,order.received());
+                    trial.combat.begin(order);
+                    if (testEvent(input,trial,order.pending())) {
                         for (unsigned hand : {0u,1u}) {
-                            const auto signal = state.find(member.id)->impact(hand);
+                            const auto signal = trial.combat.find(member.id)->impact(hand);
                             if (!signal) continue;
                             ++records;
                             ++results[signal->event.integers.at(0)];
-                            testEvent(input,state,signal->event);
+                            testEvent(input,trial,signal->event);
                         }
                     }
-                    followSignals(input,state,scene);
+                    followSignals(input,trial);
                     context.floatSeed = input.floatSeed;
                     for (auto i = prior; i < consumed; ++i) random.next();
                 }
@@ -293,6 +348,8 @@ struct AttackTotals {
                         event,counts.attempts,counts.completed,counts.silent,counts.sounds);
         if (hostiles) std::printf("attack_random_words=%u float_rng_events=%u deferred=%u stat_writes=%u\n",
                                   consumed,floatAdvances,deferred,statWrites);
+        if (hostiles) std::printf("attack_health_writes=%u decreases=%u health_lost=%.6f invalidated=%u indicators=%u\n",
+                                  healthWrites,decreases,healthLost,invalidated,indicators);
         for (auto [type,count] : results) std::printf("attack_result=%d records=%u\n",type,count);
         for (auto [type,count] : signalTypes) std::printf("attack_signal=%d count=%u\n",type,count);
         for (auto [type,count] : applicationTypes) std::printf("attack_effect=%d count=%u\n",type,count);

@@ -4,6 +4,7 @@
 #include "combat_vm.h"
 #include "dialog.h"
 #include "inventory.h"
+#include "effect_stage.h"
 #include "location_commands.h"
 #include "utf.h"
 #include "plots.h"
@@ -34,7 +35,7 @@ enum AreaCommand {
     HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
-    GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681,
+    GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
     IsPackageLoaded = 862, TriggerPerception = 166, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
@@ -62,7 +63,7 @@ enum AreaCommand {
     ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
     GetBackpackSize = 404, SetBackpackSize = 405,
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
-    GetLocalObject = 72, GetParty = 83,
+    GetLocalObject = 72, SetLocalObject = 73, GetParty = 83, SignalDamage = 359,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
@@ -128,6 +129,15 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     detail::CommandValues actionCommands;
     std::map<const ScriptEffect *,ScriptEffect> snapshots;
     std::set<const ScriptEffect *> removed;
+    // During a nested callback the current effect belongs to the receiving
+    // object. Keep additions at stable addresses until all callbacks finish.
+    std::deque<EffectApplication> applied;
+    std::optional<ScriptEffect> incoming;
+    struct EffectFrame {
+        unsigned owner{~0u};
+        ScriptEffect *effect{};
+    };
+    EffectFrame effectFrame;
     AreaEffects out;
     std::optional<Hostility> modifiedGroups;
     const DialogTurn *turn{};
@@ -250,6 +260,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                     auto cell = [&](unsigned column) { return int(data.number(0x88,type,column).value_or(0)); };
                     value.animationPriority = cell(0x76e5bbcb);
                     value.animation = cell(0x43c8d895);
+                    if (!value.animation) value.animationPriority = 0;
                     value.flags = cell(0xd97c90c5);
                 }
             }
@@ -379,17 +390,34 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         vm.StackPushInteger(value);
     }
-    const std::vector<ScriptEffect> &activeList(unsigned target) const
+    std::vector<const ScriptEffect *> activeList(unsigned target) const
     {
         if (!context.effects) throw UnsupportedScript("Missing active effects");
         // ApplyEffect can consume, transform or invalidate an effect.
         // Don't guess the result of a host handler still awaiting commit.
         for (const auto &pending : out.applications) if (pending.target == target)
             throw UnsupportedScript("Pending effect application on queried object");
+        std::vector<const ScriptEffect *> result;
         const auto &lists = context.effects->byOwner;
-        const auto it = lists.find(target);
-        static const std::vector<ScriptEffect> empty;
-        return it == lists.end() ? empty : it->second;
+        if (auto it = lists.find(target); it != lists.end()) {
+            result.reserve(it->second.size());
+            for (const auto &value : it->second) result.push_back(&value);
+        }
+        for (const auto &op : applied) if (op.target == target) result.push_back(&op.effect);
+        return result;
+    }
+    void notifyEffect(unsigned target, ScriptEffect &effect, bool removing)
+    {
+        const auto event = effectEvent(target,effect,removing);
+        const auto handler = eventHandlerFor(context,target,event);
+        if (handler.empty()) return;
+        const auto *previous = current;
+        const auto previousFrame = effectFrame;
+        current = &event;
+        effectFrame = {target,&effect};
+        invoke(handler,target);
+        effectFrame = previousFrame;
+        current = previous;
     }
     void removeEffects()
     {
@@ -399,14 +427,25 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         query.ability = std::max(0,integer());
         query.creator = object();
         if (target == ~0u) return;
-        const auto &list = activeList(target);
+        const auto list = activeList(target);
+        const auto original = context.effects->byOwner.find(target);
+        const auto saved = original == context.effects->byOwner.end() ? 0 : original->second.size();
         for (unsigned index = 0; index < list.size(); ++index) {
-            const auto &effect = list[index];
+            const auto &effect = *list[index];
             // EffectsHolder::RemoveMatchingEffects protects synchronised
             // and death effects from ordinary script-initiated removal.
             if (!query.matches(effect) || (effect.durationType >= 4 && effect.durationType <= 6)) continue;
-            if (removed.insert(&effect).second)
-                out.removals.push_back({target,index,effect.id});
+            if (!removed.insert(&effect).second) continue;
+            if (index < saved) out.removals.push_back({target,index,effect.id});
+            else for (auto &op : applied) if (&op.effect == &effect) op.effect.invalid = true;
+            // EndEffect marks the record invalid before calling RemoveEffect.
+            // Native handlers (e.g. visual effects) own their own teardown.
+            if (context.scriptEffects && effect.type >= 12 && creature(target)) {
+                auto ending = effect;
+                ending.invalid = true;
+                notifyEffect(target,ending,true);
+                if (!ending.invalid) throw UnsupportedScript("Effect revalidation during removal");
+            }
         }
     }
     int effectsFlags(unsigned target)
@@ -414,14 +453,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!ccObject(target)) return 0;
         int flags = 0;
         if (creature(target)) {
-            if (!context.worksheets || !context.appearance)
-                throw UnsupportedScript("Missing creature effect defaults");
-            const auto appearance = context.appearance(target);
-            flags = int(context.worksheets->number(2,int(appearance),0x88d2a3e7).value_or(0));
+            flags = defaultEffectFlags(context,target);
             ++out.worksheetReads;
         }
-        for (const auto &effect : activeList(target))
-            if (!effect.invalid && !removed.count(&effect)) flags |= effect.flags;
+        for (const auto *effect : activeList(target))
+            if (!effect->invalid && !removed.count(effect)) flags |= effect->flags;
         return flags;
     }
     void queryEffects(int command, int argc)
@@ -450,7 +486,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         ScriptArray::StructureArray result;
         for (const auto id : owners) {
-            for (const auto &e : activeList(id)) if (query.matches(e) && !removed.count(&e)) {
+            for (const auto *e : activeList(id)) if (query.matches(*e) && !removed.count(e)) {
                 if (command == HasEffect) {
                     vm.StackPushInteger(1);
                     return;
@@ -458,7 +494,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 // The VM stores mutable void pointers but all script setters
                 // produce fresh values. Keep one stable copy per source for
                 // the entire dispatch, even across nested script invocations.
-                auto &copy = snapshots.try_emplace(&e, e).first->second;
+                auto &copy = snapshots.try_emplace(e,*e).first->second;
                 if (snapshots.size() > 4096) throw UnsupportedScript("Too many queried effects");
                 result.push_back(&copy);
             }
@@ -472,8 +508,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     const ScriptEffect *topAnimation(unsigned target) const
     {
         const ScriptEffect *best = nullptr;
-        for (const auto &effect : activeList(target))
-            if (!removed.count(&effect) && effect.outranks(best)) best = &effect;
+        for (const auto *effect : activeList(target))
+            if (!removed.count(effect) && effect->outranks(best)) best = effect;
         return best;
     }
     void readEffect(int command)
@@ -552,7 +588,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto type = actor(target) ? ScriptConst::OBJECT_TYPE_CREATURE : owner(target).type;
         if (type != ScriptConst::OBJECT_TYPE_CREATURE && type != ScriptConst::OBJECT_TYPE_PLACEABLE &&
             type != ScriptConst::OBJECT_TYPE_AREA && type != ScriptConst::OBJECT_TYPE_AREAOFEFFECTOBJECT) return;
-        if (out.applications.size() >= 256) throw std::runtime_error("Too many effect applications");
+        if (out.applications.size() + applied.size() >= 256)
+            throw std::runtime_error("Too many effect applications");
         auto value = *e;
         value.creator = effectCreator(creator);
         value.ability = ability;
@@ -563,7 +600,22 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (ms < std::numeric_limits<int>::min() || ms > std::numeric_limits<int>::max()) invalid();
             value.durationMs = int(ms);
         }
-        out.applications.push_back({target,std::move(value)});
+        if (!context.scriptEffects) {
+            out.applications.push_back({target,std::move(value)});
+            return;
+        }
+        if (!context.effects) throw UnsupportedScript("Missing live effect state");
+        // EffectsManager::ApplyEffect handles native effect types first.
+        // Other effects run the target's script before joining its list.
+        // A script must never observe an unresolved native effect as live.
+        if (type != ScriptConst::OBJECT_TYPE_CREATURE || value.type < 12 ||
+            value.type == 0x3f8 || value.type == 0x415 ||
+            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT || value.animationPriority > 0)
+            throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
+                                    " duration " + std::to_string(value.durationType));
+        if (!value.invalid) notifyEffect(target,value,false);
+        if (applied.size() >= 256) throw std::runtime_error("Too many nested effects");
+        applied.push_back({target,std::move(value),true});
     }
     void updateEvent(int id)
     {
@@ -642,6 +694,14 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         for (auto it = out.reals.rbegin(); it != out.reals.rend(); ++it)
             if (it->object == id && it->name == name) return it->value;
         return lookup(owner(id).locals.reals, name);
+    }
+    unsigned localObject(unsigned id, const std::string &name) const
+    {
+        for (auto it = out.objectLocals.rbegin(); it != out.objectLocals.rend(); ++it)
+            if (it->object == id && it->name == name) return it->value;
+        const auto &objects = owner(id).locals.objects;
+        const auto it = objects.find(name);
+        return it == objects.end() ? ~0u : it->second;
     }
     std::string localString(unsigned id, const std::string &name) const
     {
@@ -1185,7 +1245,14 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
 public:
     Commands(const Scripts &programs, const AreaContext &input, const AreaEvent &trigger)
-        : ScriptCommands(&trigger), scripts(programs), context(input), current(&trigger) {}
+        : ScriptCommands(&trigger), scripts(programs), context(input), current(&trigger)
+    {
+        if (trigger.attachedEffect && (trigger.type == ScriptConst::EVENT_TYPE_APPLY_EFFECT ||
+            trigger.type == ScriptConst::EVENT_TYPE_REMOVE_EFFECT)) {
+            incoming = *trigger.attachedEffect;
+            effectFrame = {input.owner.id,&*incoming};
+        }
+    }
 
     void *CopyGameDefinedStructure(int type, void *p) override
     {
@@ -1212,6 +1279,16 @@ public:
                a.integers == b.integers && a.objects == b.objects && a.strings == b.strings;
     }
 
+    AreaEffects finish()
+    {
+        out.commands = count;
+        if (!applied.empty()) {
+            out.applications.reserve(applied.size());
+            for (auto &op : applied) out.applications.push_back(std::move(op));
+        }
+        return std::move(out);
+    }
+
     AreaEffects run()
     {
         const bool module = context.owner.type == ScriptConst::OBJECT_TYPE_MODULE;
@@ -1219,8 +1296,7 @@ public:
             (actor(context.owner.id) && context.owner.type != ScriptConst::OBJECT_TYPE_CREATURE) ||
             actor(context.module.id)) invalid();
         invoke(context.handler, context.owner.id);
-        out.commands = count;
-        return std::move(out);
+        return finish();
     }
 
     AreaEffects converse(Conversation &state, const DialogTurn &input)
@@ -1233,9 +1309,8 @@ public:
         case DialogTurn::Kind::choose: next.choose(*this, input.reply); break;
         case DialogTurn::Kind::finish: next.finish(*this); break;
         }
-        out.commands = count;
         state = std::move(next);
-        return std::move(out);
+        return finish();
     }
 
     int ExecuteCommand(int id, int argc) override
@@ -1251,10 +1326,17 @@ public:
         switch (id) {
         case CurrentEffect: {
             arity(0);
-            if ((current->type == ScriptConst::EVENT_TYPE_APPLY_EFFECT ||
-                 current->type == ScriptConst::EVENT_TYPE_REMOVE_EFFECT) && current->attachedEffect &&
-                selfId == context.owner.id) pushEffect(*current->attachedEffect);
+            if (effectFrame.effect && effectFrame.owner == selfId) pushEffect(*effectFrame.effect);
             else if (!vm.StackPushEngineStructure(effectKind,nullptr)) invalid();
+            break;
+        }
+        case SetCurrentEffectValid: {
+            arity(1);
+            const bool valid = integer() != 0;
+            if (effectFrame.effect && effectFrame.owner == selfId) {
+                effectFrame.effect->invalid = !valid;
+                if (incoming && effectFrame.effect == &*incoming) out.currentEffectValid = valid;
+            }
             break;
         }
         case IsPackageLoaded: {
@@ -1441,6 +1523,15 @@ public:
             if (creature(actor) && combatState(actor)) effect = editCombat(actor).takeImpact(key);
             if (effect) pushEffect(std::move(*effect));
             else if (!vm.StackPushEngineStructure(effectKind,nullptr)) invalid();
+            break;
+        }
+        case SignalDamage: {
+            arity(2);
+            const auto actor = object(), member = object();
+            if (creature(actor) && partyContains(member)) {
+                if (out.damageIndicators.size() >= 512) throw std::runtime_error("Damage indicator limit");
+                out.damageIndicators.emplace_back(actor,member);
+            }
             break;
         }
         case PlaySoundSet: {
@@ -2141,8 +2232,9 @@ public:
         case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;
         case GetGameMode: arity(0); vm.StackPushInteger(context.gameMode); break;
         case GetLocalInt: case GetLocalString: case GetLocalResource:
-        case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: case SetLocalFloat: {
-            arity(id == SetLocalInt || id == SetLocalString || id == SetLocalFloat ? 3 : 2);
+        case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: case SetLocalFloat:
+        case SetLocalObject: {
+            arity(id == SetLocalInt || id == SetLocalString || id == SetLocalFloat || id == SetLocalObject ? 3 : 2);
             const auto target = object();
             auto name = key(text());
             if (target == ~0u) {
@@ -2159,16 +2251,14 @@ public:
                 if (id == SetLocalInt) integer();
                 if (id == SetLocalFloat) real();
                 if (id == SetLocalString) text();
+                if (id == SetLocalObject) object();
                 break;
             }
             const auto &obj = owner(target);
             if (id == GetLocalInt) vm.StackPushInteger(localInt(obj.id, name));
             if (id == GetLocalString) pushText(localString(obj.id, name).c_str());
             if (id == GetLocalFloat) vm.StackPushFloat(localFloat(obj.id, name));
-            if (id == GetLocalObject) {
-                const auto it = obj.locals.objects.find(name);
-                vm.StackPushObject(it == obj.locals.objects.end() ? -1 : int(it->second));
-            }
+            if (id == GetLocalObject) vm.StackPushObject(int(localObject(obj.id,name)));
             if (id == GetLocalResource) {
                 ECString resource(lookup(obj.locals.resources, name).c_str());
                 vm.StackPushResource(&resource);
@@ -2176,6 +2266,7 @@ public:
             if (id == SetLocalInt) out.locals.push_back({obj.id, std::move(name), integer()});
             if (id == SetLocalFloat) out.reals.push_back({obj.id, std::move(name), real()});
             if (id == SetLocalString) out.strings.push_back({obj.id, std::move(name), text()});
+            if (id == SetLocalObject) out.objectLocals.push_back({obj.id, std::move(name), object()});
             break;
         }
         case GetBaseType: arity(1); placeable(); vm.StackPushInteger(p.baseType); break;
@@ -2324,6 +2415,7 @@ void AreaEffects::applyLocals(unsigned object, Locals &target) const
     for (auto &op : locals) if (op.object == object) target.integers[op.name] = op.value;
     for (auto &op : strings) if (op.object == object) target.strings[op.name] = op.value;
     for (auto &op : reals) if (op.object == object) target.reals[op.name] = op.value;
+    for (auto &op : objectLocals) if (op.object == object) target.objects[op.name] = op.value;
 }
 
 void Scripts::add(std::string name, std::vector<std::uint8_t> ncs)

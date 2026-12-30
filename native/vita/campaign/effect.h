@@ -37,6 +37,7 @@ struct ScriptEffect {
 struct EffectApplication {
     unsigned target;
     ScriptEffect effect;
+    bool dispatched{}; // Immediate script callbacks finished successfully.
 };
 struct EffectRemoval {
     unsigned owner, index, id;
@@ -60,7 +61,14 @@ struct ActiveEffects {
     const ScriptEffect *topAnimation(unsigned owner) const;
     void validateRemovals(const std::vector<EffectRemoval> &) const;
     void applyRemovals(const std::vector<EffectRemoval> &);
+    void validateChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &) const;
+    void applyChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &);
+    // Call once before the next simulation step, after all callbacks.
+    // Only runtime additions can be reclaimed. Saved indices stay stable.
+    void discardFinished();
     static ActiveEffects read(const std::string &path, unsigned slot);
     static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);
+private:
+    std::map<unsigned,std::size_t> appended;
 };
 } // namespace dao::vita::campaign

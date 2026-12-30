@@ -18,6 +18,7 @@ struct Inventory;
 // RunEventScript selects the event table override, then the event's own
 // program, then the actor's saved or template handler.
 std::string eventHandler(const AreaContext &, const AreaEvent &, std::string_view fallback = {});
+std::string eventHandlerFor(const AreaContext &, unsigned owner, const AreaEvent &, std::string_view fallback = {});
 AreaEvent effectEvent(unsigned owner, const ScriptEffect &, bool removing);
 
 struct PerceptionChange {

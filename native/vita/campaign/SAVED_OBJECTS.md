@@ -77,10 +77,23 @@ An invalid creator or one outside an area produces an empty result.
 
 The VM exposes an immutable value for each match. A script can then
 index, copy, compare and update the value without changing its source.
-If the same handler needs to query an object with a pending effect
-application, it stops until the host can evaluate the application.
-Engine-private animation, expiry, synchronization and ability handlers
-still need simulation. This pack preserves script-visible parameters only.
+DVE1 stores engine integers, byte flags and floats separately from
+script data when bit 1 of the effect status word is set. Older records
+remain readable. An absent engine record represents unknown state.
+The current collector rejects unsupported nonempty engine arrays.
+
+Set `AreaContext::scriptEffects` on a host with a live effect list.
+Supported immediate scripted effects run the receiver's APPLY_EFFECT
+handler before insertion. The receiver can inspect and cancel the
+current effect. Later queries in the same dispatch see the result.
+Before committing any writes, call
+`ActiveEffects::validateChanges(applications,removals)`. After preflight,
+apply them with `applyChanges`. Call `discardFinished()` once before
+the next simulation step. This drops the new instantaneous effects and
+preserves all saved indices, including the invalidated records.
+Unsupported native handlers and unresolved animation timing stop the
+dispatch. Hosts with script effects disabled receive requests for
+inspection, with same-handler queries blocked until resolution.
 
 ## Training and progression
 
@@ -163,8 +176,26 @@ For command queries, `ItemHolder::orders` separates the current action
 from commands waiting in the queue. These records preserve type, player
 and static flags, integers, byte flags, floats, object IDs and strings.
 The original loader assigns fresh sequence numbers. The collector
-rejects unsupported saved command transform arrays. A command snapshot
-does not restore active subactions, pathfinding or animation progress.
+rejects unsupported saved command transform arrays. The optional
+`SavedOrders::subactions` list preserves the active stage type, interrupt
+flags, elapsed and previous time, length, start delay and typed arguments.
+The save has no signal-complete bit. The original command constructor
+defaults that flag to true. A stage record alone cannot restore a path.
+
+## ExecuteEffect
+
+Use `beginEffect(command)` for a new command 32, or resume the saved
+subaction 51 directly. After advancing the actor timer, call
+`resolveEffect(owner,step,active,playback)` and preflight its requests
+before `plan.commit(step,active)`. The original engine checks the
+highest-priority animation effect every tick. Integer slot 0 stores its
+type. A positive priority in slot 2 can select a one-shot command clip
+when the top effect has lower priority. The clip callback supplies
+actual lengths and loop flags, along with any deathblow partner length.
+The resolver uses the animation worksheet for transitions. Its death
+notification is gated by the action timer and the engine's saved flag 3.
+The host owns playback, health writes, command completion and death
+consequences. Paired alignment requires additional actor state.
 
 ## Playing and inspecting attack events
 
@@ -187,15 +218,26 @@ does not restore active subactions, pathfinding or animation progress.
   living hostile creatures. Supply matching object, effect and worksheet
   packs. Each manual order starts with no follow-up queued. The probe
   isolates script dispatch and counts unsupported calls separately.
-  It does not simulate movement, timing, or damage consequences.
+  `--rounds N` repeats each pair with advancing deterministic RNG
+  streams and fresh saved positions, effects, statistics and variables.
+  The probe follows immediate creature signals and records actual health
+  writes separately from other properties. Movement, clip timing,
+  projectile flight and delayed signals require a gameplay host.
 
-Apply local float writes with `AreaEffects::applyLocals`. Sound sets
+Bind `AreaContext::worldSeconds` to elapsed timer seconds since startup.
+This timer is independent of the saved calendar. Bind `packages` to the
+converted module list and `roomsVisible` to room membership and visibility
+masks. Outdoor chunk layouts use the original all-visible room masks.
+For an actor in combat, advance its threat table with the actor timer
+delta in seconds multiplied by property 40 and current creature positions.
+
+Apply all local writes including object IDs with `AreaEffects::applyLocals`. Sound sets
 and animated activations are requests for the audio and animation hosts.
 An enabling clip uses a static wait with 20% blend. A disabling clip
 immediately disables interaction but deactivates the object on completion.
-Validate effect removals before changing other state. Applying them only
-invalidates the snapshot entries. Notification, visual teardown and
-reversal of persistent modifiers remain host work.
+The damage indicator request goes to the UI for hostility and screen
+checks. It has no direct effect on health. Visual teardown and reversal
+of persistent modifiers remain host work.
 
 ## Script locations and sound requests
 

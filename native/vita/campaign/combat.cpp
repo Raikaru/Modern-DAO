@@ -50,9 +50,15 @@ int merge(int a, int b)
 
 std::string eventHandler(const AreaContext &context, const AreaEvent &event, std::string_view fallback)
 {
+    return eventHandlerFor(context,context.owner.id,event,fallback);
+}
+
+std::string eventHandlerFor(const AreaContext &context, unsigned owner, const AreaEvent &event,
+                            std::string_view fallback)
+{
     const ItemHolder *holder = nullptr;
     if (context.inventory) {
-        const auto it = context.inventory->holders.find(context.owner.id);
+        const auto it = context.inventory->holders.find(owner);
         if (it != context.inventory->holders.end()) {
             holder = &it->second;
             const auto &disabled = holder->disabledEvents;
@@ -140,6 +146,7 @@ AttackOrder CommandRequest::attack() const
 
 bool ActorCommand::operator==(const ActorCommand &other) const
 {
+    // Command::operator== does not compare playerIssued or signalComplete.
     return type == other.type && sequence == other.sequence && isStatic == other.isStatic &&
            integers == other.integers && flags == other.flags && floats == other.floats &&
            objects == other.objects && vectors == other.vectors && strings == other.strings;

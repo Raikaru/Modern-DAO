@@ -150,6 +150,9 @@ struct AreaContext {
     std::function<std::string(unsigned)> defaultDialog;
     std::function<std::shared_ptr<const Dialog>(const std::string &)> dialog;
     const ActiveEffects *effects{};
+    // Execute APPLY_EFFECT on the target inside the originating script.
+    // Disabled hosts receive unhandled requests for inspection only.
+    bool scriptEffects{};
     // For GetEffectsByCreator, enumerate the creator's area object IDs
     // in live area order, followed by the area ID. Empty for no area.
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
@@ -182,6 +185,11 @@ struct RealWrite {
     unsigned object;
     std::string name;
     float value;
+};
+struct ObjectWrite {
+    unsigned object;
+    std::string name;
+    unsigned value;
 };
 struct CreatureSound {
     unsigned actor;
@@ -255,6 +263,7 @@ struct AreaEffects {
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
     std::vector<RealWrite> reals;
+    std::vector<ObjectWrite> objectLocals;
     std::vector<MapChange> map;
     std::optional<Journey> journey;
     std::optional<CutsceneRequest> cutscene;
@@ -280,6 +289,7 @@ struct AreaEffects {
     std::vector<TeamMember> teamChanges;
     std::optional<unsigned> nextEffectId;
     std::vector<EffectApplication> applications;
+    std::optional<bool> currentEffectValid;
     std::vector<unsigned> clearAmbient;
     std::optional<DialogRequest> beginDialog;
     std::vector<std::pair<unsigned,bool>> activeChanges;
@@ -293,6 +303,9 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
     std::vector<AreaAudioChange> audio;
     std::vector<CreatureSound> soundSets;
+    // The display layer checks attacker hostility and screen bounds.
+    // SignalDamage only requests an indicator, never a health change.
+    std::vector<std::pair<unsigned,unsigned>> damageIndicators;
     std::vector<ActivationAnimation> activationAnimations;
     std::vector<EffectRemoval> removals;
     std::vector<PerceptionChange> perception;

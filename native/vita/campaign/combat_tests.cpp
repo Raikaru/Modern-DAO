@@ -1,5 +1,6 @@
 #include "area.h"
 #include "combat.h"
+#include "effect_stage.h"
 #include "inventory.h"
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
@@ -143,6 +144,204 @@ void effectInputs()
     check(state.topAnimation(5) == &list.front() && !state.topAnimation(7), "Invalid effect skipped");
     list.front().engine.reset();
     reject([&] { Program().integer(1).self().call(326,2).record("death").run(ctx); });
+}
+
+void linkedImpact()
+{
+    CombatState combat;
+    const auto order = AttackOrder::player(5,7);
+    auto &actor = combat.begin(order);
+    auto &impact = actor.impacts.emplace_back();
+    impact.id = 42;
+    impact.type = 1013;
+    impact.floats = {21.25f};
+    auto ctx = fixture(combat);
+    ctx.scriptEffects = true;
+    Inventory inventory;
+    inventory.holders[7].eventScript = "target";
+    ctx.inventory = &inventory;
+    ScriptObject target;
+    target.id = 7;
+    target.type = OBJECT_TYPE_CREATURE;
+    target.active = true;
+    ctx.lookupObject = [&](unsigned id) { return id == 7 ? &target : nullptr; };
+    ActiveEffects state;
+    auto &list = state.byOwner[7];
+    auto &saved = list.emplace_back();
+    saved.type = 4;
+    saved.id = 31;
+    saved.durationType = 3;
+    ctx.effects = &state;
+
+    auto dispatch = [&](const Program &targetScript) {
+        Scripts rules;
+        rules.add("target",targetScript.bytes());
+        rules.add("attack",Program()
+            .integer(0).self().scalar(0).eventArg(1).integer(42).self().call(695,2).integer(1).call(597,6)
+            .integer(0).integer(1013).eventArg(1).call(177,3).record("after")
+            .text("source").eventArg(1).call(72,2).call(54,1).call(51,1).record("source")
+            .bytes());
+        return rules.dispatch(ctx,order.pending());
+    };
+    auto out = dispatch(Program()
+        .integer(0).integer(1013).self().call(177,3).record("before")
+        .integer(0).call(681,0).call(685,2).call(49,1).record("amount")
+        .call(681,0).call(612,1).text("SOURCE").self().call(73,3)
+        .call(681,0).call(612,1).self().call(359,2));
+    check(out.locals.size() == 4 && out.locals[0].object == 7 && out.locals[0].value == 0 &&
+          out.locals[1].object == 7 && out.locals[1].value == 21 &&
+          out.locals[2].object == 5 && out.locals[2].value == 1 && out.locals[3].value == 5,
+          "Synchronous effect callback, source and visibility order");
+    check(out.damageIndicators == std::vector<std::pair<unsigned,unsigned>>{{7,5}},
+          "Damage indicator routing");
+    Locals committed;
+    out.applyLocals(7,committed);
+    check(committed.objects.at("source") == 5 && target.locals.objects.empty() &&
+          out.applications.size() == 1 && out.applications.front().dispatched &&
+          out.applications.front().effect.id == 42 && list.size() == 1 &&
+          actor.impacts.size() == 1 && out.combat.at(5).impacts.empty(),"Staged impact writes");
+    auto canceled = dispatch(Program().integer(0).call(682,1));
+    check(canceled.applications.at(0).effect.invalid && canceled.locals.at(0).value == 0 &&
+          !canceled.currentEffectValid,"Effect handler cancellation");
+    auto bad = out.applications;
+    bad.front().dispatched = false;
+    reject([&]{ state.applyChanges(bad,{{7,0,31}}); });
+    check(!list.front().invalid && list.size() == 1,"Invalid application transaction");
+    state.applyChanges(out.applications,{{7,0,31}});
+    state.applyChanges(canceled.applications,{});
+    check(list.size() == 3 && list[0].invalid && !list[1].invalid && list[2].invalid,
+          "Appended effect ordering");
+    state.discardFinished();
+    state.discardFinished();
+    check(list.size() == 1 && list[0].id == 31 && list[0].invalid,"Saved effect indices changed");
+    impact.durationType = 2;
+    impact.type = 7;
+    reject([&] { dispatch(Program()); });
+}
+
+void effectStages()
+{
+    ActiveEffects active;
+    ActorCommand command;
+    command.type = 32;
+    command.integers = {89,71,15};
+    command.objects = {~0u,9};
+    auto step = beginEffect(command);
+    check(step.type == 51 && step.integers[0] == 0 && command.integers[0] == 89,
+          "ExecuteEffectStart rewrites the copied type");
+    EffectPlayback input;
+    input.clip = [](int n) -> std::optional<EffectClip> {
+        if (n == 71) return EffectClip{125,false};
+        if (n == 72) return EffectClip{250,false,50};
+        if (n == 1 || n == 3) return EffectClip{500,true};
+        return {};
+    };
+    auto &effect = active.byOwner[7].emplace_back();
+    effect.id = 51;
+    effect.type = 1045;
+    effect.creator = 7;
+    effect.animation = 72;
+    effect.animationPriority = 14;
+    auto engine = std::make_shared<EffectEngineData>();
+    engine->integers = {1};
+    effect.engine = engine;
+    step.elapsedMs = 40;
+    auto once = resolveEffect(7,step,active,input);
+    check(once.status == EffectStage::running && once.play && once.play->animation == 71 &&
+          once.play->creator == 9 && !step.durationMs,"Instant fallback priority");
+    once.commit(step,active);
+    step.elapsedMs = 164;
+    auto wait = resolveEffect(7,step,active,input);
+    check(step.durationMs == 165 && !wait.play && wait.status == EffectStage::running,
+          "One-shot fallback elapsed clock");
+    step.elapsedMs = 165;
+    check(resolveEffect(7,step,active,input).status == EffectStage::complete,"One-shot completion");
+
+    effect.animationPriority = 15;
+    auto restart = resolveEffect(7,step,active,input);
+    check(restart.play && restart.play->animation == 72 && restart.manual == true,"Effect priority tie");
+    restart.commit(step,active);
+    auto hold = resolveEffect(7,step,active,input);
+    check(step.durationMs == 465 && step.integers[0] == 1045 && !step.integers[2] &&
+          !hold.play && hold.status == EffectStage::running,"Resuming a saved hold");
+    effect.invalid = true;
+    auto finish = resolveEffect(7,step,active,input);
+    check(finish.status == EffectStage::complete && finish.manual == false &&
+          finish.play && finish.play->animation == 1,"Release effect placement");
+    reject([&] { hold.commit(step,active); });
+    effect.invalid = false;
+    effect.type = 7;
+    effect.durationType = EFFECT_DURATION_TYPE_DEATH;
+    step.integers[0] = 7;
+    input.health = 18;
+    input.visible = false;
+    step.elapsedMs = 464;
+    auto falling = resolveEffect(7,step,active,input);
+    check(falling.zeroHealth && !falling.death && falling.play && falling.play->animation == 3,
+          "Death animation loop and timing");
+    step.elapsedMs = 465;
+    auto dead = resolveEffect(7,step,active,input);
+    check(dead.death && dead.death->type == EVENT_TYPE_DEATH && dead.death->creator == 7 &&
+          !effect.engine->flag(3) && !step.flags[1],"Death callback preflight");
+    dead.commit(step,active);
+    check(effect.engine->flag(3) && step.flags[1] && !resolveEffect(7,step,active,input).death,
+          "Duplicate death callback");
+    reject([&] { dead.commit(step,active); });
+    step = beginEffect(command);
+    effect.integers = {1};
+    reject([&] { resolveEffect(7,step,active,input); });
+    check(step.integers[0] == 0 && step.durationMs == 0,"Unsupported sync changed the live action");
+}
+
+void perception()
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    Inventory inventory;
+    inventory.holders[5].combatantType = CREATURE_TYPE_COMBATANT;
+    inventory.holders[7].combatantType = CREATURE_TYPE_COMBATANT;
+    ctx.inventory = &inventory;
+    PerceptionState seen;
+    ctx.perception = &seen;
+    ScriptObject target;
+    target.id = 7;
+    target.type = OBJECT_TYPE_CREATURE;
+    target.active = true;
+    ctx.lookupObject = [&](unsigned id){ return id == 7 ? &target : nullptr; };
+    Actor saved;
+    saved.stealth = 0;
+    ctx.savedActor = [&](unsigned id){ return id == 7 ? &saved : nullptr; };
+    float distance = 60;
+    ctx.location = [&](unsigned id) {
+        return ScriptLocation{4,{id == 7 ? distance : 0,0,id == 7 ? 70.f : 0.f},{1,0,0}};
+    };
+    bool visible = true;
+    ctx.roomsVisible = [&](unsigned,unsigned){ return visible; };
+    ctx.property = [](unsigned,int,int){ return 20.f; };
+    Hostility groups;
+    groups.set(5,7,1);
+    ctx.hostility = &groups;
+    ctx.groupMember = [](unsigned id){ return GroupMember{id}; };
+    auto test = [&]() {
+        return Program().eventArg(1).self().call(166,2).record("result")
+                        .run(ctx,AttackOrder::player(5,7).pending());
+    };
+    check(!test().locals[0].value,"Sixty metre exclusion");
+    visible = false;
+    distance = 59;
+    check(!test().locals[0].value,"Occluded target");
+    visible = true;
+    saved.stealth = 1;
+    auto hidden = test();
+    seen.apply(hidden.perception);
+    check(hidden.locals[0].value && !seen.contains(5,7) && seen.seenByParty.count(7),
+          "Stealthed hostile perception");
+    saved.stealth = 0;
+    const auto result = test();
+    seen.apply(result.perception);
+    check(result.queued.size() == 1 && result.queued[0].event.type == EVENT_TYPE_PERCEPTION_APPEAR &&
+          result.queued[0].event.integers == std::vector<int>{1,0,0,0} &&
+          seen.contains(5,7) && !test().locals[0].value,"Ordered perception event");
 }
 
 void orders()
@@ -352,6 +551,9 @@ int main() try
     events();
     threat();
     effectInputs();
+    linkedImpact();
+    effectStages();
+    perception();
     orders();
     actorInputs();
     activation();

@@ -1,5 +1,7 @@
 #include "effect.h"
 #include "indexed_pack.h"
+#include "Game/ScriptConstants.h"
+#include <algorithm>
 #include <set>
 
 namespace dao::vita::campaign {
@@ -82,6 +84,49 @@ void ActiveEffects::applyRemovals(const std::vector<EffectRemoval> &changes)
     // EndEffect invalidates the record. Preserve indices for later ordered
     // queries and the host's teardown callbacks.
     for (const auto &op : changes) byOwner.at(op.owner).at(op.index).invalid = true;
+}
+
+void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applications,
+                                   const std::vector<EffectRemoval> &removals) const
+{
+    validateRemovals(removals);
+    if (applications.size() > 256) throw std::runtime_error("Campaign effect application limit");
+    std::map<unsigned,std::size_t> counts;
+    for (const auto &op : applications) {
+        const auto &e = op.effect;
+        if (!op.dispatched || op.target == ~0u || e.type <= 0 ||
+            e.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
+            e.animationPriority > 0)
+            throw std::runtime_error("Unresolved campaign effect application");
+        auto it = byOwner.find(op.target);
+        const auto existing = it == byOwner.end() ? 0 : it->second.size();
+        if (++counts[op.target] + existing > maxEffects) throw std::runtime_error("Campaign effect list full");
+    }
+}
+
+void ActiveEffects::applyChanges(const std::vector<EffectApplication> &applications,
+                                const std::vector<EffectRemoval> &removals)
+{
+    validateChanges(applications,removals);
+    for (const auto &op : removals) byOwner.at(op.owner).at(op.index).invalid = true;
+    for (const auto &op : applications) {
+        auto &list = byOwner[op.target];
+        appended.try_emplace(op.target,list.size());
+        list.push_back(op.effect);
+    }
+}
+
+void ActiveEffects::discardFinished()
+{
+    // EffectsManager::Update drops started instant effects without
+    // raising REMOVE_EFFECT. Only non-animated instant applications
+    // enter this suffix. Saved records have their own time/visual state.
+    for (auto [owner,start] : appended) {
+        auto &list = byOwner.at(owner);
+        if (start > list.size()) throw std::runtime_error("Invalid campaign effect suffix");
+        list.resize(start);
+    }
+    appended.clear();
 }
 
 std::vector<std::uint8_t> ActiveEffects::encode(const std::vector<ActiveEffects> &saves)
