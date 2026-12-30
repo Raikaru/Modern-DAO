@@ -386,6 +386,15 @@ std::optional<Vec3> Physics::placeResident(Vec3 seed, const Capsule &cap,
     bool obstructed = false;
     if (const auto feet = standing(*this,seed,cap,&obstructed)) {
         if (distance2(*feet,seed)<=square(settings::stepOffset)) return feet;
+        // Initial SnapToGround uses GroundHeight, not a walking step.
+        // Some placed creatures start suspended above a slope. Only
+        // accept a longer drop at this XY when the navigation grid
+        // confirms the same floor within one controller's height.
+        const float drop = seed.z-feet->z;
+        if (drop>0 && drop<=cap.height+2*cap.radius) {
+            const auto z = grid.clearHeight(seed.x,seed.y,.5f*cap.radius);
+            if (z && std::abs(feet->z-*z)<=settings::stepOffset) return feet;
+        }
         return {};
     }
     if (!obstructed || grid.empty()) return {};

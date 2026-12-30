@@ -174,6 +174,16 @@ void residentPlacement()
     expect(!clear.physics().placeResident({0,2,1},cap,pack.placeables.navigation) &&
            !clear.physics().placeResident({0,7,0},cap,pack.placeables.navigation),
            "snap admitted an invalid level or an unsupported seed");
+    const Vec3 raised{3,3,.7f};
+    const auto landed = clear.physics().placeResident(raised,cap,pack.placeables.navigation);
+    auto higher = rows;
+    for (auto &row : higher) row.height = 32;
+    expect(landed && landed->x==3 && landed->y==3 && std::abs(landed->z)<.01f &&
+           !clear.physics().placeResident(raised,cap,{}) &&
+           !clear.physics().placeResident(raised,cap,{h,higher}) &&
+           !clear.physics().placeResident({3,3,3},cap,pack.placeables.navigation) &&
+           !clear.physics().placeResident({3,3,-.7f},cap,pack.placeables.navigation),
+           "initial grounding admitted a different floor or rejected a confirmed drop");
     rows[15].lastAndKind = 0x179;
     pack.placeables.navigation = {h,rows};
     Scene alternate(pack,1,&area);
