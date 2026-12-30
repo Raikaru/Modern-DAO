@@ -716,9 +716,16 @@ void Session::tick(Input controls, Physics::Clock clock)
         if (nextMode) nextMode.reset();
         else modeRequests.pop_front();
         if (requested!=ScriptConst::GM_INVALID && requested!=gameMode) {
-            previousMode=gameMode;
-            gameMode=requested;
-            ++totals.modeChanges;
+            // GameModeController::SwitchMode delivers the module callback
+            // synchronously before any creature advances in the new mode.
+            try {
+                setAreaMode(requested);
+            } catch (const std::runtime_error &error) {
+                failure=error.what();
+                ++totals.eventErrors;
+                say("CAMPAIGN MODE CHANGE UNAVAILABLE");
+            }
+            if (busy() || paused()) return;
         }
     }
     combat.tickCooldowns(1.f/30);
