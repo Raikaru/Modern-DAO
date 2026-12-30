@@ -7,6 +7,9 @@
 #include "EC/GameObjectProxy.h"
 #include "CGameObjectArray.h"
 #include "WorldDatabase.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/CampaignLookups.h"
+#endif
 
 // Game object type ids the exe compares against from memory (0x00B593FA..0x00B5940C,
 // immediately preceding L"CGameObject" at 0x00B59410 in GOG .rdata).
@@ -125,6 +128,14 @@ bool CGameObjectArray::RemoveObject(unsigned int id, CGameObject **out)
 bool CGameObjectArray::GetGameObject(unsigned int id, CGameObject **out)
 {
     *out = 0;
+#ifdef DAO_LINUX_ENGINE
+    if (dao::port::campaignLookups().objects)
+    {
+        *out = WorldDatabase::Get()->CachedGameObject(id);
+        if (*out)
+            return kGameObjectArraySuccess;
+    }
+#endif
     EC::WDObject *obj = WorldDatabase::Get()->FindObject(id, true);
     if (obj != 0)
     {

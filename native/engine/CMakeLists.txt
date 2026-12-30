@@ -199,9 +199,17 @@ set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
 
 
 if(BUILD_TESTING)
-    target_sources(dao_game PRIVATE ../tests/material_ranges.cpp)
-    set_property(SOURCE linuxmain.cpp APPEND PROPERTY COMPILE_DEFINITIONS DAO_MATERIAL_RANGE_TEST)
+    target_sources(dao_game PRIVATE ../tests/material_ranges.cpp ../tests/campaign_lookups.cpp)
+    set_property(SOURCE linuxmain.cpp APPEND PROPERTY COMPILE_DEFINITIONS DAO_CAMPAIGN_CPU_TESTS)
     add_test(NAME campaign_material_ranges COMMAND dao_game --material-range-check)
+    foreach(objects 0 1)
+        foreach(archives 0 1)
+            set(lookup_test campaign_lookups_${objects}_${archives})
+            add_test(NAME ${lookup_test} COMMAND dao_game --campaign-lookup-check)
+            set_tests_properties(${lookup_test} PROPERTIES
+                ENVIRONMENT "DAO_OBJECT_LOOKUP=${objects};DAO_ARCHIVE_SWEEP=${archives};DAO_MATERIAL_PLAN=1")
+        endforeach()
+    endforeach()
 
     if(DAO_CAMPAIGN_SCENARIOS)
         add_test(NAME campaign_denerim COMMAND "${Python3_EXECUTABLE}" -B

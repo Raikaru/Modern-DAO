@@ -4,7 +4,7 @@
 #include "PCH/GraphicsPCH.h"
 #include "Graphics/MaterialObjectInstance.h"
 #ifdef DAO_LINUX_ENGINE
-#include <cstdlib>
+#include "Port/CampaignLookups.h"
 #endif
 #include "Graphics/Material.h"
 #include "Graphics/MaterialSemantic.h"
@@ -508,15 +508,6 @@ namespace
 {
 using BindingSlot = dao::port::MaterialBindings::Slot;
 
-bool useOrderedBindings()
-{
-    static const bool enabled = [] {
-        const char *setting = std::getenv("DAO_MATERIAL_PLAN");
-        return !setting || setting[0] != '0';
-    }();
-    return enabled;
-}
-
 // Follow providers on every draw. They may borrow values, and empty
 // overrides fall back to the material's current defaults.
 template<unsigned Kind, class Providers, class Defaults>
@@ -589,7 +580,7 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
         if (cur != end && defaults)
         {
             bindings.start(defaults, defaults->parameterRevision);
-            ordered = bindings.beginPass(useOrderedBindings() ? pass->parameterLayout : 0,
+            ordered = bindings.beginPass(dao::port::campaignLookups().materials ? pass->parameterLayout : 0,
                                          static_cast<unsigned>(end - cur));
         }
 #endif

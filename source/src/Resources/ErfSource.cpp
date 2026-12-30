@@ -1,5 +1,8 @@
 #include "PCH/ResourcesPCH.h"
 #include "Port/Utf16.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/CampaignLookups.h"
+#endif
 #include "ECBase/AssignCursor.h"
 #include "CBWCBlowFish.h"
 #include "ECResMan/ErfSource.h"
@@ -244,6 +247,13 @@ ECResMan::ErfSource::~ErfSource()
 // FUNCTION: 0x004D0D70
 bool ECResMan::ErfSource::Empty(bool a, bool b)
 {
+#ifdef DAO_LINUX_ENGINE
+    // SweepClosedSources holds the manager lock, which also serializes
+    // ReleaseSourceRef and Close. Only a closed archive can have work
+    // here. Keep the source lock below for every map access.
+    if (dao::port::campaignLookups().archives && !closed)
+        return true;
+#endif
     bool all = true;
     if (!Lock(true))
         return true;

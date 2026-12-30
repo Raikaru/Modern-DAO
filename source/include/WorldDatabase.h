@@ -59,7 +59,11 @@ class WorldDatabase : public ECBase::ECHashMap<unsigned int, EC::WDObject *>
 
     IdPool *idPools[3]; // +0x30
 #if defined(DAO_LINUX_ENGINE)
+    // A borrowed game object has the same lifetime as GetGameObject's
+    // result. A miss still needs the normal map and reference path.
+    CGameObject *CachedGameObject(unsigned id) const;
+
   private:
-    dao::port::ObjectIndex<EC::WDObject> activeIds;
+    dao::port::ObjectIndex<EC::GameObjectProxy> activeIds;
 #endif
 };

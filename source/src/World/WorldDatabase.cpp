@@ -5,6 +5,9 @@
 #include "WorldDatabase.h"
 #include "CClientExoApp.h"
 #include "EC/GameObjectProxy.h"
+#ifdef DAO_LINUX_ENGINE
+#include <typeinfo>
+#endif
 #include "ECResMan/ResourceSource.h"
 #include "Resources.h"
 #include "Gff4/FieldTypeCode.h"
@@ -396,6 +399,21 @@ bool WorldDatabase::TakeId(unsigned int id, int group)
     return result;
 }
 
+#ifdef DAO_LINUX_ENGINE
+CGameObject *WorldDatabase::CachedGameObject(unsigned id) const
+{
+    if (id == 0xffffffff)
+        return nullptr;
+    auto *proxy = activeIds.find(id);
+    // GetGameObject increments the proxy's reference count, reads its
+    // object and immediately releases it. For an ordinary live proxy
+    // those operations cancel. Preserve the release path at both limits.
+    if (!proxy || proxy->refCount == 0 || proxy->refCount == ~0u)
+        return nullptr;
+    return proxy->GetObject();
+}
+#endif
+
 // FUNCTION: 0x004D5EB0
 EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
 {
@@ -513,8 +531,10 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
         }
         proxy->SetId(id);
 #if defined(DAO_LINUX_ENGINE)
-        if (insert(std::make_pair(id, proxy)).second)
-            activeIds.insert(id, proxy);
+        // Only exact proxies have the side-effect-free reference methods
+        // assumed by CachedGameObject. Custom subclasses use the map.
+        if (insert(std::make_pair(id, proxy)).second && typeid(*proxy) == typeid(EC::GameObjectProxy))
+            activeIds.insert(id, static_cast<EC::GameObjectProxy *>(proxy));
 #else
         insert(std::make_pair(id, proxy));
 #endif

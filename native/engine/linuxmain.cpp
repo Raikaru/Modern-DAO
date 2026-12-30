@@ -14,12 +14,13 @@
 #include "Physics/PhysicsManager.h"
 #include "Rect.h"
 #include "CClientOptions.h"
+#include "Port/CampaignLookups.h"
 
 #ifdef DAO_CAMPAIGN_SCENARIOS
 namespace dao::bench { void updateScenario(); }
 #endif
-#ifdef DAO_MATERIAL_RANGE_TEST
-namespace dao::bench { int materialRangeCheck(); }
+#ifdef DAO_CAMPAIGN_CPU_TESTS
+namespace dao::bench { int materialRangeCheck(); int campaignLookupCheck(); }
 #endif
 #ifdef DAO_PHYSICS_BINDING_TEST
 namespace dao::bench { int physicsBindingCheck(); }
@@ -467,9 +468,17 @@ try
 {
     std::setlocale(LC_CTYPE, "");
     std::setvbuf(stderr, nullptr, _IONBF, 0);
-#ifdef DAO_MATERIAL_RANGE_TEST
+    if (std::getenv("DAO_OBJECT_LOOKUP") && std::getenv("DAO_ARCHIVE_SWEEP"))
+    {
+        const auto &options = dao::port::campaignLookups();
+        std::fprintf(stderr, "bench: object_lookup=%d archive_sweep=%d material_plan=%d\n",
+                     int(options.objects), int(options.archives), int(options.materials));
+    }
+#ifdef DAO_CAMPAIGN_CPU_TESTS
     if (argc == 2 && std::strcmp(argv[1], "--material-range-check") == 0)
         return dao::bench::materialRangeCheck();
+    if (argc == 2 && std::strcmp(argv[1], "--campaign-lookup-check") == 0)
+        return dao::bench::campaignLookupCheck();
 #endif
 #ifdef DAO_PHYSICS_BINDING_TEST
     if (argc == 2 && std::strcmp(argv[1], "--physics-binding-check") == 0)
