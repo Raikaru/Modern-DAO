@@ -90,6 +90,9 @@ struct NearestQuery {
     unsigned source{~0u}, types{~0u}, count{1};
     std::string tag;
     bool living{}, perceived{}, includeSource{};
+    // Run these during selection, before truncating to the requested
+    // count. They can see the current script's pending changes.
+    std::function<bool(unsigned)> relation, seen;
 };
 struct AreaContext {
     ScriptObject owner, area, module;
@@ -195,6 +198,12 @@ struct CreatureSound {
     unsigned actor;
     int soundSet;
     float volume;
+};
+struct OverlayAnimation {
+    unsigned actor;
+    int animation;
+    bool flag;
+    float blend;
 };
 struct ActivationAnimation {
     unsigned object;
@@ -303,6 +312,8 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
     std::vector<AreaAudioChange> audio;
     std::vector<CreatureSound> soundSets;
+    // The animation host skips overlays if the current state is 1.
+    std::vector<OverlayAnimation> overlays;
     // The display layer checks attacker hostility and screen bounds.
     // SignalDamage only requests an indicator, never a health change.
     std::vector<std::pair<unsigned,unsigned>> damageIndicators;

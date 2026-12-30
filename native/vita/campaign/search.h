@@ -19,7 +19,7 @@ struct SearchObject {
     std::optional<bool> alive={}, perceived={};
 };
 
-// Mirrors CCArea::GetNearestObjects for searches by tag. The active area
+// Mirrors CCArea::GetNearestObjects for object searches. The active area
 // stores objects in X order. The engine alternates both sides in pairs
 // and keeps earlier hits when two squared distances are equal.
 inline std::vector<unsigned> areaSearch(std::vector<SearchObject> objects,const NearestQuery &query)
@@ -41,6 +41,7 @@ inline std::vector<unsigned> areaSearch(std::vector<SearchObject> objects,const 
         // An explicit tag can name inactive objects. An empty filter
         // selects active objects only.
         if (query.tag.empty() ? !o.active : !world::equal(query.tag,o.tag)) return;
+        if (query.relation && !query.relation(o.id)) return;
         const float x=o.position.x-origin.x, y=o.position.y-origin.y, z=o.position.z-origin.z;
         const float distance=(x*x+y*y)+z*z;
         if (hits.size()==count && distance>=hits.back().first) return;
@@ -49,8 +50,12 @@ inline std::vector<unsigned> areaSearch(std::vector<SearchObject> objects,const 
             if (!*o.alive) return;
         }
         if (query.perceived) {
-            if (!o.perceived) throw UnsupportedScript("Missing perception for area search");
-            if (!*o.perceived) return;
+            if (query.seen) {
+                if (!query.seen(o.id)) return;
+            } else {
+                if (!o.perceived) throw UnsupportedScript("Missing perception for area search");
+                if (!*o.perceived) return;
+            }
         }
         if (hits.size()==count) hits.pop_back();
         auto slot=std::upper_bound(hits.begin(),hits.end(),distance,

@@ -36,6 +36,9 @@ enum AreaCommand {
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
     GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681, SetCurrentEffectValid = 682,
+    GetPackageAI = 318, GetCombatState = 526, EventFloat = 115, SetEventFloat = 116,
+    IsPerceiving = 170, PlayOverlayAnimation = 196,
+    IsImmortal = 219,
     IsPackageLoaded = 862, TriggerPerception = 166, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
@@ -77,6 +80,7 @@ enum AreaCommand {
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
+    GetNearest = 433, GetNearestByGroup = 436, GetNearestByHostility = 127,
     GetArea = 223, GetModule = 224, GetPlaceableState = 286, SetPlaceableState = 287, SetLoadHint = 322,
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
@@ -608,6 +612,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         // EffectsManager::ApplyEffect handles native effect types first.
         // Other effects run the target's script before joining its list.
         // A script must never observe an unresolved native effect as live.
+        if (value.type == 6 && value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
+            // ApplyCameraShake forwards the four floats and duration to
+            // the presentation layer. No actor event is raised here.
+            applied.push_back({target,std::move(value),true});
+            return;
+        }
         if (type != ScriptConst::OBJECT_TYPE_CREATURE || value.type < 12 ||
             value.type == 0x3f8 || value.type == 0x415 ||
             value.durationType != ScriptConst::EFFECT_DURATION_TYPE_INSTANT || value.animationPriority > 0)
@@ -631,6 +641,9 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             } else if (id == SetObject) {
                 if (index >= value.objects.size()) value.objects.resize(index+1, ~0u);
                 value.objects[index] = object();
+            } else if (id == SetEventFloat) {
+                if (index >= value.floats.size()) value.floats.resize(index+1);
+                value.floats[index] = real();
             } else {
                 if (index >= value.integers.size()) value.integers.resize(index+1);
                 value.integers[index] = integer();
@@ -1010,13 +1023,17 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!creature(first) || !creature(second)) return false;
         return groups().hostile(membership(first), membership(second));
     }
+    bool perceived(unsigned observer, unsigned target) const
+    {
+        if (!context.perception) throw UnsupportedScript("Missing observer perception state");
+        if (context.perception->contains(observer,target)) return true;
+        for (const auto &change : out.perception)
+            if (change.observer == observer && change.target == target && change.remembered) return true;
+        return false;
+    }
     bool perceive(unsigned observer, unsigned target)
     {
-        if (observer == target || !creature(observer) || !creature(target)) return false;
-        if (!context.perception) throw UnsupportedScript("Missing observer perception state");
-        if (context.perception->contains(observer,target)) return false;
-        for (const auto &change : out.perception)
-            if (change.observer == observer && change.target == target && change.remembered) return false;
+        if (observer == target || !creature(observer) || !creature(target) || perceived(observer,target)) return false;
         if (!context.location) throw UnsupportedScript("Missing object location lookup");
         const auto a = context.location(observer), b = context.location(target);
         if (!a || !b || a->area != b->area || !activeObject(target)) return false;
@@ -1276,7 +1293,8 @@ public:
         const auto &a = *static_cast<const AreaEvent *>(left);
         const auto &b = *static_cast<const AreaEvent *>(right);
         return a.type == b.type && a.creator == b.creator && a.target == b.target &&
-               a.integers == b.integers && a.objects == b.objects && a.strings == b.strings;
+               a.integers == b.integers && a.objects == b.objects && a.strings == b.strings &&
+               a.floats == b.floats;
     }
 
     AreaEffects finish()
@@ -1347,6 +1365,12 @@ public:
             vm.StackPushInteger(std::find(names.begin(),names.end(),name) != names.end());
             break;
         }
+        case IsPerceiving: {
+            arity(2);
+            const auto observer = object(), target = object();
+            vm.StackPushInteger(creature(observer) && perceived(observer,target));
+            break;
+        }
         case TriggerPerception: {
             arity(2);
             const auto observer = object(), target = object();
@@ -1392,6 +1416,17 @@ public:
                 count = context.pendingCommandCount(actor);
             }
             vm.StackPushInteger(int(count));
+            break;
+        }
+        case IsImmortal: {
+            arity(1);
+            const auto actor = object();
+            if (!ccObject(actor)) vm.StackPushInteger(0);
+            else {
+                const auto value = context.immortal ? context.immortal(actor) : std::nullopt;
+                if (!value) throw UnsupportedScript("Missing object immortality");
+                vm.StackPushInteger(*value);
+            }
             break;
         }
         case HasDeathEffect: {
@@ -1473,6 +1508,25 @@ public:
             }
             break;
         }
+        case GetPackageAI: {
+            arity(1);
+            const auto actor = object();
+            if (!creature(actor)) vm.StackPushInteger(0);
+            else {
+                const auto &holders = inventory().holders;
+                const auto it = holders.find(actor);
+                if (it == holders.end() || !it->second.packageAI) throw UnsupportedScript("Missing AI package");
+                vm.StackPushInteger(*it->second.packageAI);
+            }
+            break;
+        }
+        case GetCombatState: {
+            arity(1);
+            const auto actor = object();
+            const auto *state = creature(actor) ? combatState(actor) : nullptr;
+            vm.StackPushInteger(state ? state->combatState : 0);
+            break;
+        }
         case GetAttackTarget: {
             arity(1);
             const auto actor = object();
@@ -1523,6 +1577,17 @@ public:
             if (creature(actor) && combatState(actor)) effect = editCombat(actor).takeImpact(key);
             if (effect) pushEffect(std::move(*effect));
             else if (!vm.StackPushEngineStructure(effectKind,nullptr)) invalid();
+            break;
+        }
+        case PlayOverlayAnimation: {
+            arity(3);
+            const auto actor = object();
+            const int animation = integer();
+            const bool flag = integer() != 0;
+            if (ccObject(actor)) {
+                if (out.overlays.size() >= 512) throw std::runtime_error("Overlay animation limit");
+                out.overlays.push_back({actor,animation,flag,5.f});
+            }
             break;
         }
         case SignalDamage: {
@@ -1725,7 +1790,7 @@ public:
         case EventType: arity(1); vm.StackPushInteger(eventValue()->type); break;
         case EventCreator: arity(1); vm.StackPushObject(int(eventValue()->creator)); break;
         case EventTarget: arity(1); vm.StackPushObject(int(eventValue()->target)); break;
-        case EventInteger: case EventObject: case EventString: {
+        case EventInteger: case EventObject: case EventString: case EventFloat: {
             arity(2);
             const auto &event = *eventValue();
             const auto index = std::size_t(integer());
@@ -1733,10 +1798,12 @@ public:
                 vm.StackPushInteger(index < event.integers.size() ? event.integers[index] : 0);
             else if (id == EventObject)
                 vm.StackPushObject(index < event.objects.size() ? int(event.objects[index]) : -1);
+            else if (id == EventFloat)
+                vm.StackPushFloat(index < event.floats.size() ? event.floats[index] : 0.f);
             else pushText(index < event.strings.size() ? event.strings[index].c_str() : "");
             break;
         }
-        case SetCreator: case SetEventType: case SetInteger: case SetObject: case SetString:
+        case SetCreator: case SetEventType: case SetInteger: case SetObject: case SetString: case SetEventFloat:
             arity(id == SetCreator || id == SetEventType ? 2 : 3);
             updateEvent(id);
             break;
@@ -2124,20 +2191,37 @@ public:
             vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
             break;
         }
-        case GetSingleNearestByTag: case GetNearestByTag: {
+        case GetSingleNearestByTag: case GetNearestByTag: case GetNearest:
+        case GetNearestByGroup: case GetNearestByHostility: {
             const bool single=id==GetSingleNearestByTag;
-            if (single ? argc!=3 : (argc!=6 && argc!=7)) invalid();
+            const int required = id == GetNearest ? 5 : 6;
+            if (single ? argc!=3 : (argc!=required && argc!=required+1)) invalid();
             if (!context.nearest) throw UnsupportedScript("Missing area search");
             NearestQuery query;
             query.source=object();
-            query.tag=text();
+            if (single || id == GetNearestByTag) query.tag=text();
+            if (id == GetNearestByGroup) {
+                const int group = integer();
+                if (group != -1) query.relation = [this,group](unsigned target) {
+                    return membership(target).group == unsigned(group);
+                };
+            }
+            if (id == GetNearestByHostility && integer()) {
+                query.relation = [this,source = query.source](unsigned target) {
+                    return hostile(target,source);
+                };
+            }
             if (!single) {
                 query.types=unsigned(integer());
                 query.count=unsigned(std::max(1,integer()));
                 query.living=integer()!=0;
                 query.perceived=integer()!=0;
+                if (query.perceived && context.perception)
+                    query.seen = [this,source = query.source](unsigned target) {
+                        return perceived(source,target);
+                    };
             }
-            if (single || argc==7) query.includeSource=integer()!=0;
+            if (single || argc==required+1) query.includeSource=integer()!=0;
             const auto hits=context.nearest(query);
             if (hits.size()>query.count) invalid();
             if (single) vm.StackPushObject(hits.empty() ? -1 : int(hits.front()));

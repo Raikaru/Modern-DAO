@@ -65,7 +65,7 @@ struct ActiveEffects {
     void applyChanges(const std::vector<EffectApplication> &, const std::vector<EffectRemoval> &);
     // Call once before the next simulation step, after all callbacks.
     // Only runtime additions can be reclaimed. Saved indices stay stable.
-    void discardFinished();
+    void discardFinished(unsigned elapsedMs = 0);
     static ActiveEffects read(const std::string &path, unsigned slot);
     static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);
 private:

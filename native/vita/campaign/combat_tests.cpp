@@ -106,9 +106,11 @@ void threat()
 void effectInputs()
 {
     CombatState combat;
+    combat.begin(AttackOrder::player(5,7)).combatState = 1;
     auto ctx = fixture(combat);
     Inventory inventory;
     inventory.holders[5].plotObject = true;
+    inventory.holders[5].packageAI = 8;
     ctx.inventory = &inventory;
     ActiveEffects state;
     ctx.effects = &state;
@@ -138,6 +140,14 @@ void effectInputs()
     check(out.locals.size() == 7 && out.locals[0].value == 17 && out.locals[1].value &&
           out.locals[2].value && out.locals[3].value && out.locals[4].value == 17 &&
           out.locals[5].value == 120 && out.locals[6].value == 13, "Host effect script inputs");
+    auto data = Program()
+        .integer(2).scalar(19.5f).integer(2).call(108,0).call(116,3).call(115,2).call(49,1).record("copy")
+        .integer(2).call(108,0).call(115,2).call(49,1).record("source")
+        .self().call(318,1).record("package_ai")
+        .self().call(526,1).record("combat")
+        .run(ctx,event);
+    check(data.locals.size() == 4 && data.locals[0].value == 19 && data.locals[1].value == 0 &&
+          data.locals[2].value == 8 && data.locals[3].value == 1,"Typed events and combat reads");
     list.push_back(dying);
     check(state.topAnimation(5) == &list.back(),"Latest top animation");
     list.back().invalid = true;
@@ -214,6 +224,16 @@ void linkedImpact()
     state.discardFinished();
     state.discardFinished();
     check(list.size() == 1 && list[0].id == 31 && list[0].invalid,"Saved effect indices changed");
+    ScriptEffect shake;
+    shake.type = 6;
+    shake.durationType = EFFECT_DURATION_TYPE_TEMPORARY;
+    shake.durationMs = 50;
+    state.applyChanges({EffectApplication{7,shake,true}},{});
+    state.applyChanges(out.applications,{});
+    state.discardFinished(33);
+    check(list.size() == 2 && list[1].elapsedMs == 33 && list[1].type == 6,"Timed camera cue");
+    state.discardFinished(17);
+    check(list.size() == 1 && list[0].id == 31,"Timed camera expiry");
     impact.durationType = 2;
     impact.type = 7;
     reject([&] { dispatch(Program()); });

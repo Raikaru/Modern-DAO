@@ -57,6 +57,7 @@ struct ItemHolder {
     unsigned nameId{~0u};
     std::string nameOverride;
     std::optional<bool> plotObject;
+    std::optional<int> packageAI;
 };
 
 struct Inventory {

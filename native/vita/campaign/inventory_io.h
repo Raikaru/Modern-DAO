@@ -106,7 +106,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.nameId != ~0u || !row.nameOverride.empty()) << 8) |
                             (unsigned(bool(row.plotObject)) << 9) |
                             (unsigned(row.plotObject.value_or(false)) << 10) |
-                            (unsigned(row.orders && row.orders->subactions) << 11);
+                            (unsigned(row.orders && row.orders->subactions) << 11) |
+                            (unsigned(bool(row.packageAI)) << 12);
         out.number(fields);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
@@ -134,6 +135,7 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             out.number(row.nameId);
             out.write(row.nameOverride);
         }
+        if (row.packageAI) out.number(*row.packageAI);
         out.number(row.capacity);
         out.count(row.equipped);
         for (const auto &e : row.equipped) {
@@ -184,7 +186,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count(4095);
+        const auto fields = in.count(8191);
         require(!(fields & 1024) || (fields & 512));
         require(!(fields & 2048) || (fields & 128));
         if (fields & 512) row.plotObject = bool(fields & 1024);
@@ -217,6 +219,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             row.nameOverride = getNameOverride(in);
             require(row.nameId != ~0u || !row.nameOverride.empty());
         }
+        if (fields & 4096) row.packageAI = int(in.number());
         row.capacity = int(in.number());
         for (auto i = in.count(510); i; --i)
             row.equipped.push_back({in.number(),in.count(254),in.count(1)});

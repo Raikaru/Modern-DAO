@@ -16,6 +16,7 @@ struct AreaEvent {
     // EffectsManager attaches a borrowed pointer to APPLY/REMOVE_EFFECT
     // during dispatch. A portable event owns a stable read-only copy.
     std::shared_ptr<const ScriptEffect> attachedEffect;
+    std::vector<float> floats;
 };
 struct Signal {
     unsigned source, recipient;

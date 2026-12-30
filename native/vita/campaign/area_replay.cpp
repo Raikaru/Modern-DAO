@@ -274,7 +274,7 @@ struct AttackTotals {
             testEvent(input,trial,next.event);
         }
     }
-    void sample(AreaContext context, const Scene &scene, unsigned rounds)
+    void sample(AreaContext context, const Scene &scene, unsigned rounds, bool enemies)
     {
         check(context.hostility && context.groupMember && context.inventory && context.bank &&
               context.worksheets && context.effects && context.statistics && context.lookupObject,
@@ -282,16 +282,34 @@ struct AttackTotals {
         // Continue the original RNG streams across orders. Each trial
         // reads the original saved positions and living actors.
         adventure::GameRandom random{{10000000,10000001,10000002,10000003}};
-        for (const auto &member : context.party) {
-            auto attacker = scene.registry.objects.find(member.id);
+        auto inParty = [&](unsigned id) {
+            return std::any_of(context.party.begin(),context.party.end(),[=](const auto &m) { return m.id == id; });
+        };
+        std::vector<unsigned> candidates;
+        if (!enemies) {
+            for (const auto &member : context.party) candidates.push_back(member.id);
+        } else {
+            for (const auto &[id,obj] : scene.registry.objects) {
+                if (obj.type != ScriptConst::OBJECT_TYPE_CREATURE || !obj.active ||
+                    !scene.groups.count(id) || !scene.positions.count(id) || inParty(id)) continue;
+                const auto source = context.groupMember(id);
+                for (const auto &target : context.party)
+                    if (context.hostility->hostile(source,context.groupMember(target.id))) {
+                        candidates.push_back(id);
+                        break;
+                    }
+            }
+        }
+        for (auto member : candidates) {
+            auto attacker = scene.registry.objects.find(member);
             if (attacker == scene.registry.objects.end() || !attacker->second.active) continue;
-            auto health = scene.alive.find(member.id);
+            auto health = scene.alive.find(member);
             if (health == scene.alive.end() || !health->second) continue;
             ++actors;
             context.owner = attacker->second;
-            const auto group = context.groupMember(member.id);
+            const auto group = context.groupMember(member);
             try {
-                const auto setup = AttackSetup::load(context,member.id);
+                const auto setup = AttackSetup::load(context,member);
                 ++loadouts;
                 ranged += setup.ranged;
             } catch (const UnsupportedScript &e) {
@@ -299,14 +317,15 @@ struct AttackTotals {
                 continue;
             }
             for (const auto &[target,row] : scene.registry.objects) {
+                if (enemies && !inParty(target)) continue;
                 if (row.type != ScriptConst::OBJECT_TYPE_CREATURE || !row.active ||
-                    !scene.groups.count(target) || !scene.positions.count(target)) continue;
+                    (!scene.groups.count(target) && !inParty(target)) || !scene.positions.count(target)) continue;
                 if (!context.hostility->hostile(group,context.groupMember(target))) continue;
                 auto alive = scene.alive.find(target);
                 if (alive == scene.alive.end()) { ++unknownHealth; continue; }
                 if (!alive->second) continue;
                 ++hostiles;
-                const auto order = AttackOrder::player(member.id,target);
+                const auto order = enemies ? AttackOrder{member,target,0,false} : AttackOrder::player(member,target);
                 for (unsigned round = 0; round < rounds; ++round) {
                     auto input = context;
                     AttackTrial trial(input);
@@ -314,14 +333,16 @@ struct AttackTotals {
                     const auto prior = consumed;
                     input.random.resize(128);
                     for (auto &word : input.random) word = preview.next();
-                    // Isolated manual order, with no follow-up orders behind it.
+                    // Isolated order, with no follow-up orders behind it.
                     input.pendingCommandCount = [](unsigned) { return 0u; };
-                    testEvent(input,trial,order.added());
-                    testEvent(input,trial,order.received());
+                    if (order.playerIssued) {
+                        testEvent(input,trial,order.added());
+                        testEvent(input,trial,order.received());
+                    }
                     trial.combat.begin(order);
                     if (testEvent(input,trial,order.pending())) {
                         for (unsigned hand : {0u,1u}) {
-                            const auto signal = trial.combat.find(member.id)->impact(hand);
+                            const auto signal = trial.combat.find(member)->impact(hand);
                             if (!signal) continue;
                             ++records;
                             ++results[signal->event.integers.at(0)];
@@ -488,7 +509,8 @@ int replayAreas(int argc, char **argv)
         arg += 2;
     }
     const bool crossings = arg < argc && std::string_view(argv[arg]) == "--triggers";
-    const bool attacks = arg < argc && std::string_view(argv[arg]) == "--attacks";
+    const bool enemies = arg < argc && std::string_view(argv[arg]) == "--enemy-attacks";
+    const bool attacks = enemies || (arg < argc && std::string_view(argv[arg]) == "--attacks");
     if (crossings || attacks) ++arg;
     unsigned rounds = 1;
     if (attacks && arg+2 <= argc && std::string_view(argv[arg]) == "--rounds") {
@@ -520,7 +542,7 @@ int replayAreas(int argc, char **argv)
         std::fprintf(stderr, "usage: dao_interaction_replay PRIVATE.dva AREAS PRIVATE.dvi "
                      "[--module PRIVATE.dvm [--plots PRIVATE.dvp PRIVATE.dvs]] "
                      "[--tables PRIVATE.dvg] [--talk SINGLE.tlk CORE.tlk] [--dialogs PRIVATE.dvc] "
-                     "[--triggers | --attacks [--rounds N]] "
+                     "[--triggers | --attacks | --enemy-attacks] [--rounds N] "
                      "[AREA_RESOURCE | --objects PRIVATE.dvo INDEX [--effects PRIVATE.dve]]\n");
         return 2;
     }
@@ -659,7 +681,7 @@ int replayAreas(int argc, char **argv)
                    effects ? &*effects : nullptr);
         if (saved) saved->applyPlacements(area, saved->match(area));
         if (attacks) {
-            combat.sample(current,scene,rounds);
+            combat.sample(current,scene,rounds,enemies);
             continue;
         }
         for (size_t i = 1; i < area.objects.size(); ++i) {

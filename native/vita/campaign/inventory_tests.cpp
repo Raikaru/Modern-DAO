@@ -75,6 +75,8 @@ void ownership()
     orders.pending.front().strings = {"order"};
     data.holders.at(5).plotObject = false;
     data.holders.at(6).plotObject = true;
+    data.holders.at(5).packageAI = 0;
+    data.holders.at(6).packageAI = 7;
     auto &step = orders.subactions.emplace().emplace_back();
     step.type = 51;
     step.uninterruptible = true;
@@ -115,6 +117,8 @@ void ownership()
           s.objects == step.objects, "Saved subaction and stage arguments");
     check(actor.plotObject == false && restored.holders.at(6).plotObject == true &&
           !restored.holders.at(9).plotObject, "Creature plot status");
+    check(actor.packageAI == 0 && restored.holders.at(6).packageAI == 7 &&
+          !restored.holders.at(9).packageAI, "Creature AI package");
     check(restored.items.at(20).traits->hasRunes == true && restored.items.at(21).traits->hasRunes == false &&
           !restored.items.at(23).traits->hasRunes, "Socket state round trip");
     check(restored.items.at(22).nameOverride == "caf\xc3\xa9" &&

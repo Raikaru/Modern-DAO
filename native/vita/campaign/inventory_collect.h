@@ -221,6 +221,11 @@ class InventoryCollector {
         auto label = root.find("LocName");
         if (label != root.end()) displayName(actor,row,templateName(source,label->second));
         else displayName(actor,row);
+        actor.packageAI = 0;
+        if (auto it = root.find("PackageAI"); it != root.end()) {
+            require(it->second.word(0) == 5,"Invalid creature AI package");
+            actor.packageAI = int(it->second.word(8));
+        }
         if (!actor.rank) {
             actor.rank = 0;
             if (auto it = root.find("Rank"); it != root.end()) {
