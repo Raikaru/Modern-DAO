@@ -104,7 +104,8 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                              e.type >= 12 && e.type != 0x3f8 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
-                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY);
+                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
+                                            e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool death = e.type == 7 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH &&
                            (e.invalid || (e.animationPriority == 999 && e.animation != 0 && e.engine));
         if (!op.dispatched || op.target == ~0u ||

@@ -65,7 +65,7 @@ enum AreaCommand {
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
-    Abs = 26, GetTime = 705,
+    Abs = 26, FAbs = 27, GetTime = 705,
     StringToInt = 51, FloatToString = 52, ObjectToString = 54, VectorToString = 55,
     IntToHexString = 57, HexStringToInt = 58, ClearAllCommands = 538,
     SetRoamLocation = 824, SetRoamRadius = 825, GetRoamLocation = 826,
@@ -752,7 +752,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         if (!context.effects) throw UnsupportedScript("Missing live effect state");
         const bool instant = value.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT;
-        if (!instant && value.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY)
+        if (!instant && value.durationType != ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY &&
+            value.durationType != ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)
             throw UnsupportedScript("Unsupported visual duration " + std::to_string(value.durationType));
         if (activeObject(target)) {
             if (instant && !context.modelLod) throw UnsupportedScript("Missing effect model LOD");
@@ -3019,6 +3020,7 @@ public:
             pushText(value);
             break;
         }
+        case FAbs: arity(1); vm.StackPushFloat(std::fabs(real())); break;
         case Abs: {
             arity(1);
             const auto n = integer();

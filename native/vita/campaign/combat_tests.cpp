@@ -411,6 +411,19 @@ void effectInputs()
     ctx.modelLod = [](unsigned){ return 3u; };
     auto hidden = visual();
     check(hidden.applications.at(0).effect.invalid && !hidden.locals.at(1).value,"Instant effect LOD");
+    ActiveEffects permanent;
+    ctx.effects = &permanent;
+    auto persistent = Program().integer(18).scalar(0).integer(EFFECT_DURATION_TYPE_PERMANENT)
+                               .integer(17).self().self().call(635,6).run(ctx);
+    permanent.applyChanges(persistent.applications,{});
+    permanent.discardFinished(1000);
+    check(permanent.byOwner.at(5).size() == 1 && permanent.byOwner.at(5).front().engine,
+          "Permanent visual survives elapsed time and distant LOD");
+    auto clear = Program().self().integer(18).integer(4).self().call(593,4).run(ctx);
+    permanent.applyChanges({},clear.removals);
+    permanent.discardFinished(0);
+    check(permanent.byOwner.at(5).empty(),"Permanent visual removed without scripted effect event");
+    ctx.effects = &state;
     list.push_back(dying);
     check(state.topAnimation(5) == &list.back(),"Latest top animation");
     list.back().invalid = true;

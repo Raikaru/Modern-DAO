@@ -158,6 +158,8 @@ void tutorial()
 
 void conversions()
 {
+    auto magnitude = Program{}.scalar(-2.5f).call(27,1).text("x").self().call(67,3).run(source());
+    check(magnitude.reals.at(0).value == 2.5f, "Floating-point absolute value");
     auto hex = Program{}.integer(-1).call(57,1).text("a").self().call(70,3)
                         .integer(26).call(57,1).text("b").self().call(70,3).run(source());
     check(hex.strings.at(0).value == "0xffffffff" && hex.strings.at(1).value == "0x0000001a",
