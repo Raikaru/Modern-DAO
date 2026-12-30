@@ -223,20 +223,7 @@ std::vector<unsigned> Session::effectOwners(unsigned creator) const
 
 std::optional<bool> Session::alive(const campaign::AreaContext &read, unsigned id) const
 {
-    const int hp=ScriptConst::PROPERTY_DEPLETABLE_HEALTH;
-    if (statistics) {
-        try {
-            return statistics->get(read,{},id,hp,ScriptConst::PROPERTY_VALUE_CURRENT)>=1.f;
-        } catch (const campaign::UnsupportedScript &) {
-            // Legacy DVI records can expose current HP without stat inputs.
-        }
-    }
-    if (const auto *source=actor(id)) {
-        for (const auto &p : source->properties) if (p.id==hp) return p.current>=1.f;
-        for (const auto &r : source->saved)
-            if (r.list==campaign::SavedStat::List::ordinary && r.id==unsigned(hp) && r.current)
-                return *r.current>=1.f;
-    }
+    if (const auto hp=currentHealth(read,id)) return *hp>=1.f;
     return {};
 }
 

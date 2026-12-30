@@ -11,6 +11,32 @@ void Session::applyDeath(const campaign::AreaEffects &effects)
     if (effects.deathHint) deathHintRef=*effects.deathHint;
 }
 
+std::optional<float> Session::currentHealth(const campaign::AreaContext &read,unsigned id) const
+{
+    const int hp=ScriptConst::PROPERTY_DEPLETABLE_HEALTH;
+    if (statistics) {
+        try {
+            return statistics->get(read,{},id,hp,ScriptConst::PROPERTY_VALUE_CURRENT);
+        } catch (const campaign::UnsupportedScript &) {
+            // Legacy DVI records can expose current HP without stat inputs.
+        }
+    }
+    if (const auto *source=actor(id)) {
+        for (const auto &p : source->properties) if (p.id==hp) return p.current;
+        for (const auto &r : source->saved)
+            if (r.list==campaign::SavedStat::List::ordinary && r.id==unsigned(hp) && r.current)
+                return *r.current;
+    }
+    return {};
+}
+
+std::optional<float> Session::health(unsigned id) const
+{
+    campaign::AreaContext read;
+    read.savedActor=[this](unsigned actorId) { return actor(actorId); };
+    return currentHealth(read,id);
+}
+
 std::optional<float> Session::experience(unsigned id) const
 {
     if (!statistics || !actor(id)) return {};
@@ -35,9 +61,8 @@ bool Session::incapacitated(unsigned id) const
                 if (!effect.invalid && effect.type==7 &&
                     effect.durationType==ScriptConst::EFFECT_DURATION_TYPE_DEATH) return true;
     }
-    campaign::AreaContext read;
-    read.savedActor=[this](unsigned actorId) { return actor(actorId); };
-    return !alive(read,id).value_or(true);
+    const auto hp=health(id);
+    return hp && *hp<1.f;
 }
 
 std::optional<Vec3> Session::lootPosition(unsigned index) const

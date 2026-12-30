@@ -161,6 +161,7 @@ public:
     std::optional<Target> nearest() const;
     std::optional<Vec3> lootPosition(unsigned index) const;
     bool incapacitated(unsigned id) const;
+    std::optional<float> health(unsigned id) const;
     std::optional<float> experience(unsigned id) const;
     bool capturedOnDeath() const { return deathCaptured; }
     unsigned deathHint() const { return deathHintRef; }
@@ -337,6 +338,7 @@ private:
     const campaign::Inventory *equipmentFor(unsigned id) const;
     void prepareActors(Staging &load,const std::string &resource,unsigned partySize);
     std::vector<unsigned> effectOwners(unsigned creator) const;
+    std::optional<float> currentHealth(const campaign::AreaContext &read,unsigned id) const;
     std::optional<bool> alive(const campaign::AreaContext &read, unsigned id) const;
     std::string name() const;
     unsigned live(unsigned index);
