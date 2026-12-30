@@ -1,6 +1,7 @@
 #pragma once
 #include "assets.h"
 #include "follower.h"
+#include "local_path.h"
 #include "skinning/skinning.h"
 #ifdef DAO_AREA_PARALLEL_SKINNING
 #include "skinning/pair.h"
@@ -97,6 +98,9 @@ public:
     PlayerStep stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy) const;
     // Run selects a visual gait only. The caller supplies the actual travel.
     PlayerStep moveResident(unsigned index, float dx, float dy, bool run = false);
+    // Follow a campaign command one tick at a time. The caller supplies
+    // the permitted travel in metres after its speed and reach checks.
+    PlayerStep moveToward(MotionActor actor, Vec3 goal, float distance, bool run = false);
     bool moving(MotionActor actor) const;
     // A statue keeps its current pose, collision and identity. Ordinary
     // movement and action clocks resume only when the script releases it.
@@ -253,6 +257,9 @@ private:
         void beginChange();
     };
     bool crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsigned self = ~0u) const;
+    PlayerStep applyResidentStep(unsigned index, Vec3 origin, PlayerStep step, bool run);
+    PlayerStep applyPartyStep(unsigned slot, PlayerStep step, bool run);
+    std::vector<LocalPath> paths;
     void support(Visitor &v, Vec3 feet, float radius);
     void followResident(unsigned slot, bool moved, bool run = false);
     using ResidentPlan = std::array<bool,ScenePopulation::capacity>;

@@ -160,6 +160,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
 #endif
     }
     initMotions();
+    paths.resize(playback.size());
     for (auto index : recruits) {
         const auto slot = motionSlot(MotionActor::resident(index));
         if (slot<playback.size() && playback[slot].walk!=~0u) prepareMotion(slot);
@@ -268,6 +269,7 @@ void Scene::reset()
     partyTurn = {};
     for (auto &v : visitors) v.pending = v.pendingMove = v.changed = v.moved = false;
     ticks = lastIdleUpdate = 0;
+    for (auto &path : paths) path.reset();
     for (auto &action : playback) {
         action.track = ~0u;
         action.stood = 0;
@@ -943,10 +945,16 @@ PlayerStep Scene::stepPartyFrom(unsigned slot, Vec3 feet, float dx, float dy) co
 PlayerStep Scene::movePartyMember(unsigned slot, float dx, float dy, bool run)
 {
     if (!slot || slot>=partySize()) return {};
+    const auto origin = partyFeet(slot);
+    if (isStatue(MotionActor::party(slot)) || !std::isfinite(dx*dx+dy*dy)) return {origin};
+    paths[motionSlot(MotionActor::party(slot))].reset();
+    return applyPartyStep(slot,stepPartyFrom(slot,origin,dx,dy),run);
+}
+
+PlayerStep Scene::applyPartyStep(unsigned slot, PlayerStep step, bool run)
+{
     auto &ally = followers[slot-1];
     const auto origin = ally.feet();
-    if (isStatue(MotionActor::party(slot)) || !std::isfinite(dx*dx+dy*dy)) return {origin};
-    const auto step = stepPartyFrom(slot,origin,dx,dy);
     ally.applyStep(step,run);
     // The script may read the resident and the party view of this same
     // actor before tick(). Preserve the previous endpoint for rendering.
@@ -993,9 +1001,14 @@ PlayerStep Scene::moveResident(unsigned index, float dx, float dy, bool run)
 {
     const auto feet = residentFeet(index);
     if (!feet) return {};
-    const auto step = stepResidentFrom(index,*feet,dx,dy);
+    paths[motionSlot(MotionActor::resident(index))].reset();
+    return applyResidentStep(index,*feet,stepResidentFrom(index,*feet,dx,dy),run);
+}
+
+PlayerStep Scene::applyResidentStep(unsigned index, Vec3 origin, PlayerStep step, bool run)
+{
     if (!step.accepted) return step;
-    const auto delta = sub(step.feet,*feet);
+    const auto delta = sub(step.feet,origin);
     if (!delta.x && !delta.y && !delta.z) return step;
     auto &v = visitors[index];
     const auto &a = assets.population.residents[index].actor;
@@ -1012,6 +1025,36 @@ PlayerStep Scene::moveResident(unsigned index, float dx, float dy, bool run)
     v.model = place(step.feet,v.yaw);
     support(v,step.feet,a.radius);
     return step;
+}
+
+PlayerStep Scene::moveToward(MotionActor actor, Vec3 goal, float distance, bool run)
+{
+    const auto slot = motionSlot(actor);
+    if (slot>=paths.size() || actor.role==MotionActor::Role::hero) return {};
+    const bool follower = actor.role==MotionActor::Role::companion;
+    const auto i = follower ? actor.index+1 : actor.index;
+    const auto feet = follower ? std::optional<Vec3>(partyFeet(i)) : residentFeet(i);
+    if (!feet) return {};
+    if (isStatue(actor) || (!follower && (visitors[i].prone || visitors[i].partySlot)) ||
+        !std::isfinite(distance) || distance<0 || !std::isfinite(length(sub(goal,*feet))))
+        return {*feet};
+    if (!distance) {
+        paths[slot].reset();
+        return follower ? movePartyMember(i,0,0,run) : moveResident(i,0,0,run);
+    }
+    const auto &record = follower ? followerRecord(i) : assets.population.residents[i].actor;
+    const auto cap = port::physics::creatureCapsule(record.height,record.radius,follower);
+    const auto sweep = [&](Vec3 start, float dx, float dy) {
+        return follower ? stepPartyFrom(i,start,dx,dy) : stepResidentFrom(i,start,dx,dy);
+    };
+    const auto &grid = assets.placeables.navigation;
+    const auto clear = [&](Vec3 p) {
+        if (grid.empty()) return true;
+        const auto z = grid.clearHeight(p.x,p.y,.5f*cap.radius);
+        return z && std::abs(p.z-*z)<=port::physics::stepOffset;
+    };
+    const auto step = paths[slot].next(*feet,goal,distance,cap.radius,ticks,sweep,clear);
+    return follower ? applyPartyStep(i,step,run) : applyResidentStep(i,*feet,step,run);
 }
 
 bool Scene::isResidentProne(unsigned index) const
@@ -1078,6 +1121,7 @@ void Scene::applyPositions(const PositionPlan &positions, const ResidentPlan &ta
 {
     for (unsigned i=0; i<visitors.size(); ++i) {
         if (!positions[i]) continue;
+        paths[motionSlot(MotionActor::resident(i))].reset();
         auto &v = visitors[i];
         const auto &a = assets.population.residents[i].actor;
         const auto feet = positions[i]->feet;

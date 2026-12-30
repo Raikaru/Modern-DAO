@@ -866,6 +866,91 @@ void statues()
     expect(legacy.setStatue(ally,false) && !legacy.isStatue(second),"recruit did not release");
 }
 
+void localPaths()
+{
+    const auto npc = MotionActor::resident(0);
+    const auto ally = MotionActor::companion();
+    const auto cap = dao::port::physics::creatureCapsule(1.6f,.35f,false);
+    const auto gap = [](Vec3 a, Vec3 b) { return std::hypot(a.x-b.x,a.y-b.y); };
+    constexpr float speed = .12f;
+    const Vec3 goal{4,4,0};
+    world::Area area;
+    Scene scene(combatScene(area,2),1,&area);
+    const auto before = *scene.residentFeet(0);
+    const auto direct = scene.stepResidentFrom(0,before,speed,0);
+    expect(!scene.moveToward(MotionActor::hero(),goal,speed).accepted &&
+           !scene.moveToward(MotionActor::resident(3),goal,speed).accepted &&
+           !scene.moveToward(npc,goal,-1).accepted &&
+           !scene.moveToward(npc,{NAN,4,0},speed).accepted &&
+           scene.setStatue(npc,true) && !scene.moveToward(npc,goal,speed).accepted &&
+           scene.setStatue(npc,false) && scene.residentFeet(0)->x==before.x,
+           "invalid, frozen or player path accepted");
+    bool diverted = false;
+    for (unsigned i=0; i<100 && gap(*scene.residentFeet(0),goal)>.01f; ++i) {
+        const auto origin = *scene.residentFeet(0);
+        const auto step = scene.moveToward(npc,goal,speed,true);
+        const auto feet = *scene.residentFeet(0);
+        expect(gap(feet,origin)<=speed+.0001f && (!step.accepted || gap(feet,step.feet)==0) &&
+               !capsulesOverlap(feet,cap,*scene.residentFeet(1),cap) &&
+               !capsulesOverlap(feet,cap,*scene.residentFeet(2),cap),
+               "detour exceeded budget or crossed a neighbour");
+        if (!i) expect(direct.accepted && gap(feet,direct.feet)==0,"changed unobstructed move");
+        if (!diverted && std::abs(feet.y-4)>.1f) {
+            // A live neighbour enters the chosen side after planning.
+            diverted = true;
+            const float side = feet.y>4 ? 1.f : -1.f;
+            expect(scene.setResidentPositions({{2,{1.35f,4+.7f*side,0}}}),
+                   "could not place late blocker");
+        }
+        scene.tick({});
+    }
+    expect(diverted && gap(*scene.residentFeet(0),goal)<.01f && scene.residentFeet(1)->x==1 &&
+           scene.residentFeet(2)->x==1.35f,"failed to pass a live obstacle");
+
+    // The leader is a controller, not a Box3D scene body.
+    const Vec3 destination{1.8f,0,0};
+    for (unsigned i=0; i<80 && gap(scene.partyFeet(1),destination)>.01f; ++i) {
+        const auto origin = scene.partyFeet(1);
+        scene.moveToward(ally,destination,speed);
+        scene.tick({});
+        expect(gap(origin,scene.partyFeet(1))<=speed+.0001f &&
+               !capsulesOverlap(scene.partyFeet(1),cap,scene.partyFeet(0),cap),
+               "party detour crossed leader or exceeded speed");
+    }
+    expect(gap(scene.partyFeet(1),destination)<.01f,"party path did not pass leader");
+
+    for (bool closed : {false,true}) {
+        world::Area placements;
+        auto pack = combatScene(placements,1);
+        dao::collision::Area room;
+        auto &ground = room.actors.emplace_back().shapes.emplace_back();
+        ground.extents = {12,12,.5f};
+        ground.local.position.z = -.5f;
+        ground.mask = 0x20;
+        auto &wall = room.actors.emplace_back().shapes.emplace_back();
+        wall.extents = {.1f,closed ? 18.f : .55f,.9f};
+        wall.local.position = {2.6f,4,.9f};
+        wall.mask = 0x20;
+        pack.collision = packCollision(room);
+        pack.header.collisionBytes = unsigned(pack.collision.size());
+        Scene corner(std::move(pack),1,&placements);
+        expect(corner.setResidentActive(1,false) && corner.setResidentActive(2,false),
+               "failed to clear approach to wall");
+        for (unsigned i=0; i<80 && gap(*corner.residentFeet(0),goal)>.01f; ++i) {
+            const auto origin = *corner.residentFeet(0);
+            corner.moveToward(npc,goal,speed);
+            const auto p = *corner.residentFeet(0);
+            expect(gap(p,origin)<=speed+.0001f && std::abs(p.z)<.01f &&
+                   (std::abs(p.x-2.6f)>.1f || (!closed && std::abs(p.y-4.f)>.55f)),
+                   "detour passed through wall or left the floor");
+            corner.tick({});
+        }
+        const auto feet = *corner.residentFeet(0);
+        expect(closed ? feet.x<2.5f && std::abs(feet.y-4)<.1f : gap(feet,goal)<.01f,
+               "NPC did not distinguish a corner from a closed wall");
+    }
+}
+
 void movingResidents()
 {
     world::Area area;
@@ -1352,6 +1437,7 @@ int main(int argc, char **argv) try
     loopingAction();
     statues();
     movingResidents();
+    localPaths();
     residentGaits();
     combatMotions();
     if (argc == 1) return 0;
