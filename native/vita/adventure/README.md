@@ -130,10 +130,11 @@ startup picker when slots exist. The interactive title uses
 reserved for script-requested autosaves. Confirming an overwrite keeps
 one earlier generation. The QA title has its own test directory.
 
-Local saves preserve the character choices and external actions. Loading
-rebuilds the campaign from the same data, replays those actions, verifies
-each transition and checks the final simulation state before resuming.
-Longer sessions take longer to load. Each journal is limited to one
+Local saves preserve the character choices and external actions. After
+travel a new campaign can also save an [area checkpoint](../checkpoint/README.md#optional-area-checkpoints).
+Loading verifies the destination, replays later actions and checks the
+final game state. If the image is missing or fails verification, loading
+replays the entire journal instead. Each journal is limited to one
 million ticks and a 4 MiB file. A stopped recording leaves the previous
 saves in place. Keep the matching application and converted data with the
 saves. This format does not write to or replace PC saves.
@@ -155,11 +156,27 @@ frames and cannot measure gameplay frame rate.
 For longer encounters use `DAO_AREA_QA_JOURNEY=save` (version 9) to
 finish a recording and write slot 1. Two separate launches with
 `DAO_AREA_QA_JOURNEY=manual` and `DAO_AREA_QA_JOURNEY=automatic`
-(version 10) read slot 1 and the most recent story autosave. Both
+read slot 1 and the most recent story autosave. A version 10 report
+uses full replay. Version 12 also reports how many simulation ticks
+were restored from a verified area checkpoint and how many ran again. Both
 require the same private campaign pack and controller recording. Each
 restore verifies its stored state before accepting input. Use a
 separate private save directory for QA. Leave the option at `full` for
 the single-launch test.
+
+Use `DAO_AREA_QA_JOURNEY=stage` for a long origin with a solo ending.
+Version 11 requires evidence that a companion joined and subsequently
+departed when the final party contains only the player. It also records
+the destination checksum, saved area time and motion fallbacks. The
+first launch takes the input file up to a selected save point. Subsequent
+launches take a longer recording beginning with exactly those controls,
+with `DAO_AREA_QA_PREFIX` set to the previous file. The build rejects a
+different prefix. The app checks the manual slot against every previous
+input, restores that state and executes the new controls. A mismatch
+stops the run. Use `check.py --continuation` with the previous report
+and request plans in the same way as a cold restore. Distance and
+companion steps cover the new segment. Tick and button counts cover
+the full recording. Clear both private input paths for a normal build.
 
 After validating each signed result with `trail-results`, pair each read
 with its writer. This also checks the release, controller checksum,

@@ -30,11 +30,12 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(1 <= version <= 10, "unsupported check format")
+    require(1 <= version <= 12, "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
-    if version == 10:
+    if version in (10, 12):
         return (result + group("motion", 40, 50, 52, 53) + group("world", 12, 13)
+                + (group("motion", 62, 63) if version == 12 else [])
                 + group("party", 16) + group("world", 11) + group("script", 4, 5, 12, 39)
                 + group("dialog", 0) + group("render", 30, 35) + sample(20)
                 + group("dialog", 7) + group("motion", 54) + group("script", 41) + sample(30))
@@ -43,12 +44,14 @@ def fields(version=1):
                    + group("script", *range(30, 35)) + group("render", 31, 32, 33))
         if version >= 7:
             journey = (result + group("timing", 6) + group("motion", 40, 50, 51, 55, 56)
+                    + (group("world", 14, 15) + group("motion", *range(59, 64))
+                       + group("script", 65, 66) if version == 11 else [])
                     + group("party", *range(15, 21)) + group("world", 0, 1, 2)
                     + group("script", *range(7), 12, *range(35, 41), *range(42, 46))
                     + (group("script", *range(46, 65)) if version >= 8 else [])
                     + group("dialog", 0, 1, 2, 6) + group("render", 30) + sample(20)
                     + group("timing", 7) + group("world", 8) + group("motion", 52, 53))
-            if version == 9:
+            if version in (9, 11):
                 return journey + group("world", 10, 13) + group("motion", 57, 58) + sample(30)
             return (journey
                     + group("timing", 8) + group("world", 9) + group("render", 35)
@@ -94,7 +97,7 @@ def _report(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in ([str(n)] for n in range(2, 11)), "unsupported check version")
+        require(rows[0][6:7] in ([str(n)] for n in range(2, 13)), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -122,7 +125,11 @@ def _report(path, plans, source):
         require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
     if version >= 4:
         require(result["world", 3] == result["party", 1] == 0, "unexpected saved party")
-        if version == 10:
+        if version in (10, 12):
+            if version == 12:
+                require(0 < result["motion", 63] <= result["motion", 50] and
+                        result["motion", 62] + result["motion", 63] == result["motion", 50],
+                        "invalid number of steps restored from area")
             require(result["world", 12] in (0, 1) and result["world", 13] < 2**32 and
                     result["motion", 40] < 2**32 and 0 < result["motion", 50] < result["motion", 52]
                     and 0 < result["motion", 53] <= 4 << 20, "invalid cold-load journal")
@@ -142,12 +149,28 @@ def _report(path, plans, source):
                 and result["script", 33] == result["script", 34] == 1, "missing campaign startup")
         require(result["render", 31] > 0 and result["render", 32] > 0, "missing character draw")
         if version >= 7:
+            continued = version == 11 and result["motion", 60] > 0
+            if version == 11:
+                require(result["world", 15] < 2**32 and result["world", 14] < 2**32 and
+                        result["motion", 59] < 2**32 and 0 < result["motion", 63] <= result["motion", 50],
+                        "invalid area image or previous recording")
+                if continued:
+                    require(result["motion", 60] < result["motion", 50] and
+                            result["motion", 60] < result["motion", 61] < result["motion", 52] and
+                            result["motion", 62] <= result["motion", 60], "inconsistent prior journey")
+                else:
+                    require(not result["world", 14] and not any(result["motion", k] for k in (59, 61, 62)),
+                            "start unexpectedly cites a prior journey")
             require(result["motion", 40] < 2**32 and result["motion", 50] > 0 and
                     0 < result["motion", 55] <= 60000-result["motion", 50] and
-                    result["motion", 51] > 0 and result["motion", 56] > 0, "missing travel inputs")
-            require(result["party", 15] > result["party", 10] and
-                    2 <= result["party", 16] == result["party", 17] <= 4 and
-                    all(result["party", n] for n in range(18, 21)), "incomplete recruitment")
+                    result["motion", 51] > 0 and (continued or result["motion", 56] > 0), "missing travel inputs")
+            if version == 11 and result["party", 16] == 1:
+                require(result["party", 17] == 1 and result["party", 15] and result["script", 65] and
+                        not any(result["party", n] for n in range(18, 21)), "incomplete party departure")
+            else:
+                require(result["party", 15] > result["party", 10] and
+                        2 <= result["party", 16] == result["party", 17] <= 4 and
+                        all(result["party", n] for n in range(18, 21)), "incomplete recruitment")
             require((version == 8 or result["world", 0] > 0) and result["world", 1] == 1 and not result["world", 2]
                     and result["script", 2] > 0 and result["script", 3] > 0 and
                     result["script", 6] > 0, "missing area transition")
@@ -162,7 +185,7 @@ def _report(path, plans, source):
                         and result["script", 52] <= result["motion", 55]
                         and not result["script", 62] and not result["script", 63],
                         "missing battle, experience or return to exploration")
-            if version == 9:
+            if version in (9, 11):
                 require(result["world", 8] == result["world", 10] == 1 and result["world", 13] < 2**32
                         and 0 < result["motion", 57] < result["motion", 50] < result["motion", 52]
                         and result["motion", 57] < result["motion", 58] < result["motion", 52]
@@ -221,23 +244,41 @@ def read(path, plans, source):
     return _report(path, plans, source)[1]
 
 
-def read_cold_pair(saved, saved_plans, restored, restored_plans, source):
+def read_pair(saved, saved_plans, restored, restored_plans, source, verify):
     first, before = _report(saved, saved_plans, source)
     second, after = _report(restored, restored_plans, source)
     require(first[0] != second[0], "expected independent launches")
     require(first[1:] == second[1:], "different platform or campaign release")
-    verify_cold_pair(before, after)
+    verify(before, after)
     return after
+
+
+def read_cold_pair(saved, saved_plans, restored, restored_plans, source):
+    return read_pair(saved, saved_plans, restored, restored_plans, source, verify_cold_pair)
+
+
+def verify_stage_pair(before, after):
+    """Link the next input segment to the exact previous manual save."""
+    require(before["world", 4] in (9, 11) and after["world", 4] == 11 and
+            after["motion", 60] > 0, "expected staged continuation")
+    require(before["world", 13] == after["world", 14], "previous game state differs")
+    for a, b in ((40, 59), (50, 60), (52, 61)):
+        require(before["motion", a] == after["motion", b], "previous recording differs")
+    if before["world", 4] == 11 and after["motion", 62] != after["motion", 60]:
+        require(before["motion", 63] + after["motion", 62] == before["motion", 50],
+                "area replay length differs")
 
 
 def verify_cold_pair(saved, restored):
     """Compare validated reports from the same release and test station."""
-    require(saved["world", 4] == 9 and restored["world", 4] == 10, "expected split save and cold restore")
+    require(saved["world", 4] in (9, 11) and restored["world", 4] in (10, 12), "expected split save and cold restore")
     require(saved["motion", 40] == restored["motion", 40], "different controller recording")
     manual = restored["world", 12] == 1
     for before, after in ((50, 50), (52, 52)) if manual else ((57, 50), (58, 52)):
         require(saved["motion", before] == restored["motion", after], "different journal length")
     if manual:
+        if saved["world", 4] == 11 and restored["world", 4] == 12:
+            require(saved["motion", 63] == restored["motion", 63], "manual area image changed")
         require(saved["world", 13] == restored["world", 13] and
                 saved["party", 16] == restored["party", 16] and
                 saved["motion", 53] == restored["motion", 53], "manual state changed after restart")
@@ -249,19 +290,27 @@ def main():
     ap.add_argument("--requests", type=Path, required=True, help="plans reconstructed by trail-results")
     ap.add_argument("--saved", type=Path, help="earlier split campaign save report")
     ap.add_argument("--saved-requests", type=Path, help="request plans for the earlier save report")
+    ap.add_argument("--continuation", action="store_true", help="link a new stage to the previous save")
     ap.add_argument("file", type=Path)
     args = ap.parse_args()
     try:
         if bool(args.saved) != bool(args.saved_requests):
             ap.error("supply --saved and --saved-requests together")
-        if args.saved:
+        if args.continuation:
+            if not args.saved:
+                ap.error("--continuation requires --saved and --saved-requests")
+            r = read_pair(args.saved, args.saved_requests, args.file, args.requests, args.source, verify_stage_pair)
+            print("Verified previous state and recorded input prefix")
+        elif args.saved:
             r = read_cold_pair(args.saved, args.saved_requests, args.file, args.requests, args.source)
             print("Verified save and cold restore pair")
         else:
             r = read(args.file, args.requests, args.source)
     except (OSError, ValueError, csv.Error) as ex:
         sys.exit(f"Cannot validate campaign check. {ex}")
-    if r.get(("world", 4)) == 10:
+    if r.get(("world", 4)) in (10, 12):
+        if r["world", 4] == 12:
+            print("restored steps", r["motion", 63], "replayed steps", r["motion", 62])
         print(args.source, "manual" if r["world", 12] else "autosave", "cold restore ms", r["timing", 3]/1000,
               "party", r["party", 16], "events", r["motion", 52], "digest", r["world", 13],
               "paused", r["dialog", 7], "walk m", r["motion", 54]/1000)
@@ -294,7 +343,10 @@ def main():
                   "enemy impact events", r["script", 51], "hostile deaths", r["script", 56],
                   "party deaths", r["script", 57], "experience gained", r["script", 58],
                   "weapon changes", r["script", 61])
-        if r["world", 4] == 9:
+        if r["world", 4] == 11:
+            print("previous ticks", r["motion", 60], "cached ticks", r["motion", 63],
+                  "departures", r["script", 65], "motion fallbacks", r["script", 66])
+        if r["world", 4] in (9, 11):
             print("manual events", r["motion", 52], "autosave events", r["motion", 58],
                   "save ms", r["timing", 7]/1000, "digest", r["world", 13], "restores requested separately")
             return

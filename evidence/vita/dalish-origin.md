@@ -168,6 +168,51 @@ and button counts can change with the available clips and order handling.
 The check renders only selected frames, so its runtime provides no FPS
 estimate.
 
+## Desktop origin through Ostagar
+
+The portable campaign on Linux completed a recorded Dalish rogue run.
+The check used a privately converted PC installation, 21 creation
+actions on 11 screens and 25,711 fixed simulation steps with 472 button
+actions. It started without a save. Inputs were stick movements, menu
+choices, interaction and attack buttons. Scripts selected areas,
+waypoints, plot changes, party members and opponents. The route followed
+the forest, Elven Ruins, Dalish Camp, forest, Ruins, camp and Ostagar.
+
+| Observed result | Desktop |
+| --- | ---: |
+| Walking distance | 1,040.239 m |
+| Joins / departures | 3 / 3 |
+| Conversations / lines / replies | 21 / 192 / 77 |
+| Plot changes / instructions | 139 / 6,847,763 |
+| Player attack orders / enemy attacks | 166 / 319 |
+| Hostile / party death events | 21 / 1 |
+| XP gained | 4,980 |
+| Event errors / trigger errors / deferred orders / missing receivers | 0 / 0 / 0 / 0 |
+| First Ostagar tick / final tick | 25,541 / 25,711 |
+| Manual / automatic journal events | 26,190 / 26,022 |
+
+This branch recruited Tamlen, Fenarel and Merrill at different points.
+It reached Duncan in the Ruins, returned to the camp, said farewell,
+and spoke with Cailan and Duncan at Ostagar. The final player was alive,
+alone and in exploration mode. The test recorded four silent cuts and
+38 motion fallbacks. The expanded Ostagar pack rendered a subset of the
+population with models for 49 of 96 placements. Dialogue text and
+script outcomes do not establish cinematic, audio or animation parity.
+
+Two independent desktop QA launches reopened the same saved campaign.
+The manual load verified the original state digest and replayed the
+final 170 steps. The autosave replayed two. Each accepted 0.214 m of
+movement. A separate run checked all six destination checkpoints,
+including two revisits. A mismatched entry stamp, truncated image and
+absent image each recovered through a full replay. The input journals,
+images, controller files and retail data remain private.
+
+These tests use the portable simulation and selected rendered frames.
+They provide no FPS measurement. The expanded handheld version still
+times out assembling the Ruins actor models after the forest fight.
+Separate hardware checks above established combat and travel on smaller
+conversions. Combining those checks on the current conversion is open.
+
 ## Reproduction
 
 Follow the [new-game conversion instructions](../../native/vita/adventure/README.md#new-dalish-game).

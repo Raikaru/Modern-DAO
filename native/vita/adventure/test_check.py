@@ -13,6 +13,11 @@ class RoundTrip(unittest.TestCase):
         header = encode_route(b"0 1000 0\n0 1000 0\nconfirm\n0 0 1\n")
         self.assertIn("ticks=3", header)
         self.assertIn("{0,1000,0,2}", header)
+        staged = encode_route(b"0 1000 0\n0 1000 0\nconfirm\n0 0 1\n", b"0 1000 0\n")
+        self.assertIn("priorTicks=1,priorSteps=1", staged)
+        for prefix in (b"confirm\n", b"0 1000", b"0 1000 0\n0 1000 0\n", b"0 -1000 0\n"):
+            with self.assertRaises(ValueError):
+                encode_route(b"0 1000 0\n0 1000 0\n", prefix)
         self.assertIn("combat=false", header)
         attack = encode_route(b"attack\n0 0 0\n")
         self.assertIn("combat=true", attack)
@@ -165,6 +170,41 @@ class RoundTrip(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(self.report, self.root, "vita")
             self.values[key] = old
+
+    def test_staged_journey(self):
+        from check import verify_stage_pair, verify_cold_pair
+        self.values.update({("world", 4): 11, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("party", 16): 2, ("party", 17): 2, ("script", 12): 0,
+                            ("dialog", 1): 3, ("dialog", 0): 2, ("motion", 50): 100,
+                            ("script", 41): 0, ("motion", 52): 105, ("motion", 57): 60,
+                            ("motion", 58): 64, ("script", 62): 0, ("script", 63): 0,
+                            ("world", 14): 0, ("motion", 59): 0, ("motion", 60): 0,
+                            ("motion", 61): 0, ("motion", 62): 0, ("motion", 63): 70})
+        self.save(fields(11))
+        first = read(self.report, self.root, "vita")
+        self.values.update({("world", 14): 1, ("motion", 59): 1, ("motion", 60): 100,
+                            ("motion", 61): 105, ("motion", 62): 30, ("motion", 63): 180,
+                            ("motion", 50): 200, ("motion", 52): 218,
+                            ("party", 16): 1, ("party", 17): 1, ("party", 18): 0,
+                            ("party", 19): 0, ("party", 20): 0, ("script", 65): 1})
+        self.save(fields(11))
+        second = read(self.report, self.root, "vita")
+        verify_stage_pair(first, second)
+        for key in (("world", 14), ("motion", 59), ("motion", 60), ("motion", 61), ("motion", 62)):
+            with self.assertRaises(ValueError):
+                verify_stage_pair(first, {**second, key: second[key]+1})
+        self.values["script", 65] = 0
+        self.save(fields(11))
+        with self.assertRaises(ValueError):
+            read(self.report, self.root, "vita")
+        self.values.update({("world", 4): 12, ("world", 12): 1, ("dialog", 7): 0, ("motion", 62): 20})
+        self.save(fields(12))
+        verify_cold_pair(second, read(self.report, self.root, "vita"))
+        self.values["motion", 63] = 179
+        self.save(fields(12))
+        with self.assertRaises(ValueError):
+            read(self.report, self.root, "vita")
 
     def test_split_restore(self):
         from check import read_cold_pair, verify_cold_pair

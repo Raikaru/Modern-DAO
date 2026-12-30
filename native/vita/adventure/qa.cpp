@@ -8,6 +8,7 @@
 #include "area/simd/simd.h"
 #ifdef DAO_QA_ORIGIN_INPUT
 #include "origin_recording.h"
+#include "route_stage.h"
 #endif
 #ifdef DAO_QA_ENCOUNTER
 #include "engagement.h"
@@ -325,10 +326,22 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
 {
     namespace route=adventure::route;
     const auto start=micros();
+    unsigned previousStamp=0,previousEvents=0;
+    if (route::priorSteps) {
+        if (job.progress) job.progress("RESUMING JOURNEY",6);
+        play.load(1,renderer,false,[&](unsigned,unsigned) { poll(job); });
+        if (!route::matchesPrefix(play.recordedInputs()))
+            throw std::runtime_error("SAVED JOURNEY INPUT MISMATCH");
+        previousStamp=adventure::checkpoint::snapshot(play.game());
+        previousEvents=play.events();
+    }
     auto &game=play.game();
     Frame frame;
-    unsigned steps=0,buttons=0,followerMoves=0;
-    double distance=0;
+    unsigned steps=route::priorTicks,buttons=route::priorSteps-route::priorTicks,followerMoves=0;
+    // The restored scene already includes motion since its last entrance.
+    // Exclude that partial area from the new segment's measurements.
+    const auto existing=route::priorSteps ? game.scene().stats().companionMoves : 0;
+    double distance=route::priorSteps ? -double(game.scene().stats().travelled) : 0.;
     auto measure=[&] {
         distance+=game.scene().stats().travelled;
         followerMoves+=game.scene().stats().companionMoves;
@@ -339,6 +352,7 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     out.phase=51;
     for (const auto &span : route::recording) {
         for (unsigned n=0;n<span.count;++n) {
+            if (done<route::priorSteps) { ++done; continue; }
             poll(job);
             if (span.input<2) {
                 if (game.paused()) throw std::runtime_error("UNEXPECTED PANEL");
@@ -385,12 +399,25 @@ void followRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         }
     }
     measure();
+    if (followerMoves<existing) throw std::runtime_error("RESET FOLLOWER COUNTER");
+    followerMoves-=existing;
     out.record("timing",6,micros()-start);
     out.record("motion",40,route::checksum);
     out.record("motion",50,steps,steps==route::ticks);
     out.record("motion",51,std::llround(distance*1000.),distance>0);
     out.record("motion",55,buttons,buttons>0);
-    out.record("motion",56,followerMoves,followerMoves>0);
+    out.record("motion",56,followerMoves,followerMoves>0 || (out.version==11 && route::priorSteps));
+    if (out.version==11) {
+        out.record("world",14,previousStamp);
+        out.record("world",15,adventure::checkpoint::Digest{}.text(game.party().area).value());
+        out.record("motion",59,route::previous);
+        out.record("motion",60,route::priorTicks);
+        out.record("motion",61,previousEvents);
+        out.record("motion",62,play.lastLoadReplayedTicks());
+        out.record("motion",63,play.cachedTicks());
+        out.record("script",65,game.stats().departed);
+        out.record("script",66,game.stats().motionFallbacks);
+    }
 }
 
 // Long journeys have separate signed launches for writing and reading.
@@ -422,6 +449,11 @@ void verifyColdJourney(adventure::Play &play,Renderer &renderer,const Benchmark 
     out.record("motion",53,play.bytes(),play.bytes()>0);
     out.record("world",12,index);
     out.record("world",13,cp::snapshot(game));
+    if (play.cachedTicks()) {
+        out.version=12;
+        out.record("motion",62,play.lastLoadReplayedTicks());
+        out.record("motion",63,play.cachedTicks());
+    }
     const auto size=game.party().party.size();
     out.record("party",16,size,size>0 && size==game.scene().partySize());
     const bool valid=world::equal(game.party().area,game.scene().pack().campaignArea);
@@ -468,14 +500,17 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
         const auto &party=game.party().party;
         const auto *items=game.inventory();
         out.record("party",15,items ? items->items.size() : 0,items!=nullptr);
-        out.record("party",16,party.size(),party.size()>=2);
+        // A companion can legitimately leave at the end of an origin.
+        // Record the real roster. Prior stages retain recruitment evidence.
+        const bool solo=out.version==11 && party.size()==1 && p.departed;
+        out.record("party",16,party.size(),party.size()>=2 || solo);
         out.record("party",17,game.scene().partySize(),game.scene().partySize()==party.size());
-        const auto &member=party.at(1);
-        const auto *slots=game.quickslots(member.id);
-        const bool equipped=items && items->holders.count(member.id);
-        out.record("party",18,equipped ? items->holders.at(member.id).equipped.size() : 0,equipped);
-        out.record("party",19,member.abilities.size(),!member.abilities.empty());
-        out.record("party",20,slots ? slots->size() : 0,slots && !slots->empty());
+        const auto *member=party.size()>1 ? &party[1] : nullptr;
+        const auto *slots=member ? game.quickslots(member->id) : nullptr;
+        const bool equipped=items && member && items->holders.count(member->id);
+        out.record("party",18,equipped ? items->holders.at(member->id).equipped.size() : 0,solo || equipped);
+        out.record("party",19,member ? member->abilities.size() : 0,solo || (member && !member->abilities.empty()));
+        out.record("party",20,slots ? slots->size() : 0,solo || (slots && !slots->empty()));
         out.record("world",0,p.arrivals,fight || p.arrivals>0);
         const bool sameArea=world::equal(origin,game.scene().pack().campaignArea);
         const bool consistent=world::equal(game.party().area,game.scene().pack().campaignArea) &&
@@ -556,7 +591,7 @@ void verifyRoute(adventure::Play &play,Renderer &renderer,const Benchmark &job,C
     out.record("world",8,slot.status==cp::Status::ready,slot.status==cp::Status::ready);
     out.record("motion",52,events,events && events==slot.events);
     out.record("motion",53,play.bytes(),play.bytes()>0);
-    if (out.version==9) {
+    if (out.version==9 || out.version==11) {
         const auto autosave=play.inspect(adventure::Play::automatic);
         const bool valid=autosave.status==cp::Status::ready && autosave.generation>prior &&
                          autosave.events>0 && autosave.events<events;
@@ -818,6 +853,9 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
 #endif
             verifyColdJourney(*recording,renderer,job,out,index);
             return {out.report(),{}};
+#elif defined(DAO_QA_JOURNEY_STAGE)
+            if (out.version!=8) throw std::runtime_error("COMBAT ROUTE REQUIRED");
+            out.version=11;
 #elif defined(DAO_QA_JOURNEY_SAVE)
             if (out.version!=8) throw std::runtime_error("COMBAT ROUTE REQUIRED");
             out.version=9;

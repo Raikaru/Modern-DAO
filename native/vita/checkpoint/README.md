@@ -38,6 +38,33 @@ An incompatible newest generation reports a mismatch. A caller can request
 the previous generation explicitly when its identity matches. Device and
 permission errors propagate to the caller.
 
+## Optional area checkpoints
+
+After travel in a new game, the manual and automatic slots can carry a
+separate DVA1 file ending in `.arrival`. It binds a DAE1 image to the
+slot generation and journal checksum. The journal still contains every
+input. Imported starts and the initial area use the full replay.
+
+The image records campaign state immediately before activating the new
+area. It includes party equipment, local variables, timed script work,
+actor state, plot flags, random streams and the destination waypoint.
+It does not contain loaded scenes, physics objects, cached programs,
+graphics resources or process addresses.
+
+On load, a fresh session reconstructs character creation and reopens
+the converted destination. It runs the normal placement, activation and
+arrival callbacks. Its state must match the recorded transition. The
+remaining inputs must also reproduce the final save digest. An absent
+image, bad prefix, bad checksum or state mismatch triggers a full replay.
+The renderer receives only the verified final scene. Cancelling a load
+leaves the old session active.
+
+To test a private post-travel slot on the host, run
+`dao_entry_test DATA_DIRECTORY SLOT_DIRECTORY SLOT_NUMBER NEW_TEST_DIRECTORY`.
+It checks the accelerated load, cancellation, an incorrect transition
+stamp, truncated image data and a journal without an image. The output
+directory must be new. The test reads the source slot without writing it.
+
 ## Standalone tests
 
 Run from this directory.
