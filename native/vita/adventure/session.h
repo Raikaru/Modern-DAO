@@ -434,6 +434,7 @@ private:
     void applySelection(std::vector<unsigned> ids,bool direct,bool notify);
     void validate(unsigned index, campaign::AreaEffects &effects);
     Scene::ResidentChanges actorsToChange(const campaign::AreaEffects &effects) const;
+    unsigned positionModel(unsigned id) const;
     Scene::ResidentPositions positionsToChange(const campaign::AreaEffects &effects) const;
     Scene::ResidentWakes wakesToChange(const campaign::AreaEffects &effects) const;
     Scene::PlaceableChanges objectsToChange(unsigned owner, const campaign::AreaEffects &effects) const;

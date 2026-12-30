@@ -233,6 +233,12 @@ void travel()
     Scene back(AssetPack::loadResource(path,"origin",true,0,party),1,&placement);
     check(back.partySize()==2 && back.partyResident(1)==0 && !back.residentFeet(1) &&
           back.hasMotion(MotionActor::party(1),"base"),"Duplicate actor on return to original map");
+    const auto model=back.partyResident(1);
+    const auto where=back.resolveResidentPosition({model,{23,2,.3f},{},true});
+    check(where && where->x==23 && where->y==2 && back.canSetResidentPositions({{model,*where}}) &&
+          back.demoteResident(model) && back.setResidentPositions({{model,*where}}) &&
+          back.residentFeet(model)->x==23 && back.residentFeet(model)->y==2 && back.partySize()==1,
+          "Returning recruit lost a scripted position across dismissal");
     bool rejected = false;
     party.companions.front().sourceRecord++;
     try { Scene mismatch(AssetPack::loadResource(path,"origin",true,0,party),1,&placement); }

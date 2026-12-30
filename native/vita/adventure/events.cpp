@@ -445,11 +445,13 @@ void Session::populate(campaign::AreaContext &c)
     };
     c.safePosition=[this](unsigned id,campaign::ScriptVector requested,bool formation)
         -> std::optional<campaign::ScriptVector> {
-        const auto actor=instances.find(id);
-        if (formation || actor==instances.end() || !residents.count(actor->second))
+        const auto model=positionModel(id);
+        if (model==world::unknown)
             throw campaign::UnsupportedScript("Position search needs a resident actor");
+        if (formation && controlled()!=leaderId())
+            throw campaign::UnsupportedScript("Formation needs the controlled companion's facing");
         const Vec3 desired{requested.x,requested.y,requested.z};
-        const auto pos=scene().resolveResidentPosition({residents.at(actor->second),desired,{},true});
+        const auto pos=scene().resolveResidentPosition({model,desired,{},true});
         if (!pos) return {};
         return campaign::ScriptVector{pos->x,pos->y,pos->z};
     };
@@ -563,14 +565,28 @@ Scene::ResidentWakes Session::wakesToChange(const campaign::AreaEffects &effects
     return result;
 }
 
+unsigned Session::positionModel(unsigned id) const
+{
+    const auto actor=instances.find(id);
+    if (actor==instances.end()) return world::unknown;
+    const auto index=actor->second;
+    if (const auto it=residents.find(index); it!=residents.end()) return it->second;
+    // A recruit returning to their original area can be dismissed and moved
+    // by one conversation. The party and area bindings change at dismissal,
+    // but the same resident owns the capsule during search and commit.
+    if (const auto it=partyPlacements.find(index); it!=partyPlacements.end())
+        return scene().partyResident(it->second);
+    return world::unknown;
+}
+
 Scene::ResidentPositions Session::positionsToChange(const campaign::AreaEffects &effects) const
 {
     Scene::ResidentPositions changes;
     for (const auto &[id,target] : effects.positions) {
-        auto it=instances.find(id);
-        if (it==instances.end() || !residents.count(it->second))
+        const auto model=positionModel(id);
+        if (model==world::unknown)
             throw campaign::UnsupportedScript("Missing position actor");
-        changes.push_back({residents.at(it->second),{target.x,target.y,target.z}});
+        changes.push_back({model,{target.x,target.y,target.z}});
     }
     return changes;
 }
