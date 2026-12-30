@@ -78,6 +78,12 @@ struct SavedTactics {
     void setEntry(const Worksheets &, const Actor &, const Inventory &, unsigned index,
                   const TacticEntry &);
 };
+struct RoamState {
+    ScriptVector center;
+    float radius{};
+    unsigned timerMs{};
+    bool returning{};
+};
 struct ItemHolder {
     int type{}; // ScriptConst::OBJECT_TYPE_*
     unsigned shared{~0u}, activeSet{};
@@ -107,6 +113,7 @@ struct ItemHolder {
     bool statue{};
     int money{};
     unsigned bodyBagId{~0u};
+    RoamState roam;
 };
 
 // Script changes copy only affected items and the ID lists that change

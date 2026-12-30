@@ -83,8 +83,18 @@ std::optional<WornItem> Inventory::equip(unsigned owner, unsigned id, int slot, 
             throw UnsupportedScript("Equipment replacement requires displacement");
     if (slot <= INVENTORY_SLOT_RANGEDAMMO || rules.number(6,item->base,0xe6203b7e).value_or(0))
         throw UnsupportedScript("Hand equipment requires weapon set refresh");
-    if (!item->grouping || !item->grouping->properties.empty())
-        throw UnsupportedScript("Equipment requires item property callbacks");
+    if (!item->grouping) throw UnsupportedScript("Missing equipment properties");
+    for (const auto &entry : item->grouping->properties) {
+        // CCItem::ApplyProperty selects a handler by apply type. A
+        // visual-only property with no visual row has nothing to apply.
+        const auto id = entry.first;
+        const auto type = rules.number(0x6b,id,0x4fe5e973).value_or(0);
+        if (type == 3) throw UnsupportedScript("Equipment requires use test");
+        if (type == 1 && rules.number(0x6b,id,0x3ba07a8a).value_or(0))
+            throw UnsupportedScript("Equipment requires item effect dispatch");
+        if ((type == 1 || type == 2) && rules.number(0x6b,id,0x9512145e).value_or(0))
+            throw UnsupportedScript("Equipment requires visual effect dispatch");
+    }
     const auto bagId = holder.shared == ~0u ? owner : holder.shared;
     const auto &bag = holders.at(bagId);
     const auto &items = pending.contents(bagId,item->plot,bag);

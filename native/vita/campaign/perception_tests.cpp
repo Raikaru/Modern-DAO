@@ -1,4 +1,5 @@
 #include "perception.h"
+#include "test_program.h"
 #include "Game/ScriptConstants.h"
 
 #include <cstdio>
@@ -164,6 +165,33 @@ void stealthAndHostility()
           "rediscovery after clear");
 }
 
+void roaming()
+{
+    Scene scene;
+    auto &ctx = scene.context;
+    ctx.owner.id = 2;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.handler = "roam";
+    auto edit = test::Program{}.scalar(90).scalar(1).scalar(2).scalar(3).self().call(454,3)
+        .self().call(824,2).scalar(5).self().call(825,2).self().call(826,1)
+        .self().call(824,2).run(ctx);
+    auto &actor = scene.actors.holders.at(2);
+    check(!actor.roam.radius && edit.actorUpdates.at(2).roam.has_value(),"Staged roam state");
+    actor.roam = *edit.actorUpdates.at(2).roam;
+    check(actor.roam.center == ScriptVector{1,2,3} && actor.roam.radius == 5,"Roam center and radius");
+    const ScriptVector outside{1,2,9}, edge{1,2,8};
+    check(!checkRoamDistance(2,actor,outside,2000) && !checkRoamDistance(2,actor,outside,1),
+          "Roam timer threshold is strict");
+    const auto event = checkRoamDistance(2,actor,outside,2001);
+    check(event && event->recipient == 2 && event->event.type == EVENT_TYPE_ROAM_DIST_EXCEEDED &&
+          !checkRoamDistance(2,actor,outside,2001),"One roaming event per excursion");
+    actor.statue = true;
+    check(!checkRoamDistance(2,actor,edge,1) && actor.roam.returning,"Frozen roam state");
+    actor.statue = false;
+    check(!checkRoamDistance(2,actor,edge,2001) && !actor.roam.returning &&
+          checkRoamDistance(2,actor,outside,0),"Returning within range re-arms roaming");
+}
+
 void transactional()
 {
     Scene scene;
@@ -189,6 +217,7 @@ int main() try {
     filtering();
     stealthAndHostility();
     transactional();
+    roaming();
     return 0;
 } catch (const std::exception &e) {
     std::fprintf(stderr,"perception: %s\n",e.what());

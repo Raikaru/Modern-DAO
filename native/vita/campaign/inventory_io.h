@@ -189,10 +189,17 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.money != 0) << 19) |
                             (unsigned(row.bodyBagId != ~0u) << 20) |
                             (unsigned(row.itemsScaled) << 21) |
-                            (unsigned(row.statue) << 22);
+                            (unsigned(row.statue) << 22) |
+                            (unsigned(row.roam.radius != 0 || !(row.roam.center == ScriptVector{})) << 23);
         out.number(fields);
         if (row.money) out.number(row.money);
         if (row.bodyBagId != ~0u) out.number(row.bodyBagId);
+        if (fields & (1u << 23)) {
+            out.scalar(row.roam.center.x);
+            out.scalar(row.roam.center.y);
+            out.scalar(row.roam.center.z);
+            out.scalar(row.roam.radius);
+        }
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
             out.count(row.disabledEvents);
@@ -267,13 +274,17 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count((1u << 23)-1);
+        const auto fields = in.count((1u << 24)-1);
         row.noPermanentDeath = (fields & (1u << 17)) != 0;
         row.pooledCreature = (fields & (1u << 18)) != 0;
         row.itemsScaled = (fields & (1u << 21)) != 0;
         row.statue = (fields & (1u << 22)) != 0;
         if (fields & (1u << 19)) row.money = int(in.number());
         if (fields & (1u << 20)) row.bodyBagId = in.number();
+        if (fields & (1u << 23)) {
+            row.roam.center = {in.scalar(),in.scalar(),in.scalar()};
+            row.roam.radius = in.scalar();
+        }
         require(!(fields & 65536) || (fields & 32768));
         if (fields & 32768) row.templateWeaponsDrawn = bool(fields & 65536);
         require(!(fields & 1024) || (fields & 512));

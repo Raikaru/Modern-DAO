@@ -67,7 +67,8 @@ enum AreaCommand {
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
     Abs = 26, GetTime = 705,
     StringToInt = 51, FloatToString = 52, ObjectToString = 54, VectorToString = 55,
-    HexStringToInt = 58, ClearAllCommands = 538,
+    IntToHexString = 57, HexStringToInt = 58, ClearAllCommands = 538,
+    SetRoamLocation = 824, SetRoamRadius = 825, GetRoamLocation = 826,
     GetGroupId = 469, SetGroupId = 470, SetReactionOverride = 471, ResetReaction = 669,
     GetCanLevelUp = 633, SetCanLevelUp = 760, GetAutoLevel = 384, SetAutoLevel = 385,
     SetTrainingMode = 842, BeginTrainingStep = 843,
@@ -2190,6 +2191,31 @@ public:
             if (creature(target)) out.actorUpdates[target].rank = rank;
             break;
         }
+        case SetRoamLocation: case SetRoamRadius: case GetRoamLocation: {
+            const bool read = id == GetRoamLocation;
+            arity(read ? 1 : 2);
+            const auto target = object();
+            const auto *location = id == SetRoamLocation ? locations.read(vm) : nullptr;
+            const float radius = id == SetRoamRadius ? real() : 0;
+            if (!creature(target)) {
+                if (read) locations.push(vm,{});
+                break;
+            }
+            const auto *holder = context.holder(target);
+            if (!holder) throw UnsupportedScript("Missing creature roaming metadata");
+            if (read) {
+                const auto it = out.actorUpdates.find(target);
+                const auto &roam = it != out.actorUpdates.end() && it->second.roam
+                                   ? *it->second.roam : holder->roam;
+                locations.push(vm,{areaOf(target,~0u),roam.center,{}});
+            } else {
+                auto &edit = out.actorUpdates[target].roam;
+                if (!edit) edit = holder->roam;
+                if (location) edit->center = location->position;
+                else edit->radius = radius;
+            }
+            break;
+        }
         case SetCreatureIsStatue: {
             if (argc != 1 && argc != 2) invalid();
             const auto target = object();
@@ -2986,6 +3012,13 @@ public:
         }
         case CurrentScriptName: arity(0); pushText(vm.scripts[vm.nestingLevel].name); break;
         case IntToString: arity(1); pushText(std::to_string(integer()).c_str()); break;
+        case IntToHexString: {
+            arity(1);
+            char value[11];
+            std::snprintf(value,sizeof(value),"0x%08x",unsigned(integer()));
+            pushText(value);
+            break;
+        }
         case Abs: {
             arity(1);
             const auto n = integer();

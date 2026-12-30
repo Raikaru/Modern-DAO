@@ -40,4 +40,9 @@ void notifyPerception(PerceptionState &, const AreaContext &, const AreaEffects 
 // SetLocation sends this at most once per creature lifetime. The host owns
 // the sent marker, including when the event was disabled on initial entry.
 std::optional<Signal> creatureSpawn(const AreaContext &context, unsigned actor);
+
+// Run once per creature update after movement. The original timer checks
+// the previous accumulated interval before adding this tick.
+std::optional<Signal> checkRoamDistance(unsigned actor, ItemHolder &holder, ScriptVector position,
+                                        unsigned elapsedMs);
 } // namespace dao::vita::campaign

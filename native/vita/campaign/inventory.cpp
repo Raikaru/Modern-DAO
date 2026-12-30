@@ -406,6 +406,10 @@ void Inventory::validate() const
         ensure(row.shared == ~0u || (creature && row.shared == party &&
                row.backpack.empty() && row.plot.empty()));
         ensure(row.activeSet < 2 && (creature || row.equipped.empty()));
+        ensure(std::isfinite(row.roam.radius) && std::isfinite(row.roam.center.x) &&
+               std::isfinite(row.roam.center.y) && std::isfinite(row.roam.center.z));
+        ensure(creature || (row.roam.center == ScriptVector{} && !row.roam.radius &&
+                            !row.roam.timerMs && !row.roam.returning));
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&

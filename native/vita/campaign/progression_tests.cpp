@@ -158,6 +158,10 @@ void tutorial()
 
 void conversions()
 {
+    auto hex = Program{}.integer(-1).call(57,1).text("a").self().call(70,3)
+                        .integer(26).call(57,1).text("b").self().call(70,3).run(source());
+    check(hex.strings.at(0).value == "0xffffffff" && hex.strings.at(1).value == "0x0000001a",
+          "IntToHexString uses eight lower-case hexadecimal digits");
     auto out = Program().text(" -0x12extra").call(51,1).record("hex")
                         .text("0179").call(58,1).record("octal")
                         .text("2147483648").call(51,1).record("high")

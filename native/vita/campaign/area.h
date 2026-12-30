@@ -319,6 +319,7 @@ struct ActorUpdate {
     std::optional<Quickslots> quickslots;
     std::optional<int> decayDelayMs;
     std::optional<bool> statue;
+    std::optional<RoamState> roam;
 };
 struct MoneyChange {
     unsigned actor;

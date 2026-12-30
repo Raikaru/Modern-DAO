@@ -112,6 +112,28 @@ std::optional<Signal> creatureSpawn(const AreaContext &context, unsigned actor)
     return Signal{actor,actor,std::move(event)};
 }
 
+std::optional<Signal> checkRoamDistance(unsigned actor, ItemHolder &holder, ScriptVector position,
+                                        unsigned elapsedMs)
+{
+    auto &roam = holder.roam;
+    if (holder.statue || holder.combatantType != CREATURE_TYPE_COMBATANT || !roam.radius) return {};
+    std::optional<Signal> signal;
+    if (roam.timerMs > 2000) {
+        const float z = position.z - roam.center.z;
+        const bool beyond = std::sqrt(planarSquared(position,roam.center) + z*z) > roam.radius;
+        if (beyond && !roam.returning) {
+            AreaEvent event;
+            event.type = EVENT_TYPE_ROAM_DIST_EXCEEDED;
+            event.target = actor;
+            signal = Signal{actor,actor,std::move(event)};
+        }
+        roam.returning = beyond;
+        roam.timerMs = 0;
+    }
+    roam.timerMs += elapsedMs;
+    return signal;
+}
+
 void notifyPerception(PerceptionState &state, const AreaContext &context, const AreaEffects &effects)
 {
     if (effects.memberships.empty() && effects.groupChanges.empty()) return;
