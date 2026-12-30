@@ -60,6 +60,9 @@ def check_file(name):
 def prepare(args):
     route = read_route(args.route.read_text(encoding="ascii").splitlines())
     previews = actor_previews(args.actor_preview, route)
+    placements = actor_previews(args.placed_preview, route)
+    if any(set(records).intersection(placements.get(name, [])) for name, records in previews.items()):
+        raise ValueError("a placed actor and a traveler cannot share the same source record")
     if not args.new_game and not 0 <= args.snapshot < len(args.save):
         raise ValueError("snapshot must select one of the input saves, starting at zero")
     if any(not 0 <= value < 2**32 for value in args.state) or not any(args.state):
@@ -145,10 +148,11 @@ def prepare(args):
                 "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
             if not any(scenes.glob("av0*.dav")):
                 raise ValueError("missing converted appearances")
-            for source_area, records in previews.items():
-                options = [v for record in records for v in ("--actor-preview", record)]
-                run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
-                    "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
+            for flag, actors in (("--actor-preview", previews), ("--placed-preview", placements)):
+                for source_area, records in actors.items():
+                    options = [v for record in records for v in (flag, record)]
+                    run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
+                        "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
         for index, (area, waypoint) in enumerate(route):
             check_file(areas / (area + ".daw"))
             command = [convert, "--game", game, "--out", scenes, "--resource", area,
@@ -220,6 +224,8 @@ def main():
     parser.add_argument("--creation", type=Path, help="directory containing dao_creation_collect")
     parser.add_argument("--actor-preview", action="append", metavar="AREA:RECORD", default=[],
                         help="pack one placed character for travel with the party, repeatable")
+    parser.add_argument("--placed-preview", action="append", metavar="AREA:RECORD", default=[],
+                        help="include a local actor by placement, even with a duplicate tag")
     parser.add_argument("--templates", action="store_true", help="include installed area gear and abilities")
     parser.add_argument("--snapshot", type=int, default=0)
     parser.add_argument("--language", default="en-us")
@@ -262,8 +268,8 @@ def main():
             # Installed gait and weapon transition rows. The converter
             # resolves authored clips separately for each actor.
             args.motion = "56 70 100 101 108 109 110 111 177 178".split()
-    elif args.creation or args.actor_preview:
-        parser.error("--creation and --actor-preview require --new-game")
+    elif args.creation or args.actor_preview or args.placed_preview:
+        parser.error("--creation, --actor-preview and --placed-preview require --new-game")
     if args.full_party:
         args.saved_player = args.with_companion = args.inventory = True
     if args.test_doors and not args.host:
