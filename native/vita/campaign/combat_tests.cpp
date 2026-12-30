@@ -807,8 +807,10 @@ void bodyBags(const Worksheets &tables)
     auto staged = Program().integer(1).self().call(672,2)
         .self().call(827,1).call(206,1).record("exists")
         .self().call(827,1).call(207,1).record("kind")
+        .self().call(827,1).call(209,1).text("proxy").self().call(70,3)
         .integer(301).self().call(827,1).call(698,2).run(ctx);
     check(staged.locals.at(0).value && staged.locals.at(1).value == OBJECT_TYPE_PLACEABLE &&
+          staged.strings.at(0).value=="gen_ip_bodybag" &&
           staged.issuedIds == std::vector<unsigned>{70} && staged.actorUpdates.at(5).bodyBagId == 70 &&
           staged.actorUpdates.at(5).decayDelayMs == 301 && holder.bodyBagId == ~0u,
           "Staged body bag identity or decay redirection");
@@ -823,6 +825,8 @@ void bodyBags(const Worksheets &tables)
     holder.money = 0;
     holder.bodyBagId = 97;
     check(spawn().bodyBags.size() == 1,"Missing saved body bag");
+    auto label=Program().self().call(827,1).call(209,1).text("proxy").self().call(70,3).run(ctx);
+    check(label.strings.at(0).value=="gen_ip_bodybag","Existing loot proxy tag");
     auto saved = Program().self().call(827,1).call(698,1).run(ctx);
     check(saved.actorUpdates.at(5).decayDelayMs == 0 && saved.issuedIds.empty(),
           "Saved body bag ignored default decay delay");

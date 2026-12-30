@@ -98,7 +98,8 @@ enum AreaCommand {
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
     GetLocalObject = 72, SetLocalObject = 73, PrintToScreen = 81, GetParty = 83, SignalDamage = 359,
     SetLoadImage = 361, Warning = 674,
-    StringRight = 99, StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
+    StringUppercase = 97, StringLowercase = 98, StringRight = 99, StringLeft = 100,
+    SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     FireHomingProjectile = 370, SetProjectileImpactEvent = 371,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
@@ -3973,6 +3974,19 @@ public:
             arity(0);
             vm.StackPushInteger(int(context.milliseconds ? *context.milliseconds : Clock::Microseconds()/1000));
             break;
+        case StringUppercase: case StringLowercase: {
+            arity(1);
+            ECString value;
+            if (!vm.StackPopString(&value)) invalid();
+            // ECString case conversion affects ASCII letters only,
+            // independent of the OS locale and the language of the TLK.
+            for (auto &c : value) {
+                if (id==StringUppercase && c>='a' && c<='z') c-='a'-'A';
+                else if (id==StringLowercase && c>='A' && c<='Z') c+='a'-'A';
+            }
+            pushText(value);
+            break;
+        }
         case StringRight: case StringLeft: {
             arity(2);
             ECString source, result;
@@ -4312,9 +4326,13 @@ public:
             else if (auto member = actor(obj)) pushText(member->tag.c_str());
             else if (auto *entry = item(obj)) pushText(entry->tag.c_str());
             else {
-                const auto &ref = owner(obj);
-                // The PC command exposes map location tags, not map tags.
-                pushText(ref.type == ScriptConst::OBJECT_TYPE_MAP ? "" : ref.tag.c_str());
+                const auto *ref = obj==context.owner.id || obj==context.area.id || obj==context.module.id
+                    ? &owner(obj) : context.lookupObject ? context.lookupObject(obj) : nullptr;
+                // A spawned loot proxy may still be part of this dispatch.
+                // The PC's gen_ip_bodybag template carries its own tag.
+                if (!ref && bodyBagOwner(obj)!=~0u) pushText("gen_ip_bodybag");
+                else if (!ref && !context.lookupObject) throw UnsupportedScript("Missing object tag lookup");
+                else pushText(ref && ref->type!=ScriptConst::OBJECT_TYPE_MAP ? ref->tag.c_str() : "");
             }
             break;
         }

@@ -289,6 +289,11 @@ void exploration()
 
 void conversions()
 {
+    auto folded=Program().text("Az-_01.B").call(98,1).text("lower").self().call(70,3)
+        .text("Az-_01.b").call(97,1).text("upper").self().call(70,3)
+        .text("").call(98,1).text("empty").self().call(70,3).run(source());
+    check(folded.strings.at(0).value=="az-_01.b" && folded.strings.at(1).value=="AZ-_01.B" &&
+          folded.strings.at(2).value.empty(),"Script ASCII conversion and punctuation");
     auto sides = Program().integer(3).text("guard01").call(99,2).text("end").self().call(70,3)
         .integer(3).text("guard01").call(100,2).text("start").self().call(70,3)
         .integer(0).text("abc").call(99,2).text("zero").self().call(70,3)
