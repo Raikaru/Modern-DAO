@@ -555,7 +555,8 @@ void recruitment()
     check(!Program{}.self().call(184,1).record("can_die").run(ctx).locals.at(0).value,
           "Protected non-party creature");
     placed.holders.at(9).noPermanentDeath = false;
-    auto effects = Program{}.scalar(15.f).integer(12).text("debug").call(81,3)
+    auto effects = Program{}.text("diagnostic").call(674,1).text("profile").call(174,1)
+        .text("background").call(361,1).scalar(15.f).integer(12).text("debug").call(81,3)
         .self().call(184,1).record("can_die")
         .self().call(400,1).record("before")
         .self().call(165,1).record("hostile")

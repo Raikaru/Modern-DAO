@@ -91,6 +91,7 @@ enum AreaCommand {
     GetBackpackSize = 404, SetBackpackSize = 405,
     GetLocalFloat = 66, SetLocalFloat = 67, GetLocalString = 69, SetLocalString = 70,
     GetLocalObject = 72, SetLocalObject = 73, PrintToScreen = 81, GetParty = 83, SignalDamage = 359,
+    SetLoadImage = 361, Warning = 674,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
     SetObject = 118, EventString = 119, SetString = 120, HandleEvent = 121,
@@ -4280,7 +4281,8 @@ public:
         }
         // Diagnostics consume arguments but never write to disk or a service.
         case LogTrace: arity(3); integer(); text(); object(); break;
-        case SendRunText: arity(1); text(); break; // ScriptCommand.cpp registers IgnoreString.
+        case SendRunText: case SetLoadImage: case Warning:
+            arity(1); text(); break; // ScriptCommand.cpp registers IgnoreString.
         case SendRunEvent:
             // The campaign command consumes its optional eighth string and
             // returns success without recording a world or database effect.
