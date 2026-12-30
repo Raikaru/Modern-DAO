@@ -136,6 +136,7 @@ public:
     }
     std::size_t pendingEvents() const { return posted.size(); }
     const campaign::TravelState &travel() const { return map; }
+    const std::vector<campaign::StoryEvent> &story() const { return progression.story; }
     bool partySelection() const { return picker; }
     const auto &popups() const { return requests; }
     const std::string &lastError() const { return failure; }
@@ -143,6 +144,7 @@ public:
     int mode() const { return gameMode; }
     const ui::Panel &activePanel() const { return panel; }
     bool conversing() const { return talking.has_value(); }
+    unsigned conversationOwner() const { return talking ? talking->speaker : world::unknown; }
     std::optional<int> balance() const { return files.party.money; }
     const campaign::Inventory *inventory() const
     {

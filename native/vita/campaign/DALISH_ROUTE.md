@@ -9,11 +9,10 @@ response, Up or Down to move through choices and R + Cross to attack.
 See the [campaign controls](../adventure/README.md#controls).
 
 The [isolated Camp and Ostagar checks](STARTUP.md#independent-area-and-party-tests)
-cover individual scripts. The route below is a test plan. Verify each
-transition and save boundary on a continuous controller replay before
-recording a completed run. Read the flag and node numbers as trace
-markers. Dialogue row IDs are local to their graph and can differ from
-the position of a visible choice.
+cover individual scripts. The [continuous handoff test](#continuous-handoff-test)
+covers the full route and a cold campaign reload. Read the flags and
+node numbers as trace markers. Dialogue row IDs are local to their graph
+and can differ from the position of a visible choice.
 
 The following shortcuts reached the departure conversation in a
 development host replay with a female Dalish rogue and Merrill.
@@ -26,10 +25,6 @@ branch checks on desktop. They do not measure Vita performance.
 | Keeper after the return | First offered replies | Dismiss Merrill and enable Paivel |
 | Paivel | First offered replies | Move Duncan and the Keeper to the aravel |
 | Duncan at the aravel | 2, 4, 0 | Reach the farewell conversation |
-
-An earlier host run stopped at the request to append the final story
-entry. Verify the committed story ID, outgoing transition and loaded
-destination independently when testing the complete route.
 
 ## Leave Camp with Merrill
 
@@ -99,3 +94,48 @@ branch ends at 169 and sets flag 7 instead.
    `prelude_start`. Confirm the original destination, the party roster
    and the first Ostagar conversation after load. A transition request
    alone does not establish that the next area ran.
+
+## Continuous handoff test
+
+Configure the desktop build of `native/vita/area` with testing and the
+campaign enabled. Set `DAO_AREA_ORIGIN_COMBAT` to the private converted
+campaign and `DAO_AREA_HANDOFF_RECORDING` to its matching controller
+recording. Use the [same input format](../adventure/SURVIVAL.md) as the
+survival tests. Start with the default auto-assigned female Dalish rogue
+and finish after Duncan's opening conversation at Ostagar, facing down
+the road with room to walk. Keep the build directory private. It contains
+the generated input header and test saves.
+
+```sh
+cmake --build "$HOST" --target dao_handoff_test dao_entry_test
+ctest --test-dir "$HOST" -R '^vita_origin_handoff$' -V
+"$HOST/adventure/dao_entry_test" "$CAMPAIGN" "$HOST/adventure/handoff/slots" 1 "$NEW_TEST_DIRECTORY"
+```
+
+The first test uses public controls for creation, travel, conversations and
+combat. It checks that the hero carried the elven artifacts before the
+farewell and no longer carries them at Ostagar. The script requests direct
+travel to `prelude_start`. The world map's `wmlf_ostagar` marker is visible
+and has no authored travel destination. The test verifies arrival near
+the waypoint, the local Cailan and Duncan conversation owners, the party
+roster, story event, completed area entry and a matching restored state.
+It destroys the original play session before loading slot 1, then walks
+under normal controls. The second test requires a new output directory
+and compares that save with fallback replay after a missing or damaged
+arrival image.
+
+In a Linux host run, 25,711 gameplay ticks and 472 button inputs produced
+seven area loads and 189 creature spawn events. The campaign reached
+Ostagar at tick 25,541 with story event 378730. Both conversations
+completed. The run had zero script errors, trigger errors, deferred
+orders or missing recipients. A new session replayed the last 170 ticks
+and moved 0.997 m in 15 more ticks. The entry image was 318,849 bytes and
+the journal was 6,110 bytes. Complete replay, cancellation and invalid
+image handling also passed. Timings and storage sizes depend on the
+conversion and route.
+
+These results cover gameplay state on a desktop host. They do not measure
+Vita frame time or verify that every creature has a visible model. The
+Ostagar conversion used here had 96 authored creature placements, 95
+initially active and 21 bound to visual models. Dialogue and event
+handling can operate on actors without a visible model.
