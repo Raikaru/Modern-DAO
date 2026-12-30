@@ -121,6 +121,8 @@ struct Inventory {
     unsigned module{~0u}, area{~0u}, party{~0u};
     std::map<unsigned, ItemHolder> holders;
     std::map<unsigned, InventoryItem> items;
+    // DVT only. Saved creatures stay in the snapshot and DVO format.
+    std::map<unsigned, Actor> templateActors;
 
     const InventoryItem *find(unsigned id,const InventoryChanges * = nullptr) const;
     std::vector<unsigned> list(unsigned owner, int mode, int base, std::string_view tag,

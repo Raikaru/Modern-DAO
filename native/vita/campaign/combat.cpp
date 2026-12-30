@@ -48,6 +48,35 @@ int merge(int a, int b)
 }
 } // namespace
 
+const Inventory *AreaContext::inventoryOf(unsigned id) const
+{
+    if (id == ~0u) return nullptr;
+    for (auto *source : {inventory,templateInventory})
+        if (source && (source->holders.count(id) || source->items.count(id))) return source;
+    return nullptr;
+}
+
+const ItemHolder *AreaContext::holder(unsigned id) const
+{
+    if (id == ~0u) return nullptr;
+    for (auto *source : {inventory,templateInventory}) if (source) {
+        auto row = source->holders.find(id);
+        if (row != source->holders.end()) return &row->second;
+    }
+    return actorMetadata ? actorMetadata(id) : nullptr;
+}
+
+const Actor *AreaContext::actorData(unsigned id) const
+{
+    if (id == ~0u) return nullptr;
+    if (savedActor) if (const auto *actor = savedActor(id)) return actor;
+    if (templateInventory) {
+        auto row = templateInventory->templateActors.find(id);
+        if (row != templateInventory->templateActors.end()) return &row->second;
+    }
+    return nullptr;
+}
+
 std::string eventHandler(const AreaContext &context, const AreaEvent &event, std::string_view fallback)
 {
     return eventHandlerFor(context,context.owner.id,event,fallback);
@@ -56,14 +85,10 @@ std::string eventHandler(const AreaContext &context, const AreaEvent &event, std
 std::string eventHandlerFor(const AreaContext &context, unsigned owner, const AreaEvent &event,
                             std::string_view fallback)
 {
-    const ItemHolder *holder = nullptr;
-    if (context.inventory) {
-        const auto it = context.inventory->holders.find(owner);
-        if (it != context.inventory->holders.end()) {
-            holder = &it->second;
-            const auto &disabled = holder->disabledEvents;
-            if (std::find(disabled.begin(),disabled.end(),event.type) != disabled.end()) return {};
-        }
+    const auto *holder = context.holder(owner);
+    if (holder) {
+        const auto &disabled = holder->disabledEvents;
+        if (std::find(disabled.begin(),disabled.end(),event.type) != disabled.end()) return {};
     }
     if (context.worksheets) {
         auto handler = context.worksheets->text(0x72,event.type,0xf333fe09);
@@ -175,11 +200,12 @@ AreaEvent AttackOrder::complete(int result, unsigned pathBlocker) const
 
 AttackSetup AttackSetup::load(const AreaContext &context, unsigned attacker)
 {
-    if (!context.inventory || !context.worksheets) throw UnsupportedScript("Missing combat loadout");
-    auto holder = context.inventory->holders.find(attacker);
-    if (holder == context.inventory->holders.end() || holder->second.type != OBJECT_TYPE_CREATURE)
+    const auto *inventory = context.inventoryOf(attacker);
+    if (!inventory || !context.worksheets) throw UnsupportedScript("Missing combat loadout");
+    const auto *holder = context.holder(attacker);
+    if (!holder || holder->type != OBJECT_TYPE_CREATURE)
         throw UnsupportedScript("Missing combat equipment");
-    const auto &owner = holder->second;
+    const auto &owner = *holder;
     const auto &rules = *context.worksheets;
     AttackSetup setup;
     // HasRangedWeapon and ChooseWeaponSetRecord read the actual main
@@ -189,12 +215,12 @@ AttackSetup AttackSetup::load(const AreaContext &context, unsigned attacker)
         else if (entry.slot == INVENTORY_SLOT_OFFHAND) setup.offHand = entry.id;
     }
     std::optional<unsigned> appearance;
-    if (context.savedActor) if (auto actor = context.savedActor(attacker)) appearance = actor->appearance;
+    if (auto actor = context.actorData(attacker)) appearance = actor->appearance;
     if (!appearance && context.appearance) appearance = context.appearance(attacker);
     if (!appearance) throw UnsupportedScript("Missing combat appearance");
     setup.humanoid = rules.text(2,int(*appearance),0xde80b418).find("combat_humanoid") != std::string::npos;
     if (setup.mainHand == ~0u) return setup;
-    const auto base = context.inventory->items.at(setup.mainHand).base;
+    const auto base = inventory->items.at(setup.mainHand).base;
     const auto kind = rules.number(6,base,0x12a02374).value_or(0);
     setup.ranged = setup.humanoid && (kind == 5 || kind == 6);
     if (setup.ranged) setup.reach = rangedReach(rules,base);
@@ -203,7 +229,7 @@ AttackSetup AttackSetup::load(const AreaContext &context, unsigned attacker)
             setup.style = WEAPONSTYLE_TWOHANDED;
         else if (setup.offHand == ~0u) setup.style = WEAPONSTYLE_SINGLE;
         else {
-            const auto off = context.inventory->items.at(setup.offHand).base;
+            const auto off = inventory->items.at(setup.offHand).base;
             const auto secondary = rules.number(6,off,0x12a02374).value_or(0);
             if (secondary == 3) setup.style = WEAPONSTYLE_SINGLE;
             else if (secondary == 2) setup.style = WEAPONSTYLE_DUAL;

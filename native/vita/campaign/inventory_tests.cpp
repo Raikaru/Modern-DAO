@@ -380,6 +380,60 @@ void commands()
     };
     ctx.owner.id = 101; // streamed creature without gear records
     reject([&] { Program().text("twins").self().call(380,2).run(ctx); });
+    Inventory placed;
+    placed.module = data.module;
+    placed.area = data.area;
+    placed.party = data.party;
+    placed.holders[4].type = OBJECT_TYPE_PARTY;
+    auto &holder = placed.holders[101];
+    holder.type = OBJECT_TYPE_CREATURE;
+    holder.backpack = {102};
+    holder.capacity = 8;
+    holder.eventScript = "placement";
+    holder.combatantType = CREATURE_TYPE_COMBATANT;
+    auto &actor = placed.templateActors[101];
+    actor.id = 101;
+    actor.abilities = {1234};
+    actor.activeModals.emplace();
+    actor.immortal = true;
+    actor.race = 3;
+    auto &extra = placed.items[102];
+    extra = data.items.at(21);
+    extra.id = 102;
+    extra.grouping.emplace();
+    placed.validate();
+    ctx.templateInventory = &placed;
+    ctx.actorMetadata = [&](unsigned id) -> const ItemHolder * {
+        return id == 103 || id == 5 ? &holder : nullptr;
+    };
+    check(ctx.holder(5) == &data.holders.at(5) && ctx.holder(103) == &holder &&
+          ctx.inventoryOf(20) == &data && ctx.inventoryOf(102) == &placed &&
+          eventHandler(ctx,event) == "placement","Saved and template ownership");
+    event.objects = {20,102};
+    auto mixed = Program().self().call(763,1).record("combatant")
+        .self().call(219,1).record("immortal")
+        .self().call(269,1).record("race")
+        .integer(1234).self().call(252,2).record("known")
+        .integer(1234).self().call(726,2).record("active")
+        .integer(0).eventArg(0).call(377,2)
+        .integer(1).eventArg(1).call(377,2)
+        .eventArg(0).call(378,1).record("saved")
+        .eventArg(1).call(378,1).record("placed")
+        .self().integer(25).call(405,2)
+        .self().call(404,1).record("capacity")
+        .text("other").self().call(379,2)
+        .text("other").self().call(380,2).record("remaining").run(ctx,event);
+    values.clear();
+    for (auto &v : mixed.locals) values.push_back(v.value);
+    check(values == std::vector<int>{CREATURE_TYPE_COMBATANT,1,3,1,0,0,1,25,0} &&
+          mixed.inventoryChanges.empty() && mixed.capacities.empty() &&
+          !mixed.templateInventoryChanges.empty() && mixed.indestructible.size() == 1 &&
+          mixed.templateIndestructible.size() == 1 && placed.find(102) && data.items.at(20).indestructible,
+          "Mixed source reads and isolated writes");
+    placed.apply(mixed.templateIndestructible,mixed.templateCapacities,mixed.templateInventoryChanges);
+    check(!placed.find(102) && holder.capacity == 25 && data.items.at(20).indestructible,
+          "Committing template edits changed the primary inventory");
+    ctx.templateInventory = nullptr;
     ctx.owner.id = 5;
     ctx.inventory = nullptr;
     reject([&] { Program().self().integer(INVENTORY_SLOT_MAIN).call(401,2).run(ctx); });

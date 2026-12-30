@@ -165,6 +165,13 @@ struct AreaContext {
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
     const Progression *progression{};
     const Inventory *inventory{};
+    // Newly visited areas have their own persistent loadouts. A saved
+    // owner takes precedence over all placement metadata for that ID.
+    const Inventory *templateInventory{};
+    std::function<const ItemHolder *(unsigned)> actorMetadata;
+    const Inventory *inventoryOf(unsigned id) const;
+    const ItemHolder *holder(unsigned id) const;
+    const Actor *actorData(unsigned id) const;
     const CombatState *combat{};
     // Supply the full current/previous queue when movement and ability
     // commands coexist with attacks. The combat-only replay uses its
@@ -323,6 +330,9 @@ struct AreaEffects {
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
     InventoryChanges inventoryChanges;
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
+    InventoryChanges templateInventoryChanges;
+    std::vector<std::pair<unsigned,bool>> templateIndestructible;
+    std::vector<std::pair<unsigned,int>> templateCapacities;
     std::vector<AreaAudioChange> audio;
     std::vector<CreatureSound> soundSets;
     // The animation host skips overlays if the current state is 1.

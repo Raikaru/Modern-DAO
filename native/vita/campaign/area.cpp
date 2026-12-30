@@ -298,7 +298,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             else vm.StackPushFloat(-.1f);
             return;
         }
-        const auto &items = inventory();
+        const auto &items = inventory(actor);
         auto it = items.holders.find(actor);
         if (it == items.holders.end()) throw UnsupportedScript("Missing actor weapons");
         const auto slot = hand == 1 ? ScriptConst::INVENTORY_SLOT_MAIN : ScriptConst::INVENTORY_SLOT_OFFHAND;
@@ -319,18 +319,37 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             vm.StackPushFloat(rating);
         }
     }
-    const Inventory &inventory() const
+    const Inventory &inventory(unsigned id) const
     {
-        if (!context.inventory) throw UnsupportedScript("Missing saved inventory");
-        return *context.inventory;
+        if (auto *owner = context.inventoryOf(id)) return *owner;
+        if (context.inventory) return *context.inventory;
+        if (context.templateInventory) return *context.templateInventory;
+        throw UnsupportedScript("Missing saved inventory");
+    }
+    InventoryChanges &edits(const Inventory &source)
+    {
+        return &source == context.templateInventory ? out.templateInventoryChanges : out.inventoryChanges;
+    }
+    auto &itemFlags(const Inventory &source)
+    {
+        return &source == context.templateInventory ? out.templateIndestructible : out.indestructible;
     }
     const InventoryItem *item(unsigned id) const
     {
-        return context.inventory ? context.inventory->find(id,&out.inventoryChanges) : nullptr;
+        const auto *source = context.inventoryOf(id);
+        if (!source) return nullptr;
+        return source->find(id,source == context.templateInventory ? &out.templateInventoryChanges
+                                                                   : &out.inventoryChanges);
+    }
+    const InventoryItem *queryItem(unsigned id)
+    {
+        if (id == ~0u) return nullptr;
+        const auto &source = inventory(id);
+        return source.find(id,&edits(source));
     }
     const Inventory &belongings(unsigned id) const
     {
-        const auto &state = inventory();
+        const auto &state = inventory(id);
         if (state.holders.count(id) || state.find(id)) return state;
         // Newly spawned and streamed actors are not covered by the
         // original area snapshot. Missing data must not pass an empty-
@@ -357,10 +376,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             const auto actor = state.holders.find(id);
             if (actor != state.holders.end() && actor->second.type == ScriptConst::OBJECT_TYPE_CREATURE) {
                 if (actor->second.shared != ~0u) id = actor->second.shared;
-                if (change) out.capacities.emplace_back(id,value);
+                auto &limits = &state == context.templateInventory ? out.templateCapacities : out.capacities;
+                if (change) limits.emplace_back(id,value);
                 else {
                     result = state.holders.at(id).capacity;
-                    for (const auto &[owner,limit] : out.capacities)
+                    for (const auto &[owner,limit] : limits)
                         if (owner == id) result = limit;
                 }
             }
@@ -375,7 +395,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const int count = argc == 3 ? integer() : -1;
         if (target == ~0u) return;
         const auto &items = belongings(target);
-        for (auto op : items.removeByTag(target,tag,count,out.inventoryChanges)) {
+        for (auto op : items.removeByTag(target,tag,count,edits(items))) {
             const auto &holder = items.holders.at(op.owner);
             unsigned receiver = op.owner;
             if (op.owner == items.party) {
@@ -401,14 +421,14 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     void itemProperty(int command)
     {
         const auto id = object();
-        const auto *entry = id == ~0u ? nullptr : inventory().find(id,&out.inventoryChanges);
+        const auto *entry = queryItem(id);
         int value = command == GetItemEquipSlot ? int(ScriptConst::INVENTORY_SLOT_INVALID) : 0;
         if (entry) switch (command) {
         case GetItemEquipSlot:
             // Inactive weapon sets have a storage location but no wearer.
             // Equipment::OnItemAdded calls OnItemEquipped only for the
             // currently selected set.
-            for (const auto &[owner,holder] : inventory().holders) {
+            for (const auto &[owner,holder] : inventory(id).holders) {
                 for (const auto &worn : holder.equipped)
                     if (worn.id == id && worn.set == holder.activeSet) value = int(worn.slot);
                 if (value != ScriptConst::INVENTORY_SLOT_INVALID) break;
@@ -432,7 +452,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         case MaximumStack: value = std::max(1,entry->maximum); break;
         case IsIndestructible:
             value = entry->indestructible;
-            for (const auto &[target,flag] : out.indestructible)
+            for (const auto &[target,flag] : itemFlags(inventory(id)))
                 if (target == id) value = flag;
             break;
         default: invalid();
@@ -1040,6 +1060,21 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (modifiedGroups->set(first, second, value))
             out.groupChanges.push_back({first, second, value == 1});
     }
+    std::optional<bool> immortal(unsigned id) const
+    {
+        if (context.immortal) return context.immortal(id);
+        if (auto *actor = context.actorData(id)) return actor->immortal;
+        return std::nullopt;
+    }
+    bool hasAbility(unsigned id,int ability,bool modal = false) const
+    {
+        const auto &query = modal ? context.modalActive : context.hasAbility;
+        if (query) return query(id,ability);
+        const auto *actor = context.actorData(id);
+        if (!actor || (modal && !actor->activeModals)) throw UnsupportedScript("Missing actor abilities");
+        const auto &list = modal ? *actor->activeModals : actor->abilities;
+        return std::find(list.begin(),list.end(),ability) != list.end();
+    }
     bool creature(unsigned id) const
     {
         if (id == ~0u) return false;
@@ -1087,10 +1122,9 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto id = object();
         const SavedTactics *table = nullptr;
         if (creature(id)) {
-            const auto &holders = inventory().holders;
-            const auto it = holders.find(id);
-            if (it == holders.end() || !it->second.tactics) throw UnsupportedScript("Missing party tactics");
-            table = &*it->second.tactics;
+            const auto *holder = context.holder(id);
+            if (!holder || !holder->tactics) throw UnsupportedScript("Missing party tactics");
+            table = &*holder->tactics;
         }
         if (command == IsPartyAIEnabled || command == GetNumTactics) {
             const bool enabled = table && table->enabled;
@@ -1136,14 +1170,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         // SetCooldown only starts an entry still known to the creature.
         // An item ability has a separate timer for each distinct item tag.
         if (tag.empty()) {
-            if (!context.hasAbility) throw UnsupportedScript("Missing actor abilities");
-            if (!context.hasAbility(id,ability)) return;
+            if (!hasAbility(id,ability)) return;
         } else {
             const auto &items = belongings(id);
-            const auto held = items.list(id,1,0,{},false,&out.inventoryChanges);
+            const auto held = items.list(id,1,0,{},false,&edits(items));
             const Cooldown key{ability,tag,0,0};
             if (std::none_of(held.begin(),held.end(),[&](unsigned itemId) {
-                const auto &item = *items.find(itemId,&out.inventoryChanges);
+                const auto &item = *items.find(itemId,&edits(items));
                 return key.matches(item.ability,item.tag);
             })) return;
         }
@@ -1239,23 +1272,22 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         for (auto id : {observer,target})
             if (property(id,ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
                          ScriptConst::PROPERTY_VALUE_CURRENT) < 1.f) return false;
-        const auto *other = context.savedActor ? context.savedActor(target) : nullptr;
+        const auto *other = context.actorData(target);
         if (!other || !other->stealth) throw UnsupportedScript("Missing creature stealth state");
         const bool concealed = *other->stealth && hostile(target,observer);
         if (out.perception.size() >= 512) throw std::runtime_error("Perception activation limit");
         out.perception.push_back({observer,target,!concealed,partyContains(observer)});
-        const auto &holders = inventory().holders;
-        const auto origin = holders.find(observer);
-        if (origin == holders.end()) throw UnsupportedScript("Missing perception owner metadata");
-        const auto &disabled = origin->second.disabledEvents;
+        const auto *origin = context.holder(observer);
+        if (!origin) throw UnsupportedScript("Missing perception owner metadata");
+        const auto &disabled = origin->disabledEvents;
         if (std::find(disabled.begin(),disabled.end(),ScriptConst::EVENT_TYPE_PERCEPTION_APPEAR)
             != disabled.end()) return true;
         if (!partyContains(target)) {
-            auto it = holders.find(target);
-            if (!origin->second.combatantType || it == holders.end() || !it->second.combatantType)
+            const auto *destination = context.holder(target);
+            if (!origin->combatantType || !destination || !destination->combatantType)
                 throw UnsupportedScript("Missing creature combatant type");
-            if (*origin->second.combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT ||
-                *it->second.combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT) return true;
+            if (*origin->combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT ||
+                *destination->combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT) return true;
         }
         if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
         AreaEvent event{ScriptConst::EVENT_TYPE_PERCEPTION_APPEAR,~0u,
@@ -1272,7 +1304,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (auto found = committed.find(id); found != committed.end()) return found->second;
         }
         LevelState state;
-        if (context.savedActor) if (auto *saved = context.savedActor(id)) {
+        if (auto *saved = context.actorData(id)) {
             state.canLevelUp = saved->canLevelUp;
             state.autoLevel = saved->autoLevel;
         }
@@ -1623,7 +1655,7 @@ public:
             const auto actor = object();
             if (!ccObject(actor)) vm.StackPushInteger(0);
             else {
-                const auto value = context.immortal ? context.immortal(actor) : std::nullopt;
+                const auto value = immortal(actor);
                 if (!value) throw UnsupportedScript("Missing object immortality");
                 vm.StackPushInteger(*value);
             }
@@ -1646,10 +1678,9 @@ public:
             const auto classId = id == GetClassRank ? integer() : 0;
             if (!creature(actor)) vm.StackPushInteger(0);
             else {
-                const auto &holders = inventory().holders;
-                auto it = holders.find(actor);
-                if (it == holders.end()) throw UnsupportedScript("Missing creature metadata");
-                const auto &record = it->second;
+                const auto *holder = context.holder(actor);
+                if (!holder) throw UnsupportedScript("Missing creature metadata");
+                const auto &record = *holder;
                 if (id == CombatantType) {
                     if (!record.combatantType) throw UnsupportedScript("Missing creature combatant type");
                     vm.StackPushInteger(*record.combatantType);
@@ -1731,10 +1762,9 @@ public:
                 const auto *state = context.combat ? combatState(actor) : nullptr;
                 if (state && state->gore) level = *state->gore;
                 else {
-                    const auto &holders = inventory().holders;
-                    const auto it = holders.find(actor);
-                    if (it == holders.end() || !it->second.gore) throw UnsupportedScript("Missing actor appearance");
-                    level = *it->second.gore;
+                    const auto *holder = context.holder(actor);
+                    if (!holder || !holder->gore) throw UnsupportedScript("Missing actor appearance");
+                    level = *holder->gore;
                 }
             }
             vm.StackPushFloat(level);
@@ -1752,10 +1782,9 @@ public:
             const auto actor = object();
             if (!creature(actor)) vm.StackPushInteger(0);
             else {
-                const auto &holders = inventory().holders;
-                const auto it = holders.find(actor);
-                if (it == holders.end() || !it->second.packageAI) throw UnsupportedScript("Missing AI package");
-                vm.StackPushInteger(*it->second.packageAI);
+                const auto *holder = context.holder(actor);
+                if (!holder || !holder->packageAI) throw UnsupportedScript("Missing AI package");
+                vm.StackPushInteger(*holder->packageAI);
             }
             break;
         }
@@ -1909,9 +1938,11 @@ public:
             const auto tag = text();
             const bool backpack = argc == 5 && integer() != 0;
             ScriptArray::ObjectArray ids;
-            if (target != ~0u)
-                for (auto value : belongings(target).list(target,mode,base,tag,backpack,&out.inventoryChanges))
+            if (target != ~0u) {
+                const auto &source = belongings(target);
+                for (auto value : source.list(target,mode,base,tag,backpack,&edits(source)))
                     ids.push_back(value);
+            }
             ScriptArray result(&ids);
             if (!vm.StackPushArray(&result)) invalid();
             break;
@@ -1927,9 +1958,14 @@ public:
             arity(2);
             const auto target = object();
             const auto tag = text();
-            if (id == CountItems)
-                vm.StackPushInteger(target == ~0u ? 0 : belongings(target).count(target,tag,&out.inventoryChanges));
-            else vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).first(target,tag,&out.inventoryChanges)));
+            if (target == ~0u) {
+                if (id == CountItems) vm.StackPushInteger(0);
+                else vm.StackPushObject(-1);
+                break;
+            }
+            const auto &source = belongings(target);
+            if (id == CountItems) vm.StackPushInteger(source.count(target,tag,&edits(source)));
+            else vm.StackPushObject(int(source.first(target,tag,&edits(source))));
             break;
         }
         case RemoveItemsByTag: removeItems(argc); break;
@@ -1937,15 +1973,17 @@ public:
             arity(2);
             const auto target = object();
             const auto value = integer();
-            if (target != ~0u)
-                inventory().setMaterial(target,value,out.inventoryChanges,out.indestructible,context.worksheets);
+            if (target != ~0u) {
+                const auto &source = inventory(target);
+                source.setMaterial(target,value,edits(source),itemFlags(source),context.worksheets);
+            }
             break;
         }
         case GetItemStat: {
             arity(2);
             const auto id = object();
             const auto stat = integer();
-            const auto *entry = id == ~0u ? nullptr : inventory().find(id,&out.inventoryChanges);
+            const auto *entry = queryItem(id);
             if (entry && !context.worksheets) throw UnsupportedScript("Missing item stat worksheets");
             vm.StackPushFloat(entry ? entry->stat(*context.worksheets,stat) : 0.f);
             break;
@@ -1958,14 +1996,16 @@ public:
             arity(2);
             const auto target = object();
             const auto value = integer() != 0;
-            if (target != ~0u && inventory().find(target,&out.inventoryChanges))
-                out.indestructible.emplace_back(target,value);
+            if (target != ~0u) {
+                const auto &source = inventory(target);
+                if (source.find(target,&edits(source))) itemFlags(source).emplace_back(target,value);
+            }
             break;
         }
         case GetResource: {
             arity(1);
             const auto target = object();
-            const auto *saved = context.savedActor ? context.savedActor(target) : nullptr;
+            const auto *saved = context.actorData(target);
             if (target == ~0u) pushText("");
             else if (const auto *entry = item(target)) pushText(entry->resource.c_str());
             else if (saved && !saved->resource.empty()) pushText(saved->resource.c_str());
@@ -2319,11 +2359,10 @@ public:
             const int mode = integer();
             if (!creature(obj)) break;
             if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
-            std::optional<bool> immortal;
-            if (stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH && context.immortal)
-                immortal = context.immortal(obj);
+            const auto protectedActor = stat == ScriptConst::PROPERTY_DEPLETABLE_HEALTH
+                ? immortal(obj) : std::nullopt;
             context.statistics->write(context, out.propertyChanges, obj, stat, mode, value,
-                                      id == UpdateCreatureProperty, immortal);
+                                      id == UpdateCreatureProperty, protectedActor);
             break;
         }
         case SetTeamId: case GetTeamId: {
@@ -2428,7 +2467,7 @@ public:
             const auto obj = object();
             int value = id == GetStealthEnabled ? 0 : -1;
             if (creature(obj)) {
-                const Actor *saved = context.savedActor ? context.savedActor(obj) : nullptr;
+                const Actor *saved = context.actorData(obj);
                 if (!saved) throw UnsupportedScript("Missing creature traits");
                 if (id == GetCreatureGender) value = saved->gender;
                 else if (id == GetRace) value = saved->race;
@@ -2445,16 +2484,14 @@ public:
             const auto ability = integer();
             if (argc == 3) integer();
             const bool check = ability > 0 && creature(obj);
-            if (check && !context.hasAbility) throw UnsupportedScript("Missing actor abilities");
-            vm.StackPushInteger(check && context.hasAbility(obj, ability));
+            vm.StackPushInteger(check && hasAbility(obj, ability));
             break;
         }
         case IsModalActive: {
             arity(2);
             const auto obj = object();
             const int ability = integer();
-            if (actor(obj) && !context.modalActive) throw std::runtime_error("Missing active abilities");
-            vm.StackPushInteger(actor(obj) && context.modalActive(obj, ability));
+            vm.StackPushInteger(creature(obj) && hasAbility(obj, ability,true));
             break;
         }
         case IsControlled: {
@@ -2625,8 +2662,7 @@ public:
             const auto id = object();
             if (id == ~0u) break;
             bool store = false;
-            if (context.inventory && context.inventory->holders.count(id))
-                store = context.inventory->holders.at(id).type == ScriptConst::OBJECT_TYPE_STORE;
+            if (auto *holder = context.holder(id)) store = holder->type == ScriptConst::OBJECT_TYPE_STORE;
             else if (context.lookupObject) {
                 const auto *obj = context.lookupObject(id);
                 store = obj && obj->type == ScriptConst::OBJECT_TYPE_STORE;
@@ -2717,9 +2753,8 @@ public:
             else if (target == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
                 vm.StackPushInteger(p.plot);
             else if (auto *entry = item(target)) vm.StackPushInteger(entry->plot);
-            else if (context.inventory && context.inventory->holders.count(target) &&
-                     context.inventory->holders.at(target).plotObject)
-                vm.StackPushInteger(*context.inventory->holders.at(target).plotObject);
+            else if (auto *holder = context.holder(target); holder && holder->plotObject)
+                vm.StackPushInteger(*holder->plotObject);
             else throw UnsupportedScript("Missing object plot status");
             break;
         }
