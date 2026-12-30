@@ -1,6 +1,7 @@
 #include "saved_objects.h"
 #include "talk.h"
 #include "replay_scene.h"
+#include "worksheets.h"
 #include "Scripting/VMOpcodes.h"
 
 #include <cstdio>
@@ -237,7 +238,7 @@ void synthetic(const std::string &path)
 }
 
 void installed(const char *pack, const char *party, const char *dvm, const char *dva, const char *areas,
-               const TalkTables &text, const char *effects)
+               const TalkTables &text, const char *effects, const Worksheets *tables)
 {
     const auto actors = Replay::decode(replay::read(party));
     const auto module = Module::decode(replay::read(dvm));
@@ -251,6 +252,7 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     unsigned creatures{}, actorLiterals{}, actorIds{}, actorLabels{};
     unsigned current{}, pending{}, stages{}, executing{}, linked{}, marked{}, engineCount{};
     unsigned appearances{}, stained{}, tactics{}, enabled{}, entries{}, posture{}, drawn{};
+    unsigned withPrice{}, withGroup{}, plain{}, repriced{}, equalCost{};
     auto feed = [&](unsigned n) { itemDigest = (itemDigest ^ n) * 16777619u; };
     auto mix = [&](unsigned n) { digest = (digest ^ n) * 16777619u; };
     for (unsigned i = 0; i < actors.saves.size(); ++i) {
@@ -272,6 +274,15 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
             holders += unsigned(inventory.holders.size());
             items += unsigned(inventory.items.size());
             for (const auto &[id,item] : inventory.items) {
+                withPrice += bool(item.price);
+                withGroup += bool(item.grouping);
+                if (item.traits && item.traits->hasRunes == false) {
+                    ++plain;
+                    if (tables && item.price && item.grouping) {
+                        ++repriced;
+                        equalCost += item.calculateCost(*tables,item.material) == item.price->current;
+                    }
+                }
                 if (!item.nameOverride.empty()) ++literal;
                 else if (item.nameId != ~0u) {
                     ++references;
@@ -415,6 +426,8 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
                              current,pending,stages,executing,linked,marked,engineCount);
     if (holders) std::printf("appearance_levels=%u nonzero=%u posture=%u drawn=%u tactics=%u enabled=%u entries=%u\n",
                              appearances,stained,posture,drawn,tactics,enabled,entries);
+    if (holders) std::printf("priced_items=%u grouped_items=%u plain_items=%u recalculated=%u cost_matches=%u\n",
+                             withPrice,withGroup,plain,repriced,equalCost);
     check(assigned && loaded, "No matched snapshots");
 }
 } // namespace
@@ -433,8 +446,13 @@ int main(int argc, char **argv) try
             effects = argv[next+1];
             next += 2;
         }
+        std::optional<Worksheets> tables;
+        if (next+1 < argc && std::string_view(argv[next]) == "--tables") {
+            tables.emplace(argv[next+1]);
+            next += 2;
+        }
         for (int i=next; i<argc; ++i) text.add(argv[i]);
-        installed(argv[1],argv[2],argv[3],argv[4],argv[5],text,effects);
+        installed(argv[1],argv[2],argv[3],argv[4],argv[5],text,effects,tables ? &*tables : nullptr);
     }
     else return 2;
     return 0;

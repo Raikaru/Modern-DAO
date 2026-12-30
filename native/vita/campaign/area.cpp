@@ -70,7 +70,7 @@ enum AreaCommand {
     SetTrainingMode = 842, BeginTrainingStep = 843,
     ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
     GetStringLength = 96, IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
-    SetItemMaterial = 137, RemoveItemsByTag = 379,
+    SetItemMaterial = 137, RemoveItemsByTag = 379, GetItemValue = 291,
     InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295,
     MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
     CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
@@ -415,6 +415,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             break;
         case GetBaseItem: value = entry->base; break;
         case GetItemMaterial: value = entry->material; break;
+        case GetItemValue:
+            if (!entry->price) throw UnsupportedScript("Missing saved item price");
+            value = entry->price->current;
+            break;
         case GetItemAbility: value = entry->ability; break;
         case ItemDamaged: value = entry->damaged; break;
         case ItemDroppable: value = entry->droppable; break;
@@ -1932,7 +1936,8 @@ public:
             arity(2);
             const auto target = object();
             const auto value = integer();
-            if (target != ~0u) inventory().setMaterial(target,value,out.inventoryChanges,out.indestructible);
+            if (target != ~0u)
+                inventory().setMaterial(target,value,out.inventoryChanges,out.indestructible,context.worksheets);
             break;
         }
         case GetItemStat: {
@@ -1944,7 +1949,7 @@ public:
             vm.StackPushFloat(entry ? entry->stat(*context.worksheets,stat) : 0.f);
             break;
         }
-        case GetBaseItem: case GetItemMaterial: case GetItemAbility: case ItemDamaged: case GetItemEquipSlot:
+        case GetBaseItem: case GetItemMaterial: case GetItemValue: case GetItemAbility: case ItemDamaged: case GetItemEquipSlot:
         case ItemUnique: case ItemStealable: case MaterialProgression:
         case ItemDroppable: case ItemStack: case MaximumStack: case IsIndestructible:
             arity(1); itemProperty(id); break;

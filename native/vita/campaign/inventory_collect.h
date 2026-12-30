@@ -128,6 +128,8 @@ class InventoryCollector {
         entry.stack = int(row.number(ItemStackSize));
         entry.maximum = int(tables.number(6,entry.base,0x39974122).value_or(0));
         entry.ability = int(row.number(ItemAbilityID));
+        if (row.has(ItemBaseCost) && row.has(ItemCost))
+            entry.price = InventoryItem::Price{int(row.number(ItemBaseCost)),int(row.number(ItemCost))};
         if (row.has(ItemProperties) && row.has(ItemPropertyPowers) && row.has(SavegameItemInfinite) &&
             row.has(SavegameItemIrremovable)) {
             auto &group = entry.grouping.emplace();

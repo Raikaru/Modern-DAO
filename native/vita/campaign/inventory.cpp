@@ -54,6 +54,27 @@ float InventoryItem::stat(const Worksheets &rules, int statId) const
     return value * (multiplier > 0.f ? multiplier : 1.f);
 }
 
+int InventoryItem::calculateCost(const Worksheets &rules, int materialType) const
+{
+    if (!price || !grouping || !traits || !traits->hasRunes || *traits->hasRunes)
+        throw UnsupportedScript("Missing plain item price inputs");
+    // CCItem::RecalculateCost truncates the scaled base before adding
+    // each property's power times its integer price multiplier.
+    const int row = int(rules.number(0x59,materialType,0x56bce3d9).value_or(1));
+    float scale = 1;
+    if (const auto raw = rules.number(0x9f,row,0x74e8ea95))
+        std::memcpy(&scale,&*raw,sizeof(scale));
+    const float value = float(price->base) * scale;
+    if (!std::isfinite(value) || double(value) < std::numeric_limits<int>::min() ||
+        double(value) > std::numeric_limits<int>::max()) throw std::runtime_error("Invalid item value");
+    unsigned total = unsigned(int(value));
+    for (auto [key,power] : grouping->properties)
+        total += unsigned(power) * rules.number(0x6b,key,0xb28db889).value_or(0);
+    const int cost = int(total);
+    if (cost > 0 && rules.number(6,base,0x12a02374) == 7) return std::max(1,int(cost*.33));
+    return cost;
+}
+
 InventoryChanges::Edit &InventoryChanges::edit(const InventoryItem &item)
 {
     for (auto &entry : edits) if (entry.next.id == item.id) return entry;
@@ -133,7 +154,7 @@ int Inventory::count(unsigned owner, std::string_view tag,const InventoryChanges
 }
 
 void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
-                            const std::vector<std::pair<unsigned,bool>> &flags) const
+                            const std::vector<std::pair<unsigned,bool>> &flags,const Worksheets *rules) const
 {
     const auto *item = find(id,&pending);
     if (!item) return;
@@ -146,8 +167,13 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
             const auto &bag = pending.contents(owner,plot,holder);
             const auto it = std::find(bag.begin(),bag.end(),id);
             if (it == bag.end()) continue;
-            if (holder.type == OBJECT_TYPE_STORE && item->material != value)
-                throw UnsupportedScript("Material requires store pricing");
+            if (holder.type == OBJECT_TYPE_STORE && !item->price && item->material != value)
+                throw UnsupportedScript("Missing store pricing");
+            int cost = 0;
+            if (item->price) {
+                if (!rules) throw UnsupportedScript("Missing item price worksheets");
+                cost = item->calculateCost(*rules,value);
+            }
             // ListItemLocation::ReAddItem removes the entry and inserts
             // before the first matching group, even for unchanged values.
             auto next = bag;
@@ -182,9 +208,11 @@ void Inventory::setMaterial(unsigned id,int value,InventoryChanges &pending,
             }
             const bool merged = stackable && !remaining;
             if (!merged) next.insert(at,id);
-            if (item->material == value && next == bag && stacks.empty()) return;
+            if (item->material == value && next == bag && stacks.empty() &&
+                (!item->price || cost == item->price->current)) return;
             auto &update = pending.edit(items.at(id));
             update.next.material = value;
+            if (update.next.price) update.next.price->current = cost;
             update.next.stack = remaining;
             update.erased = merged;
             for (auto [target,size] : stacks) pending.edit(items.at(target)).next.stack = size;
@@ -364,6 +392,7 @@ void Inventory::apply(const std::vector<std::pair<unsigned,bool>> &changes,
             auto &item = items.at(entry.next.id);
             item.material = entry.next.material;
             item.stack = entry.next.stack;
+            item.price = entry.next.price;
         }
     }
     for (const auto &bag : pending.bags) {

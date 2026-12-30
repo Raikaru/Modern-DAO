@@ -99,6 +99,7 @@ void ownership()
     data.items.at(20).traits->hasRunes = true;
     data.items.at(21).traits->hasRunes = false;
     data.items.at(20).grouping = InventoryItem::Grouping{true,false,{{2,8},{7,-1}}};
+    data.items.at(20).price = InventoryItem::Price{900,1820};
     data.items.at(28).grouping = InventoryItem::Grouping{false,true,{}};
     binary::Writer rows;
     binary::putInventory(rows,data);
@@ -108,6 +109,8 @@ void ownership()
     binary::Writer again;
     binary::putInventory(again,restored);
     check(rows.bytes == again.bytes, "Item round trip");
+    check(restored.items.at(20).price->base == 900 && restored.items.at(20).price->current == 1820 &&
+          !restored.items.at(21).price,"Saved and template prices");
     check(restored.items.at(20).grouping->irremovable &&
           restored.items.at(20).grouping->properties.at(1).second == -1 &&
           restored.items.at(28).grouping->infinite && !restored.items.at(21).grouping,
@@ -208,6 +211,7 @@ void edits()
     }
     data.items.at(21).traits->hasRunes = true;
     data.items.at(20).ability = 200000;
+    data.items.at(21).price = InventoryItem::Price{100,150};
     AreaContext ctx;
     ctx.handler = "inventory";
     ctx.owner.id = ctx.hero = ctx.controlled = 5;
@@ -216,6 +220,8 @@ void edits()
     ctx.inventory = &data;
     AreaEvent event{1,2};
     event.objects = {20,21,22,23};
+    check(Program().eventArg(1).call(291,1).record("price").run(ctx,event).locals[0].value == 150,
+          "Script item value");
     auto changes = Program()
         .integer(9).eventArg(0).call(137,2)
         .integer(9).eventArg(1).call(137,2)

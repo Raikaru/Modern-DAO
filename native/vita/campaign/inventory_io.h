@@ -192,6 +192,7 @@ inline void putInventory(Writer &out, const Inventory &inventory)
         if (item.grouping)
             flags |= 0x10000 | (unsigned(item.grouping->irremovable) << 17) |
                      (unsigned(item.grouping->infinite) << 18);
+        if (item.price) flags |= 0x80000;
         out.number(flags);
         if (item.traits) out.number(item.traits->materialProgression);
         if (item.grouping) {
@@ -200,6 +201,10 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                 out.number(key);
                 out.number(power);
             }
+        }
+        if (item.price) {
+            out.number(item.price->base);
+            out.number(item.price->current);
         }
     }
 }
@@ -285,7 +290,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         item.ability = int(in.number());
         item.material = int(in.number());
         const auto bits = in.number();
-        require(bits < 0x80000 && ((bits & 0x10) || (bits & 0xffff) < 16) &&
+        require(bits < 0x100000 && ((bits & 0x10) || (bits & 0xffff) < 16) &&
                 (!(bits & 0x80) || (bits & 0x40)) && (!(bits & 0x60000) || (bits & 0x10000)));
         if (bits & 0x10) item.traits = ItemTraits{std::uint8_t(bits>>8), bool(bits & 0x20), int(in.number())};
         if (bits & 0x40) item.traits->hasRunes = bool(bits & 0x80);
@@ -298,6 +303,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
                 group.properties.emplace_back(key,int(in.number()));
             }
         }
+        if (bits & 0x80000) item.price = InventoryItem::Price{int(in.number()),int(in.number())};
         item.plot = bits & 1;
         item.damaged = bits & 2;
         item.droppable = bits & 4;

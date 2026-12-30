@@ -26,8 +26,13 @@ struct InventoryItem : Object {
         std::vector<std::pair<int,int>> properties;
     };
     std::optional<Grouping> grouping;
+    struct Price {
+        int base, current;
+    };
+    std::optional<Price> price;
     int quantity() const { return maximum > 1 ? stack : 1; }
     float stat(const Worksheets &, int statId) const;
+    int calculateCost(const Worksheets &, int materialType) const;
 };
 struct WornItem {
     unsigned id, slot, set;
@@ -119,7 +124,8 @@ struct Inventory {
     unsigned first(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
     int count(unsigned owner, std::string_view tag,const InventoryChanges * = nullptr) const;
     void setMaterial(unsigned id,int value,InventoryChanges &,
-                     const std::vector<std::pair<unsigned,bool>> &flags = {}) const;
+                     const std::vector<std::pair<unsigned,bool>> &flags = {},
+                     const Worksheets *rules = nullptr) const;
     std::vector<InventoryRemoval> removeByTag(unsigned owner,std::string_view tag,int count,
                                                InventoryChanges &) const;
     unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u) const;
