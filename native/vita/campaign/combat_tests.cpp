@@ -955,6 +955,21 @@ void orders()
         .integer(0).integer(0).scalar(.25f).call(578,1).self().call(533,4).record("wait")
         .self().call(724,1).record("after").run(ctx);
     check(after.locals.back().value == 1,"Preview pending count");
+    reject([&] { Program().integer(1).self().call(536,2).call(541,1).record("missing").run(ctx); });
+    ctx.pendingCommand = [](unsigned actor,unsigned index,const AreaEffects &pending) -> std::optional<ActorCommand> {
+        check(actor==5 && pending.commandEdits.size()==2,"Staged pending command lookup");
+        if (index) return {};
+        return pending.orders.at(0).command;
+    };
+    auto byIndex = Program()
+        .integer(0).self().call(538,2).record("clear")
+        .integer(0).integer(0).scalar(.25f).call(578,1).self().call(533,4).record("wait")
+        .integer(0).self().call(536,2).call(541,1).record("first")
+        .integer(0).integer(65536).self().call(536,2).call(544,2).record("wrapped")
+        .integer(-1).self().call(536,2).call(541,1).record("outside")
+        .integer(0).self(false).call(536,2).call(541,1).record("invalid").run(ctx);
+    check(byIndex.locals.at(2).value==COMMAND_TYPE_WAIT && byIndex.locals.at(3).value==250 &&
+          !byIndex.locals.at(4).value && !byIndex.locals.at(5).value,"Pending command reads");
     const auto modified = Program()
         .integer(0).integer(0).integer(1).self().integer(3).scalar(.75f).eventArg(1)
             .call(566,1).call(547,3).call(551,3).self().call(533,4).record("modified")

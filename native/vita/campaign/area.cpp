@@ -53,7 +53,7 @@ enum AreaCommand {
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
     IsPackageLoaded = 862, TriggerPerception = 166, ClearPerceptionList = 446, GetActiveWeaponSet = 167,
-    GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
+    GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724, GetCommandByIndex = 536,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
     ThreatByObject = 198, ThreatByIndex = 199, GetThreatEnemy = 200, GetThreatSize = 201,
     ClearThreatTable = 202, ClearEnemyThreat = 203, UpdateThreatTable = 204,
@@ -2364,6 +2364,22 @@ public:
             weaponStat(id);
             break;
         case AddCommand: actorOrder(argc); break;
+        case GetCommandByIndex: {
+            arity(2);
+            const auto actor = object();
+            // CCObject::GetCommandByIndex accepts an unsigned short.
+            const auto index = std::uint16_t(integer());
+            std::optional<ActorCommand> value;
+            if (ccObject(actor)) {
+                if (context.pendingCommand) value = context.pendingCommand(actor,index,out);
+                else if (!out.commandEdits.empty() || !context.pendingCommandCount ||
+                         index < context.pendingCommandCount(actor))
+                    throw UnsupportedScript("Missing pending command lookup");
+            }
+            if (value) actionCommands.push(vm,std::move(*value));
+            else if (!vm.StackPushEngineStructure(detail::CommandValues::kind,nullptr)) invalid();
+            break;
+        }
         case GetCommandQueueSize: {
             arity(1);
             const auto actor = object();

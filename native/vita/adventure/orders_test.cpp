@@ -109,6 +109,8 @@ void queues()
     check(!q.start(101) && !orders.find(11) && !ctx.actorCommand(11,false),"Restored a spurious order");
     check(ctx.pendingCommandCount(10)==2 && ctx.actorCommand(10,false)==attack(1) &&
           !ctx.actorCommand(10,true),"The active order was counted as waiting");
+    check(ctx.pendingCommand(10,0,{})==q.waiting.front() && ctx.pendingCommand(10,1,{})==q.waiting.back() &&
+          !ctx.pendingCommand(10,2,{}) && !ctx.pendingCommand(11,0,{}),"Saved pending command indexing");
     check(!q.action->elapsedMs(99,0) && q.action->elapsedMs(100,0) &&
           !q.action->elapsedMs(100,1) && q.action->elapsedMs(101,1) &&
           q.action->elapsedMs(101,33) && !q.action->elapsedMs(101,34) &&
@@ -140,6 +142,12 @@ void edits(const Worksheets &rules)
     edits.clearCommands={{10,false}};
     edits.commandEdits={{true,0},{false,0},{true,1},{true,2}};
     edits.nextCommandSequence=0xffff;
+    AreaContext ctx;
+    ctx.combat=&combat;
+    ctx.worksheets=&rules;
+    orders.bind(ctx);
+    check(ctx.pendingCommand(10,0,edits)==attack(4) && ctx.pendingCommand(10,1,edits)==attack(3) &&
+          !ctx.pendingCommand(10,2,edits) && q.waiting.empty(),"Staged pending command order");
     auto plan=orders.prepare(edits,rules,combat);
     check(plan.interrupted.empty() && q.waiting.empty() && orders.sequence()==1,
           "Validation changed a live queue");

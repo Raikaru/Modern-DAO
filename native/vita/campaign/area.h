@@ -208,6 +208,8 @@ struct AreaContext {
     std::function<std::optional<ActorCommand>(unsigned actor, bool previous)> actorCommand;
     // GetCommandQueueSize reads commandQueue, excluding the current action.
     std::function<unsigned(unsigned actor)> pendingCommandCount;
+    // Zero-based index into the waiting queue after this handler's edits.
+    std::function<std::optional<ActorCommand>(unsigned actor,unsigned index,const AreaEffects &)> pendingCommand;
     // Preview staged command edits in script order, without mutating live queues.
     std::function<unsigned(unsigned actor,const AreaEffects &)> previewPendingCount;
     // CCObject::HasCommandOfType(0x20) including pending script edits.

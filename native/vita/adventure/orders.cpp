@@ -106,6 +106,18 @@ void Orders::bind(campaign::AreaContext &context) const
         auto *entry=find(id);
         return entry ? unsigned(entry->waiting.size()) : 0u;
     };
+    context.pendingCommand=[this,rules=context.worksheets,state=context.combat]
+        (unsigned id,unsigned index,const campaign::AreaEffects &pending) -> std::optional<campaign::ActorCommand> {
+        Update preview;
+        const ActorOrders *queue=find(id);
+        if (!pending.commandEdits.empty()) {
+            if (!rules || !state) throw campaign::UnsupportedScript("Missing command preview state");
+            preview=prepare(pending,*rules,*state);
+            if (auto it=preview.edited.find(id);it!=preview.edited.end()) queue=&it->second;
+        }
+        if (!queue || index>=queue->waiting.size()) return {};
+        return queue->waiting[index];
+    };
 }
 
 Orders::Update Orders::prepare(const campaign::AreaEffects &effects,const campaign::Worksheets &rules,
