@@ -3,6 +3,7 @@
 #include "combat_vm.h"
 #include "effect_stage.h"
 #include "inventory.h"
+#include "weapon_action.h"
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
 #include <cstdio>
@@ -271,6 +272,56 @@ void posture()
           action.command.integers == std::vector<int>{101,0,0,1} &&
           !animal.nextCombatRandom && !animal.combatTransitions[0].combatTrees,
           "Nonhumanoid exit posture");
+}
+
+void weaponActions()
+{
+    HandPosture hands;
+    AttackSetup gear;
+    gear.style = WEAPONSTYLE_SINGLE;
+    check(!hands.event(1) && !hands.drawn(gear) && hands.event(3) && hands.drawn(gear),
+          "Main-hand draw cue");
+    gear.offHand = 7;
+    check(!hands.drawn(gear) && hands.event(4) && hands.drawn(gear) &&
+          hands.event(6) && !hands.drawn(gear),"Shield requires both hands");
+    gear.style = WEAPONSTYLE_TWOHANDED;
+    check(hands.drawn(gear) && hands.event(5) && !hands.drawn(gear),"Two-handed draw cue");
+    ActorCommand command;
+    command.type = 39;
+    command.integers = {1,75};
+    auto steps = beginWeaponAction(command);
+    check(steps.size() == 2 && steps[0].type == 36 && !steps[0].uninterruptible &&
+          steps[0].integers[0] == 75 && steps[1].type == 48 && steps[1].uninterruptible &&
+          steps[1].integers == command.integers,"Weapon delay and draw stages");
+    auto &step = steps[1];
+    WeaponPlayback view;
+    view.hasAnimation = [](int id){ return id == 177 || id == 110; };
+    view.combatState = 1;
+    auto draw = resolveWeaponAction(step,view);
+    check(draw.play && draw.play->type == 37 && draw.play->integers[0] == 177 &&
+          draw.play->flags[3] && draw.play->uninterruptible && draw.clearTemporaryTrees &&
+          !draw.drawn && !draw.combatTrees,"Primary combat draw awaits cues");
+    step.flags = {1};
+    check(!resolveWeaponAction(step,view).play,"Skip combat draw");
+    view.combatState = 0;
+    auto fallback = resolveWeaponAction(step,view);
+    check(fallback.play && fallback.play->integers[0] == 110 && fallback.drawn == true &&
+          !fallback.clearTemporaryTrees,"Missing normal clip uses fallback");
+    view.drawing = true;
+    check(!resolveWeaponAction(step,view).play,"Suppress duplicate overlay");
+    view.drawing = false;
+    view.drawn = true;
+    step.integers[0] = 2;
+    auto toggle = resolveWeaponAction(step,view);
+    check(toggle.drawn == false && toggle.combatTrees == false && !toggle.play,
+          "Immediate unanimated sheathe");
+    view.combatState = 2;
+    view.drawn = false;
+    view.hasAnimation = [](int id){ return id == 110; };
+    auto combatFallback = resolveWeaponAction(step,view);
+    check(combatFallback.drawn == true && combatFallback.combatTrees == true &&
+          !combatFallback.play,"Combat draw skips normal fallback");
+    reject([&]{ resolveWeaponAction(steps[0],view); });
 }
 
 void effectInputs()
@@ -797,6 +848,7 @@ int main() try
     tacticsAndAppearance();
     cooldowns();
     posture();
+    weaponActions();
     threat();
     effectInputs();
     linkedImpact();

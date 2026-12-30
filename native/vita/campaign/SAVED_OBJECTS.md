@@ -228,6 +228,13 @@ consequences. Paired alignment requires additional actor state.
   RNG. A script-only replay with no pose binding reports the transition
   and leaves the choice of animations to the host. Honor the
   command's `signalComplete` flag when dispatching completion events.
+* For a new type 39 command, `beginWeaponAction` creates a wait and a
+  protected draw or sheathe step. After the wait, `resolveWeaponAction`
+  checks current equipment, combat state and live overlay weights.
+  A primary clip uses equip events 3–6 to change the two hands and
+  removes temporary animation trees on completion. If the clip is
+  missing, both hands change immediately. A secondary clip is only
+  available for the normal draw and sheathe pair.
 * Call `CombatState::tickCooldowns` with unpaused game seconds. Cooldowns
   are live timers. Item abilities are keyed by ability and item tag.
   `AreaEffects::facings` carries desired directions to the movement
