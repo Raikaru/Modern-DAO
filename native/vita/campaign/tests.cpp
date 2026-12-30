@@ -330,8 +330,30 @@ void areaScripts()
     check(!items.itemTemplates);
     for (size_t i = named.size()+1; i < withItems.size(); ++i)
         reject([&] { Interactions::decode(Bytes(withItems.begin(),withItems.begin()+i)); });
+    check(!templates.perception);
+    auto &senses = templates.perception.emplace();
+    senses.classes = {{"guard",5},{"scout",255}};
+    senses.ranges[5] = 9.5f;
+    senses.ranges[255] = 17.f;
+    senses.stealthIntervalMs = 330.f;
+    const auto extended = templates.encode();
+    check(std::equal(withItems.begin(),withItems.end(),extended.begin()));
+    const auto copy = Interactions::decode(extended);
+    check(copy.perception && copy.perception->classes == senses.classes &&
+          copy.perception->ranges == senses.ranges && copy.perception->stealthIntervalMs == 330.f);
+    // Partial extension, truncated class, invalid class and invalid ranges.
+    for (auto n : {withItems.size()+3,extended.size()-1})
+        reject([&] { Interactions::decode(Bytes(extended.begin(),extended.begin()+n)); });
+    auto malformed = extended;
+    malformed.back() = 1;
+    reject([&] { Interactions::decode(malformed); });
+    senses.ranges[255] = -1;
+    reject([&] { templates.encode(); });
+    senses.ranges[255] = 17;
     templates.names.clear();
     check(Interactions::decode(templates.encode()).itemTemplates.size() == 1);
+    templates.itemTemplates.clear();
+    check(Interactions::decode(templates.encode()).perception->classes == senses.classes);
     item.resource.clear();
     reject([&] { pack.encode(); });
     pack.itemTemplates.clear();

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <set>
 
@@ -16,6 +17,30 @@ using tables::Columns;
 using data::Installation;
 using data::Gff;
 using data::Word;
+
+PerceptionRules readPerception(const Installation &game, const Worksheets &tables)
+{
+    PerceptionRules result;
+    auto scalar = [&](int table, int row, Word column) {
+        const auto bits = tables.number(table,row,column).value_or(0);
+        float value;
+        std::memcpy(&value,&bits,sizeof(value));
+        return value;
+    };
+    for (unsigned i=0; i<result.ranges.size(); ++i)
+        result.ranges[i] = scalar(0x86,int(i),0x45bd822c);
+    result.stealthIntervalMs = scalar(0x69,0xb,0x3fc13de1);
+    for (auto file : game.list("",".utc")) {
+        const auto source = game.read(file);
+        const convert::Gff3 utc(source,"UTC V3.2");
+        // The constructor supplies class 9 when the byte is absent.
+        const auto cls = templates::number(utc.record(0),"PerceptionClass",9);
+        file.resize(file.size()-4);
+        if (cls < 0 || cls > 255 || !result.classes.emplace(file,std::uint8_t(cls)).second)
+            throw std::runtime_error("Invalid UTC perception class");
+    }
+    return result;
+}
 
 void readStates(const Installation &game, Interactions &out, const std::string &name)
 {
@@ -142,6 +167,7 @@ int collectAreas(int argc, char **argv)
     readTables(game, pack);
     if (argc == 5) {
         const Worksheets worksheets(argv[4]);
+        pack.perception = readPerception(game,worksheets);
         templates::Collector items(game,worksheets);
         for (auto file : game.list("",".uti")) {
             file.resize(file.size()-4);
@@ -154,9 +180,10 @@ int collectAreas(int argc, char **argv)
     if (!file) throw std::runtime_error("Cannot create a new private interaction pack");
     const auto written = std::fwrite(bytes.data(), 1, bytes.size(), file);
     if (std::fclose(file) || written != bytes.size()) throw std::runtime_error("Interaction pack write failed");
-    std::printf("areas=%zu handlers=%zu appearances=%zu states=%zu hint_tables=%zu items=%zu bytes=%zu\n",
+    std::printf("areas=%zu handlers=%zu appearances=%zu states=%zu hint_tables=%zu items=%zu creatures=%zu bytes=%zu\n",
                 pack.areas.size(), pack.scripts.resources().size(), pack.appearances.size(),
-                pack.states.size(), pack.rowIds.size(), pack.itemTemplates.size(), bytes.size());
+                pack.states.size(), pack.rowIds.size(), pack.itemTemplates.size(),
+                pack.perception ? pack.perception->classes.size() : 0, bytes.size());
     return 0;
 }
 } // namespace dao::vita::campaign

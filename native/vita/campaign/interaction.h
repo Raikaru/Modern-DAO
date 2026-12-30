@@ -1,6 +1,7 @@
 #pragma once
 #include "area.h"
 #include "world/area.h"
+#include <array>
 
 namespace dao::vita::campaign {
 // Two original in-memory event handlers, safe to run without game data.
@@ -27,6 +28,14 @@ struct UseOrder {
     std::optional<AreaEvent> actorClick;
 };
 
+// CCCreatureStats loads its perception class from a UTC, then resolves
+// that byte through table 0x86. Cache the source values outside the hot loop.
+struct PerceptionRules {
+    std::map<std::string,std::uint8_t> classes;
+    std::array<float,256> ranges{};
+    float stealthIntervalMs{};
+};
+
 struct Interactions {
     Scripts scripts;
     std::map<unsigned, Appearance> appearances;
@@ -35,6 +44,7 @@ struct Interactions {
     std::vector<std::string> areas;
     std::map<std::string,std::map<unsigned,InstanceName>> names;
     std::map<std::string,InventoryItem> itemTemplates;
+    std::optional<PerceptionRules> perception;
     void bindItems(AreaContext &context) const
     {
         context.itemTemplates = itemTemplates.empty() ? nullptr : &itemTemplates;

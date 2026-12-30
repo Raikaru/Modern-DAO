@@ -12,6 +12,7 @@ namespace {
 constexpr unsigned magic = 0x31415644; // DVA1
 constexpr unsigned nameTable = 0x314d414e; // NAM1
 constexpr unsigned itemTable = 0x31495455; // UTI1
+constexpr unsigned perceptionTable = 0x31435250; // PRC1
 using binary::require;
 
 void validateItem(const InventoryItem &item)
@@ -279,6 +280,22 @@ world::Bytes Interactions::encode() const
             binary::putItem(out,item);
         }
     }
+    if (perception) {
+        out.number(perceptionTable);
+        for (auto value : perception->ranges) {
+            require(std::isfinite(value) && value >= 0);
+            out.scalar(value);
+        }
+        require(std::isfinite(perception->stealthIntervalMs) && perception->stealthIntervalMs >= 0);
+        out.scalar(perception->stealthIntervalMs);
+        require(!perception->classes.empty() && perception->classes.size() <= 65536);
+        out.count(perception->classes);
+        for (const auto &[name,id] : perception->classes) {
+            require(world::resourceName(name));
+            out.write(name);
+            out.number(id);
+        }
+    }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -336,13 +353,29 @@ Interactions Interactions::decode(const world::Bytes &bytes)
         if (in.pos == bytes.size()) return result;
         extension = in.number();
     }
-    require(extension == itemTable);
-    for (auto n = in.count(32768,1); n; --n) {
-        InventoryItem item;
-        binary::getItem(in,item);
-        validateItem(item);
-        auto name = item.resource;
-        require(result.itemTemplates.emplace(std::move(name),std::move(item)).second);
+    if (extension == itemTable) {
+        for (auto n = in.count(32768,1); n; --n) {
+            InventoryItem item;
+            binary::getItem(in,item);
+            validateItem(item);
+            auto name = item.resource;
+            require(result.itemTemplates.emplace(std::move(name),std::move(item)).second);
+        }
+        if (in.pos == bytes.size()) return result;
+        extension = in.number();
+    }
+    require(extension == perceptionTable);
+    auto &rules = result.perception.emplace();
+    for (auto &value : rules.ranges) {
+        value = in.scalar();
+        require(value >= 0);
+    }
+    rules.stealthIntervalMs = in.scalar();
+    require(rules.stealthIntervalMs >= 0);
+    for (auto n = in.count(65536,1); n; --n) {
+        auto name = in.text();
+        require(world::resourceName(name) && (rules.classes.empty() || name > rules.classes.rbegin()->first));
+        rules.classes.emplace(std::move(name),std::uint8_t(in.count(255)));
     }
     require(in.pos == bytes.size());
     return result;
