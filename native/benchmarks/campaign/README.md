@@ -9,6 +9,8 @@ The Linux campaign also supports same-binary comparisons of
 [material ordering and camera flag clearing](SUBMISSION_ORDER.md)
 and [repeated shader and texture bindings](QUEUE_BINDINGS.md).
 Keep all other options fixed when comparing a pair.
+See the [Linux splash worker and pipeline state measurements](PIPELINE_STATE.md)
+for isolated startup and per-draw costs.
 
 ## Prerequisites
 

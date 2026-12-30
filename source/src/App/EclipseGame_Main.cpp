@@ -114,7 +114,9 @@
 #include "Renderer/ClearColor.h"
 #include <sstream>
 
+#if !defined(DAO_LINUX_ENGINE)
 static bool g_splashScreenActive = true;
+#endif
 
 unsigned char g_removeQueuedSceneObjectsEnabled = 1;
 
@@ -353,6 +355,7 @@ static inline void AddNamedSource(const ECBase::ECString &name, unsigned key, in
 
 // FUNCTION: 0x00401E90 LocString::operator=
 
+#if !defined(DAO_LINUX_ENGINE)
 // The splash task InitializeGraphics starts (0x0040E8CE).
 // FUNCTION: 0x00401ED0
 int UpdateSplashScreenTask::Execute(float dt)
@@ -371,6 +374,7 @@ int UpdateSplashScreenTask::Execute(float dt)
     delete this;
     return 3;
 }
+#endif
 
 // Placed before Pass 1 bodies so VC8 emits 0x00402C30..0x00403220 in Pass 2
 // and 0x00403DD0..0x00403E30 in Pass 3, matching GOG COFF order.
@@ -1697,9 +1701,11 @@ bool EclipseGame::Initialize()
     if (unk1EC == 1)
         return false;
 
+#if !defined(DAO_LINUX_ENGINE)
+    // The SDL platform inherits empty splash callbacks. Queuing this
+    // worker there would spin on the shutdown event throughout startup.
     UpdateSplashScreenTask *task = new UpdateSplashScreenTask(platform);
     Multithreading::ThreadManager::Get()->QueueTask(task, 0);
-#if !defined(DAO_LINUX_ENGINE)
     int show = !IsInputSuspended();
     Eclipse::PlatformWin32 *pw = static_cast<Eclipse::PlatformWin32 *>(platform);
     pw->showCommand = show;
@@ -1804,7 +1810,9 @@ bool EclipseGame::Initialize()
     }
 
     LoadCoreRimFiles();
+#if !defined(DAO_LINUX_ENGINE)
     g_splashScreenActive = false;
+#endif
     platform->SetForegroundWindow();
     return true;
 }

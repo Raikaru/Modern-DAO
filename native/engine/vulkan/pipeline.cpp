@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <strings.h>
 
 namespace dao::gfx::game {
@@ -253,35 +254,43 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         colors[i] = targets.srgb && fmt.srgb ? fmt.srgb : fmt.format;
     }
     const auto depth = targets.depth ? targets.depth.texture->pixel.format : VK_FORMAT_UNDEFINED;
-    auto &key = pipelineKey;
-    key.assign({vertex.id, s.fragment ? s.fragment->id : 0u, unsigned(b.topology), shadows,
-                targets.count, colors[0], colors[1], colors[2], colors[3], unsigned(depth)});
-    for (auto state : {D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
-        D3DRS_ALPHATESTENABLE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_BLENDOP,
-        D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_BLENDOPALPHA, D3DRS_SRCBLENDALPHA,
-        D3DRS_DESTBLENDALPHA, D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2,
-        D3DRS_COLORWRITEENABLE3, D3DRS_STENCILENABLE, D3DRS_STENCILFUNC, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL,
-        D3DRS_STENCILPASS, D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK, D3DRS_TWOSIDEDSTENCILMODE,
-        D3DRS_CCW_STENCILFUNC, D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS,
-        D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS})
-        key.push_back(r[state]);
+    // Compare the fixed part in place. Most draws reuse a pipeline and
+    // never need a vector containing the resolved vertex attributes.
+    const std::uint32_t fixed[]{
+        vertex.id, s.fragment ? s.fragment->id : 0u, unsigned(b.topology), shadows,
+        targets.count, colors[0], colors[1], colors[2], colors[3], unsigned(depth),
+        r[D3DRS_FILLMODE], r[D3DRS_CULLMODE], r[D3DRS_ZENABLE],
+        r[D3DRS_ZWRITEENABLE], r[D3DRS_ZFUNC], r[D3DRS_ALPHATESTENABLE],
+        r[D3DRS_ALPHAREF], r[D3DRS_ALPHAFUNC], r[D3DRS_ALPHABLENDENABLE],
+        r[D3DRS_BLENDOP], r[D3DRS_SRCBLEND], r[D3DRS_DESTBLEND],
+        r[D3DRS_SEPARATEALPHABLENDENABLE], r[D3DRS_BLENDOPALPHA], r[D3DRS_SRCBLENDALPHA],
+        r[D3DRS_DESTBLENDALPHA], r[D3DRS_COLORWRITEENABLE], r[D3DRS_COLORWRITEENABLE1],
+        r[D3DRS_COLORWRITEENABLE2], r[D3DRS_COLORWRITEENABLE3], r[D3DRS_STENCILENABLE],
+        r[D3DRS_STENCILFUNC], r[D3DRS_STENCILFAIL], r[D3DRS_STENCILZFAIL],
+        r[D3DRS_STENCILPASS], r[D3DRS_STENCILMASK], r[D3DRS_STENCILWRITEMASK],
+        r[D3DRS_TWOSIDEDSTENCILMODE], r[D3DRS_CCW_STENCILFUNC], r[D3DRS_CCW_STENCILFAIL],
+        r[D3DRS_CCW_STENCILZFAIL], r[D3DRS_CCW_STENCILPASS], r[D3DRS_DEPTHBIAS],
+        r[D3DRS_SLOPESCALEDEPTHBIAS]};
 
     // Hash only for placement. Verify all state, including the declaration
     // contents (the game can release a layout and reuse its address).
     unsigned instanced = 0;
     for (unsigned i = 0; i < strides.size(); ++i)
         if (s.streams[i].frequency & D3DSTREAMSOURCE_INSTANCEDATA) instanced |= 1u << i;
-    unsigned hash = (vertex.id * 31 + key[1]) * 31 + strides[0];
+    unsigned hash = (vertex.id * 31 + fixed[1]) * 31 + strides[0];
     hash = (hash * 31 + r[D3DRS_CULLMODE]) * 31 + r[D3DRS_ALPHAREF];
     hash = (hash * 31 + r[D3DRS_ALPHABLENDENABLE]) * 31 + r[D3DRS_ZWRITEENABLE];
     auto &entry = recent[hash % recent.size()];
     const auto &elements = *s.elements;
-    if (entry.pipeline && entry.state == key && entry.strides == strides && entry.instanced == instanced &&
+    if (entry.pipeline && std::equal(std::begin(fixed), std::end(fixed), entry.state.begin(), entry.state.end()) &&
+        entry.strides == strides && entry.instanced == instanced &&
         entry.elements.size() == elements.size() &&
         (elements.empty() || !std::memcmp(entry.elements.data(), elements.data(),
                                           elements.size() * sizeof(D3DVERTEXELEMENT9))))
         return *entry.pipeline;
     entry.pipeline = nullptr;
+    auto &key = pipelineKey;
+    key.assign(std::begin(fixed), std::end(fixed));
     entry.state = key;
     entry.strides = strides;
     entry.instanced = instanced;
