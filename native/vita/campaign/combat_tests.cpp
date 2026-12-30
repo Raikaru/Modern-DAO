@@ -825,6 +825,32 @@ void alphaEffects()
     check(effects.alpha(5)==1,"Removing the last alpha restores the original fade scale");
 }
 
+void movementEffects()
+{
+    CombatState combat;
+    auto ctx=fixture(combat);
+    ActiveEffects effects;
+    ctx.effects=&effects;
+    ctx.scriptEffects=true;
+    ctx.owner.active=true;
+    const auto add=Program()
+        .integer(25).self().scalar(0).self().scalar(1.5f).integer(1).integer(9).call(19,1)
+        .call(761,3).integer(EFFECT_DURATION_TYPE_PERMANENT).call(597,6)
+        .integer(27).self().scalar(.25f).self().scalar(.5f).integer(1).integer(11).call(19,1)
+        .call(761,3).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).run(ctx);
+    check(add.applications.size()==2 && add.orders.empty() && effects.movementSpeedMultiplier(5)==1,
+          "Staged movement modifiers changed actor speed");
+    effects.applyChanges(add.applications,{});
+    check(effects.movementSpeedMultiplier(5)==.75f && effects.movementSpeedMultiplier(7)==1 &&
+          effects.alpha(5)==1,"Movement effects must stack separately per actor");
+    check(effects.advance(249).empty() && effects.movementSpeedMultiplier(5)==.75f &&
+          effects.advance(1).empty() && effects.movementSpeedMultiplier(5)==1.5f,
+          "Expiring the slow should leave the permanent rate in place");
+    const auto erase=Program().self().integer(25).integer(9).self().call(593,4).run(ctx);
+    effects.applyChanges({},erase.removals);
+    check(effects.movementSpeedMultiplier(5)==1,"Removing movement modifiers restores ordinary speed");
+}
+
 void conjuration()
 {
     worksheet::Book book;
@@ -1999,6 +2025,7 @@ int main() try
     areaEffect();
     linkedImpact();
     alphaEffects();
+    movementEffects();
     conjuration();
     paralyze();
     temporaryEffects();

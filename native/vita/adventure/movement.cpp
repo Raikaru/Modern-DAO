@@ -19,19 +19,7 @@ float movementSpeed(const campaign::AreaContext &ctx,unsigned id,bool combat,boo
     float speed=5.f;
     if (const auto cell=ctx.worksheets->number(2,int(ctx.appearance(id)),column))
         std::memcpy(&speed,&*cell,sizeof(speed));
-    if (ctx.effects) {
-        // EffectsManager multiplies two ordered groups of live movement
-        // effects. Engine parameter 1 differs from the script float array.
-        const auto found=ctx.effects->byOwner.find(id);
-        if (found!=ctx.effects->byOwner.end()) {
-            for (int type : {9,11}) for (const auto &effect : found->second) {
-                if (effect.invalid || effect.type!=type) continue;
-                if (!effect.engine || effect.engine->floats.size()<2)
-                    throw campaign::UnsupportedScript("Missing movement multiplier");
-                speed*=effect.engine->floats[1];
-            }
-        }
-    }
+    if (ctx.effects) speed*=ctx.effects->movementSpeedMultiplier(id);
     if (!std::isfinite(speed) || speed<0) throw campaign::UnsupportedScript("Invalid actor speed");
     return speed;
 }
@@ -145,7 +133,8 @@ void Session::approach(unsigned id,const Body &a,Vec3 goal,float gap,Input &inpu
     if (!(length>0)) return finishOrder(id,COMMAND_FAILED_INVALID_PATH);
     if (a.rig.role==MotionActor::Role::hero) {
         const float bearing=std::atan2(dx,dy)-scene().heading();
-        const float stride=std::min(1.f,gap/Scene::stepDistance);
+        const float step=Scene::stepDistance*(files.effects ? files.effects->movementSpeedMultiplier(id) : 1.f);
+        const float stride=step>0 ? std::min(1.f,gap/step) : 0.f;
         input.right=stride*std::sin(bearing);
         input.forward=stride*std::cos(bearing);
         return;

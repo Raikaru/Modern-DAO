@@ -90,20 +90,35 @@ bool ActiveEffects::startHeldVisual(unsigned owner,unsigned effectId)
     return false;
 }
 
-float ActiveEffects::alpha(unsigned owner) const
+namespace {
+float multiplier(const ActiveEffects &active,unsigned owner,std::initializer_list<int> types)
 {
-    const auto actor=byOwner.find(owner);
+    const auto actor=active.byOwner.find(owner);
     float scale=1;
-    if (actor!=byOwner.end())
+    if (actor==active.byOwner.end()) return scale;
+    for (int type : types)
         for (const auto &effect : actor->second) {
-            if (effect.type!=10 || effect.invalid) continue;
+            if (effect.type!=type || effect.invalid) continue;
             // EffectsManager::GetEffectFloatProduct reads private engine
             // float 1. CDataArrays::GetFloat returns zero for absent cells.
-            const auto multiplier=effect.engine && effect.engine->floats.size()>1
+            const auto factor=effect.engine && effect.engine->floats.size()>1
                 ? effect.engine->floats[1] : 0.f;
-            scale*=multiplier;
+            scale*=factor;
         }
     return scale;
+}
+} // namespace
+
+float ActiveEffects::alpha(unsigned owner) const
+{
+    return multiplier(*this,owner,{10});
+}
+
+float ActiveEffects::movementSpeedMultiplier(unsigned owner) const
+{
+    // Both effect types share ApplyMovementRate and RemoveMovementRate.
+    // Rebuild after expiry, removal or load using the PC's group order.
+    return multiplier(*this,owner,{9,11});
 }
 
 float ActiveEffects::abilityUpkeepCost(unsigned owner) const
@@ -158,7 +173,8 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                                (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
                               e.type >= 12 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
-        const bool fade = e.type == 10 && (timed || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
+        const bool scale = (e.type == 9 || e.type == 10 || e.type == 11) &&
+                           (timed || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
@@ -169,7 +185,7 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                            e.flags == ScriptEffect::paralyzeFlags && e.engine));
         const bool animated = scripted && timed && e.animation && e.engine;
         if (!op.dispatched || op.target == ~0u ||
-            (!death && !paralyze && (!(scripted || camera || visual || fade) ||
+            (!death && !paralyze && (!(scripted || camera || visual || scale) ||
                                      (e.animationPriority > 0 && !animated))))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);

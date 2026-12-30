@@ -105,6 +105,7 @@ struct ActiveEffects {
     // CCObject::SetFadeScale multiplies independent, still-live alpha
     // modifiers. Model visibility and its own transition remain separate.
     float alpha(unsigned owner) const;
+    float movementSpeedMultiplier(unsigned owner) const;
     const auto &pendingCounts() const { return appended; }
     static ActiveEffects read(const std::string &path, unsigned slot);
     static std::vector<std::uint8_t> encode(const std::vector<ActiveEffects> &);

@@ -978,10 +978,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             applied.push_back({target,std::move(value),true});
             return;
         }
-        if (value.type == 10 && (value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
-                                 value.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)) {
-            // ApplyAlpha and RemoveAlpha update the holder's fade scale.
-            // No script callback or animation command is part of either.
+        if ((value.type == 9 || value.type == 10 || value.type == 11) &&
+            (value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
+             value.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)) {
+            // ApplyMovementRate and ApplyAlpha update the holder's
+            // multipliers without invoking a script or animation.
             applied.push_back({target,std::move(value),true});
             return;
         }

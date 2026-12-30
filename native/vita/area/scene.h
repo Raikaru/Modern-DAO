@@ -52,7 +52,7 @@ public:
                    const world::Area *placements = nullptr);
     void upload(Renderer &renderer);
     void reset();
-    void tick(Input input, Physics::Clock clock = nullptr);
+    void tick(Input input, Physics::Clock clock = nullptr, float movementRate = 1.f);
     // Interpolate only what is drawn. A second view of a tick must never
     // advance gameplay, resolve another collision or consume a command.
     void prepare(Frame &frame, unsigned width, unsigned height, float fraction = 1.f);

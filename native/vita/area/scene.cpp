@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <map>
 #include <stdexcept>
 
@@ -307,7 +308,7 @@ void Scene::reset()
     previous = currentView();
 }
 
-void Scene::tick(Input input, Physics::Clock clock)
+void Scene::tick(Input input, Physics::Clock clock, float movementRate)
 {
     lastPhysics = 0;
     if (input.reset) { reset(); return; }
@@ -342,7 +343,11 @@ void Scene::tick(Input input, Physics::Clock clock)
     if (magnitude > .001f) {
         const float angle = std::atan2(input.right, input.forward) + yaw;
         turn(angle);
-        const float travel = std::min(1.f, magnitude) * walkSpeed * tickSeconds;
+        // Apply the actor rate after normalizing the input. Faster actors
+        // still traverse each collision slice at the ordinary spatial step.
+        const float travel = std::min(1.f, magnitude) * walkSpeed * tickSeconds * std::max(0.f,movementRate);
+        if (!(travel / .0625f < float(std::numeric_limits<int>::max())))
+            throw std::runtime_error("Invalid player movement rate");
         const int slices = std::max(1, int(std::ceil(travel / .0625f)));
         const float dx = std::sin(angle)*travel/slices, dy = std::cos(angle)*travel/slices;
         for (int i = 0; i < slices; ++i) {

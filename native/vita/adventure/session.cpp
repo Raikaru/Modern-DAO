@@ -836,7 +836,8 @@ void Session::tick(Input controls, Physics::Clock clock)
             const float speed=std::hypot(controls.right,controls.forward);
             if (speed>.001f && (!order || (!order->protectedAction && !order->command.isStatic))) {
                 const float angle=std::atan2(controls.right,controls.forward)+scene().heading();
-                const float stride=std::min(1.f,speed)*Scene::stepDistance;
+                const float rate=files.effects ? files.effects->movementSpeedMultiplier(direct) : 1.f;
+                const float stride=std::min(1.f,speed)*Scene::stepDistance*std::max(0.f,rate);
                 current->movePartyMember(member,std::sin(angle)*stride,std::cos(angle)*stride);
             } else if (!order || !order->moving) current->movePartyMember(member,0,0);
         }
@@ -862,7 +863,8 @@ void Session::tick(Input controls, Physics::Clock clock)
     const bool interact=controls.inspect;
     controls.inspect=false;
     const auto start=current->physics().feet();
-    current->tick(controls,clock);
+    const float rate=files.effects ? files.effects->movementSpeedMultiplier(leaderId()) : 1.f;
+    current->tick(controls,clock,rate);
     const auto finish=current->physics().feet();
     const auto dx=finish.x-start.x, dy=finish.y-start.y;
     const auto step=std::hypot(dx,dy);
