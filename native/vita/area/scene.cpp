@@ -333,7 +333,7 @@ void Scene::tick(Input input, Physics::Clock clock, float movementRate)
     yaw = std::remainder(yaw + input.lookX * 2.5f*tickSeconds, 2*pi);
     pitch = std::clamp(pitch + input.lookY * 1.75f*tickSeconds, -1.22f, .72f);
     if (!partyParts[0].empty()) distance = std::clamp(distance + input.zoom*4*tickSeconds, .6f, 7.f);
-    const bool stationary = poseHeld(MotionActor::hero());
+    const bool stationary = poseHeld(MotionActor::hero()) || controllerReleased(MotionActor::hero());
     const float magnitude = stationary ? 0.f : std::hypot(input.right, input.forward);
     float stride = 0;
     const auto start = clock ? clock() : 0;
@@ -368,7 +368,7 @@ void Scene::tick(Input input, Physics::Clock clock, float movementRate)
     }
     for (unsigned i=0; i<followers.size(); ++i) {
         auto &ally = followers[i];
-        if (poseHeld(MotionActor::party(i+1))) {
+        if (poseHeld(MotionActor::party(i+1)) || controllerReleased(MotionActor::party(i+1))) {
             if (partyResident(i+1)!=~0u) followResident(i+1,false);
             continue;
         }
@@ -794,11 +794,11 @@ bool Scene::setRecruits(const std::vector<unsigned> &indices)
     const auto capsule = [](const auto &a,bool party) {
         return port::physics::creatureCapsule(a.height,a.radius,party);
     };
-    place(world->feet(),capsule(assets.header,true),false);
+    if (!controllerReleased(MotionActor::hero())) place(world->feet(),capsule(assets.header,true),false);
     for (unsigned i=1; i<first; ++i)
-        place(partyFeet(i),capsule(followerRecord(i),true),false);
+        if (!controllerReleased(MotionActor::party(i))) place(partyFeet(i),capsule(followerRecord(i),true),false);
     for (auto index : recruits) {
-        if (slot[index]) continue;
+        if (slot[index] || controllerReleased(MotionActor::resident(index))) continue;
         const auto &v = visitors[index];
         const auto feet = partyFeet(v.partySlot);
         const auto cap = capsule(assets.population.residents[index].actor,false);
@@ -821,7 +821,9 @@ bool Scene::setRecruits(const std::vector<unsigned> &indices)
         const unsigned dest = slot[index];
         const auto feet = *residentFeet(index);
         auto record = assets.population.residents[index].actor;
-        if (!place(feet,capsule(record,true),!v.partySlot)) return false;
+        const bool released = controllerReleased(MotionActor::resident(index));
+        if (released && !v.partySlot) return false;
+        if (!released && !place(feet,capsule(record,true),!v.partySlot)) return false;
         if (const unsigned old = v.partySlot) {
             next[dest-1] = followers[old-1];
             turns[dest] = partyTurn[old];
@@ -857,7 +859,7 @@ bool Scene::setRecruits(const std::vector<unsigned> &indices)
         auto &v = visitors[index];
         const auto &record = assets.population.residents[index].actor;
         world->positionResident(v.body,partyFeet(v.partySlot),capsule(record,false));
-        world->setPlacementActive(v.body,true);
+        world->setPlacementActive(v.body,!controllerReleased(MotionActor::resident(index)));
         v.partySlot = 0;
         v.moved = false;
     }
@@ -927,7 +929,7 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsig
     const auto d = sub(end,start);
     const float xy = d.x*d.x+d.y*d.y, full = xy+d.z*d.z;
     for (unsigned slot=0; slot<partySize(); ++slot) {
-        if (slot==self) continue;
+        if (slot==self || controllerReleased(MotionActor::party(slot))) continue;
         const auto p = partyFeet(slot);
         const auto body = [](const auto &a) {
             return port::physics::creatureCapsule(a.height,a.radius,true);
@@ -952,7 +954,8 @@ bool Scene::crossesParty(Vec3 start, Vec3 end, port::physics::Capsule cap, unsig
 
 PlayerStep Scene::stepPartyFrom(unsigned slot, Vec3 feet, float dx, float dy) const
 {
-    if (!slot || slot>=partySize() || poseHeld(MotionActor::party(slot))) return {feet};
+    if (!slot || slot>=partySize() || poseHeld(MotionActor::party(slot)) ||
+        controllerReleased(MotionActor::party(slot))) return {feet};
     const auto &record = followerRecord(slot);
     const auto cap = port::physics::creatureCapsule(record.height,record.radius,true);
     auto step = world->stepFrom(feet,cap,dx,dy);
@@ -968,7 +971,8 @@ PlayerStep Scene::movePartyMember(unsigned slot, float dx, float dy, bool run)
 {
     if (!slot || slot>=partySize()) return {};
     const auto origin = partyFeet(slot);
-    if (poseHeld(MotionActor::party(slot)) || !std::isfinite(dx*dx+dy*dy)) return {origin};
+    if (poseHeld(MotionActor::party(slot)) || controllerReleased(MotionActor::party(slot)) ||
+        !std::isfinite(dx*dx+dy*dy)) return {origin};
     paths[motionSlot(MotionActor::party(slot))].reset();
     return applyPartyStep(slot,stepPartyFrom(slot,origin,dx,dy),run);
 }
@@ -995,7 +999,7 @@ bool Scene::canStandResident(unsigned index, Vec3 target) const
 {
     if (index>=visitors.size()) return false;
     const auto &v = visitors[index];
-    if (!v.active || v.prone || v.partySlot) return false;
+    if (!v.active || v.prone || v.partySlot || controllerReleased(MotionActor::resident(index))) return false;
     const auto &a = assets.population.residents[index].actor;
     const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
     const auto feet = world->standAt(target,cap,v.body);
@@ -1007,7 +1011,8 @@ PlayerStep Scene::stepResidentFrom(unsigned index, Vec3 feet, float dx, float dy
 {
     if (index>=visitors.size()) return {feet};
     const auto &v = visitors[index];
-    if (!v.active || v.prone || v.partySlot || poseHeld(MotionActor::resident(index))) return {feet};
+    if (!v.active || v.prone || v.partySlot || poseHeld(MotionActor::resident(index)) ||
+        controllerReleased(MotionActor::resident(index))) return {feet};
     const auto &a = assets.population.residents[index].actor;
     const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
     auto step = world->stepFrom(feet,cap,dx,dy,v.body);
@@ -1057,7 +1062,7 @@ PlayerStep Scene::moveToward(MotionActor actor, Vec3 goal, float distance, bool 
     const auto i = follower ? actor.index+1 : actor.index;
     const auto feet = follower ? std::optional<Vec3>(partyFeet(i)) : residentFeet(i);
     if (!feet) return {};
-    if (poseHeld(actor) || (!follower && (visitors[i].prone || visitors[i].partySlot)) ||
+    if (poseHeld(actor) || controllerReleased(actor) || (!follower && (visitors[i].prone || visitors[i].partySlot)) ||
         !std::isfinite(distance) || distance<0 || !std::isfinite(length(sub(goal,*feet))))
         return {*feet};
     if (!distance) {
@@ -1084,9 +1089,10 @@ bool Scene::isResidentProne(unsigned index) const
     return index<visitors.size() && visitors[index].prone;
 }
 
-bool Scene::remainsProne(unsigned index, const PositionPlan *positions) const
+bool Scene::needsController(unsigned index, const PositionPlan *positions) const
 {
-    return visitors[index].prone && !(positions && (*positions)[index] && (*positions)[index]->wake);
+    if (controllerReleased(MotionActor::resident(index))) return false;
+    return !visitors[index].prone || (positions && (*positions)[index] && (*positions)[index]->wake);
 }
 
 bool Scene::clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
@@ -1097,15 +1103,16 @@ bool Scene::clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
     };
     const auto &residents = assets.population.residents;
     const auto cap = capsule(residents[index].actor,visitors[index].partySlot!=0);
-    if (capsulesOverlap(feet,cap,world->feet(),capsule(assets.header,true))) return false;
+    if (!controllerReleased(MotionActor::hero()) &&
+        capsulesOverlap(feet,cap,world->feet(),capsule(assets.header,true))) return false;
     // Recruits have an entry in visitors, including any pending move.
     if (checkFollower) for (unsigned i=1; i<partySize(); ++i) {
-        if (partyResident(i)!=~0u) continue;
+        if (partyResident(i)!=~0u || controllerReleased(MotionActor::party(i))) continue;
         if (capsulesOverlap(feet,cap,partyFeet(i),capsule(followerRecord(i),true))) return false;
     }
     for (unsigned i=0; i<visitors.size(); ++i) {
         const auto &other = visitors[i];
-        if (index==i || !active[i] || remainsProne(i,positions) || !other.supported()) continue;
+        if (index==i || !active[i] || !needsController(i,positions) || !other.supported()) continue;
         const auto point = positions && (*positions)[i] ? (*positions)[i]->feet : vec(other.model.data()+12);
         if (capsulesOverlap(feet,cap,point,capsule(residents[i].actor,other.partySlot!=0))) return false;
     }
@@ -1131,7 +1138,7 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
         const auto &v = visitors[i];
         if (v.partySlot && !target[i]) return reject(i);
         const bool moved = positions && (*positions)[i];
-        if (!target[i] || (v.active && !moved) || remainsProne(i,positions)) continue;
+        if (!target[i] || (v.active && !moved) || !needsController(i,positions)) continue;
         if (!v.supported()) return reject(i);
         const auto p = moved ? (*positions)[i]->feet : vec(v.model.data()+12);
         if (!clearOfActors(i,p,target,positions,checkFollower)) return reject(i);
@@ -1172,7 +1179,8 @@ void Scene::applyPositions(const PositionPlan &positions, const ResidentPlan &ta
             previous.followers[slot-1] = {feet,v.yaw,v.ground};
         } else if (!v.prone) {
             world->positionResident(v.body,feet,port::physics::creatureCapsule(a.height,a.radius,false));
-            if (positions[i]->wake && v.active && target[i]) world->setPlacementActive(v.body,true);
+            if (positions[i]->wake && v.active && target[i] && needsController(i,nullptr))
+                world->setPlacementActive(v.body,true);
         }
     }
 }
@@ -1184,7 +1192,7 @@ void Scene::applyResidents(const ResidentPlan &target, bool animate)
         for (unsigned i=0; i<visitors.size(); ++i) {
             auto &v = visitors[i];
             if (target[i]!=enable || v.active==enable) continue;
-            if (!v.prone) world->setPlacementActive(v.body,enable);
+            if (needsController(i,nullptr)) world->setPlacementActive(v.body,enable);
             v.active = enable;
             if (!enable) {
                 stopMotion(MotionActor::resident(i));

@@ -728,6 +728,32 @@ void scriptPositions()
            !prone.physics().ray({-1,2,.8f},{0,3,0}),"prone actor gained a standing collider");
 }
 
+void deathCollision()
+{
+    world::Area area;
+    Scene scene(combatScene(area,1),1,&area);
+    const auto fallen=MotionActor::resident(0);
+    const auto other=MotionActor::resident(1);
+    const auto blocked=[&](float x) { return bool(scene.physics().ray({x,2,.8f},{0,3,0})); };
+    expect(blocked(0) && blocked(1) && !scene.setControllerReleased(MotionActor::resident(3),true),
+           "missing initial resident obstacle");
+    expect(scene.pauseMotion(fallen,true) && blocked(0) && scene.pauseMotion(fallen,false) &&
+           scene.playMotion(fallen,141u,1,true),"paused actor lost its controller");
+    expect(scene.setControllerReleased(fallen,true) && !blocked(0) && blocked(1) &&
+           !scene.controllerReleased(other) && scene.animationActive(fallen,141u) &&
+           scene.residentFeet(0) && !scene.moveResident(0,0,.1f).accepted,
+           "death removed the actor, its pose or another instance's obstacle");
+    expect(scene.canSetResidentPositions({{1,{0,4,0}}}) &&
+           scene.setResidentActive(0,false) && scene.setResidentActive(0,true) && !blocked(0) &&
+           scene.setControllerReleased(fallen,false) && blocked(0) &&
+           !scene.canSetResidentPositions({{1,{0,4,0}}}),
+           "activation or revival lost the controller state");
+    expect(scene.promoteResident(0) && scene.setControllerReleased(MotionActor::party(1),true) &&
+           !scene.movePartyMember(1,0,.1f).accepted && scene.demoteResident(0) && !blocked(0) &&
+           scene.setControllerReleased(fallen,false) && blocked(0),
+           "promotion changed the identity of the released controller");
+}
+
 void wakingResidents()
 {
     world::Area area;
@@ -1584,6 +1610,7 @@ int main(int argc, char **argv) try
     sharedActors();
     savedParty();
     scriptPositions();
+    deathCollision();
     wakingResidents();
     loopingAction();
     statues();

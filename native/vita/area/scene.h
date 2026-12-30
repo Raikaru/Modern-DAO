@@ -106,6 +106,10 @@ public:
     // the permitted travel in metres after its speed and reach checks.
     PlayerStep moveToward(MotionActor actor, Vec3 goal, float distance, bool run = false);
     bool moving(MotionActor actor) const;
+    // Death removes the movement obstacle, while the script object,
+    // final animation and inventory remain present until decay.
+    bool setControllerReleased(MotionActor actor, bool released);
+    bool controllerReleased(MotionActor actor) const;
     // A statue keeps its current pose, collision and identity. Ordinary
     // movement and action clocks resume only when the script releases it.
     bool isStatue(MotionActor actor) const;
@@ -221,6 +225,7 @@ private:
         unsigned standingIdle = ~0u, stood = 0;
         float seconds = 0, sampled = -1;
         bool loop = false, hasAlternate = false, alternate = false;
+        bool released = false;
         std::uint8_t holds = 0;
         // An engaged value of ~0u holds the ordinary idle or party pose.
         std::optional<unsigned> heldTrack;
@@ -291,7 +296,7 @@ private:
         bool wake = false;
     };
     using PositionPlan = std::array<std::optional<PlannedPosition>,ScenePopulation::capacity>;
-    bool remainsProne(unsigned index, const PositionPlan *positions) const;
+    bool needsController(unsigned index, const PositionPlan *positions) const;
     bool clearOfActors(unsigned index, Vec3 feet, const ResidentPlan &active,
                        const PositionPlan *positions, bool checkFollower = true) const;
     bool planResidents(const ResidentChange *changes, std::size_t count, ResidentPlan &target,

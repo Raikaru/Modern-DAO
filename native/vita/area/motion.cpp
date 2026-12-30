@@ -78,10 +78,36 @@ unsigned Scene::modelLod(MotionActor actor) const
 bool Scene::moving(MotionActor actor) const
 {
     const auto slot = motionSlot(actor);
-    if (slot>=playback.size() || playback[slot].heldTrack) return false;
+    if (slot>=playback.size() || playback[slot].heldTrack || playback[slot].released) return false;
     if (slot<firstResident) return partyMoved[slot];
     const auto &v = visitors[slot-firstResident];
     return v.active && v.moved;
+}
+
+bool Scene::controllerReleased(MotionActor actor) const
+{
+    const auto slot=motionSlot(actor);
+    return slot<playback.size() && playback[slot].released;
+}
+
+bool Scene::setControllerReleased(MotionActor actor, bool released)
+{
+    // This slot follows a promoted resident across party changes. Meshes
+    // and clips can be shared, but the obstacle belongs to one placement.
+    const auto slot=motionSlot(actor);
+    if (slot>=playback.size()) return false;
+    auto &state=playback[slot];
+    if (state.released==released) return true;
+    if (slot>=firstResident) {
+        auto &v=visitors[slot-firstResident];
+        if (!v.supported()) return false;
+        if (!v.partySlot && !v.prone && v.active)
+            world->setPlacementActive(v.body,!released);
+        v.pendingMove=v.moved=false;
+    }
+    paths[slot].reset();
+    state.released=released;
+    return true;
 }
 
 bool Scene::isStatue(MotionActor actor) const

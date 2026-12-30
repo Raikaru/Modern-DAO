@@ -260,10 +260,11 @@ bool Scene::checkPlaceables(const PlaceablePlan &target, const ResidentPlan &res
         const auto &actor = world->world().actor(v.body);
         if (closing) {
             const auto &h = assets.header;
-            if (occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)))
+            if (!controllerReleased(MotionActor::hero()) &&
+                occupied(actor,world->feet(),creatureCapsule(h.height,h.radius,true)))
                 return reject(o.record);
             if (!staging) for (unsigned slot=1; slot<partySize(); ++slot) {
-                if (partyResident(slot)!=~0u) continue;
+                if (partyResident(slot)!=~0u || controllerReleased(MotionActor::party(slot))) continue;
                 const auto &a = followerRecord(slot);
                 if (occupied(actor,partyFeet(slot),creatureCapsule(a.height,a.radius,true)))
                     return reject(o.record);
@@ -272,7 +273,7 @@ bool Scene::checkPlaceables(const PlaceablePlan &target, const ResidentPlan &res
         for (unsigned j=0; j<visitors.size(); ++j) {
             const auto &r = visitors[j];
             const bool moved = positions && (*positions)[j];
-            if (!residents[j] || remainsProne(j,positions) || (!closing && r.active && !moved)) continue;
+            if (!residents[j] || !needsController(j,positions) || (!closing && r.active && !moved)) continue;
             const auto &a = assets.population.residents[j].actor;
             const auto feet = moved ? (*positions)[j]->feet : xyz(r.model.data()+12);
             if (occupied(actor,feet,creatureCapsule(a.height,a.radius,r.partySlot!=0))) {
