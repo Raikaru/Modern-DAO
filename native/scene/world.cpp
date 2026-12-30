@@ -159,6 +159,10 @@ Scene Builder::build(const std::string &layout)
     std::stable_sort(result.objects.begin(), result.objects.end(), [&](const Instance &a, const Instance &b) {
         return key(a.draw) < key(b.draw);
     });
+    // The optional material veto changes raster state only. Applying it
+    // before sorting would reorder geometry, including equal-depth ties.
+    if (!unconfirmed.empty()) for (auto &object : result.objects)
+        if (unconfirmed.count(object.draw.first)) object.draw.cull = gfx::Cull::none;
     return std::move(result);
 }
 

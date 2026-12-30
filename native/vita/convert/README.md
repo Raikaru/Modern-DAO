@@ -411,6 +411,26 @@ wall still needs its campaign area transition. The viewer alone cannot
 run that script. Other placeable types and non-box door shapes are
 outside this option.
 
+## Confirming the original material winding
+
+Add `--material-culling` to check static scenery against the installed
+game's material settings. The converter follows the model's MAO material
+and default semantic to the matching MAT XML passes, then reads each
+pass's STA XML device state. The mesh stays single sided only when all
+applicable passes agree on a discarded winding, use opaque depth writes
+with less-or-equal testing, disable alpha testing and blending, and
+agree with the geometry's winding. An unavailable or ambiguous pass
+chain leaves both sides visible. Missing geometry normals and mixed
+windings still disable culling.
+
+The check runs after the existing scenery sort so it preserves draw
+order. It uses the existing DAV `twoSided` bit, including on v5. It adds
+no runtime XML reads or material tables. Pair this option with
+[`DAO_GXM_CULL_STATIC`](../area/gxm/README.md#optional-single-sided-scenery)
+on the Vita. Without that renderer option the device continues drawing
+both sides. A correctly culled open roof or decoration can look different
+from a two-sided reference even with the same textures and camera.
+
 ## Detail and compatibility
 
 - `--bc` selects BC1 for opaque textures and BC3 for cutouts. By default the converter writes RGBA8. Each mip chain is tightly packed in linear block or row order. The handheld performs the GPU layout conversion.

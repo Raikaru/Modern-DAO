@@ -9,6 +9,8 @@ namespace dao::scene {
 namespace {
 struct Document {
     std::map<std::string, std::string> values;
+    std::string library;
+    bool ambiguous = false;
     bool failed = false;
 };
 
@@ -25,7 +27,14 @@ void XMLCALL element(void *context, const XML_Char *tag, const XML_Char **attrib
         }
         const auto type = data::lower(tag);
         if (type == "texture") doc.values[name] = texture;
-        if (type == "defaultsemantic") doc.values["semantic"] = name;
+        if (type == "material") {
+            if (!doc.library.empty() || name.empty()) doc.ambiguous = true;
+            doc.library = name;
+        }
+        if (type == "defaultsemantic") {
+            if (doc.values.count("semantic") || name.empty()) doc.ambiguous = true;
+            doc.values["semantic"] = name;
+        }
         if (type == "matrix4x4f" && name == "mml_muvscalevalues") doc.values[name] = value;
     } catch (...) {
         doc.failed = true;
@@ -67,6 +76,7 @@ Surface Builder::material(std::string name)
     require(XML_Parse(parser.get(), reinterpret_cast<const char *>(xml.data()), int(xml.size()), XML_TRUE)
             == XML_STATUS_OK && !doc.failed, "Invalid material");
     auto &values = doc.values;
+    if (resolveFront && !doc.ambiguous) surface.materialFront = resolveFront(doc.library,values["semantic"]);
     if (!values["palette"].empty()) {
         surface.diffuse = texture(values["palette"], false);
         surface.maskA = texture(values["maska"], true);
@@ -146,6 +156,10 @@ Part Builder::chunk(Gff::Record mesh, Gff::Record block, const Surface &surface)
     }
     if (!surface.alpha && normal.type != data::nullRef && positive+negative && (!positive || !negative))
         draw.cull = positive ? gfx::Cull::frontCCW : gfx::Cull::frontCW;
+    // An optional material check may veto the geometric winding. It must
+    // never enable a face on a mixed mesh or reverse the surface.
+    if (resolveFront && ni && draw.cull!=gfx::Cull::none && draw.cull!=surface.materialFront)
+        unconfirmed.insert(draw.first);
     commit(part);
     return part;
 }

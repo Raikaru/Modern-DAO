@@ -8,6 +8,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <set>
 #include <utility>
 
@@ -58,13 +59,17 @@ struct Surface {
     Word diffuse = 0, maskA = 0, maskB = 0;
     float repeats = 0;
     bool alpha = false;
+    gfx::Cull materialFront = gfx::Cull::none;
 };
 
 using Model = std::vector<Part>;
 
 class Builder {
+    using ResolveFront = std::function<gfx::Cull(const std::string &, const std::string &)>;
     const data::Installation &game;
     bool allowBC;
+    ResolveFront resolveFront;
+    std::set<Word> unconfirmed;
     Scene result;
     std::map<std::string, Word> textures;
     std::map<std::string, Model> models;
@@ -84,7 +89,8 @@ class Builder {
     Word vertex(vec3 p, vec2 uv, vec3 normal, vec2 light = {});
     void triangle(Word a, Word b, Word c);
 public:
-    Builder(const data::Installation &game, bool bc) : game(game), allowBC(bc) {}
+    Builder(const data::Installation &game, bool bc, ResolveFront resolve = {})
+        : game(game), allowBC(bc), resolveFront(std::move(resolve)) {}
     Scene build(const std::string &layout);
     // Placeable models are referenced by campaign tables outside an ARL.
     // Isolate their texture indices and keep the room builder untouched.

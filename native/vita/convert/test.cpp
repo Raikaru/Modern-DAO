@@ -2,6 +2,7 @@
 #include "party.h"
 #include "character.h"
 #include "headgear.h"
+#include "material_culling.h"
 #include "data/dds.h"
 
 #include <algorithm>
@@ -16,6 +17,53 @@ namespace {
 void check(bool ok, const char *why)
 {
     if (!ok) throw std::runtime_error(why);
+}
+
+void materialCulling()
+{
+    using gfx::Cull;
+    const std::string common =
+        "<DeviceState State='DS_ALPHABLENDENABLE' Value='FALSE'/>"
+        "<DeviceState State='DS_ALPHATESTENABLE' Value='FALSE'/>"
+        "<DeviceState State='DS_ZENABLE' Value='ZBUFFERENABLE_TRUE'/>"
+        "<DeviceState State='DS_ZWRITEENABLE' Value='TRUE'/>"
+        "<DeviceState State='DS_ZFUNC' Value='CMP_LESSEQUAL'/>";
+    const auto state = [&](std::string discard) {
+        return "<MaterialState>"+common+"<DeviceState State='DS_CULLMODE' Value='"+discard+"'/></MaterialState>";
+    };
+    auto semantic = [](std::string name, std::string passes, std::string category="Opaque,Static") {
+        return "<Semantic Name='"+name+"' RenderClass='"+category+"'><Logic><Technique>"+
+               passes+"</Technique></Logic></Semantic>";
+    };
+    const std::string cw = "<Pass State='Left.STA'/>", ccw = "<Pass State='right.sta'/>";
+    std::map<std::string,std::string> files{
+        {"wall.mat.xml","<Material>"+
+            semantic("main",cw+cw)+semantic("reverse",ccw)+semantic("conflict",cw+ccw)+
+            semantic("two","<Pass State='both.sta'/>")+semantic("absent",cw+"<Pass State='missing.sta'/>")+
+            semantic("trans",cw,"Transparent,Static")+semantic("partial",cw+"<Pass/>")+
+            semantic("broken","<Pass State='invalid.sta'/>")+semantic("empty","")+cw+
+            semantic("duplicate",cw)+semantic("duplicate",ccw)+"</Material>"},
+        {"left.sta.xml",state("CULL_CW")},{"right.sta.xml",state("CULL_CCW")},
+        {"both.sta.xml",state("CULL_NONE")},{"invalid.sta.xml","<MaterialState>"},
+        {"bad.mat.xml","<Material>"+semantic("main",cw)}
+    };
+    auto read = [&](const std::string &name) {
+        const auto &s = files[name];
+        return data::Bytes(s.begin(),s.end());
+    };
+    MaterialCulling materials(read);
+    check(materials.front("Wall.mat","MAIN")==Cull::frontCCW &&
+          materials.front("wall.mat","reverse")==Cull::frontCW,"Discarded the authored front side");
+    for (const auto name : {"conflict","two","absent","trans","partial","broken","empty","duplicate","","other"})
+        check(materials.front("wall.mat",name)==Cull::none,"Unconfirmed pass became single sided");
+    check(materials.front("bad.mat","main")==Cull::none && materials.front("other.mat","main")==Cull::none,
+          "Missing or malformed library accepted");
+    for (const auto key : {"DS_ALPHABLENDENABLE","DS_ALPHATESTENABLE","DS_ZENABLE","DS_ZWRITEENABLE","DS_ZFUNC"}) {
+        auto &s = files["left.sta.xml"] = state("CULL_CW");
+        const auto start = s.find("Value='",s.find(key))+7;
+        s.replace(start,s.find('\'',start)-start,"other");
+        check(MaterialCulling(read).front("wall.mat","main")==Cull::none,"Incompatible pass state accepted");
+    }
 }
 
 void headgear()
@@ -479,6 +527,7 @@ int main()
 {
     try {
         using namespace dao::vita::convert;
+        materialCulling();
         headgear();
         localIndices();
         textureLevels();

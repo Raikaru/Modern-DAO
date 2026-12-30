@@ -87,7 +87,7 @@ to check that the complete run shares at least one outside plane.
 ### Optional single-sided scenery
 
 `-DDAO_GXM_CULL_STATIC=ON` uses the desktop scene builder's choice of
-single-sided materials. The pack's `twoSided` flag excludes mixed and
+single-sided meshes. The pack's `twoSided` flag excludes mixed and
 unspecified windings. To recover the retained side, the loader compares
 each triangle's cross product with its first corner's normal. It ignores
 ambiguous votes within the signed-byte rounding interval. A disagreement
@@ -101,6 +101,14 @@ renderer. Compare the same camera views against the desktop geometry
 and check the retained winding on a physical Vita before enabling it.
 The triangle counter still measures submitted indices. Hardware culling
 can only reduce work after vertices have been transformed.
+
+Use [`--material-culling`](../../convert/README.md#confirming-the-original-material-winding)
+when building a pack to restrict the candidates to confirmed opaque
+material passes. The extra validation happens on the PC. At runtime
+there are no new branches or draws. Fewer eligible meshes can increase
+the number of cull state changes and the number of back faces rasterized.
+Compare submission, wait and total display time at the same resolution.
+The flag alone cannot recover pass information from an older pack.
 
 The Linux source audit compared 20,868 scenery placements from seven
 campaign layouts with their desktop draw flags. All decisions matched,

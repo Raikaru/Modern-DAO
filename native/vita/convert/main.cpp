@@ -2,6 +2,7 @@
 #include "area_actors.h"
 #include "placeables.h"
 #include "gff3.h"
+#include "material_culling.h"
 #include "party.h"
 #include "../area/collision_pack.h"
 #include "../world/area.h"
@@ -31,7 +32,7 @@ struct Options {
     bool character = true, compressed = false, simplify = false, packedCollision = false;
     bool withCompanion = false, waypointStart = false, optionalActors = false, savedPlayer = false;
     bool useAreaActors = false, inactiveActors = false, fullParty = false;
-    bool placeables = false;
+    bool placeables = false, materialCulling = false;
     MotionRequest motions;
     fs::path partySave;
     Word maxTexture = 0, playerLod = 0, residentCount = 0;
@@ -142,7 +143,8 @@ void convert(const data::Installation &game, AreaName area, const fs::path &fold
     const auto physics = grid.child(EnvStatPhys).blob(EnvStatPhysData);
     const auto bodies = collision::Area::decode(physics.p,physics.size);
     require(!bodies.actors.empty(), "Missing area collision");
-    const auto scene = scene::load(game,layout,false);
+    const auto scene = options.materialCulling ? loadWithMaterialCulling(game,layout) :
+                                               scene::load(game,layout,false);
     Pack pack;
     pack.compressed = options.compressed;
     pack.motionRequest = options.motions;
@@ -219,7 +221,7 @@ int run(int argc, char **argv)
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
                            "[--save FILE] [--with-companion] [--residents 1..12]] "
                            "[--static] [--bc] [--max-texture 64..2048] "
-                           "[--player-lod 0|2|3] [--simplify] [--packed-collision]\n"
+                           "[--player-lod 0|2|3] [--simplify] [--material-culling] [--packed-collision]\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --resource AREA "
                            "(--waypoint TAG [--save FILE] | --save FILE) [render options]\n"
                            "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
@@ -245,6 +247,7 @@ int run(int argc, char **argv)
         if (key == "--combat-motions") { options.motions.combat = true; continue; }
         if (key == "--bc") { options.compressed = true; continue; }
         if (key == "--simplify") { options.simplify = true; continue; }
+        if (key == "--material-culling") { options.materialCulling = true; continue; }
         if (key == "--packed-collision") { options.packedCollision = true; continue; }
         if (i+1 == argc) throw std::invalid_argument("Option requires a value");
         const char *value = argv[++i];

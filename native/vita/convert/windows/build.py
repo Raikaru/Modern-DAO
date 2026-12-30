@@ -87,7 +87,8 @@ def main():
                                ROOT/"speedtree/bridge.cpp",NATIVE/"physics/area.cpp",
                                NATIVE/"scene/models.cpp",NATIVE/"scene/world.cpp",NATIVE/"scene/trees.cpp"])
         pack = compile_files([CONVERT/name for name in
-                              ("pack.cpp","textures.cpp","blocks.cpp","character.cpp","companion.cpp","simplify.cpp")])
+                              ("pack.cpp","textures.cpp","blocks.cpp","character.cpp","companion.cpp","simplify.cpp",
+                               "material_culling.cpp")])
         adapter = compile_files([HERE/"xml.cpp"])
         base = common+scene+pack+adapter
         libs = ("xmllite.lib","shlwapi.lib")

@@ -41,7 +41,13 @@ int XML_Parse(XML_Parser parser, const char *bytes, int count, int final)
         FAILED(reader->SetInput(stream.get()))) return XML_STATUS_ERROR;
     XmlNodeType node;
     HRESULT hr;
+    // With DTDs disabled, every node consumes at least one input byte.
+    // Some XmlLite implementations can repeat a tag at a truncated EOF.
+    unsigned remaining = unsigned(count);
     while ((hr = reader->Read(&node)) == S_OK) {
+        if (!remaining--) return XML_STATUS_ERROR;
+        if (node == XmlNodeType_EndElement && parser->end)
+            parser->end(parser->user,readText(raw).c_str());
         if (node != XmlNodeType_Element) continue;
         const auto tag = readText(raw);
         std::vector<std::string> fields;
@@ -56,6 +62,8 @@ int XML_Parse(XML_Parser parser, const char *bytes, int count, int final)
         for (const auto &field : fields) args.push_back(field.c_str());
         args.push_back(nullptr);
         parser->start(parser->user,tag.c_str(),args.data());
+        // XmlLite does not emit a matching EndElement for an empty tag.
+        if (parser->end && reader->IsEmptyElement()) parser->end(parser->user,tag.c_str());
     }
     return hr == S_FALSE ? XML_STATUS_OK : XML_STATUS_ERROR;
 }
