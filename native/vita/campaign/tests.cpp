@@ -1237,6 +1237,13 @@ void queuedUse()
     AreaEvent event{1019,8};
     event.objects = {5,9};
     rules.placeableHealth["fixture"][1] = {10,50};
+    const auto traps = test::Program()
+        .integer(1).eventArg(0).call(416,2)
+        .integer(0).eventArg(0).call(416,2)
+        .integer(2).eventArg(1).call(416,2)
+        .integer(1).self().call(416,2).run(context,event);
+    check(traps.trapDetections.size()==2 && !traps.trapDetections.at(5) &&
+          traps.trapDetections.at(9)==2 && traps.placeableStates.empty());
     rules.placeableHealth["fixture"][2] = {0,20};
     ScriptObject alive,broken;
     alive.id=5;

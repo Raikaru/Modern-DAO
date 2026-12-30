@@ -193,6 +193,15 @@ void queues()
     orders.bind(ctx);
     auto &q=orders.actors.at(10);
     check(!q.start(101) && !orders.find(11) && !ctx.actorCommand(11,false),"Restored a spurious order");
+    check(!ctx.isConjuring(10) && !ctx.isConjuring(11),"Idle or unrelated command was conjuring");
+    q.action->subactions.front().type=7;
+    check(ctx.isConjuring(10),"Saved front conjuration subaction");
+    q.action->stage=RunningOrder::Stage::casting;
+    check(!ctx.isConjuring(10),"Impact still reported as conjuration");
+    q.action->subactions.front().type=0;
+    q.action->stage=RunningOrder::Stage::conjuring;
+    check(ctx.isConjuring(10),"Live conjuration stage");
+    q.action->stage=RunningOrder::Stage::begin;
     check(ctx.pendingCommandCount(10)==2 && ctx.actorCommand(10,false)==attack(1) &&
           !ctx.actorCommand(10,true),"The active order was counted as waiting");
     check(ctx.pendingCommand(10,0,{})==q.waiting.front() && ctx.pendingCommand(10,1,{})==q.waiting.back() &&

@@ -144,6 +144,16 @@ void Orders::bind(campaign::AreaContext &context) const
         if (const auto *entry=find(id)) return entry->get(previous);
         return {};
     };
+    context.isConjuring=[this](unsigned id) {
+        const auto *queue=find(id);
+        if (!queue || !queue->action) return false;
+        // ForScript_IsConjuring inspects the front subaction only.
+        // A restored command still carries that subaction until resumed.
+        const auto &active=*queue->action;
+        return active.stage==RunningOrder::Stage::conjuring ||
+            (active.stage==RunningOrder::Stage::begin && !active.subactions.empty() &&
+             active.subactions.front().type==7);
+    };
     context.pendingCommandCount=[this](unsigned id) {
         auto *entry=find(id);
         return entry ? unsigned(entry->waiting.size()) : 0u;

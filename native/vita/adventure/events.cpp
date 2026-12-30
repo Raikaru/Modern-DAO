@@ -621,6 +621,11 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
             active.objects.at(target->second).type!=world::Type::placeable)
             throw campaign::UnsupportedScript("Invalid placeable state target");
     }
+    for (const auto &change : effects.trapDetections) {
+        const auto target=instances.find(change.first);
+        if (target==instances.end() || active.objects.at(target->second).type!=world::Type::placeable)
+            throw campaign::UnsupportedScript("Invalid trap detection target");
+    }
     if (effects.cutscene || effects.preloadCharacterCreation || effects.stage)
         throw campaign::UnsupportedScript("Character stage or movie host required");
     if (effects.beginDialog && (effects.transition || requestedDialog || !effects.beginDialog->graph ||

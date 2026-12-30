@@ -494,6 +494,11 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     };
     if (effects.placeableStates.empty() && effects.state) set(owner,*effects.state);
     for (const auto &[id,value] : effects.placeableStates) set(instances.at(id),value);
+    for (const auto &[id,value] : effects.trapDetections) {
+        const auto record=active.objects.at(instances.at(id)).record;
+        if (value) state.trapDetections[record]=value;
+        else state.trapDetections.erase(record);
+    }
     if (effects.interactive) {
         auto &o=active.objects.at(owner);
         state.interactive[o.record]=o.interactive=unsigned(*effects.interactive);

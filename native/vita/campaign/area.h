@@ -212,6 +212,7 @@ struct AreaContext {
     // commands coexist with attacks. The combat-only replay uses its
     // attack records directly.
     std::function<std::optional<ActorCommand>(unsigned actor, bool previous)> actorCommand;
+    std::function<bool(unsigned actor)> isConjuring;
     // GetCommandQueueSize reads commandQueue, excluding the current action.
     std::function<unsigned(unsigned actor)> pendingCommandCount;
     // Zero-based index into the waiting queue after this handler's edits.
@@ -368,6 +369,7 @@ struct AreaEffects {
     // All state transitions in script order, including the dispatch owner.
     // state above remains the owner's final value for standalone consumers.
     std::vector<std::pair<unsigned,int>> placeableStates;
+    std::map<unsigned,int> trapDetections;
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
     std::vector<RealWrite> reals;

@@ -293,6 +293,7 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
         d.fields(a.perception.perceived,a.perception.seenByParty);
         if (modern) d.fields(a.perception.stealthCountdown,a.perception.pendingHostility,a.bodyBags,a.decayDelays);
         d.fields(a.audio,a.registered);
+        if (modern && !a.trapDetections.empty()) d.fields(a.trapDetections);
     }
     d.fields(unsigned(s.zones.size()));
     for (const auto &zone : s.zones) d.fields(zone.index,zone.inside);

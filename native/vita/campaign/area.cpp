@@ -132,7 +132,8 @@ enum AreaCommand {
     GetPartyPlotFlag = 660, SetPartyPlotFlag = 661, GetPlotName = 665, TableInt = 667,
     SetInteractive = 676, GetInteractive = 677, StartTravelling = 696, CompleteEncounter = 697,
     GetArraySize = 708, IsControlled = 714,
-    IsModalActive = 726, ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
+    IsModalActive = 726, IsConjuring = 731, SetTrapDetected = 416,
+    ResourceToString = 732, GetLocalResource = 736, GetPlotResRef = 742, GetPlotFlagName = 743,
     AreaTransition = 745,
     MapGui = 752, MapStatus = 753, MapPlayer = 754, MapPrimary = 755, MapSecondary = 756, OpenWorldMap = 757,
     ShowPartyPicker = 794, ReadIniEntry = 809, SetControllable = 814, SetPrimaryControlled = 815,
@@ -4131,6 +4132,14 @@ public:
             setModal(target,ability,integer() != 0);
             break;
         }
+        case IsConjuring: {
+            arity(1);
+            const auto id=object();
+            const bool valid=creature(id);
+            if (valid && !context.isConjuring) throw UnsupportedScript("Missing actor subaction state");
+            vm.StackPushInteger(valid && context.isConjuring(id));
+            break;
+        }
         case IsModalActive: {
             arity(2);
             const auto obj = object();
@@ -4397,6 +4406,13 @@ public:
             const auto target = object();
             const auto row = placeableFor(target);
             vm.StackPushInteger(row ? placeableState(target,*row) : -1);
+            break;
+        }
+        case SetTrapDetected: {
+            arity(2);
+            const auto id=object();
+            const int value=integer();
+            if (placeableFor(id)) out.trapDetections[id]=value;
             break;
         }
         case SetPlaceableState: {

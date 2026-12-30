@@ -853,6 +853,14 @@ void movementEffects()
 
 void conjuration()
 {
+    {
+        CombatState combat;
+        auto ctx=fixture(combat);
+        ctx.isConjuring=[](unsigned id) { return id==5; };
+        const auto checks=Program().self().call(731,1).record("owner")
+            .self(false).call(731,1).record("invalid").run(ctx);
+        check(checks.locals.at(0).value && !checks.locals.at(1).value,"Conjuration subaction query");
+    }
     worksheet::Book book;
     book[1] = {"Ability",{{worksheetHash("id"),false},{0x2b6bdc9f,false}},
                {{42,{42u,200u}},{43,{43u,200u}},{44,{44u,0u}}}};
