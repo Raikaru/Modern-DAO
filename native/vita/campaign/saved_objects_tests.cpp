@@ -1,4 +1,5 @@
 #include "saved_objects.h"
+#include "talk.h"
 #include "replay_scene.h"
 #include "Scripting/VMOpcodes.h"
 
@@ -99,6 +100,16 @@ void synthetic(const std::string &path)
     initial.locals[o.id].strings["name"] = "a\xc3\xa9";
     auto other = initial;
     other.objects.front().active = true;
+    auto &gear = other.inventory.emplace();
+    gear.module = other.module;
+    gear.area = other.area;
+    gear.party = 30;
+    gear.holders[30].type = ScriptConst::OBJECT_TYPE_PARTY;
+    gear.holders[7] = {ScriptConst::OBJECT_TYPE_CREATURE, ~0u, 0, {{31,0,0}}};
+    auto &sword = gear.items[31];
+    sword.id = 31;
+    sword.tag = "blade";
+    sword.resource = "test";
     const auto packed = SavedObjects::encode({initial,other});
     bool ownFile = false;
     auto write = [&](const auto &bytes) {
@@ -114,6 +125,7 @@ void synthetic(const std::string &path)
     auto second = SavedObjects::read(path, 1);
     reject([&] { SavedObjects::read(path, 2); });
     check(SavedObjects::encode({first,second}) == packed &&
+          !first.inventory && second.inventory && second.inventory->equipped(7,0) == 31 &&
           first.objects.at(0).active == false && second.objects.at(0).active == true &&
           !first.objects.at(0).plot && first.objects.at(0).immortal == false &&
           first.findActor(7)->appearance == 0 && first.findActor(7)->autoLevel == 2 &&
@@ -165,6 +177,11 @@ void synthetic(const std::string &path)
     write(damaged);
     reject([&] { SavedObjects::read(path,0); });
     damaged = packed;
+    damaged.back() = 1; // invalid item flags in the second slot only
+    write(damaged);
+    check(!SavedObjects::read(path,0).inventory, "Unexpected item trailer");
+    reject([&] { SavedObjects::read(path,1); });
+    damaged = packed;
     damaged[8] = 0;
     write(damaged);
     reject([&] { SavedObjects::read(path,0); });
@@ -203,7 +220,8 @@ void synthetic(const std::string &path)
     check(std::remove(path.c_str()) == 0, "Object test cleanup");
 }
 
-void installed(const char *pack, const char *party, const char *dvm, const char *dva, const char *areas)
+void installed(const char *pack, const char *party, const char *dvm, const char *dva, const char *areas,
+               const TalkTables &text)
 {
     const auto actors = Replay::decode(replay::read(party));
     const auto module = Module::decode(replay::read(dvm));
@@ -212,10 +230,55 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
     for (const auto &name : rules.areas) index.add(world::Area::read(areas, name));
     unsigned maps{}, pins{}, saved{}, assigned{}, loaded{}, stats{}, health{}, hidden{}, localSets{}, partyMatches{};
     unsigned digest{2166136261u};
+    unsigned holders{}, items{}, worn{}, itemDigest{2166136261u};
+    unsigned literal{}, named{}, references{};
+    auto feed = [&](unsigned n) { itemDigest = (itemDigest ^ n) * 16777619u; };
     auto mix = [&](unsigned n) { digest = (digest ^ n) * 16777619u; };
     for (unsigned i = 0; i < actors.saves.size(); ++i) {
         const auto &snapshot = actors.saves[i];
         const auto state = SavedObjects::read(pack, i);
+        if (state.inventory) {
+            const auto &inventory = *state.inventory;
+            check(snapshot.partyId == inventory.party, "Mismatched party inventory");
+            inventory.validateParty(snapshot);
+            feed(inventory.party);
+            holders += unsigned(inventory.holders.size());
+            items += unsigned(inventory.items.size());
+            for (const auto &[id,item] : inventory.items) {
+                if (!item.nameOverride.empty()) ++literal;
+                else if (item.nameId != ~0u) {
+                    ++references;
+                    if (text.count()) {
+                        const auto label = text.find(item.nameId);
+                        if (label && !label->empty()) ++named;
+                    }
+                }
+            }
+            for (const auto &[id,row] : inventory.holders) {
+                feed(id);
+                feed(row.activeSet);
+                if (row.shared != ~0u) check(snapshot.findActor(id), "Unknown shared inventory actor");
+                worn += unsigned(row.equipped.size());
+                auto add = [&](unsigned key) {
+                    const auto &item = inventory.items.at(key);
+                    feed(key);
+                    feed(unsigned(item.stack));
+                    feed(unsigned(item.ability));
+                    feed(unsigned(item.material));
+                    feed(item.plot);
+                    feed(item.damaged);
+                    feed(item.droppable);
+                    feed(item.indestructible);
+                };
+                for (auto e : row.equipped) {
+                    feed(e.slot);
+                    feed(e.set);
+                    add(e.id);
+                }
+                for (auto key : row.backpack) add(key);
+                for (auto key : row.plot) add(key);
+            }
+        }
         check(snapshot.moduleId == state.module && snapshot.areaId == state.area &&
               world::equal(snapshot.area,state.areaTag), "Snapshot ID mismatch");
         NamedObjects names;
@@ -278,6 +341,10 @@ void installed(const char *pack, const char *party, const char *dvm, const char 
                 "maps=%u pins=%u local_sets=%u check=%08x\n",
                 saved,assigned,loaded,stats,health,hidden,maps,pins,localSets,digest);
     std::printf("party_placements=%u\n", partyMatches);
+    if (holders) std::printf("inventory_holders=%u items=%u equipped=%u check=%08x\n",
+                             holders,items,worn,itemDigest);
+    if (holders) std::printf("literal_names=%u name_ids=%u resolved_names=%u tables=%zu\n",
+                             literal,references,named,text.count());
     check(assigned && loaded, "No matched snapshots");
 }
 } // namespace
@@ -288,7 +355,11 @@ int main(int argc, char **argv) try
         partyRoundTrip();
         synthetic(std::string(argv[1]) + "/generated-test.dvo");
     }
-    else if (argc == 6) installed(argv[1],argv[2],argv[3],argv[4],argv[5]);
+    else if (argc >= 6) {
+        TalkTables text;
+        for (int i=6; i<argc; ++i) text.add(argv[i]);
+        installed(argv[1],argv[2],argv[3],argv[4],argv[5],text);
+    }
     else return 2;
     return 0;
 } catch (const std::exception &e) {

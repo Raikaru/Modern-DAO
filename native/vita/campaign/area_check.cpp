@@ -5,6 +5,7 @@
 #include "Scripting/VMOpcodes.h"
 
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 
 namespace dao::vita::campaign::detail {
@@ -162,6 +163,14 @@ bool checkAreaOperand(const CVirtualMachine &vm, const Byte *p, int floor)
     case op::Less: case op::LessEqual:
         return available >= 2 && (type == aux::IntInt || type == aux::FloatFloat ||
                                   type == aux::IntFloat || type == aux::FloatInt);
+    case op::Div: case op::Mod: {
+        if (available < 2 || type != aux::IntInt || stack.tags[top-1] != tag::Int ||
+            stack.tags[top-2] != tag::Int) return false;
+        // The shared VM uses C++ signed division and remainder. The quotient
+        // must be representable even for a remainder-only operation.
+        const int divisor = stack.values[top-1].i;
+        return divisor && !(divisor == -1 && stack.values[top-2].i == std::numeric_limits<int>::min());
+    }
     default: return false;
     }
 }

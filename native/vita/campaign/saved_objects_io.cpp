@@ -1,6 +1,7 @@
 #include "saved_objects.h"
 #include "actor_io.h"
 #include "indexed_pack.h"
+#include "inventory_io.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -12,6 +13,7 @@ using binary::Writer;
 using binary::Reader;
 using binary::require;
 constexpr unsigned magic = 0x314f5644; // DVO1
+constexpr unsigned inventoryMagic = 0x31425644; // DVB1 optional per-slot extension
 constexpr unsigned maxObjects = 32768;
 
 void putLocals(Writer &out, const Locals &locals)
@@ -216,6 +218,13 @@ world::Bytes put(const SavedObjects &s)
         out.number(id);
         putLocals(out, state);
     }
+    if (s.inventory) {
+        require(s.inventory->area == s.area && s.inventory->module == s.module);
+        Writer rows;
+        binary::putInventory(rows,*s.inventory);
+        out.number(inventoryMagic);
+        out.write(rows.bytes);
+    }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -274,6 +283,30 @@ SavedObjects get(const world::Bytes &bytes)
         auto id = in.number();
         // A saved party actor can carry locals without being an ARE row.
         require(id != ~0u && s.locals.emplace(id, getLocals(in)).second);
+    }
+    if (in.pos != bytes.size()) {
+        require(in.number() == inventoryMagic);
+        auto rows = in.read<world::Bytes>(binary::maximumSize);
+        Reader ext{rows};
+        s.inventory = binary::getInventory(ext,s.module,s.area);
+        require(ext.pos == rows.size());
+        unique(s.inventory->party);
+        for (const auto &[id,item] : s.inventory->items) unique(id);
+        for (const auto &[id,holder] : s.inventory->holders)
+            if (holder.shared != ~0u) unique(id);
+        std::size_t matched = 1; // party
+        for (const auto &o : s.objects) {
+            const auto row = s.inventory->holders.find(o.id);
+            if (o.type == ScriptConst::OBJECT_TYPE_CREATURE ||
+                o.type == ScriptConst::OBJECT_TYPE_PLACEABLE ||
+                o.type == ScriptConst::OBJECT_TYPE_STORE) {
+                require(row != s.inventory->holders.end() && row->second.type == o.type);
+                ++matched;
+            } else require(row == s.inventory->holders.end());
+        }
+        for (const auto &[id,holder] : s.inventory->holders)
+            if (holder.shared != ~0u) ++matched;
+        require(matched == s.inventory->holders.size());
     }
     require(in.pos == bytes.size());
     return s;

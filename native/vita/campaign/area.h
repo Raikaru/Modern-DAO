@@ -23,6 +23,7 @@ class Worksheets;
 class Conversation;
 struct Dialog;
 struct DialogTurn;
+struct Inventory;
 // A known gap in the portable command surface. Replay tools may count
 // these separately. Malformed input and consistency failures remain fatal.
 struct UnsupportedScript : std::runtime_error {
@@ -153,6 +154,7 @@ struct AreaContext {
     // in live area order, followed by the area ID. Empty for no area.
     std::function<std::vector<unsigned>(unsigned creator)> effectOwners;
     const Progression *progression{};
+    const Inventory *inventory{};
 };
 struct LocalWrite {
     unsigned object;
@@ -255,6 +257,8 @@ struct AreaEffects {
     std::vector<TrainingUpdate> trainingUpdates;
     std::optional<float> cameraZoomTarget; // CameraControllerExplore's [-1, 1] target
     std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard), preserve static commands
+    std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
+    std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit
     void applyLocals(unsigned object, Locals &target) const;
 };
 

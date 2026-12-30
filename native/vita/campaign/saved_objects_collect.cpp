@@ -1,5 +1,6 @@
 #include "saved_objects.h"
 #include "save_actor.h"
+#include "inventory_collect.h"
 #include "worksheets.h"
 #include "data/save_area.h"
 
@@ -136,7 +137,8 @@ void readObject(SavedObjects &save, Row row, unsigned sourceIndex, int type, con
     check(save.actors.emplace(o.id,std::move(actor)).second, "Duplicate saved actor");
 }
 
-SavedObjects collect(const char *file, const Worksheets &rules, const data::Installation &game)
+SavedObjects collect(const char *file, const Worksheets &rules, const data::Installation &game,
+                     saved::InventoryCollector *inventory)
 {
     const data::Gff source(data::readFile(file), "SAVE");
     const auto root = source.root();
@@ -167,6 +169,7 @@ SavedObjects collect(const char *file, const Worksheets &rules, const data::Inst
         objects(SavegameAreaWaypoints, ScriptConst::OBJECT_TYPE_WAYPOINT);
         objects(SavegameAreaStores, ScriptConst::OBJECT_TYPE_STORE);
         objects(SavegameAreaSounds, ScriptConst::OBJECT_TYPE_SOUND);
+        if (inventory) save.inventory = inventory->collect(root,area);
     }
     check(save.area != ~0u, "No active area record");
     return save;
@@ -175,15 +178,21 @@ SavedObjects collect(const char *file, const Worksheets &rules, const data::Inst
 
 int collectObjects(int argc, char **argv)
 {
-    if (argc < 5) {
-        std::fprintf(stderr, "usage: dao_objects_collect GAME PRIVATE.dvg NEW_PRIVATE.dvo SAVE.das [SAVE.das ...]\n");
+    const bool equipment = argc >= 5 && std::string_view(argv[4]) == "--inventory";
+    const int first = equipment ? 5 : 4;
+    if (argc <= first) {
+        std::fprintf(stderr, "usage: dao_objects_collect GAME PRIVATE.dvg NEW_PRIVATE.dvo "
+                             "[--inventory] SAVE.das [SAVE.das ...]\n");
         return 2;
     }
     const data::Installation game(argv[1]);
     const Worksheets rules(argv[2]);
     std::vector<SavedObjects> entries;
-    for (int i = 4; i < argc; ++i) entries.push_back(collect(argv[i], rules, game));
+    saved::InventoryCollector inventory(game,rules);
+    for (int i = first; i < argc; ++i)
+        entries.push_back(collect(argv[i], rules, game, equipment ? &inventory : nullptr));
     const auto bytes = SavedObjects::encode(entries);
+    if (equipment) check(bytes.size() <= (16u<<20), "Split snapshots to fit the 16 MiB object limit");
     auto *file = std::fopen(argv[3], "wbx");
     check(file, "Cannot create a new private object pack");
     auto written = std::fwrite(bytes.data(), 1, bytes.size(), file);

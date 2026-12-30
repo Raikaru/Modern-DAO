@@ -1,0 +1,211 @@
+#include "inventory_io.h"
+#include "catalog.h"
+#include "test_program.h"
+#include "Game/ScriptConstants.h"
+
+#include <cstdio>
+
+namespace {
+using namespace dao::vita::campaign;
+using test::Program;
+using namespace ScriptConst;
+
+void check(bool ok, const char *why)
+{
+    if (!ok) throw std::runtime_error(why);
+}
+template<class F> void reject(F f)
+{
+    try { f(); } catch (const std::runtime_error &) { return; }
+    throw std::runtime_error("Accepted malformed inventory");
+}
+
+Inventory fixture()
+{
+    Inventory data;
+    data.module = 2;
+    data.area = 3;
+    data.party = 4;
+    data.holders[4] = {OBJECT_TYPE_PARTY, ~0u, 0, {}, {20,21}, {22}};
+    data.holders[4].capacity = 70;
+    data.holders[5] = {OBJECT_TYPE_CREATURE, 4, 1, {{23,0,1},{24,0,0}}};
+    data.holders[6] = {OBJECT_TYPE_CREATURE, 4, 0, {{25,0,0},{26,13,0}}};
+    data.holders[7] = {OBJECT_TYPE_PLACEABLE, ~0u, 0, {}, {27}};
+    data.holders[8] = {OBJECT_TYPE_STORE, ~0u, 0, {}, {28}};
+    data.holders[9] = {OBJECT_TYPE_CREATURE, ~0u, 0, {}, {29}};
+    for (unsigned i=20; i<30; ++i) {
+        auto &item = data.items[i];
+        item.id = i;
+        item.base = i == 21 || i == 22 ? 2 : 1;
+        item.tag = i == 20 || i == 23 ? "twins" : "other";
+        item.resource = "resource";
+        item.nameId = 200+i;
+        if (i == 22) item.nameOverride = "caf\xc3\xa9";
+        item.stack = 7;
+        item.maximum = i == 20 ? 99 : 0;
+        item.material = 4;
+        item.ability = 12;
+        item.damaged = i == 21;
+        item.plot = i == 22;
+        item.droppable = i == 20;
+        if (i != 22) item.traits = ItemTraits{std::uint8_t(i == 20 ? 2 : 0),i == 21,36};
+    }
+    data.validate();
+    return data;
+}
+
+void ownership()
+{
+    auto data = fixture();
+    binary::Writer rows;
+    binary::putInventory(rows,data);
+    binary::Reader source{rows.bytes};
+    const auto restored = binary::getInventory(source,2,3);
+    check(source.pos == rows.bytes.size(), "Trailing item data");
+    binary::Writer again;
+    binary::putInventory(again,restored);
+    check(rows.bytes == again.bytes, "Item round trip");
+    check(restored.items.at(22).nameOverride == "caf\xc3\xa9" &&
+          restored.items.at(20).nameId == 220 && restored.holders.at(4).capacity == 70,
+          "Item display fields");
+    check(restored.items.at(20).traits->unique == 2 && restored.items.at(21).traits->stealable &&
+          restored.items.at(21).traits->materialProgression == 36 &&
+          !restored.items.at(22).traits, "Item trait round trip");
+    Snapshot party;
+    party.moduleId = 2;
+    party.areaId = 3;
+    party.partyId = 4;
+    party.party.emplace_back().id = 5;
+    party.reserve.emplace_back().id = 6;
+    restored.validateParty(party);
+    party.reserve.front().id = 20;
+    reject([&] { restored.validateParty(party); });
+    party.reserve.front().id = 6;
+    party.partyId = 9;
+    reject([&] { restored.validateParty(party); });
+    check(restored.first(5,"twins") == 20 && restored.count(5,"twins") == 8 &&
+          restored.count(6,"twins") == 7 && restored.count(4,"twins") == 7 &&
+          restored.count(9,"twins") == 0 && restored.first(5,"Twins") == ~0u,
+          "Shared party inventory and personal gear");
+    using Ids = std::vector<unsigned>;
+    check(restored.list(5,1,0,"",false) == Ids{23,24,20,21,22} &&
+          restored.list(5,1,0,"twins",false) == Ids{23,20} &&
+          restored.list(5,2,0,"",false) == Ids{23,24} &&
+          restored.list(5,0,2,"",true) == Ids{21} &&
+          restored.list(5,0,2,"",false) == Ids{21,22} &&
+          restored.list(7,2,2,"",true) == Ids{27} &&
+          restored.list(8,2,2,"other",false) == Ids{28} &&
+          restored.list(9,0,0,"",false) == Ids{29} &&
+          restored.list(4,1,0,"",false).empty(), "Inventory filters and order");
+    check(restored.equipped(5,INVENTORY_SLOT_MAIN) == 23 &&
+          restored.equipped(5,INVENTORY_SLOT_MAIN,0) == 24 &&
+          restored.equipped(5,INVENTORY_SLOT_MAIN,7) == 23 &&
+          restored.equipped(6,INVENTORY_SLOT_MAIN,1) == 26 &&
+          restored.equipped(6,INVENTORY_SLOT_OFFHAND) == ~0u &&
+          restored.equipped(8,INVENTORY_SLOT_MAIN) == ~0u,
+          "Weapon set selection and bite precedence");
+    rows.bytes.pop_back();
+    reject([&] { binary::Reader r{rows.bytes}; binary::getInventory(r,2,3); });
+    data.holders[5].shared = 6;
+    reject([&] { data.validate(); });
+    data.holders[5].shared = 4;
+    data.holders[5].equipped.back().set = 1;
+    reject([&] { data.validate(); });
+    data.holders[5].equipped.back().set = 0;
+    data.holders[7].backpack.push_back(20);
+    reject([&] { data.validate(); });
+    data.holders[7].backpack.clear();
+    reject([&] { data.validate(); });
+}
+
+void commands()
+{
+    auto data = fixture();
+    AreaContext ctx;
+    ctx.handler = "query";
+    ctx.owner.id = ctx.hero = ctx.controlled = 5;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.party = {{5,"hero"}};
+    ctx.inventory = &data;
+    AreaEvent event{1,2};
+    event.objects = {20,21,22};
+    auto traits = Program().eventArg(0).call(368,1).record("unique")
+                    .eventArg(1).call(641,1).record("stealable")
+                    .eventArg(1).call(368,1).record("ordinary")
+                    .eventArg(1).call(369,1).record("progression").run(ctx,event);
+    check(traits.locals.at(0).value == 2 && traits.locals.at(1).value == 1 &&
+          traits.locals.at(2).value == 0 && traits.locals.at(3).value == 36, "Item template and saved flags");
+    reject([&] { Program().eventArg(2).call(368,1).run(ctx,event); });
+    auto sizes = Program().self(false).call(404,1).record("before")
+                     .self().integer(140).call(405,2)
+                     .self(false).call(404,1).record("after")
+                     .self(false).integer(-1).call(405,2)
+                     .self().call(404,1).record("minimum").run(ctx,event);
+    check(sizes.locals.at(0).value == 70 && sizes.locals.at(1).value == 125 &&
+          sizes.locals.at(2).value == 1 && data.holders.at(4).capacity == 70,
+          "Controlled actor inventory size bounds");
+    data.apply({},sizes.capacities);
+    check(data.holders.at(4).capacity == 1 &&
+          Program().self().call(404,1).record("live").run(ctx).locals.at(0).value == 1,
+          "Shared party bag limit");
+    auto queries = Program().text("twins").self().call(380,2).record("count")
+                    .text("twins").self().call(675,2).call(300,1).record("stack")
+                    .eventArg(0).call(299,1).record("max")
+                    .eventArg(1).call(300,1).record("single")
+                    .eventArg(1).call(646,1).record("damaged")
+                    .eventArg(2).call(217,1).record("plot")
+                    .eventArg(0).call(295,1).record("drop")
+                    .eventArg(0).call(136,1).record("material")
+                    .eventArg(0).call(190,1).record("ability")
+                    .eventArg(0).call(208,1).call(104,1).record("blank")
+                    .eventArg(0).call(206,1).record("valid")
+                    .eventArg(0).call(207,1).record("type")
+                    .text("twins").integer(0).integer(1).self().call(180,4).call(708,1).record("all")
+                    .integer(1).text("").integer(0).integer(0).self().call(180,5).call(708,1).record("bag")
+                    .self().integer(INVENTORY_SLOT_MAIN).call(401,2).call(135,1).record("equipped")
+                    .self().integer(INVENTORY_SLOT_RING1).call(401,2).call(206,1).record("missing")
+                    .self(false).call(135,1).record("invalid")
+                    .run(ctx,event);
+    std::vector<int> values;
+    for (auto &v : queries.locals) values.push_back(v.value);
+    check(values == std::vector<int>{8,7,99,1,1,1,1,4,12,0,1,OBJECT_TYPE_ITEM,2,2,1,0,0},
+          "Inventory VM results");
+    auto writes = Program().integer(1).eventArg(0).call(377,2)
+                    .eventArg(0).call(378,1).record("during")
+                    .integer(0).eventArg(0).call(377,2)
+                    .eventArg(0).call(378,1).record("after").run(ctx,event);
+    check(!data.items.at(20).indestructible && writes.locals.at(0).value == 1 &&
+          writes.locals.at(1).value == 0 &&
+          writes.indestructible == std::vector<std::pair<unsigned,bool>>{{20,true},{20,false}},
+          "Transactional item changes");
+    data.validateChanges({{20,true}},{{4,70}});
+    reject([&] { data.validateChanges({{20,true}},{{5,70}}); });
+    reject([&] { data.validateChanges({{20,true}},{{4,126}}); });
+    reject([&] { data.apply({{20,true}},{{4,70},{4,0}}); });
+    check(data.holders.at(4).capacity == 1 && !data.items.at(20).indestructible,
+          "Inventory preflight or rejected capacity change altered live data");
+    reject([&] { data.apply({{20,true},{~0u,false}}); });
+    check(!data.items.at(20).indestructible, "Failed item update leaked");
+    data.apply({{20,true}});
+    check(Program().eventArg(0).call(378,1).record("live").run(ctx,event).locals.at(0).value == 1,
+          "Committed item update was lost");
+    ctx.lookupObject = [&](unsigned id) -> const ScriptObject * {
+        return id == ctx.owner.id ? &ctx.owner : nullptr;
+    };
+    ctx.owner.id = 101; // streamed creature without gear records
+    reject([&] { Program().text("twins").self().call(380,2).run(ctx); });
+    ctx.owner.id = 5;
+    ctx.inventory = nullptr;
+    reject([&] { Program().self().integer(INVENTORY_SLOT_MAIN).call(401,2).run(ctx); });
+}
+} // namespace
+
+int main() try
+{
+    ownership();
+    commands();
+    return 0;
+} catch (const std::exception &e) {
+    std::fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

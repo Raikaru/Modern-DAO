@@ -37,6 +37,11 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
     Progression progression;
     if (context.progression) progression = *context.progression;
     context.progression = &progression;
+    std::optional<Inventory> inventory;
+    if (context.inventory) {
+        inventory = *context.inventory;
+        context.inventory = &*inventory;
+    }
     Hostility groups;
     if (context.hostility) groups = *context.hostility;
     context.hostility = &groups;
@@ -83,6 +88,7 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         state.apply(effects.plotChanges);
         stats.apply(effects.propertyChanges);
         progression.apply(effects);
+        if (inventory) inventory->apply(effects.indestructible,effects.capacities);
         scene.teams.apply(effects.teamChanges);
         for (const auto &change : effects.propertyChanges)
             if (change.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH)

@@ -2,6 +2,7 @@
 #include "bank.h"
 #include "commands.h"
 #include "dialog.h"
+#include "inventory.h"
 #include "utf.h"
 #include "plots.h"
 #include "worksheets.h"
@@ -37,6 +38,12 @@ enum AreaCommand {
     GetCanLevelUp = 633, SetCanLevelUp = 760, GetAutoLevel = 384, SetAutoLevel = 385,
     SetTrainingMode = 842, BeginTrainingStep = 843,
     ShowTutorial = 310, HighlightElement = 848, SetCameraZoom = 849,
+    IsStringEmpty = 104, GetBaseItem = 135, GetItemMaterial = 136,
+    InventoryList = 180, GetItemAbility = 190, GetResource = 208, ItemDroppable = 295,
+    MaximumStack = 299, ItemStack = 300, SetIndestructible = 377, IsIndestructible = 378,
+    CountItems = 380, ItemInSlot = 401, ItemDamaged = 646, ItemPossessed = 675,
+    ItemUnique = 368, MaterialProgression = 369, ItemStealable = 641,
+    GetBackpackSize = 404, SetBackpackSize = 405,
     GetLocalFloat = 66, GetLocalString = 69, SetLocalString = 70, GetLocalObject = 72, GetParty = 83,
     StringLeft = 100, SignalEvent = 105, NewEvent = 106, EventValid = 107, EventCreator = 109,
     SetCreator = 110, EventType = 111, SetEventType = 112, EventInteger = 113, SetInteger = 114,
@@ -193,6 +200,81 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             }
         }
         pushEffect(std::move(value));
+    }
+    const Inventory &inventory() const
+    {
+        if (!context.inventory) throw UnsupportedScript("Missing saved inventory");
+        return *context.inventory;
+    }
+    const InventoryItem *item(unsigned id) const
+    {
+        return context.inventory ? context.inventory->find(id) : nullptr;
+    }
+    const Inventory &belongings(unsigned id) const
+    {
+        const auto &state = inventory();
+        if (state.holders.count(id) || state.find(id)) return state;
+        // Newly spawned and streamed actors are not covered by the
+        // original area snapshot. Missing data must not pass an empty-
+        // backpack test or allow a second copy of a quest item.
+        const ScriptObject *row = nullptr;
+        if (id == context.owner.id || id == context.area.id || id == context.module.id)
+            row = &owner(id);
+        else if (context.lookupObject) row = context.lookupObject(id);
+        else throw UnsupportedScript("Missing inventory owner directory");
+        if (actor(id) || (row && (row->type == ScriptConst::OBJECT_TYPE_CREATURE ||
+                                 row->type == ScriptConst::OBJECT_TYPE_PLACEABLE ||
+                                 row->type == ScriptConst::OBJECT_TYPE_STORE)))
+            throw UnsupportedScript("Missing live inventory");
+        return state;
+    }
+    void backpackSize(bool change)
+    {
+        const int value = change ? std::clamp(integer(),1,125) : 0;
+        unsigned id = object();
+        if (id == ~0u) id = context.controlled;
+        int result = -1;
+        if (id != ~0u) {
+            const auto &state = belongings(id);
+            const auto actor = state.holders.find(id);
+            if (actor != state.holders.end() && actor->second.type == ScriptConst::OBJECT_TYPE_CREATURE) {
+                if (actor->second.shared != ~0u) id = actor->second.shared;
+                if (change) out.capacities.emplace_back(id,value);
+                else {
+                    result = state.holders.at(id).capacity;
+                    for (const auto &[owner,limit] : out.capacities)
+                        if (owner == id) result = limit;
+                }
+            }
+        }
+        if (!change) vm.StackPushInteger(result);
+    }
+    void itemProperty(int command)
+    {
+        const auto id = object();
+        const auto *entry = id == ~0u ? nullptr : inventory().find(id);
+        int value = 0;
+        if (entry) switch (command) {
+        case GetBaseItem: value = entry->base; break;
+        case GetItemMaterial: value = entry->material; break;
+        case GetItemAbility: value = entry->ability; break;
+        case ItemDamaged: value = entry->damaged; break;
+        case ItemDroppable: value = entry->droppable; break;
+        case ItemUnique: case ItemStealable: case MaterialProgression:
+            if (!entry->traits) throw UnsupportedScript("Missing saved item traits");
+            if (command == MaterialProgression) value = entry->traits->materialProgression;
+            else value = command == ItemUnique ? entry->traits->unique : int(entry->traits->stealable);
+            break;
+        case ItemStack: value = entry->quantity(); break;
+        case MaximumStack: value = std::max(1,entry->maximum); break;
+        case IsIndestructible:
+            value = entry->indestructible;
+            for (const auto &[target,flag] : out.indestructible)
+                if (target == id) value = flag;
+            break;
+        default: invalid();
+        }
+        vm.StackPushInteger(value);
     }
     void queryEffects(int command, int argc)
     {
@@ -949,6 +1031,63 @@ public:
         const auto &p = context.placeable;
         switch (id) {
         case NewEffect: arity(1); newEffect(integer()); break;
+        case IsStringEmpty: arity(1); vm.StackPushInteger(text().empty()); break;
+        case GetBackpackSize: case SetBackpackSize: {
+            const bool change = id == SetBackpackSize;
+            arity(change ? 2 : 1);
+            backpackSize(change);
+            break;
+        }
+        case InventoryList: {
+            if (argc != 4 && argc != 5) invalid();
+            const auto target = object();
+            const int mode = integer(), base = integer();
+            const auto tag = text();
+            const bool backpack = argc == 5 && integer() != 0;
+            ScriptArray::ObjectArray ids;
+            if (target != ~0u)
+                for (auto value : belongings(target).list(target,mode,base,tag,backpack)) ids.push_back(value);
+            ScriptArray result(&ids);
+            if (!vm.StackPushArray(&result)) invalid();
+            break;
+        }
+        case ItemInSlot: {
+            if (argc != 2 && argc != 3) invalid();
+            const unsigned slot = unsigned(integer()), target = object();
+            const unsigned set = argc == 3 ? unsigned(integer()) : ~0u;
+            vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).equipped(target,slot,set)));
+            break;
+        }
+        case CountItems: case ItemPossessed: {
+            arity(2);
+            const auto target = object();
+            const auto tag = text();
+            if (id == CountItems)
+                vm.StackPushInteger(target == ~0u ? 0 : belongings(target).count(target,tag));
+            else vm.StackPushObject(target == ~0u ? -1 : int(belongings(target).first(target,tag)));
+            break;
+        }
+        case GetBaseItem: case GetItemMaterial: case GetItemAbility: case ItemDamaged:
+        case ItemUnique: case ItemStealable: case MaterialProgression:
+        case ItemDroppable: case ItemStack: case MaximumStack: case IsIndestructible:
+            arity(1); itemProperty(id); break;
+        case SetIndestructible: {
+            arity(2);
+            const auto target = object();
+            const auto value = integer() != 0;
+            if (target != ~0u && inventory().find(target)) out.indestructible.emplace_back(target,value);
+            break;
+        }
+        case GetResource: {
+            arity(1);
+            const auto target = object();
+            const auto *saved = context.savedActor ? context.savedActor(target) : nullptr;
+            if (target == ~0u) pushText("");
+            else if (const auto *entry = item(target)) pushText(entry->resource.c_str());
+            else if (saved && !saved->resource.empty()) pushText(saved->resource.c_str());
+            else throw UnsupportedScript("Missing object resource name");
+            break;
+        }
         case StringToInt: case HexStringToInt: {
             arity(1);
             // Both names use ECString::WideToLongSigned (base zero).
@@ -1393,6 +1532,7 @@ public:
             auto obj = object();
             if (obj == ~0u) pushText("");
             else if (auto member = actor(obj)) pushText(member->tag.c_str());
+            else if (auto *entry = item(obj)) pushText(entry->tag.c_str());
             else {
                 const auto &ref = owner(obj);
                 // The PC command exposes map location tags, not map tags.
@@ -1404,7 +1544,7 @@ public:
             arity(1);
             const auto obj = object();
             const bool known = obj == context.owner.id || obj == context.module.id ||
-                               obj == context.area.id || actor(obj);
+                               obj == context.area.id || actor(obj) || item(obj);
             if (obj != ~0u && !known && !context.lookupObject)
                 throw UnsupportedScript("Missing live object directory");
             vm.StackPushInteger(obj != ~0u && (known || context.lookupObject(obj)));
@@ -1472,6 +1612,7 @@ public:
             arity(1);
             auto obj = object();
             vm.StackPushInteger(actor(obj) ? ScriptConst::OBJECT_TYPE_CREATURE :
+                                item(obj) ? ScriptConst::OBJECT_TYPE_ITEM :
                                 obj == ~0u ? 0 : owner(obj).type);
             break;
         }
@@ -1571,7 +1712,16 @@ public:
             vm.StackPushInteger(enabled);
             break;
         }
-        case IsPlot: arity(1); placeable(); vm.StackPushInteger(p.plot); break;
+        case IsPlot: {
+            arity(1);
+            const auto target = object();
+            if (target == ~0u) vm.StackPushInteger(0);
+            else if (target == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
+                vm.StackPushInteger(p.plot);
+            else if (auto *entry = item(target)) vm.StackPushInteger(entry->plot);
+            else throw UnsupportedScript("Missing object plot status");
+            break;
+        }
         case SetActionResult:
             arity(4);
             placeable();

@@ -14,7 +14,8 @@ target_include_directories(dao_campaign_tables PUBLIC ..)
 set(interpreter "${dao_root}/source/src/Scripting/CVirtualMachine.cpp")
 add_library(dao_campaign_script STATIC
     "${interpreter}" platform.cpp item.cpp program.cpp smoke.cpp catalog.cpp area_check.cpp area.cpp
-    plots.cpp bank.cpp resource_bank.cpp party.cpp dialog.cpp properties.cpp effect_io.cpp progression.cpp)
+    plots.cpp bank.cpp resource_bank.cpp party.cpp dialog.cpp properties.cpp effect_io.cpp progression.cpp
+    inventory.cpp)
 target_compile_features(dao_campaign_script PUBLIC cxx_std_17)
 target_link_libraries(dao_campaign_script PUBLIC dao_campaign_tables)
 target_compile_definitions(dao_campaign_script PRIVATE DAO_PORTABLE_SCRIPT_VM)
@@ -43,6 +44,9 @@ if(VITA OR CMAKE_CXX_COMPILER MATCHES "arm-vita-eabi")
         include("${VITASDK}/share/vita.cmake")
         add_executable(dao_script_check check.cpp)
         target_link_libraries(dao_script_check PRIVATE dao_campaign_world)
+        # Keep room for vita-elf-create's import records even when .text
+        # and read-only data finish close to the next 64 KiB boundary.
+        target_link_options(dao_script_check PRIVATE -Wl,--defsym=__sce_headroom=0x1000)
         vita_create_self(eboot.bin dao_script_check)
     endif()
 elseif(campaign_standalone AND BUILD_TESTING)
@@ -68,9 +72,13 @@ elseif(campaign_standalone AND BUILD_TESTING)
     target_include_directories(dao_progression_tests PRIVATE "${dao_root}/source/include")
     target_link_libraries(dao_progression_tests PRIVATE dao_campaign_script)
     add_test(NAME progression_inputs COMMAND dao_progression_tests)
+    add_executable(dao_inventory_tests inventory_tests.cpp)
+    target_include_directories(dao_inventory_tests PRIVATE "${dao_root}/source/include")
+    target_link_libraries(dao_inventory_tests PRIVATE dao_campaign_script)
+    add_test(NAME inventory_inputs COMMAND dao_inventory_tests)
     add_executable(dao_objects_tests saved_objects_tests.cpp)
     target_include_directories(dao_objects_tests PRIVATE "${dao_root}/source/include")
-    target_link_libraries(dao_objects_tests PRIVATE dao_campaign_world)
+    target_link_libraries(dao_objects_tests PRIVATE dao_campaign_world dao_campaign_text)
     add_test(NAME saved_objects COMMAND dao_objects_tests "${CMAKE_CURRENT_BINARY_DIR}")
     add_executable(dao_dialog_replay dialog_replay.cpp)
     target_include_directories(dao_dialog_replay PRIVATE "${dao_root}/source/include")
@@ -108,7 +116,7 @@ elseif(campaign_standalone AND BUILD_TESTING)
                 if(DAO_OBJECT_REPLAY)
                     add_test(NAME saved_objects_replay COMMAND dao_objects_tests "${DAO_OBJECT_REPLAY}"
                         "${DAO_ITEM_REPLAY}" "${DAO_MODULE_REPLAY}" "${DAO_INTERACTION_REPLAY}"
-                        "${DAO_INTERACTION_AREAS}")
+                        "${DAO_INTERACTION_AREAS}" ${DAO_TALK_TABLES})
                 endif()
                 add_test(NAME script_module COMMAND dao_interaction_replay
                     "${DAO_INTERACTION_REPLAY}" "${DAO_INTERACTION_AREAS}" "${DAO_ITEM_REPLAY}"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "module.h"
+#include "inventory.h"
 #include <array>
 #include <optional>
 
@@ -40,6 +41,7 @@ struct SavedObjects {
     std::vector<SavedMapObject> maps;
     std::string primary, secondary;
     unsigned gui{}, lastPin{};
+    std::optional<Inventory> inventory;
 
     // For each ARE placement return its index in objects, or ~0u when
     // the slot is the area root, ambiguous or absent from the save.

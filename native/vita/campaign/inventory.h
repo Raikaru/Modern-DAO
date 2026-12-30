@@ -1,0 +1,52 @@
+#pragma once
+
+#include "item.h"
+#include <map>
+#include <string_view>
+
+namespace dao::vita::campaign {
+struct Snapshot;
+struct ItemTraits {
+    std::uint8_t unique{};
+    bool stealable{};
+    int materialProgression{};
+};
+struct InventoryItem : Object {
+    std::string resource;
+    unsigned nameId{~0u};
+    std::string nameOverride;
+    int base{}, stack{1}, maximum{}, ability{}, material{};
+    bool plot{}, damaged{}, droppable{}, indestructible{};
+    std::optional<ItemTraits> traits;
+    int quantity() const { return maximum > 1 ? stack : 1; }
+};
+struct WornItem {
+    unsigned id, slot, set;
+};
+struct ItemHolder {
+    int type{}; // ScriptConst::OBJECT_TYPE_*
+    unsigned shared{~0u}, activeSet{};
+    std::vector<WornItem> equipped;
+    std::vector<unsigned> backpack, plot;
+    int capacity{-1};
+};
+
+struct Inventory {
+    unsigned module{~0u}, area{~0u}, party{~0u};
+    std::map<unsigned, ItemHolder> holders;
+    std::map<unsigned, InventoryItem> items;
+
+    const InventoryItem *find(unsigned id) const;
+    std::vector<unsigned> list(unsigned owner, int mode, int base, std::string_view tag,
+                               bool backpackOnly) const;
+    unsigned first(unsigned owner, std::string_view tag) const;
+    int count(unsigned owner, std::string_view tag) const;
+    unsigned equipped(unsigned owner, unsigned slot, unsigned set = ~0u) const;
+    void validate() const;
+    void validateParty(const Snapshot &) const;
+    void validateChanges(const std::vector<std::pair<unsigned,bool>> &changes,
+                         const std::vector<std::pair<unsigned,int>> &capacities) const;
+    void apply(const std::vector<std::pair<unsigned,bool>> &changes,
+               const std::vector<std::pair<unsigned,int>> &capacities = {});
+};
+} // namespace dao::vita::campaign

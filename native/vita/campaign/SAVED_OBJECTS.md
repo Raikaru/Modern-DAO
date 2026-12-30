@@ -107,6 +107,46 @@ highlight clears and GUI requests. It also owns command queue clearing,
 camera zoom, level notification display and saving the client options.
 Applying progression state alone does not perform those actions.
 
+## Items and equipment
+
+Pass `--inventory` immediately before the first save path to include
+personal equipment, the shared party inventory, local creatures' bags,
+placeable contents and stores in the object pack. The collector looks
+up each saved item's template in the installation. Stack limits come
+from the base item worksheet. Keep the active area's original saves and
+templates together. A missing template fails collection.
+
+```sh
+"$BIN/dao_objects_collect" "$GAME" "$WORK/rules.dvg" "$WORK/gear.dvo" --inventory "$@"
+```
+
+The DVO1 slot ends with an optional, length-prefixed DVB1 section.
+Old packs without it still load. New packs with it require a reader
+supporting this section. Keep the transport's 16 MiB size limit in mind
+when selecting a batch of saves. The inventory reader checks ownership,
+repeated slots, weapon sets and collisions with restored world IDs.
+
+* Call `inventory->validateParty(snapshot)` before registering objects.
+  Reserve the IDs in `inventory->items` and register their tags.
+* Bind `AreaContext::inventory` to the current inventory. Before a
+  transition, check both flag writes and backpack limits with
+  `inventory->validateChanges(effects.indestructible, effects.capacities)`.
+  Call `inventory->apply(effects.indestructible, effects.capacities)` only
+  when committing a successful dispatch. Rejected writes change neither.
+* For display, prefer an item's UTF-8 `nameOverride` when present.
+  Otherwise resolve `nameId` in the campaign and core talk tables.
+  An untranslated item still has a resource name.
+* Active and reserve companions share the party backpack and plot items.
+  Each creature has its own equipment. The original engine looks up
+  backpack items before equipped ones by tag. Inventory enumeration
+  with both enabled returns equipped items first.
+
+The snapshot does not contain generated ammunition, dynamic loot,
+equipment swaps or inventories for newly streamed areas. A script that
+needs a known creature's unbound inventory stops before committing.
+The optional item traits preserve uniqueness, material progression and
+stealability. Reads of those fields require an updated inventory pack.
+
 ## Checks on private data
 
 The Linux replay collected five saves into 42,476 bytes of DVI5 and
@@ -127,8 +167,24 @@ It includes owner IDs, next IDs, script query fields and the saved
 integer, float, object and string arrays. Restoring these effects cleared
 the outstanding `GetEffects` trigger in all three Forest snapshots.
 
+Including the inventories expanded the DVO1 file to 287,922 bytes across
+five slots. The reader counted 325 holders, 695 items and 515 equipped
+slots. The saved item fields agreed with a separate GFF4 scan
+(`94d75c9f`). The two talk tables resolved 676 of 695 name references.
+The other 19 entries retained their template resource names.
+
+For the inventory replay, x86-64 and ARM Linux under QEMU agreed on
+the five trigger and dialogue reports apart from worksheet cache sizes.
+All three Forest slots completed 14 of 14 trigger probes and both dialogue
+walks. Market completed 54 of 54 trigger probes and 43 of 48 dialogue
+walks. The remaining walks needed location values, sound commands and
+material changes. Gates completed 16 of 20 trigger probes and had no
+eligible dialogue owners. Three probes requested animated activation
+and one needed effect removal. Completing an individual script here
+does not apply its output to a running game.
+
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.
-These are functional loader checks. Other visited areas, full inventory,
+These are functional loader checks. Other visited areas, equipment changes,
 effect simulation, script continuations, save writing and physical hardware
 timings require separate validation.

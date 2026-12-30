@@ -190,6 +190,12 @@ struct Scene {
             partyIds = saved->partyPlacements(area, save, matches);
         }
         registry.bind(module, context, saved);
+        if (saved && saved->inventory) {
+            saved->inventory->validateParty(save);
+            context.inventory = &*saved->inventory;
+            for (const auto &[id,item] : context.inventory->items)
+                registry.restore(item, ScriptConst::OBJECT_TYPE_ITEM, true, true);
+        }
         if (saved) for (const auto &row : saved->objects) {
             registry.restore(row, row.type, row.active.value_or(true), true);
             saved->overlayLocals(row.id, registry.objects.at(row.id).locals);
