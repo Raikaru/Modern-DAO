@@ -117,6 +117,15 @@ struct Info {
     unsigned ticks{}, events{};
     bool hasDraft{}, hasPrevious{}, recovered{};
 };
+// Derived from a verified journal for local slot browsing. No extra fields
+// are serialized and a rejected transition cannot change the displayed area.
+struct SlotTitle {
+    std::string hero,area;
+};
+struct SlotSummary {
+    Info info;
+    SlotTitle current,previous;
+};
 struct Saved {
     Journal journal;
     std::uint32_t finalStamp{};
@@ -142,6 +151,7 @@ public:
     // Only a caller able to verify and migrate an older simulation can
     // opt into that revision. Content and initial random state must match.
     Info inspect(unsigned slot,const Identity &expected,unsigned legacyRevision=0) const;
+    SlotSummary describe(unsigned slot,const Identity &expected,unsigned legacyRevision=0) const;
     std::uint64_t save(unsigned slot,const Journal &,std::uint32_t finalStamp,
                        const Arrival *arrival=nullptr) const;
     Saved load(unsigned slot,const Identity &expected,bool previous=false,unsigned legacyRevision=0) const;

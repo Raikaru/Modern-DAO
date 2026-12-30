@@ -4,6 +4,8 @@
 #include <optional>
 
 namespace dao::vita::adventure {
+std::string saveCaption(const checkpoint::SlotTitle &title);
+
 // The slot browser is outside the simulation. It does not consume a world
 // tick, become part of a save, or copy a checkpoint to the linked host.
 class Saves {
@@ -19,7 +21,7 @@ public:
     // Re-read the files after failed I/O without changing the selected row.
     void retry(const Play &play);
 private:
-    std::array<std::optional<checkpoint::Info>,checkpoint::slotCount> slots;
+    std::array<std::optional<checkpoint::SlotSummary>,checkpoint::slotCount> slots;
     Mode mode;
     Result choice=Result::browsing;
     ui::Panel screen;

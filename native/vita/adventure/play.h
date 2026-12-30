@@ -34,6 +34,7 @@ public:
     unsigned lastLoadReplayedTicks() const { return lastReplay; }
     unsigned cachedTicks() const { return arrival ? arrival->ticks : 0; }
     checkpoint::Info inspect(unsigned slot) const;
+    checkpoint::SlotSummary describe(unsigned slot) const;
     std::uint64_t save(unsigned slot) const;
     // Verifies the whole replay before uploading the final scene. Rejected
     // data leaves the current scene live. GPU allocation can require reload.

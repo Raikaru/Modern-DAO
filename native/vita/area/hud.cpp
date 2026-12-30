@@ -110,12 +110,17 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
         ui.text(36,336,"L STICK   WALK");
         ui.text(36,359,"R STICK   LOOK");
         ui.text(36,382,"L / R     ZOOM");
-        ui.text(36,405,"D-PAD     RESOLUTION");
-        ui.text(36,428,"START     RETURN");
-        ui.text(36,451,"SELECT    CHANGE AREA");
-        ui.line(500,scene.pack().campaignArea.empty() ?
-                    "CROSS  INSPECT     SQUARE  STATS     TRIANGLE  LINK" :
-                    "CROSS  USE     SQUARE  STATS     TRIANGLE  LINK");
+        if (scene.pack().campaignArea.empty()) {
+            ui.text(36,405,"D-PAD     RESOLUTION");
+            ui.text(36,428,"START     RETURN");
+            ui.text(36,451,"SELECT    CHANGE AREA");
+            ui.line(500,"CROSS  INSPECT     SQUARE  STATS     TRIANGLE  LINK");
+        } else {
+            ui.text(36,405,"LEFT/RIGHT   RESOLUTION");
+            ui.text(36,428,"START     PAUSE AND SAVE");
+            ui.text(36,451,"SELECT    EXPLORER");
+            ui.line(500,"CROSS  USE     R + CROSS  ATTACK     SQUARE  STATS     TRIANGLE  LINK");
+        }
     } else if (data.mode == Overlay::Mode::timings) {
         const auto &s = scene.stats();
         ui.box(20,67,359,data.cache.poolBytes ? 168 : 121,ink);

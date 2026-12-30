@@ -1,5 +1,6 @@
 #include "play.h"
 #include "controls.h"
+#include "area/hud.h"
 #include "saves.h"
 #include "creation_input.h"
 #include "checkpoint/identity.h"
@@ -31,6 +32,13 @@ struct Display final : Renderer {
 
 void handheldButtons()
 {
+    check(saveCaption({"F\xc3\xabra","pre200ar_korcari_wilds"})=="FEra   korcari wilds",
+          "Accented name or area caption changed");
+    auto longName=saveCaption({std::string(32,'N'),std::string(61,'A')});
+    check(longName.size()==52 && longName.substr(17,7)=="...   A" &&
+          longName.substr(49)=="...","Slot caption exceeded its panel");
+    check(saveCaption({"A\nB","custom_name"})=="A B   custom name",
+          "A saved name affected the panel layout");
     constexpr CampaignButtons keys{1,2,4,8,16,32,64,128,256};
     using Action=CampaignButtons::Action;
     check(keys.action(keys.down|keys.up)==Action::none && keys.key(keys.down)==Key::down &&
@@ -131,6 +139,15 @@ void exercise(const std::string &root,const std::string &slots)
         if (fresh) createThroughMenus(game,screen,creation::female,creation::rogue);
         check(play.finish(screen) && play.recording(),"Unable to record the first transition");
         const auto entryV1=cp::snapshot(game,1);
+        Frame controls;
+        drawHud(controls,game.scene(),{Overlay::Mode::controls,480,272});
+        check(!controls.ui.empty() && controls.ui.size()<4096,"Campaign controls missing or clipped");
+        bool footer=false;
+        for (const auto &rect : controls.ui) {
+            check(rect.x+rect.w<=960 && rect.y+rect.h<=544,"Campaign controls off screen");
+            footer|=rect.y>=500;
+        }
+        check(footer && cp::snapshot(game,1)==entryV1,"Control overlay incomplete or advanced gameplay");
         play.tick({});
         check(!fresh || game.conversing(),"Expected a dialogue checkpoint");
         firstStamp=cp::snapshot(game);
@@ -199,6 +216,11 @@ void exercise(const std::string &root,const std::string &slots)
     Play reopened(content(),slots);
     const auto uploads=screen.uploads;
     checkStartup(reopened);
+    const auto summary=reopened.describe(slot);
+    check(summary.info.hasPrevious && !summary.current.area.empty() &&
+          summary.current.area==summary.previous.area &&
+          (!fresh || (!summary.current.hero.empty() && summary.current.hero==summary.previous.hero)),
+          "Missing names or latest committed area in slot browser");
     Saves startup(reopened,Saves::Mode::startup);
     selectFile(startup,2,1);
     check(startup.result()==Saves::Result::load && startup.slot()==slot && !startup.previous(),

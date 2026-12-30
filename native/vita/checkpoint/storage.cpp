@@ -255,6 +255,7 @@ Metadata decodeHeader(const Header &header,unsigned slot)
 struct Image {
     Status status{Status::empty};
     Metadata meta;
+    std::string area;
     unsigned crc{};
     Tail tail;
 };
@@ -290,6 +291,7 @@ Image read(const std::string &path,unsigned slot,Pages *capture = nullptr)
             const bool run = in.data[0] == repeat;
             require(!run || (tail.tick && tail.run == noRun));
             const auto count = decode(in,tail.controls,event);
+            if (event.kind==Kind::transition && event.committed) image.area=event.area;
             start += in.pos;
             tail.tick = event.kind == Kind::tick;
             tail.run = run ? image.meta.bytes-remaining-(end-start)-4 : noRun;
@@ -366,6 +368,22 @@ Info Store::inspect(unsigned slot,const Identity &expected,unsigned legacyRevisi
 {
     wire::validate(expected,{});
     return Slot(root,slot).info(expected,legacyRevision);
+}
+
+SlotSummary Store::describe(unsigned slot,const Identity &expected,unsigned legacyRevision) const
+{
+    wire::validate(expected,{});
+    const Slot pair(root,slot);
+    SlotSummary summary;
+    summary.info=pair.info(expected,legacyRevision);
+    auto title=[&](unsigned index) {
+        const auto &file=pair.images[index];
+        const auto &draft=file.meta.draft;
+        return SlotTitle{draft ? draft->identity.name : std::string{},file.area};
+    };
+    if (summary.info.status==Status::ready) summary.current=title(pair.current);
+    if (summary.info.hasPrevious) summary.previous=title(1-pair.current);
+    return summary;
 }
 
 namespace {

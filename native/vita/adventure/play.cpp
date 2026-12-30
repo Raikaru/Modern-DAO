@@ -133,6 +133,26 @@ cp::Info Play::inspect(unsigned slot) const
     return storage.inspect(slot,identity,legacyRevision);
 }
 
+cp::SlotSummary Play::describe(unsigned slot) const
+{
+    auto result=storage.describe(slot,identity,legacyRevision);
+    // An imported campaign has no creation draft. Only use its own saved
+    // hero, never the selected companion or a different created character.
+    if (active->files.saved && !active->files.party.party.empty()) {
+        if (const auto *items=active->inventory()) {
+            const auto found=items->holders.find(active->leaderId());
+            if (found!=items->holders.end()) {
+                const auto &name=found->second.nameOverride;
+                if (result.info.status==cp::Status::ready && result.current.hero.empty())
+                    result.current.hero=name;
+                if (result.info.hasPrevious && result.previous.hero.empty())
+                    result.previous.hero=name;
+            }
+        }
+    }
+    return result;
+}
+
 bool Play::savable() const
 {
     const auto &p=active->stats();

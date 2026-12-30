@@ -129,7 +129,12 @@ For **Load game**, press Start, R, then Down. Press Cross to open the
 slot list. Slot 0 holds script-requested autosaves. Slots 1 through 7
 are manual. An overwrite requires confirmation and keeps one earlier
 generation. Choose **Load previous save** to return to that generation
-when it is compatible.
+when it is compatible. Highlight a slot to see the first name and the
+last area entered successfully. The picker shortens long names, displays
+area resource names as words, and labels imports without a name as
+**Imported**. A failed area transition keeps the earlier location.
+A damaged generation can only supply a label after recovery from a
+complete backup.
 
 With saves present, the startup list shows **Start campaign**, the
 autosave and the manual slots. Use Down and Cross to choose a slot.

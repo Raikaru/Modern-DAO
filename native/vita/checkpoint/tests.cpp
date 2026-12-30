@@ -305,6 +305,50 @@ void boundaries(const fs::path &root)
     rejected([&]{ store.save(5,changing,3); });
 }
 
+void slotTitles(const fs::path &root)
+{
+    Store store(root.string());
+    auto hero=draft();
+    Journal first(identity,hero);
+    first.transition("first_area",true,1);
+    first.transition("blocked",false,1);
+    store.save(6,first,1);
+
+    auto name=hero.identity.name;
+    hero.identity.name="Other";
+    Journal second(identity,hero);
+    second.transition("first_area",true,1);
+    second.tick({});
+    second.transition("second_area",true,2);
+    store.save(6,second,2);
+
+    auto slots=store.describe(6,identity);
+    check(slots.current.hero=="Other" && slots.current.area=="second_area" &&
+          slots.previous.hero==name && slots.previous.area=="first_area",
+          "Save list mixed two generations or kept a rejected area");
+    auto wrong=identity;
+    ++wrong.seed[0];
+    auto foreign=store.describe(6,wrong);
+    check(foreign.info.status==Status::incompatible && foreign.current.hero.empty() &&
+          foreign.previous.area.empty(),"Incompatible save exposed local details");
+
+    const auto path=root/"slot6-b.dvj";
+    auto bytes=read(path);
+    // Interrupt publication just before the checksum, after both the new
+    // name and its last transition are already present in the file.
+    bytes.pop_back();
+    write(path,bytes);
+    auto restored=store.describe(6,identity);
+    check(restored.info.recovered && restored.info.generation==1 &&
+          restored.current.hero==name && restored.current.area=="first_area" &&
+          !restored.info.hasPrevious && restored.previous.hero.empty(),
+          "Interrupted save supplied the visible slot title");
+    write(root/"slot6-a.dvj",bytes);
+    auto broken=store.describe(6,identity);
+    check(broken.info.status==Status::corrupt && broken.current.hero.empty() &&
+          broken.current.area.empty(),"Exposed details from a broken journal");
+}
+
 void recovery(const fs::path &root)
 {
     Store store(root.string());
@@ -390,6 +434,7 @@ int main(int argc,char **argv) try
     scripted(scratch.path/"scripted");
     arrivals(scratch.path/"arrivals");
     boundaries(scratch.path/"bounds");
+    slotTitles(scratch.path/"titles");
     recovery(scratch.path/"recovery");
     std::puts("Checkpoint replay, limits and interrupted generations passed");
     return 0;
