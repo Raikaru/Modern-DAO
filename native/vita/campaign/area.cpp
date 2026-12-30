@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -33,9 +34,12 @@ enum AreaCommand {
     HasDeathEffect = 326, WeaponStyle = 354, IsHumanoid = 363, CombatantType = 763,
     AddCommand = 533, SetAttackResult = 691, RetrieveImpact = 695, SetCommandResult = 716,
     GetEffects = 712, HasEffect = 177, EffectsByCreator = 713,
-    GetEffectsFlags = 192, RemoveEffectsByParameters = 593,
+    GetEffectsFlags = 192, RemoveEffectsByParameters = 593, CurrentEffect = 681,
+    IsPackageLoaded = 862, TriggerPerception = 166, GetActiveWeaponSet = 167,
     GetItemStat = 305, GetItemEquipSlot = 358, GetCommandQueueSize = 724,
     GetCreatureRank = 183, GetClassRank = 623, GetGameDifficulty = 15,
+    ThreatByObject = 198, ThreatByIndex = 199, GetThreatEnemy = 200, GetThreatSize = 201,
+    ClearThreatTable = 202, ClearEnemyThreat = 203, UpdateThreatTable = 204,
     GetWeaponRating = 693, GetWeaponDamage = 699, GetCreatureStrength = 700,
     GetWeaponStrength = 701, GetWeaponPenetration = 703, EffectDamage = 833, EffectImpact = 834,
     EffectType = 604, EffectFlags = 605, EffectAnimation = 607, EffectDurationType = 608,
@@ -44,7 +48,9 @@ enum AreaCommand {
     EffectInt = 683, SetEffectInt = 684, EffectFloat = 685, SetEffectFloat = 686,
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
-    StringToInt = 51, HexStringToInt = 58, ClearAllCommands = 538,
+    Abs = 26, GetTime = 705,
+    StringToInt = 51, FloatToString = 52, ObjectToString = 54, VectorToString = 55,
+    HexStringToInt = 58, ClearAllCommands = 538,
     GetGroupId = 469, SetGroupId = 470, SetReactionOverride = 471, ResetReaction = 669,
     GetCanLevelUp = 633, SetCanLevelUp = 760, GetAutoLevel = 384, SetAutoLevel = 385,
     SetTrainingMode = 842, BeginTrainingStep = 843,
@@ -467,8 +473,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         const ScriptEffect *best = nullptr;
         for (const auto &effect : activeList(target))
-            if (!effect.invalid && !removed.count(&effect) && effect.animationPriority > 0 &&
-                (!best || effect.animationPriority >= best->animationPriority)) best = &effect;
+            if (!removed.count(&effect) && effect.outranks(best)) best = &effect;
         return best;
     }
     void readEffect(int command)
@@ -831,19 +836,36 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         // script must observe the updated state and the invalid action.
         out.action = result;
     }
+    template<class... T> void formatted(const char *format, T... values)
+    {
+        char text[192];
+        const int n = std::snprintf(text,sizeof(text),format,values...);
+        if (n < 0 || std::size_t(n) >= sizeof(text)) invalid();
+        pushText(text);
+    }
     void toString()
     {
         ScriptStackValue value;
         if (!vm.StackPopValue(&value)) invalid();
         if (value.tag == Scripting::ScriptType::Int) {
             pushText(std::to_string(value.value.i).c_str());
+        } else if (value.tag == Scripting::ScriptType::Float) {
+            if (!std::isfinite(value.value.f)) invalid();
+            formatted("%f",double(value.value.f));
         } else if (value.tag == Scripting::ScriptType::Object) {
             const auto id = value.value.u;
             if (id == ~0u) pushText(L"");
             else if (auto member = actor(id)) pushText(member->tag.c_str());
-            else if (id == context.module.id) pushText(L"OBJECT_INVALID");
-            else pushText(owner(id).tag.c_str());
-        } else invalid();
+            else if (auto entry = item(id)) pushText(entry->tag.c_str());
+            else if (id == context.module.id || id == context.area.id) pushText(L"OBJECT_INVALID");
+            else if (id == context.owner.id) pushText(context.owner.tag.c_str());
+            else if (context.lookupObject) {
+                auto obj = context.lookupObject(id);
+                if (!obj) pushText(L"");
+                else if (!ccObject(id)) pushText(L"OBJECT_INVALID");
+                else pushText(obj->tag.c_str());
+            } else throw UnsupportedScript("Missing live object directory");
+        } else pushText(L"(can not cast variable to string)");
     }
     const Hostility &groups() const
     {
@@ -927,6 +949,49 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         if (!creature(first) || !creature(second)) return false;
         return groups().hostile(membership(first), membership(second));
+    }
+    bool perceive(unsigned observer, unsigned target)
+    {
+        if (observer == target || !creature(observer) || !creature(target)) return false;
+        if (!context.perception) throw UnsupportedScript("Missing observer perception state");
+        if (context.perception->contains(observer,target)) return false;
+        for (const auto &change : out.perception)
+            if (change.observer == observer && change.target == target && change.remembered) return false;
+        if (!context.location) throw UnsupportedScript("Missing object location lookup");
+        const auto a = context.location(observer), b = context.location(target);
+        if (!a || !b || a->area != b->area || !activeObject(target)) return false;
+        // CCCreature::CanPerceive checks planar distance inside visible
+        // rooms. It does not perform a geometry ray test here.
+        const float x = a->position.x - b->position.x, y = a->position.y - b->position.y;
+        if (!(std::sqrt(x*x+y*y) < 60.f)) return false;
+        if (!context.roomsVisible) throw UnsupportedScript("Missing room visibility");
+        if (!context.roomsVisible(observer,target)) return false;
+        for (auto id : {observer,target})
+            if (property(id,ScriptConst::PROPERTY_DEPLETABLE_HEALTH,
+                         ScriptConst::PROPERTY_VALUE_CURRENT) < 1.f) return false;
+        const auto *other = context.savedActor ? context.savedActor(target) : nullptr;
+        if (!other || !other->stealth) throw UnsupportedScript("Missing creature stealth state");
+        const bool concealed = *other->stealth && hostile(target,observer);
+        if (out.perception.size() >= 512) throw std::runtime_error("Perception activation limit");
+        out.perception.push_back({observer,target,!concealed,partyContains(observer)});
+        const auto &holders = inventory().holders;
+        const auto origin = holders.find(observer);
+        if (origin == holders.end()) throw UnsupportedScript("Missing perception owner metadata");
+        const auto &disabled = origin->second.disabledEvents;
+        if (std::find(disabled.begin(),disabled.end(),ScriptConst::EVENT_TYPE_PERCEPTION_APPEAR)
+            != disabled.end()) return true;
+        if (!partyContains(target)) {
+            auto it = holders.find(target);
+            if (!origin->second.combatantType || it == holders.end() || !it->second.combatantType)
+                throw UnsupportedScript("Missing creature combatant type");
+            if (*origin->second.combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT ||
+                *it->second.combatantType == ScriptConst::CREATURE_TYPE_NON_COMBATANT) return true;
+        }
+        if (out.queued.size() >= 256) throw std::runtime_error("Script signal limit");
+        AreaEvent event{ScriptConst::EVENT_TYPE_PERCEPTION_APPEAR,~0u,
+                        {int(hostile(observer,target)),*other->stealth,0,0},target,{target}};
+        out.queued.push_back({observer,observer,std::move(event),0});
+        return true;
     }
     LevelState levelState(unsigned id) const
     {
@@ -1184,6 +1249,35 @@ public:
         };
         const auto &p = context.placeable;
         switch (id) {
+        case CurrentEffect: {
+            arity(0);
+            if ((current->type == ScriptConst::EVENT_TYPE_APPLY_EFFECT ||
+                 current->type == ScriptConst::EVENT_TYPE_REMOVE_EFFECT) && current->attachedEffect &&
+                selfId == context.owner.id) pushEffect(*current->attachedEffect);
+            else if (!vm.StackPushEngineStructure(effectKind,nullptr)) invalid();
+            break;
+        }
+        case IsPackageLoaded: {
+            arity(1);
+            const auto name = key(text());
+            if (!context.packages) throw UnsupportedScript("Missing loaded package list");
+            const auto &names = *context.packages;
+            vm.StackPushInteger(std::find(names.begin(),names.end(),name) != names.end());
+            break;
+        }
+        case TriggerPerception: {
+            arity(2);
+            const auto observer = object(), target = object();
+            vm.StackPushInteger(perceive(observer,target));
+            break;
+        }
+        case GetActiveWeaponSet: {
+            arity(1);
+            const auto actor = object();
+            if (!creature(actor)) vm.StackPushInteger(0);
+            else vm.StackPushInteger(int(belongings(actor).holders.at(actor).activeSet));
+            break;
+        }
         case NewEffect: arity(1); pushEffect(makeEffect(integer())); break;
         case EffectDamage: case EffectImpact: {
             arity(id == EffectImpact ? 5 : 4);
@@ -1224,8 +1318,8 @@ public:
             const bool flagged = argc > 1 && integer() > 0;
             const auto *top = creature(actor) ? topAnimation(actor) : nullptr;
             const bool dying = top && top->durationType == ScriptConst::EFFECT_DURATION_TYPE_DEATH;
-            if (dying && flagged) throw UnsupportedScript("Missing death effect engine flag");
-            vm.StackPushInteger(dying);
+            if (dying && flagged && !top->engine) throw UnsupportedScript("Missing death effect engine flag");
+            vm.StackPushInteger(dying && (!flagged || top->engine->flag(3)));
             break;
         }
         case GetGameDifficulty: arity(0); vm.StackPushInteger(context.difficultyLevel); break;
@@ -1260,6 +1354,40 @@ public:
             else {
                 const auto setup = AttackSetup::load(context,actor);
                 vm.StackPushInteger(id == WeaponStyle ? setup.style : int(setup.humanoid));
+            }
+            break;
+        }
+        case ThreatByObject: case ThreatByIndex: case GetThreatEnemy: case GetThreatSize: {
+            arity(id == GetThreatSize ? 1 : 2);
+            const auto actor = object();
+            const auto *state = creature(actor) ? combatState(actor) : nullptr;
+            const auto *table = state ? &state->threat : nullptr;
+            const ThreatEntry *entry = nullptr;
+            if (id == GetThreatSize) {
+                vm.StackPushInteger(table ? int(table->entries.size()) : 0);
+                break;
+            }
+            if (id == ThreatByObject) {
+                const auto enemy = object();
+                if (table) entry = table->find(enemy);
+            } else {
+                const unsigned index = unsigned(integer());
+                if (table && index < table->entries.size()) entry = &table->entries[index];
+            }
+            if (id == GetThreatEnemy) vm.StackPushObject(entry ? entry->enemy : ~0u);
+            else vm.StackPushFloat(entry ? entry->total() : 0.f);
+            break;
+        }
+        case ClearThreatTable: case ClearEnemyThreat: case UpdateThreatTable: {
+            arity(id == ClearThreatTable ? 1 : id == ClearEnemyThreat ? 2 : 3);
+            const auto actor = object();
+            const auto enemy = id == ClearThreatTable ? ~0u : object();
+            const float amount = id == UpdateThreatTable ? real() : 0.f;
+            if (creature(actor)) {
+                auto &table = editCombat(actor).threat;
+                if (id == ClearThreatTable) table.entries.clear();
+                else if (id == ClearEnemyThreat) table.remove(enemy);
+                else table.adjust(enemy,amount);
             }
             break;
         }
@@ -1541,6 +1669,34 @@ public:
         }
         case CurrentScriptName: arity(0); pushText(vm.scripts[vm.nestingLevel].name); break;
         case IntToString: arity(1); pushText(std::to_string(integer()).c_str()); break;
+        case Abs: {
+            arity(1);
+            const auto n = integer();
+            vm.StackPushInteger(n < 0 ? int(0u - unsigned(n)) : n);
+            break;
+        }
+        case GetTime:
+            arity(0);
+            if (!context.worldSeconds) throw UnsupportedScript("Missing world timer");
+            vm.StackPushInteger(*context.worldSeconds);
+            break;
+        case FloatToString: {
+            arity(3);
+            const auto value = real();
+            const auto width = std::clamp(integer(),0,18);
+            const auto precision = std::clamp(integer(),0,9);
+            formatted("%*.*f",width,precision,double(value));
+            break;
+        }
+        case ObjectToString: arity(1); pushText(std::to_string(int(object())).c_str()); break;
+        case VectorToString: {
+            arity(1);
+            float v[3];
+            if (!vm.StackPopVector(v)) invalid();
+            for (float x : v) if (!std::isfinite(x)) invalid();
+            formatted("%f %f %f",double(v[0]),double(v[1]),double(v[2]));
+            break;
+        }
         case ResourceToString: arity(1); pushText(text(true).c_str()); break;
         case GetLowResTimer:
             arity(0);
@@ -2064,6 +2220,9 @@ public:
             else if (target == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
                 vm.StackPushInteger(p.plot);
             else if (auto *entry = item(target)) vm.StackPushInteger(entry->plot);
+            else if (context.inventory && context.inventory->holders.count(target) &&
+                     context.inventory->holders.at(target).plotObject)
+                vm.StackPushInteger(*context.inventory->holders.at(target).plotObject);
             else throw UnsupportedScript("Missing object plot status");
             break;
         }

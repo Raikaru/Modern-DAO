@@ -140,17 +140,9 @@ class InventoryCollector {
         return row.has(key) && (!(row.kind(key) & 0x20000000u) || row.get<unsigned>(key) != ~0u);
     }
 
-    static ActorCommand command(Row row)
+    static void loadActionData(ActionData &result, Row data)
     {
         using namespace Gff4::FieldId;
-        ActorCommand result;
-        result.type = int(row.number(SavegameCommandCommandid));
-        result.isStatic = row.number(SavegameCommandStatic) != 0;
-        result.playerIssued = row.has(SavegameCommandPlayerIssued) && row.number(SavegameCommandPlayerIssued);
-        // Command::Read leaves SavegameCommandID alone. The host assigns
-        // a fresh sequence on insertion into the live command pool.
-        if (!present(row,SavegameCommandData)) return result;
-        const auto data = row.child(SavegameCommandData);
         auto values = data.integers(SavegameDataarrayInt);
         for (std::size_t i=0; i<values.size; i+=4) result.integers.push_back(values.get<std::int32_t>(i));
         values = data.floats(SavegameDataarrayFloat);
@@ -162,12 +154,38 @@ class InventoryCollector {
         result.strings = data.strings(SavegameDataarrayString,4096,65536);
         for (const auto key : {SavegameDataarrayVector,SavegameDataarrayQuaternion})
             require(!data.has(key) || data.get<unsigned>(key) == ~0u, "Unsupported saved command transform");
+    }
+    static ActorCommand command(Row row)
+    {
+        using namespace Gff4::FieldId;
+        ActorCommand result;
+        result.type = int(row.number(SavegameCommandCommandid));
+        result.isStatic = row.number(SavegameCommandStatic) != 0;
+        result.playerIssued = row.has(SavegameCommandPlayerIssued) && row.number(SavegameCommandPlayerIssued);
+        // Command::Read leaves SavegameCommandID alone. The host assigns
+        // a fresh sequence on insertion into the live command pool.
+        if (present(row,SavegameCommandData)) loadActionData(result,row.child(SavegameCommandData));
+        return result;
+    }
+    static SavedSubAction subAction(Row row)
+    {
+        using namespace Gff4::FieldId;
+        SavedSubAction result;
+        result.type = int(row.number(SavegameSubactionID));
+        result.uninterruptible = row.number(SavegameSubactionCoreSubaction) != 0;
+        result.interruptable = row.number(SavegameSubactionCoreInterruptable);
+        result.elapsedMs = int(row.number(SavegameSubactionTimeIndex));
+        result.lastTimeIndex = int(row.number(SavegameSubactionLastTimeIndex));
+        result.durationMs = int(row.number(SavegameSubactionLength));
+        if (row.has(SaveNameSubactionStartTime)) result.startDelayMs = int(row.number(SaveNameSubactionStartTime));
+        if (present(row,SavegameSubactionData)) loadActionData(result,row.child(SavegameSubactionData));
         return result;
     }
 
     void loadCreature(ItemHolder &actor, Row row)
     {
         using namespace Gff4::FieldId;
+        if (row.has(SavegameObjectPlot)) actor.plotObject = row.number(SavegameObjectPlot) != 0;
         if (row.has(SavegameCreatureRank)) actor.rank = int(row.number(SavegameCreatureRank));
         if (row.has(SavegameCreatureClassRankList)) {
             auto &classes = actor.classRanks.emplace();
@@ -178,6 +196,10 @@ class InventoryCollector {
             auto &orders = actor.orders.emplace();
             auto active = row.child(SavegameCurrentActionQueue);
             if (present(active,SavegameCurrentCommand)) orders.current = command(active.child(SavegameCurrentCommand));
+            if (active.has(SavegameSubactionList)) {
+                auto &steps = orders.subactions.emplace();
+                for (auto step : active.children(SavegameSubactionList)) steps.push_back(subAction(step));
+            }
             for (auto entry : row.children(SavegameCommandList)) orders.pending.push_back(command(entry));
         }
         if (row.has(Orientation)) {

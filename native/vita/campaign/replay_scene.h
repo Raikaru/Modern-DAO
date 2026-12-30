@@ -90,6 +90,7 @@ inline AreaContext prepare(const Snapshot &save, const Index &index)
     context.canEnter = [&index](const Transition &t) { return !index.find(t.area).empty(); };
     context.random = {0}; // deterministic input, separate from the user's saved RNG state
     context.milliseconds = 0;
+    context.worldSeconds = 0;
     return context;
 }
 
@@ -179,6 +180,12 @@ struct Scene {
               const SavedObjects *saved = nullptr, const ActiveEffects *effects = nullptr)
     {
         bindInstance(context.area, area, area.objects.front());
+        if (module.packages) context.packages = &*module.packages;
+        if (module.chunkLayouts.count(area.text(area.layout))) {
+            context.roomsVisible = [this](unsigned first, unsigned second) {
+                return positions.count(first) && positions.count(second);
+            };
+        }
         std::vector<unsigned> matches, partyIds;
         if (saved) {
             check(save.areaId == saved->area && save.moduleId == saved->module &&

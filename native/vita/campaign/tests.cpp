@@ -351,6 +351,15 @@ void moduleScripts()
     auto bytes = module.encode();
     auto loaded = Module::decode(bytes);
     check(loaded.encode() == bytes);
+    check(!loaded.packages && loaded.chunkLayouts.empty());
+    module.packages.emplace().push_back("example");
+    module.chunkLayouts.insert("outdoor");
+    auto extended = module.encode();
+    auto expanded = Module::decode(extended);
+    check(expanded.packages == module.packages && expanded.chunkLayouts == module.chunkLayouts &&
+          expanded.encode() == extended);
+    extended.pop_back();
+    reject([&] { Module::decode(extended); });
     for (size_t size = 0; size < bytes.size(); ++size)
         reject([&] { Module::decode(Bytes(bytes.begin(), bytes.begin()+size)); });
     auto refs = loaded.scripts.references(loaded.handler);

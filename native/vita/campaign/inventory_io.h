@@ -16,11 +16,9 @@ inline std::string getNameOverride(Reader &in)
     return name;
 }
 
-inline void putCommand(Writer &out, const ActorCommand &value)
+inline void putActionData(Writer &out, const ActionData &value)
 {
-    require(unsigned(value.type) < 256 && value.sequence == 0 && value.vectors.empty());
-    out.number(value.type);
-    out.number(unsigned(value.isStatic) | (unsigned(value.playerIssued) << 1));
+    require(value.vectors.empty());
     auto put = [&](const auto &array, auto emit) {
         require(array.size() <= 4096);
         out.count(array);
@@ -32,13 +30,8 @@ inline void putCommand(Writer &out, const ActorCommand &value)
     put(value.objects,[&](unsigned id){ out.number(id); });
     put(value.strings,[&](const auto &s){ out.write(s); });
 }
-inline ActorCommand getCommand(Reader &in)
+inline void getActionData(Reader &in, ActionData &value)
 {
-    ActorCommand value;
-    value.type = int(in.count(255));
-    const auto flags = in.count(3);
-    value.isStatic = flags & 1;
-    value.playerIssued = flags & 2;
     for (auto i = in.count(4096); i; --i) value.integers.push_back(int(in.number()));
     for (auto i = in.count(4096); i; --i) value.flags.push_back(int(in.count(255)));
     for (auto i = in.count(4096); i; --i) value.floats.push_back(in.scalar());
@@ -48,7 +41,48 @@ inline ActorCommand getCommand(Reader &in)
         require(valueText.find('\0') == valueText.npos);
         value.strings.push_back(std::move(valueText));
     }
+}
+inline void putCommand(Writer &out, const ActorCommand &value)
+{
+    require(unsigned(value.type) < 256 && value.sequence == 0);
+    out.number(value.type);
+    out.number(unsigned(value.isStatic) | (unsigned(value.playerIssued) << 1));
+    putActionData(out,value);
+}
+inline ActorCommand getCommand(Reader &in)
+{
+    ActorCommand value;
+    value.type = int(in.count(255));
+    const auto flags = in.count(3);
+    value.isStatic = flags & 1;
+    value.playerIssued = flags & 2;
+    getActionData(in,value);
     return value;
+}
+inline void putSubAction(Writer &out, const SavedSubAction &step)
+{
+    require(unsigned(step.type) < 256 && step.interruptable < 256);
+    out.number(step.type);
+    out.number(unsigned(step.uninterruptible) | (step.interruptable << 1));
+    out.number(step.elapsedMs);
+    out.number(step.lastTimeIndex);
+    out.number(step.durationMs);
+    out.number(step.startDelayMs);
+    putActionData(out,step);
+}
+inline SavedSubAction getSubAction(Reader &in)
+{
+    SavedSubAction step;
+    step.type = int(in.count(255));
+    const auto flags = in.count(511);
+    step.uninterruptible = flags & 1;
+    step.interruptable = flags >> 1;
+    step.elapsedMs = int(in.number());
+    step.lastTimeIndex = int(in.number());
+    step.durationMs = int(in.number());
+    step.startDelayMs = int(in.number());
+    getActionData(in,step);
+    return step;
 }
 
 inline void putInventory(Writer &out, const Inventory &inventory)
@@ -69,7 +103,10 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(bool(row.rank)) << 5) |
                             (unsigned(bool(row.classRanks)) << 6) |
                             (unsigned(bool(row.orders)) << 7) |
-                            (unsigned(row.nameId != ~0u || !row.nameOverride.empty()) << 8);
+                            (unsigned(row.nameId != ~0u || !row.nameOverride.empty()) << 8) |
+                            (unsigned(bool(row.plotObject)) << 9) |
+                            (unsigned(row.plotObject.value_or(false)) << 10) |
+                            (unsigned(row.orders && row.orders->subactions) << 11);
         out.number(fields);
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
@@ -88,6 +125,10 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             if (row.orders->current) putCommand(out,*row.orders->current);
             out.count(row.orders->pending);
             for (const auto &cmd : row.orders->pending) putCommand(out,cmd);
+            if (row.orders->subactions) {
+                out.count(*row.orders->subactions);
+                for (const auto &step : *row.orders->subactions) putSubAction(out,step);
+            }
         }
         if (fields & 256) {
             out.number(row.nameId);
@@ -143,7 +184,10 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count(511);
+        const auto fields = in.count(4095);
+        require(!(fields & 1024) || (fields & 512));
+        require(!(fields & 2048) || (fields & 128));
+        if (fields & 512) row.plotObject = bool(fields & 1024);
         row.activeSet = fields & 1;
         if (fields & 2) row.eventScript = in.text();
         if (fields & 4) {
@@ -163,6 +207,10 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             auto &orders = row.orders.emplace();
             if (in.count(1)) orders.current = getCommand(in);
             for (auto i = in.count(1024); i; --i) orders.pending.push_back(getCommand(in));
+            if (fields & 2048) {
+                auto &actions = orders.subactions.emplace();
+                for (auto i = in.count(1024); i; --i) actions.push_back(getSubAction(in));
+            }
         }
         if (fields & 256) {
             row.nameId = in.number();

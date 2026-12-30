@@ -29,6 +29,8 @@ struct Module {
     std::vector<Map> maps;
     std::set<std::string> cutscenes; // Installed literal references, no content.
     Scripts scripts;
+    std::optional<std::vector<std::string>> packages;
+    std::set<std::string,std::less<>> chunkLayouts; // globally visible outdoor rooms
 
     ScriptObject instantiate(unsigned id) const;
     // CCModule queues load, adds start only for a new game, then runs

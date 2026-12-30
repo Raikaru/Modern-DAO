@@ -73,6 +73,19 @@ void ownership()
     orders.pending.front().floats = {1.5f};
     orders.pending.front().flags = {0,1};
     orders.pending.front().strings = {"order"};
+    data.holders.at(5).plotObject = false;
+    data.holders.at(6).plotObject = true;
+    auto &step = orders.subactions.emplace().emplace_back();
+    step.type = 51;
+    step.uninterruptible = true;
+    step.interruptable = 2;
+    step.elapsedMs = 134;
+    step.lastTimeIndex = 99;
+    step.durationMs = -1;
+    step.startDelayMs = 21;
+    step.integers = {7,0,0};
+    step.objects = {5,9};
+    step.flags = {0,1};
     data.items.at(20).traits->hasRunes = true;
     data.items.at(21).traits->hasRunes = false;
     binary::Writer rows;
@@ -95,6 +108,13 @@ void ownership()
           actor.orders->current == orders.current && actor.orders->current->playerIssued &&
           actor.orders->pending == orders.pending && !restored.holders.at(6).orders,
           "Actor rank and current/pending commands");
+    const auto &s = actor.orders->subactions.value().at(0);
+    check(s.type == 51 && s.uninterruptible && s.interruptable == 2 &&
+          s.elapsedMs == 134 && s.lastTimeIndex == 99 && s.durationMs == -1 &&
+          s.startDelayMs == 21 && s.integers == step.integers && s.flags == step.flags &&
+          s.objects == step.objects, "Saved subaction and stage arguments");
+    check(actor.plotObject == false && restored.holders.at(6).plotObject == true &&
+          !restored.holders.at(9).plotObject, "Creature plot status");
     check(restored.items.at(20).traits->hasRunes == true && restored.items.at(21).traits->hasRunes == false &&
           !restored.items.at(23).traits->hasRunes, "Socket state round trip");
     check(restored.items.at(22).nameOverride == "caf\xc3\xa9" &&

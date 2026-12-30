@@ -4,8 +4,10 @@
 #include "events.h"
 #include "location.h"
 #include <array>
+#include <functional>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string_view>
 
 namespace dao::vita::campaign {
@@ -16,6 +18,18 @@ struct Inventory;
 // RunEventScript selects the event table override, then the event's own
 // program, then the actor's saved or template handler.
 std::string eventHandler(const AreaContext &, const AreaEvent &, std::string_view fallback = {});
+AreaEvent effectEvent(unsigned owner, const ScriptEffect &, bool removing);
+
+struct PerceptionChange {
+    unsigned observer, target;
+    bool remembered, seenByParty;
+};
+struct PerceptionState {
+    std::map<unsigned,std::set<unsigned>> perceived;
+    std::set<unsigned> seenByParty;
+    bool contains(unsigned observer, unsigned target) const;
+    void apply(const std::vector<PerceptionChange> &);
+};
 
 enum class CommandClear { none, soft, hard };
 struct AttackOrder {
@@ -51,12 +65,26 @@ struct AttackHand {
 struct SwingResult {
     int animationResult{}, wieldMask{};
 };
+struct ThreatEntry {
+    unsigned enemy;
+    float amount{}, proximity{};
+    float total() const { return amount + proximity; }
+};
+struct ThreatTable {
+    std::vector<ThreatEntry> entries;
+    const ThreatEntry *find(unsigned enemy) const;
+    void adjust(unsigned enemy, float amount);
+    void remove(unsigned enemy);
+    void tick(float change, ScriptVector observer,
+              const std::function<std::optional<ScriptVector>(unsigned)> &position);
+};
 struct AttackState {
     unsigned actor{~0u}, target{~0u};
     std::optional<AttackOrder> current, previous;
     int commandResult{std::numeric_limits<int>::min()}, attackDurationMs{}, aimLoopMs{};
     std::array<AttackHand,2> hands{};
     std::vector<ScriptEffect> impacts;
+    ThreatTable threat;
     void setHand(unsigned hand, int result, const ScriptEffect *effect);
     std::optional<ScriptEffect> takeImpact(unsigned effectId);
     std::optional<SwingResult> swing(int weaponStyle) const;
@@ -80,15 +108,17 @@ struct CombatState {
 // Script-visible command arguments, indexed as in CDataArrays. A move
 // to a location carries position and facing vectors. Location area IDs
 // do not participate in the original command.
-struct ActorCommand {
-    int type{};
-    unsigned sequence{};
-    bool playerIssued{}, isStatic{};
+struct ActionData {
     std::vector<int> integers, flags;
     std::vector<float> floats;
     std::vector<unsigned> objects;
     std::vector<ScriptVector> vectors;
     std::vector<std::string> strings;
+};
+struct ActorCommand : ActionData {
+    int type{};
+    unsigned sequence{};
+    bool playerIssued{}, isStatic{};
     bool operator==(const ActorCommand &) const;
     static ActorCommand attack(const AttackOrder &);
 };

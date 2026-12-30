@@ -106,6 +106,19 @@ std::vector<Map> collectMaps(const data::Installation &game)
 Module collect(const data::Installation &game, Gff::Record campaign)
 {
     Module result;
+    auto &packages = result.packages.emplace();
+    if (campaign.has(CampaignCIFPackagesList)) {
+        for (const auto &name : campaign.strings(CampaignCIFPackagesList,4096,65536))
+            packages.push_back(data::lower(name));
+    }
+    // ChunkManager builds all-ones room visibility for an outdoor area.
+    // Retain that distinction even when a scene has no indoor portal data.
+    for (const auto &file : game.list("",".arl")) {
+        const Gff layout(game.read(file),"ARL ");
+        const auto root = layout.root();
+        if (root.has(EnvAreaChunkIsChunk) && root.number(EnvAreaChunkIsChunk))
+            result.chunkLayouts.emplace(file.substr(0,file.size()-4));
+    }
     result.arrival.areaList = data::lower(campaign.text(CampaignCIFEntryAreaList));
     result.arrival.area = campaign.text(CampaignCIFEntryArea);
     auto vector = [&](data::Word field) {
@@ -146,6 +159,7 @@ int collectModule(int argc, char **argv)
         for (auto &trail : map.trails) points += trail.path.size();
     }
     std::printf("maps=%zu pins=%zu trails=%zu points=%zu\n", module.maps.size(), pins, trails, points);
+    std::printf("packages=%zu chunk_layouts=%zu\n",module.packages->size(),module.chunkLayouts.size());
     std::printf("module_scripts=%zu locals=%zu bytes=%zu\n", module.scripts.resources().size(),
                 v.integers.size() + v.reals.size() + v.strings.size() + v.objects.size() + v.resources.size(),
                 bytes.size());

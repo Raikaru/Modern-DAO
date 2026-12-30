@@ -29,9 +29,16 @@ struct WornItem {
 };
 // SavegameCurrentActionQueue and SavegameCommandList are separate in the
 // PC save. The current command is never counted in GetCommandQueueSize.
+struct SavedSubAction : ActionData {
+    int type{};
+    bool uninterruptible{};
+    unsigned interruptable{};
+    int elapsedMs{}, lastTimeIndex{}, durationMs{}, startDelayMs{};
+};
 struct SavedOrders {
     std::optional<ActorCommand> current;
     std::vector<ActorCommand> pending;
+    std::optional<std::vector<SavedSubAction>> subactions;
 };
 struct ItemHolder {
     int type{}; // ScriptConst::OBJECT_TYPE_*
@@ -49,6 +56,7 @@ struct ItemHolder {
     std::optional<SavedOrders> orders;
     unsigned nameId{~0u};
     std::string nameOverride;
+    std::optional<bool> plotObject;
 };
 
 struct Inventory {

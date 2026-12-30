@@ -66,6 +66,85 @@ void events()
           !melee.inStrikingReach(1,{},{3.21f,0,0}), "Melee strike reach");
 }
 
+void threat()
+{
+    CombatState state;
+    auto ctx = fixture(state);
+    auto added = Program()
+        .scalar(25).eventArg(1).self().call(204,3)
+        .scalar(-5).eventArg(1).self().call(204,3)
+        .eventArg(1).self().call(198,2).call(49,1).record("value")
+        .integer(0).self().call(199,2).call(49,1).record("index")
+        .integer(0).self().call(200,2).call(54,1).call(51,1).record("enemy")
+        .self().call(201,1).record("size")
+        .eventArg(1).self().call(203,2).self().call(201,1).record("removed")
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(added.locals.size() == 5 && added.locals[0].value == 20 && added.locals[1].value == 20 &&
+          added.locals[2].value == 7 && added.locals[3].value == 1 && !added.locals[4].value &&
+          !state.find(5), "Staged threat reads");
+    state.apply(added.combat);
+    auto &table = state.actors.at(5).threat;
+    for (unsigned i = 1; i <= 5; ++i) table.adjust(i,float(i));
+    table.adjust(6,0);
+    check(table.entries.size() == 5 && !table.find(6),"Discard low threat");
+    table.adjust(6,7);
+    check(table.entries.size() == 6 && table.entries.front().enemy == 6,"Sixth threat");
+    table.adjust(6,-10);
+    check(table.entries.size() == 5 && !table.find(6),"Threat reordering");
+    table.tick(-3,{},[](unsigned id) -> std::optional<ScriptVector> {
+        if (id == 1) return ScriptVector{18,24,100};
+        if (id == 2) return ScriptVector{0,60,0};
+        return std::nullopt;
+    });
+    check(table.entries.front().enemy == 1 && table.find(1)->total() == 50 &&
+          table.find(2)->total() == 0 && table.find(5)->total() == 2,"Planar threat and decay");
+    state.apply(Program().self().call(202,1).run(ctx).combat);
+    check(table.entries.empty(),"Clear threat");
+}
+
+void effectInputs()
+{
+    CombatState combat;
+    auto ctx = fixture(combat);
+    Inventory inventory;
+    inventory.holders[5].plotObject = true;
+    ctx.inventory = &inventory;
+    ActiveEffects state;
+    ctx.effects = &state;
+    auto &list = state.byOwner[5];
+    auto &dying = list.emplace_back();
+    dying.type = 17;
+    dying.animationPriority = 6;
+    dying.durationType = EFFECT_DURATION_TYPE_DEATH;
+    auto engine = std::make_shared<EffectEngineData>();
+    engine->flags = {0,0,0,1};
+    dying.engine = engine;
+    const std::vector<std::string> packages{"test"};
+    ctx.packages = &packages;
+    ctx.worldSeconds = 120;
+    const auto event = effectEvent(5,dying,false);
+    check(event.creator == ~0u && event.target == 5 && event.type == EVENT_TYPE_APPLY_EFFECT &&
+          effectEvent(5,dying,true).type == EVENT_TYPE_REMOVE_EFFECT, "Effect event routing");
+    auto out = Program()
+        .call(681,0).call(604,1).record("effect")
+        .integer(1).self().call(326,2).record("death")
+        .text("TEST").call(862,1).record("package")
+        .self().call(217,1).record("plot")
+        .integer(-17).call(26,1).record("absolute")
+        .call(705,0).record("elapsed")
+        .integer(2).integer(3).scalar(13.25f).call(52,3).call(51,1).record("formatted")
+        .run(ctx,event);
+    check(out.locals.size() == 7 && out.locals[0].value == 17 && out.locals[1].value &&
+          out.locals[2].value && out.locals[3].value && out.locals[4].value == 17 &&
+          out.locals[5].value == 120 && out.locals[6].value == 13, "Host effect script inputs");
+    list.push_back(dying);
+    check(state.topAnimation(5) == &list.back(),"Latest top animation");
+    list.back().invalid = true;
+    check(state.topAnimation(5) == &list.front() && !state.topAnimation(7), "Invalid effect skipped");
+    list.front().engine.reset();
+    reject([&] { Program().integer(1).self().call(326,2).record("death").run(ctx); });
+}
+
 void orders()
 {
     CombatState state;
@@ -271,6 +350,8 @@ void combat()
 int main() try
 {
     events();
+    threat();
+    effectInputs();
     orders();
     actorInputs();
     activation();

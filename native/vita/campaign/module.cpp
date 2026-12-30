@@ -8,6 +8,8 @@ namespace dao::vita::campaign {
 namespace {
 using binary::require;
 constexpr unsigned magic = 0x314d5644; // DVM1
+constexpr unsigned hasPackages = 0x80000000u;
+constexpr unsigned hasChunks = 0x40000000u;
 
 template<class Map, class Write>
 void writeMap(binary::Writer &output, const Map &map, Write write)
@@ -138,6 +140,7 @@ AreaEffects Module::receive(AreaContext context, const Signal &signal) const
     // CCModule::RunEventScript executes with the module as OBJECT_SELF.
     // The sender lives in event.creator and may already be unloaded.
     context.owner = context.module;
+    if (!context.packages && packages) context.packages = &*packages;
     if (!context.hasCutscene) context.hasCutscene = [this](std::string_view name) {
         std::string lower(name);
         for (auto &c : lower) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
@@ -174,7 +177,21 @@ world::Bytes Module::encode() const
     for (auto &map : maps) writeTravelMap(out, map);
     out.count(cutscenes);
     for (auto &cut : cutscenes) out.write(cut);
-    writeMap(out, scripts.resources(), text);
+    require(scripts.resources().size() <= 4096);
+    out.number(unsigned(scripts.resources().size()) | (packages ? hasPackages : 0) |
+               (chunkLayouts.empty() ? 0 : hasChunks));
+    for (const auto &[name,code] : scripts.resources()) {
+        out.write(name);
+        out.write(code);
+    }
+    if (packages) {
+        out.count(*packages);
+        for (const auto &name : *packages) out.write(name);
+    }
+    if (!chunkLayouts.empty()) {
+        out.count(chunkLayouts);
+        for (const auto &layout : chunkLayouts) out.write(layout);
+    }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
 }
@@ -204,9 +221,26 @@ Module Module::decode(const world::Bytes &bytes)
         require(cut.size() > 4 && cut.substr(cut.size()-4) == ".cut" &&
                 world::resourceName(cut.substr(0, cut.size()-4)) && result.cutscenes.insert(cut).second);
     }
-    for (auto n = in.count(4096, 1); n; --n) {
+    const auto descriptor = in.number();
+    const auto count = descriptor & ~(hasPackages | hasChunks);
+    require(count && count <= 4096);
+    for (auto n = count; n; --n) {
         auto name = in.text();
         result.scripts.add(std::move(name), in.read<world::Bytes>(1u << 20));
+    }
+    if (descriptor & hasPackages) {
+        auto &packages = result.packages.emplace();
+        for (auto n = in.count(4096); n; --n) {
+            auto name = in.text();
+            require(!name.empty() && name.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == name.npos);
+            packages.push_back(std::move(name));
+        }
+    }
+    if (descriptor & hasChunks) {
+        for (auto n = in.count(4096,1); n; --n) {
+            auto layout = in.text();
+            require(world::resourceName(layout) && result.chunkLayouts.insert(layout).second);
+        }
     }
     require(in.pos == bytes.size());
     result.scripts.find(result.handler);

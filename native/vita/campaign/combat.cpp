@@ -69,6 +69,33 @@ std::string eventHandler(const AreaContext &context, const AreaEvent &event, std
     throw UnsupportedScript("Missing actor event handler");
 }
 
+AreaEvent effectEvent(unsigned owner, const ScriptEffect &effect, bool removing)
+{
+    require(owner != ~0u);
+    // RaiseApplyEffect and RaiseRemoveEffect leave creator invalid.
+    // DeliverEventScript fills an invalid target with the receiver.
+    const int type = removing ? EVENT_TYPE_REMOVE_EFFECT : EVENT_TYPE_APPLY_EFFECT;
+    AreaEvent event{type,~0u,{},owner};
+    event.attachedEffect = std::make_shared<const ScriptEffect>(effect);
+    return event;
+}
+
+bool PerceptionState::contains(unsigned observer, unsigned target) const
+{
+    auto it = perceived.find(observer);
+    return it != perceived.end() && it->second.count(target);
+}
+
+void PerceptionState::apply(const std::vector<PerceptionChange> &changes)
+{
+    for (const auto &change : changes)
+        require(change.observer != ~0u && change.target != ~0u && change.observer != change.target);
+    for (const auto &change : changes) {
+        if (change.remembered) perceived[change.observer].insert(change.target);
+        if (change.seenByParty) seenByParty.insert(change.target);
+    }
+}
+
 AttackOrder AttackOrder::player(unsigned attacker, unsigned target)
 {
     require(attacker != ~0u && target != ~0u);
@@ -190,6 +217,56 @@ bool AttackSetup::inStrikingReach(float personalSpaces, ScriptVector attacker, S
     return std::sqrt(y*y + x*x) <= approach(personalSpaces) + 1.f;
 }
 
+namespace {
+void rankThreats(std::vector<ThreatEntry> &entries)
+{
+    std::sort(entries.begin(),entries.end(),[](const ThreatEntry &a, const ThreatEntry &b) {
+        return a.total() > b.total();
+    });
+}
+}
+const ThreatEntry *ThreatTable::find(unsigned enemy) const
+{
+    for (const auto &entry : entries) if (entry.enemy == enemy) return &entry;
+    return nullptr;
+}
+void ThreatTable::remove(unsigned enemy)
+{
+    for (auto it = entries.begin(); it != entries.end(); ++it) if (it->enemy == enemy) {
+        entries.erase(it);
+        break;
+    }
+}
+void ThreatTable::adjust(unsigned enemy, float amount)
+{
+    // ForScript_UpdateThreatTable uses the count before insertion both
+    // times. At five an equal/higher entry is accepted into slot six.
+    // At six the original erases the sixth entry after sorting.
+    const auto count = entries.size();
+    auto it = std::find_if(entries.begin(),entries.end(),[=](const auto &e){ return e.enemy == enemy; });
+    if (it != entries.end()) it->amount = std::max(it->amount + amount,0.f);
+    else {
+        if (count == 5 && amount < entries[4].total()) return;
+        entries.push_back({enemy,std::max(amount,0.f),0.f});
+    }
+    rankThreats(entries);
+    if (count > 5) entries.erase(entries.begin() + (count - 1));
+}
+void ThreatTable::tick(float change, ScriptVector observer,
+                       const std::function<std::optional<ScriptVector>(unsigned)> &position)
+{
+    for (auto &entry : entries) {
+        entry.amount = std::max(entry.amount + change,0.f);
+        entry.proximity = 0.f;
+        if (auto target = position(entry.enemy)) {
+            const float x = observer.x - target->x, y = observer.y - target->y;
+            const float distance = std::sqrt(x*x + y*y);
+            if (distance < 60.f) entry.proximity = ((60.f - distance) / 60.f) * 100.f;
+        }
+    }
+    rankThreats(entries);
+}
+
 void AttackState::setHand(unsigned hand, int result, const ScriptEffect *effect)
 {
     if (!current) return;
@@ -262,6 +339,9 @@ void CombatState::validate(const CombatChanges &changes) const
 {
     for (const auto &[id,state] : changes) {
         require(id != ~0u && state.actor == id && state.impacts.size() <= 5);
+        require(state.threat.entries.size() <= 6);
+        for (const auto &e : state.threat.entries)
+            require(std::isfinite(e.total()) && e.amount >= 0 && e.proximity >= 0 && e.proximity <= 100);
         const auto *before = find(id);
         require(bool(state.current) == bool(before && before->current));
         if (state.current)

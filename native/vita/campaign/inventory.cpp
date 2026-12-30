@@ -138,10 +138,11 @@ void Inventory::validate() const
                row.backpack.empty() && row.plot.empty()));
         ensure(row.activeSet < 2 && (creature || row.equipped.empty()));
         ensure(creature || (!row.eventScript && row.disabledEvents.empty() && !row.orientation &&
-                            !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
+                            !row.combatantType && !row.rank && !row.classRanks && !row.orders && !row.plotObject &&
                             row.nameId == ~0u && row.nameOverride.empty()));
         ensure(!row.classRanks || row.classRanks->size() <= 1024);
         ensure(!row.orders || row.orders->pending.size() <= 1024);
+        ensure(!row.orders || !row.orders->subactions || row.orders->subactions->size() <= 1024);
         ensure(row.disabledEvents.size() <= 4096);
         std::set<std::pair<unsigned,unsigned>> slots;
         for (const auto &entry : row.equipped) {

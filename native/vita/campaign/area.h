@@ -124,6 +124,9 @@ struct AreaContext {
     // A replay can supply a recorded tick count. Normal gameplay reads
     // the portable monotonic clock.
     std::optional<unsigned> milliseconds;
+    // EC::ITimer::GetTotalSeconds tracks elapsed real/simulated time.
+    // Its value is independent of the calendar loaded from a save.
+    std::optional<int> worldSeconds;
     const Worksheets *worksheets{};
     const Hostility *hostility{};
     std::function<GroupMember(unsigned)> groupMember;
@@ -161,6 +164,10 @@ struct AreaContext {
     std::function<unsigned(unsigned actor)> pendingCommandCount;
     unsigned nextCommandSequence{1};
     int difficultyLevel{1}; // CClientOptions::RegisterOption default
+    const std::vector<std::string> *packages{}; // mounted CampaignCIFPackagesList, lower case
+    const PerceptionState *perception{};
+    // CRoom::SeesRoom. The campaign host supplies the two actual rooms.
+    std::function<bool(unsigned observer, unsigned target)> roomsVisible;
 };
 struct LocalWrite {
     unsigned object;
@@ -288,6 +295,7 @@ struct AreaEffects {
     std::vector<CreatureSound> soundSets;
     std::vector<ActivationAnimation> activationAnimations;
     std::vector<EffectRemoval> removals;
+    std::vector<PerceptionChange> perception;
     CombatChanges combat;
     std::vector<CommandRequest> orders;
     // Preserve interleaved script writes. True indexes orders, false
