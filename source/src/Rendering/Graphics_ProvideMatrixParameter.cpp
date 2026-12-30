@@ -61,8 +61,12 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
     case 0x26:
         transpose = true;
     case 0x25:
+#ifdef DAO_LINUX_ENGINE
+        matrix = renderContext->inverseView;
+#else
         matrix = *renderContext->GetViewMatrix();
         matrix = *matrix.InverseRigid(&temps[3]);
+#endif
         break;
     case 2:
         transpose = true;
@@ -82,10 +86,14 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
     case 8:
         transpose = true;
     case 7:
+#ifdef DAO_LINUX_ENGINE
+        matrix = *Math::Matrix4x4f::Multiply(&temps[0], &renderContext->projectionView, &renderContext->partMatrix);
+#else
         matrix = *Math::Matrix4x4f::Multiply(
             &temps[0],
             Math::Matrix4x4f::Multiply(&temps[5], &renderContext->projection, renderContext->GetViewMatrix()),
             &renderContext->partMatrix);
+#endif
         break;
     case 10:
         transpose = true;
@@ -99,7 +107,11 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
                       ->InverseRigid(&temps[1]);
         break;
     case 0x27:
+#ifdef DAO_LINUX_ENGINE
+        matrix = renderContext->projectionView;
+#else
         matrix = *Math::Matrix4x4f::Multiply(&temps[4], &renderContext->projection, renderContext->GetViewMatrix());
+#endif
         break;
     case 14:
         transpose = true;

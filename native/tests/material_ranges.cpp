@@ -3,7 +3,10 @@
 #include "D3DDriver/ShaderParameter.h"
 #include "Graphics/MaterialParam.h"
 #include "Graphics/MaterialPass.h"
+#include "Graphics.h"
+#include "Renderer/RenderContext.h"
 #include <cstdio>
+#include <cstring>
 
 namespace
 {
@@ -16,6 +19,68 @@ public:
                Graphics::GraphicsDriver *) override { return true; }
     void SetValue(const void *, unsigned, Graphics::MaterialParameterBlock *) override {}
 };
+
+class Matrix final : public Graphics::MaterialParam
+{
+public:
+    Matrix() : MaterialParam(0) {}
+    int GetType() override { return 5; }
+    bool Apply(Graphics::VertexShader *, Graphics::PixelShader *, Graphics::MaterialParameterBlock *,
+               Graphics::GraphicsDriver *) override { return true; }
+    void SetValue(const void *src, unsigned n, Graphics::MaterialParameterBlock *) override
+    {
+        if (n == sizeof(value))
+            value = *static_cast<const Math::Matrix4x4f *>(src);
+    }
+    Math::Matrix4x4f value;
+};
+
+bool cameraProducts()
+{
+    using Math::Matrix4x4f;
+    Renderer::RenderContext ctx;
+    Matrix result;
+    const auto check = [&](unsigned usage, const Matrix4x4f &expected) {
+        return Graphics::ProvideMatrixParameter(usage, &ctx, &result, nullptr) &&
+               !std::memcmp(result.value.m, expected.m, sizeof(expected.m));
+    };
+    unsigned seed = 37;
+    auto randomize = [&](Matrix4x4f &m) {
+        for (float &v : m.m)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            v = float(int(seed >> 10) - 2097152) / 1048576.f;
+        }
+    };
+    for (unsigned i = 0; i < 257; ++i)
+    {
+        // Check the default camera first, then change just the projection,
+        // just the view, or both. Each camera draws several different parts.
+        if (i)
+        {
+            Matrix4x4f view = ctx.viewMatrix;
+            if (i % 3 != 1)
+                randomize(view);
+            if (i % 3 != 2)
+                randomize(ctx.projection);
+            ctx.SetViewMatrix(view);
+        }
+        Matrix4x4f product, inverse, transpose;
+        Matrix4x4f::Multiply(&product, &ctx.projection, &ctx.viewMatrix);
+        ctx.viewMatrix.InverseRigid(&inverse);
+        if (!check(0x27, product) || !check(0x25, inverse) || !check(0x26, *inverse.Transpose(&transpose)))
+            return false;
+        for (unsigned j = 0; j < 7; ++j)
+        {
+            randomize(ctx.partMatrix);
+            Matrix4x4f combined;
+            Matrix4x4f::Multiply(&combined, &product, &ctx.partMatrix);
+            if (!check(7, combined) || !check(8, *combined.Transpose(&transpose)))
+                return false;
+        }
+    }
+    return true;
+}
 }
 
 namespace dao::bench
@@ -65,7 +130,9 @@ int materialRangeCheck()
     pass.BuildConstantRanges(&params, true);
     if (ranges.InlineSize() != 0)
         return 4;
-    std::puts("Material register splits and reloads passed");
+    if (!cameraProducts())
+        return 5;
+    std::puts("Material register splits, reloads and camera products passed");
     return 0;
 }
 }

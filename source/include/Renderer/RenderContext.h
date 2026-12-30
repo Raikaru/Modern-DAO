@@ -45,5 +45,11 @@ class RenderContext
     Math::Vector4f cameraPos;                                 // +0x130
     bool cameraPositionValid;                                 // +0x140
     void *currentShaderParam;                                 // +0x144
+#ifdef DAO_LINUX_ENGINE
+    // ApplyCamera installs the projection before calling SetViewMatrix.
+    // These camera-only products are shared by every part in that view.
+    Math::Matrix4x4f projectionView;
+    Math::Matrix4x4f inverseView;
+#endif
 };
 } // namespace Renderer

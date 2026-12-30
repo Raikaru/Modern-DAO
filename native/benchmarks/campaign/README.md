@@ -10,7 +10,8 @@ The Linux campaign also supports same-binary comparisons of
 and [repeated shader and texture bindings](QUEUE_BINDINGS.md).
 Keep all other options fixed when comparing a pair.
 See the [Linux splash worker and pipeline state measurements](PIPELINE_STATE.md)
-for isolated startup and per-draw costs.
+for isolated startup and per-draw costs. The [camera matrix checks](CAMERA_PRODUCTS.md)
+cover reuse across meshes in the same view.
 
 ## Prerequisites
 
