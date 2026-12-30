@@ -52,3 +52,34 @@ These tests replay a deterministic scripted model and exercise malformed
 records, interrupted saves, rollback, input precision, limits and slot
 isolation. Live campaign replay and power loss on physical storage require
 separate integration checks.
+
+## Content and simulation checks
+
+The adventure layer calls `identify(files,revision)` once when opening a
+content set. QA builds reuse the validated release ID with no additional
+file reads. Standalone builds enumerate the converter output and sort its
+logical names. Four CRC32 values cover the following groups.
+
+* The start manifest, both talk tables and all supported rule files
+* Area records and optional actor template sidecars
+* Scene meshes and animation data, including appearance packs
+* Collision and optional placeable data
+
+File names, lengths and complete file contents contribute to the check.
+Copies in other directories produce the same ID. Save slots and reports
+are ignored. The scan reads at most one 32 KiB block at a time plus a
+bounded list of up to 4,096 file names. A fingerprint checks compatibility
+and does not authenticate files. Changing data under a running session
+requires reopening the content set.
+
+`snapshot(session)` checks a committed playable area, including inventory,
+script variables, plots, actor properties, actions and queues, combat and
+projectile state, simulation random streams, travel, conversation, menu
+selection and fixed-step positions. It omits rendered poses, texture cache
+state, GPU work, elapsed wall time and diagnostic counters. It samples
+public scene endpoints. Private movement history and simulation internals
+are recreated by replay. A digest alone cannot reconstruct a session.
+
+The host identity test runs without assets. Pass a private campaign directory
+to time the standalone scan. The adventure snapshot test uses a private new
+or imported campaign to compare identical inputs with and without drawing.
