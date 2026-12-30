@@ -1,4 +1,5 @@
 #include "snapshot.h"
+#include "records.h"
 #include "journal.h"
 #include "adventure/session.h"
 
@@ -12,7 +13,8 @@ namespace c = campaign;
 // Replay checksums are independent of ABI, allocation order and object
 // addresses. Stream fields directly into the CRC to keep scratch small.
 // Every variable sequence has a count and every nullable value a tag.
-class StateDigest {
+class StateDigest : public Records<StateDigest,false> {
+    using Records<StateDigest,false>::put;
     Digest digest;
     const bool modern;
     const unsigned legacyHero;
@@ -44,41 +46,11 @@ class StateDigest {
         put(unsigned(v.size()));
         for (const auto &item : v) put(item);
     }
-    void put(Vec3 v) { fields(v.x,v.y,v.z); }
-    void put(c::ScriptVector v) { fields(v.x,v.y,v.z); }
-    void put(const c::ScriptLocation &v) { fields(v.area,v.position,v.orientation,v.orientationKnown); }
-    void put(const c::Locals &v) { fields(v.integers,v.strings,v.resources,v.objects,v.reals); }
-    void put(const c::ScriptObject &v) { fields(v.id,v.tag,v.type,v.active,v.locals); }
-    void put(const c::EffectEngineData &v) { fields(v.integers,v.flags,v.floats); }
-    void put(const c::ScriptEffect &v)
-    {
-        fields(v.id,v.creator,v.type,v.durationType,v.durationMs,v.elapsedMs,v.animation,
-               v.animationPriority,v.flags,v.ability,v.invalid,v.integers,v.floats,
-               v.objects,v.strings);
-        if (modern) put(v.vectors);
-        put(v.engine);
-    }
     void put(const c::ActiveEffects &v)
     {
         fields(v.module,v.area,v.nextId,v.byOwner,unsigned(v.pendingCounts().size()));
         for (const auto &[id,start] : v.pendingCounts()) fields(id,unsigned(start));
     }
-    void put(const c::Signal &v)
-    {
-        const auto &e=v.event;
-        fields(v.source,v.recipient,v.delay,e.type,e.creator,e.integers,e.target,e.objects,
-               e.strings,e.script,e.attachedEffect,e.floats,e.vectors);
-        if (modern) put(e.flags);
-    }
-    void put(const c::GroupMember &v) { fields(v.group,v.overrideSet,v.overrideValue); }
-    void put(const c::TeamMember &v) { fields(v.object,v.type,v.team); }
-    void put(const c::PoolMember &v)
-    {
-        fields(v.id,v.tag,v.followerState,v.active,v.summoned,v.membership,v.charType,
-               v.substate,v.locked,v.followLeader,v.nonPartyFollower);
-    }
-    void put(const c::Property &v) { fields(v.id,v.base,v.modifier,v.current,v.total); }
-    void put(const c::PropertyValues &v) { fields(v.base,v.modifier,v.current); }
     void put(const c::SavedStat &v)
     {
         // Revision 1 copied only the first five fields from creation.
@@ -98,7 +70,6 @@ class StateDigest {
         fields(v.party,v.pool,v.leader,v.controlled,v.reserve,v.money,v.area,v.moduleId,
                v.areaId,v.partyId,v.autoLevelDefault);
     }
-    void put(const c::CreationState::Quickslot &v) { fields(v.ability,v.tag,v.resource); }
     void put(const creation::Profile &v)
     {
         const auto &id=v.identity;
@@ -106,82 +77,12 @@ class StateDigest {
                v.soundSet,v.tacticPreset,v.presetIds,v.quickslots);
     }
 
-    void action(const c::ActionData &v)
-    {
-        fields(v.integers,v.flags,v.floats,v.objects,v.vectors,v.strings);
-    }
-    void put(const c::ActorCommand &v)
-    {
-        fields(v.type,v.sequence,v.playerIssued,v.isStatic,v.signalComplete);
-        action(v);
-    }
-    void put(const c::SavedSubAction &v)
-    {
-        fields(v.type,v.uninterruptible,v.interruptable,v.elapsedMs,v.lastTimeIndex,
-               v.durationMs,v.startDelayMs);
-        action(v);
-    }
-    void put(const c::SavedOrders &v) { fields(v.current,v.pending,v.subactions); }
-    void put(const RunningOrder &v)
-    {
-        fields(v.command,v.started,v.protectedAction,v.stage,v.nextCue,v.timing.durationMs,
-               v.timing.speed,v.bestGap,v.speed,v.moving,v.run,v.nearTarget,v.lastProgress,
-               v.playing,v.manual,v.clearTemporaryTrees,v.elapsedOffset,v.arrow,v.subactions,v.suspended);
-    }
-    void put(const ActorOrders &v) { fields(v.waiting,v.action,v.previous); }
-    void put(const c::AttackOrder &v) { fields(v.attacker,v.target,v.forcedResult,v.playerIssued); }
-    void put(const c::AttackHand &v) { fields(v.result,v.target,v.effectId); }
-    void put(const c::ThreatEntry &v) { fields(v.enemy,v.amount,v.proximity); }
-    void put(const c::Cooldown &v) { fields(v.ability,v.tag,v.duration,v.remaining); }
-    void put(const c::CastRecord &v) { fields(v.ability,v.result,v.targetHook,v.target,v.item,v.location); }
-    void put(const c::AttackState &v)
-    {
-        fields(v.actor,v.target,v.current,v.previous,v.commandResult,v.attackDurationMs,
-               v.aimLoopMs,v.hands,v.impacts,v.threat.entries,v.combatState,v.gore,v.cooldowns);
-        if (modern) put(v.cast);
-    }
-    void put(const Arrow &v)
-    {
-        const auto &p=v.profile;
-        fields(p.ammunition,p.row,p.initial,p.acceleration,p.minimum,p.maximum,p.staticCollision,
-               v.record);
-        if (modern) put(v.cast);
-        fields(v.owner,v.speed,v.distance,v.clearance,v.position,v.direction,v.destination,
-               v.phase,v.tracking);
-    }
-
-    void put(const c::ItemTraits &v) { fields(v.unique,v.stealable,v.materialProgression,v.hasRunes); }
-    void put(const c::InventoryGrouping &v) { fields(v.irremovable,v.infinite,v.properties); }
-    void put(const c::InventoryItem::Price &v) { fields(v.base,v.current); }
-    void put(const c::InventoryItem &v)
-    {
-        fields(v.id,v.tag,v.resource,v.nameId,v.nameOverride,v.base,v.stack,v.maximum,v.ability,
-               v.material,v.plot,v.damaged,v.droppable,v.indestructible,v.traits,v.grouping,v.price);
-    }
-    void put(const c::WornItem &v) { fields(v.id,v.slot,v.set); }
-    void put(const c::TacticEntry &v)
-    {
-        fields(v.enabled,v.target,v.condition,v.command,v.parameter,v.targetObject,
-               v.conditionObject,v.itemTag);
-    }
-    void put(const c::SavedTactics &v) { fields(v.enabled,v.entries,v.presetIds,v.preset); }
-    void put(const c::RoamState &v) { fields(v.center,v.radius,v.timerMs,v.returning); }
-    void put(const c::ItemHolder &v)
-    {
-        fields(v.type,v.shared,v.activeSet,v.equipped,v.backpack,v.plot,v.capacity,v.eventScript,
-               v.disabledEvents,v.orientation,v.combatantType,v.rank,v.classRanks,v.orders,
-               v.nameId,v.nameOverride,v.plotObject,v.packageAI,v.gore,v.tactics,v.templateWeaponsDrawn);
-        if (modern)
-            fields(v.noPermanentDeath,v.controllable,v.itemsScaled,v.statue,v.roam,v.treasureCategory,v.pooledCreature,v.money,v.bodyBagId);
-    }
-    void put(const c::FollowerApproval &v) { fields(v.level,v.description,v.literal); }
     void put(const c::Inventory &v)
     {
         fields(v.module,v.area,v.party,v.holders,v.items,v.templateActors);
         if (modern && !v.approvals.empty()) fields(v.approvals);
     }
 
-    void put(const c::LevelState &v) { fields(v.autoLevel,v.canLevelUp,v.notification); }
     void put(const c::Progression &v)
     {
         const auto &t=v.training;
@@ -197,22 +98,6 @@ class StateDigest {
         }
         fields(t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
     }
-    void put(const c::TravelState::Location &v)
-    {
-        fields(v.map,v.area,v.state,v.lastState,v.activatedOnce,v.recent);
-    }
-    void put(const c::TravelState::ActiveMap &v) { fields(v.pins,v.player); }
-    void put(const c::TravelState &v)
-    {
-        fields(v.maps,v.locations,v.primary,v.secondary,v.gui,v.travelStatus,v.visible);
-    }
-    void put(const c::MinimapLink &v) { fields(v.first,v.second); }
-    void put(const c::PopupRequest &v)
-    {
-        fields(v.message,v.row,v.inputText,v.object,v.buttons,v.showInputBox,v.hasCallbacks);
-    }
-    void put(const c::LoadHint &v) { fields(v.id,v.table); }
-    void put(const c::DialogAction &v) { fields(v.script,v.plot,v.parameter,v.flag,v.value); }
     void put(const c::Dialog &v)
     {
         // Content identity already pins the bank. Include links and IDs to
@@ -221,7 +106,6 @@ class StateDigest {
         for (const auto &line : v.lines)
             fields(line.text,line.speaker,line.listener,line.condition,line.action,line.children);
     }
-    void put(const c::DialogRequest &v) { fields(v.speaker,v.target,v.graph); }
     void put(const c::Conversation &v)
     {
         fields(v.graph(),v.begun(),v.ended(),v.ambient(),v.waitsForInput(),v.current(),
@@ -229,6 +113,7 @@ class StateDigest {
     }
 
 public:
+    bool extended() const { return modern; }
     StateDigest(bool extended,unsigned hero) : modern(extended),legacyHero(hero) {}
     template<class... T> void fields(const T &...values) { (put(values), ...); }
     std::uint32_t value() const { return digest.value(); }
