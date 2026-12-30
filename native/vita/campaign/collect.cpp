@@ -195,15 +195,17 @@ Snapshot readParty(const char *path, const Rules &rules, const Installation &gam
 
 int collect(int argc, char **argv)
 {
-    if (argc < 4) {
-        std::fprintf(stderr, "usage: dao_item_collect GAME NEW_PRIVATE.dvi SAVE.das [SAVE.das ...]\n");
+    const bool fresh = argc >= 4 && std::string_view(argv[3]) == "--new-game";
+    if (argc < 4 || (fresh && argc != 4)) {
+        std::fprintf(stderr, "usage: dao_item_collect GAME NEW_PRIVATE.dvi SAVE.das [SAVE.das ...]\n"
+                             "       dao_item_collect GAME NEW_PRIVATE.dvi --new-game\n");
         return 2;
     }
     Installation game(argv[1]);
     Replay pack;
     const auto rules = readRules(game, pack.catalog);
     readEquipment(game, pack.catalog);
-    for (int i = 3; i < argc; ++i) pack.saves.push_back(readParty(argv[i], rules, game));
+    if (!fresh) for (int i = 3; i < argc; ++i) pack.saves.push_back(readParty(argv[i], rules, game));
     const auto bytes = pack.encode();
     require(Replay::decode(bytes).encode() == bytes, "Item replay round trip failed");
     auto *file = std::fopen(argv[2], "wbx");

@@ -47,7 +47,9 @@ std::vector<std::uint8_t> Replay::encode() const
     require(!ids || stats);
     require(!pool || modals);
     require(!stats || pool);
-    out.number(ids ? withIds : stats ? withStats : pool ? withPool : modals ? withModals : magic);
+    // A new campaign needs the installed item rules before a player
+    // exists. Only DVI5 permits an empty snapshot list.
+    out.number(saves.empty() || ids ? withIds : stats ? withStats : pool ? withPool : modals ? withModals : magic);
     out.count(catalog.scripts);
     for (const auto &[id, rule] : catalog.scripts) {
         out.number(id);
@@ -172,7 +174,7 @@ Replay Replay::decode(const Bytes &data)
         }
         catalog.templates.push_back(std::move(entry));
     }
-    for (auto n = in.count(256, 1); n; --n) {
+    for (auto n = in.count(256, format == withIds ? 0 : 1); n; --n) {
         Snapshot save;
         std::set<unsigned> seen;
         if (format == withIds) {

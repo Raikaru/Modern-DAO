@@ -831,6 +831,13 @@ void scripts()
     data.catalog.scripts.try_emplace(10, "allow", decide(1));
     data.catalog.scripts.try_emplace(20, "deny", decide(0));
     data.catalog.templates.push_back({"sample.uti", item.tag, {10, 20, 10}});
+    auto fresh = data.encode();
+    check(fresh.at(3) == '5' && Replay::decode(fresh).saves.empty() &&
+          Replay::decode(fresh).encode() == fresh);
+    for (char version : {'1','2','3','4'}) {
+        fresh[3] = version;
+        reject([&] { Replay::decode(fresh); });
+    }
     data.saves.push_back({{actor}});
     const auto bytes = data.encode();
     const auto parsed = Replay::decode(bytes);
