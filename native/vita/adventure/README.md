@@ -140,12 +140,17 @@ saves. This format does not write to or replace PC saves.
 
 For a private QA run, configure `DAO_AREA_QA_ORIGIN_INPUT` with a local
 controller recording. Each line holds two stick axes in thousandths and
-a zero or one for Cross, or a single menu button. See `encode_route.py`.
+a zero or one for Cross, a single menu button or `attack` for R + Cross.
+See `encode_route.py`.
 The recording is compiled into that QA title only. Clear this option
-before building a normal application. The extended check requires a new
-game, a recruited party member, a story autosave, a walk to another area,
-and a successful reload from each slot. It renders selected frames and
-cannot measure gameplay frame rate.
+before building a normal application. Both extended checks require a new
+game, a recruited party member, a story autosave and a successful reload
+from each slot. The travel check (version 7) requires an area transition.
+Including `attack` selects the encounter check (version 8). It can end
+in the starting area and requires enemy attacks, a hostile death event,
+XP gain and a living hero back in exploration. Check the area count and
+expected enemy count separately for each route. Both render selected
+frames and cannot measure gameplay frame rate.
 
 ## Controls
 

@@ -125,6 +125,36 @@ No script or trigger failed and no order was deferred. Host rendering in
 this test checks submitted frames. It does not exercise the GXM device.
 Autonomous enemy acquisition was still missing in this build.
 
+## Forest wolf encounter
+
+The desktop campaign check at `2b40b8d` used a fresh female Dalish rogue.
+The recording started before the opening conversation. It used 21
+creation inputs and then 2,768 simulation steps and 40 button presses.
+The route stayed in Forest Clearing. There were no injected enemies,
+plot writes, teleports or imported battle saves. The recording and data
+remain private.
+
+| Observation | Desktop campaign |
+| --- | ---: |
+| Player attack orders | 21 |
+| Enemy attacks started | 17 |
+| Enemy impact events | 16 |
+| Successful hostile death callbacks in combat | 2 |
+| Party deaths | 0 |
+| Hero XP gain | 54 |
+| Trigger errors, script errors, deferred orders and missing receivers | 0 |
+| Journal events / encoded event bytes | 2,809 / 494 |
+| Movement after restoring the earlier story autosave | 0.214 m |
+
+An impact event can include a miss. A win required the scripted death
+and XP changes and a return to exploration. Loading the manual save
+reproduced the state digest. This first conversion used the original
+primary weapon meshes through one logical weapon change. Subsequent
+packs include a separate alternate set for each class. Combat outcomes
+and button counts can change with the available clips and order handling.
+The check renders only selected frames, so its runtime provides no FPS
+estimate.
+
 ## Reproduction
 
 Follow the [new-game conversion instructions](../../native/vita/adventure/README.md#new-dalish-game).

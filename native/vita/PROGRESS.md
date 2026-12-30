@@ -21,7 +21,7 @@ acquisition. Dialogue uses localized text and skips cinematic playback.
 | --- | --- | --- |
 | Character creation | Four class and gender combinations on desktop, female rogue on Vita | More creation choices and other origins |
 | Dalish origin | Recruited Tamlen and reached the Elven Ruins on Vita | Fight through the ruins, return to camp and finish the origin |
-| Combat | Imported battle test with attacks and health loss | Win a campaign encounter with active party and enemy AI |
+| Combat | [Desktop campaign battle](../../evidence/vita/dalish-origin.md#forest-wolf-encounter) with a newly created rogue, Tamlen, two wolves, 54 XP and a return to exploration | Repeat on the handheld and clear subsequent encounters |
 | Save and travel | Restored the two-person party across an entrance on Vita, including a fresh app launch | Verify a save after combat and later area revisits |
 | Ostagar | Daytime area converted on desktop | Reach it through story progression |
 | Performance | Historical scene and traversal measurements below | Resume optimization after integrated gameplay |
