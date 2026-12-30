@@ -166,7 +166,7 @@ std::vector<Vec3> Scene::placeableUsePoints(unsigned record) const
     return points;
 }
 
-void Scene::installPlaceables(const world::Area *placements)
+void Scene::installPlaceables(const world::Area *placements, const std::vector<unsigned> &nonBlocking)
 {
     const auto &d = assets.placeables;
     if (d.objects.empty()) return;
@@ -190,7 +190,9 @@ void Scene::installPlaceables(const world::Area *placements)
             state = it->state;
             active = it->active;
         }
-        changes.push_back({o.record,state,active});
+        // Apply destruction before validating the spawn against this body.
+        const auto cleared=std::find(nonBlocking.begin(),nonBlocking.end(),o.record)!=nonBlocking.end();
+        changes.push_back({o.record,state,active,cleared});
         const float s=std::sin(o.yaw), c=std::cos(o.yaw);
         v.root = {c,-s,0,0, s,c,0,0, 0,0,1,0, o.feet[0],o.feet[1],o.feet[2],1};
         if (m.boxes) {
@@ -212,7 +214,7 @@ void Scene::installPlaceables(const world::Area *placements)
 
 bool Scene::blocks(unsigned index, PlaceableState state) const
 {
-    if (!state.active || placed[index].body==collision::noBody) return false;
+    if (state.clearCollision || !state.active || placed[index].body==collision::noBody) return false;
     const auto &d = assets.placeables;
     return d.track(d.models[d.objects[index].model],state.state,state.state).blocks!=0;
 }
@@ -232,6 +234,7 @@ bool Scene::planPlaceables(const PlaceableChanges &changes, PlaceablePlan &targe
             if (i==world::unknown) return reject(command.record);
             if (command.active) target[i].active = *command.active;
             if (command.state) target[i].state = *command.state;
+            target[i].clearCollision |= command.clearCollision;
         }
     }
     const auto &d = assets.placeables;
@@ -290,10 +293,13 @@ void Scene::applyPlaceables(const PlaceablePlan &target, bool animate)
     for (unsigned i=0; i<target.size(); ++i) {
         auto &v = placed[i];
         const auto next = target[i];
-        if (next.state==v.current.state && next.active==v.current.active) continue;
+        const bool change=next.state!=v.current.state || next.active!=v.current.active;
+        if (!change && next.clearCollision==v.current.clearCollision) continue;
         if (blocks(i,v.current)!=blocks(i,next)) world->setPlacementActive(v.body,blocks(i,next));
-        v.from = animate && v.current.active && next.active ? v.current.state : next.state;
-        v.started = ticks;
+        if (change) {
+            v.from = animate && v.current.active && next.active ? v.current.state : next.state;
+            v.started = ticks;
+        }
         v.current = next;
     }
 }

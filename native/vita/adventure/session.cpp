@@ -345,8 +345,13 @@ bool Session::finishTransition(Renderer *renderer,checkpoint::Arrival *capture)
                 if (const auto it=saved.interactive.find(o.record); it!=saved.interactive.end()) o.interactive=it->second;
             }
         }
+        std::vector<unsigned> nonBlocking;
+        if (found!=states.end()) {
+            for (const auto &[record,hp] : found->second.placeableHealth)
+                if (hp.clearCollision) nonBlocking.push_back(record);
+        }
         replacement=std::make_unique<Scene>(std::move(next),files.maxActors,
-            files.start.placedActors ? &load->target : nullptr);
+            files.start.placedActors ? &load->target : nullptr,nonBlocking);
         if (found!=states.end() && (!found->second.positions.empty() || !found->second.awakened.empty())) {
             Scene::ResidentPositions restore;
             Scene::ResidentWakes wakes;
@@ -509,7 +514,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     auto &state=states.at(name());
     if (effects.partyUpdate) moveFollowers(*effects.partyUpdate);
     const auto wakes=wakesToChange(effects);
-    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() ||
+    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() || !effects.placeableHealth.empty() ||
          !effects.activeChanges.empty() || !effects.positions.empty()) &&
         !current->applyChanges(actorsToChange(effects),objectsToChange(owner,effects),
                                nullptr,nullptr,positionsToChange(effects),wakes))
@@ -526,6 +531,10 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     };
     if (effects.placeableStates.empty() && effects.state) set(owner,*effects.state);
     for (const auto &[id,value] : effects.placeableStates) set(instances.at(id),value);
+    for (const auto &[id,change] : effects.placeableHealth) {
+        const auto record=active.objects.at(instances.at(id)).record;
+        state.placeableHealth[record].merge(change);
+    }
     for (const auto &[id,value] : effects.trapDetections) {
         const auto record=active.objects.at(instances.at(id)).record;
         if (value) state.trapDetections[record]=value;

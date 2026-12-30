@@ -487,7 +487,7 @@ void Session::populate(campaign::AreaContext &c)
         auto info=files.rules.describePlaceable(active,active.objects.at(where->second));
         if (info && files.saved) {
             // A saved object's current HP can differ from its template.
-            // The maximum still comes from the area / UTP.
+            // Start with the template maximum until a live script overrides it.
             const auto &rows=files.saved->objects;
             const auto row=std::find_if(rows.begin(),rows.end(),
                                         [id](const auto &o){ return o.id==id; });
@@ -498,6 +498,11 @@ void Session::populate(campaign::AreaContext &c)
                     throw campaign::UnsupportedScript("Invalid saved placeable health");
                 info->health=int(health);
             }
+        }
+        if (info) {
+            const auto &changes=states.at(name()).placeableHealth;
+            const auto found=changes.find(active.objects.at(where->second).record);
+            if (found!=changes.end()) found->second.apply(*info);
         }
         return info;
     };
@@ -648,6 +653,10 @@ Scene::PlaceableChanges Session::objectsToChange(unsigned index, const campaign:
     };
     if (effects.placeableStates.empty() && effects.state) set(index,*effects.state);
     for (const auto &[id,next] : effects.placeableStates) set(instances.at(id),next);
+    for (const auto &[id,hp] : effects.placeableHealth) if (hp.clearCollision) {
+        const auto record=active.objects.at(instances.at(id)).record;
+        if (scene().hasPlaceable(record)) changes.push_back({record,{},{},true});
+    }
     for (const auto &[id,enabled] : effects.activeChanges) {
         const auto source=instances.find(id);
         if (source==instances.end()) continue;
@@ -668,6 +677,12 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
         if (target==instances.end() || value<0 ||
             active.objects.at(target->second).type!=world::Type::placeable)
             throw campaign::UnsupportedScript("Invalid placeable state target");
+    }
+    for (const auto &[id,hp] : effects.placeableHealth) {
+        const auto target=instances.find(id);
+        if (target==instances.end() || active.objects.at(target->second).type!=world::Type::placeable ||
+            (!hp.current && !hp.maximum) || (hp.clearCollision && !hp.current))
+            throw campaign::UnsupportedScript("Invalid placeable health change");
     }
     for (const auto &change : effects.trapDetections) {
         const auto target=instances.find(change.first);
@@ -787,7 +802,7 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
             throw campaign::UnsupportedScript("Missing activation target");
     }
     const auto wakes=wakesToChange(effects);
-    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() ||
+    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() || !effects.placeableHealth.empty() ||
          !effects.activeChanges.empty() || !effects.positions.empty()) &&
         !scene().canApplyChanges(actorsToChange(effects),objectsToChange(index,effects),
                                  nullptr,nullptr,positionsToChange(effects),wakes))

@@ -14,6 +14,7 @@
 #include "plots.h"
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -71,6 +72,23 @@ struct Placeable {
     const InstanceName *popup{};
     std::optional<int> health, maxHealth;
     Treasure treasure;
+};
+// Script writes narrow to signed SHORT even when the saved overlay is
+// wider. A missing value leaves the source ARE/UTP or save field intact.
+struct PlaceableHealth {
+    std::optional<std::int16_t> current, maximum;
+    bool clearCollision{};
+    void merge(const PlaceableHealth &later)
+    {
+        if (later.current) current=later.current;
+        if (later.maximum) maximum=later.maximum;
+        clearCollision |= later.clearCollision;
+    }
+    void apply(Placeable &target) const
+    {
+        if (current) target.health=*current;
+        if (maximum) target.maxHealth=*maximum;
+    }
 };
 struct Transition {
     std::string area, waypoint;
@@ -385,6 +403,7 @@ struct AreaEffects {
     // state above remains the owner's final value for standalone consumers.
     std::vector<std::pair<unsigned,int>> placeableStates;
     std::map<unsigned,int> trapDetections;
+    std::map<unsigned,PlaceableHealth> placeableHealth;
     std::optional<bool> interactive;
     std::vector<StringWrite> strings;
     std::vector<RealWrite> reals;

@@ -179,6 +179,11 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
         if (modern) d.fields(a.perception.stealthCountdown,a.perception.pendingHostility,a.bodyBags,a.decayDelays);
         d.fields(a.audio,a.registered);
         if (modern && !a.trapDetections.empty()) d.fields(a.trapDetections);
+        if (modern && !a.placeableHealth.empty()) {
+            d.fields(0x314c4850u,unsigned(a.placeableHealth.size())); // PHL1
+            for (const auto &[record,hp] : a.placeableHealth)
+                d.fields(record,hp.current,hp.maximum,hp.clearCollision);
+        }
         if (modern && !a.volumes.empty()) {
             d.fields(unsigned(a.volumes.size()));
             for (const auto &[id,v] : a.volumes)

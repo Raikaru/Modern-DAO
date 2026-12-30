@@ -49,7 +49,8 @@ public:
     // Build collision, check the spawn and derive render data without
     // disturbing a live GPU scene. Call upload once after staging succeeds.
     explicit Scene(AssetPack pack, unsigned maxActors = Population::capacity,
-                   const world::Area *placements = nullptr);
+                   const world::Area *placements = nullptr,
+                   const std::vector<unsigned> &nonBlocking = {});
     void upload(Renderer &renderer);
     void reset();
     void tick(Input input, Physics::Clock clock = nullptr, float movementRate = 1.f);
@@ -178,6 +179,8 @@ public:
         unsigned record;
         std::optional<unsigned> state;
         std::optional<bool> active;
+        // A destroyed object can remain visible and lootable until its animation ends.
+        bool clearCollision{};
     };
     using PlaceableChanges = std::vector<PlaceableChange>;
     bool hasPlaceable(unsigned record) const;
@@ -307,6 +310,7 @@ private:
     struct PlaceableState {
         unsigned state = 0;
         bool active = false;
+        bool clearCollision = false;
     };
     struct Placeable {
         collision::BodyId body = collision::noBody;
@@ -316,7 +320,7 @@ private:
     };
     using PlaceablePlan = std::vector<PlaceableState>;
     unsigned placeableIndex(unsigned record) const;
-    void installPlaceables(const world::Area *placements);
+    void installPlaceables(const world::Area *placements, const std::vector<unsigned> &nonBlocking);
     bool planPlaceables(const PlaceableChanges &, PlaceablePlan &, unsigned *refusedRecord) const;
     bool checkPlaceables(const PlaceablePlan &, const ResidentPlan &,
                         unsigned *refusedResident, unsigned *refusedRecord, bool staging = false,

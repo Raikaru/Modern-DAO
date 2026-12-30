@@ -127,6 +127,24 @@ health value from a save takes precedence. `GETHEALTH`, `GETMAXHEALTH`,
 when a script needs placeable health. Keep preview-only DAWs outside
 the input directory when collecting areas.
 
+`SETHEALTH` and `SETMAXHEALTH` stage independent signed 16-bit writes to
+placeables. Subsequent commands in the same event see those values.
+The session stores committed changes by area record so that they survive
+a return trip. An empty container stops accepting interaction at zero
+health. Where the appearance requests removal on death, Box3D clears
+its blocker independently of visibility. Animated destruction and delayed
+object removal still require the animation callback. This change does
+not dispatch new placeable spawn events.
+
+For creatures, the original `SetMaxHealth` method writes to the current
+depletable property without the usual health notification. The campaign
+test exercises this difference and checks that the total stays unchanged.
+
+The optional arrival image appends a `PHL1` section only after a placeable
+health edit. Sessions with no edits preserve the existing image and state
+digest. As with other optional image data, a rejected trailer leaves the
+controller journal available for complete replay.
+
 The desktop collector round-tripped 5,581 placeable records across
 227 of the 238 installed campaign areas, including 28 in the Dalish
 Camp. This section added 51,300 bytes. Comparison against the previous
@@ -160,6 +178,13 @@ change of −20 on its test actor. Full-route checks are in the
   supplies dynamic occupancy. Movement proceeds through the normal
   collision controller. The original engine stores occupancy as
   counters on the grid, so crowded cells can select different points.
+- `COMMANDJUMPTOLOCATION` queues the destination, facing and area. The
+  current scene resolves a safe landing for a resident when the order
+  runs. A blocked search leaves the original position and yaw intact.
+  Cross-area jumps and actors without resident slots still defer.
+- Duration 5 visuals persist through ordinary effect removal. If death
+  owns the top animation when one is applied, the record persists without
+  starting the visual.
 - Held conjuration visuals start by effect ID and release the hold on
   their first animation tick. Interrupts remove matching ability and
   visual rows together. `ActiveEffects::alpha` returns the product of

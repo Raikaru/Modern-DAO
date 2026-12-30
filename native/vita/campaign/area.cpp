@@ -108,7 +108,8 @@ enum AreaCommand {
     GetAutoRemoveKey = 154, GetKeyRequired = 155, GetKeyTag = 156, GetPickLockLevel = 157,
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
-    GetHealth = 233, GetMaxHealth = 235, IsDead = 237, ClearAmbientDialogs = 626,
+    GetHealth = 233, SetHealth = 234, GetMaxHealth = 235, SetMaxHealth = 236,
+    IsDead = 237, ClearAmbientDialogs = 626,
     PlaySound = 477, PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485,
     GetCreatureTreasureCategory = 315, GetPlaceableTreasureCategory = 817, GetPlaceableTreasureRank = 818,
     ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, GetNameStrRef = 838, SetPosition = 22,
@@ -2501,6 +2502,45 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!context.defaultDialog) throw UnsupportedScript("Missing object dialogue lookup");
         return context.defaultDialog(id);
     }
+    void setHealth(unsigned id,int value,bool maximum)
+    {
+        if (!ccObject(id)) return;
+        const auto hp=std::int16_t(value);
+        if (creature(id)) {
+            // CCCreature::SetMaxHealth writes SetCurrent directly on the
+            // property, bypassing NotifyPropertyChanged. It does not set base.
+            using namespace ScriptConst;
+            if (!maximum) {
+                changeProperty(id,PROPERTY_DEPLETABLE_HEALTH,PROPERTY_VALUE_CURRENT,hp,false);
+            } else {
+                if (!context.statistics) throw UnsupportedScript("Missing creature property definitions");
+                context.statistics->write(context,out.propertyChanges,id,PROPERTY_DEPLETABLE_HEALTH,
+                                          PROPERTY_VALUE_CURRENT,hp,false,immortal(id));
+            }
+            return;
+        }
+        if (owner(id).type!=ScriptConst::OBJECT_TYPE_PLACEABLE) return;
+        if (out.placeableHealth.size()>=512 && !out.placeableHealth.count(id))
+            throw UnsupportedScript("Placeable health change limit");
+        auto &change=out.placeableHealth[id];
+        if (maximum) {
+            change.maximum=hp;
+            return;
+        }
+        change.current=hp;
+        if (hp>0) return;
+        // CCPlaceable::SetCurrentHealth keeps nonempty containers lootable.
+        // Neither later healing nor raising maximum HP restores interaction.
+        const auto *items=context.inventoryOf(id);
+        if (!items || items->list(id,0,0,{},false,&edits(*items)).empty()) {
+            if (id==context.owner.id) out.interactive=false;
+            else out.interactionChanges.emplace_back(id,false);
+        }
+        if (context.worksheets && context.appearance) {
+            const auto appearance=context.appearance(id);
+            change.clearCollision |= context.worksheets->number(0x5d,int(appearance),0x1deaa1ea).value_or(0)!=0;
+        }
+    }
     int health(unsigned id,bool maximum=false) const
     {
         if (creature(id)) {
@@ -2514,6 +2554,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         if (id == ~0u || !ccObject(id) || owner(id).type != ScriptConst::OBJECT_TYPE_PLACEABLE)
             return -1;
+        if (const auto it=out.placeableHealth.find(id); it!=out.placeableHealth.end()) {
+            const auto value=maximum ? it->second.maximum : it->second.current;
+            if (value) return *value;
+        }
         // The live lookup can include a save overlay for the current
         // placeable too. A zero is an explicit destroyed state.
         auto row = context.lookupPlaceable ? context.lookupPlaceable(id) : std::nullopt;
@@ -4150,6 +4194,12 @@ public:
             arity(1); vm.StackPushInteger(!defaultDialog(object()).empty()); break;
         case BeginConversation:
             vm.StackPushInteger(beginConversation(argc)); break;
+        case SetHealth: case SetMaxHealth: {
+            arity(2);
+            const auto target=object();
+            setHealth(target,integer(),id==SetMaxHealth);
+            break;
+        }
         case GetHealth: case GetMaxHealth: case IsDead: {
             arity(1);
             const auto target = object();

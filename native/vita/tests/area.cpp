@@ -363,11 +363,22 @@ void placeableActivation()
            "hidden door retained collision or use points");
     scene.prepare(frame,960,544);
     expect(frame.batches.empty(),"hidden door retained a draw");
+    expect(scene.setPlaceableActive(7,true) && hit() &&
+           !scene.applyChanges({},{{7,{},{},true},{8,0,{}}}) && hit(),
+           "rejected destruction cleared collision");
+    expect(scene.applyChanges({},{{7,{},{},true}}) && !hit() && advance().feet.y>3.9f &&
+           scene.placeableUsePoints(7).size()==2 && pose()[13]==2,
+           "destroyed door lost its model or retained collision");
+    expect(scene.setPlaceableState(7,1) && scene.setPlaceableState(7,0) && !hit(),
+           "door state change restored destroyed collision");
     area.objects[0].appearance = 11;
     invalid([&] { Scene wrongOwner(pack,Population::capacity,&area); });
     area.objects[0].appearance = 10;
     pack.header.spawn[1] = 2;
     invalid([&] { Scene occupied(pack,Population::capacity,&area); });
+    Scene cleared(pack,Population::capacity,&area,{7});
+    expect(!cleared.physics().ray({0,0,.8f},{0,4,0},4) && cleared.placeableUsePoints(7).size()==2,
+           "arrival did not restore destroyed collision before checking spawn");
     area.objects[0].active = 0;
     Scene saved(pack,Population::capacity,&area);
     expect(!saved.setPlaceableActive(7,true),"door activated over the player");

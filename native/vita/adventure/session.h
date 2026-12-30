@@ -219,6 +219,7 @@ private:
         unsigned id = world::unknown;
         std::map<unsigned, unsigned> ids, states, interactive, active;
         std::map<unsigned,int> trapDetections;
+        std::map<unsigned,campaign::PlaceableHealth> placeableHealth;
         std::map<unsigned,campaign::AbilityVolume> volumes;
         std::map<unsigned,Vec3> positions;
         std::set<unsigned> awakened;

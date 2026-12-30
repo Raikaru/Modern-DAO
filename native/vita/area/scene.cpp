@@ -121,7 +121,8 @@ Scene::Scene(AssetPack pack, Renderer &renderer, unsigned maxActors, const world
     upload(renderer);
 }
 
-Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
+Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements,
+             const std::vector<unsigned> &nonBlocking)
     : assets(std::move(pack)), world(assets.makePhysics()), actorLimit(maxActors)
 {
     // The QA zero-actor mode remains a solo rendering baseline. A
@@ -132,7 +133,7 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
     if (actorLimit) followers.resize(assets.partySize()-1);
     avatar.resize(assets.meshes.size());
     populate(placements);
-    installPlaceables(placements);
+    installPlaceables(placements,nonBlocking);
     for (auto index : recruits) {
         auto &v = visitors.at(index);
         v.active = true;

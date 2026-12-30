@@ -1330,6 +1330,69 @@ void propertyEffects(const Worksheets &tables)
     check(effects.abilityUpkeepCost(5)==20,"Removed effects no longer contribute upkeep");
 }
 
+void healthCommands(const Worksheets &tables)
+{
+    CombatState combat;
+    auto ctx=fixture(combat);
+    Inventory inventory;
+    ctx.inventory=&inventory;
+    ctx.worksheets=&tables;
+    ctx.appearance=[](unsigned id) { return id==9 ? 1u : 2u; };
+    ScriptObject door,box;
+    door.id=9;
+    box.id=10;
+    door.type=box.type=OBJECT_TYPE_PLACEABLE;
+    ctx.lookupObject=[&](unsigned id) { return id==9 ? &door : id==10 ? &box : nullptr; };
+    ctx.lookupPlaceable=[](unsigned) {
+        Placeable p;
+        p.health=19;
+        p.maxHealth=50;
+        return p;
+    };
+    auto &holder=inventory.holders[10];
+    holder.type=OBJECT_TYPE_PLACEABLE;
+    holder.backpack={77};
+    inventory.items[77].id=77;
+    AreaEvent trigger{1019,5};
+    trigger.objects={9,10};
+    const auto changes=Program()
+        .integer(65537).eventArg(0).call(236,2)
+        .eventArg(0).call(233,1).record("current")
+        .eventArg(0).call(235,1).record("maximum")
+        .integer(65535).eventArg(0).call(234,2)
+        .eventArg(0).call(237,1).record("dead")
+        .eventArg(0).call(677,1).record("disabled")
+        .integer(0).eventArg(1).call(234,2)
+        .eventArg(1).call(233,1).record("zero")
+        .integer(7).self(false).call(236,2)
+        .run(ctx,trigger);
+    check(changes.locals.size()==5 && changes.locals[0].value==19 && changes.locals[1].value==1 &&
+          changes.locals[2].value && !changes.locals[3].value && changes.locals[4].value==0,
+          "Staged placeable health reads");
+    const auto &hp=changes.placeableHealth.at(9);
+    check(changes.placeableHealth.size()==2 && hp.current==-1 && hp.maximum==1 && hp.clearCollision &&
+          !changes.placeableHealth.at(10).clearCollision && changes.interactionChanges.size()==1 &&
+          changes.interactionChanges.front()==std::make_pair(9u,false),"Placeable health side effects");
+    PlaceableHealth merged=hp;
+    merged.merge(changes.placeableHealth.at(10));
+    Placeable overlay;
+    merged.apply(overlay);
+    check(overlay.health==0 && overlay.maxHealth==1 && merged.clearCollision,
+          "Retained maximum and collision across current-only update");
+
+    PropertyState stats(std::vector<PropertyDefinition>{{7,PROPERTY_TYPE_DEPLETABLE,0,0,100}});
+    ctx.statistics=&stats;
+    ctx.property=[](unsigned,int,int mode) { return mode==PROPERTY_VALUE_MODIFIER ? 0.f : 30.f; };
+    const auto actor=Program().integer(10).self().call(236,2)
+        .self().call(233,1).record("health")
+        .self().call(235,1).record("maximum")
+        .integer(8).self().call(234,2)
+        .self().call(233,1).record("current").run(ctx);
+    check(actor.placeableHealth.empty() && actor.locals[0].value==10 &&
+          actor.locals[1].value==30 && actor.locals[2].value==8,
+          "Creature health setter updates current property only");
+}
+
 void healthCrossings(const Worksheets &tables)
 {
     CombatState combat;
@@ -1500,6 +1563,8 @@ void applyDeath()
     worksheet::Book book;
     book[2] = {"Appearance",{{worksheetHash("id"),false},{0x98bfb469,false}},
                {{1,{1u,0u}},{2,{2u,3u}}}};
+    book[0x5d] = {"Placeables",{{worksheetHash("id"),false},{0x1deaa1ea,false}},
+                  {{1,{1u,1u}},{2,{2u,0u}}}};
     book[0xcd] = {"DeathHints",{{worksheetHash("id"),false},{0x406341be,false}},{{11,{11u,53u}}}};
     book[0x77] = {"OtherHints",{{worksheetHash("id"),false},{0x406341be,false}},{{17,{17u,91u}}}};
     for (const auto id : {0x66,0x67}) {
@@ -1513,6 +1578,7 @@ void applyDeath()
     Worksheets tables(fixtureFile.path.string());
     bodyBags(tables);
     propertyEffects(tables);
+    healthCommands(tables);
     healthCrossings(tables);
     defeat(tables);
     regeneration(tables);

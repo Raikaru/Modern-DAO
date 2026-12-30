@@ -220,6 +220,42 @@ class EntryCodec : public Records<EntryCodec,true> {
         fields(v.object,v.effect,v.holder,v.creator,v.row,v.ability,v.handler,
                v.at,v.radius,v.width,v.length,v.rectangular,v.initial,v.members);
     }
+    void put(c::PlaceableHealth &hp)
+    {
+        fields(hp.current,hp.maximum,hp.clearCollision);
+        wire::require((hp.current || hp.maximum) && (!hp.clearCollision || hp.current));
+    }
+    // Keep the DAE1 layout byte-identical for sessions which never wrote
+    // placeable health. Old readers reject a new, nonempty trailer and can
+    // restore these saves through the original journal.
+    void placeableHealth(Session &s)
+    {
+        unsigned marker=0x314c4850,areas=0; // PHL1
+        if (reading()) {
+            if (pos==bytes.size()) return;
+            fields(marker,areas);
+            wire::require(marker==0x314c4850 && areas && areas<=s.states.size());
+            for (unsigned i=0;i<areas;++i) {
+                std::string name;
+                put(name);
+                const auto it=s.states.find(name);
+                wire::require(it!=s.states.end() && it->second.placeableHealth.empty());
+                auto &changes=it->second.placeableHealth;
+                put(changes);
+                wire::require(!changes.empty() && changes.size()<=it->second.ids.size());
+                for (const auto &[record,hp] : changes) wire::require(it->second.ids.count(record));
+            }
+        } else {
+            for (const auto &entry : s.states)
+                if (!entry.second.placeableHealth.empty()) ++areas;
+            if (!areas) return;
+            fields(marker,areas);
+            for (auto &[key,area] : s.states) if (!area.placeableHealth.empty()) {
+                auto name=key;
+                fields(name,area.placeableHealth);
+            }
+        }
+    }
     void put(Session::State &v)
     {
         fields(v.id,v.ids,v.states,v.interactive,v.active,v.positions,v.locals,v.plotGivers,
@@ -273,6 +309,7 @@ class EntryCodec : public Records<EntryCodec,true> {
                s.hint,s.requests,s.requestedDialog,s.seen,s.selectedResponse,s.totals);
         unsigned page=unsigned(s.bagPage),selection=unsigned(s.bagSelection);
         fields(page,selection);
+        placeableHealth(s);
         if (reading()) {
             Orders::Update update;
             update.sequence=sequence;
