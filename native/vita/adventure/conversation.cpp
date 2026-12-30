@@ -68,7 +68,10 @@ bool Session::talks(unsigned index) const
     const auto &o=active.objects[index];
     if (!o.active || o.type!=world::Type::creature || !speakerPosition(index)) return false;
     const auto *b=active.behavior(index);
-    return b && b->conversation && !world::equal(active.text(b->conversation),"none");
+    if (!b || !b->conversation || world::equal(active.text(b->conversation),"none")) return false;
+    const auto &ids=states.at(name()).ids;
+    auto it=ids.find(o.record);
+    return it==ids.end() || !incapacitated(it->second);
 }
 
 campaign::DialogNearest Session::dialogLookup() const

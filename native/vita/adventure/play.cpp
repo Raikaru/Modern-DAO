@@ -94,6 +94,18 @@ bool Play::use(unsigned index,unsigned slot)
     return result;
 }
 
+bool Play::quickAttack()
+{
+    try {
+        const auto target=active->attackTarget();
+        if (target) return attack(*target);
+        active->say("NO VISIBLE ENEMY");
+    } catch (const campaign::UnsupportedScript &error) {
+        active->say(error.what());
+    }
+    return false;
+}
+
 bool Play::attack(unsigned index)
 {
     const auto result=active->attack(index);

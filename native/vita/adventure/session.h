@@ -87,11 +87,16 @@ struct Progress {
     unsigned npcMoves = 0, npcBlocked = 0, npcAttacks = 0, npcImpacts = 0;
     unsigned modeChanges = 0, storeRequests = 0;
     unsigned healthDrops = 0, combatTransitions = 0;
+    unsigned hostileDeaths = 0, partyDeaths = 0, weaponChanges = 0;
+    unsigned casts = 0, castImpacts = 0;
     float healthLost = 0;
     unsigned openingEvents=0, openingInstructions=0, skippedCutscenes=0;
     unsigned creationRequests=0, createdHeroes=0;
     unsigned areaEnter=0, areaSpecial=0, areaPreExit=0, areaPostExit=0, areaExit=0;
     unsigned joined=0, departed=0, heartbeats=0, autosaveRequests=0;
+    unsigned perceptionChecks=0, appearances=0, disappearances=0;
+    unsigned spawns=0;
+    unsigned placeableChanges=0;
 };
 
 // Executes one gameplay session. The renderer and its GXM context stay on
@@ -154,6 +159,11 @@ public:
         bool inReach, visible;
     };
     std::optional<Target> nearest() const;
+    std::optional<Vec3> lootPosition(unsigned index) const;
+    bool incapacitated(unsigned id) const;
+    std::optional<float> experience(unsigned id) const;
+    bool capturedOnDeath() const { return deathCaptured; }
+    unsigned deathHint() const { return deathHintRef; }
     // Position of a visible party member or a uniquely bound resident.
     std::optional<Vec3> speakerPosition(unsigned index) const;
     // Submit a use by index within the active area. This still checks range,
@@ -162,6 +172,8 @@ public:
     // A controller and the recorded-input host use the same action path.
     // Candidates use live actor IDs, current groups and saved equipment.
     std::vector<Target> opponents();
+    std::optional<unsigned> attackTarget();
+    void combatOverlay(Frame &frame);
     bool attack(unsigned index);
     const Orders &actorOrders() const { return commands; }
 
@@ -195,11 +207,16 @@ private:
         unsigned id = world::unknown;
         std::map<unsigned, unsigned> ids, states, interactive, active;
         std::map<unsigned,Vec3> positions;
+        std::set<unsigned> awakened;
         std::map<unsigned, campaign::Locals> locals;
         std::map<unsigned, bool> plotGivers;
         campaign::Teams teams;
         std::optional<campaign::Inventory> equipment;
         campaign::PerceptionState perception;
+        // A body bag references the original creature's drops. Keep its
+        // world position separate from the corpse's animation or decay.
+        std::map<unsigned,campaign::ScriptLocation> bodyBags;
+        std::map<unsigned,int> decayDelays;
         std::map<std::pair<campaign::AreaAudioChange::Kind,std::string>,int> audio;
         bool registered=false;
     };
@@ -261,6 +278,8 @@ private:
     std::map<unsigned,Heartbeat> heartbeats;
     std::map<unsigned,int> packages,aiLevels;
     std::set<unsigned> changedScripts;
+    std::set<unsigned> spawned;
+    std::set<unsigned> weaponTrails;
     std::optional<std::vector<unsigned>> selection;
     std::optional<int> decayMs;
     void checkFollowers(const campaign::AreaEffects &effects) const;
@@ -285,6 +304,9 @@ private:
     std::map<unsigned,Posture> postures;
     std::optional<float> leaderTurn;
     int gameMode=0, previousMode=0;
+    bool deathCaptured{};
+    unsigned deathHintRef{~0u};
+    std::map<unsigned,unsigned> regenerationMs;
     std::optional<int> nextMode;
     std::deque<int> modeRequests;
     std::deque<unsigned> storeRequests;
@@ -326,6 +348,12 @@ private:
     void crossings();
     void deliver();
     bool roomsVisible(unsigned observer,unsigned target) const;
+    campaign::ScriptVector formationPosition(unsigned actor,unsigned slot,
+                                              const campaign::ScriptLocation &anchor) const;
+    Vec3 leaderDirection{};
+    void advancePerception();
+    void advanceRegeneration();
+    void spawnAreaCreatures();
     void actorEvent(unsigned id,campaign::AreaEvent event);
     std::optional<MotionActor> animationActor(unsigned id) const;
     campaign::GroupMember membership(const campaign::AreaContext &ctx,unsigned id) const;
@@ -335,6 +363,7 @@ private:
     void advanceCommands(Input &input);
     void updateOrder(unsigned id,Input &input);
     void advanceAttack(unsigned id,Input &input);
+    void advanceAbility(unsigned id,Input &input);
     void swingEvents(unsigned id, MotionActor actor);
     void bowEvents(unsigned id,MotionActor actor,Input &input);
     void checkBow(MotionActor actor) const;
@@ -351,6 +380,7 @@ private:
     void advanceWeapon(unsigned id,RunningOrder &action,MotionActor actor);
     void updatePostures(const campaign::AreaEffects &effects);
     void advanceMove(unsigned id,RunningOrder &action,Input &input);
+    void advancePath(unsigned id,RunningOrder &action,Input &input);
     struct Body {
         MotionActor rig;
         Vec3 feet;
@@ -366,6 +396,8 @@ private:
     std::vector<unsigned> commandActors;
     void refreshMenu();
     bool talks(unsigned index) const;
+    bool takeLoot(unsigned index);
+    void applyDeath(const campaign::AreaEffects &);
     bool startConversation(unsigned index);
     campaign::DialogNearest dialogLookup() const;
     void converse(Exchange next,campaign::DialogTurn turn);
@@ -388,6 +420,7 @@ private:
     void validate(unsigned index, campaign::AreaEffects &effects);
     Scene::ResidentChanges actorsToChange(const campaign::AreaEffects &effects) const;
     Scene::ResidentPositions positionsToChange(const campaign::AreaEffects &effects) const;
+    Scene::ResidentWakes wakesToChange(const campaign::AreaEffects &effects) const;
     Scene::PlaceableChanges objectsToChange(unsigned owner, const campaign::AreaEffects &effects) const;
     bool dispatch(unsigned index, campaign::AreaEffects effects);
     void say(const char *text);

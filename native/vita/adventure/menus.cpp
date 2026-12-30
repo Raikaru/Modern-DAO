@@ -52,7 +52,7 @@ void Session::pause()
         {"Inventory",inventory()!=nullptr,inventory() ?
             "Inspect the shared backpack and equipped items" : "No inventory snapshot available"},
         {"Attack",inventory() && files.tables && controlled()==leaderId(),
-            "Choose a hostile target for the controlled hero"}
+            "Pick a target or use R + Cross during play"}
     };
     if (slotsEnabled) {
         rows.push_back({"Save game",true,"Save progress on this device"});
@@ -78,6 +78,8 @@ void Session::partyMenu(bool picking)
             member.followerState==ScriptConst::FOLLOWER_STATE_AVAILABLE ? "Available" : "Unavailable";
         if (focus) role+="  /  Controlled";
         if (member.followerState==ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE) role+="  /  Locked";
+        if (const auto xp=experience(member.id); xp && *xp>=0)
+            role+="  /  XP "+std::to_string(static_cast<int>(*xp));
         // Keep the saved composition until the full actor, equipment and
         // animation systems can add and remove actors together.
         rows.push_back({name,false,std::move(role)});
@@ -219,7 +221,7 @@ void Session::press(Panel::Key button)
             else {
                 menu=Menu::info;
                 panel.openText("Controls","Left stick   Walk\nRight stick   Look\nL / R   Zoom\n"
-                    "Cross   Interact\nStart   Pause\nCircle   Back\nSquare   Change display\n"
+                    "Cross   Interact\nR + Cross   Attack\nStart   Pause\nCircle   Back\nSquare   Change display\n"
                     "Left / Right   Internal resolution\nL + Square   Toggle display rate");
             }
             return;

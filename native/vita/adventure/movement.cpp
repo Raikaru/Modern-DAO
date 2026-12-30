@@ -62,6 +62,68 @@ bool Session::visible(const Body &from,const Body &to) const
     return scene().interactionVisible(start,delta,world::unknown,to.placement(),from.placement());
 }
 
+campaign::ScriptVector Session::formationPosition(unsigned id,unsigned slot,
+                                                 const campaign::ScriptLocation &anchor) const
+{
+    // PartyFollow::WouldBeLocation uses the normal walking formation,
+    // even when the current area was entered with a tighter arrangement.
+    struct Offset { float side,forward; };
+    constexpr Offset walk[]={{-1.5f,-1.f},{1.5f,-1.f},{0,-2.5f},{-1.5f,-4.f},{1.5f,-4.f},
+                             {-3,-2},{3,-2},{-1,-3},{1,-3},{-3.5f,-1},{3.5f,-1}};
+    const auto source=body(id);
+    if (!source) throw campaign::UnsupportedScript("Missing formation actor");
+    const auto member=partySlot(id);
+    const auto cap=port::physics::creatureCapsule(source->height,source->radius,member.has_value());
+    const auto &grid=scene().pack().placeables.navigation;
+    const auto &world=scene().physics();
+    const auto p=anchor.position;
+    Vec3 goal{p.x,p.y,p.z};
+    if (slot<std::size(walk)) {
+        auto dir=anchor.direction();
+        if (controlled()==leaderId() && std::hypot(leaderDirection.x,leaderDirection.y)>=.99f)
+            dir={leaderDirection.x,leaderDirection.y,0};
+        const auto angle=std::atan2(dir.x,dir.y);
+        const auto s=std::sin(angle), c=std::cos(angle);
+        goal.x+=walk[slot].side*c+walk[slot].forward*s;
+        goal.y+=walk[slot].forward*c-walk[slot].side*s;
+    }
+    auto clear=[&](Vec3 point) {
+        for (unsigned i=0;i<renderedPartySize();++i) {
+            if (member && *member==i) continue;
+            const auto other=body(files.party.party[i].id);
+            if (other && capsulesOverlap(point,cap,other->feet,
+                    port::physics::creatureCapsule(other->height,other->radius,true))) return false;
+        }
+        return true;
+    };
+    auto project=[&](Vec3 candidate) -> std::optional<campaign::ScriptVector> {
+        if (!grid.empty()) {
+            const auto z=grid.clearHeight(candidate.x,candidate.y,cap.radius*.5f);
+            if (!z) return {};
+            candidate.z=*z;
+        }
+        const auto foot=world.standAt(candidate,cap);
+        if (!foot || !clear(*foot)) return {};
+        return campaign::ScriptVector{foot->x,foot->y,foot->z};
+    };
+    if (auto point=project(goal)) return *point;
+    // CCArea::NearestFree first searches back towards the leader, then
+    // widens the search perpendicular to that direction by half a cell.
+    const float distance=std::hypot(p.x-goal.x,p.y-goal.y);
+    const float dx=distance>0 ? (p.x-goal.x)/distance : 1, dy=distance>0 ? (p.y-goal.y)/distance : 0;
+    const float step=grid.empty() ? cap.radius : grid.header().cell*.5f;
+    const float radius=slot<std::size(walk) ? 2.f : 4.f;
+    const auto rings=step>0 ? int(radius/step) : 0;
+    for (int i=1;i<=rings;++i) {
+        const Vec3 line{goal.x+dx*step*i,goal.y+dy*step*i,goal.z};
+        if (i==1) if (auto point=project(line)) return *point;
+        for (int j=-i;j<=i;++j) {
+            if (auto point=project({line.x-dy*step*j,line.y+dx*step*j,line.z})) return *point;
+        }
+    }
+    return {goal.x,goal.y,goal.z};
+}
+
 bool Session::turnActor(const Body &a,float yaw,Input &input)
 {
     if (std::abs(std::remainder(yaw-a.yaw,6.28318530718f))<.001f) return true;
@@ -107,10 +169,7 @@ void Session::approach(unsigned id,const Body &a,Vec3 goal,float gap,Input &inpu
     const float seconds=(ticks%3==0 ? 34 : 33)*.001f;
     const auto change=8.f*seconds;
     order.speed+=std::clamp(target-order.speed,-change,change);
-    const auto scale=std::min(gap,order.speed*seconds)/length;
-    const auto moved=a.rig.role==MotionActor::Role::companion ?
-        current->movePartyMember(a.rig.index+1,scale*dx,scale*dy,order.run) :
-        current->moveResident(a.rig.index,scale*dx,scale*dy,order.run);
+    const auto moved=current->moveToward(a.rig,goal,std::min(gap,order.speed*seconds),order.run);
     if (moved.accepted && std::hypot(moved.feet.x-a.feet.x,moved.feet.y-a.feet.y)>.0001f)
         ++totals.npcMoves;
     else ++totals.npcBlocked;

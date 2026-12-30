@@ -89,6 +89,15 @@ void Session::updateFollowers(const campaign::AreaEffects &effects)
 
     for (const auto &[id,change] : effects.actorUpdates) {
         if (change.eventScript) changedScripts.insert(id);
+        // Preserve the event's presentation state across interrupted actions.
+        // The GXM backend does not draw the ribbon yet.
+        if (change.weaponTrail && animationActor(id)) {
+            if (*change.weaponTrail) weaponTrails.insert(id);
+            else weaponTrails.erase(id);
+        }
+        if (change.statue) {
+            if (const auto rig=animationActor(id)) current->setStatue(*rig,*change.statue);
+        }
         if (change.heartbeat) {
             if (*change.heartbeat>0) heartbeats[id]={*change.heartbeat,0};
             else heartbeats.erase(id);

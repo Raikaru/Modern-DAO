@@ -14,7 +14,7 @@ public:
     enum class Action { none, save, load };
     // Slot 0 is reserved for autosaves explicitly requested by scripts.
     static constexpr unsigned automatic=0;
-    static constexpr unsigned revision=1;
+    static constexpr unsigned revision=2; // live perception, combat, death and regeneration
 
     Play(Files files,std::string localDirectory);
     Session &game() { return *active; }
@@ -25,6 +25,7 @@ public:
     Action press(Key button);
     bool use(unsigned index,unsigned slot=0);
     bool attack(unsigned index);
+    bool quickAttack();
 
     bool recording() const { return bool(journal); }
     unsigned events() const { return journal ? journal->events() : 0; }

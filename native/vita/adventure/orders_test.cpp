@@ -86,6 +86,19 @@ void arrows()
     check(rejected && invalid.phase==Arrow::Phase::held && random.state==1,
           "Invalid target consumed an arrow or visual random word");
     auto hit=held;
+    auto talent=held;
+    talent.record={};
+    talent.cast=CastRecord{42,3,1,20,~0u,{6,0,0}};
+    talent.fire({},{6,0,0},.3f,random);
+    check(talent.tracking && random.state==1,"Cast result treated as an attack miss");
+    talent.advance({3,0,0},true);
+    const auto packet=talent.impact(301);
+    const auto &impact=packet.event;
+    check(impact.creator==301 && impact.target==10 && packet.recipient==10 &&
+          impact.type==EVENT_TYPE_ABILITY_CAST_IMPACT && impact.script=="ability_core" &&
+          impact.objects==std::vector<unsigned>{10,~0u,20} && impact.integers==std::vector<int>{42,3} &&
+          impact.vectors.size()==2 && impact.vectors[0]==ScriptVector{3,0,0},
+          "Lost ability data at projectile contact");
     hit.fire({},{6,0,0},.3f,random);
     check(random.state==1 && hit.tracking,"Normal shot scattered");
     hit.advance(hit.segment({}),false);

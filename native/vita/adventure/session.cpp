@@ -2,6 +2,7 @@
 #include "area/actor_bindings.h"
 #include "campaign/actor_templates.h"
 #include "campaign/party.h"
+#include "campaign/perception.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -182,6 +183,12 @@ void Session::stage(const std::string &key, const std::string &tag,
         for (unsigned i=1;i<area.objects.size();++i) {
             const auto &o=area.objects[i];
             if (o.type!=world::Type::creature) continue;
+            const auto local=placedActorResource(key,o.record);
+            if (!local.empty() && files.hasScene(local)) {
+                if (auto guest=placedEncounter(area,i,files.scenes(local),key))
+                    selection.encounters.push_back(std::move(*guest));
+                continue;
+            }
             const auto rig=templateActorResource(area.text(o.tag));
             if (!files.hasScene(rig)) continue;
             if (auto guest=placedEncounter(area,i,files.scenes(rig)))
@@ -305,16 +312,20 @@ bool Session::finishTransition(Renderer *renderer)
         }
         replacement=std::make_unique<Scene>(std::move(next),files.maxActors,
             files.start.placedActors ? &load->target : nullptr);
-        if (found!=states.end() && !found->second.positions.empty()) {
+        if (found!=states.end() && (!found->second.positions.empty() || !found->second.awakened.empty())) {
             Scene::ResidentPositions restore;
+            Scene::ResidentWakes wakes;
             for (unsigned i=1;i<area.objects.size();++i) {
                 const auto pos=found->second.positions.find(area.objects[i].record);
-                if (pos==found->second.positions.end()) continue;
+                const bool wake=found->second.awakened.count(area.objects[i].record);
+                if (pos==found->second.positions.end() && !wake) continue;
                 const auto slot=placedResidentFor(area,i,replacement->pack().population);
                 if (slot==world::unknown) throw std::runtime_error("Missing returning actor");
-                restore.push_back({slot,pos->second});
+                if (wake) wakes.push_back(slot);
+                if (pos!=found->second.positions.end()) restore.push_back({slot,pos->second});
             }
-            if (!replacement->setResidentPositions(restore)) throw std::runtime_error("Blocked returning actor");
+            if (!replacement->applyChanges({},{},nullptr,nullptr,restore,wakes))
+                throw std::runtime_error("Blocked returning actor");
         }
     } catch (const std::exception &) {
         // A bad file or blocked spawn does not retire the old graphics,
@@ -349,6 +360,7 @@ bool Session::finishTransition(Renderer *renderer)
     }
     active=std::move(load->target);
     current=std::move(replacement);
+    leaderDirection={};
     if (files.createdInventory && totals.loaded) {
         files.party.area=destination;
         files.createdInventory->area=files.party.areaId=state.id;
@@ -358,6 +370,19 @@ bool Session::finishTransition(Renderer *renderer)
         }
     }
     activate();
+    // Re-entering an area reconstructs its scene from the installed pack.
+    // Weapon choice and statue changes belong to the actor across maps.
+    auto restoreActor=[this](unsigned id) {
+        const auto *items=equipmentFor(id);
+        if (!items) return;
+        const auto &holder=items->holders.at(id);
+        if (const auto rig=animationActor(id)) {
+            if (holder.statue) current->setStatue(*rig,true);
+            if (holder.activeSet==1) current->setWeaponSet(*rig,1);
+        }
+    };
+    for (const auto &[id,index] : instances) restoreActor(id);
+    for (const auto &member : files.party.party) restoreActor(member.id);
     ++totals.loaded;
     messageTicks=0;
     if (profile) arrive();
@@ -423,17 +448,24 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
 {
     auto &state=states.at(name());
     if (effects.partyUpdate) moveFollowers(*effects.partyUpdate);
-    if ((effects.state || !effects.activeChanges.empty() || !effects.positions.empty()) &&
+    const auto wakes=wakesToChange(effects);
+    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() ||
+         !effects.activeChanges.empty() || !effects.positions.empty()) &&
         !current->applyChanges(actorsToChange(effects),objectsToChange(owner,effects),
-                               nullptr,nullptr,positionsToChange(effects)))
+                               nullptr,nullptr,positionsToChange(effects),wakes))
         throw std::logic_error("ACTIVATION CHANGED AFTER VALIDATION");
+    for (const auto slot : wakes)
+        for (const auto &[i,resident] : residents)
+            if (resident==slot) state.awakened.insert(active.objects.at(i).record);
     for (const auto &[id,pos] : effects.positions)
         state.positions[active.objects.at(instances.at(id)).record]={pos.x,pos.y,pos.z};
-    if (effects.state) {
-        auto &o=active.objects.at(owner);
-        o.state=unsigned(*effects.state);
-        state.states[o.record]=o.state;
-    }
+    auto set=[&](unsigned index,int value) {
+        auto &o=active.objects.at(index);
+        state.states[o.record]=o.state=unsigned(value);
+        ++totals.placeableChanges;
+    };
+    if (effects.placeableStates.empty() && effects.state) set(owner,*effects.state);
+    for (const auto &[id,value] : effects.placeableStates) set(instances.at(id),value);
     if (effects.interactive) {
         auto &o=active.objects.at(owner);
         state.interactive[o.record]=o.interactive=unsigned(*effects.interactive);
@@ -478,6 +510,20 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     for (const auto &op : effects.objectLocals) variables(op.object).objects[lower(op.name)]=op.value;
     for (const auto &op : effects.reals) variables(op.object).reals[lower(op.name)]=op.value;
     for (const auto &op : effects.strings) variables(op.object).strings[lower(op.name)]=op.value;
+    // JoinPartyInventory may transfer a personal balance. Apply it to the
+    // original owner before moving the actor and equipment to the party.
+    for (const auto &op : effects.moneyChanges) {
+        if (op.shared) files.party.money=op.apply(*files.party.money);
+        else {
+            auto &global=files.saved ? files.saved->inventory.value() : files.createdInventory.value();
+            auto &items=global.holders.count(op.actor) ? global : state.equipment.value();
+            auto &gold=items.holders.at(op.actor).money;
+            gold=op.apply(gold);
+        }
+    }
+    for (const auto &[id,pos] : effects.bodyBags) state.bodyBags[id]=pos;
+    for (const auto &[id,change] : effects.actorUpdates)
+        if (change.decayDelayMs) state.decayDelays[id]=*change.decayDelayMs;
     if (effects.partyUpdate || !effects.actorUpdates.empty()) updateFollowers(effects);
     if (effects.requestAutoSave) ++totals.autosaveRequests;
     map.apply(effects.map,active.text(active.objects.front().tag));
@@ -485,6 +531,8 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     hostility.apply(effects.groupChanges);
     progression.apply(effects);
     state.teams.apply(effects.teamChanges);
+    if (files.rules.perception && (!effects.memberships.empty() || !effects.groupChanges.empty()))
+        campaign::notifyPerception(state.perception,context(leaderId()),effects);
     state.perception.apply(effects.perception);
     // Keep area sound switch state separate from one-shot requests. No
     // playback device is opened by the portable campaign interpreter.
@@ -508,6 +556,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     updatePostures(effects);
     if (effects.requestedGameMode) nextMode=effects.requestedGameMode;
     for (int request : effects.queuedGameModes) modeRequests.push_back(request);
+    applyDeath(effects);
     for (unsigned store : effects.openStores) storeRequests.push_back(store);
     totals.storeRequests+=unsigned(effects.openStores.size());
     if (effects.pause) {
@@ -517,11 +566,19 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
             menu=Menu::none;
         }
     }
+    // A level-up can temporarily reset health to the worksheet minimum.
+    // Only the committed change is a drop, never the intermediate writes.
+    std::map<unsigned,std::pair<float,float>> health;
     for (const auto &op : effects.propertyChanges)
-        if (op.id==ScriptConst::PROPERTY_DEPLETABLE_HEALTH && op.previous.current>op.next.current) {
+        if (op.id==ScriptConst::PROPERTY_DEPLETABLE_HEALTH)
+            health.try_emplace(op.owner,op.previous.current,op.next.current).first->second.second=op.next.current;
+    for (const auto &entry : health) {
+        const auto [before,after]=entry.second;
+        if (before>after) {
             ++totals.healthDrops;
-            totals.healthLost+=op.previous.current-op.next.current;
+            totals.healthLost+=before-after;
         }
+    }
     if (statistics) statistics->apply(effects.propertyChanges);
     for (const auto &[id,value] : effects.plotGivers) state.plotGivers[id]=value;
     livePlots.apply(effects.plotChanges);
@@ -533,8 +590,6 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
             if (id==~0u || id==actor) { talking.reset(); break; }
     }
     if (effects.beginDialog) requestedDialog=std::move(effects.beginDialog);
-    for (const auto &op : effects.moneyChanges)
-        files.party.money=op.apply(*files.party.money);
     for (const auto &[id,value] : effects.interactionChanges) {
         if (files.party.findActor(id)) partyInteraction[id]=value;
         if (!instances.count(id)) continue;
@@ -577,7 +632,9 @@ Session::Target Session::measure(unsigned index) const
     const auto &o=active.objects.at(index);
     const auto &physics=scene().physics();
     const auto feet=physics.feet();
-    const auto target=speakerPosition(index).value_or(Vec3{o.feet.x,o.feet.y,o.feet.z});
+    auto location=lootPosition(index);
+    if (!location) location=speakerPosition(index);
+    const auto target=location.value_or(Vec3{o.feet.x,o.feet.y,o.feet.z});
     const Vec3 delta{target.x-feet.x,target.y-feet.y,target.z-feet.z};
     const float xy=std::hypot(delta.x,delta.y);
     const float d=std::hypot(xy,delta.z);
@@ -602,7 +659,7 @@ std::optional<Session::Target> Session::nearest() const
     if (busy() || !current) return found;
     for (unsigned i=1; i<active.objects.size(); ++i) {
         const auto &o=active.objects[i];
-        if (!offered(o,0) && !talks(i)) continue;
+        if (!offered(o,0) && !lootPosition(i) && !talks(i)) continue;
         auto t=measure(i);
         if (!found || (t.visible && !found->visible) ||
             (found->visible==t.visible && t.distance<found->distance)) found=t;
@@ -614,14 +671,16 @@ bool Session::use(unsigned index, unsigned slot)
 {
     if (busy() || paused() || !current || index>=active.objects.size()) return false;
     const auto &o=active.objects[index];
-    const bool speak=slot==0 && talks(index);
-    if (!speak && !offered(o,slot)) return false;
+    const bool loot=slot==0 && lootPosition(index).has_value();
+    const bool speak=slot==0 && !loot && talks(index);
+    if (!loot && !speak && !offered(o,slot)) return false;
     const auto t=measure(index);
     if (!t.inReach || !t.visible) {
         say(t.inReach ? "VIEW BLOCKED" : "MOVE CLOSER");
         return false;
     }
     try {
+        if (loot) return takeLoot(index);
         if (speak) return startConversation(index);
         const auto id=live(index);
         auto input=context(id);
@@ -665,7 +724,21 @@ void Session::tick(Input controls, Physics::Clock clock)
     combat.tickCooldowns(1.f/30);
     // Adjacent floor differences of the 30 Hz clock sum to exactly
     // 1000 ms per second, including when frames are skipped.
-    if (files.effects) files.effects->discardFinished(ticks%3==0 ? 34 : 33);
+    if (files.effects) {
+        try {
+            const auto due=files.effects->advance(ticks%3==0 ? 34 : 33,[&](unsigned id) {
+                return instances.count(id) || files.party.findActor(id);
+            });
+            if (!due.empty()) {
+                dispatch(world::unknown,files.rules.scripts.expire(context(leaderId()),due));
+                if (busy() || paused() || requestedDialog) return;
+            }
+        } catch (const std::runtime_error &error) {
+            failure=error.what();
+            ++totals.eventErrors;
+            say("CAMPAIGN EFFECT UNAVAILABLE");
+        }
+    }
     if (requestedDialog) {
         // The original mode change takes effect after the calling
         // script returns. Keep the new turn out of that transaction.
@@ -685,7 +758,14 @@ void Session::tick(Input controls, Physics::Clock clock)
     if (busy() || paused() || requestedDialog) return;
     advanceCommands(controls);
     if (busy() || paused() || requestedDialog) return;
-    if (leaderTurn) {
+    if (incapacitated(leaderId())) {
+        // A downed actor may finish a scripted sequence, but cannot walk,
+        // issue formation orders or interact through the direct controls.
+        controls.right=controls.forward=0;
+        controls.inspect=controls.order=controls.reset=false;
+        controls.face.reset();
+        leaderTurn.reset();
+    } else if (leaderTurn) {
         if (!controls.face) controls.face=leaderTurn;
         if (std::abs(std::remainder(*leaderTurn-scene().leaderFacing(),6.28318530718f))<.001f ||
             std::hypot(controls.forward,controls.right)>.001f)
@@ -693,9 +773,16 @@ void Session::tick(Input controls, Physics::Clock clock)
     }
     const bool interact=controls.inspect;
     controls.inspect=false;
+    const auto start=current->physics().feet();
     current->tick(controls,clock);
+    const auto finish=current->physics().feet();
+    const auto dx=finish.x-start.x, dy=finish.y-start.y;
+    const auto step=std::hypot(dx,dy);
+    leaderDirection=step>.0001f ? Vec3{dx/step,dy/step,0} : Vec3{};
     advanceMissiles();
     advanceHeartbeats();
+    advancePerception();
+    advanceRegeneration();
     crossings();
     if (interact && !busy() && !paused() && !requestedDialog) {
         if (const auto t=nearest()) use(t->index);

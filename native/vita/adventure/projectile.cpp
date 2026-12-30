@@ -61,8 +61,8 @@ ArrowProfile ArrowProfile::load(const campaign::AreaContext &ctx,unsigned id,con
 
 void Arrow::fire(V from,V target,float space,VisualRandom &visual)
 {
-    if (phase!=Phase::held || owner==~0u || record.target==~0u ||
-        record.result==ScriptConst::COMBAT_RESULT_INVALID)
+    if (phase!=Phase::held || owner==~0u || targetId()==~0u ||
+        (cast ? !cast->ability : record.result==ScriptConst::COMBAT_RESULT_INVALID))
         throw campaign::UnsupportedScript("No arrow loaded");
     if (!std::isfinite(space) || space<0)
         throw campaign::UnsupportedScript("Invalid launcher clearance");
@@ -74,7 +74,7 @@ void Arrow::fire(V from,V target,float space,VisualRandom &visual)
     clearance=space+1.2f;
     speed=profile.initial;
     direction=path.normalized();
-    if (record.result==ScriptConst::COMBAT_RESULT_MISS) {
+    if (!cast && record.result==ScriptConst::COMBAT_RESULT_MISS) {
         const auto backward=scale(direction,-1);
         const auto normal=cross(backward,{0,0,1}).normalized();
         const float angle=-float(visual.next()%180)*.017453279346227646f;
@@ -108,7 +108,7 @@ void Arrow::advance(Vector end,bool obstructed)
     if (!std::isfinite(moved)) throw campaign::UnsupportedScript("Invalid arrow position");
     distance+=moved;
     position=end;
-    if (obstructed && record.result!=ScriptConst::COMBAT_RESULT_MISS)
+    if (obstructed && !cast && record.result!=ScriptConst::COMBAT_RESULT_MISS)
         record.result=ScriptConst::COMBAT_RESULT_BLOCKED;
     if (obstructed || moved<1.e-6f || delta(destination,end).magnitude()<.01f)
         phase=Phase::arrived;
@@ -117,9 +117,19 @@ void Arrow::advance(Vector end,bool obstructed)
 campaign::Signal Arrow::impact(unsigned projectileId) const
 {
     if (phase!=Phase::arrived) throw std::logic_error("Premature arrow impact");
-    if (projectileId==~0u || projectileId==record.target || projectileId==owner)
+    if (projectileId==~0u || projectileId==targetId() || projectileId==owner)
         throw std::logic_error("Missing or reused projectile ID");
     campaign::AreaEvent event;
+    if (cast) {
+        event.type=ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT;
+        event.script="ability_core";
+        event.creator=projectileId;
+        event.target=owner;
+        event.objects={owner,cast->item,cast->target};
+        event.integers={cast->ability,cast->result};
+        event.vectors={position,direction};
+        return {owner,owner,std::move(event),0};
+    }
     event.type=ScriptConst::EVENT_TYPE_ATTACK_IMPACT;
     event.creator=projectileId;
     event.target=record.target;

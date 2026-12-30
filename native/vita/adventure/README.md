@@ -155,6 +155,7 @@ cannot measure gameplay frame rate.
 | L or R | Zoom, or change page in a panel |
 | Cross | Use an object or talk to a visible character in reach, confirm a choice |
 | L + Cross | Issue the explorer's companion order |
+| R + Cross | Attack the current visible enemy, or the nearest visible enemy if the old target is gone |
 | Start | Pause and inspect party, map, controls and inventory, attack, save or load |
 | Up or Down | Navigate a panel |
 | Circle | Go back. Hold outside a panel to exit |

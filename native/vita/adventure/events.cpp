@@ -356,13 +356,23 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
         fallback=active.text(active.objects.at(index).script);
     ctx.handler=campaign::eventHandler(ctx,event,fallback);
     if (ctx.handler.empty()) return;
+    // Record the actor's allegiance before the death handler can remove or
+    // retag it. Damage indicators and zero health alone are not death events.
+    const bool died=event.type==ScriptConst::EVENT_TYPE_DEATH;
+    const bool member=died && partySlot(id).has_value();
+    const bool enemy=died && !member && gameMode==ScriptConst::GM_COMBAT &&
+        hostility.hostile(membership(ctx,id),membership(ctx,leaderId()));
     auto effects=files.rules.scripts.dispatch(ctx,event);
     dispatch(index,std::move(effects));
+    totals.partyDeaths+=unsigned(member);
+    totals.hostileDeaths+=unsigned(enemy);
     ++totals.actorEvents;
 }
 
 void Session::populate(campaign::AreaContext &c)
 {
+    c.combat=&combat;
+    c.worksheets=files.tables.get();
     commands.bind(c);
     c.previewPendingCount=[this](unsigned id,const campaign::AreaEffects &pending) {
         if (!files.tables) throw campaign::UnsupportedScript("Missing command worksheet");
@@ -383,7 +393,6 @@ void Session::populate(campaign::AreaContext &c)
                 return command.type==executeEffect;
             });
     };
-    c.combat=&combat;
     c.combatRandom=visual.state;
     c.gameMode=gameMode;
     c.previousGameMode=previousMode;
@@ -392,6 +401,7 @@ void Session::populate(campaign::AreaContext &c)
         return combatPose(id,pending);
     };
     c.perception=&states.at(name()).perception;
+    c.hasBodyBag=[this](unsigned id) { return states.at(name()).bodyBags.count(id)!=0; };
     c.roomsVisible=[this](unsigned first,unsigned second) { return roomsVisible(first,second); };
     c.modelLod=[this](unsigned id) {
         const auto actor=animationActor(id);
@@ -404,6 +414,14 @@ void Session::populate(campaign::AreaContext &c)
     if (files.definition.packages) c.packages=&*files.definition.packages;
     c.worldSeconds=int(ticks/30);
     c.location=[this](unsigned id) { return location(id); };
+    c.formationPosition=[this](unsigned id,unsigned slot,const campaign::ScriptLocation &at) {
+        return formationPosition(id,slot,at);
+    };
+    c.lookupPlaceable=[this](unsigned id) -> std::optional<campaign::Placeable> {
+        const auto where=instances.find(id);
+        if (where==instances.end()) return {};
+        return files.rules.describePlaceable(active,active.objects.at(where->second));
+    };
     c.safePosition=[this](unsigned id,campaign::ScriptVector requested,bool formation)
         -> std::optional<campaign::ScriptVector> {
         const auto actor=instances.find(id);
@@ -447,7 +465,6 @@ void Session::populate(campaign::AreaContext &c)
     c.bank=files.programs.get();
     files.definition.bindCutscenes(c);
     c.skipCutscenes=true;
-    c.worksheets=files.tables.get();
     c.hostility=&hostility;
     c.progression=&progression;
     c.inventory=inventory();
@@ -508,6 +525,27 @@ Scene::ResidentChanges Session::actorsToChange(const campaign::AreaEffects &effe
     return changes;
 }
 
+Scene::ResidentWakes Session::wakesToChange(const campaign::AreaEffects &effects) const
+{
+    // A simulated corpse is a living creature. The authored wake script clears
+    // its spawn state and removes the effect that held it on the floor.
+    Scene::ResidentWakes result;
+    for (auto it=effects.locals.rbegin();it!=effects.locals.rend();++it) {
+        if (!world::equal(it->name,"CREATURE_SPAWN_DEAD")) continue;
+        const auto found=instances.find(it->object);
+        if (found==instances.end() || !simulatesDeath(active,active.objects.at(found->second)))
+            continue;
+        const auto later=[&](const auto &op) {
+            return op.object==it->object && world::equal(op.name,it->name);
+        };
+        if (it->value || std::any_of(effects.locals.rbegin(),it,later)) continue;
+        const auto slot=residents.find(found->second);
+        if (slot==residents.end()) throw campaign::UnsupportedScript("Missing standing actor");
+        if (scene().isResidentProne(slot->second)) result.push_back(slot->second);
+    }
+    return result;
+}
+
 Scene::ResidentPositions Session::positionsToChange(const campaign::AreaEffects &effects) const
 {
     Scene::ResidentPositions changes;
@@ -523,10 +561,12 @@ Scene::ResidentPositions Session::positionsToChange(const campaign::AreaEffects 
 Scene::PlaceableChanges Session::objectsToChange(unsigned index, const campaign::AreaEffects &effects) const
 {
     Scene::PlaceableChanges changes;
-    if (effects.state) {
-        const auto record=active.objects.at(index).record;
-        if (scene().hasPlaceable(record)) changes.push_back({record,unsigned(*effects.state),{}});
-    }
+    auto set=[&](unsigned target,int next) {
+        const auto record=active.objects.at(target).record;
+        if (scene().hasPlaceable(record)) changes.push_back({record,unsigned(next),{}});
+    };
+    if (effects.placeableStates.empty() && effects.state) set(index,*effects.state);
+    for (const auto &[id,next] : effects.placeableStates) set(instances.at(id),next);
     for (const auto &[id,enabled] : effects.activeChanges) {
         const auto &o=active.objects.at(instances.at(id));
         if (o.type==world::Type::placeable && scene().hasPlaceable(o.record))
@@ -540,14 +580,24 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     if ((effects.state || effects.interactive) &&
         (index>=active.objects.size() || active.objects[index].type!=world::Type::placeable))
         throw campaign::UnsupportedScript("Missing placeable for state update");
+    for (const auto &[id,value] : effects.placeableStates) {
+        const auto target=instances.find(id);
+        if (target==instances.end() || value<0 ||
+            active.objects.at(target->second).type!=world::Type::placeable)
+            throw campaign::UnsupportedScript("Invalid placeable state target");
+    }
     if (effects.cutscene || effects.preloadCharacterCreation || effects.stage)
         throw campaign::UnsupportedScript("Character stage or movie host required");
     if (effects.beginDialog && (effects.transition || requestedDialog || !effects.beginDialog->graph ||
         (!instances.count(effects.beginDialog->speaker) && !persistent.count(effects.beginDialog->speaker))))
         throw campaign::UnsupportedScript("Invalid concurrent dialogue");
-    for (const auto &op : effects.moneyChanges)
-        if (!op.shared || !files.party.money || !files.party.findActor(op.actor))
+    for (const auto &op : effects.moneyChanges) {
+        if (op.shared ? (!files.party.money || !files.party.findActor(op.actor)) : !equipmentFor(op.actor))
             throw campaign::UnsupportedScript("Missing inventory balance");
+    }
+    for (const auto &[owner,where] : effects.bodyBags)
+        if (!equipmentFor(owner) || where.area!=states.at(name()).id)
+            throw campaign::UnsupportedScript("Missing loot owner or area");
     if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
         if (!inventory()) throw campaign::UnsupportedScript("Missing inventory");
         inventory()->validateChanges(effects.indestructible,effects.capacities,effects.inventoryChanges);
@@ -616,9 +666,11 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     }
     for (const auto &op : effects.activeChanges)
         if (!instances.count(op.first)) throw campaign::UnsupportedScript("Missing activation target");
-    if ((effects.state || !effects.activeChanges.empty() || !effects.positions.empty()) &&
+    const auto wakes=wakesToChange(effects);
+    if ((!wakes.empty() || effects.state || !effects.placeableStates.empty() ||
+         !effects.activeChanges.empty() || !effects.positions.empty()) &&
         !scene().canApplyChanges(actorsToChange(effects),objectsToChange(index,effects),
-                                 nullptr,nullptr,positionsToChange(effects)))
+                                 nullptr,nullptr,positionsToChange(effects),wakes))
         throw campaign::UnsupportedScript("Occupied or unsupported actor or door placement");
     checkFollowers(effects);
 }
@@ -699,6 +751,7 @@ void Session::arrive()
     const auto actor=controlled();
     const auto events=campaign::areaArrival(playerId,id,actor);
     setAreaMode(ScriptConst::GM_LOADING);
+    spawnAreaCreatures();
     posted.emplace(ticks,events.enter);
     setAreaMode(ScriptConst::GM_EXPLORE);
     sendArea(events.special);
@@ -748,7 +801,8 @@ void Session::deliver()
             ++totals.eventErrors;
             say("CAMPAIGN EVENT UNSUPPORTED");
         }
-        if (signal.event.type==ScriptConst::EVENT_TYPE_ATTACK_IMPACT)
+        if (signal.event.type==ScriptConst::EVENT_TYPE_ATTACK_IMPACT ||
+            signal.event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT)
             missiles.erase(signal.event.creator);
     }
 }

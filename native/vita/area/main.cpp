@@ -390,6 +390,13 @@ private:
             overlay.height = sizes[resolution].height;
             overlay.targetHz = fullRate ? 60 : 30;
             auto input = menuInput ? Input{} : pad.sample(displayScene().hasCompanion());
+#ifdef DAO_AREA_CAMPAIGN
+            if (campaign && input.inspect && (pad.down & SCE_CTRL_RTRIGGER)) {
+                input.inspect=false;
+                input.zoom=0;
+                campaign->quickAttack();
+            }
+#endif
             if ((pad.down & SCE_CTRL_LTRIGGER) && (pad.down & SCE_CTRL_SQUARE)) input.zoom = 0;
             inspected |= input.inspect;
             reset |= input.reset;
@@ -447,6 +454,10 @@ private:
             else
 #endif
                 drawHud(frame,displayScene(),overlay);
+#ifdef DAO_AREA_CAMPAIGN
+            if (campaign && overlay.mode==Overlay::Mode::minimal)
+                campaign->game().combatOverlay(frame);
+#endif
             const auto timing = renderer.render(frame);
             waitTime += timing.waitMs;
             if (first) {

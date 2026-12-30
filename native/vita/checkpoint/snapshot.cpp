@@ -43,6 +43,7 @@ class StateDigest {
     }
     void put(Vec3 v) { fields(v.x,v.y,v.z); }
     void put(c::ScriptVector v) { fields(v.x,v.y,v.z); }
+    void put(const c::ScriptLocation &v) { fields(v.area,v.position,v.orientation,v.orientationKnown); }
     void put(const c::Locals &v) { fields(v.integers,v.strings,v.resources,v.objects,v.reals); }
     void put(const c::ScriptObject &v) { fields(v.id,v.tag,v.type,v.active,v.locals); }
     void put(const c::EffectEngineData &v) { fields(v.integers,v.flags,v.floats); }
@@ -50,7 +51,7 @@ class StateDigest {
     {
         fields(v.id,v.creator,v.type,v.durationType,v.durationMs,v.elapsedMs,v.animation,
                v.animationPriority,v.flags,v.ability,v.invalid,v.integers,v.floats,
-               v.objects,v.strings,v.engine);
+               v.objects,v.strings,v.vectors,v.engine);
     }
     void put(const c::ActiveEffects &v)
     {
@@ -61,7 +62,7 @@ class StateDigest {
     {
         const auto &e=v.event;
         fields(v.source,v.recipient,v.delay,e.type,e.creator,e.integers,e.target,e.objects,
-               e.strings,e.script,e.attachedEffect,e.floats,e.vectors);
+               e.strings,e.script,e.attachedEffect,e.floats,e.vectors,e.flags);
     }
     void put(const c::GroupMember &v) { fields(v.group,v.overrideSet,v.overrideValue); }
     void put(const c::TeamMember &v) { fields(v.object,v.type,v.team); }
@@ -122,16 +123,17 @@ class StateDigest {
     void put(const c::AttackHand &v) { fields(v.result,v.target,v.effectId); }
     void put(const c::ThreatEntry &v) { fields(v.enemy,v.amount,v.proximity); }
     void put(const c::Cooldown &v) { fields(v.ability,v.tag,v.duration,v.remaining); }
+    void put(const c::CastRecord &v) { fields(v.ability,v.result,v.targetHook,v.target,v.item,v.location); }
     void put(const c::AttackState &v)
     {
         fields(v.actor,v.target,v.current,v.previous,v.commandResult,v.attackDurationMs,
-               v.aimLoopMs,v.hands,v.impacts,v.threat.entries,v.combatState,v.gore,v.cooldowns);
+               v.aimLoopMs,v.hands,v.impacts,v.threat.entries,v.combatState,v.gore,v.cooldowns,v.cast);
     }
     void put(const Arrow &v)
     {
         const auto &p=v.profile;
         fields(p.ammunition,p.row,p.initial,p.acceleration,p.minimum,p.maximum,p.staticCollision,
-               v.record,v.owner,v.speed,v.distance,v.clearance,v.position,v.direction,v.destination,
+               v.record,v.cast,v.owner,v.speed,v.distance,v.clearance,v.position,v.direction,v.destination,
                v.phase,v.tracking);
     }
 
@@ -150,11 +152,13 @@ class StateDigest {
                v.conditionObject,v.itemTag);
     }
     void put(const c::SavedTactics &v) { fields(v.enabled,v.entries,v.presetIds,v.preset); }
+    void put(const c::RoamState &v) { fields(v.center,v.radius,v.timerMs,v.returning); }
     void put(const c::ItemHolder &v)
     {
         fields(v.type,v.shared,v.activeSet,v.equipped,v.backpack,v.plot,v.capacity,v.eventScript,
                v.disabledEvents,v.orientation,v.combatantType,v.rank,v.classRanks,v.orders,
-               v.nameId,v.nameOverride,v.plotObject,v.packageAI,v.gore,v.tactics,v.templateWeaponsDrawn);
+               v.nameId,v.nameOverride,v.plotObject,v.packageAI,v.gore,v.tactics,v.templateWeaponsDrawn,
+               v.noPermanentDeath,v.itemsScaled,v.statue,v.roam,v.treasureCategory,v.pooledCreature,v.money,v.bodyBagId);
     }
     void put(const c::Inventory &v) { fields(v.module,v.area,v.party,v.holders,v.items,v.templateActors); }
 
@@ -162,7 +166,10 @@ class StateDigest {
     void put(const c::Progression &v)
     {
         const auto &t=v.training;
-        fields(v.levels,v.memberships,v.quickslots,t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
+        fields(v.levels,v.memberships,v.quickslots,v.exploredAreas,v.lookAtEnabled,
+               unsigned(v.achievements.size()));
+        for (const auto &[id,a] : v.achievements) fields(id,a.count,a.unlocked);
+        fields(t.showTutorials,t.completed,t.mode,t.step,t.waitEvent,t.waitArgument);
     }
     void put(const c::TravelState::Location &v)
     {
@@ -231,7 +238,8 @@ std::uint32_t snapshot(const Session &s)
     // 'visual' also supplies the combat random stream and arrow trajectories.
     d.fields(s.name(),s.ticks,s.random.state,s.visual.state,s.floatSeed,s.playerId,
              s.nextId,s.nextEffectId,s.reserved,s.profile,s.files.party);
-    d.fields(s.selection,s.packages,s.changedScripts,s.aiLevels,s.decayMs,unsigned(s.heartbeats.size()));
+    d.fields(s.selection,s.packages,s.changedScripts,s.spawned,s.weaponTrails,s.aiLevels,s.decayMs,
+             s.regenerationMs,unsigned(s.heartbeats.size()));
     for (const auto &[id,h] : s.heartbeats) d.fields(id,h.period,h.elapsed);
     const auto *inventory=s.inventory();
     d.fields(bool(inventory));
@@ -244,7 +252,8 @@ std::uint32_t snapshot(const Session &s)
              s.residents,s.tags.entries(),unsigned(s.states.size()));
     for (const auto &[name,a] : s.states)
         d.fields(name,a.id,a.ids,a.states,a.interactive,a.active,a.positions,a.locals,a.plotGivers,
-                 a.teams.entries(),a.equipment,a.perception.perceived,a.perception.seenByParty,
+                 a.teams.entries(),a.equipment,a.awakened,a.perception.perceived,a.perception.seenByParty,
+                 a.perception.stealthCountdown,a.perception.pendingHostility,a.bodyBags,a.decayDelays,
                  a.audio,a.registered);
     d.fields(unsigned(s.zones.size()));
     for (const auto &zone : s.zones) d.fields(zone.index,zone.inside);
@@ -253,14 +262,15 @@ std::uint32_t snapshot(const Session &s)
     for (const auto &[when,signal] : s.posted) d.fields(when,signal);
 
     d.fields(s.map,s.minimapLinks,s.hostility.entries(),s.progression,s.livePlots.values,
-             s.commands.sequence(),s.commands.actors,s.combat.actors,s.leaderTurn,
+             s.commands.sequence(),s.commands.actors,s.combat.actors,s.leaderTurn,s.leaderDirection,
              unsigned(s.postures.size()));
     for (const auto &[id,p] : s.postures) d.fields(id,p.hands.main,p.hands.off,p.combatTrees);
     d.fields(unsigned(s.missiles.size()));
     for (const auto &[id,m] : s.missiles) d.fields(id,m.area,m.object,m.arrow);
     d.scene(*s.current);
 
-    d.fields(s.gameMode,s.previousMode,s.nextMode,s.modeRequests,s.storeRequests,s.picker,
+    d.fields(s.gameMode,s.previousMode,s.nextMode,s.modeRequests,s.deathCaptured,s.deathHintRef,
+             s.storeRequests,s.picker,
              s.pickerStatus,s.hint,s.requests,s.requestedDialog,s.seen,s.talking.has_value());
     if (s.talking) d.fields(s.talking->speaker,s.talking->target,s.talking->cursor);
     d.fields(s.menu,s.panel.active(),s.selectedResponse,unsigned(s.bagPage),unsigned(s.bagSelection));

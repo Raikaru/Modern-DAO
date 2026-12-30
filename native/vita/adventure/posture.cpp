@@ -85,7 +85,45 @@ void Session::advanceWeapon(unsigned id,RunningOrder &action,MotionActor actor)
 {
     constexpr int wait=0x24, play=0x25, decide=0x30;
     auto &steps=action.subactions;
-    if (steps.empty()) steps=campaign::beginWeaponAction(action.command);
+    if (action.command.type==COMMAND_TYPE_SWITCH_WEAPON_SETS) {
+        // Switching only selects another set of already equipped items.
+        // Preserve their identities and redraw if the old set was drawn.
+        constexpr int change=0x16;
+        if (steps.empty()) {
+            const bool drawn=posture(id).hands.drawn(campaign::AttackSetup::load(context(id),id));
+            steps.resize(drawn ? 2 : 1);
+            steps[0].type=change;
+            steps[0].uninterruptible=true;
+            steps[0].integers=action.command.integers;
+            if (drawn) {
+                steps[1].type=decide;
+                steps[1].uninterruptible=true;
+                steps[1].integers={1};
+            }
+        }
+        if (steps.front().type==change) {
+            auto *inventory=files.saved && files.saved->inventory ? &*files.saved->inventory :
+                            files.createdInventory ? &*files.createdInventory : nullptr;
+            if (!inventory || !inventory->holders.count(id)) {
+                auto &placed=states.at(name()).equipment;
+                inventory=placed ? &*placed : nullptr;
+            }
+            if (!inventory || !inventory->holders.count(id) || steps.front().integers.empty())
+                return deferOrder(id,"Missing weapon set");
+            auto &holder=inventory->holders.at(id);
+            const auto requested=unsigned(steps.front().integers.front());
+            const auto next=requested==~0u ? (holder.activeSet+1)%2 : requested;
+            if (next<2 && next!=holder.activeSet) {
+                holder.activeSet=next;
+                if (!current->setWeaponSet(actor,next)) ++totals.motionFallbacks;
+                postures[id].hands={};
+                ++totals.weaponChanges;
+            }
+            steps.erase(steps.begin());
+            if (steps.empty()) return finishOrder(id,COMMAND_SUCCESSFUL);
+            action.started=ticks;
+        }
+    } else if (steps.empty()) steps=campaign::beginWeaponAction(action.command);
     if (steps.size()>2 || (steps.size()==2 && (steps.front().type!=wait || steps.back().type!=decide)))
         return deferOrder(id,"Unexpected weapon transition");
     if (steps.front().type==wait) {

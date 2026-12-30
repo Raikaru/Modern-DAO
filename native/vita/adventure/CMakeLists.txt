@@ -1,6 +1,7 @@
 add_library(dao_adventure STATIC files.cpp templates.cpp creator.cpp opening.cpp session.cpp events.cpp menus.cpp inventory_menu.cpp
-    conversation.cpp orders.cpp actions.cpp battle.cpp projectile.cpp archery.cpp posture.cpp
-    movement.cpp followers.cpp play.cpp saves.cpp ../checkpoint/snapshot.cpp ../checkpoint/identity.cpp)
+    conversation.cpp orders.cpp actions.cpp battle.cpp projectile.cpp archery.cpp posture.cpp death.cpp
+    combat_hud.cpp combat_view.cpp paths.cpp regeneration.cpp
+    movement.cpp followers.cpp awareness.cpp abilities.cpp play.cpp saves.cpp ../checkpoint/snapshot.cpp ../checkpoint/identity.cpp)
 target_include_directories(dao_adventure PUBLIC .. PRIVATE ../../../source/include)
 target_compile_features(dao_adventure PUBLIC cxx_std_17)
 target_link_libraries(dao_adventure PUBLIC dao_area dao_area_ui dao_creation dao_campaign_world dao_campaign_text
@@ -9,6 +10,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(dao_adventure PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
 endif()
 if(NOT handheld AND BUILD_TESTING)
+    add_executable(dao_combat_hud_test combat_hud_test.cpp)
+    target_link_libraries(dao_combat_hud_test PRIVATE dao_adventure dao_area_simd)
+    add_test(NAME vita_combat_hud COMMAND dao_combat_hud_test)
     add_executable(dao_creator_test creator_test.cpp)
     target_link_libraries(dao_creator_test PRIVATE dao_adventure dao_area_simd)
     add_executable(dao_origin_test origin_test.cpp)

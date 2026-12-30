@@ -29,6 +29,8 @@ struct Arrow {
     enum class Phase { held, flying, arrived };
     ArrowProfile profile;
     campaign::AttackHand record;
+    std::optional<campaign::CastRecord> cast;
+    unsigned targetId() const { return cast ? cast->target : record.target; }
     unsigned owner=~0u;
     float speed=0,distance=0,clearance=0;
     Vector position{},direction{},destination{};

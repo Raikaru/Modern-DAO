@@ -113,7 +113,10 @@ void Session::updateOrder(unsigned id,Input &input)
             return finishOrder(id,COMMAND_FAILED_COMMAND_CLEARED);
         }
     }
-    if (command.type==weaponPosture) return advanceWeapon(id,action,*animationActor(id));
+    if (command.type==weaponPosture || command.type==COMMAND_TYPE_SWITCH_WEAPON_SETS)
+        return advanceWeapon(id,action,*animationActor(id));
+    if (command.type==COMMAND_TYPE_MOVE_TO_POINTS)
+        return advancePath(id,action,input);
     if (action.subactions.size()>1) return deferOrder(id,"Pending multipart subaction");
     const auto *step=action.subactions.empty() ? nullptr : &action.subactions.front();
     if (step && action.stage==RunningOrder::Stage::begin) {
@@ -125,6 +128,9 @@ void Session::updateOrder(unsigned id,Input &input)
         }
     }
     switch (command.type) {
+    case COMMAND_TYPE_USE_ABILITY:
+        if (step) return deferOrder(id,"Pending ability subaction");
+        return advanceAbility(id,input);
     case COMMAND_TYPE_ATTACK:
         if (step) return deferOrder(id,"Pending attack subaction");
         return advanceAttack(id,input);

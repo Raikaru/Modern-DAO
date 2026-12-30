@@ -67,7 +67,8 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
 {
     auto &action=*commands.actors.at(id).action;
     auto &state=combat.actors.at(id);
-    const auto target=state.current->target;
+    const bool ability=action.command.type==ScriptConst::COMMAND_TYPE_USE_ABILITY;
+    const auto target=ability ? action.command.objects.at(0) : state.current.value().target;
     const auto point=aimPoint(target);
     const auto from=aimPoint(id);
     if (!from) return finishOrder(id,ScriptConst::COMMAND_FAILED);
@@ -100,7 +101,7 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
         if (!action.timing.cueDue(ticks-action.started,cue.seconds)) break;
         if (cue.type==loadArrow && action.stage==Stage::aiming) {
             if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
-            if (state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)
+            if (ability ? !state.cast : state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)
                 return finishOrder(id,ScriptConst::COMMAND_FAILED);
             const auto read=context(id);
             const auto setup=campaign::AttackSetup::load(read,id);
@@ -110,24 +111,49 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
             m.arrow.profile=ArrowProfile::load(read,id,setup);
             m.arrow.position=*from;
             m.arrow.destination=*point;
-            m.arrow.record=state.hands[0];
+            if (ability) m.arrow.cast=state.cast;
+            else m.arrow.record=state.hands[0];
             m.object.type=ScriptConst::OBJECT_TYPE_PROJECTILE;
             m.object.active=true;
             action.arrow=m.object.id=allocate();
             missiles.emplace(action.arrow,std::move(m));
             // The projectile owns the attack record from the load event
             // onward. A later hand reset must not erase a flying arrow.
-            state.hands[0]={};
+            if (ability) state.cast.reset();
+            else state.hands[0]={};
             ++totals.loadedArrows;
         }
         if (cue.type==releaseArrow && action.stage==Stage::firing) {
             auto it=missiles.find(action.arrow);
             if (it==missiles.end()) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
+            const auto shot=it->first;
+            if (const auto &cast=it->second.arrow.cast) {
+                campaign::AreaEvent launched;
+                launched.type=ScriptConst::EVENT_TYPE_ABILITY_PROJECTILE_LAUNCHED;
+                launched.script="ability_core";
+                launched.creator=id;
+                launched.objects={id};
+                launched.integers={cast->ability};
+                launched.vectors={cast->location};
+                actorEvent(id,std::move(launched));
+                // Launch handlers can interrupt the active command.
+                auto &queue=commands.actors.at(id);
+                if (!queue.action || queue.action->arrow!=shot) return;
+                it=missiles.find(shot);
+                if (it==missiles.end()) return finishOrder(id,ScriptConst::COMMAND_FAILED);
+            }
+            auto &firing=*commands.actors.at(id).action;
             auto &arrow=it->second.arrow;
-            arrow.fire(*from,point.value_or(arrow.destination),scene().pack().header.radius,visual);
-            action.arrow=world::unknown;
+            const auto caster=body(id);
+            if (!caster) return finishOrder(id,ScriptConst::COMMAND_FAILED);
+            arrow.fire(*from,point.value_or(arrow.destination),caster->radius,visual);
+            firing.arrow=world::unknown;
             ++totals.shots;
             if (!arrow.tracking) ++totals.misses;
+            if (ability) {
+                ++firing.nextCue;
+                return;
+            }
         }
         ++action.nextCue;
     }
@@ -168,7 +194,7 @@ void Session::advanceMissiles()
         }
         if (shot.phase==Arrow::Phase::flying) {
             const auto from=shot.position;
-            auto to=shot.segment(aimPoint(shot.record.target));
+            auto to=shot.segment(aimPoint(shot.targetId()));
             const Vec3 start{from.x,from.y,from.z};
             const Vec3 path{to.x-from.x,to.y-from.y,to.z-from.z};
             bool blocked=false;
