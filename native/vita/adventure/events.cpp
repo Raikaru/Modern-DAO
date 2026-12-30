@@ -677,13 +677,15 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
 
 bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
 {
-    validate(index,effects);
     Orders::Update edits;
     if (effects.nextCommandSequence || !effects.commandEdits.empty() ||
         !effects.orders.empty() || !effects.clearCommands.empty()) {
         if (!files.tables) throw campaign::UnsupportedScript("Missing command worksheet");
         edits=commands.prepare(effects,*files.tables,combat);
+        edits.notifyInterruptions(effects);
     }
+    // Include command cancellation signals in the same bounded commit.
+    validate(index,effects);
     if (effects.transition) {
         const auto request=*effects.transition;
         const auto owner=index==world::unknown ? module.id : live(index);

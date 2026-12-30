@@ -1,6 +1,7 @@
 #include "orders.h"
 #include "campaign/area.h"
 #include "campaign/inventory.h"
+#include "Game/ScriptConstants.h"
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +68,35 @@ bool ActorOrders::add(const campaign::CommandRequest &request, CommandClear mode
     if (request.front) waiting.push_front(request.command);
     else waiting.push_back(request.command);
     return stopped;
+}
+
+std::optional<campaign::Signal> commandComplete(unsigned actor,const campaign::ActorCommand &command,
+                                                 int result)
+{
+    if (!command.signalComplete) return {};
+    const auto target=command.objects.empty() ? ~0u : command.objects.front();
+    campaign::AreaEvent event;
+    event.type=ScriptConst::EVENT_TYPE_COMMAND_COMPLETE;
+    event.creator=event.target=actor;
+    event.integers={command.type,result};
+    event.objects={actor,target};
+    if (command.type==ScriptConst::COMMAND_TYPE_USE_ABILITY)
+        event.integers.push_back(command.integers.empty() ? 0 : command.integers.front());
+    if (result==ScriptConst::COMMAND_FAILED_PATH_ACTION_REQUIRED) event.objects.push_back(~0u);
+    return campaign::Signal{actor,actor,std::move(event)};
+}
+
+void Orders::Update::notifyInterruptions(campaign::AreaEffects &effects) const
+{
+    // CCObject::ForScript_ClearAllCommands ends only the active command.
+    // Commands removed from the waiting list never started. A second
+    // clear in the same handler finds no active command and emits nothing.
+    for (auto id : interrupted) {
+        const auto &command=edited.at(id).previous;
+        if (!command) throw std::logic_error("Missing interrupted command");
+        if (auto event=commandComplete(id,*command,ScriptConst::COMMAND_FAILED_COMMAND_CLEARED))
+            effects.queued.push_back(std::move(*event));
+    }
 }
 
 const ActorOrders *Orders::find(unsigned id) const

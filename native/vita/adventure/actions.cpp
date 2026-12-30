@@ -54,17 +54,9 @@ void Session::finishOrder(unsigned id,int result)
 {
     auto &entry=commands.actors.at(id);
     const auto &command=entry.action->command;
-    const unsigned target=command.objects.empty() ? world::unknown : command.objects.front();
-    if (command.signalComplete) {
+    if (auto done=commandComplete(id,command,result)) {
         if (posted.size()>=4096) throw campaign::UnsupportedScript("Campaign event queue full");
-        campaign::AreaEvent done;
-        done.type=EVENT_TYPE_COMMAND_COMPLETE;
-        done.creator=done.target=id;
-        done.integers={command.type,result};
-        done.objects={id,target};
-        if (command.type==COMMAND_TYPE_USE_ABILITY) done.integers.push_back(at(command.integers,0));
-        if (result==COMMAND_FAILED_PATH_ACTION_REQUIRED) done.objects.push_back(world::unknown);
-        posted.emplace(ticks+1,campaign::Signal{id,id,std::move(done),0});
+        posted.emplace(ticks+1,std::move(*done));
     }
     releaseHeld(id);
     if (auto *state=combat.find(id); state && state->current) combat.finish(id);

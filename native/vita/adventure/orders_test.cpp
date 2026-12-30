@@ -227,6 +227,16 @@ void edits(const Worksheets &rules)
     const auto change=orders.prepare(repeat,rules,combat);
     check(change.interrupted==std::vector<unsigned>{10} && !change.edited.at(10).action,
           "Target change did not interrupt the previous command");
+    change.notifyInterruptions(repeat);
+    check(repeat.queued.size()==1 && repeat.queued.front().source==10 &&
+          repeat.queued.front().recipient==10 && repeat.queued.front().delay==0,
+          "Target change lost the cancellation callback");
+    const auto &event=repeat.queued.front().event;
+    check(event.type==ScriptConst::EVENT_TYPE_COMMAND_COMPLETE && event.creator==10 && event.target==10 &&
+          event.objects==std::vector<unsigned>({10,1}) &&
+          event.integers==std::vector<int>({ScriptConst::COMMAND_TYPE_ATTACK,
+                                            ScriptConst::COMMAND_FAILED_COMMAND_CLEARED}),
+          "Cancellation reported the new command instead of the interrupted action");
     q.action->command.isStatic=true;
     q.waiting.push_back(attack(9,true));
     AreaEffects clear;
@@ -245,6 +255,43 @@ void edits(const Worksheets &rules)
     catch (const UnsupportedScript &) { rejected=true; }
     check(rejected && q.action && q.action->command.isStatic,"Duplicate static clear changed live state");
 }
+
+void cancellations(const Worksheets &rules)
+{
+    Orders orders;
+    auto &queue=orders.actors[10];
+    auto command=attack(17);
+    command.type=ScriptConst::COMMAND_TYPE_USE_ABILITY;
+    command.integers={803};
+    queue.waiting={command,attack(31),attack(32)};
+    queue.start(1);
+    AreaEffects changes;
+    changes.clearCommands={{10,true},{10,true}};
+    changes.orders={{10,attack(19),true,3}};
+    changes.commandEdits={{false,0},{true,0},{false,1}};
+    CombatState combat;
+    auto prepared=orders.prepare(changes,rules,combat);
+    prepared.notifyInterruptions(changes);
+    check(changes.queued.size()==1 && prepared.edited.at(10).waiting.empty(),
+          "Multiple clears or waiting orders duplicated cancellation");
+    const auto &cancelled=changes.queued.front().event;
+    check(cancelled.integers==std::vector<int>({ScriptConst::COMMAND_TYPE_USE_ABILITY,
+                                                ScriptConst::COMMAND_FAILED_COMMAND_CLEARED,803}) &&
+          cancelled.objects==std::vector<unsigned>({10,17}),"Interrupted ability lost its ID or target");
+    orders.commit(std::move(prepared));
+    changes.queued.clear();
+    orders.prepare(changes,rules,combat).notifyInterruptions(changes);
+    check(changes.queued.empty(),"Repeated cancellation of an already finished command");
+    command.signalComplete=false;
+    queue.waiting.push_back(command);
+    queue.start(2);
+    auto silent=orders.prepare(changes,rules,combat);
+    silent.notifyInterruptions(changes);
+    check(silent.interrupted.size()==1 && changes.queued.empty(),"A silent order sent a callback");
+    auto blocked=commandComplete(10,attack(22),ScriptConst::COMMAND_FAILED_PATH_ACTION_REQUIRED);
+    check(blocked && blocked->event.objects==std::vector<unsigned>({10,22,~0u}),
+          "Missing path blocker placeholder");
+}
 } // namespace
 
 int main(int argc,char **argv)
@@ -252,7 +299,11 @@ try {
     waypointOrders();
     arrows();
     queues();
-    if (argc==2) edits(Worksheets(argv[1]));
+    if (argc==2) {
+        Worksheets rules(argv[1]);
+        edits(rules);
+        cancellations(rules);
+    }
     return 0;
 } catch (const std::exception &error) {
     std::fprintf(stderr,"%s\n",error.what());

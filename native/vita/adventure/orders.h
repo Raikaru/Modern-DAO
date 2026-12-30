@@ -71,6 +71,9 @@ struct ActorOrders {
     bool add(const campaign::CommandRequest &request, campaign::CommandClear mode);
 };
 
+std::optional<campaign::Signal> commandComplete(unsigned actor,const campaign::ActorCommand &command,
+                                                 int result);
+
 // Resolve an entire handler against copies of only the queues it affects.
 // A rejected command cannot discard an earlier order or advance the VM.
 class Orders {
@@ -80,6 +83,7 @@ public:
         Queues edited;
         std::vector<unsigned> interrupted;
         std::optional<unsigned> sequence;
+        void notifyInterruptions(campaign::AreaEffects &effects) const;
     };
 
     const ActorOrders *find(unsigned id) const;
