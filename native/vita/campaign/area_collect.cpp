@@ -66,10 +66,10 @@ void readTables(const Installation &game, Interactions &out)
 
 // CCObject::ReadFields reads LocName first from the template, then from
 // the placement. A present but empty placement supersedes its template.
-std::optional<InstanceName> locName(const convert::Gff3 &file, Word record)
+std::optional<InstanceName> locName(const convert::Gff3 &file, Word record, const char *key="LocName")
 {
     const auto fields = file.record(record);
-    const auto it = fields.find("LocName");
+    const auto it = fields.find(key);
     if (it == fields.end()) return {};
     if (it->second.word(0) != 12) throw std::runtime_error("Expected localized placement name");
     const std::size_t offset = it->second.word(8);
@@ -105,9 +105,10 @@ void collectAreas(const Installation &game, const std::string &dir, Interactions
             if (area.configuredLink(obj) && obj.script)
                 handlers.insert(std::string(area.text(obj.script)));
             const bool creature = obj.type == world::Type::creature;
-            if (!creature && obj.type != world::Type::placeable) continue;
-            auto label = locName(placements,obj.record);
-            if (!label && obj.resource) {
+            const bool location = obj.type == world::Type::area;
+            if (!creature && obj.type != world::Type::placeable && !location) continue;
+            auto label = locName(placements,obj.record,location ? "Name" : "LocName");
+            if (!location && !label && obj.resource) {
                 const auto fileName = std::string(area.text(obj.resource)) + (creature ? ".utc" : ".utp");
                 auto [entry,fresh] = templates.try_emplace(fileName);
                 if (fresh && game.contains(fileName)) {
