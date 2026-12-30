@@ -1,6 +1,8 @@
 // Single-cell CPU visibility. No occlusion queries are issued. A plane
 // can reject a volume only if every point is outside that plane.
 #include "visibility.hpp"
+#include "visibility_planes.hpp"
+#include <cstdlib>
 #include "Port/ActiveSlots.h"
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -17,7 +19,7 @@ namespace
 {
 using glm::mat4;
 using glm::vec3;
-using glm::vec4;
+using dao::visibility::Bounds;
 static_assert(sizeof(mat4) == sizeof(Matrix4x4));
 mat4 readMatrix(const Matrix4x4 &m)
 {
@@ -26,15 +28,6 @@ mat4 readMatrix(const Matrix4x4 &m)
     memcpy(&a, &m, sizeof(a));
     return a;
 }
-// Keep the broad phase independent of the handle map and shared model
-// ownership. Model bounds are immutable. Movement updates the transform
-// in place, and flags and cell changes update the corresponding slot.
-struct Proxy
-{
-    mat4 transform{1.f};
-    vec3 center, extent;
-    bool unbounded = false;
-};
 // Cameras and cells are few. Keep their state out of every object and
 // model record. A cell remembers active slots in their original order.
 struct Space
@@ -70,7 +63,9 @@ struct Visibility
     std::recursive_mutex lock;
     std::unordered_map<const ReferenceCount *, std::shared_ptr<Entry>> handles;
     std::vector<Entry *> objects;
-    std::vector<Proxy> bounds;
+    // Slot order follows objects, including swap-removal. Camera queries
+    // can walk the transforms without looking up each shared model.
+    std::vector<Bounds> bounds;
 
     // Swap the same last object into the hole as the original linear
     // search. Preserve slot order for the depth and final callbacks.
@@ -145,22 +140,13 @@ struct Scope
     }
 };
 
-bool intersects(const Proxy &bounds, const mat4 &clip)
+bool usePackedPlanes()
 {
-    if (bounds.unbounded)
-        return true;
-    const auto m = glm::transpose(clip * bounds.transform);
-    const vec4 planes[] = {m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[2], m[3] - m[2]};
-    for (const auto &plane : planes)
-    {
-        vec3 normal(plane);
-        const float dist = glm::dot(normal, bounds.center) + plane.w;
-        // Match the original broad phase, which uses a box around each sphere.
-        const float support = glm::dot(glm::abs(normal), bounds.extent);
-        if (dist + support < -1.e-5f)
-            return false;
-    }
-    return true;
+    static const bool enabled = [] {
+        const char *option = std::getenv("DAO_VIEW_PLANES");
+        return !option || std::strcmp(option, "0") != 0;
+    }();
+    return enabled;
 }
 } // namespace
 void Library::init(LibraryDefs::MatrixFormat, LibraryDefs::Configuration, LibraryDefs::Services *)
@@ -415,10 +401,16 @@ void Camera::resolveVisibility(Commander *sink, int, float) const
     std::vector<Entry *> visible;
     const auto &members = camera.cell->space->members;
     const bool cull = valid && (camera.flags & 1);
-    members.each([&](std::size_t i) {
-        if (!cull || intersects(r->bounds[i], clip))
-            visible.push_back(r->objects[i]);
-    });
+    const auto collect = [&](auto test) {
+        members.each([&](std::size_t i) {
+            if (!cull || test(r->bounds[i], clip))
+                visible.push_back(r->objects[i]);
+        });
+    };
+    if (usePackedPlanes())
+        collect(dao::visibility::intersectsPacked);
+    else
+        collect(dao::visibility::intersects);
     // The main camera needs a depth prepass even without hardware
     // occlusion queries. Its end callback copies depth and clears targets.
     if (camera.flags & 2)
