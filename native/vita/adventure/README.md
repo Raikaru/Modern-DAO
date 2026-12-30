@@ -181,6 +181,16 @@ restore verifies its stored state before accepting input. Use a
 separate private save directory for QA. Leave the option at `full` for
 the single-launch test.
 
+Open problem, seen on hardware on 2026-12-30: the `manual` and `automatic`
+loads of the Dalish entrance save never finish, so neither passes. Replaying
+from the arrival image stops while restoring or entering the second area,
+and not always at the same step. Full replay (image skipped) stops after
+progress 87, about 3584 of 3916 events. A single launch that plays and saves
+the same route passes. No crash dump was found. Ruled out as the sole cause:
+skipping the scene upload, progress-page drawing, the main stack size and the
+progress-file race. A diagnostic second thread never reported, even in a
+control run with a deliberate stall, so whether the process survives is unknown.
+
 Use `DAO_AREA_QA_JOURNEY=stage` for a long origin with a solo ending.
 Version 11 requires evidence that a companion joined and subsequently
 departed when the final party contains only the player. It also records

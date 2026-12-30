@@ -47,7 +47,13 @@ void checkpoint(const std::string &directory, Phase phase, AreaId area, unsigned
     // crash from a power cut or the user closing the app from LiveArea.
     const unsigned char v[] = {'T',1,static_cast<unsigned char>(phase),static_cast<unsigned char>(area),
                                static_cast<unsigned char>(percent)};
-    writeFile(directory + "/stage.bin",v,sizeof v);
+    // The USB station reads this file while the app runs. Overwrite in place:
+    // truncating first exposes an empty file, which the station rejects.
+    const auto path = directory + "/stage.bin";
+    if (auto *file = std::fopen(path.c_str(),"r+b")) {
+        std::fwrite(v,1,sizeof v,file);
+        std::fclose(file);
+    } else writeFile(path,v,sizeof v);
 }
 
 bool parsePreset(std::string_view preset, Preset &result)

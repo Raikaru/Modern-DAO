@@ -13,6 +13,8 @@ extern "C" const char daoQaUsbPolicy[] = "DAOQA1-VCUSB-POWER-1";
 
 extern "C" {
 unsigned int _newlib_heap_size_user = dao::vita::appHeapBytes;
+// Read by vita-elf-create. The default of 256 KiB overflows while a save loads.
+unsigned int sceUserMainThreadStackSize = 2u << 20;
 unsigned int _newlib_stack_size = 1u << 20;
 }
 
