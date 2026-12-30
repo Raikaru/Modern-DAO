@@ -243,6 +243,7 @@ private:
     world::Area active;
     std::unique_ptr<Scene> current;
     bool finishTransition(Renderer *renderer);
+    void refuseTransition();
     std::unique_ptr<Staging> pending;
     campaign::ScriptObject module;
     std::map<std::string, State> states;

@@ -1,4 +1,5 @@
 #include "session.h"
+#include "play.h"
 #include "caption.h"
 #include <algorithm>
 #include <chrono>
@@ -286,7 +287,8 @@ void destination(Session &game, Observer &sink)
 
 // Scripted *controls* against live Box3D, never a direct set-position.
 // The optional private fixture starts at a reciprocal pair of entrances.
-void walk(Session &game, Observer &sink, const std::string &dest, bool refused=false)
+template<class Controls>
+void walk(Session &game, Controls &driver, Observer &sink, const std::string &dest, bool refused=false)
 {
     auto &area=game.area();
     unsigned index=0;
@@ -303,12 +305,12 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
     const auto requested=area.configuredLink(door);
     const std::string target(requested.area), waypoint(requested.waypoint);
     const auto first=game.stream().state;
-    check(!game.use(index) && !game.busy() && first==game.stream().state,
+    check(!driver.use(index) && !game.busy() && first==game.stream().state,
           "used remote link or consumed random input");
     for (unsigned i=0; i<480 && !game.busy(); ++i) {
         if (game.conversing()) {
             frame(game,sink);
-            game.press(ui::Panel::Key::confirm);
+            driver.press(ui::Panel::Key::confirm);
             continue;
         }
         const auto &scene=game.scene();
@@ -321,7 +323,7 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
             controls.right=std::sin(bearing);
             controls.forward=std::cos(bearing);
         }
-        game.tick(controls);
+        driver.tick(controls);
         if (controls.inspect && !game.busy() && !game.paused()) {
             std::printf("use refused: %s\n",game.message() ? game.message() : "no message");
             break;
@@ -334,13 +336,13 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
     check(game.busy(),"failed to reach a scripted departure");
     const auto old=current(game);
     const auto stopped=game.scene().physics().feet();
-    game.tick({1,0});
+    driver.tick({1,0});
     check(current(game)==old && stopped.x==game.scene().physics().feet().x &&
           first==game.stream().state,"input or effects committed while staging");
     if (refused) {
         const auto uploads=sink.uploads;
         const auto before=game.stats();
-        check(!game.finish(sink) && !game.busy() && sink.uploads==uploads,
+        check(!driver.finish(sink) && !game.busy() && sink.uploads==uploads,
               "failed load replaced the live scene");
         const auto p=game.scene().physics().feet();
         check(current(game)==old && p.x==stopped.x && p.y==stopped.y && p.z==stopped.z &&
@@ -351,7 +353,7 @@ void walk(Session &game, Observer &sink, const std::string &dest, bool refused=f
         check(game.nearest() && game.nearest()->visible,"old world did not survive failed load");
         return;
     }
-    check(game.finish(sink),"failed transition read");
+    check(driver.finish(sink),"failed transition read");
     if (const auto *placed=game.placedInventory()) {
         check(game.inventory() && placed->party==game.inventory()->party,
               "area templates use a different party");
@@ -375,7 +377,7 @@ void failures(Files files)
     const fs::path originalAreas=files.areas();
     auto sources=files.catalog;
     const auto source=files.directory;
-    const auto &key=files.start.resource;
+    const auto key=files.start.resource;
     const auto root=fs::temp_directory_path()/
         ("dao-route-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(fs::create_directory(root),"cannot create private staging directory");
@@ -396,22 +398,38 @@ void failures(Files files)
     for (const char *ext : {".bin",".dav",".dpl"}) copy(key,ext);
     files.catalog.clear();
     files.directory=root.string();
-    Observer sink;
-    Session game(std::move(files));
-    check(game.finish(sink),"bad fixture start");
-    const auto &area=game.area();
-    const auto feet=game.scene().physics().feet();
-    const world::Object *closest=nullptr;
-    for (const auto &o : area.objects) {
-        const auto link=area.configuredLink(o);
-        if (link && o.active && !world::equal(link.area,"world_map") &&
-            (!closest || distance(o,feet)<distance(*closest,feet))) closest=&o;
+    // Resolve the real starting position before preparing the disposable
+    // two-area campaign. No files in the original installation are changed.
+    std::string dest,waypoint;
+    {
+        Observer preview;
+        Session start(std::move(files));
+        check(start.finish(preview),"bad fixture start");
+        const auto &area=start.area();
+        const auto feet=start.scene().physics().feet();
+        const world::Object *closest=nullptr;
+        for (const auto &o : area.objects) {
+            const auto link=area.configuredLink(o);
+            if (link && o.active && !world::equal(link.area,"world_map") &&
+                (!closest || distance(o,feet)<distance(*closest,feet))) closest=&o;
+        }
+        check(closest,"no fixture departure");
+        const auto link=area.configuredLink(*closest);
+        dest=link.area;
+        waypoint=link.waypoint;
     }
-    check(closest,"no fixture departure");
-    const auto link=area.configuredLink(*closest);
-    const std::string dest(link.area);
+    for (const char *name : {"start.txt","core.tlk","campaign.tlk","rules.dvi","rules.dva","rules.dvm",
+                             "rules.dvp","rules.dvs","rules.dvc","rules.dvg","rules.dvo","rules.dve"}) {
+        if (!sources.empty() && !sources.count(name)) continue;
+        const auto dir=fs::path(sources.empty() ? source : sources.at(name));
+        if (fs::exists(dir/name)) fs::copy_file(dir/name,root/name);
+    }
+    for (const auto &name : {key,dest}) {
+        const auto leaf=name+".dvt";
+        if (fs::exists(originalAreas/leaf)) fs::copy_file(originalAreas/leaf,root/"areas"/leaf);
+    }
     auto next=world::Area::read(originalAreas.string(),dest);
-    const auto *entry=next.arrival(link);
+    const auto *entry=next.arrival({dest,waypoint});
     check(entry,"no fixture arrival");
     auto write=[&] {
         const auto data=next.encode();
@@ -421,8 +439,16 @@ void failures(Files files)
         check(bool(out),"cannot write test area");
     };
     write();
-    // Missing target scene. The old scene must remain ready to render.
-    walk(game,sink,dest,true);
+    for (const char *ext : {".bin",".dav",".dpl"}) copy(dest,ext);
+    Observer sink;
+    Play play(Files::read(root.string(),8u<<20),(root/"saves").string());
+    check(play.finish(sink) && play.recording(),"cannot start recovery recording");
+    auto &game=play.game();
+    // Withhold one payload after identifying the complete installation.
+    // On replay the storage error will no longer occur.
+    const auto dav=fs::path("scenes")/(dest+".dav");
+    fs::rename(root/dav,root/"withheld");
+    walk(game,play,sink,dest,true);
     const auto before=game.stream().state;
     // A saved WAIT may already have finished and run its completion
     // script during the approach. Only the failed travel must be inert.
@@ -431,8 +457,8 @@ void failures(Files files)
     auto retry=[&](bool enter) {
         Input action;
         action.inspect=true;
-        game.tick(action);
-        check(game.busy() && game.finish(sink)==enter,"unexpected retry result");
+        play.tick(action);
+        check(game.busy() && play.finish(sink)==enter,"unexpected retry result");
         check(enter || (before==game.stream().state && sink.uploads==1 &&
                         game.stats().arrivals==0 && game.stats().instructions==progress.instructions &&
                         game.stats().randomWords==progress.randomWords &&
@@ -441,12 +467,10 @@ void failures(Files files)
               "failed retry committed effects");
         frame(game,sink);
     };
-    const auto dav=fs::path("scenes")/(dest+".dav");
-    for (const char *ext : {".bin",".dav",".dpl"}) copy(dest,ext);
-    fs::resize_file(root/dav,32);
+    std::ofstream(root/dav,std::ios::binary).write("short",5);
     retry(false);
     fs::remove(root/dav);
-    copy(dest,".dav");
+    fs::rename(root/"withheld",root/dav);
     auto &point=next.objects.at(std::size_t(entry-next.objects.data()));
     const auto saved=point.feet;
     point.feet.x+=10000;
@@ -457,7 +481,14 @@ void failures(Files files)
     retry(true);
     check(game.stats().refused==3 && game.stats().arrivals==1 &&
           sink.uploads==2 && world::equal(current(game),dest),"failed to recover after retries");
-    std::printf("rejected missing, truncated and blocked destinations, then entered once\n");
+    const auto stamp=checkpoint::snapshot(game);
+    play.save(2);
+    play.load(2,sink);
+    const auto &restored=play.game();
+    check(restored.stats().refused==3 && restored.stats().arrivals==1 &&
+          checkpoint::snapshot(restored)==stamp && current(restored)==dest,
+          "replay repeated or lost a failed transition");
+    std::printf("rejected missing, truncated and blocked destinations, entered once and restored\n");
 }
 
 void run(const std::string &folder,const std::string &mode)
@@ -486,8 +517,8 @@ void run(const std::string &folder,const std::string &mode)
     } else if (mode=="--travel") {
         destination(game,sink);
     } else if (mode=="--round-trip") {
-        walk(game,sink,{});
-        walk(game,sink,first);
+        walk(game,game,sink,{});
+        walk(game,game,sink,first);
         check(current(game)==first && game.stats().arrivals==2 &&
               game.stats().instructions && game.stats().orders==2,"round trip incomplete");
     } else {

@@ -254,6 +254,16 @@ bool Session::finish(Renderer &renderer)
     return finishTransition(&renderer);
 }
 
+void Session::refuseTransition()
+{
+    // Dropping the stage joins its loader. Keep the original conversation
+    // and all of the source area's inventory, scripts and party bindings.
+    pending.reset();
+    ++totals.refused;
+    say("COULD NOT ENTER AREA");
+    refreshMenu();
+}
+
 bool Session::finishTransition(Renderer *renderer)
 {
     if (!pending) throw std::logic_error("NO AREA LOAD");
@@ -352,9 +362,7 @@ bool Session::finishTransition(Renderer *renderer)
         // consume random input or partially apply script state.
         nextId=allocationStart;
         if (!current) throw;
-        ++totals.refused;
-        say("COULD NOT ENTER AREA");
-        refreshMenu();
+        refuseTransition();
         return false;
     }
     const std::string &destination=replacement->pack().campaignArea;

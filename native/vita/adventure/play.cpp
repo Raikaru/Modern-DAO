@@ -204,7 +204,16 @@ void Play::load(unsigned slot,Renderer &renderer,bool previous,const ProgressCal
             if (upgraded) upgraded->use(entry.index,entry.slot,entry.accepted);
             break;
         case cp::Kind::transition:
-            require(restored->finishTransition(nullptr)==entry.committed && restored->name()==entry.area);
+            if (entry.committed) {
+                require(restored->finishTransition(nullptr));
+            } else {
+                // An earlier I/O failure need not recur. Discard precisely
+                // that pending stage, then still check its area and stamp.
+                // The initial scene cannot have a recoverable refusal.
+                require(restored->current && restored->busy());
+                restored->refuseTransition();
+            }
+            require(restored->name()==entry.area);
             require(cp::snapshot(*restored,recorded)==entry.stamp);
             if (upgraded) upgraded->transition(entry.area,entry.committed,cp::snapshot(*restored));
             break;
