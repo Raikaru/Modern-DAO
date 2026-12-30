@@ -77,6 +77,10 @@ public:
     const Progress &stats() const { return totals; }
     const world::Area &area() const { return active; }
     const Scene &scene() const;
+    // Gameplay and scripts read fixed-step state, including while an
+    // interpolated frame is being presented.
+    std::optional<campaign::ScriptLocation> location(unsigned id) const;
+    unsigned leaderId() const { return files.party.party.front().id; }
     std::size_t pendingEvents() const { return posted.size(); }
     const campaign::TravelState &travel() const { return map; }
     bool partySelection() const { return picker; }

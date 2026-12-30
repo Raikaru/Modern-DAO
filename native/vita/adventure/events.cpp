@@ -240,8 +240,29 @@ std::vector<unsigned> Session::search(const campaign::NearestQuery &query) const
     return campaign::areaSearch(std::move(candidates),query);
 }
 
+std::optional<campaign::ScriptLocation> Session::location(unsigned id) const
+{
+    if (!current || id==world::unknown) return {};
+    const auto areaId=states.at(name()).id;
+    auto point=[areaId](Vec3 p,float yaw) {
+        return campaign::ScriptLocation::placed(areaId,{p.x,p.y,p.z},yaw);
+    };
+    if (id==leaderId()) return point(scene().physics().feet(),scene().leaderFacing());
+    if (scene().hasCompanion() && files.party.party.size()>1 && id==files.party.party[1].id)
+        return point(scene().companion().feet(),scene().companion().yaw());
+    const auto instance=instances.find(id);
+    if (instance==instances.end() || !instance->second) return {};
+    const auto index=instance->second;
+    const auto &o=active.objects.at(index);
+    // A spawn may have been moved by the navigation grid and Box3D.
+    // Dormant instances still have an authored position for scripts.
+    if (auto p=speakerPosition(index)) return point(*p,o.yaw);
+    return point({o.feet.x,o.feet.y,o.feet.z},o.yaw);
+}
+
 void Session::populate(campaign::AreaContext &c)
 {
+    c.location=[this](unsigned id) { return location(id); };
     c.byTag=[this](std::string_view tag,int offset) { return tags.find(tag,offset); };
     c.nearest=[this](const auto &query) { return search(query); };
     c.interactive=[this](unsigned id) {

@@ -55,10 +55,18 @@ void synthetic()
 
 void frame(Session &game, Observer &sink)
 {
+    const auto actor=game.location(game.leaderId());
+    const auto p=game.scene().physics().feet();
+    const auto facing=game.scene().leaderFacing();
+    check(actor && actor->area!=world::unknown && actor->position==campaign::ScriptVector{p.x,p.y,p.z}
+          && actor->orientation==campaign::ScriptVector{std::sin(facing),std::cos(facing),0},
+          "script player transform is stale");
+    check(!game.location(world::unknown),"unknown object has a position");
     Frame frame;
     for (const float t : {.5f,1.f}) {
         game.prepare(frame,960,544,t);
         sink.render(frame,nullptr);
+        check(game.location(game.leaderId())==actor,"presentation changed a script transform");
     }
 }
 
@@ -445,6 +453,7 @@ void run(const std::string &folder,const std::string &mode)
         files.start.waypoint.clear();
     }
     Session game(std::move(files));
+    check(!game.location(game.leaderId()),"player placed before the first load");
     check(game.busy() && game.finish(sink),"initial scene not loaded");
     const auto first=current(game);
     frame(game,sink);
