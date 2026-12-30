@@ -6,7 +6,7 @@ import unittest
 import zlib
 
 from templates import write_templates
-from prepare import actor_previews, paired_options, read_route
+from prepare import actor_motion_options, actor_previews, paired_options, read_route
 
 
 class Templates(unittest.TestCase):
@@ -65,6 +65,17 @@ class Templates(unittest.TestCase):
                          ["--paired-motions", *actors, *trees])
         self.assertEqual(paired_options(False, ["3", "16"], [0, 91], 15),
                          [*actors, *trees, "--paired-motion-fps", "15"])
+
+    def test_actor_clips(self):
+        route = read_route(["cave entrance", "camp gate"])
+        self.assertEqual(actor_motion_options(["cave:0:3", "camp:12:200", "cave:0:6"], route),
+                         {"cave": ["--actor-motion", "0:3", "--actor-motion", "0:6"],
+                          "camp": ["--actor-motion", "12:200"]})
+        for values in (["cave"], ["camp:0:-1"], ["camp:0:0"], ["other:1:2"], ["camp:1:2:3"],
+                       ["camp:0:4294967295"], ["camp:01:3"], ["camp:65536:3"], ["cave:1:2"] * 2,
+                       [f"cave:1:{i}" for i in range(1, 34)]):
+            with self.assertRaises(ValueError):
+                actor_motion_options(values, route)
 
 
 if __name__ == "__main__":

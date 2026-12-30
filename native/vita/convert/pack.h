@@ -25,6 +25,7 @@ struct MotionRequest {
     Word pairedPoseFps = 30;
     std::set<Word> pairedActors;
     std::map<Word,std::string> syncTrees;
+    std::map<Word,std::set<Word>> actorRows;
     bool empty() const { return !combat && !paired && names.empty(); }
 };
 

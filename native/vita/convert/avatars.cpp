@@ -118,6 +118,7 @@ void actorPreviews(const data::Installation &game, const fs::path &directory,
     const auto floor = previewFloor();
     motions.combat = true;
     resolveMotionRows(game,motions);
+    const auto clips = actorClips(motions,area);
     for (const auto *node : {"walkf","runf"})
         if (std::find(motions.names.begin(),motions.names.end(),node)==motions.names.end())
             motions.names.emplace_back(node);
@@ -140,8 +141,8 @@ void actorPreviews(const data::Installation &game, const fs::path &directory,
         Pack pack;
         pack.compressed = true;
         pack.motionRequest = placedMotions(motions,prone,simulatesDeath(area,*it));
-        if (pack.motionRequest.combat && motions.pairedActors.count(record))
-            pack.motionRequest.paired = true;
+        if (auto target = clips.find(std::string(area.text(it->resource))); target!=clips.end())
+            target->second.apply(pack.motionRequest);
         const auto duration = templateCharacter(pack,game,source,it->record,std::string(area.text(it->resource)),
                                                 lod,maxSize,frames,prone);
         require(duration>0 && !pack.placeables.motions.empty(),"Missing actor preview motion");

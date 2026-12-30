@@ -52,6 +52,27 @@ def actor_previews(values, route):
     return result
 
 
+def actor_motion_options(values, route):
+    """Select extra full-body animations by original actor placement."""
+    areas = {area for area, _ in route}
+    selected = {}
+    result = {}
+    for value in values:
+        area, sep, pair = value.partition(":")
+        record, _, row = pair.partition(":")
+        if (not sep or area not in areas or not re.fullmatch("0|[1-9][0-9]{0,4}", record)
+                or not re.fullmatch("[1-9][0-9]{0,9}", row)
+                or int(record) >= 65536 or int(row) >= 2**32-1):
+            raise ValueError("expected a route area, creature record and animation row")
+        actors = selected.setdefault(area, {})
+        rows = actors.setdefault(record, set())
+        if len(actors) > 64 or len(rows) == 32 or row in rows:
+            raise ValueError("duplicate or excessive actor motions")
+        rows.add(row)
+        result.setdefault(area, []).extend(("--actor-motion", pair))
+    return result
+
+
 def paired_options(hero, records, appearances, fps=None):
     """Only send sync trees to converters that requested a receiving rig."""
     result = ["--paired-motions"] if hero else []
@@ -75,6 +96,7 @@ def prepare(args):
     previews = actor_previews(args.actor_preview, route)
     placements = actor_previews(args.placed_preview, route)
     paired = actor_previews(args.paired_actor, route)
+    extra_clips = actor_motion_options(args.actor_motion, route)
     if any(set(records).intersection(placements.get(name, [])) for name, records in previews.items()):
         raise ValueError("a placed actor and a traveler cannot share the same source record")
     if not args.new_game and not 0 <= args.snapshot < len(args.save):
@@ -173,6 +195,7 @@ def prepare(args):
                     travel = flag == "--actor-preview" and args.paired_motions
                     marked = [r for r in records if r in paired.get(source_area, ())]
                     options.extend(paired_options(travel, marked, args.sync_appearance, args.paired_motion_fps))
+                    options.extend(extra_clips.get(source_area, ()))
                     run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
                         "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
         for index, (area, waypoint) in enumerate(route):
@@ -212,6 +235,7 @@ def prepare(args):
             # tracks to the installed avatars and selected placements only.
             command.extend(paired_options(args.paired_motions and not args.new_game,
                                           paired.get(area, ()), args.sync_appearance, args.paired_motion_fps))
+            command.extend(extra_clips.get(area, ()))
             command.extend(motions)
             if not args.keep_geometry:
                 command.append("--simplify")
@@ -275,6 +299,8 @@ def main():
     parser.add_argument("--alternate-weapons", action="store_true",
                         help="pack both weapon sets for new heroes and placed creatures")
     parser.add_argument("--motion", action="append", default=[], help="additional animation row, node or resource")
+    parser.add_argument("--actor-motion", action="append", default=[], metavar="AREA:RECORD:ROW",
+                        help="add an animation row to a single placed creature template")
     parser.add_argument("--with-companion", action="store_true")
     parser.add_argument("--full-party", action="store_true",
                         help="include all active saved party rigs, equipment IDs and inventory")
@@ -318,8 +344,8 @@ def main():
         parser.error("--creation, --actor-preview and --placed-preview require --new-game")
     if args.full_party:
         args.saved_player = args.with_companion = args.inventory = True
-    if args.paired_actor and not args.area_actors:
-        parser.error("--paired-actor requires --area-actors or --new-game")
+    if (args.paired_actor or args.actor_motion) and not args.area_actors:
+        parser.error("actor-specific clips require --area-actors or --new-game")
     if (args.sync_appearance or args.paired_motion_fps) and not (args.paired_motions or args.paired_actor):
         parser.error("paired animation options require --paired-motions or --paired-actor")
     if len(set(args.sync_appearance)) != len(args.sync_appearance) or len(args.sync_appearance) > 16 or any(
@@ -329,8 +355,8 @@ def main():
         parser.error("--test-doors requires --host")
     if args.templates and not args.new_game and not args.inventory:
         parser.error("--templates requires --inventory or --new-game")
-    if args.resident_motion_fps and not (args.area_actors and (args.motion or args.combat_motions or
-                                                                args.paired_motions or args.paired_actor)):
+    has_motions = args.motion or args.combat_motions or args.paired_motions or args.paired_actor or args.actor_motion
+    if args.resident_motion_fps and not (args.area_actors and has_motions):
         parser.error("--resident-motion-fps requires placed actors and motion clips")
     if args.inactive_actors and not args.area_actors:
         parser.error("--inactive-actors requires --area-actors")

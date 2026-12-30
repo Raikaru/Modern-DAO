@@ -462,6 +462,16 @@ before relying on a particular clip. A missing tree entry, prone starting
 pose or partial overlay without root translation and rotation omits that
 action. If no requested clip can be packed, conversion fails.
 
+Use `--actor-motion RECORD:ROW` for actions specific to a placed creature.
+The campaign preparation script accepts `--actor-motion AREA:RECORD:ROW`
+and applies each request to both the area's resident models and its
+additional actor previews. Repeat for the entry, loop and exit rows that
+an action needs. For example, `--actor-motion bed200ar_dalish_camp:120:624`
+selects the first relaxation clip on the halla model. Placements of the
+same template share the union of selected rows. Permanently dead poses
+stay unchanged. This avoids adding an extra clip to every character in
+the scene. Each area accepts up to 64 records and 32 extra rows per record.
+
 ### Paired actions
 
 `--paired-motions` requests the creature deathblow attacks and responses,

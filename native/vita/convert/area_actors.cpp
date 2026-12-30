@@ -31,7 +31,8 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
     // Initially active actors consume the budget first. Within each
     // group prefer speakers, then distance and original order.
     std::vector<std::tuple<bool,bool,float,unsigned>> ordered;
-    std::set<std::string> wakeable, paired;
+    std::set<std::string> wakeable;
+    const auto clips = actorClips(pack.motionRequest,area);
     const auto *origin = pack.header.spawn;
     unsigned speakers = 0, inactive = 0, skipped = 0;
     for (unsigned i = 0; i < area.objects.size(); ++i) {
@@ -46,7 +47,6 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         const auto *behavior = area.behavior(i);
         if (behavior && behavior->stealth!=world::unknown && behavior->stealth) continue;
         if (simulatesDeath(area,o)) wakeable.emplace(area.text(o.resource));
-        if (pack.motionRequest.pairedActors.count(o.record)) paired.emplace(area.text(o.resource));
         const bool speaker = o.interactive && behavior && behavior->conversation &&
                              !world::equal(area.text(behavior->conversation),"none");
         const float x = o.feet.x-origin[0], y = o.feet.y-origin[1], z = o.feet.z-origin[2];
@@ -89,9 +89,8 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         // A corpse may be the first copy of the same prone model used
         // by a living ambusher. Keep one rig whichever was seen first.
         guest.motionRequest = placedMotions(pack.motionRequest,prone,wakeable.count(key.first)!=0);
-        // A shared rig needs the union of its placements' requests,
-        // independently of which copy sorted nearest to the entrance.
-        guest.motionRequest.paired = guest.motionRequest.combat && paired.count(key.first);
+        guest.motionRequest.paired = false; // A scene's hero uses a separate selection.
+        if (auto it = clips.find(key.first); it!=clips.end()) it->second.apply(guest.motionRequest);
         guest.motionRequest.poseFps = poseFps;
         auto &h = guest.header;
         h.spawn[0] = o.feet.x;

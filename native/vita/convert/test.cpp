@@ -43,6 +43,17 @@ void sleepingActors()
 
 void pairedMotions()
 {
+    MotionRequest request;
+    request.combat = true;
+    request.names.emplace_back("walkf");
+    ActorClips clips{true,{"walkf","pause"}};
+    clips.apply(request);
+    check(request.names==std::vector<std::string>{"walkf","pause"} && request.paired,
+          "A placed action displaced a shared clip or duplicated a name");
+    auto corpse = placedMotions(request,true,false);
+    clips.apply(corpse);
+    check(!corpse.paired && corpse.names==std::vector<std::string>{"die","dieloop"},
+          "Placed actions changed a permanent corpse");
     for (Word row : {263,268,270,278,283,336,338,341,343,364,366,2019,2053,2054,2055,2056,2057})
         check(pairedAnimation(row),"Missing get-up, deathblow or Overwhelm track");
     for (Word row : {0,3,107,250,264,271,277,284,335,346,363,367,2021,2058})

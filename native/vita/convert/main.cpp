@@ -233,7 +233,8 @@ int run(int argc, char **argv)
                            "Actor options include [--saved-player] [--with-companion] [--full-party] [--party-save FILE] "
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--resident-motion-fps 10..30] [--allow-missing-actors] [--placeables] "
-                           "[--combat-motions] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "[--combat-motions] [--alternate-weapons] [--motion ROW_OR_NODE_OR_ANI] ... "
+                           "[--actor-motion RECORD:ROW ...]\n"
                            "Paired clips: [--paired-motions] [--paired-actor RECORD ...] [--sync-appearance APR ...] "
                            "[--paired-motion-fps 10..30]\n"
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
@@ -283,6 +284,19 @@ int run(int argc, char **argv)
         else if (key == "--motion") {
             require(dpl::motionName(value) && options.motions.names.size()<16,"Invalid or excessive motion names");
             options.motions.names.push_back(data::lower(value));
+        }
+        else if (key == "--actor-motion") {
+            const auto end = value + std::strlen(value);
+            Word record, row;
+            const auto id = std::from_chars(value,end,record);
+            require(id.ec==std::errc{} && id.ptr!=end && *id.ptr==':' && record<65536,
+                    "Expected an actor record and animation row");
+            const auto clip = std::from_chars(id.ptr+1,end,row);
+            auto &rows = options.motions.actorRows[record];
+            require(clip.ec==std::errc{} && clip.ptr==end && row && row!=data::nullRef &&
+                    options.motions.actorRows.size()<=64 && rows.size()<32 && rows.insert(row).second,
+                    "Invalid, duplicate or excessive actor motion");
+            options.motions.combat = true;
         }
         else if (key == "--party-save") {
             require(*value, "Empty party save path");
@@ -346,8 +360,9 @@ int run(int argc, char **argv)
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
     require(options.motions.syncTrees.empty() || options.motions.paired || !options.motions.pairedActors.empty(),
             "A sync appearance requires --paired-motions or --paired-actor");
-    require(options.motions.pairedActors.empty() || options.useAreaActors || !previews.empty(),
-            "Paired actors require creature placements or previews");
+    require((options.motions.pairedActors.empty() && options.motions.actorRows.empty()) ||
+            options.useAreaActors || !previews.empty(),
+            "Actor-specific motions require creature placements or previews");
     require(!options.motions.alternateWeapons || allAvatars || !avatars.empty() ||
             !previews.empty() || options.useAreaActors,
             "Alternate weapons require a Dalish avatar or placed creature templates");
