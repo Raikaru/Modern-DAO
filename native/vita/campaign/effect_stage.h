@@ -9,6 +9,7 @@ namespace dao::vita::campaign {
 // every valid effect in the list, including non-animation modifiers.
 int defaultEffectFlags(const AreaContext &, unsigned owner);
 int effectFlags(const AreaContext &, unsigned owner);
+bool synchronizedEffect(const ScriptEffect &,const Worksheets *);
 
 struct EffectPlayback {
     int playing{}, next{}, health{}, effectFlags{}, appearance{};

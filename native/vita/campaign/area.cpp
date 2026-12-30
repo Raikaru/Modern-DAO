@@ -969,6 +969,34 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                                     " duration " + std::to_string(value.durationType));
         applyScriptEffect(target,std::move(value));
     }
+    void checkPair(unsigned target, ScriptEffect &value)
+    {
+        if (!synchronizedEffect(value,context.worksheets)) return;
+        EffectQuery source;
+        source.creator = value.creator;
+        source.ability = value.ability;
+        // The priority gate cancels the creator's side. The separation
+        // gate instead cancels the opposite member of the pair.
+        const auto *top = topAnimation(target);
+        if (top && top->animationPriority >= value.animationPriority) {
+            value.invalid = true;
+            if (ccObject(value.creator)) removeEffects(value.creator,source,false,true);
+            return;
+        }
+        const auto distanceBits = worksheets().number(0x65,value.ability,0x909085da);
+        const auto partner = value.partnerFor(target);
+        if (!distanceBits || !ccObject(partner)) return;
+        const auto a = context.currentLocation(target,out), b = context.currentLocation(partner,out);
+        if (!a || !b) return;
+        const auto x = a->position, y = b->position;
+        const float distance = ScriptVector{x.x-y.x,x.y-y.y,x.z-y.z}.magnitude();
+        float limit;
+        std::memcpy(&limit,&*distanceBits,sizeof(limit));
+        if (distance > limit + 1.0) {
+            value.invalid = true;
+            removeEffects(partner,source,false,true);
+        }
+    }
     void timeReaction(unsigned target, ScriptEffect &value)
     {
         using namespace ScriptConst;
@@ -1007,6 +1035,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (value.type < 12 || value.type == 0x415)
             throw UnsupportedScript("Unsupported effect handler " + std::to_string(value.type) +
                                     " duration " + std::to_string(value.durationType));
+        if (!value.invalid) checkPair(target,value);
         if (!value.invalid) notifyEffect(target,value,false);
         if (!value.invalid && value.animationPriority>0) {
             timeReaction(target,value);

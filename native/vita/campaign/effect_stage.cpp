@@ -31,6 +31,18 @@ int addLength(int elapsed, int ms)
 }
 }
 
+bool synchronizedEffect(const ScriptEffect &effect,const Worksheets *rules)
+{
+    // CGameEffect::IsSync and the distance gate read two distinct cells.
+    if (effect.type == 7) return at(effect.integers,0) > 0;
+    if (!effect.ability || effect.animationPriority <= 0 || !effect.animation) return false;
+    if (!rules) throw UnsupportedScript("Missing effect ability worksheet");
+    const unsigned bits = rules->number(0x65,effect.ability,0x414a699c).value_or(0);
+    float value;
+    std::memcpy(&value,&bits,sizeof(value));
+    return value > 0;
+}
+
 int defaultEffectFlags(const AreaContext &context, unsigned owner)
 {
     if (!context.worksheets || !context.appearance)
@@ -135,16 +147,6 @@ class EffectResolver {
         }
         return duration;
     }
-    bool synchronized() const
-    {
-        if (top->type == 7) return at(top->integers,0) > 0;
-        if (!top->ability || top->animationPriority <= 0 || !top->animation) return false;
-        if (!input.rules) throw UnsupportedScript("Missing effect ability worksheet");
-        const unsigned bits = input.rules->number(0x65,top->ability,0x414a699c).value_or(0);
-        float distance;
-        std::memcpy(&distance,&bits,sizeof(distance));
-        return distance > 0;
-    }
     void once(int animation, unsigned creator, bool ground)
     {
         if (!flag(0)) {
@@ -156,7 +158,7 @@ class EffectResolver {
     }
     void start()
     {
-        const bool sync = synchronized();
+        const bool sync = synchronizedEffect(*top,input.rules);
         const bool alreadyPlaying = params().flag(0);
         int animation = alreadyPlaying ? top->animation : skipToLoop(top->animation);
         const auto partner = top->partnerFor(result.owner);

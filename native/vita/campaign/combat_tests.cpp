@@ -802,6 +802,8 @@ void temporaryEffects()
     worksheet::Book book;
     book[0]={"Animation",{{worksheetHash("id"),false},{0x12a02374,false}},
              {{286,{286u,1u}}, {2019,{2019u,4096u}}}};
+    book[0x65]={"Ability",{{worksheetHash("id"),false},{0x414a699c,false},{0x909085da,false}},
+                {{401,{401u,0x3f800000u,0x40000000u}}}};
     book[0x88]={"Effects",{{worksheetHash("id"),false},{0x76e5bbcb,false},
                             {0x43c8d895,false},{0xd97c90c5,false}},
                 {{1003,{1003u,980u,286u,769u}}, {1043,{1043u,10u,2019u,0u}}}};
@@ -906,6 +908,47 @@ void temporaryEffects()
     const auto repeat = reaction(EFFECT_DURATION_TYPE_INSTANT);
     check(repeat.applications.at(0).effect.invalid && repeat.orders.empty(),
           "Duplicate instant reaction cannot restart animation");
+
+    ScriptObject receiver;
+    receiver.id = 7;
+    receiver.type = OBJECT_TYPE_CREATURE;
+    inventory.holders[7].eventScript = "actor";
+    ctx.lookupObject = [&](unsigned id) { return id==7 ? &receiver : nullptr; };
+    float height = 3;
+    ctx.location = [&](unsigned id) -> std::optional<ScriptLocation> {
+        return ScriptLocation{4,{0,0,id==5 ? 0.f : height},{1,0,0}};
+    };
+    ctx.effectClip = [](unsigned actor,int row,unsigned partner) {
+        check(actor==7 && row==2019 && partner==5,"Resolve target motion against its initiator");
+        return EffectClip{120,false,{}};
+    };
+    ActiveEffects pair;
+    auto &initiator = pair.byOwner[5].emplace_back();
+    initiator.id = 605;
+    initiator.type = 4;
+    initiator.creator = 5;
+    initiator.ability = 401;
+    initiator.durationType = EFFECT_DURATION_TYPE_TEMPORARY;
+    ctx.effects = &pair;
+    Scripts impose;
+    impose.add("actor",Program().integer(1).record("applied").bytes());
+    impose.add("attack",Program()
+        .integer(401).self().scalar(.5f).eventArg(0).integer(1043).call(19,1)
+        .integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).bytes());
+    AreaEvent hit{1,5};
+    hit.objects={7};
+    const auto accepted = impose.dispatch(ctx,hit);
+    check(!accepted.applications.at(0).effect.invalid && accepted.locals.size()==1 &&
+          accepted.removals.empty(),"Exactly the permitted sync distance is accepted");
+    height = 3.01f;
+    const auto missed = impose.dispatch(ctx,hit);
+    check(missed.applications.at(0).effect.invalid && missed.locals.empty() && missed.orders.empty() &&
+          missed.removals.at(0).id==605,"Out-of-range pair cancels the other side before scripts");
+    height = 1;
+    pair.byOwner[7].push_back(accepted.applications[0].effect);
+    const auto blocked = impose.dispatch(ctx,hit);
+    check(blocked.applications.at(0).effect.invalid && blocked.locals.empty() &&
+          blocked.removals.at(0).owner==5,"Equal active priority prevents synchronized takeover");
 }
 
 void propertyEffects(const Worksheets &tables)
