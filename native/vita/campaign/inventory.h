@@ -14,6 +14,13 @@ struct ItemTraits {
     int materialProgression{};
     std::optional<bool> hasRunes;
 };
+// Complete this aggregate before optional checks its construction traits.
+// Clang with libstdc++ can cache a false trait for a nested type with
+// default member initializers while its enclosing class is incomplete.
+struct InventoryGrouping {
+    bool irremovable{}, infinite{};
+    std::vector<std::pair<int,int>> properties;
+};
 struct InventoryItem : Object {
     std::string resource;
     unsigned nameId{~0u};
@@ -21,10 +28,7 @@ struct InventoryItem : Object {
     int base{}, stack{1}, maximum{}, ability{}, material{};
     bool plot{}, damaged{}, droppable{}, indestructible{};
     std::optional<ItemTraits> traits;
-    struct Grouping {
-        bool irremovable{}, infinite{};
-        std::vector<std::pair<int,int>> properties;
-    };
+    using Grouping = InventoryGrouping;
     std::optional<Grouping> grouping;
     struct Price {
         int base, current;
