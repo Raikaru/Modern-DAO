@@ -1,5 +1,6 @@
 #include "inventory_io.h"
 #include "catalog.h"
+#include "party.h"
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
 
@@ -279,6 +280,113 @@ void grants()
           "Remove a previously committed grant");
 }
 
+void recruitment()
+{
+    Inventory global, placed;
+    for (auto *inventory : {&global,&placed}) {
+        inventory->module = 2;
+        inventory->area = 3;
+        inventory->party = 4;
+        inventory->holders[4].type = OBJECT_TYPE_PARTY;
+    }
+    global.holders[5] = {OBJECT_TYPE_CREATURE,4};
+    placed.holders[9] = {OBJECT_TYPE_CREATURE,~0u,0,{{22,0,0}},{20},{21}};
+    for (unsigned id : {20u,21u,22u}) {
+        auto &item = placed.items[id];
+        item.id = id;
+        item.tag = std::to_string(id);
+        item.plot = id == 21;
+        item.stack = 1;
+    }
+    auto &npc = placed.templateActors[9];
+    npc.id = 9;
+    npc.tag = "recruit";
+    npc.immortal = false;
+    npc.autoLevel = 1;
+    Snapshot snapshot;
+    snapshot.moduleId = 2;
+    snapshot.areaId = 3;
+    snapshot.partyId = 4;
+    snapshot.party.push_back({{5,"hero"}});
+    snapshot.pool.emplace();
+    snapshot.pool->push_back({{5,"hero"},FOLLOWER_STATE_ACTIVE,true});
+    snapshot.pool->front().charType = 0;
+    snapshot.autoLevelDefault = 0;
+    AreaContext ctx;
+    ctx.handler = "recruit";
+    ctx.owner.id = 9;
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.inventory = &global;
+    ctx.templateInventory = &placed;
+    ctx.charType = [](unsigned) { return 0u; };
+    ctx.package = [](unsigned) { return 7; };
+    auto bind = [&] { bindParty(ctx,snapshot,[](unsigned) { return GroupMember{15}; }); };
+    bind();
+    snapshot.hostility.set(0,15,1);
+    PerceptionState perception;
+    ctx.perception = &perception;
+    perception.perceived[5].insert(9);
+    auto effects = Program{}.self().call(400,1).record("before")
+        .self().call(165,1).record("hostile")
+        .integer(1).self().call(706,2)
+        .integer(2).self().call(144,2)
+        .integer(1).self().call(147,2)
+        .integer(0).self().call(769,2)
+        .text("party.ncs",true).self().call(122,2)
+        .integer(1).self().call(220,2)
+        .integer(1).self().call(218,2)
+        .scalar(2.5f).self().call(342,2)
+        .integer(3).self().call(766,2)
+        .integer(-1).self().call(222,2)
+        .call(513,0)
+        .self().call(165,1).record("joined")
+        .self().call(400,1).record("after")
+        .self().call(398,1).record("size")
+        .self().call(146,1).record("locked")
+        .self().call(768,1).record("follow")
+        .self().call(219,1).record("immortal")
+        .self().call(217,1).record("plot")
+        .self().call(183,1).record("rank")
+        .self().call(317,1).record("package")
+        .self().call(384,1).record("auto")
+        .run(ctx);
+    std::vector<int> values;
+    for (auto &entry : effects.locals) values.push_back(entry.value);
+    check(values == std::vector<int>{0,1,0,2,2,1,0,1,1,3,7,0},"Staged follower queries");
+    check(effects.requestAutoSave && effects.actorUpdates.at(9).heartbeat == 2.5f &&
+          effects.actorUpdates.at(9).aiLevel == -1,"Follower notifications");
+    auto stale = placed;
+    stale.items.erase(22);
+    reject([&] { validatePartyUpdate(effects,snapshot,global,&stale); });
+    validatePartyUpdate(effects,snapshot,global,&placed);
+    check(snapshot.party.size() == 1 && placed.items.size() == 3 &&
+          !global.holders.count(9),"Party preflight mutated history");
+    applyParty(effects,snapshot,global,&placed);
+    check(snapshot.party.size() == 2 && snapshot.party.back().id == 9 &&
+          snapshot.party.back().immortal == true && snapshot.pool->back().membership.group == 0 &&
+          global.holders.at(9).eventScript == "party" && global.holders.at(9).rank == 3 &&
+          global.holders.at(9).shared == 4 && global.holders.at(9).equipped.front().id == 22 &&
+          global.holders.at(4).backpack == std::vector<unsigned>{20} &&
+          global.holders.at(4).plot == std::vector<unsigned>{21} && placed.templateActors.empty() &&
+          placed.items.empty(),"Companion and backpack transfer");
+    bind();
+    ctx.autoSaveEnabled = false;
+    auto pause = Program{}.integer(5).self().call(706,2).self().call(343,1).call(513,0).run(ctx);
+    validatePartyUpdate(pause,snapshot,global,&placed);
+    applyParty(pause,snapshot,global,&placed);
+    check(snapshot.reserve.size() == 1 && snapshot.party.size() == 1 &&
+          snapshot.reserve.front().followerState == 5 && !pause.requestAutoSave &&
+          pause.actorUpdates.at(9).heartbeat == 0.f,"Inactive follower remains in pool");
+    bind();
+    auto leave = Program{}.integer(0).self().call(706,2).run(ctx);
+    validatePartyUpdate(leave,snapshot,global,&placed);
+    applyParty(leave,snapshot,global,&placed);
+    check(snapshot.reserve.empty() && snapshot.pool->size() == 1 &&
+          !global.holders.count(9) && global.items.size() == 2 &&
+          placed.holders.at(9).shared == ~0u && placed.items.count(22) &&
+          placed.templateActors.at(9).immortal == true,"Departure preserves gear and shared rewards");
+}
+
 void edits()
 {
     auto data = fixture();
@@ -522,6 +630,7 @@ int main() try
 {
     ownership();
     grants();
+    recruitment();
     edits();
     commands();
     return 0;

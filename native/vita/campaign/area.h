@@ -139,6 +139,10 @@ struct AreaContext {
     const Hostility *hostility{};
     std::function<GroupMember(unsigned)> groupMember;
     const std::vector<PoolMember> *pool{};
+    std::optional<int> autoLevelDefault;
+    std::function<unsigned(unsigned actor)> charType;
+    std::function<int(unsigned actor)> package;
+    bool autoSaveEnabled{true};
     const PlotState *livePlots{};
     std::function<std::string(unsigned)> localized;
     std::function<bool(unsigned actor, int ability)> hasAbility;
@@ -276,6 +280,21 @@ struct ActorSwitch {
     std::string tag;
     bool active;
 };
+// A script can recruit, dismiss and query the same creature in one turn.
+// Keep the active party and the larger follower pool distinct throughout.
+struct PartyUpdate {
+    std::vector<PoolMember> pool;
+    std::vector<Object> active;
+    std::vector<unsigned> selected;
+    unsigned controlled{~0u}, leader{~0u};
+    std::map<unsigned,Actor> recruits;
+};
+struct ActorUpdate {
+    std::optional<std::string> eventScript;
+    std::optional<float> heartbeat; // seconds, zero stops and resets the timer
+    std::optional<bool> plot, immortal;
+    std::optional<int> rank, aiLevel; // AI level -1 releases the lock
+};
 struct MoneyChange {
     unsigned actor;
     int amount;
@@ -316,6 +335,9 @@ struct AreaEffects {
     std::optional<CharacterCreation> characterCreation;
     std::shared_ptr<CreationState> creation;
     std::optional<int> partyPickerStatus;
+    std::optional<PartyUpdate> partyUpdate;
+    std::map<unsigned,ActorUpdate> actorUpdates;
+    bool requestAutoSave{};
     bool showPartyPicker{};
     bool preloadCharacterCreation{};
     unsigned plotReads{}, plotScripts{};

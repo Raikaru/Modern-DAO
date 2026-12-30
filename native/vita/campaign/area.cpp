@@ -48,6 +48,7 @@ enum AreaCommand {
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
     GetTacticCommandItem = 374,
+    IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
@@ -103,7 +104,10 @@ enum AreaCommand {
     ClearAbilityList = 320, GetTacticPreset = 365, SetTacticPreset = 366, AddTacticPreset = 367,
     SetNumTactics = 773, SetTacticEntry = 319, CreateItemOnObject = 212, DestroyObject = 214,
     DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
-    GetPartyPool = 395, FollowerState = 399,
+    GetPartyPool = 395, PartySize = 398, FollowerState = 399, SetFollowerState = 706,
+    FollowerSubstate = 400, SetFollowerSubstate = 144, IsFollowerLocked = 146, SetFollowerLocked = 147,
+    GetFollowLeader = 768, SetFollowLeader = 769, SetEventScript = 122, SetPlot = 218, SetImmortal = 220,
+    SetAILevel = 222, InitHeartbeat = 342, EndHeartbeat = 343, AutoSave = 513,
     GetGroupHostility = 466, SetGroupHostility = 467, IsHostile = 468,
     GetPartyList = 504, GetGameMode = 529, GetPartyLeader = 624, LoadCutscene = 647,
     GetPartyPlotFlag = 660, SetPartyPlotFlag = 661, GetPlotName = 665, TableInt = 667,
@@ -380,7 +384,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         const int value = change ? std::clamp(integer(),1,125) : 0;
         unsigned id = object();
-        if (id == ~0u) id = context.controlled;
+        if (id == ~0u) id = controlledActor();
         int result = -1;
         if (id != ~0u) {
             const auto &state = belongings(id);
@@ -400,7 +404,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     void notifyInventory(const Inventory &items,unsigned owner,unsigned id,int type,bool split = false)
     {
-        unsigned receiver = owner == items.party ? context.controlled : owner;
+        unsigned receiver = owner == items.party ? controlledActor() : owner;
         if (receiver == ~0u) return;
         const auto &holder = items.holders.at(owner);
         if (holder.type == ScriptConst::OBJECT_TYPE_CREATURE && !partyContains(receiver)) return;
@@ -831,14 +835,47 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!(resource ? vm.StackPopResource(&s) : vm.StackPopString(&s))) invalid();
         return narrow(s);
     }
+    const std::vector<Object> &activeParty() const
+    {
+        return out.partyUpdate ? out.partyUpdate->active : context.party;
+    }
+    const std::vector<PoolMember> *followerPool() const
+    {
+        return out.partyUpdate ? &out.partyUpdate->pool : context.pool;
+    }
+    const std::vector<unsigned> &selectedParty() const
+    {
+        return out.partyUpdate ? out.partyUpdate->selected : context.selected;
+    }
+    unsigned controlledActor() const
+    {
+        return out.partyUpdate ? out.partyUpdate->controlled : context.controlled;
+    }
+    unsigned partyLeader() const
+    {
+        return out.partyUpdate ? out.partyUpdate->leader : context.leader;
+    }
+    PartyUpdate &editParty()
+    {
+        if (!context.pool) throw UnsupportedScript("Missing party pool");
+        if (!out.partyUpdate) {
+            auto &party = out.partyUpdate.emplace();
+            party.pool = *context.pool;
+            party.active = context.party;
+            party.selected = context.selected;
+            party.controlled = context.controlled;
+            party.leader = context.leader;
+        }
+        return *out.partyUpdate;
+    }
     const PoolMember *poolMember(unsigned id) const
     {
-        if (context.pool) for (auto &member : *context.pool) if (member.id == id) return &member;
+        if (followerPool()) for (auto &member : *followerPool()) if (member.id == id) return &member;
         return nullptr;
     }
     const Object *actor(unsigned id) const
     {
-        for (auto &member : context.party) if (member.id == id) return &member;
+        for (auto &member : activeParty()) if (member.id == id) return &member;
         return poolMember(id);
     }
     const ScriptObject &owner(unsigned id) const
@@ -939,17 +976,17 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         // PlotManager::RunPlotScript keeps its default result of -1 when
         // there is no controlled creature, or the script has no int return.
-        if (context.controlled == ~0u) return true;
-        if (!actor(context.controlled)) throw UnsupportedScript("Missing controlled plot actor");
+        if (controlledActor() == ~0u) return true;
+        if (!actor(controlledActor())) throw UnsupportedScript("Missing controlled plot actor");
         if (!context.bank && !scripts.resources().count(key(plot.script)))
             throw UnsupportedScript("Missing plot program bank");
         AreaEvent event{int(setting ? ScriptConst::EVENT_TYPE_SET_PLOT : ScriptConst::EVENT_TYPE_GET_PLOT),
-                        context.controlled, {0, flag, int(value), int(old), int(flag > 127), plot.entryType},
+                        controlledActor(), {0, flag, int(value), int(old), int(flag > 127), plot.entryType},
                         ~0u, {source}, {plot.guid, plot.resource}};
         const auto *previous = current;
         current = &event;
         ++out.plotScripts;
-        invoke(plot.script, context.controlled);
+        invoke(plot.script, controlledActor());
         current = previous;
         int type = 0, result = -1;
         vm.GetReturnInteger(&type, &result);
@@ -1119,6 +1156,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     std::optional<bool> immortal(unsigned id) const
     {
+        auto change = out.actorUpdates.find(id);
+        if (change != out.actorUpdates.end() && change->second.immortal) return change->second.immortal;
         if (context.immortal) return context.immortal(id);
         if (auto *actor = context.actorData(id)) return actor->immortal;
         return std::nullopt;
@@ -1151,7 +1190,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     }
     bool partyContains(unsigned id) const
     {
-        return std::any_of(context.party.begin(), context.party.end(),
+        return std::any_of(activeParty().begin(), activeParty().end(),
                            [id](const auto &member) { return member.id == id; });
     }
     bool ccObject(unsigned id) const
@@ -1443,6 +1482,16 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (change.observer == observer && change.target == target && change.remembered) return true;
         return false;
     }
+    bool perceivingHostile(unsigned observer) const
+    {
+        if (!context.perception) throw UnsupportedScript("Missing observer perception state");
+        auto found = context.perception->perceived.find(observer);
+        if (found != context.perception->perceived.end())
+            for (auto id : found->second) if (hostile(observer,id)) return true;
+        for (const auto &change : out.perception)
+            if (change.observer == observer && change.remembered && hostile(observer,change.target)) return true;
+        return false;
+    }
     bool perceive(unsigned observer, unsigned target)
     {
         if (observer == target || !creature(observer) || !creature(target) || perceived(observer,target)) return false;
@@ -1496,6 +1545,85 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         }
         return state;
     }
+    void setFollowerState(unsigned id, int state)
+    {
+        using namespace ScriptConst;
+        const bool add = state == FOLLOWER_STATE_ACTIVE || state == FOLLOWER_STATE_LOCKEDACTIVE;
+        const bool remove = state == FOLLOWER_STATE_INVALID;
+        if (!add && !remove && state != FOLLOWER_STATE_AVAILABLE &&
+            state != FOLLOWER_STATE_UNAVAILABLE && state != FOLLOWER_STATE_SUSPENDED) return;
+        if (!creature(id)) return;
+        const bool active = partyContains(id);
+        if (!add && active && activeParty().size() <= 1) return;
+        if (remove && !poolMember(id)) return;
+        auto &party = editParty();
+        auto same = [id](const Object &item) { return item.id == id; };
+        auto member = std::find_if(party.pool.begin(),party.pool.end(),same);
+        if (member == party.pool.end()) {
+            const auto *actor = context.actorData(id);
+            if (!actor || !context.charType) throw UnsupportedScript("Missing recruit data");
+            if (party.pool.size() >= 255) throw UnsupportedScript("Follower pool limit");
+            PoolMember added;
+            added.id = id;
+            added.tag = actor->tag;
+            added.charType = context.charType(id);
+            if (added.charType > 255) throw UnsupportedScript("Missing recruit type");
+            added.membership = membership(id);
+            auto level = levelState(id);
+            if (level.autoLevel != 2) {
+                if (!context.autoLevelDefault) throw UnsupportedScript("Missing automatic leveling preference");
+                level.autoLevel = *context.autoLevelDefault;
+                out.levelChanges.push_back({id,level});
+            }
+            party.recruits.emplace(id,*actor);
+            party.pool.push_back(std::move(added));
+            member = std::prev(party.pool.end());
+        }
+        if (!add && active) {
+            party.active.erase(std::find_if(party.active.begin(),party.active.end(),same));
+            member->active = false;
+            party.selected.erase(std::remove(party.selected.begin(),party.selected.end(),id),party.selected.end());
+            if (party.controlled == id) {
+                party.controlled = party.active.front().id;
+                party.selected = {party.controlled};
+            }
+            if (party.leader == id) party.leader = party.active.front().id;
+        }
+        if (remove) {
+            if (party.pool.size() > 1 && member->charType != 1) party.pool.erase(member);
+            return;
+        }
+        member->followerState = state;
+        if (!add || active || member->nonPartyFollower) return;
+        // CCParty::Add joins group zero and keeps nonzero character types
+        // sorted ahead of later types. Type zero always appends.
+        changeMembership(SetGroupId,id,0);
+        member->membership = membership(id);
+        auto slot = party.active.end();
+        if (member->charType == 1 || id == party.leader) slot = party.active.begin();
+        else if (member->charType != 0) {
+            slot = std::find_if(party.active.begin(),party.active.end(),[&](const Object &object) {
+                const auto *entry = poolMember(object.id);
+                if (!entry || entry->charType > 255) throw UnsupportedScript("Missing companion type");
+                return member->charType < entry->charType;
+            });
+        }
+        party.active.insert(slot,{id,member->tag});
+        member->active = true;
+        if (party.active.size() == 1) {
+            party.controlled = party.leader = id;
+            party.selected = {id};
+        }
+    }
+    void followerFlag(int command, unsigned id, int value)
+    {
+        if (!poolMember(id)) return;
+        auto &list = editParty().pool;
+        auto row = std::find_if(list.begin(),list.end(),[id](const Object &entry) { return entry.id == id; });
+        if (command == SetFollowerSubstate) row->substate = value;
+        else if (command == SetFollowLeader) row->followLeader = value != 0;
+        else row->locked = value != 0;
+    }
     void updateCanLevel(unsigned id)
     {
         if (!creature(id)) return;
@@ -1523,12 +1651,12 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (!update) return;
         out.trainingUpdates.push_back(*update);
         out.training = state;
-        if (!state.mode || context.controlled == ~0u) return;
+        if (!state.mode || controlledActor() == ~0u) return;
         // CCObject::DeliverEventScript sets an unset target to its owner.
-        AreaEvent event{ScriptConst::EVENT_TYPE_TRAINING_BEGIN, ~0u, {state.mode}, context.controlled};
+        AreaEvent event{ScriptConst::EVENT_TYPE_TRAINING_BEGIN, ~0u, {state.mode}, controlledActor()};
         const auto *previous = current;
         current = &event;
-        invoke("genev_tutorial", context.controlled);
+        invoke("genev_tutorial", controlledActor());
         current = previous;
     }
     bool activeObject(unsigned id) const
@@ -1553,7 +1681,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const auto speaker = object();
         auto name = text(true);
         if (speaker == ~0u) return false;
-        if (speaker == target) target = context.controlled;
+        if (speaker == target) target = controlledActor();
         if (!activeObject(speaker)) return false;
         if (!creature(speaker)) {
             if (owner(speaker).type == ScriptConst::OBJECT_TYPE_PLACEABLE)
@@ -1767,7 +1895,48 @@ public:
             if (!creature(actor)) vm.StackPushInteger(0);
             else if (context.creation && actor == context.creation->actor.id)
                 vm.StackPushInteger(context.creation->package);
+            else if (context.package) vm.StackPushInteger(context.package(actor));
             else throw UnsupportedScript("Missing actor package");
+            break;
+        }
+        case SetEventScript: {
+            arity(2);
+            const auto target = object();
+            auto handler = text(true);
+            auto dot = handler.find('.');
+            if (dot != std::string::npos) handler.resize(dot);
+            if (target != ~0u && (target == context.module.id || target == context.area.id || ccObject(target)))
+                out.actorUpdates[target].eventScript = std::move(handler);
+            break;
+        }
+        case InitHeartbeat: case EndHeartbeat: {
+            arity(id == InitHeartbeat ? 2 : 1);
+            const auto target = object();
+            const auto period = id == InitHeartbeat ? real() : 0.f;
+            if (creature(target)) out.actorUpdates[target].heartbeat = period;
+            break;
+        }
+        case AutoSave: arity(0); out.requestAutoSave = context.autoSaveEnabled; break;
+        case SetCreatureRank: {
+            if (context.creation) {
+                characterCommand(id,argc);
+                break;
+            }
+            arity(2);
+            const auto target = object();
+            const auto rank = integer();
+            if (creature(target)) out.actorUpdates[target].rank = rank;
+            break;
+        }
+        case SetPlot: case SetImmortal: case SetAILevel: {
+            arity(2);
+            const auto target = object();
+            const auto value = integer();
+            if (!ccObject(target)) break;
+            auto &change = out.actorUpdates[target];
+            if (id == SetPlot) change.plot = value != 0;
+            else if (id == SetImmortal) change.immortal = value != 0;
+            else change.aiLevel = value;
             break;
         }
         case DestroyObject: {
@@ -1807,7 +1976,7 @@ public:
         case GetTacticPreset: case AddTacticPreset: case SetTacticPreset: case SetTacticEntry: case SetNumTactics:
             editTactics(id,argc);
             break;
-        case SetCreatureRace: case SetCreatureGender: case SetCreatureRank: case SetAppearance:
+        case SetCreatureRace: case SetCreatureGender: case SetAppearance:
         case GetAbilityCount: case IsAbilityAvailable: case ClearAbilityList: case AddAbility:
         case RemoveAbility: case SetSoundSet: case SetName: case SetQuickslot: case LoadItemsFromTemplate:
             characterCommand(id,argc);
@@ -1833,6 +2002,18 @@ public:
             if (!context.packages) throw UnsupportedScript("Missing loaded package list");
             const auto &names = *context.packages;
             vm.StackPushInteger(std::find(names.begin(),names.end(),name) != names.end());
+            break;
+        }
+        case IsPerceivingHostile: case IsPartyPerceivingHostile: {
+            arity(1);
+            const auto observer = object();
+            bool result = false;
+            if (creature(observer)) {
+                if (id == IsPerceivingHostile) result = perceivingHostile(observer);
+                else result = std::any_of(activeParty().begin(),activeParty().end(),
+                    [&](const Object &member) { return perceivingHostile(member.id); });
+            }
+            vm.StackPushInteger(result);
             break;
         }
         case IsPerceiving: {
@@ -1930,8 +2111,11 @@ public:
                     if (!record.combatantType) throw UnsupportedScript("Missing creature combatant type");
                     vm.StackPushInteger(*record.combatantType);
                 } else if (id == GetCreatureRank) {
-                    if (!record.rank) throw UnsupportedScript("Missing creature rank");
-                    vm.StackPushInteger(*record.rank);
+                    auto change = out.actorUpdates.find(actor);
+                    if (change != out.actorUpdates.end() && change->second.rank)
+                        vm.StackPushInteger(*change->second.rank);
+                    else if (record.rank) vm.StackPushInteger(*record.rank);
+                    else throw UnsupportedScript("Missing creature rank");
                 } else {
                     if (!record.classRanks) throw UnsupportedScript("Missing class ranks");
                     auto rank = record.classRanks->find(classId);
@@ -2156,7 +2340,7 @@ public:
             arity(2);
             auto tag = text();
             const int value = integer();
-            if (context.controlled == ~0u || context.area.id == ~0u) break;
+            if (controlledActor() == ~0u || context.area.id == ~0u) break;
             if (out.audio.size() >= 512) throw std::runtime_error("Area audio limit");
             using Kind = AreaAudioChange::Kind;
             out.audio.push_back({id == ActivateSound ? Kind::sound : Kind::musicVolume,
@@ -2640,28 +2824,38 @@ public:
             break;
         }
         case GetParty: arity(1); object(); vm.StackPushObject(-1); break;
+        case PartySize: arity(1); object(); vm.StackPushInteger(int(activeParty().size())); break;
         case GetPartyList: case GetPartyPool: {
             ScriptArray::ObjectArray ids;
             if (id == GetPartyList) {
                 arity(1);
                 object();
-                for (auto &member : context.party) ids.push_back(member.id);
+                for (auto &member : activeParty()) ids.push_back(member.id);
             } else {
                 arity(0);
-                if (!context.pool) throw UnsupportedScript("Missing party pool");
-                for (auto &member : *context.pool) ids.push_back(member.id);
+                if (!followerPool()) throw UnsupportedScript("Missing party pool");
+                for (auto &member : *followerPool()) ids.push_back(member.id);
             }
             ScriptArray parties(&ids);
             vm.StackPushArray(&parties);
             break;
         }
-        case FollowerState: {
+        case SetFollowerState: case SetFollowerSubstate: case SetFollowerLocked: case SetFollowLeader: {
+            arity(2);
+            const auto target = object();
+            const int value = integer();
+            if (id == SetFollowerState) setFollowerState(target,value);
+            else followerFlag(id,target,value);
+            break;
+        }
+        case FollowerState: case FollowerSubstate: case IsFollowerLocked: case GetFollowLeader: {
             arity(1);
-            if (!context.pool) throw UnsupportedScript("Missing follower state");
-            auto obj = object();
-            int state = 0;
-            for (auto &member : *context.pool) if (member.id == obj) state = member.followerState;
-            vm.StackPushInteger(state);
+            if (!followerPool()) throw UnsupportedScript("Missing follower state");
+            const auto *member = poolMember(object());
+            if (id == GetFollowLeader) vm.StackPushInteger(!member || member->followLeader);
+            else if (id == IsFollowerLocked) vm.StackPushInteger(member && member->locked);
+            else if (id == FollowerSubstate) vm.StackPushInteger(member ? member->substate : 0);
+            else vm.StackPushInteger(member ? member->followerState : 0);
             break;
         }
         case GetMaxLevel: arity(0); vm.StackPushInteger(maxLevel()); break;
@@ -2671,7 +2865,7 @@ public:
             const auto obj = object();
             const bool notify = integer() != 0;
             if (creature(obj)) {
-                const bool active = std::any_of(context.party.begin(), context.party.end(),
+                const bool active = std::any_of(activeParty().begin(), activeParty().end(),
                                                 [obj](const Object &v) { return obj == v.id; });
                 out.moneyChanges.push_back({obj, amount, actor(obj) != nullptr, id == SetGold, active && notify});
             }
@@ -2702,8 +2896,8 @@ public:
             vm.StackPushInteger(array ? value.value.array->Size() : 0);
             break;
         }
-        case GetControlled: arity(0); vm.StackPushObject(int(context.controlled)); break;
-        case GetPartyLeader: arity(0); vm.StackPushObject(int(context.leader)); break;
+        case GetControlled: arity(0); vm.StackPushObject(int(controlledActor())); break;
+        case GetPartyLeader: arity(0); vm.StackPushObject(int(partyLeader())); break;
         case GetHero: arity(0); vm.StackPushObject(int(context.hero)); break;
         case IsHero: arity(1); vm.StackPushInteger(object() == context.hero); break;
         case IsFollower: arity(1); vm.StackPushInteger(partyContains(object())); break;
@@ -2741,7 +2935,7 @@ public:
         }
         case IsControlled: {
             arity(1);
-            const auto &v = context.selected;
+            const auto &v = selectedParty();
             vm.StackPushInteger(std::find(v.begin(), v.end(), object()) != v.end());
             break;
         }
@@ -2872,7 +3066,7 @@ public:
                 }
             }
             // CCCreature::SetActive protects members of the active party.
-            if (!enabled && std::any_of(context.party.begin(),context.party.end(),
+            if (!enabled && std::any_of(activeParty().begin(),activeParty().end(),
                 [=](const auto &member) { return member.id == obj; })) break;
             if (out.activeChanges.size() >= 1024) throw std::runtime_error("Activation limit");
             out.activeChanges.emplace_back(obj,enabled);
@@ -2994,7 +3188,10 @@ public:
         case IsPlot: {
             arity(1);
             const auto target = object();
+            auto change = out.actorUpdates.find(target);
             if (target == ~0u) vm.StackPushInteger(0);
+            else if (change != out.actorUpdates.end() && change->second.plot)
+                vm.StackPushInteger(*change->second.plot);
             else if (target == context.owner.id && context.owner.type == ScriptConst::OBJECT_TYPE_PLACEABLE)
                 vm.StackPushInteger(p.plot);
             else if (auto *entry = item(target)) vm.StackPushInteger(entry->plot);

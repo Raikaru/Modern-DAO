@@ -4,6 +4,143 @@
 #include <algorithm>
 
 namespace dao::vita::campaign {
+namespace {
+void require(bool condition, const char *reason)
+{
+    if (!condition) throw UnsupportedScript(reason);
+}
+
+// CCCreature::JoinPartyInventory leaves worn equipment on the creature
+// and moves the contents of its old backpack into the shared inventory.
+void joinInventory(unsigned id, Inventory &global, Inventory *placed)
+{
+    auto *source = global.holders.count(id) ? &global : placed;
+    require(source && source->holders.count(id), "Missing recruit inventory");
+    auto &holder = source->holders.at(id);
+    require(holder.type == ScriptConst::OBJECT_TYPE_CREATURE && holder.shared == ~0u,
+            "Invalid recruit inventory");
+    InventoryChanges changes;
+    for (auto *bag : {&holder.backpack,&holder.plot}) {
+        for (auto item : *bag) {
+            auto row = source->items.extract(item);
+            require(!row.empty(), "Missing recruit item");
+            global.insert(global.party,std::move(row.mapped()),changes);
+        }
+        bag->clear();
+    }
+    holder.shared = global.party;
+    if (source != &global) {
+        for (auto entry : holder.equipped) {
+            auto row = source->items.extract(entry.id);
+            require(!row.empty() && global.items.insert(std::move(row)).inserted,
+                    "Invalid recruit equipment");
+        }
+        require(global.holders.insert(source->holders.extract(id)).inserted, "Duplicate recruit");
+        source->templateActors.erase(id);
+    }
+    global.apply({},{},changes);
+}
+
+void leaveInventory(Actor actor, Inventory &global, Inventory *placed)
+{
+    const auto id = actor.id;
+    require(placed && !placed->holders.count(id) && !placed->templateActors.count(id) &&
+            global.holders.count(id), "Missing destination for departing companion");
+    auto &holder = global.holders.at(id);
+    holder.shared = ~0u;
+    holder.tactics.reset();
+    for (auto entry : holder.equipped) {
+        auto row = global.items.extract(entry.id);
+        require(!row.empty() && placed->items.insert(std::move(row)).inserted,
+                "Invalid departing equipment");
+    }
+    placed->holders.insert(global.holders.extract(id));
+    actor.active = false;
+    actor.followerState = ScriptConst::FOLLOWER_STATE_INVALID;
+    placed->templateActors.emplace(id,std::move(actor));
+}
+
+void updateRoster(const PartyUpdate &update, Snapshot &snapshot, Inventory &global, Inventory *placed)
+{
+    require(!snapshot.party.empty() && !update.active.empty() &&
+            update.active.front().id == snapshot.party.front().id, "Unsupported hero change");
+    std::map<unsigned,Actor> actors;
+    for (auto *list : {&snapshot.party,&snapshot.reserve})
+        for (auto &actor : *list)
+            require(actors.emplace(actor.id,std::move(actor)).second, "Duplicate party actor");
+    auto pool = update.pool;
+    std::vector<Actor> party, reserve;
+    party.resize(update.active.size());
+    std::set<unsigned> members;
+    for (const auto &row : pool) {
+        const auto id = row.id;
+        require(id != ~0u && members.insert(id).second, "Duplicate pool member");
+        if (!actors.count(id)) {
+            auto found = update.recruits.find(id);
+            require(found != update.recruits.end() && found->second.id == id, "Missing recruit");
+            actors.emplace(id,found->second);
+            joinInventory(id,global,placed);
+        }
+        auto &actor = actors.at(id);
+        actor.followerState = row.followerState;
+        actor.active = row.active;
+        auto slot = std::find_if(update.active.begin(),update.active.end(),
+                                 [id](const Object &member) { return member.id == id; });
+        require(row.active == (slot != update.active.end()), "Follower activity mismatch");
+        if (row.active) party[slot - update.active.begin()] = std::move(actor);
+        else reserve.push_back(std::move(actor));
+        actors.erase(id);
+    }
+    require(party.size() + reserve.size() == members.size(), "Unregistered party member");
+    for (auto &[id,actor] : actors) leaveInventory(std::move(actor),global,placed);
+    snapshot.party = std::move(party);
+    snapshot.reserve = std::move(reserve);
+    snapshot.pool = std::move(pool);
+    snapshot.leader = update.leader;
+    snapshot.controlled = update.controlled;
+    global.validate();
+    global.validateParty(snapshot);
+    if (placed) placed->validate();
+}
+} // namespace
+
+void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &global, Inventory *placed)
+{
+    if (effects.partyUpdate) updateRoster(*effects.partyUpdate,snapshot,global,placed);
+    for (const auto &[id,change] : effects.actorUpdates) {
+        auto *inventory = global.holders.count(id) ? &global : placed;
+        if (!inventory || !inventory->holders.count(id)) continue;
+        auto &holder = inventory->holders.at(id);
+        if (change.plot) holder.plotObject = *change.plot;
+        if (holder.type != ScriptConst::OBJECT_TYPE_CREATURE) continue;
+        if (change.eventScript) holder.eventScript = *change.eventScript;
+        if (change.rank) holder.rank = *change.rank;
+        if (change.immortal) {
+            for (auto *list : {&snapshot.party,&snapshot.reserve})
+                for (auto &actor : *list)
+                    if (actor.id == id) actor.immortal = *change.immortal;
+            auto actor = inventory->templateActors.find(id);
+            if (actor != inventory->templateActors.end()) actor->second.immortal = *change.immortal;
+        }
+    }
+}
+
+void validatePartyUpdate(const AreaEffects &effects, const Snapshot &snapshot,
+                         const Inventory &global, const Inventory *placed)
+{
+    if (!effects.partyUpdate) return;
+    auto group = snapshot;
+    auto items = global;
+    std::optional<Inventory> local;
+    if (placed) {
+        local.emplace(*placed);
+        local->apply(effects.templateIndestructible,effects.templateCapacities,
+                     effects.templateInventoryChanges);
+    }
+    items.apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
+    applyParty(effects,group,items,local ? &*local : nullptr);
+}
+
 void bindParty(AreaContext &context, const Snapshot &snapshot, std::function<GroupMember(unsigned)> other)
 {
     if (snapshot.party.empty()) throw std::invalid_argument("Missing campaign hero");
@@ -19,6 +156,7 @@ void bindParty(AreaContext &context, const Snapshot &snapshot, std::function<Gro
     context.controlled = resolve(snapshot.controlled);
     context.selected = {context.controlled};
     context.pool = snapshot.pool ? &*snapshot.pool : nullptr;
+    context.autoLevelDefault = snapshot.autoLevelDefault;
     if (!context.hostility && snapshot.pool) context.hostility = &snapshot.hostility;
     context.groupMember = [&snapshot, other = std::move(other)](unsigned id) {
         if (snapshot.pool)
