@@ -2,10 +2,19 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace dao::vita::campaign {
+// Private CGameEffect parameters are distinct from script payloads.
+// Missing engine data in older replay packs is not a known empty array.
+struct EffectEngineData {
+    std::vector<int> integers;
+    std::vector<std::uint8_t> flags;
+    std::vector<float> floats;
+    bool flag(unsigned i) const { return i < flags.size() && flags[i] == 1; }
+};
 // Script-visible CGameEffect data. A setter returns a new immutable value
 // with the same ID. The host owns application and simulation, so creating
 // or comparing a value alone cannot change the state of a world object.
@@ -18,6 +27,12 @@ struct ScriptEffect {
     std::vector<float> floats;
     std::vector<unsigned> objects;
     std::vector<std::string> strings;
+    std::shared_ptr<const EffectEngineData> engine;
+    bool outranks(const ScriptEffect *previous) const
+    {
+        return !invalid && animationPriority > 0 &&
+               (!previous || animationPriority >= previous->animationPriority);
+    }
 };
 struct EffectApplication {
     unsigned target;
@@ -39,11 +54,10 @@ struct EffectQuery {
                (!durationType || value.durationType == durationType);
     }
 };
-// The save collector records script-visible values, not the internal
-// effect-manager state needed to resume a visual effect or timed action.
 struct ActiveEffects {
     unsigned module{~0u}, area{~0u}, nextId{1};
     std::map<unsigned, std::vector<ScriptEffect>> byOwner;
+    const ScriptEffect *topAnimation(unsigned owner) const;
     void validateRemovals(const std::vector<EffectRemoval> &) const;
     void applyRemovals(const std::vector<EffectRemoval> &);
     static ActiveEffects read(const std::string &path, unsigned slot);

@@ -43,6 +43,22 @@ void collect(ActiveEffects &save, Row owner)
         values = data.words(SavegameDataarrayOID);
         for (size_t i = 0; i < values.size; i += 4) e.objects.push_back(values.word(i));
         e.strings = data.strings(SavegameDataarrayString, 4096, 65536);
+        if (row.has(SavegameEffectEngineData) &&
+            (!(row.kind(SavegameEffectEngineData) & 0x20000000u) ||
+             row.get<unsigned>(SavegameEffectEngineData) != ~0u)) {
+            const auto source = row.child(SavegameEffectEngineData);
+            auto params = std::make_shared<EffectEngineData>();
+            values = source.integers(SavegameDataarrayInt);
+            for (size_t i = 0; i < values.size; i += 4) params->integers.push_back(values.get<std::int32_t>(i));
+            values = source.blob(SavegameDataarrayBool);
+            for (size_t i = 0; i < values.size; ++i) params->flags.push_back(values.get<std::uint8_t>(i));
+            values = source.floats(SavegameDataarrayFloat);
+            for (size_t i = 0; i < values.size; i += 4) params->floats.push_back(values.get<float>(i));
+            for (const auto key : {SavegameDataarrayString, SavegameDataarrayOID,
+                                   SavegameDataarrayVector, SavegameDataarrayQuaternion})
+                check(!source.has(key) || source.get<unsigned>(key) == ~0u, "Unsupported effect engine parameter");
+            e.engine = std::move(params);
+        }
     }
 }
 

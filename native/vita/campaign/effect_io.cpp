@@ -29,7 +29,7 @@ binary::Bytes put(const ActiveEffects &source)
             out.number(e.animationPriority);
             out.number(e.flags);
             out.number(e.ability);
-            out.number(e.invalid);
+            out.number(unsigned(e.invalid) | (unsigned(bool(e.engine)) << 1));
             out.count(e.integers);
             for (auto value : e.integers) out.number(value);
             out.count(e.floats);
@@ -38,12 +38,31 @@ binary::Bytes put(const ActiveEffects &source)
             for (auto value : e.objects) out.number(value);
             out.count(e.strings);
             for (auto &value : e.strings) out.write(value);
+            if (e.engine) {
+                require(e.engine->integers.size() <= maxValues && e.engine->flags.size() <= maxValues);
+                out.count(e.engine->integers);
+                for (auto value : e.engine->integers) out.number(value);
+                out.count(e.engine->flags);
+                for (auto value : e.engine->flags) out.number(value);
+                require(e.engine->floats.size() <= maxValues);
+                out.count(e.engine->floats);
+                for (auto value : e.engine->floats) out.scalar(value);
+            }
             require(out.bytes.size() <= binary::maximumSize);
         }
     }
     return std::move(out.bytes);
 }
 } // namespace
+
+const ScriptEffect *ActiveEffects::topAnimation(unsigned owner) const
+{
+    const ScriptEffect *best = nullptr;
+    auto it = byOwner.find(owner);
+    if (it != byOwner.end())
+        for (const auto &effect : it->second) if (effect.outranks(best)) best = &effect;
+    return best;
+}
 
 void ActiveEffects::validateRemovals(const std::vector<EffectRemoval> &changes) const
 {
@@ -97,7 +116,8 @@ ActiveEffects ActiveEffects::read(const std::string &path, unsigned slot)
             e.animationPriority = int(in.number());
             e.flags = int(in.number());
             e.ability = int(in.number());
-            e.invalid = in.count(1);
+            const auto fields = in.count(3);
+            e.invalid = fields & 1;
             for (auto n = in.count(maxValues); n; --n) e.integers.push_back(int(in.number()));
             for (auto n = in.count(maxValues); n; --n) e.floats.push_back(in.scalar());
             for (auto n = in.count(maxValues); n; --n) e.objects.push_back(in.number());
@@ -105,6 +125,13 @@ ActiveEffects ActiveEffects::read(const std::string &path, unsigned slot)
                 auto text = in.read<std::string>(65536);
                 require(text.find('\0') == text.npos);
                 e.strings.push_back(std::move(text));
+            }
+            if (fields & 2) {
+                auto engine = std::make_shared<EffectEngineData>();
+                for (auto n = in.count(maxValues); n; --n) engine->integers.push_back(int(in.number()));
+                for (auto n = in.count(maxValues); n; --n) engine->flags.push_back(std::uint8_t(in.count(255)));
+                for (auto n = in.count(maxValues); n; --n) engine->floats.push_back(in.scalar());
+                e.engine = std::move(engine);
             }
         }
     }
