@@ -83,6 +83,13 @@ void areaActors(Pack &pack, const data::Installation &game, const std::string &r
         Pack guest;
         guest.compressed = true;
         if (!prone) guest.motionRequest = pack.motionRequest;
+        else if (pack.motionRequest.combat) {
+            // Plot creatures can begin in the held prone pose yet still
+            // receive scripted death and dead-loop animation requests.
+            // Preserve their initial pose and nonblocking collision.
+            guest.motionRequest.animationRows = pack.motionRequest.animationRows;
+            guest.motionRequest.names = {"die","dieloop"};
+        }
         guest.motionRequest.poseFps = poseFps;
         auto &h = guest.header;
         h.spawn[0] = o.feet.x;
