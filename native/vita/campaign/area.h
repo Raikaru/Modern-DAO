@@ -294,6 +294,7 @@ struct ActorUpdate {
     std::optional<float> heartbeat; // seconds, zero stops and resets the timer
     std::optional<bool> plot, immortal;
     std::optional<int> rank, aiLevel; // AI level -1 releases the lock
+    std::optional<SavedTactics> tactics;
 };
 struct MoneyChange {
     unsigned actor;

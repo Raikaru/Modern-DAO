@@ -1295,6 +1295,28 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         default: invalid();
         }
     }
+    const SavedTactics *tactics(unsigned id) const
+    {
+        auto change = out.actorUpdates.find(id);
+        if (change != out.actorUpdates.end() && change->second.tactics)
+            return &*change->second.tactics;
+        const auto *holder = context.holder(id);
+        if (!holder || !holder->tactics) throw UnsupportedScript("Missing party tactics");
+        const auto &table = *holder->tactics;
+        if (!table.enabled && table.entries.empty() && !table.preset) return nullptr;
+        return &table;
+    }
+    SavedTactics *editTacticsFor(unsigned id)
+    {
+        if (!creature(id)) return nullptr;
+        if (context.creation && id == context.creation->actor.id)
+            return &*creation(id).holder().tactics;
+        const auto *current = tactics(id);
+        if (!current) return nullptr;
+        auto &change = out.actorUpdates[id].tactics;
+        if (!change) change.emplace(*current);
+        return &*change;
+    }
     void editTactics(int command,int argc)
     {
         if (argc != (command == GetTacticPreset ? 1 : command == SetTacticEntry ? 7 : 2)
@@ -1304,7 +1326,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (!creature(id)) vm.StackPushInteger(0);
             else if (context.creation && id == context.creation->actor.id)
                 vm.StackPushInteger(context.creation->tacticPreset);
-            else throw UnsupportedScript("Missing tactics preset");
+            else if (const auto *table = tactics(id)) {
+                if (!table->preset) throw UnsupportedScript("Missing tactics preset");
+                vm.StackPushInteger(*table->preset);
+            } else vm.StackPushInteger(0);
             return;
         }
         const int value = integer();
@@ -1315,42 +1340,52 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             row.condition = integer();
             row.command = integer();
             row.parameter = integer();
-            if (creature(id)) creation(id).tacticEntry(worksheets(),unsigned(value)-1,row);
+            if (auto *table = editTacticsFor(id)) {
+                const auto *actor = context.actorData(id);
+                if (!actor || !context.inventory) throw UnsupportedScript("Missing tactic inputs");
+                table->setEntry(worksheets(),*actor,*context.inventory,unsigned(value)-1,row);
+            }
             return;
         }
         if (command == SetNumTactics) {
             if (argc == 3) integer(); // UI notification flag
-            if (creature(id)) creation(id).tacticCount(unsigned(value));
+            if (auto *table = editTacticsFor(id)) table->resize(unsigned(value));
             return;
         }
-        if (!creature(id)) return;
-        auto &state = creation(id);
+        auto *table = editTacticsFor(id);
+        if (!table) return;
+        auto *creating = context.creation && id == context.creation->actor.id ? &creation(id) : nullptr;
         if (command == AddTacticPreset) {
-            auto &ids = state.presetIds;
-            if (std::find(ids.begin(),ids.end(),value) == ids.end()) ids.push_back(value);
-        } else if (state.resetPreset(value)) {
+            auto &ids = table->presetIds;
+            if (std::find(ids.begin(),ids.end(),value) == ids.end()) {
+                if (ids.size() >= 1024) throw UnsupportedScript("Tactics preset limit");
+                ids.push_back(value);
+            }
+            if (creating) creating->presetIds = ids;
+        } else if (table->resetPreset(value)) {
             // PartyTactics::SetPresetId delivers before publishing the new
             // preset index. Script writes during that event update the rows.
             AreaEvent event{ScriptConst::EVENT_TYPE_LOAD_TACTICS_PRESET,id,{value},id,{id}};
-            const auto handler = eventHandlerFor(context,id,event);
+            auto update = out.actorUpdates.find(id);
+            std::string_view replacement;
+            if (update != out.actorUpdates.end() && update->second.eventScript)
+                replacement = *update->second.eventScript;
+            const auto handler = eventHandlerFor(context,id,event,replacement);
             if (!handler.empty()) {
                 const auto *previous = current;
                 current = &event;
                 invoke(handler,id);
                 current = previous;
             }
-            state.tacticPreset = value;
+            table->preset = value;
+            if (creating) creating->tacticPreset = value;
         }
     }
     void tacticsQuery(int command)
     {
         const auto id = object();
         const SavedTactics *table = nullptr;
-        if (creature(id)) {
-            const auto *holder = context.holder(id);
-            if (!holder || !holder->tactics) throw UnsupportedScript("Missing party tactics");
-            table = &*holder->tactics;
-        }
+        if (creature(id)) table = tactics(id);
         if (command == IsPartyAIEnabled || command == GetNumTactics) {
             const bool enabled = table && table->enabled;
             vm.StackPushInteger(command == IsPartyAIEnabled ? int(enabled)
@@ -1576,6 +1611,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
                 out.levelChanges.push_back({id,level});
             }
             party.recruits.emplace(id,*actor);
+            const auto *holder = context.holder(id);
+            if (!holder || !holder->tactics ||
+                (!holder->tactics->enabled && holder->tactics->entries.empty()))
+                out.actorUpdates[id].tactics = SavedTactics::initial();
             party.pool.push_back(std::move(added));
             member = std::prev(party.pool.end());
         }
@@ -1590,7 +1629,10 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (party.leader == id) party.leader = party.active.front().id;
         }
         if (remove) {
-            if (party.pool.size() > 1 && member->charType != 1) party.pool.erase(member);
+            if (party.pool.size() > 1 && member->charType != 1) {
+                party.pool.erase(member);
+                out.actorUpdates[id].tactics.emplace();
+            }
             return;
         }
         member->followerState = state;

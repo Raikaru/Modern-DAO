@@ -32,10 +32,7 @@ CreationState::CreationState(Actor hero, Inventory items)
     if (!actor.canLevelUp) actor.canLevelUp = false;
     if (!actor.autoLevel) actor.autoLevel = 0;
     actor.active = true;
-    if (!holder().tactics) {
-        holder().tactics.emplace().enabled = true;
-        tacticCount(4);
-    }
+    if (!holder().tactics) holder().tactics = SavedTactics::initial();
 }
 
 void CreationState::bind(AreaContext &context) const
@@ -219,8 +216,21 @@ void CreationState::setQuickslot(const Worksheets &tables,int slot,int ability,s
 
 void CreationState::tacticCount(unsigned count)
 {
-    require(count <= 1024);
-    auto &entries = holder().tactics->entries;
+    holder().tactics->resize(count);
+}
+
+SavedTactics SavedTactics::initial()
+{
+    SavedTactics result;
+    result.enabled = true;
+    result.preset = 0;
+    result.resize(4);
+    return result;
+}
+
+void SavedTactics::resize(unsigned count)
+{
+    if (count > 1024) throw UnsupportedScript("Tactics count limit");
     TacticEntry blank;
     blank.enabled = true;
     blank.targetObject = blank.conditionObject = 0;
@@ -229,8 +239,15 @@ void CreationState::tacticCount(unsigned count)
 
 bool CreationState::resetPreset(int id)
 {
+    auto &table = *holder().tactics;
+    table.presetIds = presetIds;
+    return table.resetPreset(id);
+}
+
+bool SavedTactics::resetPreset(int id)
+{
     if (std::find(presetIds.begin(),presetIds.end(),id) == presetIds.end()) return false;
-    for (auto &row : holder().tactics->entries) {
+    for (auto &row : entries) {
         row.enabled = true;
         row.target = row.condition = row.command = row.parameter = 0;
         row.itemTag.clear();
@@ -240,7 +257,12 @@ bool CreationState::resetPreset(int id)
 
 void CreationState::tacticEntry(const Worksheets &tables,unsigned index,const TacticEntry &entry)
 {
-    auto &entries = holder().tactics->entries;
+    holder().tactics->setEntry(tables,actor,inventory,index,entry);
+}
+
+void SavedTactics::setEntry(const Worksheets &tables,const Actor &actor,const Inventory &inventory,
+                            unsigned index,const TacticEntry &entry)
+{
     if (index >= entries.size()) return;
     auto number = [&](int table,int row,unsigned column) {
         return tables.number(table,row,column).value_or(0);

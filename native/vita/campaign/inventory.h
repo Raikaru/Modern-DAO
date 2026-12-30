@@ -63,6 +63,14 @@ struct TacticEntry {
 struct SavedTactics {
     bool enabled{};
     std::vector<TacticEntry> entries;
+    // Created at run time. Older DVO packs carry rows but no preset list.
+    std::vector<int> presetIds;
+    std::optional<int> preset;
+    static SavedTactics initial();
+    void resize(unsigned count);
+    bool resetPreset(int id);
+    void setEntry(const Worksheets &, const Actor &, const Inventory &, unsigned index,
+                  const TacticEntry &);
 };
 struct ItemHolder {
     int type{}; // ScriptConst::OBJECT_TYPE_*

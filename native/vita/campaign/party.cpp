@@ -48,7 +48,7 @@ void leaveInventory(Actor actor, Inventory &global, Inventory *placed)
             global.holders.count(id), "Missing destination for departing companion");
     auto &holder = global.holders.at(id);
     holder.shared = ~0u;
-    holder.tactics.reset();
+    holder.tactics.emplace();
     for (auto entry : holder.equipped) {
         auto row = global.items.extract(entry.id);
         require(!row.empty() && placed->items.insert(std::move(row)).inserted,
@@ -115,6 +115,7 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         if (holder.type != ScriptConst::OBJECT_TYPE_CREATURE) continue;
         if (change.eventScript) holder.eventScript = *change.eventScript;
         if (change.rank) holder.rank = *change.rank;
+        if (change.tactics) holder.tactics = *change.tactics;
         if (change.immortal) {
             for (auto *list : {&snapshot.party,&snapshot.reserve})
                 for (auto &actor : *list)

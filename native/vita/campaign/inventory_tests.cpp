@@ -370,6 +370,22 @@ void recruitment()
           global.holders.at(4).plot == std::vector<unsigned>{21} && placed.templateActors.empty() &&
           placed.items.empty(),"Companion and backpack transfer");
     bind();
+    const auto &tactics = global.holders.at(9).tactics;
+    check(tactics && tactics->enabled && tactics->entries.size() == 4 && tactics->preset == 0,
+          "Default party tactics");
+    Scripts presets;
+    presets.add("recruit",Program{}.integer(3).self().call(367,2)
+        .integer(3).self().call(367,2).integer(11).self().call(366,2)
+        .integer(3).self().call(366,2).self().call(365,1).record("current")
+        .self().call(772,1).record("rows").bytes());
+    presets.add("party",Program{}.self().call(365,1).record("previous")
+        .integer(6).self().call(773,2).bytes());
+    auto load = presets.dispatch(ctx,{EVENT_TYPE_LOAD_TACTICS_PRESET,9});
+    check(load.locals.size() == 3 && load.locals.at(0).value == 0 && load.locals.at(1).value == 3 &&
+          load.locals.at(2).value == 6 && tactics->presetIds.empty(),"Nested tactics preset delivery");
+    applyParty(load,snapshot,global,&placed);
+    check(tactics->entries.size() == 6 && tactics->preset == 3 &&
+          tactics->presetIds == std::vector<int>{3},"Commit companion tactics");
     ctx.autoSaveEnabled = false;
     auto pause = Program{}.integer(5).self().call(706,2).self().call(343,1).call(513,0).run(ctx);
     validatePartyUpdate(pause,snapshot,global,&placed);
