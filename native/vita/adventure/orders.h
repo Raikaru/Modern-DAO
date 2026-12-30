@@ -67,7 +67,7 @@ struct ActorOrders {
     std::optional<campaign::ActorCommand> get(bool old) const;
     bool start(std::uint64_t tick);
     void finish();
-    bool clear(bool hard);
+    bool clear(bool hard,bool includeCurrentStatic=false);
     bool add(const campaign::CommandRequest &request, campaign::CommandClear mode);
 };
 

@@ -119,6 +119,7 @@ void applyParty(const AreaEffects &effects, Snapshot &snapshot, Inventory &globa
         if (change.plot) holder.plotObject = *change.plot;
         if (holder.type != ScriptConst::OBJECT_TYPE_CREATURE) continue;
         if (change.eventScript) holder.eventScript = *change.eventScript;
+        if (change.statue) holder.statue = *change.statue;
         if (change.rank) holder.rank = *change.rank;
         if (change.tactics) holder.tactics = *change.tactics;
         if (change.immortal || change.abilities) {

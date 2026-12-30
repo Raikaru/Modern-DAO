@@ -101,6 +101,7 @@ enum AreaCommand {
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     StartCharacterCreation = 746,
     SetCreatureGender = 264, SetCreatureRace = 270, SetCreatureRank = 766, SetAppearance = 178,
+    SetCreatureIsStatue = 642,
     SetSoundSet = 182, SetName = 276, LoadItemsFromTemplate = 340, SetQuickslot = 748, GetQuickslot = 330,
     GetAbilityCount = 615, IsAbilityAvailable = 610, AddAbility = 253, RemoveAbility = 254,
     ClearAbilityList = 320, GetTacticPreset = 365, SetTacticPreset = 366, AddTacticPreset = 367,
@@ -2170,6 +2171,20 @@ public:
             const auto target = object();
             const auto rank = integer();
             if (creature(target)) out.actorUpdates[target].rank = rank;
+            break;
+        }
+        case SetCreatureIsStatue: {
+            if (argc != 1 && argc != 2) invalid();
+            const auto target = object();
+            const bool on = argc > 1 && integer() != 0;
+            if (!creature(target)) break;
+            out.actorUpdates[target].statue = on;
+            if (on) {
+                const auto index = unsigned(out.clearCommands.size());
+                out.commandEdits.emplace_back(false,index);
+                out.clearIncludingStatic.push_back(index);
+                out.clearCommands.emplace_back(target,true);
+            }
             break;
         }
         case SetPlot: case SetImmortal: case SetAILevel: {

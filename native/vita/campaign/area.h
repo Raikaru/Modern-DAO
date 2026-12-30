@@ -314,6 +314,7 @@ struct ActorUpdate {
     std::optional<std::vector<int>> abilities;
     std::optional<Quickslots> quickslots;
     std::optional<int> decayDelayMs;
+    std::optional<bool> statue;
 };
 struct MoneyChange {
     unsigned actor;
@@ -392,7 +393,10 @@ struct AreaEffects {
     std::optional<TrainingState> training;
     std::vector<TrainingUpdate> trainingUpdates;
     std::optional<float> cameraZoomTarget; // CameraControllerExplore's [-1, 1] target
-    std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard), preserve static commands
+    std::vector<std::pair<unsigned,bool>> clearCommands; // (object, hard)
+    // Indices in clearCommands that also interrupt a running static
+    // command. Waiting static commands always survive the clear.
+    std::vector<unsigned> clearIncludingStatic;
     std::vector<std::pair<unsigned,bool>> indestructible; // item ID and new value
     InventoryChanges inventoryChanges;
     std::vector<std::pair<unsigned,int>> capacities; // inventory owner and backpack limit

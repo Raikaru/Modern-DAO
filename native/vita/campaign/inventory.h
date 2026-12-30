@@ -104,6 +104,7 @@ struct ItemHolder {
     bool noPermanentDeath{}; // Distinct from damage immunity and party-pool membership.
     bool pooledCreature{};   // Recycled encounter creature, not a follower-pool entry.
     bool itemsScaled{};
+    bool statue{};
     int money{};
     unsigned bodyBagId{~0u};
 };

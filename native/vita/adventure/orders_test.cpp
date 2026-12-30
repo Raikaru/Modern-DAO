@@ -160,6 +160,23 @@ void edits(const Worksheets &rules)
     const auto change=orders.prepare(repeat,rules,combat);
     check(change.interrupted==std::vector<unsigned>{10} && !change.edited.at(10).action,
           "Target change did not interrupt the previous command");
+    q.action->command.isStatic=true;
+    q.waiting.push_back(attack(9,true));
+    AreaEffects clear;
+    clear.commandEdits={{false,0}};
+    clear.clearCommands={{10,true}};
+    check(orders.prepare(clear,rules,combat).interrupted.empty(),"Ordinary clear stopped a static command");
+    clear.clearIncludingStatic={0};
+    auto frozen=orders.prepare(clear,rules,combat);
+    const auto &next=frozen.edited.at(10);
+    check(frozen.interrupted==std::vector<unsigned>{10} && !next.action &&
+          next.waiting.size()==1 && next.waiting.front()==attack(9,true) &&
+          next.previous==attack(1,true),"Statue must interrupt current but retain waiting static commands");
+    clear.clearIncludingStatic={0,0};
+    rejected=false;
+    try { orders.prepare(clear,rules,combat); }
+    catch (const UnsupportedScript &) { rejected=true; }
+    check(rejected && q.action && q.action->command.isStatic,"Duplicate static clear changed live state");
 }
 } // namespace
 

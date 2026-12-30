@@ -235,6 +235,7 @@ class InventoryCollector {
                                !row.text(SavegameCreaturePoolName).empty();
         if (row.has(SavegameBodybagID)) actor.bodyBagId = row.number(SavegameBodybagID);
         if (row.has(SavegameCreatureItemsScaled)) actor.itemsScaled = row.number(SavegameCreatureItemsScaled) != 0;
+        if (row.has(SavegameCreatureIsStatue)) actor.statue = row.number(SavegameCreatureIsStatue) != 0;
         if (row.has(SavegameMoney)) actor.money = int(row.number(SavegameMoney));
         if (present(row,SavegameAppearance)) {
             const auto appearance = row.child(SavegameAppearance);

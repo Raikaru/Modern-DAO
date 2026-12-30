@@ -49,12 +49,14 @@ void ActorOrders::finish()
     action.reset();
 }
 
-bool ActorOrders::clear(bool hard)
+bool ActorOrders::clear(bool hard,bool includeCurrentStatic)
 {
-    // ForScript_ClearAllCommands keeps fixed actions even on a hard clear.
+    // ForScript_ClearAllCommands removes only nonstatic waiting actions.
+    // Its andStatic argument is forwarded solely to ClearCurrentCommand.
     waiting.erase(std::remove_if(waiting.begin(),waiting.end(),
         [](const auto &order) { return !order.isStatic; }),waiting.end());
-    if (!action || action->command.isStatic || (!hard && action->protectedAction)) return false;
+    if (!action || (action->command.isStatic && !includeCurrentStatic) ||
+        (!hard && action->protectedAction)) return false;
     finish();
     return true;
 }
@@ -121,6 +123,7 @@ Orders::Update Orders::prepare(const campaign::AreaEffects &effects,const campai
         return it->second;
     };
     unsigned added=0, removed=0;
+    auto current=effects.clearIncludingStatic.begin();
     for (auto [add,index] : effects.commandEdits) {
         if (add) {
             if (index!=added++ || index>=effects.orders.size())
@@ -135,10 +138,13 @@ Orders::Update Orders::prepare(const campaign::AreaEffects &effects,const campai
             if (index!=removed++ || index>=effects.clearCommands.size())
                 throw campaign::UnsupportedScript("Invalid command clear");
             const auto [actor,hard]=effects.clearCommands[index];
-            if (touch(actor).clear(hard)) update.interrupted.push_back(actor);
+            const bool includeStatic=current!=effects.clearIncludingStatic.end() && *current==index;
+            if (includeStatic) ++current;
+            if (touch(actor).clear(hard,includeStatic)) update.interrupted.push_back(actor);
         }
     }
-    if (added!=effects.orders.size() || removed!=effects.clearCommands.size())
+    if (added!=effects.orders.size() || removed!=effects.clearCommands.size() ||
+        current!=effects.clearIncludingStatic.end())
         throw campaign::UnsupportedScript("Incomplete command ordering");
     return update;
 }

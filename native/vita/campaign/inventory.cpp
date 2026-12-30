@@ -410,7 +410,7 @@ void Inventory::validate() const
                             !row.combatantType && !row.rank && !row.classRanks && !row.orders &&
                             !row.plotObject && !row.packageAI && !row.gore && !row.tactics &&
                             !row.templateWeaponsDrawn && !row.noPermanentDeath && !row.pooledCreature &&
-                            !row.itemsScaled && !row.money && row.bodyBagId == ~0u &&
+                            !row.itemsScaled && !row.statue && !row.money && row.bodyBagId == ~0u &&
                             row.nameId == ~0u && row.nameOverride.empty()));
         ensure(!row.gore || (*row.gore >= 0 && *row.gore <= 1));
         if (row.tactics) {

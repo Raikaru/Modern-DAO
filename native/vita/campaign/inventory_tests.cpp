@@ -67,6 +67,7 @@ void ownership()
     data.holders.at(5).orientation = std::array<float,4>{0,0,1,0};
     data.holders.at(5).combatantType = 0;
     data.holders.at(5).itemsScaled = true;
+    data.holders.at(5).statue = true;
     data.holders.at(5).rank = 2;
     data.holders.at(5).nameId = 23;
     data.holders.at(5).nameOverride = "h\xc3\xa9ro";
@@ -131,6 +132,7 @@ void ownership()
           !restored.holders.at(6).eventScript, "Actor event, combatant type and orientation records");
     const auto &actor = restored.holders.at(5);
     check(actor.itemsScaled && !restored.holders.at(6).itemsScaled,"Saved equipment scaling flag");
+    check(actor.statue && !restored.holders.at(6).statue,"Saved statue state");
     check(actor.nameId == 23 && actor.nameOverride == "h\xc3\xa9ro" &&
           restored.holders.at(6).nameId == 24 && restored.holders.at(6).nameOverride.empty() &&
           restored.holders.at(9).nameId == ~0u, "Creature display names");
@@ -216,6 +218,38 @@ void ownership()
     reject([&] { data.validate(); });
     data.holders[7].backpack.clear();
     reject([&] { data.validate(); });
+}
+
+void statue()
+{
+    auto data = fixture();
+    Inventory placed;
+    placed.holders[10].type = OBJECT_TYPE_CREATURE;
+    Snapshot snapshot;
+    AreaContext ctx;
+    ctx.handler = "statue";
+    ctx.owner.type = OBJECT_TYPE_CREATURE;
+    ctx.owner.id = 10;
+    ctx.hero = 5;
+    ctx.inventory = &data;
+    ctx.templateInventory = &placed;
+    auto frozen = Program{}.integer(1).self().call(538,2).record("cleared")
+                           .integer(-1).self().call(642,2).run(ctx);
+    check(frozen.actorUpdates.at(10).statue == true && !placed.holders.at(10).statue &&
+          frozen.commandEdits == std::vector<std::pair<bool,unsigned>>{{false,0},{false,1}} &&
+          frozen.clearCommands == std::vector<std::pair<unsigned,bool>>{{10,true},{10,true}} &&
+          frozen.clearIncludingStatic == std::vector<unsigned>{1},"Ordered statue command clear");
+    applyParty(frozen,snapshot,data,&placed);
+    check(placed.holders.at(10).statue,"Frozen placement");
+    auto wake = Program{}.integer(0).self().call(642,2).run(ctx);
+    check(wake.actorUpdates.at(10).statue == false && wake.clearCommands.empty(),"Wake keeps commands");
+    applyParty(wake,snapshot,data,&placed);
+    check(!placed.holders.at(10).statue,"Woken placement");
+    ctx.owner.id = 5;
+    auto both = Program{}.integer(1).self().call(642,2).self().call(642,1)
+                         .integer(1).self(false).call(642,2).run(ctx);
+    check(both.actorUpdates.size() == 1 && both.actorUpdates.at(5).statue == false &&
+          both.clearIncludingStatic == std::vector<unsigned>{0},"Wake does not undo a clear");
 }
 
 void equip()
@@ -757,6 +791,7 @@ void commands()
 int main() try
 {
     ownership();
+    statue();
     equip();
     grants();
     recruitment();
