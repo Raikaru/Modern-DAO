@@ -61,6 +61,22 @@ class RoundTrip(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outbound movement"):
             read(self.report, self.root, "vita")
 
+    def test_new_game(self):
+        schema = fields(4)
+        self.values.update({("world", 4): 4, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 8): 3})
+        self.save(schema)
+        self.assertEqual(3, read(self.report, self.root, "vita")["party", 8])
+        for pair, value in ((("world", 3), 1), (("world", 7), 501), (("party", 1), 2),
+                            (("party", 8), 2), (("party", 12), 0), (("script", 34), 0),
+                            (("render", 31), 0), (("script", 31), 2), (("motion", 50), 91)):
+            old = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = old
+
     def test_encounter(self):
         schema = fields(3)
         self.values.update({("world", 4): 3, ("script", 12): 0, ("script", 16): 2,

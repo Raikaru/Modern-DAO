@@ -272,7 +272,10 @@ void Session::press(Panel::Key button)
             if (!cancel) answer(choices.at(selected));
             break;
         case Menu::speech:
-            if (cancel) talking.reset();
+            // Closing an in-progress origin scene would drop its remaining
+            // script actions and allow POSTLOADEXIT to run prematurely.
+            if (cancel && profile && talking) speech();
+            else if (cancel) talking.reset();
             else if (talking) responses();
             break;
         case Menu::responses:

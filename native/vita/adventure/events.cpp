@@ -1,6 +1,7 @@
 #include "session.h"
 #include "area/actor_bindings.h"
 #include "campaign/search.h"
+#include "campaign/startup.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -51,6 +52,11 @@ void Session::createMaps()
         for (const auto &p : source.pins) pins.push_back(add(p.tag,ScriptConst::OBJECT_TYPE_MAPPATCH));
         map.add(source,id,pins);
     }
+    registerParty();
+}
+
+void Session::registerParty()
+{
     if (files.createdInventory) for (const auto &[id,item] : files.createdInventory->items) {
         auto &object=persistent[id];
         object.id=id;
@@ -415,6 +421,8 @@ void Session::populate(campaign::AreaContext &c)
     c.plots=&files.plots;
     c.plotSnapshot=files.templates ? world::unknown : files.start.snapshot;
     c.bank=files.programs.get();
+    files.definition.bindCutscenes(c);
+    c.skipCutscenes=true;
     c.worksheets=files.tables.get();
     c.hostility=&hostility;
     c.progression=&progression;
@@ -567,6 +575,72 @@ bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
     return true;
 }
 
+campaign::AreaEvent Session::modeEvent(int next,int previous) const
+{
+    campaign::AreaEvent event;
+    event.type=ScriptConst::EVENT_TYPE_GAMEMODE_CHANGE;
+    event.creator=module.id;
+    event.integers={next,previous};
+    event.objects={module.id};
+    return event;
+}
+
+void Session::setAreaMode(int next)
+{
+    if (gameMode==next) return;
+    previousMode=gameMode;
+    gameMode=next;
+    ++totals.modeChanges;
+    reply(modeEvent(gameMode,previousMode));
+}
+
+void Session::sendArea(const campaign::Signal &signal)
+{
+    const auto id=states.at(name()).id;
+    if (signal.recipient!=id) throw std::logic_error("WRONG AREA EVENT DESTINATION");
+    auto effects=files.rules.receive(active,active.objects.front(),context(id),signal);
+    dispatch(0,std::move(effects));
+    ++totals.objectEvents;
+    using namespace ScriptConst;
+    switch (signal.event.type) {
+    case EVENT_TYPE_ENTER: ++totals.areaEnter; break;
+    case EVENT_TYPE_EXIT: ++totals.areaExit; break;
+    case EVENT_TYPE_AREALOAD_SPECIAL: ++totals.areaSpecial; break;
+    case EVENT_TYPE_AREALOAD_PRELOADEXIT: ++totals.areaPreExit; break;
+    case EVENT_TYPE_AREALOAD_POSTLOADEXIT: ++totals.areaPostExit; break;
+    default: break;
+    }
+}
+
+void Session::leaveArea()
+{
+    const auto hero=controlled();
+    if (alive(context(hero),hero).value_or(false))
+        sendArea(campaign::areaDeparture(states.at(name()).id,hero));
+}
+
+void Session::arrive()
+{
+    // The game places the actor before SPECIAL but drains the queued
+    // ENTER only afterwards. A conversation started by PRELOADEXIT
+    // holds POSTLOADEXIT until control returns to the campaign.
+    const auto id=states.at(name()).id;
+    const auto actor=controlled();
+    const auto events=campaign::areaArrival(playerId,id,actor);
+    setAreaMode(ScriptConst::GM_LOADING);
+    posted.emplace(ticks,events.enter);
+    setAreaMode(ScriptConst::GM_EXPLORE);
+    sendArea(events.special);
+    posted.emplace(ticks,events.preExit);
+    deliver();
+    if (!busy() && !paused() && !requestedDialog) {
+        crossings();
+        deliver();
+    }
+    posted.emplace(ticks,events.postExit);
+    deliver();
+}
+
 void Session::deliver()
 {
     // Extract one event at a time. All undelivered signals still count
@@ -579,6 +653,8 @@ void Session::deliver()
                 auto effects=files.definition.receive(context(module.id),signal);
                 dispatch(world::unknown,std::move(effects));
                 ++totals.moduleEvents;
+            } else if (signal.recipient==states.at(name()).id) {
+                sendArea(signal);
             } else if (const auto *object=lookup(signal.recipient);
                        object && object->type==ScriptConst::OBJECT_TYPE_CREATURE) {
                 actorEvent(signal.recipient,signal.event);

@@ -15,6 +15,7 @@ struct Overlay {
 
 // All UI coordinates refer to the physical screen, regardless of world scale.
 void drawHud(Frame &frame, const Scene &scene, const Overlay &data);
+void drawCharacterPreview(Frame &frame,unsigned index,unsigned count);
 void drawPage(Frame &frame, const char *title, const char *detail,
               const char *hint, const char *footer, int progress = -1);
 } // namespace dao::vita

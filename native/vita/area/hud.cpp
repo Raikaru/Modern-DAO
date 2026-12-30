@@ -140,6 +140,21 @@ void drawHud(Frame &frame, const Scene &scene, const Overlay &data)
     }
 }
 
+void drawCharacterPreview(Frame &frame,unsigned index,unsigned count)
+{
+    Canvas ui(frame);
+    char label[64];
+    std::snprintf(label,sizeof(label),"APPEARANCE   %u / %u",index,count);
+    ui.box(22,20,304,40,ink);
+    ui.diamond(42,39,6,gold);
+    ui.text(60,32,label);
+    ui.box(22,477,916,48,ink);
+    ui.text(40,494,"UP DOWN   BROWSE",gold);
+    ui.text(290,494,"R STICK   LOOK");
+    ui.text(530,494,"X   SELECT",mint);
+    ui.text(746,494,"CIRCLE   BACK");
+}
+
 void drawPage(Frame &frame, const char *title, const char *detail,
               const char *hint, const char *footer, int progress)
 {

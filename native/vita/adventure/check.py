@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a campaign round trip or combat recording after trail-results verifies its job."""
+"""Check a campaign start, round trip or combat recording after trail-results verifies its job."""
 import argparse
 import csv
 from pathlib import Path
@@ -10,7 +10,9 @@ COLUMNS = "run_id platform release sequence kind code value status".split()
 PHASE = {1: "data", 2: "session", 3: "initial scene", 4: "pause",
          5: "first link", 10: "outbound movement", 11: "outbound arrival",
          15: "return link", 20: "return movement", 21: "return arrival",
-         31: "encounter approach", 32: "target selection", 33: "combat"}
+         31: "encounter approach", 32: "target selection", 33: "combat",
+         41: "character creation", 42: "character confirmation", 43: "new game arrival",
+         44: "first frame", 45: "opening inputs"}
 
 
 def require(ok, message):
@@ -25,9 +27,14 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(version in (1, 2, 3), "unsupported check format")
+    require(version in (1, 2, 3, 4), "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
+    if version == 4:
+        return (result + group("party", *range(6, 15)) + group("world", 5, 6, 7)
+                + group("script", *range(30, 35)) + group("render", 31, 32, 33)
+                + group("timing", 6) + group("motion", 50, 51) + group("script", *range(7))
+                + group("dialog", 0, 1, 2) + group("render", 30) + sample(20))
     if version == 3:
         return (result + group("timing", 4) + group("motion", 40, 41, 42, 43)
                 + group("timing", 5) + group("motion", 44)
@@ -60,7 +67,7 @@ def read(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in (["2"], ["3"]), "unsupported check version")
+        require(rows[0][6:7] in (["2"], ["3"], ["4"]), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -80,12 +87,26 @@ def read(path, plans, source):
     require(len(result) == len(schema), "incomplete campaign check")
     require(result["world", 3] in (0, 1), "bad snapshot flag")
     require(not (result["script", 4] or result["script", 5] or result["render", 30]), "runtime errors")
-    for offset in ((0, 10, 20) if version == 3 else (0, 10, 20, 30)):
+    for offset in ((0, 10, 20) if version >= 3 else (0, 10, 20, 30)):
         for k in range(offset, offset+4):
             mhz = result["clock", k]
             require(mhz == -1 or 0 < mhz < 2000, "invalid frequency")
         free, largest = result["memory", offset+1], result["memory", offset+3]
         require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
+    if version == 4:
+        require(result["world", 3] == result["party", 1] == 0, "unexpected saved party")
+        require(result["party", 6] == 1 and result["party", 7] in (1, 2) and result["party", 8] in (1, 3),
+                "invalid Dalish hero")
+        require(all(result["party", i] > 0 for i in range(9, 15)) and result["party", 13] <= 128,
+                "missing character data or input")
+        require(result["world", 5] == 1 and result["world", 6] > 0 and result["world", 7] <= 500,
+                "unexpected area or arrival point")
+        require(result["script", 30] >= 4 and 0 < result["script", 31] <= result["script", 0]
+                and result["script", 33] == result["script", 34] == 1, "missing campaign startup")
+        require(result["render", 31] > 0 and result["render", 32] > 0, "missing character draw")
+        require(result["motion", 50] <= 90 and (result["motion", 51] > 0 or result["dialog", 0] > 0),
+                "no movement or opening dialogue")
+        return result
     if version == 3:
         require(result["motion", 40] < 2**32 and result["motion", 41] <= 1800 and
                 result["motion", 42] < 64 and result["motion", 44] == 900, "invalid recording")
@@ -123,6 +144,17 @@ def main():
     except (OSError, ValueError, csv.Error) as ex:
         sys.exit(f"Cannot validate campaign check. {ex}")
     print(args.source, "party", r["party", 1], "initial load ms", (r["timing", 0]+r["timing", 3])/1000)
+    if r.get(("world", 4)) == 4:
+        print("new game", {1: "male", 2: "female"}[r["party", 7]],
+              {1: "warrior", 3: "rogue"}[r["party", 8]], "abilities", r["party", 9],
+              "items", r["party", 10], "quickslots", r["party", 11], "stat records", r["party", 12])
+        print("inputs", r["party", 13], "screens", r["party", 14], "actors", r["world", 6],
+              "spawn error mm", r["world", 7], "preview draws", r["render", 31],
+              "player draws", r["render", 32])
+        print("module events", r["script", 30], "opening instructions", r["script", 31],
+              "cutscenes skipped", r["script", 32], "total instructions", r["script", 0],
+              "distance m", r["motion", 51]/1000, "conversations", r["dialog", 0])
+        return
     if r.get(("world", 4)) == 3:
         print("fixture crc32", r["motion", 40], "inputs", r["motion", 41], "target row", r["motion", 42],
               "distance m", r["motion", 43]/1000, "combat ticks", r["motion", 44])

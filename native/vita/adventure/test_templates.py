@@ -6,6 +6,7 @@ import unittest
 import zlib
 
 from templates import write_templates
+from prepare import actor_previews, read_route
 
 
 class Templates(unittest.TestCase):
@@ -42,6 +43,15 @@ class Templates(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_templates(self.output, self.hero, rows)
             self.assertFalse(self.output.exists())
+
+    def test_travelers(self):
+        route = read_route(["cave entrance", "camp gate"])
+        self.assertEqual(actor_previews(["camp:4", "cave:13", "camp:7"], route),
+                         {"camp": ["4", "7"], "cave": ["13"]})
+        for values in (["camp"], ["camp:0", "camp:0"], ["other:2"], ["camp:-1"],
+                       ["camp:4294967295"], ["camp:01"], ["cave:1.5"]):
+            with self.assertRaises(ValueError):
+                actor_previews(values, route)
 
 
 if __name__ == "__main__":

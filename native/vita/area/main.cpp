@@ -142,6 +142,12 @@ public:
                     continue;
                 }
                 load();
+#ifdef DAO_AREA_CAMPAIGN
+                if (campaign && campaign->creator() && campaign->creator()->cancelled()) {
+                    leave();
+                    break;
+                }
+#endif
                 const auto action = play();
                 leave();
                 if (!action) break;
@@ -194,6 +200,35 @@ private:
     }
 
 #ifdef DAO_AREA_CAMPAIGN
+    bool createCharacter()
+    {
+        using Key=ui::Panel::Key;
+        Frame frame;
+        pad.read();
+        unsigned held=0, repeat=0;
+        while (const auto *menu=campaign->creator()) {
+            if (menu->cancelled()) return false;
+            const auto size=sizes[resolution];
+            campaign->creationFrame(renderer,frame,size.width,size.height,pad.sample(false));
+            renderer.render(frame);
+            sceDisplayWaitVblankStart();
+            pad.read();
+            unsigned pressed=pad.pressed;
+            const unsigned direction=pad.down & (SCE_CTRL_UP|SCE_CTRL_DOWN);
+            if (!direction || direction!=held) {
+                repeat=0;
+                held=direction;
+            } else if (++repeat>=20 && repeat%5==0) pressed|=direction;
+            if (pressed & SCE_CTRL_CIRCLE) campaign->creationKey(Key::cancel);
+            else if (pressed & SCE_CTRL_CROSS) campaign->creationKey(Key::confirm);
+            else if (pressed & SCE_CTRL_UP) campaign->creationKey(Key::up);
+            else if (pressed & SCE_CTRL_DOWN) campaign->creationKey(Key::down);
+            else if (pressed & SCE_CTRL_LTRIGGER) campaign->creationKey(Key::pageUp);
+            else if (pressed & SCE_CTRL_RTRIGGER) campaign->creationKey(Key::pageDown);
+        }
+        return true;
+    }
+
     void transfer()
     {
         draw(renderer,"CAMPAIGN","READING AREA DATA","WAITING FOR COLLISION AND GEOMETRY","");
@@ -241,6 +276,7 @@ private:
         if (campaignSelected) {
             auto content=adventure::Files::read(std::string(storage)+"/campaign",textureBudget);
             campaign=std::make_unique<adventure::Session>(std::move(content));
+            if (campaign->creator() && !createCharacter()) return;
             transfer();
             return;
         }

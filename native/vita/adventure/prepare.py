@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from templates import write_templates
+
 
 def read_route(lines):
     result = []
@@ -35,6 +37,21 @@ def program(root, name):
     return exe.resolve()
 
 
+def actor_previews(values, route):
+    """Identify a traveling model by the original placement, never by a live ID."""
+    areas = {area for area, _ in route}
+    result = {}
+    for key in values:
+        area, separator, record = key.partition(":")
+        if area not in areas or not separator or not re.fullmatch("0|[1-9][0-9]{0,9}", record):
+            raise ValueError("each traveler needs a route area and an unsigned record number")
+        rows = result.setdefault(area, [])
+        if int(record) >= 2**32-1 or record in rows:
+            raise ValueError("invalid or duplicate traveler record")
+        rows.append(record)
+    return result
+
+
 def check_file(name):
     if not name.is_file() or name.is_symlink() or not name.stat().st_size:
         raise ValueError(f"missing generated data {name.name}")
@@ -42,7 +59,8 @@ def check_file(name):
 
 def prepare(args):
     route = read_route(args.route.read_text(encoding="ascii").splitlines())
-    if not 0 <= args.snapshot < len(args.save):
+    previews = actor_previews(args.actor_preview, route)
+    if not args.new_game and not 0 <= args.snapshot < len(args.save):
         raise ValueError("snapshot must select one of the input saves, starting at zero")
     if any(not 0 <= value < 2**32 for value in args.state) or not any(args.state):
         raise ValueError("expected four unsigned 32-bit replay words, not all zero")
@@ -58,11 +76,17 @@ def prepare(args):
 
     world = program(args.converter, "dao_world_collect")
     convert = program(args.converter, "dao_vita_convert")
-    collectors = ["item", "interaction", "module", "plot", "worksheet", "objects", "dialog"]
+    collectors = ["item", "interaction", "module", "plot", "worksheet", "dialog"]
+    if not args.new_game:
+        collectors.append("objects")
+    if args.templates:
+        collectors.append("actor")
     if args.effects:
         collectors.append("effect")
     tools = {name: program(args.scripts, "dao_" + name + "_collect") for name in collectors}
-    check = program(args.host, "dao_route_test") if args.host else None
+    check = program(args.host, "dao_origin_test" if args.new_game else "dao_route_test") if args.host else None
+    if args.new_game:
+        hero_tool = program(args.creation or args.scripts, "dao_creation_collect")
     module = game / "modules/single player"
     text = ((module / "data/talktables" / f"singleplayer_{args.language}.tlk", "campaign.tlk"),
             (game / "packages/core/data/talktables" / f"core_{args.language}.tlk", "core.tlk"))
@@ -82,14 +106,29 @@ def prepare(args):
         areas = out / "areas"
         run(world, game, base / "world")
         (base / "world/areas").rename(areas)
-        run(tools["item"], game, out / "rules.dvi", *args.save)
+        run(tools["item"], game, out / "rules.dvi", *(["--new-game"] if args.new_game else args.save))
         run(tools["interaction"], game, areas, out / "rules.dva")
         run(tools["module"], game, module / "singleplayer.cif", out / "rules.dvm")
         run(tools["plot"], game, out / "rules.dvp", *args.save)
         run(tools["plot"], "--bank", game, out / "rules.dvs")
         run(tools["worksheet"], game, out / "rules.dvg")
-        inventory = ["--inventory"] if args.inventory else []
-        run(tools["objects"], game, out / "rules.dvg", out / "rules.dvo", *inventory, *args.save)
+        if args.templates:
+            creature_files = []
+            for area, _ in route:
+                # Existing standalone save conversions can opt into DVT
+                # sidecars. A new campaign stores all template entries in
+                # one indexed object file, without any source save.
+                actor = (base if args.new_game else areas) / (area + ".dvt")
+                run(tools["actor"], game, out / "rules.dvg", areas, actor, area)
+                check_file(actor)
+                creature_files.append((area, actor))
+        if args.new_game:
+            hero = base / "rules.dvh"
+            run(hero_tool, game, out / "rules.dvg", hero)
+            write_templates(out / "rules.dvo", hero, creature_files)
+        else:
+            inventory = ["--inventory"] if args.inventory else []
+            run(tools["objects"], game, out / "rules.dvg", out / "rules.dvo", *inventory, *args.save)
         run(tools["dialog"], game, out / "rules.dvc")
         if args.effects:
             run(tools["effect"], out / "rules.dve", *args.save)
@@ -99,6 +138,16 @@ def prepare(args):
         for source, target in text:
             shutil.copyfile(source, out / target)
             check_file(out / target)
+        motions = [arg for key in args.motion for arg in ("--motion", key)]
+        if args.new_game:
+            run(convert, "--game", game, "--out", out, "--dalish-avatars",
+                "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
+            if not any(scenes.glob("av0*.dav")):
+                raise ValueError("missing converted appearances")
+            for source_area, records in previews.items():
+                options = [v for record in records for v in ("--actor-preview", record)]
+                run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
+                    "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
         for index, (area, waypoint) in enumerate(route):
             check_file(areas / (area + ".daw"))
             command = [convert, "--game", game, "--out", scenes, "--resource", area,
@@ -124,14 +173,15 @@ def prepare(args):
                     command.extend(["--actor-instances", str(args.actor_instances)])
                 if args.inactive_actors:
                     command.append("--inactive-actors")
+                if args.resident_motion_fps:
+                    command.extend(["--resident-motion-fps", str(args.resident_motion_fps)])
             if args.allow_missing_actors:
                 command.append("--allow-missing-actors")
             if args.placeables:
                 command.append("--placeables")
             if args.combat_motions:
                 command.append("--combat-motions")
-            for motion in args.motion:
-                command.extend(["--motion", motion])
+            command.extend(motions)
             if not args.keep_geometry:
                 command.append("--simplify")
             run(*command)
@@ -142,7 +192,9 @@ def prepare(args):
         if args.area_actors:
             start += ("placed-actors",)
         (out / "start.txt").write_bytes((" ".join(map(str, start)) + "\n").encode("ascii"))
-        if check:
+        if check and args.new_game:
+            run(check, out)
+        elif check:
             for area, _ in route:
                 run(check, out, area)
             run(check, out)
@@ -161,10 +213,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("game", "scripts", "converter", "route", "output"):
         parser.add_argument("--" + arg, type=Path, required=True)
-    parser.add_argument("--save", type=Path, action="append", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--save", type=Path, action="append", default=[])
+    source.add_argument("--new-game", action="store_true", help="start with character creation and no save")
+    parser.add_argument("--creation", type=Path, help="directory containing dao_creation_collect")
+    parser.add_argument("--actor-preview", action="append", metavar="AREA:RECORD", default=[],
+                        help="pack one placed character for travel with the party, repeatable")
+    parser.add_argument("--templates", action="store_true", help="include installed area gear and abilities")
     parser.add_argument("--snapshot", type=int, default=0)
     parser.add_argument("--language", default="en-us")
-    parser.add_argument("--host", type=Path, help="directory containing dao_route_test")
+    parser.add_argument("--host", type=Path, help="directory containing dao_route_test and dao_origin_test")
     parser.add_argument("--test-doors", action="store_true", help="require reciprocal walk and recovery tests")
     parser.add_argument("--lod", type=int, choices=(0, 2, 3), default=2)
     parser.add_argument("--max-texture", type=int, choices=(64, 128, 256, 512, 1024, 2048), default=128)
@@ -181,6 +239,7 @@ def main():
     parser.add_argument("--actor-instances", type=int, choices=range(1,53), metavar="1..52",
                         help="place up to this many extra actors that share an existing rig")
     parser.add_argument("--resident-lod", type=int, choices=(0, 2, 3), default=3)
+    parser.add_argument("--resident-motion-fps", type=int, choices=range(10, 31), metavar="10..30")
     parser.add_argument("--inactive-actors", action="store_true",
                         help="include dormant NPCs that scripts can activate")
     parser.add_argument("--allow-missing-actors", action="store_true")
@@ -191,10 +250,27 @@ def main():
                         default=(391500077, 613566701, 858993401, 943651322),
                         help="four simulation RNG words for a repeatable replay")
     args = parser.parse_args()
+    if args.new_game:
+        if any((args.full_party, args.with_companion, args.saved_player, args.saved_position, args.inventory,
+                args.effects, args.snapshot, args.test_doors)):
+            parser.error("save import and saved door checks are incompatible with --new-game")
+        args.templates = args.combat_motions = args.inactive_actors = args.placeables = True
+        args.area_actors = args.area_actors or 12
+        args.actor_instances = args.actor_instances or 52
+        if not args.motion:
+            # Installed gait and weapon transition rows. The converter
+            # resolves authored clips separately for each actor.
+            args.motion = "56 70 100 101 108 109 110 111 177 178".split()
+    elif args.creation or args.actor_preview:
+        parser.error("--creation and --actor-preview require --new-game")
     if args.full_party:
         args.saved_player = args.with_companion = args.inventory = True
     if args.test_doors and not args.host:
         parser.error("--test-doors requires --host")
+    if args.templates and not args.new_game and not args.inventory:
+        parser.error("--templates requires --inventory or --new-game")
+    if args.resident_motion_fps and not (args.area_actors and (args.motion or args.combat_motions)):
+        parser.error("--resident-motion-fps requires placed actors and motion clips")
     if args.inactive_actors and not args.area_actors:
         parser.error("--inactive-actors requires --area-actors")
     if args.actor_instances and not args.area_actors:

@@ -17,6 +17,7 @@
 #include "random.h"
 #include "orders.h"
 #include "templates.h"
+#include "creator.h"
 
 #include <deque>
 #include <map>
@@ -84,6 +85,9 @@ struct Progress {
     unsigned modeChanges = 0, storeRequests = 0;
     unsigned healthDrops = 0, combatTransitions = 0;
     float healthLost = 0;
+    unsigned openingEvents=0, openingInstructions=0, skippedCutscenes=0;
+    unsigned creationRequests=0, createdHeroes=0;
+    unsigned areaEnter=0, areaSpecial=0, areaPreExit=0, areaPostExit=0, areaExit=0;
 };
 
 // Executes one gameplay session. The renderer and its GXM context stay on
@@ -91,6 +95,12 @@ struct Progress {
 class Session {
 public:
     explicit Session(Files files);
+    const Creator *creator() const { return opening ? &opening->menu : nullptr; }
+    const creation::Profile *character() const { return profile ? &*profile : nullptr; }
+    const campaign::Snapshot &party() const { return files.party; }
+    void creationKey(ui::Panel::Key key);
+    void creationFrame(Renderer &renderer, Frame &frame, unsigned width, unsigned height,
+                       const Input &look={});
     bool busy() const { return bool(pending); }
     bool ready() const { return pending && pending->loader->ready(); }
     const Progress &stats() const { return totals; }
@@ -145,6 +155,29 @@ public:
     const Orders &actorOrders() const { return commands; }
 
 private:
+    struct Opening {
+        creation::Rules rules;
+        Creator menu;
+        creation::ObjectIds ids;
+        std::optional<campaign::CreationState> actor;
+        std::vector<campaign::PoolMember> pool;
+        std::string preview;
+        std::unique_ptr<Scene> model;
+        explicit Opening(const Files &files);
+    };
+    std::unique_ptr<Opening> opening;
+    std::optional<creation::Profile> profile;
+    AvatarSelection avatar;
+    unsigned playerId=world::unknown;
+    campaign::AreaContext openingContext();
+    void beginGame();
+    void confirmHero();
+    void registerParty();
+    void arrive();
+    void leaveArea();
+    campaign::AreaEvent modeEvent(int next,int previous) const;
+    void setAreaMode(int next);
+    void sendArea(const campaign::Signal &);
     struct State {
         unsigned id = world::unknown;
         std::map<unsigned, unsigned> ids, states, interactive, active;

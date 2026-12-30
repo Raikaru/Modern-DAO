@@ -1,6 +1,7 @@
 // Offline campaign QA. Only a typed, immutable data release can be opened.
 // The owner can interrupt loading, play or readback with the normal QA stop.
 #include "session.h"
+#include "creation_input.h"
 #include "area/preset.h"
 #include "area/pace/pace.h"
 #include "area/simd/simd.h"
@@ -25,10 +26,14 @@ void poll(const Benchmark &job)
 }
 
 struct Checks {
-    std::string prefix, data="run_id,platform,release,sequence,kind,code,value,status\n";
-    unsigned sequence=0, phase=0;
+    std::string prefix, data;
+    unsigned sequence=1, phase=0, version=2;
     explicit Checks(const Preset &request) :
         prefix(request.id+","+platform+","+request.release+",") {}
+    std::string report() const {
+        return "run_id,platform,release,sequence,kind,code,value,status\n"+prefix+
+               "0,world,4,"+std::to_string(version)+",PASS\n"+data;
+    }
     void record(const char *kind, unsigned code, std::int64_t value, bool valid=true)
     {
         data+=prefix+std::to_string(sequence++)+","+kind+","+std::to_string(code)+","+
@@ -220,6 +225,72 @@ void cross(Session &game, Renderer &renderer, const Benchmark &job, Checks &out,
 
 // Navigate the same panels and button edges as the interactive VPK.
 // Report only counts. Names, item IDs and save contents stay on device.
+void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks &out,
+                   const adventure::CreationInput &keys)
+{
+    out.phase=43;
+    const auto &p=game.stats();
+    const auto &party=game.party();
+    const auto &hero=party.party.at(0);
+    const auto &profile=*game.character();
+    const auto &area=game.area();
+    const auto &scene=game.scene();
+    const auto *gear=game.inventory();
+    const auto *placed=game.placedInventory();
+    out.record("party",6,party.party.size(),party.party.size()==1);
+    out.record("party",7,hero.gender,hero.gender==keys.gender);
+    out.record("party",8,profile.identity.classId,profile.identity.classId==keys.classId);
+    out.record("party",9,hero.abilities.size(),!hero.abilities.empty());
+    out.record("party",10,gear ? gear->items.size() : 0,gear && !gear->items.empty());
+    out.record("party",11,profile.quickslots.size(),!profile.quickslots.empty());
+    out.record("party",12,hero.saved.size(),!hero.saved.empty());
+    out.record("party",13,keys.presses,keys.presses>0);
+    out.record("party",14,keys.screens,keys.screens>0);
+    out.record("world",5,world::equal(party.area,area.text(area.objects.front().resource)));
+    out.record("world",6,placed ? placed->templateActors.size() : 0,
+               placed && !placed->templateActors.empty());
+    const auto pos=scene.physics().feet();
+    const auto gap=hero.position ? std::hypot(pos.x-hero.position->at(0),pos.y-hero.position->at(1)) : -1.f;
+    out.record("world",7,std::llround(1000*gap),gap>=0 && gap<.5f);
+    out.record("script",30,p.openingEvents,p.openingEvents>=4);
+    out.record("script",31,p.openingInstructions,p.openingInstructions>0);
+    out.record("script",32,p.skippedCutscenes);
+    out.record("script",33,p.creationRequests,p.creationRequests==1);
+    out.record("script",34,p.createdHeroes,p.createdHeroes==1);
+    out.phase=44;
+    Frame frame;
+    render(game,renderer,frame,960,544);
+    out.record("render",31,keys.previewDraws,keys.previewDraws>0);
+    out.record("render",32,scene.stats().playerDraws,scene.stats().playerDraws>0);
+    out.record("render",33,scene.stats().residentDraws);
+    out.phase=45;
+    unsigned steps=0;
+    Input input;
+    input.forward=.75f;
+    const auto begin=micros();
+    while (steps<90 && !game.busy() && !game.paused()) {
+        poll(job);
+        game.tick(input,micros);
+        ++steps;
+        if (steps%15==0 || game.paused()) render(game,renderer,frame,960,544);
+    }
+    out.record("timing",6,micros()-begin);
+    out.record("motion",50,steps);
+    out.record("motion",51,std::llround(scene.stats().travelled*1000.));
+    out.record("script",0,p.instructions,p.instructions>=p.openingInstructions);
+    out.record("script",1,p.randomWords);
+    out.record("script",2,p.triggerEntries);
+    out.record("script",3,p.triggerExits);
+    out.record("script",4,p.triggerErrors,!p.triggerErrors);
+    out.record("script",5,p.eventErrors,!p.eventErrors);
+    out.record("script",6,p.plotChanges);
+    out.record("dialog",0,p.conversations);
+    out.record("dialog",1,p.lines);
+    out.record("dialog",2,p.replies);
+    out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
+    out.memory(20);
+}
+
 void checkMenus(Session &game,Renderer &renderer,const Benchmark &job,Checks &out)
 {
     Frame frame;
@@ -321,9 +392,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         out.phase=1;
         poll(job);
 #ifdef DAO_QA_ENCOUNTER
-        out.record("world",4,3);
-#else
-        out.record("world",4,2);
+        out.version=3;
 #endif
         out.memory(0);
         selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
@@ -332,6 +401,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         const auto start=micros();
         auto files=adventure::Files::readCache(job.directory+"/qa-cache",req.release,
                                               trial ? trial->budget() : textureBudget);
+        if (files.templates) out.version=4;
         if (trial) files.maxActors=trial->actorLimit();
         out.record("world",3,files.saved.has_value());
         out.record("party",1,files.party.party.size());
@@ -341,21 +411,30 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         if (job.progress) job.progress("PREPARING WORLD",10);
         const auto loaded=micros();
         adventure::Session game(std::move(files));
+        adventure::CreationInput keys;
+        if (game.creator()) {
+            out.phase=41;
+            if (job.progress) job.progress("CREATING CHARACTER",20);
+            keys=adventure::createThroughMenus(game,renderer,creation::female,creation::rogue,
+                                               [&] { poll(job); });
+            out.phase=42;
+        }
         out.phase=3;
         if (!game.finish(renderer)) throw std::runtime_error("INITIAL AREA");
         out.record("timing",3,micros()-loaded);
         out.memory(10);
         poll(job);
 #ifdef DAO_QA_ENCOUNTER
-        approachEncounter(game,job,out);
+        if (!game.character()) approachEncounter(game,job,out);
 #endif
         if (req.command==Command::campaignCheck) {
+            if (game.character()) verifyNewGame(game,renderer,job,out,keys);
 #ifdef DAO_QA_ENCOUNTER
-            verifyEncounter(game,renderer,job,out);
+            else verifyEncounter(game,renderer,job,out);
 #else
-            verify(game,renderer,job,out);
+            else verify(game,renderer,job,out);
 #endif
-            return {std::move(out.data),{}};
+            return {out.report(),{}};
         }
         if (!trial) throw std::invalid_argument("MISSING INPUT");
         if (req.command==Command::tour) {
@@ -383,7 +462,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
     } catch (const std::exception &) {
         if (req.command!=Command::campaignCheck) throw;
         out.record("error",out.phase,1,false);
-        return {std::move(out.data),{}};
+        return {out.report(),{}};
     }
 }
 } // namespace dao::vita

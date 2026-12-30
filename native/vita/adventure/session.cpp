@@ -34,7 +34,7 @@ bool actionSide(const world::Object &target, Vec3 feet)
 
 Session::Session(Files input) : files(std::move(input)), random(files.start.stream)
 {
-    if (files.party.party.empty()) throw std::runtime_error("NO CAMPAIGN HERO");
+    if (files.party.party.empty() && !files.templates) throw std::runtime_error("NO CAMPAIGN HERO");
     if (files.party.seenLines) seen=std::move(*files.party.seenLines);
     if (files.tables) statistics.emplace(*files.tables);
     hostility=files.party.hostility;
@@ -45,6 +45,10 @@ Session::Session(Files input) : files(std::move(input)), random(files.start.stre
     module=files.definition.instantiate(id);
     if (files.saved) files.saved->overlayLocals(module.id,module.locals);
     createMaps();
+    if (files.templates) {
+        beginGame();
+        return;
+    }
     if (inventory()) commands.restore(*inventory(),ticks);
     stage(files.start.resource,files.start.waypoint,{},world::unknown);
 }
@@ -164,7 +168,7 @@ void Session::stage(const std::string &key, const std::string &tag,
     }
     load->owner=owner;
     load->effects=std::move(effects);
-    load->loader=std::make_unique<AreaLoader>(files.scenes(key),key,files.budget);
+    load->loader=std::make_unique<AreaLoader>(files.scenes(key),key,files.budget,avatar);
     pending=std::move(load);
 }
 
@@ -298,6 +302,7 @@ bool Session::finish(Renderer &renderer)
     if (current) {
         talking.reset();
         apply(load->owner,std::move(load->effects),std::move(load->commands));
+        if (profile) leaveArea();
         ++totals.arrivals;
     }
     active=std::move(load->target);
@@ -305,6 +310,7 @@ bool Session::finish(Renderer &renderer)
     activate();
     ++totals.loaded;
     messageTicks=0;
+    if (profile) arrive();
     refreshMenu();
     return true;
 }
@@ -473,6 +479,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         posted.emplace(ticks+std::max<std::uint64_t>(1,delta),std::move(event));
     }
     totals.instructions+=effects.instructions;
+    totals.skippedCutscenes+=unsigned(effects.skippedCutscenes.size());
     for (unsigned i=0; i<effects.randomConsumed; ++i) random.next();
     totals.randomWords+=effects.randomConsumed;
     if (!requestedDialog) refreshMenu();
