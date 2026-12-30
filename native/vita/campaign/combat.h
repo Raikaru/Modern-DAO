@@ -32,6 +32,8 @@ struct PerceptionChange {
 struct PerceptionState {
     std::map<unsigned,std::set<unsigned>> perceived;
     std::set<unsigned> seenByParty;
+    std::map<unsigned,float> stealthCountdown;
+    std::map<unsigned,std::vector<unsigned>> pendingHostility;
     bool contains(unsigned observer, unsigned target) const;
     void apply(const std::vector<PerceptionChange> &);
 };

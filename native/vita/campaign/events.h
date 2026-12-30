@@ -21,6 +21,8 @@ struct AreaEvent {
     // Event locations store only XYZ. The event creator supplies the area
     // when scripts read these values back (including projectile impacts).
     std::vector<ScriptVector> vectors;
+    // CDataArrays stores flags separately from integer event parameters.
+    std::vector<int> flags;
 };
 struct Signal {
     unsigned source, recipient;
