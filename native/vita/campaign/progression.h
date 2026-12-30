@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hostility.h"
+#include "approval.h"
 #include <map>
 #include <optional>
 #include <set>
@@ -63,6 +64,7 @@ struct Progression {
     std::map<unsigned, Quickslots> quickslots;
     TrainingState training;
     std::map<unsigned,AchievementProgress> achievements;
+    ApprovalChanges approvalChanges;
     std::set<unsigned> exploredAreas; // full-map reveals keyed by live area ID
     std::map<unsigned,bool> lookAtEnabled;
     void apply(const AreaEffects &);

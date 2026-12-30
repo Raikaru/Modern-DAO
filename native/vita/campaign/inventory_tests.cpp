@@ -116,6 +116,8 @@ void ownership()
     data.items.at(20).grouping = InventoryItem::Grouping{true,false,{{2,8},{7,-1}}};
     data.items.at(20).price = InventoryItem::Price{900,1820};
     data.items.at(28).grouping = InventoryItem::Grouping{false,true,{}};
+    data.approvals[6] = {-11,310,{}};
+    data.approvals[19] = {0,~0u,"friend"};
     binary::Writer rows;
     binary::putInventory(rows,data);
     binary::Reader source{rows.bytes};
@@ -124,6 +126,9 @@ void ownership()
     binary::Writer again;
     binary::putInventory(again,restored);
     check(rows.bytes == again.bytes, "Item round trip");
+    check(restored.approvals.at(6).level == -11 && restored.approvals.at(6).description == 310 &&
+          !restored.approvals.at(19).level && restored.approvals.at(19).literal == "friend",
+          "Approval entries are independent of loaded inventory holders");
     check(restored.items.at(20).price->base == 900 && restored.items.at(20).price->current == 1820 &&
           !restored.items.at(21).price,"Saved and template prices");
     check(restored.items.at(20).grouping->irremovable &&

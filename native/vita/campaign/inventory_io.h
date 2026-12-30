@@ -192,7 +192,8 @@ inline void putInventory(Writer &out, const Inventory &inventory)
                             (unsigned(row.statue) << 22) |
                             (unsigned(row.roam.radius != 0 || !(row.roam.center == ScriptVector{})) << 23) |
                             (unsigned(row.treasureCategory != 0) << 24) |
-                            (unsigned(!row.controllable) << 25);
+                            (unsigned(!row.controllable) << 25) |
+                            (unsigned(id == inventory.party && !inventory.approvals.empty()) << 26);
         out.number(fields);
         if (row.money) out.number(row.money);
         if (row.bodyBagId != ~0u) out.number(row.bodyBagId);
@@ -203,6 +204,15 @@ inline void putInventory(Writer &out, const Inventory &inventory)
             out.scalar(row.roam.radius);
         }
         if (row.treasureCategory) out.number(row.treasureCategory);
+        if (fields & (1u << 26)) {
+            out.count(inventory.approvals);
+            for (const auto &[actor,entry] : inventory.approvals) {
+                out.number(actor);
+                out.number(entry.level);
+                out.number(entry.description);
+                out.write(entry.literal);
+            }
+        }
         if (row.eventScript) out.write(*row.eventScript);
         if (!row.disabledEvents.empty()) {
             out.count(row.disabledEvents);
@@ -277,7 +287,7 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
         auto &row = it->second;
         row.type = int(in.number());
         row.shared = in.number();
-        const auto fields = in.count((1u << 26)-1);
+        const auto fields = in.count((1u << 27)-1);
         // CCCreature starts controllable. Older packs have no override.
         row.controllable = !(fields & (1u << 25));
         row.noPermanentDeath = (fields & (1u << 17)) != 0;
@@ -291,6 +301,14 @@ inline Inventory getInventory(Reader &in, unsigned module, unsigned area)
             row.roam.radius = in.scalar();
         }
         if (fields & (1u << 24)) row.treasureCategory = int(in.number());
+        if (fields & (1u << 26)) {
+            require(id == inventory.party);
+            for (auto count = in.count(4096,1); count; --count) {
+                const auto actor = in.number();
+                FollowerApproval entry{int(in.number()),in.number(),in.read<std::string>(4096)};
+                require(inventory.approvals.emplace(actor,std::move(entry)).second);
+            }
+        }
         require(!(fields & 65536) || (fields & 32768));
         if (fields & 32768) row.templateWeaponsDrawn = bool(fields & 65536);
         require(!(fields & 1024) || (fields & 512));

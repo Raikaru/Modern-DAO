@@ -430,6 +430,10 @@ void Inventory::validate() const
     ensure(module != ~0u && area != ~0u && party != ~0u && module != area &&
            module != party && area != party);
     ensure(holders.count(party) && holders.at(party).type == OBJECT_TYPE_PARTY);
+    ensure(approvals.size() <= 4096);
+    for (const auto &[id,entry] : approvals)
+        ensure(id != ~0u && entry.level >= -100 && entry.level <= 100 &&
+               entry.literal.size() <= 4096 && entry.literal.find('\0') == std::string::npos);
     std::set<unsigned> used;
     auto consume = [&](unsigned id) {
         ensure(id != ~0u && id != module && id != area && !holders.count(id));

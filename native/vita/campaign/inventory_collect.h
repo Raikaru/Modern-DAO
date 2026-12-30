@@ -432,6 +432,19 @@ public:
         result.module = root.child(SavegameCampaign).number(ObjectID);
         result.area = area.number(ObjectID);
         holder(result,party,ScriptConst::OBJECT_TYPE_PARTY);
+        if (party.has(SavegamePartyApprovalList)) {
+            for (const auto &entry : party.children(SavegamePartyApprovalList)) {
+                const auto id = entry.number(SavegamePartyApprovalID);
+                auto &value = result.approvals[id];
+                // CCParty enables the record then applies the saved delta.
+                value.adjust(int(entry.number(SavegamePartyApprovalLevel)));
+                if (entry.has(SavegamePartyApprovalDesc)) {
+                    auto text = entry.localized(SavegamePartyApprovalDesc,1024);
+                    value.description = text.id;
+                    value.literal = std::move(text.literal);
+                }
+            }
+        }
         holder(result,root.child(SavegamePlayerchar).child(SavegamePlayerCharChar),
                ScriptConst::OBJECT_TYPE_CREATURE,true);
         for (auto actor : party.children(SavegamePartyPoolMembers))

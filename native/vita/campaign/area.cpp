@@ -121,6 +121,7 @@ enum AreaCommand {
     SetNumTactics = 773, SetTacticEntry = 319, CreateItemOnObject = 212, DestroyObject = 214,
     DialogIsAmbient = 344, LinkAreaMinimaps = 357, DialogParameter = 443,
     GetPartyPool = 395, PartySize = 398, FollowerState = 399, SetFollowerState = 706,
+    AdjustApproval = 324, EnableApproval = 382, GetApproval = 622, DescribeApproval = 829,
     FollowerSubstate = 400, SetFollowerSubstate = 144, IsFollowerLocked = 146, SetFollowerLocked = 147,
     GetFollowLeader = 768, SetFollowLeader = 769, SetEventScript = 122, SetPlot = 218, SetImmortal = 220,
     SetAILevel = 222, InitHeartbeat = 342, EndHeartbeat = 343, AutoSave = 513,
@@ -1265,6 +1266,53 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
     {
         if (followerPool()) for (auto &member : *followerPool()) if (member.id == id) return &member;
         return nullptr;
+    }
+    std::optional<FollowerApproval> followerApproval(unsigned id) const
+    {
+        auto staged = out.approvalChanges.find(id);
+        if (staged != out.approvalChanges.end()) return staged->second;
+        if (context.progression) {
+            const auto &live = context.progression->approvalChanges;
+            if (auto previous = live.find(id); previous != live.end()) return previous->second;
+        }
+        if (context.inventory) {
+            const auto &saved = context.inventory->approvals;
+            if (auto previous = saved.find(id); previous != saved.end()) return previous->second;
+        }
+        return {};
+    }
+    void approval(int command,int argc)
+    {
+        if (command == AdjustApproval) {
+            if (argc != 2 && argc != 3) invalid();
+        } else if (argc != (command == GetApproval ? 1 : 2)) invalid();
+        const auto id = object();
+        auto entry = followerApproval(id);
+        if (command == GetApproval) {
+            vm.StackPushInteger(entry ? entry->level : 0);
+            return;
+        }
+        const int argument = integer();
+        if (command == AdjustApproval && argc == 3 && integer() && poolMember(id)) {
+            // CCParty reports the requested delta, including at a clamp.
+            if (out.approvalNotices.size() >= 512) throw UnsupportedScript("Approval notice limit");
+            out.approvalNotices.emplace_back(id,argument);
+        }
+        if (command == EnableApproval) {
+            if (bool(argument) == bool(entry)) return;
+            if (argument) entry.emplace();
+            else entry.reset();
+        } else {
+            if (!entry) return;
+            if (command == AdjustApproval) entry->adjust(argument);
+            else {
+                entry->description = unsigned(argument);
+                entry->literal.clear();
+            }
+        }
+        if (out.approvalChanges.size() >= 4096 && !out.approvalChanges.count(id))
+            throw UnsupportedScript("Follower approval limit");
+        out.approvalChanges[id] = std::move(entry);
     }
     const Object *actor(unsigned id) const
     {
@@ -3902,6 +3950,8 @@ public:
         }
         case GetParty: arity(1); object(); vm.StackPushObject(-1); break;
         case PartySize: arity(1); object(); vm.StackPushInteger(int(activeParty().size())); break;
+        case GetApproval: case AdjustApproval: case EnableApproval: case DescribeApproval:
+            approval(id,argc); break;
         case GetPartyList: case GetPartyPool: {
             ScriptArray::ObjectArray ids;
             if (id == GetPartyList) {

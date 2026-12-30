@@ -1,6 +1,7 @@
 #pragma once
 
 #include "item.h"
+#include "approval.h"
 #include "combat.h"
 #include <functional>
 #include <map>
@@ -171,6 +172,7 @@ struct Inventory {
     std::map<unsigned, InventoryItem> items;
     // DVT only. Saved creatures stay in the snapshot and DVO format.
     std::map<unsigned, Actor> templateActors;
+    std::map<unsigned, FollowerApproval> approvals;
 
     const InventoryItem *find(unsigned id,const InventoryChanges * = nullptr) const;
     std::vector<unsigned> list(unsigned owner, int mode, int base, std::string_view tag,

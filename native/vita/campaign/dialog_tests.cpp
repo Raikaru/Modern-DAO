@@ -273,6 +273,50 @@ void mixedText()
     rejected([&] { run(tag::Int, tag::String, op::Equal); });
 }
 
+void approvalTurn()
+{
+    using test::Program;
+    Scripts scripts;
+    scripts.add("reward",Program().integer(7).self().call(324,2).bytes());
+    scripts.add("reject",Program().integer(4).self().call(324,2).call(65535,0).bytes());
+    scripts.add("approved",Program().self().call(622,1).bytes());
+    Inventory saved;
+    saved.approvals[9] = {};
+    Progression live;
+    AreaContext context;
+    context.owner.id = 9;
+    context.owner.type = ScriptConst::OBJECT_TYPE_CREATURE;
+    context.inventory = &saved;
+    context.progression = &live;
+    auto graph = std::make_shared<Dialog>();
+    graph->starts = {0};
+    graph->lines.resize(5);
+    auto &lines = graph->lines;
+    for (unsigned i = 0; i < lines.size(); ++i) lines[i].text = i+1;
+    lines[0].children = {1,2};
+    lines[1].reply = lines[2].reply = true;
+    lines[1].action.script = "reward";
+    lines[2].action.script = "reject";
+    lines[1].children = lines[2].children = {3,4};
+    lines[3].condition.script = "approved";
+    Conversation cursor(graph);
+    DialogTurn turn;
+    std::set<unsigned> history;
+    turn.history = &history;
+    turn.hasText = [](unsigned) { return true; };
+    scripts.converse(context,cursor,turn);
+    check(cursor.current()==0 && cursor.choices().size()==2);
+    turn.kind = DialogTurn::Kind::choose;
+    turn.reply = 2;
+    rejected([&] { scripts.converse(context,cursor,turn); });
+    check(cursor.current()==0 && live.approvalChanges.empty());
+    turn.reply = 1;
+    const auto chosen = scripts.converse(context,cursor,turn);
+    check(cursor.current()==3 && chosen.approvalChanges.at(9)->level==7);
+    live.apply(chosen);
+    check(live.approvalChanges.at(9)->level==7 && !saved.approvals.at(9).level);
+}
+
 void storyFeedback()
 {
     namespace op = Scripting::VMOpcode;
@@ -378,6 +422,7 @@ int main() try
     silentLoop();
     scriptedTurn();
     mixedText();
+    approvalTurn();
     storyFeedback();
     localizedInventory();
     return 0;

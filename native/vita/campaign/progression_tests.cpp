@@ -29,6 +29,49 @@ AreaContext source()
     return ctx;
 }
 
+void approval()
+{
+    auto ctx = source();
+    Inventory saved;
+    Progression progress;
+    ctx.inventory = &saved;
+    ctx.progression = &progress;
+    std::vector<PoolMember> members{{{17,"hero"}},{{23,"follower"}}};
+    ctx.pool = &members;
+    AreaEvent event{1,17};
+    event.objects = {23,24};
+    auto empty = Program().integer(9).eventArg(0).call(324,2)
+        .eventArg(0).call(622,1).record("initial").run(ctx,event);
+    check(empty.locals[0].value == 0 && empty.approvalChanges.empty(),
+          "New party members start without approval records");
+    saved.approvals[23] = {90,~0u,"old description"};
+    auto raised = Program().integer(1).eventArg(0).call(382,2)
+        .eventArg(0).call(622,1).record("saved")
+        .integer(1).integer(30).eventArg(0).call(324,3)
+        .integer(312).eventArg(0).call(829,2)
+        .eventArg(0).call(622,1).record("capped")
+        .integer(1).integer(-5).eventArg(1).call(324,3).run(ctx,event);
+    check(raised.locals[0].value == 90 && raised.locals[1].value == 100 &&
+          raised.approvalNotices == std::vector<std::pair<unsigned,int>>{{23,30}} &&
+          progress.approvalChanges.empty(),"Only pool members notify and saved levels survive re-enable");
+    progress.apply(raised);
+    const auto &updated = progress.approvalChanges.at(23);
+    check(updated && updated->description == 312 && updated->literal.empty() && updated->level == 100,
+          "A committed change replaces the saved descriptor");
+    auto disabled = Program().integer(std::numeric_limits<int>::min()).eventArg(0).call(324,2)
+        .eventArg(0).call(622,1).record("minimum").integer(0).eventArg(0).call(382,2)
+        .eventArg(0).call(622,1).record("disabled").run(ctx,event);
+    check(disabled.locals[0].value == -100 && disabled.locals[1].value == 0,
+          "Approval clamps before an in-event disable");
+    progress.apply(disabled);
+    auto reset = Program().eventArg(0).call(622,1).record("cleared")
+        .integer(1).eventArg(0).call(382,2)
+        .integer(4).eventArg(0).call(324,2).run(ctx,event);
+    check(reset.locals[0].value == 0 && reset.approvalChanges.at(23)->level == 4 &&
+          reset.approvalChanges.at(23)->description == ~0u && saved.approvals.at(23).level == 90,
+          "Disabled saved entries remain hidden and re-enable at zero");
+}
+
 void levels()
 {
     auto ctx = source();
@@ -249,6 +292,7 @@ void conversions()
 int main() try
 {
     levels();
+    approval();
     groups();
     tutorial();
     achievements();
