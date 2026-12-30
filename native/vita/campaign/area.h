@@ -490,6 +490,10 @@ public:
     AreaEffects converse(const AreaContext &, Conversation &, const DialogTurn &) const;
     AreaEffects expire(const AreaContext &,const std::vector<EffectRemoval> &due) const;
     AreaEffects deathblow(const AreaContext &,unsigned target,int row,bool placement) const;
+    // UseAbilityStart attaches a held visual to the caster. Its ID is
+    // passed to ActiveEffects::startHeldVisual on the first Conjure tick.
+    AreaEffects conjuration(const AreaContext &,int ability,int visual,int durationMs) const;
+    AreaEffects interruptConjuration(const AreaContext &,int ability) const;
     AreaEffects releaseEffectPair(const AreaContext &,unsigned partner,unsigned creator,int ability) const;
 };
 } // namespace dao::vita::campaign

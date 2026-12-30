@@ -72,6 +72,24 @@ const ScriptEffect *ActiveEffects::topAnimation(unsigned owner) const
     return best;
 }
 
+bool ActiveEffects::startHeldVisual(unsigned owner,unsigned effectId)
+{
+    auto actor = byOwner.find(owner);
+    if (!effectId || actor == byOwner.end()) return false;
+    for (auto &effect : actor->second) {
+        if (effect.id != effectId || effect.invalid || !effect.engine) continue;
+        const auto &params = effect.engine->integers;
+        if (params.size() <= 5 || !params[2] || params[5] != 1) continue;
+        // The callback releases the hold without clearing HeldVisual.
+        // A pending effect or a replay copy may still share the parameters.
+        auto started = std::make_shared<EffectEngineData>(*effect.engine);
+        started->integers[5] = 0;
+        effect.engine = std::move(started);
+        return true;
+    }
+    return false;
+}
+
 float ActiveEffects::abilityUpkeepCost(unsigned owner) const
 {
     // EffectsManager updates the creature's display field on ApplyEffect

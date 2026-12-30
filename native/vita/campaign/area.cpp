@@ -611,7 +611,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         query.creator = object();
         if (target != ~0u) removeEffects(target,query,false);
     }
-    void removeEffects(unsigned target,const EffectQuery &query,bool includeProtected,bool exactSource=false)
+    void removeEffects(unsigned target,const EffectQuery &query,bool includeProtected,
+                       bool exactSource=false,int visual=0)
     {
         const auto list = activeList(target);
         const auto original = context.effects->byOwner.find(target);
@@ -621,6 +622,8 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             // A sync interruption uses AbilityIs and CreatorIs even for
             // zero or invalid IDs, which ordinary VM queries treat as wildcards.
             if (exactSource && (effect.ability != query.ability || effect.creator != query.creator)) continue;
+            if (visual && (!effect.engine || effect.engine->integers.size() <= 2 ||
+                           effect.engine->integers[2] != visual)) continue;
             // EffectsHolder::RemoveMatchingEffects protects synchronised
             // and death effects from ordinary script-initiated removal.
             if (!query.matches(effect) ||
@@ -783,7 +786,7 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         if (e) pushEffect(std::move(value));
         else if (!vm.StackPushEngineStructure(effectKind, nullptr)) invalid();
     }
-    void applyVisual(unsigned target, ScriptEffect value)
+    void applyVisual(unsigned target, ScriptEffect value, bool held=false)
     {
         if (out.applications.size() + applied.size() >= 256)
             throw std::runtime_error("Too many visual applications");
@@ -802,6 +805,11 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             if (!value.invalid) {
                 auto engine = std::make_shared<EffectEngineData>();
                 engine->integers = {0,0,value.integers.empty() ? 0 : value.integers[0]};
+                if (held) {
+                    engine->integers.resize(6);
+                    engine->flags.resize(6);
+                    engine->integers[5] = engine->flags[5] = 1;
+                }
                 value.engine = std::move(engine);
                 if (value.objects.empty()) value.objects.push_back(target);
                 else value.objects[0] = target;
@@ -2562,6 +2570,32 @@ public:
         source.ability = ability;
         if (creature(partner)) removeEffects(partner,source,false,true);
         removeEffects(context.owner.id,source,false,true);
+        return finish();
+    }
+    AreaEffects conjuration(int ability,int visual,int durationMs)
+    {
+        const auto owner = context.owner.id;
+        if (!context.effects || !context.scriptEffects || !creature(owner) ||
+            ability <= 0 || visual <= 0 || durationMs < 0)
+            throw UnsupportedScript("Invalid conjuration input");
+        auto effect = makeEffect(4,owner);
+        effect.durationType = ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
+        effect.durationMs = durationMs;
+        effect.ability = ability;
+        effect.integers.push_back(visual);
+        applyVisual(owner,std::move(effect),true);
+        return finish();
+    }
+    AreaEffects interruptConjuration(int ability)
+    {
+        if (!context.effects || !context.scriptEffects || !creature(context.owner.id) || ability <= 0)
+            throw UnsupportedScript("Invalid conjuration interruption");
+        // UseAbilityEnd matches ability and actual VFX row together.
+        // It does not remove unrelated effects created by the same spell.
+        const auto visual = int(worksheets().number(1,ability,0x2b6bdc9f).value_or(0));
+        EffectQuery query;
+        query.ability = ability;
+        if (visual) removeEffects(context.owner.id,query,false,false,visual);
         return finish();
     }
     AreaEffects deathblow(unsigned target,int row,bool placement)
@@ -4541,6 +4575,18 @@ AreaEffects Scripts::releaseEffectPair(const AreaContext &context,unsigned partn
     AreaEvent empty;
     empty.type = -1;
     return std::make_unique<Commands>(*this,context,empty)->releaseEffectPair(partner,creator,ability);
+}
+AreaEffects Scripts::conjuration(const AreaContext &context,int ability,int visual,int durationMs) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->conjuration(ability,visual,durationMs);
+}
+AreaEffects Scripts::interruptConjuration(const AreaContext &context,int ability) const
+{
+    AreaEvent empty;
+    empty.type = -1;
+    return std::make_unique<Commands>(*this,context,empty)->interruptConjuration(ability);
 }
 AreaEffects Scripts::deathblow(const AreaContext &context,unsigned target,int row,bool placement) const
 {

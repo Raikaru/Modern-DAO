@@ -797,6 +797,52 @@ void bodyBags(const Worksheets &tables)
           "Staged corpse money");
 }
 
+void conjuration()
+{
+    worksheet::Book book;
+    book[1] = {"Ability",{{worksheetHash("id"),false},{0x2b6bdc9f,false}},
+               {{42,{42u,200u}},{43,{43u,200u}},{44,{44u,0u}}}};
+    EffectFixture file(".dvg",worksheet::encode(book));
+    Worksheets tables(file.path.string());
+    CombatState combat;
+    auto ctx = fixture(combat);
+    ctx.worksheets = &tables;
+    ActiveEffects effects;
+    ctx.effects = &effects;
+    ctx.scriptEffects = true;
+    ctx.owner.active = true;
+    ctx.nextEffectId = 17;
+    Scripts scripts;
+    auto held = scripts.conjuration(ctx,42,200,500);
+    const auto &effect = held.applications.at(0).effect;
+    check(held.applications.size() == 1 && held.applications[0].target == 5 && effect.id == 17 &&
+          held.nextEffectId == 18 && effect.creator == 5 && effect.ability == 42 && effect.type == 4 &&
+          effect.durationType == EFFECT_DURATION_TYPE_TEMPORARY && effect.durationMs == 500 &&
+          effect.integers.at(0) == 200 && effect.objects.at(0) == 5 &&
+          effect.engine->integers.at(2) == 200 && effect.engine->integers.at(5) == 1 &&
+          effect.engine->flag(5),"Conjure creates a held temporary visual");
+    effects.applyChanges(held.applications,{});
+    check(!effects.startHeldVisual(7,17) && !effects.startHeldVisual(5,16) &&
+          effects.startHeldVisual(5,17) && !effects.startHeldVisual(5,17),
+          "Only a matching held effect can start once");
+    auto &list = effects.byOwner.at(5);
+    check(list[0].engine->flag(5) && !list[0].engine->integers.at(5) &&
+          effect.engine->integers.at(5) == 1,"Starting a visual preserves immutable request data");
+    ctx.nextEffectId = 18;
+    effects.applyChanges(scripts.conjuration(ctx,43,200,500).applications,{});
+    ctx.nextEffectId = 19;
+    effects.applyChanges(scripts.conjuration(ctx,42,201,500).applications,{});
+    auto cancel = scripts.interruptConjuration(ctx,42);
+    check(cancel.removals.size() == 1 && cancel.removals[0].id == 17 && !list[0].invalid &&
+          scripts.interruptConjuration(ctx,44).removals.empty(),
+          "Interruption matches both the ability and its conjure visual");
+    effects.applyChanges({},cancel.removals);
+    check(effects.advance(499).empty() && list.size() == 2 && list[0].id == 18 &&
+          list[1].id == 19 && effects.advance(1).empty() && list.empty(),
+          "Timed visuals expire without issuing a script callback");
+    reject([&]{ scripts.conjuration(ctx,42,200,-1); });
+}
+
 void temporaryEffects()
 {
     worksheet::Book book;
@@ -1870,6 +1916,7 @@ int main() try
     castAndModalAbilities();
     areaEffect();
     linkedImpact();
+    conjuration();
     temporaryEffects();
     applyDeath();
     effectStages();

@@ -83,6 +83,7 @@ struct ActiveEffects {
     unsigned module{~0u}, area{~0u}, nextId{1};
     std::map<unsigned, std::vector<ScriptEffect>> byOwner;
     const ScriptEffect *topAnimation(unsigned owner) const;
+    bool startHeldVisual(unsigned owner,unsigned effectId);
     float abilityUpkeepCost(unsigned owner) const;
     void validateRemovals(const std::vector<EffectRemoval> &) const;
     void applyRemovals(const std::vector<EffectRemoval> &);
