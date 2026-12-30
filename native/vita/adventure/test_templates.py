@@ -6,7 +6,8 @@ import unittest
 import zlib
 
 from templates import write_templates
-from prepare import actor_motion_options, actor_previews, paired_options, read_route
+from prepare import (LODS, TEXTURE_SIZES, actor_motion_options, actor_previews,
+                     paired_options, placement_limits, read_route)
 
 
 class Templates(unittest.TestCase):
@@ -52,6 +53,24 @@ class Templates(unittest.TestCase):
                        ["camp:4294967295"], ["camp:01"], ["cave:1.5"]):
             with self.assertRaises(ValueError):
                 actor_previews(values, route)
+
+    def test_placed_asset_quality(self):
+        placements = {"camp": ["7", "12"], "cave": ["16"]}
+
+        def lod(*values):
+            return placement_limits(values, placements, LODS, 2, "--placed-lod")
+
+        self.assertEqual(lod(), {"camp": 2, "cave": 2})
+        self.assertEqual(lod("camp:3"), {"camp": 3, "cave": 2})
+        self.assertEqual(lod("cave:0", "3"), {"camp": 3, "cave": 0})
+        self.assertEqual(placement_limits(["camp:128"], placements, TEXTURE_SIZES, 256,
+                                          "--placed-max-texture"), {"camp": 128, "cave": 256})
+        for values in (["1"], ["-1"], ["camp:1"], ["2", "3"], ["camp:2", "camp:0"],
+                       ["camp:7:3"], ["other:3"], [":0"], ["camp:"]):
+            with self.assertRaises(ValueError):
+                lod(*values)
+        with self.assertRaises(ValueError):
+            placement_limits(["128"], {}, TEXTURE_SIZES, 256, "--placed-max-texture")
 
     def test_paired_motion_selection(self):
         trees = ["--sync-appearance", "0", "--sync-appearance", "91"]

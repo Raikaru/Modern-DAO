@@ -12,6 +12,10 @@ import tempfile
 from templates import write_templates
 
 
+LODS = (0, 2, 3)
+TEXTURE_SIZES = (64, 128, 256, 512, 1024, 2048)
+
+
 def read_route(lines):
     result = []
     seen = set()
@@ -50,6 +54,19 @@ def actor_previews(values, route):
             raise ValueError("invalid or duplicate traveler record")
         rows.append(record)
     return result
+
+
+def placement_limits(values, placements, choices, default, flag):
+    """Resolve optional global and per-area settings for placed actors only."""
+    selected = {}
+    for value in values:
+        area, separator, limit = value.rpartition(":")
+        if not placements or (separator and area not in placements):
+            raise ValueError(f"{flag} requires a matching --placed-preview")
+        if area in selected or limit not in {str(n) for n in choices}:
+            raise ValueError(f"duplicate or invalid {flag}, expected one of {choices}")
+        selected[area] = int(limit)
+    return {area: selected.get(area, selected.get("", default)) for area in placements}
 
 
 def actor_motion_options(values, route):
@@ -95,6 +112,9 @@ def prepare(args):
     route = read_route(args.route.read_text(encoding="ascii").splitlines())
     previews = actor_previews(args.actor_preview, route)
     placements = actor_previews(args.placed_preview, route)
+    placed_lods = placement_limits(args.placed_lod, placements, LODS, args.lod, "--placed-lod")
+    placed_sizes = placement_limits(args.placed_max_texture, placements, TEXTURE_SIZES,
+                                    args.max_texture, "--placed-max-texture")
     paired = actor_previews(args.paired_actor, route)
     extra_clips = actor_motion_options(args.actor_motion, route)
     if any(set(records).intersection(placements.get(name, [])) for name, records in previews.items()):
@@ -192,14 +212,17 @@ def prepare(args):
             for flag, actors in (("--actor-preview", previews), ("--placed-preview", placements)):
                 for source_area, records in actors.items():
                     options = [v for record in records for v in (flag, record)]
-                    if flag == "--placed-preview" and args.resident_motion_fps:
+                    local = flag == "--placed-preview"
+                    if local and args.resident_motion_fps:
                         options.extend(("--resident-motion-fps", str(args.resident_motion_fps)))
-                    travel = flag == "--actor-preview" and args.paired_motions
+                    travel = not local and args.paired_motions
                     marked = [r for r in records if r in paired.get(source_area, ())]
                     options.extend(paired_options(travel, marked, args.sync_appearance, args.paired_motion_fps))
                     options.extend(extra_clips.get(source_area, ()))
+                    lod = placed_lods[source_area] if local else args.lod
+                    size = placed_sizes[source_area] if local else args.max_texture
                     run(convert, "--game", game, "--out", out, "--resource", source_area, *options,
-                        "--player-lod", str(args.lod), "--max-texture", str(args.max_texture), *motions)
+                        "--player-lod", str(lod), "--max-texture", str(size), *motions)
         for index, (area, waypoint) in enumerate(route):
             check_file(areas / (area + ".daw"))
             command = [convert, "--game", game, "--out", scenes, "--resource", area,
@@ -278,13 +301,17 @@ def main():
                         help="pack one placed character for travel with the party, repeatable")
     parser.add_argument("--placed-preview", action="append", metavar="AREA:RECORD", default=[],
                         help="include a local actor by placement, even with a duplicate tag")
+    parser.add_argument("--placed-lod", action="append", metavar="[AREA:]LOD", default=[],
+                        help="override --lod for local actor previews, globally or for one area")
+    parser.add_argument("--placed-max-texture", action="append", metavar="[AREA:]PIXELS", default=[],
+                        help="override --max-texture for local actor previews, globally or for one area")
     parser.add_argument("--templates", action="store_true", help="include installed area gear and abilities")
     parser.add_argument("--snapshot", type=int, default=0)
     parser.add_argument("--language", default="en-us")
     parser.add_argument("--host", type=Path, help="directory containing dao_route_test and dao_origin_test")
     parser.add_argument("--test-doors", action="store_true", help="require reciprocal walk and recovery tests")
-    parser.add_argument("--lod", type=int, choices=(0, 2, 3), default=2)
-    parser.add_argument("--max-texture", type=int, choices=(64, 128, 256, 512, 1024, 2048), default=128)
+    parser.add_argument("--lod", type=int, choices=LODS, default=2)
+    parser.add_argument("--max-texture", type=int, choices=TEXTURE_SIZES, default=128)
     parser.add_argument("--keep-geometry", action="store_true", help="disable geometric simplification")
     parser.add_argument("--saved-player", action="store_true", help="read character art from the selected save")
     parser.add_argument("--saved-position", action="store_true",
@@ -309,7 +336,7 @@ def main():
     parser.add_argument("--area-actors", type=int, choices=range(1,13))
     parser.add_argument("--actor-instances", type=int, choices=range(1,53), metavar="1..52",
                         help="place up to this many extra actors that share an existing rig")
-    parser.add_argument("--resident-lod", type=int, choices=(0, 2, 3), default=3)
+    parser.add_argument("--resident-lod", type=int, choices=LODS, default=3)
     parser.add_argument("--resident-motion-fps", type=int, choices=range(10, 31), metavar="10..30")
     parser.add_argument("--inactive-actors", action="store_true",
                         help="include dormant NPCs that scripts can activate")
