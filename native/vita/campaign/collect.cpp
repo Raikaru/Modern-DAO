@@ -147,10 +147,7 @@ Snapshot readParty(const char *path, const Rules &rules, const Installation &gam
         if (tag.empty()) tag = row.text(TemplateResRef);
         const unsigned id = row.number(ObjectID);
         const auto state = int(row.number(SavegamePartyMembers));
-        // CCCreature::Load promotes active followers even if the saved
-        // object was deactivating when the file was written.
-        const bool active = state == ScriptConst::FOLLOWER_STATE_ACTIVE ||
-                            state == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE;
+        const bool active = data::activeFollower(state);
         unsigned links = 0;
         bool summoned = false;
         if (row.has(SavegameEffectList)) {
@@ -188,8 +185,7 @@ Snapshot readParty(const char *path, const Rules &rules, const Installation &gam
     for (auto row : party.children(SavegamePartyPoolMembers)) {
         add(row);
         const auto &member = pool.back();
-        if (member.active && (member.followerState == ScriptConst::FOLLOWER_STATE_ACTIVE ||
-                              member.followerState == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE))
+        if (data::activeFollower(member.followerState))
             result.party.push_back(readActor(row, rules, game));
         else result.reserve.push_back(readActor(row, rules, game));
     }

@@ -499,8 +499,8 @@ std::string companion(Pack &pack, const Installation &game, const data::fs::path
     const auto &actor = party.characters[1];
     const Gff file(data::readFile(save),"SAVE");
     for (auto member : file.root().child(SavegamePartyList).children(SavegamePartyPoolMembers)) {
-        if (member.number(ObjectID)!=actor.id || !member.number(SavegameObjectActive) ||
-            !member.number(SavegamePartyMembers)) continue;
+        if (member.number(ObjectID)!=actor.id ||
+            !data::activeFollower(member.number(SavegamePartyMembers))) continue;
         auto &h = pack.header;
         h.spawn[0] = actor.feet.x;
         h.spawn[1] = actor.feet.y;

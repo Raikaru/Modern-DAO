@@ -101,7 +101,7 @@ Party readParty(const Installation &game, const fs::path &save)
     const auto selected = members.number(SavegameSelectedCharacter);
     result.characters.push_back(character(root.child(SavegamePlayerchar).child(SavegamePlayerCharChar), sizes));
     for (auto member : members.children(SavegamePartyPoolMembers)) {
-        if (!member.number(SavegameObjectActive) || !member.number(SavegamePartyMembers)) continue;
+        if (!activeFollower(member.number(SavegamePartyMembers))) continue;
         if (member.number(ObjectID) == selected) result.selected = result.characters.size();
         result.characters.push_back(character(member, sizes));
     }

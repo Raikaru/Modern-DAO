@@ -10,6 +10,9 @@
 namespace {
 using namespace dao::data;
 using namespace Gff4::FieldId;
+static_assert(activeFollower(1) && activeFollower(7));
+static_assert(!activeFollower(0) && !activeFollower(2) && !activeFollower(3) &&
+              !activeFollower(5) && !activeFollower(6));
 using Slot = std::tuple<Word, Word, Word, std::string, std::string>;
 
 void check(bool ok, const char *message)
@@ -71,7 +74,7 @@ Save read(const fs::path &path)
     std::sort(save.backpack.begin(), save.backpack.end());
     addMember(save, player);
     for (auto row : party.children(SavegamePartyPoolMembers))
-        if (row.number(SavegameObjectActive) && row.number(SavegamePartyMembers))
+        if (activeFollower(row.number(SavegamePartyMembers)))
             addMember(save, row);
     check(save.party.count(save.selected), "Selected character outside active party");
     return save;

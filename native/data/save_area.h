@@ -1,9 +1,19 @@
 #pragma once
 
 #include "resources.h"
+#include <Game/ScriptConstants.h>
 #include <Gff4/FieldIds.h>
 
 namespace dao::data {
+
+// CCCreature::LoadFromStruct promotes both active follower states even
+// when the serialized scene object was inactive. A reserve follower may
+// be present in the scene without belonging to the traveling party.
+constexpr bool activeFollower(Word state)
+{
+    return state == ScriptConst::FOLLOWER_STATE_ACTIVE ||
+           state == ScriptConst::FOLLOWER_STATE_LOCKEDACTIVE;
+}
 
 // CCModule writes the arrival tag separately from the list of visited areas.
 // The first, last and most recently serialized records need not be active.
