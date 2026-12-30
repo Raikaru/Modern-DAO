@@ -977,6 +977,13 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
             applied.push_back({target,std::move(value),true});
             return;
         }
+        if (value.type == 10 && (value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
+                                 value.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT)) {
+            // ApplyAlpha and RemoveAlpha update the holder's fade scale.
+            // No script callback or animation command is part of either.
+            applied.push_back({target,std::move(value),true});
+            return;
+        }
         if (value.type == 6 && value.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY) {
             // ApplyCameraShake forwards the four floats and duration to
             // the presentation layer. No actor event is raised here.

@@ -797,6 +797,31 @@ void bodyBags(const Worksheets &tables)
           "Staged corpse money");
 }
 
+void alphaEffects()
+{
+    CombatState combat;
+    auto ctx=fixture(combat);
+    ActiveEffects effects;
+    ctx.effects=&effects;
+    ctx.scriptEffects=true;
+    ctx.owner.active=true;
+    const auto add=Program()
+        .integer(25).self().scalar(0).self().scalar(.5f).integer(1).integer(10).call(19,1)
+        .call(761,3).integer(EFFECT_DURATION_TYPE_PERMANENT).call(597,6)
+        .integer(27).self().scalar(.25f).self().scalar(.25f).integer(1).integer(10).call(19,1)
+        .call(761,3).integer(EFFECT_DURATION_TYPE_TEMPORARY).call(597,6).run(ctx);
+    check(add.applications.size()==2 && add.orders.empty() && effects.alpha(5)==1,
+          "Staging alpha leaves the live actor untouched");
+    effects.applyChanges(add.applications,{});
+    check(effects.alpha(5)==.125f && effects.alpha(7)==1,"Independent fade scales multiply by owner");
+    check(effects.advance(249).empty() && effects.alpha(5)==.125f &&
+          effects.advance(1).empty() && effects.alpha(5)==.5f,"A temporary alpha expires without a script");
+    const auto erase=Program().self().integer(25).integer(10).self().call(593,4).run(ctx);
+    check(erase.removals.size()==1 && effects.alpha(5)==.5f,"Scripted alpha removal is staged");
+    effects.applyChanges({},erase.removals);
+    check(effects.alpha(5)==1,"Removing the last alpha restores the original fade scale");
+}
+
 void conjuration()
 {
     worksheet::Book book;
@@ -1970,6 +1995,7 @@ int main() try
     castAndModalAbilities();
     areaEffect();
     linkedImpact();
+    alphaEffects();
     conjuration();
     paralyze();
     temporaryEffects();

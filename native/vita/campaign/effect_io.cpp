@@ -90,6 +90,22 @@ bool ActiveEffects::startHeldVisual(unsigned owner,unsigned effectId)
     return false;
 }
 
+float ActiveEffects::alpha(unsigned owner) const
+{
+    const auto actor=byOwner.find(owner);
+    float scale=1;
+    if (actor!=byOwner.end())
+        for (const auto &effect : actor->second) {
+            if (effect.type!=10 || effect.invalid) continue;
+            // EffectsManager::GetEffectFloatProduct reads private engine
+            // float 1. CDataArrays::GetFloat returns zero for absent cells.
+            const auto multiplier=effect.engine && effect.engine->floats.size()>1
+                ? effect.engine->floats[1] : 0.f;
+            scale*=multiplier;
+        }
+    return scale;
+}
+
 float ActiveEffects::abilityUpkeepCost(unsigned owner) const
 {
     // EffectsManager updates the creature's display field on ApplyEffect
@@ -142,6 +158,7 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                                (e.durationType == ScriptEffect::equipmentDuration && e.creator != ~0u)) &&
                               e.type >= 12 && e.type != 0x415;
         const bool camera = e.type == 6 && e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY;
+        const bool fade = e.type == 10 && (timed || e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
         const bool visual = e.type == 4 && (e.durationType == ScriptConst::EFFECT_DURATION_TYPE_INSTANT ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY ||
                                             e.durationType == ScriptConst::EFFECT_DURATION_TYPE_PERMANENT);
@@ -152,7 +169,8 @@ void ActiveEffects::validateChanges(const std::vector<EffectApplication> &applic
                            e.flags == ScriptEffect::paralyzeFlags && e.engine));
         const bool animated = scripted && timed && e.animation && e.engine;
         if (!op.dispatched || op.target == ~0u ||
-            (!death && !paralyze && (!(scripted || camera || visual) || (e.animationPriority > 0 && !animated))))
+            (!death && !paralyze && (!(scripted || camera || visual || fade) ||
+                                     (e.animationPriority > 0 && !animated))))
             throw std::runtime_error("Unresolved campaign effect application");
         auto it = byOwner.find(op.target);
         const auto existing = it == byOwner.end() ? 0 : it->second.size();
