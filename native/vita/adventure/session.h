@@ -367,8 +367,9 @@ private:
     void advanceAttack(unsigned id,Input &input);
     void advanceAbility(unsigned id,Input &input);
     void swingEvents(unsigned id, MotionActor actor);
-    void bowEvents(unsigned id,MotionActor actor,Input &input);
+    void rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned castAnimation=0);
     void checkBow(MotionActor actor) const;
+    void checkCastProjectile(MotionActor actor,unsigned clip,int ability) const;
     void advanceMissiles();
     void releaseHeld(unsigned id);
     std::optional<campaign::ScriptVector> aimPoint(unsigned id) const;

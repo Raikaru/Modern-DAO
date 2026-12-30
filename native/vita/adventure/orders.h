@@ -30,7 +30,7 @@ struct RunningOrder {
     campaign::ActorCommand command;
     std::uint64_t started;
     bool protectedAction=false;
-    enum class Stage { begin, approach, pending, playing, aiming, holding, firing, withdrawing, complete };
+    enum class Stage { begin, approach, pending, playing, aiming, holding, firing, withdrawing, complete, casting };
     Stage stage=Stage::begin;
     unsigned nextCue=0;
     SwingTiming timing;

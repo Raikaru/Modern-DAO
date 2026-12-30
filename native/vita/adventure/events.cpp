@@ -353,6 +353,8 @@ void Session::actorEvent(unsigned id,campaign::AreaEvent event)
     dispatch(index,std::move(effects));
     totals.partyDeaths+=unsigned(member);
     totals.hostileDeaths+=unsigned(enemy);
+    totals.casts+=unsigned(event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_START);
+    totals.castImpacts+=unsigned(event.type==ScriptConst::EVENT_TYPE_ABILITY_CAST_IMPACT);
     ++totals.actorEvents;
 }
 

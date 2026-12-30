@@ -18,7 +18,7 @@ using V=campaign::ScriptVector;
 
 unsigned duration(float seconds)
 {
-    if (!(seconds>0 && seconds<600.f)) throw campaign::UnsupportedScript("Missing bow animation");
+    if (!(seconds>0 && seconds<600.f)) throw campaign::UnsupportedScript("Missing ranged animation");
     return unsigned(std::lround(seconds*1000.f));
 }
 
@@ -35,6 +35,24 @@ void Session::checkBow(MotionActor actor) const
     if (markers(scene(),actor,aim,loadArrow)!=1 || markers(scene(),actor,fire,releaseArrow)!=1 ||
         !scene().hasMotion(actor,hold) || !scene().hasMotion(actor,withdraw))
         throw campaign::UnsupportedScript("This scene needs the bow animation set.");
+}
+
+void Session::checkCastProjectile(MotionActor actor,unsigned clip,int ability) const
+{
+    // Single-clip casts load and release on the same track. Validate the
+    // entire sequence before a script can spend mana or start a cooldown.
+    bool loaded=false,released=false;
+    for (const auto &cue : scene().motionEvents(actor,clip)) {
+        if (cue.type==loadArrow) {
+            if (loaded) throw campaign::UnsupportedScript("Multiple cast projectiles");
+            loaded=true;
+        } else if (cue.type==releaseArrow) {
+            if (!loaded || released) throw campaign::UnsupportedScript("Unexpected cast release");
+            released=true;
+        }
+    }
+    if (!released) throw campaign::UnsupportedScript("Missing cast projectile events");
+    (void)ArrowProfile::forAbility(*files.tables,ability);
 }
 
 std::optional<V> Session::aimPoint(unsigned id) const
@@ -63,7 +81,7 @@ void Session::releaseHeld(unsigned id)
         missiles.erase(it);
 }
 
-void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
+void Session::rangedEvents(unsigned id,MotionActor actor,Input &input,unsigned castAnimation)
 {
     auto &action=*commands.actors.at(id).action;
     auto &state=combat.actors.at(id);
@@ -87,7 +105,8 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
     };
     if (action.stage==Stage::pending) {
         if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
-        start(Stage::aiming,aim,state.attackDurationMs);
+        if (castAnimation) start(Stage::casting,castAnimation,0);
+        else start(Stage::aiming,aim,state.attackDurationMs);
         ++totals.windups;
     }
     if (action.stage==Stage::holding) {
@@ -99,16 +118,19 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
     while (action.nextCue<cues.size()) {
         const auto &cue=cues.first[action.nextCue];
         if (!action.timing.cueDue(ticks-action.started,cue.seconds)) break;
-        if (cue.type==loadArrow && action.stage==Stage::aiming) {
+        if (cue.type==loadArrow && (action.stage==Stage::aiming || action.stage==Stage::casting)) {
             if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
             if (ability ? !state.cast : state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)
                 return finishOrder(id,ScriptConst::COMMAND_FAILED);
-            const auto read=context(id);
-            const auto setup=campaign::AttackSetup::load(read,id);
             Missile m;
             m.area=states.at(name()).id;
             m.arrow.owner=id;
-            m.arrow.profile=ArrowProfile::load(read,id,setup);
+            if (action.stage==Stage::casting) {
+                m.arrow.profile=ArrowProfile::forAbility(*files.tables,state.cast->ability);
+            } else {
+                const auto read=context(id);
+                m.arrow.profile=ArrowProfile::load(read,id,campaign::AttackSetup::load(read,id));
+            }
             m.arrow.position=*from;
             m.arrow.destination=*point;
             if (ability) m.arrow.cast=state.cast;
@@ -123,7 +145,7 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
             else state.hands[0]={};
             ++totals.loadedArrows;
         }
-        if (cue.type==releaseArrow && action.stage==Stage::firing) {
+        if (cue.type==releaseArrow && (action.stage==Stage::firing || action.stage==Stage::casting)) {
             auto it=missiles.find(action.arrow);
             if (it==missiles.end()) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
             const auto shot=it->first;
@@ -173,6 +195,9 @@ void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
         if (action.arrow!=world::unknown) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
         start(Stage::withdrawing,withdraw,0);
         break;
+    case Stage::casting:
+        if (action.arrow!=world::unknown) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
+        [[fallthrough]];
     case Stage::withdrawing:
         finishOrder(id,ScriptConst::COMMAND_SUCCESSFUL);
         break;

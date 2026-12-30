@@ -22,6 +22,9 @@ struct ArrowProfile {
     float initial=0,acceleration=0,minimum=0,maximum=0;
     bool staticCollision=false;
     static ArrowProfile load(const campaign::AreaContext &ctx,unsigned id,const campaign::AttackSetup &setup);
+    static ArrowProfile forAbility(const campaign::Worksheets &rules,int ability);
+private:
+    static ArrowProfile fromRow(const campaign::Worksheets &rules,unsigned row,int ammunition);
 };
 
 struct Arrow {

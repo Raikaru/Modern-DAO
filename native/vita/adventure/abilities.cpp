@@ -43,6 +43,8 @@ void Session::advanceAbility(unsigned id,Input &input)
     const unsigned flags=campaign::effectFlags(ctx,id);
     const auto source=body(id);
     if (!source) return finishOrder(id,COMMAND_FAILED);
+    const unsigned clip=cell(0xf95409f5).value_or(0);
+    const bool launcher=(cell(0xd97c90c5).value_or(0)&1)!=0;
     if (action.stage==Stage::begin) {
         const auto *caster=actor(id);
         auto active=[caster](int row) {
@@ -65,16 +67,17 @@ void Session::advanceAbility(unsigned id,Input &input)
             if (state && state->remainingCooldown(ability,{})>0)
                 return finishOrder(id,COMMAND_FAILED);
         }
-        if (cell(0x9abeaef1).value_or(0) || cell(0xf95409f5).value_or(0))
-            return deferOrder(id,"Missing ability animation stage");
-        if (cell(0xd97c90c5).value_or(0)&1) checkBow(source->rig);
+        if (cell(0x9abeaef1).value_or(0)) return deferOrder(id,"Missing ability conjuration stage");
+        if (clip && launcher) return deferOrder(id,"Combined cast and bow animation");
+        if (clip) checkCastProjectile(source->rig,clip,ability);
+        if (launcher) checkBow(source->rig);
         action.stage=Stage::approach;
         action.bestGap=std::numeric_limits<float>::infinity();
         action.lastProgress=ticks;
     }
     if (action.stage==Stage::aiming || action.stage==Stage::holding ||
-        action.stage==Stage::firing || action.stage==Stage::withdrawing)
-        return bowEvents(id,source->rig,input);
+        action.stage==Stage::firing || action.stage==Stage::withdrawing || action.stage==Stage::casting)
+        return rangedEvents(id,source->rig,input);
     if (action.stage==Stage::approach) {
         auto point=order.vectors.front();
         if (target==id) {
@@ -137,11 +140,11 @@ void Session::advanceAbility(unsigned id,Input &input)
         return deferOrder(id,"Missing cast result");
     // QueueAimFireIfSeen uses the normal bow cues, carrying the cast
     // instead of a hand attack. Only the projectile can raise impact.
-    if (cell(0xd97c90c5).value_or(0)&1) {
+    if (launcher || clip) {
         const auto other=body(target);
         if (!other || !visible(*source,*other)) return finishOrder(id,COMMAND_FAILED_NO_LINE_OF_SIGHT);
         action.stage=Stage::pending;
-        return bowEvents(id,source->rig,input);
+        return rangedEvents(id,source->rig,input,clip);
     }
     const auto &cast=*state->cast;
     campaign::AreaEvent impact;

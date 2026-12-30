@@ -157,7 +157,7 @@ void Session::advanceAttack(unsigned id,Input &input)
     const auto actor=source->rig;
     if (action.stage==Stage::playing) return swingEvents(id,actor);
     if (action.stage==Stage::aiming || action.stage==Stage::holding ||
-        action.stage==Stage::firing || action.stage==Stage::withdrawing) return bowEvents(id,actor,input);
+        action.stage==Stage::firing || action.stage==Stage::withdrawing) return rangedEvents(id,actor,input);
     if (action.stage==Stage::begin) {
         const auto order=campaign::CommandRequest{id,action.command}.attack();
         combat.begin(order);
@@ -209,7 +209,7 @@ void Session::advanceAttack(unsigned id,Input &input)
     if (setup.ranged) {
         if (!order.forcedResult && state->commandResult!=COMMAND_RESULT_SUCCESS)
             return finishOrder(id,COMMAND_FAILED);
-        return bowEvents(id,actor,input);
+        return rangedEvents(id,actor,input);
     }
     if (!order.forcedResult && !state->swing(setup.style)) return finishOrder(id,COMMAND_FAILED);
     auto &swing=*queue.action;
