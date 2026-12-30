@@ -51,6 +51,21 @@ unsigned storage(const AreaContext &context, unsigned actor, int id)
     return context.hero;
 }
 
+// AddToPool calls EnsureCreatureAbilities even for inactive followers.
+// The resulting heroic counters start at zero independently of a UTC's
+// ordinary properties. Party counters use the hero as their storage.
+bool newCounter(const AreaContext &context,const Actor *actor,unsigned owner,int id)
+{
+    if (!actor || !actor->saved.empty()) return false;
+    for (const auto &property : actor->properties)
+        if (property.id==id) return false;
+    if (owner==context.hero) return true;
+    if (context.pool)
+        for (const auto &member : *context.pool) if (member.id==owner) return true;
+    for (const auto &member : context.party) if (member.id==owner) return true;
+    return false;
+}
+
 float checked(float value)
 {
     if (!std::isfinite(value)) throw std::runtime_error("Invalid creature property result");
@@ -114,6 +129,8 @@ PropertyValues PropertyState::inputs(const AreaContext &context, const std::vect
         }
         return values;
     }
+    if (row.id >= 1000 && templates.count(owner) && newCounter(context,actor,owner,row.id))
+        return values;
     if (row.id < 1000 && templates.count(owner)) {
         // CCCreatureStats::LoadFromTemplate calls ResetToDefaultsFromTemplate.
         // Ordinary properties get base and current set to zero clamped to
@@ -178,7 +195,9 @@ float PropertyState::get(const AreaContext &context, const std::vector<PropertyC
             return change.owner == owner && change.id == id;
         })) {
         const auto *source = context.savedActor ? context.savedActor(owner) : nullptr;
-        if (!source || source->saved.empty()) return checked(context.property(owner, id, mode));
+        if ((!source || source->saved.empty()) &&
+            !(id>=1000 && templates.count(owner) && newCounter(context,source,owner,id)))
+            return checked(context.property(owner, id, mode));
     }
     const auto values = inputs(context, pending, owner, *row);
     switch (mode) {

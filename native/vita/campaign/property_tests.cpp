@@ -108,6 +108,26 @@ void templateTest()
     c.savedActor=[&](unsigned id) { return id==14 ? &saved : nullptr; };
     c.property=[](unsigned,int,int) { return 91.f; };
     check(get(7,PROPERTY_VALUE_CURRENT)==2);
+    Actor recruit;
+    recruit.id=15;
+    properties.useTemplate(recruit.id);
+    c.savedActor=[&](unsigned id) { return id==14 ? &saved : id==15 ? &recruit : nullptr; };
+    check(properties.get(c,{},15,1001,PROPERTY_VALUE_BASE)==91);
+    std::vector<PoolMember> pool(1);
+    pool.front().id=15;
+    c.pool=&pool;
+    check(properties.get(c,{},15,1001,PROPERTY_VALUE_BASE)==0 &&
+          properties.get(c,{},15,1001,PROPERTY_VALUE_TOTAL)==0 &&
+          properties.get(c,{},15,2001,PROPERTY_VALUE_BASE)==0);
+    properties.write(c,pending,15,1001,PROPERTY_VALUE_BASE,7,false);
+    properties.write(c,pending,15,2001,PROPERTY_VALUE_BASE,9,false);
+    check(properties.get(c,pending,15,1001,PROPERTY_VALUE_BASE)==7 &&
+          get(1001,PROPERTY_VALUE_BASE)==0 && get(2001,PROPERTY_VALUE_BASE)==9);
+    pending.clear();
+    recruit.properties.push_back({1001,91,0,-1,91});
+    check(properties.get(c,{},15,1001,PROPERTY_VALUE_BASE)==91);
+    recruit.saved.push_back({SavedStat::List::heroic,1,8,{},{}});
+    check(properties.get(c,{},15,1001,PROPERTY_VALUE_BASE)==8);
     saved.saved.push_back({SavedStat::List::ordinary,7,40,0,33});
     check(get(7,PROPERTY_VALUE_CURRENT)==33);
     properties.write(c,pending,14,7,PROPERTY_VALUE_CURRENT,25,false);
