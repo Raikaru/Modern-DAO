@@ -14,6 +14,13 @@ the plane test. Both paths use the same active slots, unbounded object
 handling, camera masks and ordered callbacks. Neither uses occlusion
 queries or an extra distance cutoff.
 
+When both options are explicitly set, the first query logs one line
+with the selected values. For example, `bench: submission_order=0 view_planes=1`
+means the original sort and camera flag clear with packed plane tests.
+With either variable absent the game omits this line. The
+`engine_visibility_options` test covers all nine combinations of
+absent, disabled and enabled options and compares their command streams.
+
 ## Live validation
 
 A private Linux CPU diagnostic built both complete visible lists at each

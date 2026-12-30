@@ -255,6 +255,9 @@ if(BUILD_TESTING)
     host_check(engine_visibility ../../backends/test_visibility.cpp visibility.cpp)
     target_link_libraries(engine_visibility PRIVATE glm::glm)
     add_test(NAME engine_visibility COMMAND engine_visibility "${CMAKE_CURRENT_BINARY_DIR}/visibility.csv")
+    add_test(NAME engine_visibility_options
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/visibility_options.py"
+                $<TARGET_FILE:engine_visibility>)
 
     host_check(engine_movie ../tests/game_movie.cpp movie.cpp)
     target_link_libraries(engine_movie PRIVATE "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")

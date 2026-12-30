@@ -2,11 +2,13 @@
 // can reject a volume only if every point is outside that plane.
 #include "visibility.hpp"
 #include "visibility_planes.hpp"
-#include <cstdlib>
 #include "Port/ActiveSlots.h"
+#include "Port/MaterialOrder.h"
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <type_traits>
@@ -144,7 +146,11 @@ bool usePackedPlanes()
 {
     static const bool enabled = [] {
         const char *option = std::getenv("DAO_VIEW_PLANES");
-        return !option || std::strcmp(option, "0") != 0;
+        const bool packed = !option || std::strcmp(option, "0") != 0;
+        if (option && std::getenv("DAO_SUBMISSION_ORDER"))
+            std::fprintf(stderr, "bench: submission_order=%d view_planes=%d\n",
+                         int(dao::port::useSubmissionOrder()), int(packed));
+        return packed;
     }();
     return enabled;
 }
