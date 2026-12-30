@@ -11,6 +11,40 @@ struct CreationInput {
     int gender{}, classId{};
 };
 
+// Exercise the ordinary dialogue UI. Use the first available reply,
+// confirming any text that needs a second page. Never write a plot,
+// move a character or call the interpreter directly from the test.
+struct OpeningInput {
+    unsigned buttons{}, choices{}, pages{}, items{};
+};
+
+inline OpeningInput answerOpening(Session &game,const std::function<void()> &present)
+{
+    using Key=ui::Panel::Key;
+    OpeningInput test;
+    game.tick({});
+    if (!game.conversing() || !game.paused() || game.stats().areaPostExit || !game.pendingEvents())
+        throw std::runtime_error("MISSING OPENING SCENE");
+    while (game.conversing()) {
+        if (game.busy() || !game.paused() || ++test.buttons>128)
+            throw std::runtime_error("INTERRUPTED DIALOGUE");
+        present();
+        if (game.activePanel().showingText()) ++test.pages;
+        else ++test.choices;
+        game.press(Key::confirm);
+        if (game.stats().eventErrors) throw std::runtime_error(game.lastError());
+    }
+    // Resume through the normal 30 Hz path. Queued POSTLOADEXIT and
+    // inventory notifications are delivered in their original order.
+    game.tick({});
+    if (!game.inventory() || game.busy() || game.paused() || !game.stats().areaPostExit ||
+        game.stats().replies!=test.choices || !test.choices || game.stats().eventErrors ||
+        game.stats().pendingReceivers || game.stats().triggerErrors)
+        throw std::runtime_error("ORIGIN DID NOT RESUME");
+    test.items=unsigned(game.inventory()->items.size());
+    return test;
+}
+
 inline CreationInput createThroughMenus(Session &game, Renderer &renderer, int gender, int classId,
                                        const std::function<void()> &poll={})
 {

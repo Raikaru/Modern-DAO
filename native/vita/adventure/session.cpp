@@ -168,7 +168,27 @@ void Session::stage(const std::string &key, const std::string &tag,
     }
     load->owner=owner;
     load->effects=std::move(effects);
-    load->loader=std::make_unique<AreaLoader>(files.scenes(key),key,files.budget,avatar);
+    auto selection=avatar;
+    if (files.templates) {
+        const auto &area=load->target;
+        for (unsigned slot=1;slot<files.party.party.size();++slot) {
+            const auto &member=files.party.party.at(slot);
+            const auto rig=templateActorResource(member.tag);
+            if (!files.hasScene(rig)) throw std::runtime_error("MISSING TRAVELING PARTY MODEL");
+            const auto source=activeActorFor(area,member.tag);
+            const auto record=source==world::unknown ? world::unknown : area.objects.at(source).record;
+            selection.companions.push_back({files.scenes(rig),rig,record});
+        }
+        for (unsigned i=1;i<area.objects.size();++i) {
+            const auto &o=area.objects[i];
+            if (o.type!=world::Type::creature) continue;
+            const auto rig=templateActorResource(area.text(o.tag));
+            if (!files.hasScene(rig)) continue;
+            if (auto guest=placedEncounter(area,i,files.scenes(rig)))
+                selection.encounters.push_back(std::move(*guest));
+        }
+    }
+    load->loader=std::make_unique<AreaLoader>(files.scenes(key),key,files.budget,std::move(selection));
     pending=std::move(load);
 }
 
@@ -210,6 +230,10 @@ bool Session::finish(Renderer &renderer)
     std::unique_ptr<Scene> replacement;
     const auto allocationStart=nextId;
     try {
+        // The transition and inventory edits commit together. Allocate
+        // destination actors after any items staged by the same script.
+        for (auto *edits : {&load->effects.inventoryChanges,&load->effects.templateInventoryChanges})
+            for (auto id : edits->addedItems()) nextId=std::max(nextId,id+1);
         auto next=load->loader->take();
         // Bound rosters carry the exact party order and both weapon sets.
         // Verify before uploading anything or retiring the current scene.
@@ -254,7 +278,7 @@ bool Session::finish(Renderer &renderer)
             }
             // The template validator must see the installed, unmodified
             // ARE records, before saved script and appearance overrides.
-            prepareActors(*load,next.campaignArea,next.partySize());
+            prepareActors(*load,next.campaignArea,next.arrivalPartySize());
             stored.applyPlacements(area,matches);
             for (const auto &[i,slot] : slots) {
                 const auto &o=area.objects.at(i);
@@ -264,7 +288,7 @@ bool Session::finish(Renderer &renderer)
                 a.spawn[2]=o.feet.z;
                 a.yaw=o.yaw;
             }
-        } else prepareActors(*load,next.campaignArea,next.partySize());
+        } else prepareActors(*load,next.campaignArea,next.arrivalPartySize());
         const auto found=states.find(next.campaignArea);
         if (found!=states.end()) {
             const auto &saved=found->second;
@@ -382,6 +406,36 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
         auto &o=active.objects.at(owner);
         state.interactive[o.record]=o.interactive=unsigned(*effects.interactive);
     }
+    auto update=[&](campaign::Inventory &items,const auto &flags,const auto &limits,
+                    const campaign::InventoryChanges &changes,bool global) {
+        for (auto id : changes.removedItems()) {
+            tags.remove(items.items.at(id).tag,id);
+            liveObjects.erase(id);
+            if (global) persistent.erase(id);
+            else state.locals.erase(id);
+        }
+        items.apply(flags,limits,changes);
+        for (auto id : changes.addedItems()) {
+            const auto &item=items.items.at(id);
+            nextId=std::max(nextId,id+1);
+            tags.add(item.tag,id);
+            if (global) {
+                auto &object=persistent[id];
+                object.id=id;
+                object.tag=item.tag;
+                object.type=ScriptConst::OBJECT_TYPE_ITEM;
+                object.active=true;
+            }
+        }
+    };
+    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
+        auto &items=files.saved ? files.saved->inventory.value() : files.createdInventory.value();
+        update(items,effects.indestructible,effects.capacities,effects.inventoryChanges,true);
+    }
+    if (!effects.templateIndestructible.empty() || !effects.templateCapacities.empty() ||
+        !effects.templateInventoryChanges.empty())
+        update(state.equipment.value(),effects.templateIndestructible,effects.templateCapacities,
+               effects.templateInventoryChanges,false);
     auto variables=[&](unsigned id) -> campaign::Locals & {
         if (id==module.id) return module.locals;
         liveObjects.erase(id);
@@ -396,14 +450,6 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     if (effects.hint) hint=effects.hint;
     hostility.apply(effects.groupChanges);
     progression.apply(effects);
-    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
-        auto &items=files.saved ? files.saved->inventory.value() : files.createdInventory.value();
-        items.apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
-    }
-    if (!effects.templateIndestructible.empty() || !effects.templateCapacities.empty() ||
-        !effects.templateInventoryChanges.empty())
-        state.equipment.value().apply(effects.templateIndestructible,effects.templateCapacities,
-                                      effects.templateInventoryChanges);
     state.teams.apply(effects.teamChanges);
     state.perception.apply(effects.perception);
     // Keep area sound switch state separate from one-shot requests. No

@@ -12,7 +12,8 @@ PHASE = {1: "data", 2: "session", 3: "initial scene", 4: "pause",
          15: "return link", 20: "return movement", 21: "return arrival",
          31: "encounter approach", 32: "target selection", 33: "combat",
          41: "character creation", 42: "character confirmation", 43: "new game arrival",
-         44: "first frame", 45: "opening inputs"}
+         44: "first frame", 45: "opening inputs", 46: "opening conversation",
+         47: "return to exploration"}
 
 
 def require(ok, message):
@@ -27,12 +28,15 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(version in (1, 2, 3, 4), "unsupported check format")
+    require(version in (1, 2, 3, 4, 5), "unsupported check format")
     result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
-    if version == 4:
+    if version >= 4:
+        story = (group("dialog", 3, 4, 5, 6) + group("party", 15)
+                 + group("script", *range(35, 41))) if version >= 5 else []
         return (result + group("party", *range(6, 15)) + group("world", 5, 6, 7)
                 + group("script", *range(30, 35)) + group("render", 31, 32, 33)
+                + story
                 + group("timing", 6) + group("motion", 50, 51) + group("script", *range(7))
                 + group("dialog", 0, 1, 2) + group("render", 30) + sample(20))
     if version == 3:
@@ -67,7 +71,7 @@ def read(path, plans, source):
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
     if extended:
-        require(rows[0][6:7] in (["2"], ["3"], ["4"]), "unsupported check version")
+        require(rows[0][6:7] in (["2"], ["3"], ["4"], ["5"]), "unsupported check version")
     version = int(rows[0][6]) if extended else 1
     schema = fields(version)
     result = {}
@@ -93,7 +97,7 @@ def read(path, plans, source):
             require(mhz == -1 or 0 < mhz < 2000, "invalid frequency")
         free, largest = result["memory", offset+1], result["memory", offset+3]
         require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
-    if version == 4:
+    if version >= 4:
         require(result["world", 3] == result["party", 1] == 0, "unexpected saved party")
         require(result["party", 6] == 1 and result["party", 7] in (1, 2) and result["party", 8] in (1, 3),
                 "invalid Dalish hero")
@@ -106,6 +110,17 @@ def read(path, plans, source):
         require(result["render", 31] > 0 and result["render", 32] > 0, "missing character draw")
         require(result["motion", 50] <= 90 and (result["motion", 51] > 0 or result["dialog", 0] > 0),
                 "no movement or opening dialogue")
+        if version >= 5:
+            require(all(result["script", n] == 1 for n in range(35, 39)) and
+                    not result["script", 39] and result["script", 40] > 0, "incomplete event delivery")
+            require(result["dialog", 0] == 1 and result["dialog", 1] > result["dialog", 6] and
+                    result["dialog", 2] == result["dialog", 4] > 0 and
+                    result["dialog", 4]+result["dialog", 5] == result["dialog", 3] <= 128,
+                    "incomplete opening replies")
+            require(result["party", 15] > result["party", 10] and result["script", 6] > 0,
+                    "missing story item or plot change")
+            require(result["motion", 50] == 15 and result["motion", 51] > 0 and
+                    result["script", 2] > 0, "missing post-dialogue input")
         return result
     if version == 3:
         require(result["motion", 40] < 2**32 and result["motion", 41] <= 1800 and
@@ -144,7 +159,7 @@ def main():
     except (OSError, ValueError, csv.Error) as ex:
         sys.exit(f"Cannot validate campaign check. {ex}")
     print(args.source, "party", r["party", 1], "initial load ms", (r["timing", 0]+r["timing", 3])/1000)
-    if r.get(("world", 4)) == 4:
+    if r.get(("world", 4), 0) >= 4:
         print("new game", {1: "male", 2: "female"}[r["party", 7]],
               {1: "warrior", 3: "rogue"}[r["party", 8]], "abilities", r["party", 9],
               "items", r["party", 10], "quickslots", r["party", 11], "stat records", r["party", 12])
@@ -154,6 +169,10 @@ def main():
         print("module events", r["script", 30], "opening instructions", r["script", 31],
               "cutscenes skipped", r["script", 32], "total instructions", r["script", 0],
               "distance m", r["motion", 51]/1000, "conversations", r["dialog", 0])
+        if r["world", 4] >= 5:
+            print("turns", r["dialog", 1], "silent cuts", r["dialog", 6], "replies", r["dialog", 2],
+                  "items after", r["party", 15], "plot changes", r["script", 6],
+                  "area resumed", r["script", 38], "undelivered", r["script", 39])
         return
     if r.get(("world", 4)) == 3:
         print("fixture crc32", r["motion", 40], "inputs", r["motion", 41], "target row", r["motion", 42],

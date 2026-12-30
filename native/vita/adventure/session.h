@@ -14,6 +14,7 @@
 #include "campaign/talk.h"
 #include "campaign/worksheets.h"
 #include "campaign/weapon_action.h"
+#include "checkpoint/snapshot.h"
 #include "random.h"
 #include "orders.h"
 #include "templates.h"
@@ -76,6 +77,7 @@ struct Progress {
     unsigned triggerEntries = 0, triggerExits = 0, triggerErrors = 0;
     unsigned moduleEvents = 0, objectEvents = 0, pendingReceivers = 0, eventErrors = 0;
     unsigned conversations = 0, lines = 0, replies = 0, plotChanges = 0;
+    unsigned silentCuts = 0;
     unsigned actorEvents = 0, ordersStarted = 0, ordersFinished = 0, ordersDeferred = 0;
     unsigned attackOrders = 0, windups = 0, impacts = 0, reactions = 0;
     unsigned soundRequests = 0, effectRemovals = 0, motionFallbacks = 0;
@@ -93,6 +95,7 @@ struct Progress {
 // Executes one gameplay session. The renderer and its GXM context stay on
 // the owner thread. The loader stages only one target's immutable data.
 class Session {
+    friend std::uint32_t checkpoint::snapshot(const Session &);
 public:
     explicit Session(Files files);
     const Creator *creator() const { return opening ? &opening->menu : nullptr; }
@@ -343,6 +346,7 @@ private:
     bool startConversation(unsigned index);
     campaign::DialogNearest dialogLookup() const;
     void converse(Exchange next,campaign::DialogTurn turn);
+    void commitTurn(Exchange next,campaign::DialogTurn turn);
     void speech();
     void responses();
     void selectResponse(unsigned id);

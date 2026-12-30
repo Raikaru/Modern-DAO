@@ -107,11 +107,12 @@ def prepare(args):
         run(world, game, base / "world")
         (base / "world/areas").rename(areas)
         run(tools["item"], game, out / "rules.dvi", *(["--new-game"] if args.new_game else args.save))
-        run(tools["interaction"], game, areas, out / "rules.dva")
+        run(tools["worksheet"], game, out / "rules.dvg")
+        run(tools["interaction"], game, areas, out / "rules.dva",
+            *([out / "rules.dvg"] if args.new_game else []))
         run(tools["module"], game, module / "singleplayer.cif", out / "rules.dvm")
         run(tools["plot"], game, out / "rules.dvp", *args.save)
         run(tools["plot"], "--bank", game, out / "rules.dvs")
-        run(tools["worksheet"], game, out / "rules.dvg")
         if args.templates:
             creature_files = []
             for area, _ in route:

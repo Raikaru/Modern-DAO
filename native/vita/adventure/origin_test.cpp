@@ -33,6 +33,7 @@ void exercise(const std::string &root,int g,int c)
     Display screen;
     auto files=Files::read(root,8u<<20);
     check(files.templates && !files.saved && !files.effects,"Unexpected saved game");
+    const bool storyItems=!files.rules.itemTemplates.empty();
     const auto rules=creation::load(*files.tables,files.templates->creation());
     auto expected=creation::autofill(rules,creation::defaults(rules,g,c));
     auto view=creation::preview(rules,expected);
@@ -80,6 +81,22 @@ void exercise(const std::string &root,int g,int c)
                 game.inventory()->items.size(),game.character()->quickslots.size(),
                 game.placedInventory()->templateActors.size(),game.scene().stats().playerDraws,
                 game.scene().stats().travelled,p.conversations,game.pendingEvents());
+    if (!storyItems) return;
+    const auto initial=game.inventory()->items.size();
+    const auto opening=answerOpening(game,[&] {
+        game.prepare(frame,960,544,1);
+        game.overlay(frame);
+        check(!frame.ui.empty(),"No visible dialogue");
+        screen.render(frame);
+    });
+    check(opening.items>initial && opening.choices==5 && p.lines>p.silentCuts &&
+          p.actorEvents && p.areaPostExit==1 && !game.pendingEvents(),
+          "Opening quest item, choices or event delivery missing");
+    Input step;
+    step.forward=.75f;
+    for (unsigned i=0;i<15;++i) game.tick(step);
+    check(game.scene().stats().travelled>0 && p.triggerEntries && !p.eventErrors && !p.triggerErrors,
+          "Movement after dialogue failed");
 }
 } // namespace
 

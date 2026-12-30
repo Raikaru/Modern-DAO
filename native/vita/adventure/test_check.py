@@ -77,6 +77,23 @@ class RoundTrip(unittest.TestCase):
                 read(self.report, self.root, "vita")
             self.values[pair] = old
 
+    def test_opening_replies(self):
+        schema = fields(5)
+        self.values.update({("world", 4): 5, ("world", 3): 0, ("party", 1): 0,
+                            ("script", 30): 20, ("party", 15): 2, ("script", 39): 0,
+                            ("dialog", 1): 3, ("dialog", 3): 2, ("motion", 50): 15})
+        self.save(schema)
+        self.assertEqual(2, read(self.report, self.root, "vita")["party", 15])
+        for pair, value in ((("dialog", 2), 0), (("dialog", 3), 3), (("dialog", 6), 3),
+                            (("party", 15), 1), (("script", 38), 0), (("script", 39), 1),
+                            (("script", 40), 0), (("motion", 51), 0), (("script", 2), 0)):
+            old = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = old
+
     def test_encounter(self):
         schema = fields(3)
         self.values.update({("world", 4): 3, ("script", 12): 0, ("script", 16): 2,

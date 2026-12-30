@@ -131,6 +131,33 @@ bool Session::startConversation(unsigned index)
 
 void Session::converse(Exchange next,campaign::DialogTurn turn)
 {
+    commitTurn(std::move(next),std::move(turn));
+    // A camera-only cut has no subtitle for the text player. Advance it
+    // through the original empty-reply link so that its end switches,
+    // script actions and conditions run in their ordinary order. A line
+    // with a choice, an actual caption or a modal request must stop.
+    for (unsigned count=0;talking && !busy() && !paused() && !picker &&
+                            !map.visible && requests.empty();++count) {
+        const auto &cursor=talking->cursor;
+        const auto &line=cursor.line(cursor.current());
+        if (!line.cut || !caption(label(line.text,{})).empty()) break;
+        const auto &options=cursor.choices();
+        if (options.size()!=1 || options.front()!=campaign::Conversation::proceed) {
+            responses();
+            return;
+        }
+        if (count>=128) throw campaign::UnsupportedScript("Silent scene cycle");
+        campaign::DialogTurn step;
+        step.kind=campaign::DialogTurn::Kind::choose;
+        step.reply=campaign::Conversation::proceed;
+        commitTurn(*talking,std::move(step));
+        ++totals.silentCuts;
+    }
+    refreshMenu();
+}
+
+void Session::commitTurn(Exchange next,campaign::DialogTurn turn)
+{
     const auto id=next.speaker;
     auto ctx=context(id);
     const auto *source=lookup(id);
@@ -158,7 +185,6 @@ void Session::converse(Exchange next,campaign::DialogTurn turn)
     } else if (!next.cursor.ended()) {
         talking=std::move(next);
         ++totals.lines;
-        refreshMenu();
     }
 }
 
@@ -171,8 +197,13 @@ void Session::speech()
     if (auto *owner=lookup(talking->speaker)) ctx.owner=*owner;
     const auto id=campaign::dialogSpeaker(ctx,row,dialogLookup());
     menu=Menu::speech;
-    panel.openText(displayName(id,"Conversation"),
-                   caption(label(row.text,row.cut ? "Cinematic unavailable" : "Continue")));
+    auto text=caption(label(row.text,{}));
+    if (text.empty() && !talking->cursor.choices().empty() &&
+        talking->cursor.choices().front()!=campaign::Conversation::proceed) {
+        responses();
+        return;
+    }
+    panel.openText(displayName(id,"Conversation"),text.empty() ? "Continue" : text);
 }
 
 void Session::responses()

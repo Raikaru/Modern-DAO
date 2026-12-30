@@ -264,11 +264,31 @@ void verifyNewGame(Session &game,Renderer &renderer,const Benchmark &job,Checks 
     out.record("render",32,scene.stats().playerDraws,scene.stats().playerDraws>0);
     out.record("render",33,scene.stats().residentDraws);
     out.phase=45;
+    if (out.version>=5) {
+        out.phase=46;
+        const auto opening=adventure::answerOpening(game,[&] {
+            poll(job);
+            render(game,renderer,frame,960,544);
+        });
+        out.record("dialog",3,opening.buttons);
+        out.record("dialog",4,opening.choices);
+        out.record("dialog",5,opening.pages);
+        out.record("dialog",6,p.silentCuts);
+        out.record("party",15,opening.items);
+        out.record("script",35,p.areaEnter,p.areaEnter==1);
+        out.record("script",36,p.areaSpecial,p.areaSpecial==1);
+        out.record("script",37,p.areaPreExit,p.areaPreExit==1);
+        out.record("script",38,p.areaPostExit,p.areaPostExit==1);
+        out.record("script",39,p.pendingReceivers,!p.pendingReceivers);
+        out.record("script",40,p.actorEvents,p.actorEvents>0);
+        out.phase=47;
+    }
     unsigned steps=0;
     Input input;
     input.forward=.75f;
     const auto begin=micros();
-    while (steps<90 && !game.busy() && !game.paused()) {
+    const unsigned duration=out.version>=5 ? 15 : 90;
+    while (steps<duration && !game.busy() && !game.paused()) {
         poll(job);
         game.tick(input,micros);
         ++steps;
@@ -401,7 +421,7 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         const auto start=micros();
         auto files=adventure::Files::readCache(job.directory+"/qa-cache",req.release,
                                               trial ? trial->budget() : textureBudget);
-        if (files.templates) out.version=4;
+        if (files.templates) out.version=files.rules.itemTemplates.empty() ? 4 : 5;
         if (trial) files.maxActors=trial->actorLimit();
         out.record("world",3,files.saved.has_value());
         out.record("party",1,files.party.party.size());
