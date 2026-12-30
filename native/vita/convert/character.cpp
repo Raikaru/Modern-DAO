@@ -2,11 +2,29 @@
 #include "animation_clip.h"
 
 #include "scene/internal.h"
+#include <cmath>
+#include <cstdio>
 #include <expat.h>
 #include <glm/gtc/packing.hpp>
 #include <memory>
 
 namespace dao::vita::convert {
+bool appendMotionEvent(dpl::Motions &out, dpl::MotionTrack &track, MotionEvent cue,
+                       std::string_view text)
+{
+    scene::require(std::isfinite(cue.seconds) && cue.seconds>=0 && text.size()<sizeof(cue.text),
+                   "Invalid motion event");
+    // ModelAnimation only advances through the events reached by the
+    // clip. Some EVT files outlast their ANI. Clamping those times would
+    // fire additional events at the last pose.
+    if (!cue.validTime(track.seconds)) return false;
+    std::copy(text.begin(),text.end(),cue.text);
+    cue.text[text.size()] = 0;
+    out.events.push_back(cue);
+    ++track.events;
+    return true;
+}
+
 namespace {
 using namespace Gff4::FieldId;
 using data::Gff;
@@ -402,18 +420,16 @@ void appendEvents(const data::Installation &game, const Action &action, dpl::Mot
     const auto name = file.substr(0,file.rfind('.'))+".evt";
     if (!game.contains(name)) return;
     const Gff events(game.read(name),"EVT ");
+    unsigned pastEnd = 0;
     for (auto entry : events.root().children(AnimationEventList)) {
         require(entry.kind(AnimationEventTime)==9,"Expected a double animation event time");
         MotionEvent cue{};
         cue.seconds = entry.get<double>(AnimationEventTime);
         cue.type = entry.number(AnimationEventID);
         cue.target = entry.number(AnimationEventTarget);
-        const auto text = entry.text(AnimationEventString);
-        require(cue.validTime(track.seconds) && text.size()<sizeof(cue.text),"Invalid motion event");
-        std::copy(text.begin(),text.end(),cue.text);
-        out.events.push_back(cue);
-        ++track.events;
+        if (!appendMotionEvent(out,track,cue,entry.text(AnimationEventString))) ++pastEnd;
     }
+    if (pastEnd) std::printf("motion=%s events_beyond_end=%u\n",name.c_str(),pastEnd);
 }
 
 void bakeAction(Pack &pack, const data::Installation &game, Word first, const Rig &rig, const std::vector<Word> &palette,

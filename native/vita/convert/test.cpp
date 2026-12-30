@@ -21,6 +21,25 @@ void check(bool ok, const char *why)
     if (!ok) throw std::runtime_error(why);
 }
 
+void motionEvents()
+{
+    dpl::Motions out;
+    dpl::MotionTrack track{};
+    track.seconds = 1.83333f;
+    check(appendMotionEvent(out,track,{.37,9,2,{}},"Left") &&
+          !appendMotionEvent(out,track,{2.33,14,2,{}},"") &&
+          appendMotionEvent(out,track,{1.835,10,2,{}},"") &&
+          track.events==2 && out.events.size()==2 &&
+          out.events[0].value()=="Left" && out.events[0].seconds==.37 &&
+          out.events[1].seconds==1.835,"Clip events lost timing or gained an unreachable trigger");
+    for (double t : {-1.,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()}) {
+        bool failed = false;
+        try { appendMotionEvent(out,track,{t,9,2,{}},""); }
+        catch (const std::runtime_error &) { failed = true; }
+        check(failed && track.events==2 && out.events.size()==2,"Invalid time escaped validation");
+    }
+}
+
 void headPresets()
 {
     const auto read = [](const std::string &xml) {
@@ -560,6 +579,7 @@ int main()
 {
     try {
         using namespace dao::vita::convert;
+        motionEvents();
         headPresets();
         materialCulling();
         headgear();

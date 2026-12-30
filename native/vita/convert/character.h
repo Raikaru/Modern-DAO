@@ -3,6 +3,7 @@
 #include "pack.h"
 #include <array>
 #include <stdexcept>
+#include <string_view>
 #include <glm/gtc/quaternion.hpp>
 
 namespace dao::vita::convert {
@@ -43,6 +44,9 @@ struct MotionSource {
     std::string node, file;
     bool drawn;
 };
+// Returns false for an authored cue beyond the end of the selected ANI.
+bool appendMotionEvent(dpl::Motions &out, dpl::MotionTrack &track, MotionEvent cue,
+                       std::string_view text);
 void resolveMotionRows(const data::Installation &game, MotionRequest &request);
 std::vector<MotionSource> motionSources(const data::Installation &game, const Outfit &outfit,
                                         const MotionRequest &request);
