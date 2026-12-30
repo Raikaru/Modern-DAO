@@ -470,7 +470,9 @@ void AssetPack::validateTables() const
         const auto &m = meshes[mesh];
         require(m.texture < h.textures &&
                 !(m.flags & ~(cutout | player | billboard | unlit | twoSided | placeable | sharedResident |
-                              navigationGrid | motionSet)) &&
+                              navigationGrid | motionSet | bodyLod2 | bodyLod3)) &&
+                (!(m.flags & (bodyLod2|bodyLod3)) ||
+                    ((m.flags & player) && (m.flags & (bodyLod2|bodyLod3))!=(bodyLod2|bodyLod3))) &&
                 (!(m.flags & motionSet) || ((m.flags & player) && m.firstSkin!=noSkin)) &&
                 (!(m.flags & (sharedResident|navigationGrid)) || (populated && (m.flags & player))) &&
                 (!(m.flags & placeable) || !(m.flags & (player | billboard))) &&

@@ -7,6 +7,7 @@
 #endif
 #include <array>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -16,6 +17,8 @@ namespace world { class Area; }
 struct Input {
     float right = 0, forward = 0, lookX = 0, lookY = 0, zoom = 0;
     bool inspect = false, reset = false, order = false;
+    // A stationary command can turn the actor independently of the camera.
+    std::optional<float> face{};
 };
 
 struct SceneStats {
@@ -37,6 +40,8 @@ struct WalkCacheStats {
 
 class Scene {
 public:
+    static constexpr float walkSpeed=2.85f;
+    static constexpr float stepDistance=walkSpeed*(1.f/30);
     Scene(AssetPack pack, Renderer &renderer, unsigned maxActors = Population::capacity,
           const world::Area *placements = nullptr);
     // Build collision, check the spawn and derive render data without
@@ -83,6 +88,7 @@ public:
     bool playMotion(MotionActor actor, std::string_view name, float seconds = 0);
     bool playMotion(MotionActor actor, unsigned animationRow, float seconds = 0);
     void stopMotion(MotionActor actor);
+    unsigned modelLod(MotionActor actor) const;
     // Placeables use authored ARE record numbers, independent of the
     // session's transient live object IDs and the actor roster indices.
     struct PlaceableChange {

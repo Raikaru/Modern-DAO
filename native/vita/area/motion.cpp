@@ -47,6 +47,19 @@ unsigned Scene::motionSlot(MotionActor actor) const
     return none;
 }
 
+unsigned Scene::modelLod(MotionActor actor) const
+{
+    const auto slot=motionSlot(actor);
+    if (slot==none) return 3;
+    for (const auto part : motionParts(slot)) {
+        const auto flags=assets.meshes[assets.instances[part].mesh].flags;
+        if (flags&bodyLod3) return 3;
+        if (flags&bodyLod2) return 2;
+    }
+    // A legacy pack has a single, unmarked detail level.
+    return 0;
+}
+
 unsigned Scene::motionIndex(unsigned slot, Motion action, std::string_view name, unsigned row) const
 {
     if (slot>=playback.size() || (action==Motion::named && name.empty() && row==none)) return none;

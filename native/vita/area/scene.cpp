@@ -290,10 +290,13 @@ void Scene::tick(Input input, Physics::Clock clock)
     const float magnitude = std::hypot(input.right, input.forward);
     float stride = 0;
     const auto start = clock ? clock() : 0;
+    auto turn=[&](float angle) {
+        facing += std::clamp(std::remainder(angle-facing, 2*pi), -.48f, .48f);
+    };
     if (magnitude > .001f) {
         const float angle = std::atan2(input.right, input.forward) + yaw;
-        facing += std::clamp(std::remainder(angle-facing, 2*pi), -.48f, .48f);
-        const float travel = std::min(1.f, magnitude) * 2.85f * tickSeconds;
+        turn(angle);
+        const float travel = std::min(1.f, magnitude) * walkSpeed * tickSeconds;
         const int slices = std::max(1, int(std::ceil(travel / .0625f)));
         const float dx = std::sin(angle)*travel/slices, dy = std::cos(angle)*travel/slices;
         for (int i = 0; i < slices; ++i) {
@@ -304,7 +307,7 @@ void Scene::tick(Input input, Physics::Clock clock)
             if (!step.accepted) break;
             stride += std::hypot(step.feet.x-before.x, step.feet.y-before.y);
         }
-    }
+    } else if (input.face && std::isfinite(*input.face)) turn(*input.face);
     counts.travelled += stride;
     Follower::Update member;
     if (hasCompanion()) {

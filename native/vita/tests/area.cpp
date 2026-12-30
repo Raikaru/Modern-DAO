@@ -371,7 +371,7 @@ void sharedActors()
     pack.header.version = crowdAreaVersion;
     pack.header.frames = 2;
     pack.header.meshes = pack.header.instances = 1;
-    pack.meshes.emplace_back().flags = player|sharedResident;
+    pack.meshes.emplace_back().flags = player|sharedResident|bodyLod2;
     auto &part = pack.instances.emplace_back();
     std::copy(gfx::identity.begin(),gfx::identity.end(),part.model);
     part.radius = 1;
@@ -390,6 +390,8 @@ void sharedActors()
     }
     Scene scene(pack,1,&area);
     Frame frame;
+    expect(scene.modelLod(MotionActor::resident(0))==2 && scene.modelLod(MotionActor::resident(19))==2 &&
+           scene.modelLod(MotionActor::resident(20))==3,"shared rig lost its converted body LOD");
     scene.prepare(frame,960,544);
     expect(scene.pack().rigCount()==1 && scene.stats().residents==1 &&
            scene.stats().residentActors==20 && scene.stats().residentDraws==20 &&
@@ -405,6 +407,14 @@ void sharedActors()
            scene.stats().culled==1,"inactive original suppressed shared animation");
     for (const auto &draw : frame.batches)
         expect(draw.model[12]!=-2 || draw.model[13]!=4,"inactive original still drawn");
+    const auto feet=scene.physics().feet();
+    const auto heading=scene.heading();
+    Input turn;
+    turn.face=scene.leaderFacing()+.4f;
+    scene.tick(turn);
+    expect(scene.physics().feet().x==feet.x && scene.physics().feet().y==feet.y &&
+           scene.heading()==heading && std::abs(*turn.face-scene.leaderFacing())<1.e-5f,
+           "turn order moved the actor or rotated the camera");
     Scene capped(pack,0,&area);
     capped.prepare(frame,960,544);
     expect(frame.batches.empty() && !capped.residentFeet(19),"rig limit leaked a shared placement");

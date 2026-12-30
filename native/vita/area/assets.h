@@ -14,7 +14,12 @@ struct AssetPack {
     AssetPack() = default;
     AreaId area = AreaId::forest;
     std::string campaignArea;
-    const char *title() const { return campaignArea.empty() ? areaTitle(area) : campaignArea.c_str(); }
+    std::string campaignTitle;
+    const char *title() const
+    {
+        if (!campaignTitle.empty()) return campaignTitle.c_str();
+        return campaignArea.empty() ? areaTitle(area) : campaignArea.c_str();
+    }
     Header header;
     PartyMember member;
     ScenePopulation population;
