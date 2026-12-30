@@ -17,7 +17,7 @@ enum OrderCommand {
     Previous = 20, Current = 539, Type = 541, Priority = 730,
     GetInteger = 544, GetFloat = 546, SetFloat = 547,
     GetObject = 550, SetObject = 551, PlayerIssued = 628, EnableWeaponTrail = 185, SwitchWeapons = 162,
-    Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578,
+    Deathblow = 246, Turn = 327, MoveLocation = 559, MoveObject = 560, Attack = 566, PlayAnimation = 569, Wait = 578,
     UseAbility = 582, ShowSpecialMoveFloaties = 601, MovePoints = 644
 };
 
@@ -230,6 +230,16 @@ bool CommandValues::execute(CVirtualMachine &vm, const AreaContext &context, Are
         check(argc == 1 || argc == 2);
         const auto target = object();
         command = ActorCommand::attack({~0u,target,argc == 2 ? integer() : 0,false});
+        break;
+    }
+    case Deathblow: {
+        check(argc == 2 || argc == 3);
+        const auto actor = object();
+        command.type = COMMAND_TYPE_DEATHBLOW;
+        command.isStatic = true;
+        command.integers = {integer()};
+        // The optional scripted partner supersedes the first object.
+        command.objects = {argc == 3 ? object() : actor};
         break;
     }
     case SwitchWeapons:

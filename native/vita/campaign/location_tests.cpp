@@ -52,6 +52,16 @@ void abilityLocation()
         .self().call(533,4).record("swap").run(ctx,event);
     check(swap.orders.at(0).command.type==ScriptConst::COMMAND_TYPE_SWITCH_WEAPON_SETS &&
           swap.orders.at(0).command.integers.at(0)==-1,"Switch to next weapon set");
+    for (const bool partner : {false,true}) {
+        auto code=Program().integer(partner).integer(1);
+        if (partner) code.eventArg(1);
+        const auto queued=code.integer(19).self().call(246,partner ? 3 : 2)
+            .self().call(533,4).record("deathblow").run(ctx,event);
+        const auto &cmd=queued.orders.at(0).command;
+        check(cmd.type==ScriptConst::COMMAND_TYPE_DEATHBLOW && cmd.isStatic==partner &&
+              cmd.objects.at(0)==(partner ? 7u : 5u) && cmd.integers.at(0)==19,
+              "Deathblow keeps the scripted partner and animation row");
+    }
     auto trails=Program().integer(1).self().call(185,2);
     check(trails.run(ctx,event).actorUpdates.at(5).weaponTrail==true,"Enable attack trails");
     check(trails.integer(0).self().call(185,2).run(ctx,event).actorUpdates.at(5).weaponTrail==false,
