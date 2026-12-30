@@ -72,7 +72,7 @@ enum AreaCommand {
     Abs = 26, FAbs = 27, GetTime = 705,
     HasAchievementId = 603, UnlockAchievementId = 616, IncrementAchievement = 617,
     AchievementCount = 618, HasAchievement = 629, UnlockAchievement = 638,
-    StringToInt = 51, FloatToString = 52, ObjectToString = 54, VectorToString = 55,
+    StringToInt = 51, FloatToString = 52, StringToFloat = 53, ObjectToString = 54, VectorToString = 55,
     IntToHexString = 57, HexStringToInt = 58, ClearAllCommands = 538,
     SetRoamLocation = 824, SetRoamRadius = 825, GetRoamLocation = 826,
     GetGroupId = 469, SetGroupId = 470, SetReactionOverride = 471, ResetReaction = 669,
@@ -3136,6 +3136,14 @@ public:
             else if (const auto *entry = item(target)) pushText(entry->resource.c_str());
             else if (saved && !saved->resource.empty()) pushText(saved->resource.c_str());
             else throw UnsupportedScript("Missing object resource name");
+            break;
+        }
+        case StringToFloat: {
+            arity(1);
+            // ECString::WideToFloat parses a double before narrowing.
+            const auto value = float(std::strtod(text().c_str(),nullptr));
+            if (!std::isfinite(value)) invalid();
+            vm.StackPushFloat(value);
             break;
         }
         case StringToInt: case HexStringToInt: {

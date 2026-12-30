@@ -384,6 +384,11 @@ void effectInputs()
     check(out.locals.size() == 7 && out.locals[0].value == 17 && out.locals[1].value &&
           out.locals[2].value && out.locals[3].value && out.locals[4].value == 17 &&
           out.locals[5].value == 120 && out.locals[6].value == 13, "Host effect script inputs");
+    const auto numbers = Program()
+        .text("  -1.25e2xp").call(53,1).call(49,1).record("amount")
+        .text("none").call(53,1).call(49,1).record("empty").run(ctx);
+    check(numbers.locals.at(0).value==-125 && numbers.locals.at(1).value==0,
+          "Decimal, exponent and non-number text conversion");
     auto data = Program()
         .integer(2).scalar(19.5f).integer(2).call(108,0).call(116,3).call(115,2).call(49,1).record("copy")
         .integer(2).call(108,0).call(115,2).call(49,1).record("source")
