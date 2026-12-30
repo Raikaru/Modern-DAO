@@ -3,11 +3,29 @@
 #include "campaign/inventory.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
 namespace dao::vita::adventure {
 using campaign::CommandClear;
+
+SwingTiming SwingTiming::fromClip(unsigned originalMs,int requestedMs)
+{
+    // CCCreature::PlayAttackAnimationRow computes the blend from the
+    // requested attack duration, even if the source clip is longer.
+    if (!originalMs) throw campaign::UnsupportedScript("Attack animation missing");
+    if (requestedMs<=0) return {originalMs-originalMs/5,1.f};
+    const auto blend=unsigned(requestedMs)/5;
+    if (blend>=originalMs) throw campaign::UnsupportedScript("Invalid attack animation speed");
+    return {unsigned(requestedMs),float(originalMs-blend)/float(requestedMs)};
+}
+
+bool SwingTiming::cueDue(std::uint64_t ticks,double sourceSeconds) const
+{
+    return std::isfinite(sourceSeconds) && sourceSeconds>=0 &&
+           sourceSeconds<=double(ticks)*double(speed)/30.;
+}
 
 std::optional<campaign::ActorCommand> ActorOrders::get(bool old) const
 {
@@ -63,7 +81,14 @@ void Orders::restore(const campaign::Inventory &snapshot,std::uint64_t tick)
         const auto &saved=*owner.orders;
         if (!saved.current && saved.pending.empty()) continue;
         auto &queue=actors[id];
-        if (saved.current) queue.action=RunningOrder{*saved.current,tick};
+        if (saved.current) {
+            auto &action=queue.action.emplace(*saved.current,tick);
+            if (saved.subactions) {
+                action.subactions=*saved.subactions;
+                if (!action.subactions.empty())
+                    action.protectedAction=action.subactions.front().uninterruptible;
+            }
+        }
         queue.waiting.assign(saved.pending.begin(),saved.pending.end());
     }
 }

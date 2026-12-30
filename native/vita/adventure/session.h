@@ -13,8 +13,11 @@
 #include "campaign/saved_objects.h"
 #include "campaign/talk.h"
 #include "campaign/worksheets.h"
+#include "campaign/weapon_action.h"
 #include "random.h"
+#include "orders.h"
 
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -65,6 +68,15 @@ struct Progress {
     unsigned triggerEntries = 0, triggerExits = 0, triggerErrors = 0;
     unsigned moduleEvents = 0, objectEvents = 0, pendingReceivers = 0, eventErrors = 0;
     unsigned conversations = 0, lines = 0, replies = 0, plotChanges = 0;
+    unsigned actorEvents = 0, ordersStarted = 0, ordersFinished = 0, ordersDeferred = 0;
+    unsigned attackOrders = 0, windups = 0, impacts = 0, reactions = 0;
+    unsigned soundRequests = 0, effectRemovals = 0, motionFallbacks = 0;
+    unsigned effectApplications = 0, damageIndicators = 0;
+    unsigned loadedArrows = 0, shots = 0, blockedShots = 0, misses = 0;
+    unsigned npcMoves = 0, npcBlocked = 0, npcAttacks = 0, npcImpacts = 0;
+    unsigned modeChanges = 0, storeRequests = 0;
+    unsigned healthDrops = 0, combatTransitions = 0;
+    float healthLost = 0;
 };
 
 // Executes one gameplay session. The renderer and its GXM context stay on
@@ -87,6 +99,7 @@ public:
     const auto &popups() const { return requests; }
     const std::string &lastError() const { return failure; }
     bool paused() const { return panel.active(); }
+    int mode() const { return gameMode; }
     const ui::Panel &activePanel() const { return panel; }
     bool conversing() const { return talking.has_value(); }
     std::optional<int> balance() const { return files.party.money; }
@@ -116,6 +129,11 @@ public:
     // Submit a use by index within the active area. This still checks range,
     // visibility, action and the original compiled script. No travel by tag.
     bool use(unsigned index, unsigned slot = 0);
+    // A controller and the recorded-input host use the same action path.
+    // Candidates use live actor IDs, current groups and saved equipment.
+    std::vector<Target> opponents();
+    bool attack(unsigned index);
+    const Orders &actorOrders() const { return commands; }
 
 private:
     struct State {
@@ -124,6 +142,8 @@ private:
         std::map<unsigned, campaign::Locals> locals;
         std::map<unsigned, bool> plotGivers;
         campaign::Teams teams;
+        campaign::PerceptionState perception;
+        std::map<std::pair<campaign::AreaAudioChange::Kind,std::string>,int> audio;
         bool registered=false;
     };
     struct Staging {
@@ -134,6 +154,7 @@ private:
         unsigned savedArea=world::unknown;
         std::unique_ptr<AreaLoader> loader;
         campaign::AreaEffects effects;
+        Orders::Update commands;
         unsigned owner = world::unknown;
     };
     Files files;
@@ -155,7 +176,7 @@ private:
     std::map<unsigned,std::size_t> mapDefinitions;
     enum class Menu { none, pause, roster, picker, atlas, travel, message, answers, info,
                       inventoryIndex, inventoryList, inventoryDetail,
-                      speech, responses, readResponse };
+                      speech, responses, readResponse, attackTargets };
     ui::Panel panel;
     Menu menu=Menu::none;
     std::vector<unsigned> choices;
@@ -170,15 +191,40 @@ private:
     unsigned selectedResponse=~0u;
     std::size_t bagPage{}, bagSelection{};
     std::map<unsigned,campaign::ScriptObject> persistent;
+    // Party actors can receive SetInteractive without an area placement.
+    // Only store explicit overrides. Older saves may lack the original flag.
+    std::map<unsigned,bool> partyInteraction;
     std::set<unsigned> reserved;
     std::map<unsigned,unsigned> instances;
-    unsigned companionIndex=world::unknown;
+    // Area object index to active roster slot for recruited placements.
+    std::map<unsigned,unsigned> partyPlacements;
+    unsigned renderedPartySize() const;
+    std::optional<unsigned> partySlot(unsigned id) const;
     std::map<unsigned,unsigned> residents;
     std::map<unsigned,campaign::ScriptObject> liveObjects;
     campaign::NamedObjects tags;
     campaign::TravelState map;
     campaign::Hostility hostility;
     campaign::Progression progression;
+    Orders commands;
+    campaign::CombatState combat;
+    struct Posture {
+        campaign::HandPosture hands;
+        bool combatTrees=false;
+    };
+    std::map<unsigned,Posture> postures;
+    std::optional<float> leaderTurn;
+    int gameMode=0, previousMode=0;
+    std::optional<int> nextMode;
+    std::deque<int> modeRequests;
+    std::deque<unsigned> storeRequests;
+    struct Missile {
+        unsigned area;
+        campaign::ScriptObject object;
+        Arrow arrow;
+    };
+    std::map<unsigned,Missile> missiles;
+    VisualRandom visual;
     std::optional<campaign::PropertyState> statistics;
     campaign::PlotState livePlots;
     unsigned floatSeed{};
@@ -207,6 +253,45 @@ private:
     std::vector<unsigned> search(const campaign::NearestQuery &query) const;
     void crossings();
     void deliver();
+    bool roomsVisible(unsigned observer,unsigned target) const;
+    void actorEvent(unsigned id,campaign::AreaEvent event);
+    std::optional<MotionActor> animationActor(unsigned id) const;
+    campaign::GroupMember membership(const campaign::AreaContext &ctx,unsigned id) const;
+    std::optional<Target> opponent(const campaign::AreaContext &ctx,
+                                   const campaign::AttackSetup &weapon,unsigned index) const;
+    void targetMenu();
+    void advanceCommands(Input &input);
+    void updateOrder(unsigned id,Input &input);
+    void advanceAttack(unsigned id,Input &input);
+    void swingEvents(unsigned id, MotionActor actor);
+    void bowEvents(unsigned id,MotionActor actor,Input &input);
+    void checkBow(MotionActor actor) const;
+    void advanceMissiles();
+    void releaseHeld(unsigned id);
+    std::optional<campaign::ScriptVector> aimPoint(unsigned id) const;
+    void finishOrder(unsigned id,int result);
+    void deferOrder(unsigned id,const char *reason);
+    unsigned resolveAnimation(MotionActor actor,unsigned row) const;
+    void advanceEffect(unsigned id,RunningOrder &action,MotionActor actor);
+    void advanceAnimation(unsigned id,RunningOrder &action,MotionActor actor);
+    campaign::CombatPose combatPose(unsigned id,const campaign::AreaEffects &pending);
+    Posture posture(unsigned id) const;
+    void advanceWeapon(unsigned id,RunningOrder &action,MotionActor actor);
+    void updatePostures(const campaign::AreaEffects &effects);
+    void advanceMove(unsigned id,RunningOrder &action,Input &input);
+    struct Body {
+        MotionActor rig;
+        Vec3 feet;
+        float height, radius, yaw;
+        unsigned placement() const {
+            return rig.role==MotionActor::Role::resident ? rig.index : world::unknown;
+        }
+    };
+    std::optional<Body> body(unsigned id) const;
+    bool visible(const Body &from,const Body &to) const;
+    bool turnActor(const Body &actor,float yaw,Input &input);
+    void approach(unsigned id,const Body &actor,Vec3 goal,float gap,Input &input);
+    std::vector<unsigned> commandActors;
     void refreshMenu();
     bool talks(unsigned index) const;
     bool startConversation(unsigned index);
@@ -236,7 +321,7 @@ private:
                campaign::AreaEffects effects, unsigned owner);
     campaign::AreaContext context(unsigned owner);
     Target measure(unsigned index) const;
-    void apply(unsigned owner, campaign::AreaEffects effects);
+    void apply(unsigned owner, campaign::AreaEffects effects, Orders::Update edits);
     bool offered(const world::Object &object, unsigned slot) const;
 };
 } // namespace dao::vita::adventure

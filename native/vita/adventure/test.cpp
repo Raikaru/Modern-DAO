@@ -416,13 +416,20 @@ void failures(Files files)
     // Missing target scene. The old scene must remain ready to render.
     walk(game,sink,dest,true);
     const auto before=game.stream().state;
+    // A saved WAIT may already have finished and run its completion
+    // script during the approach. Only the failed travel must be inert.
+    const auto progress=game.stats();
+    const auto waiting=game.pendingEvents();
     auto retry=[&](bool enter) {
         Input action;
         action.inspect=true;
         game.tick(action);
         check(game.busy() && game.finish(sink)==enter,"unexpected retry result");
         check(enter || (before==game.stream().state && sink.uploads==1 &&
-                        game.stats().arrivals==0 && game.stats().instructions==0),
+                        game.stats().arrivals==0 && game.stats().instructions==progress.instructions &&
+                        game.stats().randomWords==progress.randomWords &&
+                        game.stats().plotChanges==progress.plotChanges &&
+                        game.stats().ordersFinished==progress.ordersFinished && game.pendingEvents()==waiting),
               "failed retry committed effects");
         frame(game,sink);
     };

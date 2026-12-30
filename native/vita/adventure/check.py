@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a campaign round trip after trail-results has verified its job."""
+"""Check a campaign round trip or combat recording after trail-results verifies its job."""
 import argparse
 import csv
 from pathlib import Path
@@ -9,7 +9,8 @@ import sys
 COLUMNS = "run_id platform release sequence kind code value status".split()
 PHASE = {1: "data", 2: "session", 3: "initial scene", 4: "pause",
          5: "first link", 10: "outbound movement", 11: "outbound arrival",
-         15: "return link", 20: "return movement", 21: "return arrival"}
+         15: "return link", 20: "return movement", 21: "return arrival",
+         31: "encounter approach", 32: "target selection", 33: "combat"}
 
 
 def require(ok, message):
@@ -24,9 +25,13 @@ def fields(version=1):
     def sample(base):
         return group("memory", *range(base, base+9)) + group("clock", *range(base, base+6))
 
-    require(version in (1, 2), "unsupported check format")
-    result = group("world", 4) if version == 2 else []
+    require(version in (1, 2, 3), "unsupported check format")
+    result = group("world", 4) if version >= 2 else []
     result += sample(0) + group("world", 3) + group("party", 1) + group("timing", 0, 3) + sample(10)
+    if version == 3:
+        return (result + group("timing", 4) + group("motion", 40, 41, 42, 43)
+                + group("timing", 5) + group("motion", 44)
+                + group("script", *range(6), *range(8, 29)) + group("render", 30) + sample(20))
     if version == 2:
         result += group("party", 2, 3, 4, 5)
     result += group("party", 0)
@@ -54,7 +59,10 @@ def read(path, plans, source):
         require(next(data, []) == COLUMNS, "unknown check schema")
         rows = list(data)
     extended = bool(rows) and rows[0][4:6] == ["world", "4"]
-    schema = fields(2 if extended else 1)
+    if extended:
+        require(rows[0][6:7] in (["2"], ["3"]), "unsupported check version")
+    version = int(rows[0][6]) if extended else 1
+    schema = fields(version)
     result = {}
     for seq, row in enumerate(rows):
         require(len(row) == len(COLUMNS) and row[:3] == expected and row[3] == str(seq),
@@ -69,17 +77,30 @@ def read(path, plans, source):
         require(status == "PASS", f"failed {kind} counter {index}")
         require((value >= 0 or kind in ("clock", "memory")) and value < 2**63, "out of range")
         result[kind, index] = value
-    require(len(result) == len(schema), "incomplete trip")
+    require(len(result) == len(schema), "incomplete campaign check")
+    require(result["world", 3] in (0, 1), "bad snapshot flag")
+    require(not (result["script", 4] or result["script", 5] or result["render", 30]), "runtime errors")
+    for offset in ((0, 10, 20) if version == 3 else (0, 10, 20, 30)):
+        for k in range(offset, offset+4):
+            mhz = result["clock", k]
+            require(mhz == -1 or 0 < mhz < 2000, "invalid frequency")
+        free, largest = result["memory", offset+1], result["memory", offset+3]
+        require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
+    if version == 3:
+        require(result["motion", 40] < 2**32 and result["motion", 41] <= 1800 and
+                result["motion", 42] < 64 and result["motion", 44] == 900, "invalid recording")
+        require(result["script", 8] == 1 and not result["script", 12], "bad attack order")
+        require(all(result["script", i] > 0 for i in (0, 9, 19, 20, 22, 23, 24)) and
+                result["script", 16] > result["script", 23], "incomplete two-sided combat")
+        return result
     if extended:
-        require(result["world", 4] == 2, "unsupported check version")
         require(result["party", 2] > 0 and result["party", 3] == 1, "menu was unavailable")
         categories = result["party", 4]
         require((categories == 0 or 3 <= categories <= 64) and result["party", 5] <= categories,
                 "invalid inventory traversal")
-    require(result["party", 0] == 1 and result["world", 3] in (0, 1), "bad pause or snapshot flag")
+    require(result["party", 0] == 1, "bad pause flag")
     require(result["world", 0] == 2 and result["world", 2] == 0, "wrong transition count")
     require(result["script", 0] and result["script", 7] >= 2, "missing script dispatch")
-    require(not (result["script", 4] or result["script", 5] or result["render", 30]), "runtime errors")
     for offset in (0, 10):
         if extended:
             size, meshes, eligible, hits, misses = (result["render", offset+k] for k in range(4, 9))
@@ -88,12 +109,6 @@ def read(path, plans, source):
         require(0 < result["motion", offset] <= 480 and result["motion", offset+1] > 0 and
                 result["motion", offset+3] == 1 and result["world", offset+1] == 1 and
                 result["render", offset] > 0, "no traversed link or player draw")
-    for offset in (0, 10, 20, 30):
-        for k in range(offset, offset+4):
-            mhz = result["clock", k]
-            require(mhz == -1 or 0 < mhz < 2000, "invalid frequency")
-        free, largest = result["memory", offset+1], result["memory", offset+3]
-        require(largest == -1 or 0 <= largest <= free, "invalid heap sample")
     return result
 
 
@@ -108,6 +123,15 @@ def main():
     except (OSError, ValueError, csv.Error) as ex:
         sys.exit(f"Cannot validate campaign check. {ex}")
     print(args.source, "party", r["party", 1], "initial load ms", (r["timing", 0]+r["timing", 3])/1000)
+    if r.get(("world", 4)) == 3:
+        print("fixture crc32", r["motion", 40], "inputs", r["motion", 41], "target row", r["motion", 42],
+              "distance m", r["motion", 43]/1000, "combat ticks", r["motion", 44])
+        print("NPC moves", r["script", 24], "attacks", r["script", 22], "impacts", r["script", 23],
+              "other impacts", r["script", 16] - r["script", 23], "health drops", r["script", 19],
+              "aggregate HP lost", r["script", 20]/1000)
+        print("instructions", r["script", 0], "random words", r["script", 1],
+              "actor events", r["script", 9], "deferred orders", r["script", 12])
+        return
     for name, base in (("outbound", 0), ("return", 10)):
         if ("world", 4) in r:
             print(name, "walk cache bytes", r["render", base+4],

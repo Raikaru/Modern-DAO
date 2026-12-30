@@ -66,6 +66,18 @@ void Session::createMaps()
     }
 }
 
+unsigned Session::renderedPartySize() const
+{
+    return current ? std::min(scene().partySize(),unsigned(files.party.party.size())) : 0;
+}
+
+std::optional<unsigned> Session::partySlot(unsigned id) const
+{
+    for (unsigned slot=0;slot<renderedPartySize();++slot)
+        if (files.party.party[slot].id==id) return slot;
+    return {};
+}
+
 void Session::activate()
 {
     tags={};
@@ -74,22 +86,24 @@ void Session::activate()
     instances.clear();
     zones.clear();
     residents.clear();
-    companionIndex=world::unknown;
+    partyPlacements.clear();
     auto &state=states.at(name());
     // A placement recruited into the party keeps its saved object ID.
     // Match once per area, before allocating any instance IDs. The tag
     // index already contains the party so this must not add a duplicate.
-    if (scene().hasCompanion() && files.party.party.size()>1) {
-        const auto &member=files.party.party[1];
+    for (unsigned slot=1;slot<renderedPartySize();++slot) {
+        const auto &member=files.party.party[slot];
+        unsigned index=world::unknown;
         for (unsigned i=1; i<active.objects.size(); ++i) {
             const auto it=state.ids.find(active.objects[i].record);
-            if (it!=state.ids.end() && it->second==member.id) { companionIndex=i; break; }
+            if (it!=state.ids.end() && it->second==member.id) { index=i; break; }
         }
-        if (companionIndex==world::unknown) {
+        if (index==world::unknown) {
             const auto i=activeActorFor(active,member.tag);
             if (i!=world::unknown && state.ids.emplace(active.objects.at(i).record,member.id).second)
-                companionIndex=i;
+                index=i;
         }
+        if (index!=world::unknown) partyPlacements.emplace(index,slot);
     }
     for (unsigned i=0; i<active.objects.size(); ++i) {
         const auto &o=active.objects[i];
@@ -106,7 +120,7 @@ void Session::activate()
             }
         }
         if (!persistent.count(id)) tags.add(active.text(o.tag),id);
-        if (o.type==world::Type::creature && files.start.placedActors && i!=companionIndex) {
+        if (o.type==world::Type::creature && files.start.placedActors && !partyPlacements.count(i)) {
             const auto slot=placedResidentFor(active,i,scene().pack().population);
             if (slot!=world::unknown) residents.emplace(i,slot);
         }
@@ -135,6 +149,7 @@ void Session::activate()
 const campaign::ScriptObject *Session::lookup(unsigned id)
 {
     if (id==module.id) return &module;
+    if (const auto it=missiles.find(id); it!=missiles.end()) return &it->second.object;
     const auto record=instances.find(id);
     const auto saved=persistent.find(id);
     if (record==instances.end()) return saved==persistent.end() ? nullptr : &saved->second;
@@ -162,9 +177,8 @@ std::vector<unsigned> Session::effectOwners(unsigned creator) const
         const auto point=speakerPosition(index);
         x[id]=point ? point->x : active.objects[index].feet.x;
     }
-    x[files.party.party.front().id]=scene().physics().feet().x;
-    if (files.party.party.size()>1 && scene().hasCompanion())
-        x[files.party.party[1].id]=scene().companion().feet().x;
+    for (unsigned slot=0;slot<renderedPartySize();++slot)
+        x[files.party.party[slot].id]=scene().partyFeet(slot).x;
     if (creator!=areaId && !x.count(creator)) return {};
     std::vector<unsigned> owners;
     owners.reserve(x.size()+1);
@@ -213,10 +227,9 @@ std::vector<unsigned> Session::search(const campaign::NearestQuery &query) const
         candidates.push_back({member.id,ScriptConst::OBJECT_TYPE_CREATURE,member.tag,
             {feet.x,feet.y,feet.z},member.active,health(member.id,member.tag,member.active)});
     };
-    actor(0,scene().physics().feet());
-    if (files.party.party.size()>1 && scene().hasCompanion()) actor(1,scene().companion().feet());
+    for (unsigned slot=0;slot<renderedPartySize();++slot) actor(slot,scene().partyFeet(slot));
     for (const auto &[id,index] : instances) {
-        if (index==companionIndex) continue;
+        if (partyPlacements.count(index)) continue;
         const auto &o=active.objects.at(index);
         unsigned type;
         switch (o.type) {
@@ -247,25 +260,110 @@ std::optional<campaign::ScriptLocation> Session::location(unsigned id) const
     auto point=[areaId](Vec3 p,float yaw) {
         return campaign::ScriptLocation::placed(areaId,{p.x,p.y,p.z},yaw);
     };
-    if (id==leaderId()) return point(scene().physics().feet(),scene().leaderFacing());
-    if (scene().hasCompanion() && files.party.party.size()>1 && id==files.party.party[1].id)
-        return point(scene().companion().feet(),scene().companion().yaw());
+    if (auto it=missiles.find(id); it!=missiles.end()) {
+        const auto &m=it->second;
+        return campaign::ScriptLocation{m.area,m.arrow.position,m.arrow.direction};
+    }
+    if (const auto slot=partySlot(id)) return point(scene().partyFeet(*slot),scene().partyYaw(*slot));
     const auto instance=instances.find(id);
     if (instance==instances.end() || !instance->second) return {};
     const auto index=instance->second;
     const auto &o=active.objects.at(index);
     // A spawn may have been moved by the navigation grid and Box3D.
     // Dormant instances still have an authored position for scripts.
-    if (auto p=speakerPosition(index)) return point(*p,o.yaw);
+    if (const auto slot=residents.find(index);slot!=residents.end()) {
+        if (auto p=scene().residentFeet(slot->second))
+            return point(*p,scene().residentYaw(slot->second).value_or(o.yaw));
+    }
     return point({o.feet.x,o.feet.y,o.feet.z},o.yaw);
+}
+
+bool Session::roomsVisible(unsigned observer,unsigned target) const
+{
+    const auto a=location(observer), b=location(target);
+    if (!a || !b || a->area!=b->area)
+        throw campaign::UnsupportedScript("Missing perception position");
+    if (files.definition.chunkLayouts.count(active.text(active.layout))) return true;
+    // Use each actor's contact room. The current camera can be in a
+    // different room and its visibility mask is presentation-only.
+    const auto &rooms=scene().pack().rooms;
+    auto room=[&](campaign::ScriptVector p) -> unsigned {
+        if (const auto floor=scene().physics().terrain({p.x,p.y,p.z}))
+            for (unsigned i=0;i<rooms.size();++i)
+                if (rooms[i].id==int(floor->roomId)) return i;
+        throw campaign::UnsupportedScript("Unknown perception room");
+    };
+    const auto from=room(a->position), to=room(b->position);
+    if (to>=32) throw campaign::UnsupportedScript("Unsupported room mask");
+    return (rooms[from].visibleMask&(1u<<to))!=0;
+}
+
+std::optional<MotionActor> Session::animationActor(unsigned id) const
+{
+    if (const auto slot=partySlot(id)) return MotionActor::party(*slot);
+    if (auto it=instances.find(id); it!=instances.end()) {
+        const auto found=residents.find(it->second);
+        if (found!=residents.end() && scene().residentFeet(found->second))
+            return MotionActor::resident(found->second);
+    }
+    return {};
+}
+
+void Session::actorEvent(unsigned id,campaign::AreaEvent event)
+{
+    auto ctx=context(id);
+    const auto *owner=lookup(id);
+    if (!owner || owner->type!=ScriptConst::OBJECT_TYPE_CREATURE)
+        throw campaign::UnsupportedScript("Missing event actor");
+    ctx.owner=*owner;
+    if (event.target==world::unknown) event.target=id;
+    const auto found=instances.find(id);
+    const auto index=found==instances.end() ? world::unknown : found->second;
+    std::string_view fallback;
+    if (index!=world::unknown) fallback=active.text(active.objects.at(index).script);
+    ctx.handler=campaign::eventHandler(ctx,event,fallback);
+    if (ctx.handler.empty()) return;
+    auto effects=files.rules.scripts.dispatch(ctx,event);
+    dispatch(index,std::move(effects));
+    ++totals.actorEvents;
 }
 
 void Session::populate(campaign::AreaContext &c)
 {
+    commands.bind(c);
+    c.previewPendingCount=[this](unsigned id,const campaign::AreaEffects &pending) {
+        if (!files.tables) throw campaign::UnsupportedScript("Missing command worksheet");
+        const auto changes=commands.prepare(pending,*files.tables,combat);
+        if (auto it=changes.edited.find(id); it!=changes.edited.end()) return unsigned(it->second.waiting.size());
+        const auto *queue=commands.find(id);
+        return queue ? unsigned(queue->waiting.size()) : 0u;
+    };
+    c.combat=&combat;
+    c.combatRandom=visual.state;
+    c.gameMode=gameMode;
+    c.previousGameMode=previousMode;
+    c.paused=paused();
+    c.combatPose=[this](unsigned id,const campaign::AreaEffects &pending) {
+        return combatPose(id,pending);
+    };
+    c.perception=&states.at(name()).perception;
+    c.roomsVisible=[this](unsigned first,unsigned second) { return roomsVisible(first,second); };
+    c.modelLod=[this](unsigned id) {
+        const auto actor=animationActor(id);
+        return actor ? scene().modelLod(*actor) : 3u;
+    };
+    // Map event volumes are not persistent area-of-effect abilities.
+    // Dynamic ability volumes must register here when they are created.
+    if (files.saved && !files.saved->needsAreaAbilityTriggers())
+        c.areaAbilities=[](unsigned) { return std::vector<int>{}; };
+    if (files.definition.packages) c.packages=&*files.definition.packages;
+    c.worldSeconds=int(ticks/30);
     c.location=[this](unsigned id) { return location(id); };
     c.byTag=[this](std::string_view tag,int offset) { return tags.find(tag,offset); };
     c.nearest=[this](const auto &query) { return search(query); };
     c.interactive=[this](unsigned id) {
+        const auto party=partyInteraction.find(id);
+        if (party!=partyInteraction.end()) return party->second;
         const auto it=instances.find(id);
         if (it==instances.end()) throw campaign::UnsupportedScript("Unknown interactive object");
         return active.objects.at(it->second).interactive!=0;
@@ -284,6 +382,7 @@ void Session::populate(campaign::AreaContext &c)
     c.nextEffectId=nextEffectId;
     if (files.effects) {
         c.effects=&*files.effects;
+        c.scriptEffects=true;
         c.effectOwners=[this](unsigned creator) { return effectOwners(creator); };
     }
     c.lookupObject=[this](unsigned id) { return lookup(id); };
@@ -348,17 +447,15 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     if (effects.beginDialog && (effects.transition || requestedDialog || !effects.beginDialog->graph ||
         (!instances.count(effects.beginDialog->speaker) && !persistent.count(effects.beginDialog->speaker))))
         throw campaign::UnsupportedScript("Invalid concurrent dialogue");
-    if (!effects.applications.empty())
-        throw campaign::UnsupportedScript("Missing effect handler "+
-            std::to_string(effects.applications.front().effect.type));
     for (const auto &op : effects.moneyChanges)
         if (!op.shared || !files.party.money || !files.party.findActor(op.actor))
             throw campaign::UnsupportedScript("Missing inventory balance");
-    if (!effects.indestructible.empty() || !effects.capacities.empty()) {
+    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty()) {
         if (!inventory()) throw campaign::UnsupportedScript("Missing inventory");
-        inventory()->validateChanges(effects.indestructible,effects.capacities);
+        inventory()->validateChanges(effects.indestructible,effects.capacities,effects.inventoryChanges);
     }
-    if (effects.queued.size()+posted.size()>4096 || effects.popups.size()+requests.size()>64)
+    if (effects.queued.size()+posted.size()>4096 || effects.popups.size()+requests.size()>64 ||
+        effects.queuedGameModes.size()+modeRequests.size()>64 || effects.openStores.size()+storeRequests.size()>64)
         throw campaign::UnsupportedScript("Campaign event queue full");
     for (const auto &event : effects.queued) {
         if (!std::isfinite(event.delay) || event.delay<0 ||
@@ -370,10 +467,25 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
     };
     for (const auto &op : effects.locals)
         if (!valid(op.object)) throw campaign::UnsupportedScript("Unknown local owner");
+    for (const auto &op : effects.objectLocals)
+        if (!valid(op.object)) throw campaign::UnsupportedScript("Unknown object local owner");
+    for (const auto &op : effects.reals)
+        if (!valid(op.object) || !std::isfinite(op.value))
+            throw campaign::UnsupportedScript("Invalid real local");
+    combat.validate(effects.combat);
+    if (!effects.applications.empty() || !effects.removals.empty()) {
+        if (!files.effects) throw campaign::UnsupportedScript("Missing saved effect list");
+        files.effects->validateChanges(effects.applications,effects.removals);
+    }
+    for (const auto &op : effects.orders)
+        if (!valid(op.actor)) throw campaign::UnsupportedScript("Missing command actor");
+    for (const auto &[actor,hard] : effects.clearCommands)
+        if (!valid(actor)) throw campaign::UnsupportedScript("Missing command queue");
     for (const auto &op : effects.strings)
         if (!valid(op.object)) throw campaign::UnsupportedScript("Unknown string owner");
     for (const auto &op : effects.interactionChanges)
-        if (!instances.count(op.first)) throw campaign::UnsupportedScript("Object unavailable for update");
+        if (!instances.count(op.first) && !files.party.findActor(op.first))
+            throw campaign::UnsupportedScript("Object unavailable for update");
     // Resolve conversation actor switches before changing a plot, wallet,
     // or visible line. A rejected placement must leave the whole turn intact.
     if (!effects.actorSwitches.empty()) {
@@ -401,6 +513,12 @@ void Session::validate(unsigned index, campaign::AreaEffects &effects)
 bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
 {
     validate(index,effects);
+    Orders::Update edits;
+    if (effects.nextCommandSequence || !effects.commandEdits.empty() ||
+        !effects.orders.empty() || !effects.clearCommands.empty()) {
+        if (!files.tables) throw campaign::UnsupportedScript("Missing command worksheet");
+        edits=commands.prepare(effects,*files.tables,combat);
+    }
     if (effects.transition) {
         const auto request=*effects.transition;
         const auto owner=index==world::unknown ? module.id : live(index);
@@ -408,8 +526,9 @@ bool Session::dispatch(unsigned index,campaign::AreaEffects effects)
         std::string key=request.area;
         for (auto &c : key) if (c>='A' && c<='Z') c+='a'-'A';
         stage(key,request.waypoint,std::move(effects),index);
+        pending->commands=std::move(edits);
     } else {
-        apply(index,std::move(effects));
+        apply(index,std::move(effects),std::move(edits));
     }
     return true;
 }
@@ -426,6 +545,9 @@ void Session::deliver()
                 auto effects=files.definition.receive(context(module.id),signal);
                 dispatch(world::unknown,std::move(effects));
                 ++totals.moduleEvents;
+            } else if (const auto *object=lookup(signal.recipient);
+                       object && object->type==ScriptConst::OBJECT_TYPE_CREATURE) {
+                actorEvent(signal.recipient,signal.event);
             } else if (const auto it=instances.find(signal.recipient); it!=instances.end()) {
                 const auto index=it->second;
                 auto effects=files.rules.receive(active,active.objects.at(index),
@@ -445,6 +567,8 @@ void Session::deliver()
             ++totals.eventErrors;
             say("CAMPAIGN EVENT UNSUPPORTED");
         }
+        if (signal.event.type==ScriptConst::EVENT_TYPE_ATTACK_IMPACT)
+            missiles.erase(signal.event.creator);
     }
 }
 

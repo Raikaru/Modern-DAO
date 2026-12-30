@@ -56,7 +56,7 @@ std::string Session::displayName(unsigned id,std::string_view fallback) const
 std::optional<Vec3> Session::speakerPosition(unsigned index) const
 {
     if (index>=active.objects.size() || !active.objects[index].active) return {};
-    if (index==companionIndex) return scene().companion().feet();
+    if (auto it=partyPlacements.find(index);it!=partyPlacements.end()) return scene().partyFeet(it->second);
     const auto slot=residents.find(index);
     if (slot!=residents.end()) return scene().residentFeet(slot->second);
     return {};
@@ -81,11 +81,8 @@ campaign::DialogNearest Session::dialogLookup() const
         if (auto it=instances.find(id); it!=instances.end()) {
             if (const auto p=speakerPosition(it->second)) origin={p->x,p->y,p->z};
             else origin=active.objects.at(it->second).feet;
-        } else if (id==files.party.party.front().id) {
-            const auto p=scene().physics().feet();
-            origin={p.x,p.y,p.z};
-        } else if (files.party.party.size()>1 && id==files.party.party[1].id && scene().hasCompanion()) {
-            const auto p=scene().companion().feet();
+        } else if (auto slot=partySlot(id)) {
+            const auto p=scene().partyFeet(*slot);
             origin={p.x,p.y,p.z};
         } else return ~0u;
         unsigned best=~0u;
@@ -100,11 +97,10 @@ campaign::DialogNearest Session::dialogLookup() const
             }
         };
         const auto &actors=files.party.party;
-        consider(actors[0].id,actors[0].tag,actors[0].active,scene().physics().feet());
-        if (actors.size()>1 && scene().hasCompanion())
-            consider(actors[1].id,actors[1].tag,actors[1].active,scene().companion().feet());
+        for (unsigned slot=0;slot<renderedPartySize();++slot)
+            consider(actors[slot].id,actors[slot].tag,actors[slot].active,scene().partyFeet(slot));
         for (const auto &[other,index] : instances) {
-            if (!index || index==companionIndex) continue;
+            if (!index || partyPlacements.count(index)) continue;
             const auto &obj=active.objects.at(index);
             if (const auto p=speakerPosition(index))
                 consider(other,active.text(obj.tag),true,*p);
@@ -119,7 +115,7 @@ bool Session::startConversation(unsigned index)
     // Orders::Talk only queues a conversation for a non-hostile creature.
     const auto id=live(index);
     auto ctx=context(id);
-    if (hostility.hostile(ctx.groupMember(id),ctx.groupMember(ctx.controlled))) {
+    if (hostility.hostile(membership(ctx,id),membership(ctx,ctx.controlled))) {
         say("HOSTILE TARGET");
         return false;
     }

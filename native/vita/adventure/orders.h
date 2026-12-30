@@ -1,6 +1,8 @@
 #pragma once
 
+#include "projectile.h"
 #include "campaign/combat.h"
+#include "campaign/inventory.h"
 
 #include <cstdint>
 #include <deque>
@@ -12,6 +14,15 @@ namespace dao::vita::campaign { struct AreaEffects; }
 
 namespace dao::vita::adventure {
 
+// The attack command ends at the blend point. The mesh can keep playing
+// the last part of the clip while the next command is chosen.
+struct SwingTiming {
+    unsigned durationMs = 0;
+    float speed = 1;
+    static SwingTiming fromClip(unsigned originalMs,int requestedMs);
+    bool cueDue(std::uint64_t ticks,double sourceSeconds) const;
+};
+
 // Queued commands and the active subaction are distinct in CCObject.
 // Scripts query the current and previous commands independently of the
 // number waiting. The simulation advances only on fixed gameplay ticks.
@@ -19,15 +30,24 @@ struct RunningOrder {
     campaign::ActorCommand command;
     std::uint64_t started;
     bool protectedAction=false;
-    enum class Stage { begin, approach, playing, complete };
+    enum class Stage { begin, approach, pending, playing, aiming, holding, firing, withdrawing, complete };
     Stage stage=Stage::begin;
     unsigned nextCue=0;
-    double seconds=0;
-    float initialGap=0;
+    SwingTiming timing;
+    float bestGap=0;
+    float speed=0;
+    bool moving=false, run=false, nearTarget=false;
     std::uint64_t lastProgress=0;
+    int playing=0;
+    bool manual=false, clearTemporaryTrees=false;
+    unsigned elapsedOffset=0;
+    unsigned arrow=~0u;
+    std::vector<campaign::SavedSubAction> subactions;
     // A saved command can have a pending subaction that is not in an
     // older pack. Keep it inspectable until its executor can resume it.
     bool suspended=false;
+    RunningOrder(campaign::ActorCommand value,std::uint64_t start) :
+        command(std::move(value)), started(start) {}
 
     double elapsed(std::uint64_t tick) const
     {

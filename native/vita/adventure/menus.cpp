@@ -50,7 +50,9 @@ void Session::pause()
             "Inspect known locations" : "No map selected by this campaign"},
         {"Controls",true,"Movement, interaction and display"},
         {"Inventory",inventory()!=nullptr,inventory() ?
-            "Inspect the shared backpack and equipped items" : "No inventory snapshot available"}
+            "Inspect the shared backpack and equipped items" : "No inventory snapshot available"},
+        {"Attack",inventory() && files.tables && controlled()==leaderId(),
+            "Choose a hostile target for the controlled hero"}
     });
 }
 
@@ -208,12 +210,17 @@ void Session::press(Panel::Key button)
             if (selected==1) partyMenu(false);
             else if (selected==2) destinations(false);
             else if (selected==4) inventoryMenu(0);
+            else if (selected==5) targetMenu();
             else {
                 menu=Menu::info;
                 panel.openText("Controls","Left stick   Walk\nRight stick   Look\nL / R   Zoom\n"
                     "Cross   Interact\nStart   Pause\nCircle   Back\nSquare   Change display\n"
                     "Left / Right   Internal resolution\nL + Square   Toggle display rate");
             }
+            return;
+        case Menu::attackTargets:
+            if (cancel) pause();
+            else attack(choices.at(selected));
             return;
         case Menu::roster: case Menu::atlas: case Menu::info: pause(); return;
         case Menu::inventoryIndex:

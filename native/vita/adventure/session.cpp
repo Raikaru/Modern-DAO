@@ -42,6 +42,7 @@ Session::Session(Files input) : files(std::move(input)), random(files.start.stre
     module=files.definition.instantiate(files.saved ? files.saved->module : allocate());
     if (files.saved) files.saved->overlayLocals(module.id,module.locals);
     createMaps();
+    if (inventory()) commands.restore(*inventory(),ticks);
     stage(files.start.resource,files.start.waypoint,{},world::unknown);
 }
 
@@ -140,6 +141,23 @@ bool Session::finish(Renderer &renderer)
     std::unique_ptr<Scene> replacement;
     try {
         auto next=load->loader->take();
+        // Bound rosters carry the exact party order and both weapon sets.
+        // Verify before uploading anything or retiring the current scene.
+        if (next.partyIdentity(0)) {
+            const auto *items=inventory();
+            if (!items || next.partySize()!=files.party.party.size())
+                throw std::runtime_error("SCENE PARTY SIZE OR INVENTORY MISMATCH");
+            for (unsigned slot=0;slot<next.partySize();++slot) {
+                const auto id=files.party.party[slot].id;
+                const auto holder=items->holders.find(id);
+                const auto *identity=next.partyIdentity(slot);
+                if (!identity || holder==items->holders.end() ||
+                    !identity->matches(id,holder->second.activeSet,holder->second.equipped))
+                    throw std::runtime_error("SCENE PARTY OR EQUIPMENT MISMATCH");
+            }
+        }
+        if (const auto *title=files.rules.displayName(next.campaignArea,load->target.objects.front().record))
+            next.campaignTitle=title->literal.empty() ? label(title->ref,{}) : title->literal;
         if (load->overrideEntry) {
             const auto &wp=load->entry;
             next.arrive({wp.feet.x,wp.feet.y,wp.feet.z},wp.yaw);
@@ -208,7 +226,7 @@ bool Session::finish(Renderer &renderer)
     replacement->upload(renderer);
     if (current) {
         talking.reset();
-        apply(load->owner,std::move(load->effects));
+        apply(load->owner,std::move(load->effects),std::move(load->commands));
         ++totals.arrivals;
     }
     active=std::move(load->target);
@@ -270,7 +288,7 @@ campaign::AreaContext Session::context(unsigned owner)
     return c;
 }
 
-void Session::apply(unsigned owner, campaign::AreaEffects effects)
+void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Update edits)
 {
     auto &state=states.at(name());
     if ((effects.state || !effects.activeChanges.empty()) &&
@@ -292,14 +310,52 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects)
         return state.locals[id];
     };
     for (const auto &op : effects.locals) variables(op.object).integers[lower(op.name)]=op.value;
+    for (const auto &op : effects.objectLocals) variables(op.object).objects[lower(op.name)]=op.value;
+    for (const auto &op : effects.reals) variables(op.object).reals[lower(op.name)]=op.value;
     for (const auto &op : effects.strings) variables(op.object).strings[lower(op.name)]=op.value;
     map.apply(effects.map,active.text(active.objects.front().tag));
     if (effects.hint) hint=effects.hint;
     hostility.apply(effects.groupChanges);
     progression.apply(effects);
-    if (!effects.indestructible.empty() || !effects.capacities.empty())
-        files.saved->inventory->apply(effects.indestructible,effects.capacities);
+    if (!effects.indestructible.empty() || !effects.capacities.empty() || !effects.inventoryChanges.empty())
+        files.saved->inventory->apply(effects.indestructible,effects.capacities,effects.inventoryChanges);
     state.teams.apply(effects.teamChanges);
+    state.perception.apply(effects.perception);
+    // Keep area sound switch state separate from one-shot requests. No
+    // playback device is opened by the portable campaign interpreter.
+    for (const auto &change : effects.audio) state.audio[{change.kind,change.tag}]=change.value;
+    totals.soundRequests+=unsigned(effects.soundSets.size());
+    if (!effects.applications.empty() || !effects.removals.empty()) {
+        files.effects->applyChanges(effects.applications,effects.removals);
+        totals.effectApplications+=unsigned(effects.applications.size());
+        totals.effectRemovals+=unsigned(effects.removals.size());
+    }
+    totals.damageIndicators+=unsigned(effects.damageIndicators.size());
+    combat.apply(effects.combat);
+    totals.combatTransitions+=unsigned(effects.combatTransitions.size());
+    for (auto id : edits.interrupted) {
+        releaseHeld(id);
+        if (const auto *attack=combat.find(id); attack && attack->current) combat.finish(id);
+        if (const auto actor=animationActor(id)) current->stopMotion(*actor);
+    }
+    commands.commit(std::move(edits));
+    updatePostures(effects);
+    if (effects.requestedGameMode) nextMode=effects.requestedGameMode;
+    for (int request : effects.queuedGameModes) modeRequests.push_back(request);
+    for (unsigned store : effects.openStores) storeRequests.push_back(store);
+    totals.storeRequests+=unsigned(effects.openStores.size());
+    if (effects.pause) {
+        if (*effects.pause) pause();
+        else if (menu==Menu::pause) {
+            panel.close();
+            menu=Menu::none;
+        }
+    }
+    for (const auto &op : effects.propertyChanges)
+        if (op.id==ScriptConst::PROPERTY_DEPLETABLE_HEALTH && op.previous.current>op.next.current) {
+            ++totals.healthDrops;
+            totals.healthLost+=op.previous.current-op.next.current;
+        }
     if (statistics) statistics->apply(effects.propertyChanges);
     for (const auto &[id,value] : effects.plotGivers) state.plotGivers[id]=value;
     livePlots.apply(effects.plotChanges);
@@ -314,6 +370,8 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects)
     for (const auto &op : effects.moneyChanges)
         files.party.money=op.apply(*files.party.money);
     for (const auto &[id,value] : effects.interactionChanges) {
+        if (files.party.findActor(id)) partyInteraction[id]=value;
+        if (!instances.count(id)) continue;
         auto &o=active.objects.at(instances.at(id));
         state.interactive[o.record]=o.interactive=value;
     }
@@ -325,6 +383,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects)
     if (effects.floatSeed) floatSeed=*effects.floatSeed;
     if (effects.nextEffectId) nextEffectId=*effects.nextEffectId;
     for (auto &link : effects.minimapLinks) minimapLinks.push_back(std::move(link));
+    if (effects.nextCombatRandom) visual.state=*effects.nextCombatRandom;
     if (effects.partyPickerStatus) pickerStatus=*effects.partyPickerStatus;
     picker=picker || effects.showPartyPicker;
     for (auto &request : effects.popups) requests.push_back(std::move(request));
@@ -425,6 +484,21 @@ void Session::tick(Input controls, Physics::Clock clock)
     if (busy() || paused() || !current) return;
     if (messageTicks) --messageTicks;
     ++ticks;
+    // The VM sees the pre-request mode for the rest of the current frame.
+    if (nextMode || !modeRequests.empty()) {
+        const int requested=nextMode ? *nextMode : modeRequests.front();
+        if (nextMode) nextMode.reset();
+        else modeRequests.pop_front();
+        if (requested!=ScriptConst::GM_INVALID && requested!=gameMode) {
+            previousMode=gameMode;
+            gameMode=requested;
+            ++totals.modeChanges;
+        }
+    }
+    combat.tickCooldowns(1.f/30);
+    // Adjacent floor differences of the 30 Hz clock sum to exactly
+    // 1000 ms per second, including when frames are skipped.
+    if (files.effects) files.effects->discardFinished(ticks%3==0 ? 34 : 33);
     if (requestedDialog) {
         // The original mode change takes effect after the calling
         // script returns. Keep the new turn out of that transaction.
@@ -442,9 +516,18 @@ void Session::tick(Input controls, Physics::Clock clock)
     }
     deliver();
     if (busy() || paused() || requestedDialog) return;
+    advanceCommands(controls);
+    if (busy() || paused() || requestedDialog) return;
+    if (leaderTurn) {
+        if (!controls.face) controls.face=leaderTurn;
+        if (std::abs(std::remainder(*leaderTurn-scene().leaderFacing(),6.28318530718f))<.001f ||
+            std::hypot(controls.forward,controls.right)>.001f)
+            leaderTurn.reset();
+    }
     const bool interact=controls.inspect;
     controls.inspect=false;
     current->tick(controls,clock);
+    advanceMissiles();
     crossings();
     if (interact && !busy() && !paused() && !requestedDialog) {
         if (const auto t=nearest()) use(t->index);

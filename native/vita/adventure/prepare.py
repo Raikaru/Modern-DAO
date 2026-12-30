@@ -114,7 +114,9 @@ def prepare(args):
                     command.extend(["--party-save", args.save[args.snapshot]])
             if args.saved_player:
                 command.append("--saved-player")
-            if args.with_companion:
+            if args.full_party:
+                command.append("--full-party")
+            elif args.with_companion:
                 command.append("--with-companion")
             if args.area_actors:
                 command.extend(["--area-actors", str(args.area_actors), "--resident-lod", str(args.resident_lod)])
@@ -173,6 +175,8 @@ def main():
     parser.add_argument("--combat-motions", action="store_true", help="pack weapon actions and hit reactions")
     parser.add_argument("--motion", action="append", default=[], help="additional animation row, node or resource")
     parser.add_argument("--with-companion", action="store_true")
+    parser.add_argument("--full-party", action="store_true",
+                        help="include all active saved party rigs, equipment IDs and inventory")
     parser.add_argument("--area-actors", type=int, choices=range(1,13))
     parser.add_argument("--actor-instances", type=int, choices=range(1,53), metavar="1..52",
                         help="place up to this many extra actors that share an existing rig")
@@ -187,6 +191,8 @@ def main():
                         default=(391500077, 613566701, 858993401, 943651322),
                         help="four simulation RNG words for a repeatable replay")
     args = parser.parse_args()
+    if args.full_party:
+        args.saved_player = args.with_companion = args.inventory = True
     if args.test_doors and not args.host:
         parser.error("--test-doors requires --host")
     if args.inactive_actors and not args.area_actors:
@@ -194,7 +200,7 @@ def main():
     if args.actor_instances and not args.area_actors:
         parser.error("--actor-instances requires --area-actors")
     if args.saved_position and not args.saved_player:
-        parser.error("--saved-position requires --saved-player")
+        parser.error("--saved-position requires --saved-player or --full-party")
     if len(args.motion) > 16 or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", name) for name in args.motion):
         parser.error("expected at most 16 animation rows, nodes or resource names")
     if args.allow_missing_actors and not (args.with_companion or args.area_actors):

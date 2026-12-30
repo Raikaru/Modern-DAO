@@ -89,7 +89,7 @@ build keeps changes in memory. It never writes to the original saves.
 | L or R | Zoom, or change page in a panel |
 | Cross | Use an object or talk to a visible character in reach, confirm a choice |
 | L + Cross | Issue the explorer's companion order |
-| Start | Pause and inspect party, map, controls and inventory |
+| Start | Pause and inspect party, map, controls and inventory, or select Attack |
 | Up or Down | Navigate a panel |
 | Circle | Go back. Hold outside a panel to exit |
 | Left or Right | Cycle internal resolution |
@@ -129,10 +129,37 @@ reports the first scripted round trips and paired walks. A dialogue
 that pauses movement invalidates an uninterrupted walking trial. Check
 its panel and script effects separately.
 
+### Combat recording
+
+Include the original party equipment, effects, placed actors and motion
+tracks in a private conversion. The Dalish bow test uses these extra
+options alongside the regular scene options.
+
+```sh
+--saved-player --saved-position --with-companion --inventory --effects \
+--area-actors 12 --combat-motions --motion 56 --motion 70 \
+--motion 100 --motion 101 --motion 108 --motion 109 --motion 110 \
+--motion 111 --motion 177 --motion 178
+```
+
+Run `"$HOST/dao_record_encounter" "$OUT" "$PRIVATE/encounter.input"`.
+The host finds an approach with the scene's collision capsule, records
+stick values and chooses a target through the pause menu. It requires
+hostile movement, impacts on both sides, health loss and no deferred
+orders. Its input file stays outside the source tree.
+
+Set `DAO_AREA_QA_ENCOUNTER` to this recording when configuring a private
+campaign QA build for the same content. A campaign check walks the
+recording, issues one order, then observes 900 simulation ticks with
+sparse draws. A photo starts at the same attack and advances by the
+requested input sequence. A version 3 check measures combat correctness.
+It cannot demonstrate uninterrupted FPS, encounter victory or completion
+of the origin. Clear the CMake option for regular travel checks.
+
 The scope includes selected trigger handlers, scheduled events, dialogue
 turns and reply choices, map, party and inventory views, and travel through supported
 scripted entrances. The picker can confirm the current group. It cannot
-yet rebuild an arbitrary formation. Combat, autonomous AI, all tutorial
+yet rebuild an arbitrary formation. Full combat, autonomous AI, tutorial
 actions, cutscenes, equipment changes, audio and save writing remain
 incomplete. Unsupported commands are reported as limitations. A loaded
 scene or a successful interaction alone does not establish campaign

@@ -1,0 +1,197 @@
+#include "session.h"
+#include "projectile.h"
+#include "Game/ScriptConstants.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <utility>
+
+namespace dao::vita::adventure {
+namespace {
+// Rows selected by CSSubActionHandler::QueueAimFireIfSeen. The
+// animation tree resolves these into clips for the equipped weapon.
+constexpr unsigned aim=0xf9,hold=0xf2,fire=0xf3,withdraw=0xf8;
+constexpr unsigned loadArrow=9,releaseArrow=10;
+using Stage=RunningOrder::Stage;
+using V=campaign::ScriptVector;
+
+unsigned duration(float seconds)
+{
+    if (!(seconds>0 && seconds<600.f)) throw campaign::UnsupportedScript("Missing bow animation");
+    return unsigned(std::lround(seconds*1000.f));
+}
+
+unsigned markers(const Scene &scene,MotionActor actor,unsigned row,unsigned type)
+{
+    unsigned count=0;
+    for (const auto &event : scene.motionEvents(actor,row)) count+=event.type==type;
+    return count;
+}
+} // namespace
+
+void Session::checkBow(MotionActor actor) const
+{
+    if (markers(scene(),actor,aim,loadArrow)!=1 || markers(scene(),actor,fire,releaseArrow)!=1 ||
+        !scene().hasMotion(actor,hold) || !scene().hasMotion(actor,withdraw))
+        throw campaign::UnsupportedScript("This scene needs the bow animation set.");
+}
+
+std::optional<V> Session::aimPoint(unsigned id) const
+{
+    auto where=location(id);
+    const auto actor=animationActor(id);
+    if (!where || !actor) return {};
+    auto pos=where->position;
+    const auto &pack=scene().pack();
+    float height=pack.header.height;
+    if (actor->role==MotionActor::Role::resident)
+        height=pack.population.residents[actor->index].actor.height;
+    else if (actor->role==MotionActor::Role::companion) height=pack.follower(actor->index+1).height;
+    // The current packed rig does not retain named body hooks. Keep the
+    // endpoint inside the live capsule until the hooks are available.
+    pos.z+=height*.5f;
+    return pos;
+}
+
+void Session::releaseHeld(unsigned id)
+{
+    const auto *queue=commands.find(id);
+    if (!queue || !queue->action || queue->action->arrow==world::unknown) return;
+    const auto it=missiles.find(queue->action->arrow);
+    if (it!=missiles.end() && it->second.arrow.phase==Arrow::Phase::held)
+        missiles.erase(it);
+}
+
+void Session::bowEvents(unsigned id,MotionActor actor,Input &input)
+{
+    auto &action=*commands.actors.at(id).action;
+    auto &state=combat.actors.at(id);
+    const auto target=state.current->target;
+    const auto point=aimPoint(target);
+    const auto from=aimPoint(id);
+    if (!from) return finishOrder(id,ScriptConst::COMMAND_FAILED);
+    if (point && id==leaderId()) input.face=std::atan2(point->x-from->x,point->y-from->y);
+    auto start=[&](Stage stage,unsigned row,int requestedMs) {
+        const auto clip=scene().motionDuration(actor,row);
+        const unsigned source=duration(clip);
+        const unsigned length=requestedMs>0 ? unsigned(requestedMs) : source;
+        if (!current->playMotion(actor,row,float(length)/1000.f))
+            throw campaign::UnsupportedScript("Cannot play ranged animation");
+        action.playing=int(row);
+        action.started=ticks;
+        action.stage=stage;
+        action.nextCue=0;
+        action.timing={length,float(source)/float(length)};
+    };
+    if (action.stage==Stage::pending) {
+        if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
+        start(Stage::aiming,aim,state.attackDurationMs);
+        ++totals.windups;
+    }
+    if (action.stage==Stage::holding) {
+        if (!action.elapsedMs(ticks,action.timing.durationMs)) return;
+        start(Stage::firing,fire,0);
+    }
+
+    const auto cues=scene().motionEvents(actor,unsigned(action.playing));
+    while (action.nextCue<cues.size()) {
+        const auto &cue=cues.first[action.nextCue];
+        if (!action.timing.cueDue(ticks-action.started,cue.seconds)) break;
+        if (cue.type==loadArrow && action.stage==Stage::aiming) {
+            if (!point) return finishOrder(id,ScriptConst::COMMAND_FAILED_TARGET_DESTROYED);
+            if (state.hands[0].result==ScriptConst::COMBAT_RESULT_INVALID)
+                return finishOrder(id,ScriptConst::COMMAND_FAILED);
+            const auto read=context(id);
+            const auto setup=campaign::AttackSetup::load(read,id);
+            Missile m;
+            m.area=states.at(name()).id;
+            m.arrow.owner=id;
+            m.arrow.profile=ArrowProfile::load(read,id,setup);
+            m.arrow.position=*from;
+            m.arrow.destination=*point;
+            m.arrow.record=state.hands[0];
+            m.object.type=ScriptConst::OBJECT_TYPE_PROJECTILE;
+            m.object.active=true;
+            action.arrow=m.object.id=allocate();
+            missiles.emplace(action.arrow,std::move(m));
+            // The projectile owns the attack record from the load event
+            // onward. A later hand reset must not erase a flying arrow.
+            state.hands[0]={};
+            ++totals.loadedArrows;
+        }
+        if (cue.type==releaseArrow && action.stage==Stage::firing) {
+            auto it=missiles.find(action.arrow);
+            if (it==missiles.end()) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
+            auto &arrow=it->second.arrow;
+            arrow.fire(*from,point.value_or(arrow.destination),scene().pack().header.radius,visual);
+            action.arrow=world::unknown;
+            ++totals.shots;
+            if (!arrow.tracking) ++totals.misses;
+        }
+        ++action.nextCue;
+    }
+
+    if (!action.elapsedMs(ticks,action.timing.durationMs)) return;
+    switch (action.stage) {
+    case Stage::aiming:
+        if (action.arrow==world::unknown) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
+        if (state.aimLoopMs>0) {
+            start(Stage::holding,hold,0);
+            action.timing.durationMs=unsigned(state.aimLoopMs);
+        } else {
+            start(Stage::firing,fire,0);
+        }
+        break;
+    case Stage::firing:
+        if (action.arrow!=world::unknown) return finishOrder(id,ScriptConst::COMMAND_FAILED_INVALID_DATA);
+        start(Stage::withdrawing,withdraw,0);
+        break;
+    case Stage::withdrawing:
+        finishOrder(id,ScriptConst::COMMAND_SUCCESSFUL);
+        break;
+    default: break;
+    }
+}
+
+void Session::advanceMissiles()
+{
+    if (missiles.empty()) return;
+    const auto activeArea=states.at(name()).id;
+    for (auto it=missiles.begin(); it!=missiles.end();) {
+        auto &missile=it->second;
+        auto &shot=missile.arrow;
+        if (missile.area!=activeArea) {
+            // Geometry and receiver IDs belong to the source scene.
+            it=missiles.erase(it);
+            continue;
+        }
+        if (shot.phase==Arrow::Phase::flying) {
+            const auto from=shot.position;
+            auto to=shot.segment(aimPoint(shot.record.target));
+            const Vec3 start{from.x,from.y,from.z};
+            const Vec3 path{to.x-from.x,to.y-from.y,to.z-from.z};
+            bool blocked=false;
+            if (shot.profile.staticCollision && shot.distance>=shot.clearance) {
+                if (auto hit=scene().physics().ray(start,path,Arrow::staticMask)) {
+                    to={hit->point.x,hit->point.y,hit->point.z};
+                    blocked=true;
+                }
+            }
+            shot.advance(to,blocked);
+            if (shot.phase==Arrow::Phase::arrived) {
+                totals.blockedShots+=blocked;
+                if (posted.size()>=4096) {
+                    ++totals.eventErrors;
+                    failure="Campaign event queue full";
+                    it=missiles.erase(it);
+                    continue;
+                }
+                posted.emplace(ticks+1,shot.impact(it->first));
+                ++totals.impacts;
+            }
+        }
+        ++it;
+    }
+}
+} // namespace dao::vita::adventure

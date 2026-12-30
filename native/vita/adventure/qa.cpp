@@ -4,6 +4,10 @@
 #include "area/preset.h"
 #include "area/pace/pace.h"
 #include "area/simd/simd.h"
+#ifdef DAO_QA_ENCOUNTER
+#include "engagement.h"
+#include "encounter_recording.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +60,78 @@ void render(Session &game, Renderer &renderer, Frame &frame, unsigned w, unsigne
     game.overlay(frame);
     renderer.render(frame);
 }
+
+#ifdef DAO_QA_ENCOUNTER
+// This optional QA title adds a fixed approach and one ordinary menu
+// choice before the signed trial. It never changes the gameplay build,
+// warps an actor, or supplies a hit result or damage value.
+void approachEncounter(Session &game,const Benchmark &job,Checks &out)
+{
+    using namespace adventure::engagement;
+    out.phase=31;
+    const auto begin=micros();
+    for (auto stick : approach) {
+        poll(job);
+        game.tick(stick.input(),micros);
+        requireActive(game);
+    }
+    out.record("timing",4,micros()-begin);
+    out.record("motion",40,checksum);
+    out.record("motion",41,approach.size());
+    out.record("motion",42,choice);
+    out.record("motion",43,std::llround(game.scene().stats().travelled*1000.));
+    out.phase=32;
+    select(game,choice);
+}
+
+void verifyEncounter(Session &game,Renderer &renderer,const Benchmark &job,Checks &out)
+{
+    // Sparse views keep this a correctness trace. Use the separate
+    // campaign-tour command for uninterrupted measured display intervals.
+    Frame frame;
+    out.phase=33;
+    const auto begin=micros();
+    constexpr unsigned duration=900;
+    for (unsigned i=0;i<duration;++i) {
+        poll(job);
+        game.tick({},micros);
+        if (game.busy() || game.paused()) throw std::runtime_error("INTERRUPTED ENCOUNTER");
+        if (i%15==0 || i+1==duration) render(game,renderer,frame,960,544);
+    }
+    out.record("timing",5,micros()-begin);
+    out.record("motion",44,duration);
+    const auto &p=game.stats();
+    out.record("script",0,p.instructions,p.instructions>0);
+    out.record("script",1,p.randomWords);
+    out.record("script",2,p.triggerEntries);
+    out.record("script",3,p.triggerExits);
+    out.record("script",4,p.triggerErrors,!p.triggerErrors);
+    out.record("script",5,p.eventErrors,!p.eventErrors);
+    out.record("script",8,p.attackOrders,p.attackOrders==1);
+    out.record("script",9,p.actorEvents,p.actorEvents>0);
+    out.record("script",10,p.ordersStarted);
+    out.record("script",11,p.ordersFinished);
+    out.record("script",12,p.ordersDeferred,!p.ordersDeferred);
+    out.record("script",13,p.windups);
+    out.record("script",14,p.loadedArrows);
+    out.record("script",15,p.shots);
+    out.record("script",16,p.impacts,p.impacts>p.npcImpacts);
+    out.record("script",17,p.misses);
+    out.record("script",18,p.blockedShots);
+    out.record("script",19,p.healthDrops,p.healthDrops>0);
+    out.record("script",20,std::llround(1000.*p.healthLost),p.healthLost>0);
+    out.record("script",21,p.combatTransitions);
+    out.record("script",22,p.npcAttacks,p.npcAttacks>0);
+    out.record("script",23,p.npcImpacts,p.npcImpacts>0);
+    out.record("script",24,p.npcMoves,p.npcMoves>0);
+    out.record("script",25,p.npcBlocked);
+    out.record("script",26,p.modeChanges);
+    out.record("script",27,game.mode());
+    out.record("script",28,game.pendingEvents());
+    out.record("render",30,renderer.textureStats().errors,!renderer.textureStats().errors);
+    out.memory(20);
+}
+#endif
 
 // Drive ordinary controller movement and the inspect button. Never teleport
 // across a level, select a hardcoded object, or write a hidden quest flag.
@@ -194,7 +270,7 @@ void checkMenus(Session &game,Renderer &renderer,const Benchmark &job,Checks &ou
     out.record("party",5,details);
 }
 
-void verify(Session &game, Renderer &renderer, const Benchmark &job, Checks &out)
+[[maybe_unused]] void verify(Session &game, Renderer &renderer, const Benchmark &job, Checks &out)
 {
     const auto origin=game.scene().pack().campaignArea;
     out.phase=4;
@@ -244,7 +320,11 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
     try {
         out.phase=1;
         poll(job);
+#ifdef DAO_QA_ENCOUNTER
+        out.record("world",4,3);
+#else
         out.record("world",4,2);
+#endif
         out.memory(0);
         selectNeon(neonAvailable() && (!trial || trial->autoKernel()));
         renderer.resize(w,h);
@@ -266,8 +346,15 @@ Reply executeCampaign(const Preset &req, const Benchmark &job, Renderer &rendere
         out.record("timing",3,micros()-loaded);
         out.memory(10);
         poll(job);
+#ifdef DAO_QA_ENCOUNTER
+        approachEncounter(game,job,out);
+#endif
         if (req.command==Command::campaignCheck) {
+#ifdef DAO_QA_ENCOUNTER
+            verifyEncounter(game,renderer,job,out);
+#else
             verify(game,renderer,job,out);
+#endif
             return {std::move(out.data),{}};
         }
         if (!trial) throw std::invalid_argument("MISSING INPUT");

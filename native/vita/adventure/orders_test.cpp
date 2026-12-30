@@ -1,8 +1,11 @@
 #include "orders.h"
+#include "projectile.h"
+#include "Game/ScriptConstants.h"
 #include "campaign/area.h"
 #include "campaign/inventory.h"
 #include "campaign/worksheets.h"
 
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
@@ -21,10 +24,82 @@ ActorCommand attack(unsigned target,bool fixed=false)
     return result;
 }
 
+void arrows()
+{
+    using namespace ScriptConst;
+    VisualRandom random;
+    Arrow held;
+    held.owner=10;
+    held.record={COMBAT_RESULT_HIT,20,71};
+    held.profile={27,1,60,0,60,60,true};
+    auto invalid=held;
+    invalid.record.target=~0u;
+    bool rejected=false;
+    try { invalid.fire({},{6,0,0},.3f,random); }
+    catch (const UnsupportedScript &) { rejected=true; }
+    check(rejected && invalid.phase==Arrow::Phase::held && random.state==1,
+          "Invalid target consumed an arrow or visual random word");
+    auto hit=held;
+    hit.fire({},{6,0,0},.3f,random);
+    check(random.state==1 && hit.tracking,"Normal shot scattered");
+    hit.advance(hit.segment({}),false);
+    check(std::abs(hit.position.x-2.f)<1.e-5f && hit.phase==Arrow::Phase::flying,
+          "Arrow did not travel at 60 metres per second");
+    rejected=false;
+    try { (void)hit.impact(33); }
+    catch (const std::logic_error &) { rejected=true; }
+    check(rejected,"Early projectile impact");
+    auto blocked=hit;
+    blocked.advance({2.25f,0,0},true);
+    check(blocked.phase==Arrow::Phase::arrived &&
+          blocked.impact(34).event.integers.front()==COMBAT_RESULT_BLOCKED,
+          "World contact did not stop a hit");
+    hit.advance(hit.segment(ScriptVector{5,0,0}),false);
+    check(hit.phase==Arrow::Phase::flying,"Moving target was struck too early");
+    hit.advance(hit.segment({}),false);
+    const auto signal=hit.impact(33);
+    const auto &e=signal.event;
+    check(e.type==EVENT_TYPE_ATTACK_IMPACT && e.creator==33 && e.target==20 &&
+          signal.source==10 && signal.recipient==10 && e.objects==std::vector<unsigned>{10,20} &&
+          e.integers==std::vector<int>{COMBAT_RESULT_HIT,71,27} && e.vectors.size()==2 &&
+          e.vectors.front().x==5.f && e.vectors.back().x==1.f,
+          "Impact lost creator, effect, target or final projectile transform");
+    rejected=false;
+    try { (void)hit.impact(10); }
+    catch (const std::logic_error &) { rejected=true; }
+    check(rejected,"Projectile reused the attacker's ID");
+    auto miss=held;
+    miss.record.result=COMBAT_RESULT_MISS;
+    miss.fire({},{0,10,0},.3f,random);
+    VisualRandom expected;
+    expected.next();
+    expected.next();
+    check(!miss.tracking && random.state==expected.state &&
+          std::abs(miss.destination.magnitude()-1000.f)<.01f,
+          "Miss failed to consume exactly two independent visual words");
+    const auto direction=miss.direction;
+    miss.advance(miss.segment(ScriptVector{0,-10,0}),true);
+    check(miss.direction.y>0 && std::abs(direction.y-miss.direction.y)<1.e-5f &&
+          miss.impact(35).event.integers.front()==COMBAT_RESULT_MISS,
+          "Scattered miss tracked its victim or dealt damage on contact");
+}
+
 void queues()
 {
+    const auto normal=SwingTiming::fromClip(1003,0);
+    const auto slow=SwingTiming::fromClip(1000,1250);
+    check(normal.durationMs==803 && normal.speed==1.f && slow.durationMs==1250 &&
+          slow.speed==.6f && !slow.cueDue(24,.5) && slow.cueDue(25,.5),
+          "Attack blend and authored cue time diverged");
+    bool invalid=false;
+    try { (void)SwingTiming::fromClip(430,2500); }
+    catch (const UnsupportedScript &) { invalid=true; }
+    check(invalid,"Zero or negative playback speed accepted");
     Inventory snapshot;
     snapshot.holders[10].orders=SavedOrders{attack(1),{attack(2,true),attack(3)}};
+    auto &saved=snapshot.holders[10].orders->subactions.emplace().emplace_back();
+    saved.uninterruptible=true;
+    saved.elapsedMs=120;
     snapshot.holders[11].orders=SavedOrders{};
     Orders orders;
     orders.restore(snapshot,100);
@@ -39,7 +114,8 @@ void queues()
           q.action->elapsedMs(101,33) && !q.action->elapsedMs(101,34) &&
           !q.action->elapsedMs(129,1000) && q.action->elapsedMs(130,1000),
           "An action ended before its fixed simulation boundary");
-    q.action->protectedAction=true;
+    check(q.action->protectedAction && q.action->subactions.at(0).elapsedMs==120,
+          "Saved subaction state discarded");
     check(!q.clear(false) && ctx.pendingCommandCount(10)==1,"Soft clear interrupted a protected order");
     check(q.clear(true) && ctx.actorCommand(10,true)==attack(1),"Hard clear lost the previous order");
     check(q.start(200) && !q.clear(true) && ctx.actorCommand(10,false)==attack(2,true),
@@ -89,6 +165,7 @@ void edits(const Worksheets &rules)
 
 int main(int argc,char **argv)
 try {
+    arrows();
     queues();
     if (argc==2) edits(Worksheets(argv[1]));
     return 0;

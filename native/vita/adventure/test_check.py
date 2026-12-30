@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from check import COLUMNS, fields, read
+from encode_engagement import encode
 
 
 class RoundTrip(unittest.TestCase):
@@ -59,6 +60,36 @@ class RoundTrip(unittest.TestCase):
         self.save(fields()[:35]+[("error", 10)])
         with self.assertRaisesRegex(ValueError, "outbound movement"):
             read(self.report, self.root, "vita")
+
+    def test_encounter(self):
+        schema = fields(3)
+        self.values.update({("world", 4): 3, ("script", 12): 0, ("script", 16): 2,
+                            ("motion", 40): 2**32-1, ("motion", 44): 900})
+        self.save(schema)
+        self.assertEqual(900, read(self.report, self.root, "vita")["motion", 44])
+        for pair, value in ((("motion", 40), 2**32), (("motion", 41), 1801), (("motion", 42), 64),
+                            (("motion", 44), 899), (("script", 8), 2), (("script", 12), 1),
+                            (("script", 16), 1), (("script", 19), 0), (("script", 20), 0),
+                            (("script", 23), 0), (("script", 24), 0), (("clock", 23), 2000)):
+            old = self.values.get(pair, 1)
+            self.values[pair] = value
+            self.save(schema)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+            self.values[pair] = old
+        for invalid in (schema[:-1], schema+[("script", 1)], schema[:39]+[("error", 33)]):
+            self.save(invalid)
+            with self.assertRaises(ValueError):
+                read(self.report, self.root, "vita")
+
+    def test_numeric_input(self):
+        header = b"DAO-ENGAGEMENT-1 63\n"
+        self.assertIn("Stick,2", encode(header+b"0 -1000\n1000 0\n"))
+        for raw in (b"", b"DAO-ENGAGEMENT-1 64\n", b"DAO-ENGAGEMENT-1 A\n",
+                    header+b"0 0", header+b"-1001 0\n", header+b"0x1 1\n", header+b"0 1 2\n",
+                    header+b"0 0\n"*1801):
+            with self.assertRaises(ValueError):
+                encode(raw)
 
     def test_contradictions(self):
         for pair, value in ((("world", 11), 0), (("memory", 3), 2), (("motion", 10), 0),

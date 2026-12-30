@@ -462,7 +462,8 @@ struct DryRun final : Renderer {
             if (verify) for (float v : b.clip) expect(std::isfinite(v),"clip coordinates");
             if (b.animated) {
                 ++animated;
-                expect(b.poseRevision > 0,"invalid pose revision");
+                // A zero revision requests a fresh upload for a per-actor
+                // motion. Two actors can share a mesh with different poses.
                 if (verify) {
                     for (unsigned i = 0; i < m.vertexCount; ++i) {
                         const auto &p = b.animated[i];
@@ -752,10 +753,11 @@ void residentGaits()
         Frame frame;
         auto check = [&](unsigned row, float x) {
             scene.prepare(frame,960,544);
+            renderer.render(frame);
             expect(scene.animationActive(actor,row) && !scene.animationActive(MotionActor::resident(1),row),
                    "gait failed or leaked to shared placement");
             for (const auto &draw : frame.batches)
-                if (draw.mesh==2 && draw.model[12]<0 && draw.animated &&
+                if (draw.mesh==2 && draw.model[12]<0 && draw.animated && !draw.poseRevision &&
                     std::abs(draw.animated[0].x-x)<.001f) return;
             throw std::runtime_error("stale gait sample");
         };
@@ -1012,6 +1014,8 @@ void exercise(DryRun &r, const std::string &directory, AreaId id)
         expect(!scene.residentFeet(scene.pack().population.count),"out-of-bounds resident");
         scene.prepare(frame,960,544);
         r.render(frame);
+        for (const auto &b : frame.batches)
+            expect(!b.animated || b.poseRevision,"missing idle pose revision");
         expect(scene.pack().vertices.capacity() == 0 && scene.pack().skins.capacity() == 0 &&
                scene.pack().texels.capacity() == 0,"staging retained");
         const auto rest = r.pose;
