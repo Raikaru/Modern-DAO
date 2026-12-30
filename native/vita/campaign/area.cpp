@@ -90,7 +90,7 @@ enum AreaCommand {
     GetControlled = 168, SendRunText = 174, SendRunEvent = 175, GetLowResTimer = 176, GetPlotReward = 181,
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
-    PlaySoundSet = 479, ActivateSound = 487, SetMusicVolume = 488,
+    PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485, ActivateSound = 487, SetMusicVolume = 488,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
@@ -2378,6 +2378,10 @@ public:
             }
             break;
         }
+        case PlayMusic: case StopMusic:
+            // The PC PlayOrStopMusic handler consumes the string and
+            // obtains SoundManager. It issues no playback command.
+            arity(1); (void)text(); break;
         case ActivateSound: case SetMusicVolume: {
             arity(2);
             auto tag = text();

@@ -80,7 +80,8 @@ void scripts()
     check(equals(Program().scalar(0).scalar(0).scalar(0).self().call(457,1).call(465,2)
                   .call(464,1).call(42,1),1), "Setter normalization");
     missing([&] { Program().eventArg(0).call(457,1).call(463,1).run(ctx,event); });
-    const auto requests = Program().integer(-1).text("wind").call(487,2)
+    const auto requests = Program().text("cue").call(484,1).text("cue").call(485,1)
+                             .integer(-1).text("wind").call(487,2)
                              .integer(5).text("hall").call(488,2).run(ctx,event).audio;
     check(requests.size() == 2 && requests[0].tag == "wind" && requests[0].area == 7 &&
           requests[0].value == 1 && requests[1].kind == AreaAudioChange::Kind::musicVolume &&
