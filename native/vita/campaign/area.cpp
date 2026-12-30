@@ -99,7 +99,7 @@ enum AreaCommand {
     IsObjectValid = 206, GetObjectType = 207,
     IsDead = 237, ClearAmbientDialogs = 626,
     PlaySound = 477, PlaySoundSet = 479, PlayMusic = 484, StopMusic = 485,
-    ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, SetPosition = 22,
+    ActivateSound = 487, SetMusicVolume = 488, SetTimeBeforeDecay = 702, GetName = 275, GetNameStrRef = 838, SetPosition = 22,
     SetActive = 140, BeginConversation = 440, HasConversation = 444,
     GetObjectByTag = 211, IsPlot = 217,
     GetSingleNearestByTag = 360, GetNearestByTag = 435,
@@ -2946,6 +2946,17 @@ public:
             // forwarding the message to the player or the log.
             arity(3); (void)text(); (void)integer(); (void)real(); break;
         case SetPosition: arity(3); setPosition(); break;
+        case GetNameStrRef: {
+            arity(1);
+            const unsigned target = object();
+            // An override replaces the display text but leaves its original
+            // talk-table reference accessible to scripts.
+            int reference = 0;
+            if (const auto *entry = item(target)) reference = int(entry->nameId);
+            else if (const auto *holder = context.holder(target)) reference = int(holder->nameId);
+            vm.StackPushInteger(reference);
+            break;
+        }
         case GetName: {
             arity(1);
             const unsigned target = object();

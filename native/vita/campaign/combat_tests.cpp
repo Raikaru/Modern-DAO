@@ -227,6 +227,17 @@ void cooldowns()
     holder.type = OBJECT_TYPE_CREATURE;
     holder.backpack = {7};
     auto &potion = inventory.items[7];
+    holder.nameId = 509;
+    holder.nameOverride = "Player";
+    potion.nameId = 512;
+    AreaEvent names{1019,5};
+    names.objects = {7};
+    const auto references = Program()
+        .self().call(838,1).record("owner")
+        .eventArg(0).call(838,1).record("item")
+        .self(false).call(838,1).record("missing").run(ctx,names);
+    check(references.locals.at(0).value == 509 && references.locals.at(1).value == 512 &&
+          references.locals.at(2).value == 0,"Original name references and absent object");
     potion.tag = "Heal";
     potion.ability = 9;
     ctx.hasAbility = [](unsigned id,int ability){ return id == 5 && ability == 9; };
