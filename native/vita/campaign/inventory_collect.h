@@ -76,6 +76,11 @@ class InventoryCollector {
         const auto bytes = game.read(name);
         const convert::Gff3 item(bytes,"UTI V3.2");
         const auto row = item.record();
+        return templates.emplace(name,itemDefinition(item,row)).first->second;
+    }
+
+    static Template itemDefinition(const convert::Gff3 &item, const convert::Gff3::Record &row)
+    {
         const auto field = row.at("BaseItem");
         require(field.word(0) == 5 || field.word(0) == 4, "Invalid item base type");
         Template entry;
@@ -95,7 +100,7 @@ class InventoryCollector {
         entry.damaged = byte("Damaged") != 0;
         if (auto it = row.find("LocalizedName"); it != row.end())
             entry.name = templateName(item,it->second);
-        return templates.emplace(name,std::move(entry)).first->second;
+        return entry;
     }
 
     unsigned item(Inventory &state, Row row)
@@ -269,6 +274,11 @@ class InventoryCollector {
         auto label = root.find("LocName");
         if (label != root.end()) displayName(actor,row,templateName(source,label->second));
         else displayName(actor,row);
+        readCreature(actor,source,root);
+    }
+
+    static void readCreature(ItemHolder &actor, const convert::Gff3 &source, const convert::Gff3::Record &root)
+    {
         actor.packageAI = 0;
         actor.templateWeaponsDrawn = false;
         if (auto it = root.find("WeaponsDrawn"); it != root.end()) {
@@ -360,6 +370,32 @@ class InventoryCollector {
 public:
     InventoryCollector(const data::Installation &sources, const Worksheets &sheets)
         : game(sources), tables(sheets) {}
+
+    static ItemHolder templateHolder(const convert::Gff3 &source, const convert::Gff3::Record &row)
+    {
+        ItemHolder actor;
+        actor.type = ScriptConst::OBJECT_TYPE_CREATURE;
+        if (auto it = row.find("LocName"); it != row.end()) {
+            auto name = templateName(source,it->second);
+            actor.nameId = name.hasLiteral && name.literal.empty() ? ~0u : name.id;
+            actor.nameOverride = std::move(name.literal);
+        }
+        readCreature(actor,source,row);
+        return actor;
+    }
+
+    static InventoryItem templateItem(const convert::Gff3 &source, const convert::Gff3::Record &row)
+    {
+        auto base = itemDefinition(source,row);
+        InventoryItem item;
+        item.nameId = base.name.hasLiteral && base.name.literal.empty() ? ~0u : base.name.id;
+        item.nameOverride = std::move(base.name.literal);
+        item.base = base.base;
+        item.traits = base.traits;
+        item.droppable = base.droppable;
+        item.damaged = base.damaged;
+        return item;
+    }
 
     Inventory collect(Row root, Row area)
     {

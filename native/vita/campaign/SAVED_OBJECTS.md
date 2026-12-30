@@ -142,10 +142,9 @@ repeated slots, weapon sets and collisions with restored world IDs.
 * Call `inventory->validateParty(snapshot)` before registering objects.
   Reserve the IDs in `inventory->items` and register their tags.
 * Bind `AreaContext::inventory` to the current inventory. Before a
-  transition, check both flag writes and backpack limits with
-  `inventory->validateChanges(effects.indestructible, effects.capacities)`.
-  Call `inventory->apply(effects.indestructible, effects.capacities)` only
-  when committing a successful dispatch. Rejected writes change neither.
+  transition, call `inventory->validateChanges(effects.indestructible,
+  effects.capacities, effects.inventoryChanges)`. Call `inventory->apply`
+  with those same arguments only when committing a successful dispatch.
 * For display, prefer an item's UTF-8 `nameOverride` when present.
   Otherwise resolve `nameId` in the campaign and core talk tables.
   An untranslated item still has a resource name.
@@ -159,14 +158,13 @@ repeated slots, weapon sets and collisions with restored world IDs.
   backpack items before equipped ones by tag. Inventory enumeration
   with both enabled returns equipped items first.
 
-The snapshot does not contain generated ammunition, dynamic loot,
-equipment swaps or inventories for newly streamed areas. A script that
-needs a known creature's unbound inventory stops before committing.
+The snapshot excludes generated ammunition, dynamic loot, equipment
+swaps and inventories for newly streamed areas. Load the separate
+[placement packs](#creatures-in-new-areas) for new areas. A script
+that needs a known creature's unbound inventory stops before committing.
 The optional item traits preserve uniqueness, material progression and
 stealability. Reads of those fields require an updated inventory pack.
-For material changes and removals by tag, pass
-`effects.inventoryChanges` as the third argument of both
-`inventory.validateChanges` and `inventory.apply`. The staged view copies
+For material changes and removals by tag, the staged view copies
 only affected items and ID lists. Material changes respect occupied
 rune slots, update the price and reinsert unequipped goods using their
 grouping and stack limits. A merchant request is returned in
@@ -377,6 +375,63 @@ The probe records follow-up commands without running their locomotion.
 
 The object test also checks ambiguous tags, duplicate IDs, truncated
 records, explicit zero values, sparse state and failed map registration.
+
+## Creatures in new areas
+
+Create a private DVT1 file beside the matching DAW from the same game
+installation. Keep the DVT files out of the application and repository.
+Older packs remain readable without any DVTs.
+
+```sh
+area=bed100ar_forest_clearing
+path="$WORK/areas/$area.dvt"
+"$BIN/dao_actor_collect" "$GAME" "$WORK/rules.dvg" "$WORK/areas" "$path" "$area"
+"$BIN/dao_actor_tests" "$path" "$WORK/areas" "$WORK/rules.dvg" "$area"
+```
+
+The collector reads creature templates, GFF area placement overrides,
+and their referenced item templates. Equipment uses the structure type
+as its slot. Both weapon sets, personal inventory, item properties,
+event handlers, appearance, posture, traits and authored spell, talent
+and skill entries are available on first entry. The template's obsolete
+property list is ignored by the PC loader. Use
+`PropertyState::useTemplate(id)` to request the engine defaults before
+scripts change the creature's attributes.
+
+Call `templateInventory(bytes, area, module, areaId, partyId, objectId,
+allocate)` once per area. The reader checks area name, object count,
+placement indices, records, template resources and ownership before
+requesting IDs. Return a live actor ID from `objectId(index)` or
+`~0u` for a placement replaced by a save. All actors are resolved before
+`allocate()` is called for each retained item. Use the session allocator
+so IDs remain unique across all areas and saves. Keep the resulting
+inventory with the area state across visits.
+
+Bind `AreaContext::templateInventory` alongside the saved inventory.
+`inventoryOf`, `holder` and `actorData` prefer saved records.
+`actorMetadata` supplies additional holder data when neither inventory
+has the requested record. Hosts providing ability or trait callbacks
+should consult the live inventory's `templateActors` after the snapshot.
+Preflight changes to both inventories before applying either. Pass
+`templateIndestructible`, `templateCapacities` and
+`templateInventoryChanges` to the placement inventory's
+`validateChanges` and `apply` in that order.
+
+These x86-64 host checks rebound all items into a new ID range,
+resolved each creature's attack setup and recalculated item prices.
+They test equipment and initial combat state. Spawn scripts, level
+scaling, generated equipment, item equip effects, dynamic spawns and
+AI behavior need separate campaign tests.
+
+| Area | Creatures | Items | Authored abilities | Main hand equipped | Ranged | Weapons drawn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dalish Forest | 12 | 34 | 16 | 7 | 4 | 0 |
+| Elven Ruins | 48 | 129 | 64 | 39 | 19 | 0 |
+| Denerim Market | 117 | 198 | 49 | 27 | 7 | 4 |
+| City Gates | 103 | 557 | 50 | 103 | 6 | 99 |
+| City Gates defense | 19 | 110 | 90 | 18 | 6 | 14 |
+| Palace District | 71 | 296 | 101 | 68 | 32 | 53 |
+| Chantry | 17 | 23 | 0 | 3 | 2 | 0 |
 These are functional loader checks. Other visited areas, equipment changes,
 effect simulation, script continuations, save writing and physical hardware
 timings require separate validation.
