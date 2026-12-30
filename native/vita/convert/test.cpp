@@ -1,4 +1,5 @@
 #include "pack.h"
+#include "area_actors.h"
 #include "party.h"
 #include "character.h"
 #include "headgear.h"
@@ -19,6 +20,25 @@ namespace {
 void check(bool ok, const char *why)
 {
     if (!ok) throw std::runtime_error(why);
+}
+
+void sleepingActors()
+{
+    MotionRequest request;
+    request.combat = true;
+    request.names = {"scripted"};
+    request.animationRows = {{"pause",1},{"dieloop",3}};
+    const auto held = placedMotions(request,true,true);
+    const auto corpse = placedMotions(request,true,false);
+    const auto contains = [](const auto &clips, const char *name) {
+        return std::find(clips.names.begin(),clips.names.end(),name)!=clips.names.end();
+    };
+    check(held.combat && held.animationRows==request.animationRows &&
+          contains(held,"pause") && contains(held,"walkf") && contains(held,"runf") &&
+          contains(held,"dieloop") && contains(held,"scripted") &&
+          !corpse.combat && !contains(corpse,"pause") && contains(corpse,"dieloop") &&
+          placedMotions(request,false,true).names==request.names &&
+          placedMotions({},true,true).empty(),"Incorrect sleeping and dead actor clips");
 }
 
 void motionEvents()
@@ -579,6 +599,7 @@ int main()
 {
     try {
         using namespace dao::vita::convert;
+        sleepingActors();
         motionEvents();
         headPresets();
         materialCulling();

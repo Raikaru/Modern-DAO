@@ -8,6 +8,12 @@
 namespace dao::vita {
 // A living creature can start on the floor until a script wakes it.
 // CREATURE_SPAWN_DEAD=1 is a corpse and 2 is the held prone pose.
+inline bool simulatesDeath(const world::Area &area, const world::Object &actor)
+{
+    const auto *state = area.variable(actor,"CREATURE_SPAWN_DEAD");
+    return state && state->type==world::Value::integer && state->data==2;
+}
+
 inline bool startsProne(const world::Area &area, const world::Object &actor)
 {
     const auto value = [&](const char *name) {
