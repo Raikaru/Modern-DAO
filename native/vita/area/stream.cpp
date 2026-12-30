@@ -12,8 +12,10 @@ AreaLoader::AreaLoader(std::string path, AreaId id, std::uint32_t textureBudget)
     start();
 }
 
-AreaLoader::AreaLoader(std::string path, std::string name, std::uint32_t textureBudget)
-    : directory(std::move(path)), resource(std::move(name)), budget(textureBudget)
+AreaLoader::AreaLoader(std::string path, std::string name, std::uint32_t textureBudget,
+                       AvatarSelection selection)
+    : directory(std::move(path)), resource(std::move(name)), avatar(std::move(selection)),
+      budget(textureBudget)
 {
     if (resource.empty()) throw std::invalid_argument("EMPTY RESOURCE");
     start();
@@ -42,7 +44,7 @@ void AreaLoader::read()
 {
     try {
         pack = resource.empty() ? AssetPack::load(directory,area,true,budget)
-                                : AssetPack::loadResource(directory,resource,true,budget);
+                                : AssetPack::loadResource(directory,resource,true,budget,avatar);
     }
     catch (...) { error = std::current_exception(); }
     done.store(true,std::memory_order_release);

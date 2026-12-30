@@ -13,13 +13,17 @@ namespace dao::vita::texture_cache {
 struct Prepared {
     std::string path;
     std::uint32_t textureOffset = 0, textureBytes = 0, budgetBytes = 0, poolBytes = 0;
+    // Optional character textures occupy a logical suffix. They are
+    // loaded once, swizzled and kept in the same bounded resident pool.
+    std::uint32_t attachedBytes = 0;
     std::vector<Texture> originals, tails;
     std::vector<std::uint8_t> resident;
     explicit operator bool() const { return poolBytes != 0; }
 };
 
 Prepared prepare(const std::string &davPath, std::uint32_t textureOffset, const Header &,
-                 const std::vector<Texture> &, std::uint32_t budgetBytes);
+                 const std::vector<Texture> &, std::uint32_t budgetBytes,
+                 const std::vector<std::uint8_t> &attached = {});
 
 struct Stats {
     // Bytes, including alignment. poolBytes includes the permanent tails.

@@ -12,7 +12,8 @@ namespace dao::vita {
 class AreaLoader {
 public:
     AreaLoader(std::string directory, AreaId area, std::uint32_t textureBudget = 0);
-    AreaLoader(std::string directory, std::string resource, std::uint32_t textureBudget = 0);
+    AreaLoader(std::string directory, std::string resource, std::uint32_t textureBudget = 0,
+               AvatarSelection avatar = {});
     ~AreaLoader();
     AreaLoader(const AreaLoader &) = delete;
     AreaLoader &operator=(const AreaLoader &) = delete;
@@ -24,6 +25,7 @@ private:
     void read();
     void join();
     std::string directory, resource;
+    AvatarSelection avatar;
     AreaId area = AreaId::forest;
     std::uint32_t budget;
     std::exception_ptr error;

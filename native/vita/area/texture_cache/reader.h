@@ -21,7 +21,7 @@ struct Batch {
     unsigned count = 0;
 };
 
-void readTails(Prepared &);
+void readTails(Prepared &, const std::vector<std::uint8_t> &attached);
 
 class Reader {
 public:

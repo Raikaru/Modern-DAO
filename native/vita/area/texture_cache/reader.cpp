@@ -22,7 +22,7 @@ class Archive {
 public:
     explicit Archive(const Prepared &p) : base(p.textureOffset), buffer(transferBytes)
     {
-        const auto end = base + p.textureBytes;
+        const auto end = base + (p.textureBytes-p.attachedBytes);
 #ifdef DAO_VITA
         file = sceIoOpen(p.path.c_str(), SCE_O_RDONLY, 0);
         if (file < 0) throw std::runtime_error("Texture archive unavailable");
@@ -125,17 +125,21 @@ private:
 };
 } // namespace
 
-void readTails(Prepared &p)
+void readTails(Prepared &p, const std::vector<std::uint8_t> &attached)
 {
     Archive archive(p);
+    const auto end = p.textureBytes-p.attachedBytes;
     Batch batch;
     for (unsigned i = 0; i < p.tails.size(); ++i) {
         const auto &original = p.originals[i];
         auto source = p.tails[i];
         auto *dst = p.resident.data() + source.offset;
         source.offset = original.offset + original.bytes - source.bytes;
-        batch.jobs[batch.count++] = {i, source, dst};
-        if (batch.count == maxRequests || i + 1 == p.tails.size()) {
+        if (source.offset>=end)
+            swizzle(source,attached.data()+(source.offset-end),dst);
+        else
+            batch.jobs[batch.count++] = {i, source, dst};
+        if (batch.count && (batch.count==maxRequests || i+1==p.tails.size())) {
             archive.load(batch);
             for (unsigned j = 0; j < batch.count; ++j)
                 if (!batch.jobs[j].success) throw std::runtime_error("Short texture tail read");

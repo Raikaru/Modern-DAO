@@ -1,0 +1,175 @@
+#include "../area/stream.h"
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+
+namespace {
+using namespace dao::vita;
+namespace fs = std::filesystem;
+using Bytes = std::vector<std::uint8_t>;
+
+void check(bool ok, const char *why)
+{
+    if (!ok) throw std::runtime_error(why);
+}
+
+struct Scratch {
+    fs::path path = fs::temp_directory_path()/
+        ("dao-avatar-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    Scratch() { check(fs::create_directory(path),"Cannot create test directory"); }
+    ~Scratch() {
+        std::error_code ignored;
+        fs::remove_all(path,ignored);
+    }
+    void write(const std::string &name, const Bytes &bytes) const
+    {
+        std::ofstream file(path/name,std::ios::binary);
+        file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()));
+        check(bool(file),"Cannot write fixture");
+    }
+};
+
+template<class T>
+void append(Bytes &bytes, const T &value)
+{
+    const auto *begin = reinterpret_cast<const std::uint8_t *>(&value);
+    bytes.insert(bytes.end(),begin,begin+sizeof(value));
+}
+
+void fixture(const Scratch &out, const std::string &name, bool avatar, bool resident, unsigned parts)
+{
+    Header h;
+    h.version = resident ? crowdAreaVersion : areaVersion;
+    const unsigned first = avatar ? 0 : 1;
+    const unsigned heroBones = avatar ? 2 : 1;
+    h.meshes = h.instances = h.textures = first+parts+unsigned(resident);
+    h.vertices = h.indices = h.meshes*3;
+    h.skins = (h.meshes-first)*3;
+    h.frames = 3;
+    h.bones = heroBones+unsigned(resident);
+    h.height = avatar ? 1.55f : 1.8f;
+    h.spawn[0] = avatar ? 0 : 19;
+    h.fps = avatar ? 15 : 30;
+    h.textureBytes = h.textures*4;
+    const Bytes collision(16,avatar ? 12 : 34);
+    h.collisionBytes = unsigned(collision.size());
+    h.collisionCrc32 = crc32(collision.data(),collision.size());
+    out.write(name+".bin",collision);
+    Bytes data, poses, objects;
+    append(data,h);
+    for (unsigned i=0; i<h.meshes; ++i) {
+        unsigned flags = i<first ? 0u : player;
+        if (i==first || i==first+parts) flags |= motionSet;
+        append(data,Mesh{3*i,3,3*i,3,i,flags,i<first ? noSkin : 3*(i-first)});
+        Instance instance{};
+        instance.mesh = i;
+        append(objects,instance);
+    }
+    data.insert(data.end(),objects.begin(),objects.end());
+    for (unsigned i=0; i<h.textures; ++i) append(data,Texture{1,1,rgba8,1,4*i,4});
+    for (unsigned i=0; i<h.vertices; ++i) {
+        Vertex v{};
+        v.x = float(100*avatar+i);
+        append(data,v);
+    }
+    for (unsigned i=0; i<h.indices; ++i) append(data,std::uint16_t(i%3));
+    if (h.indices%2) append(data,std::uint16_t(0));
+    for (unsigned i=0; i<h.skins; ++i) {
+        Skin s{};
+        s.weight[0]=255;
+        s.bone[0]=std::uint8_t(avatar);
+        append(data,s);
+    }
+    for (unsigned i=0; i<h.frames*h.bones; ++i) {
+        Palette p{};
+        p.m[0] = float(100*avatar+i);
+        append(poses,p);
+    }
+    data.insert(data.end(),poses.begin(),poses.end());
+    if (resident) {
+        Population population{};
+        population.count = 1;
+        population.residents[0] = {{first+parts,heroBones,{2,0,0},0,1.8f,.35f},1};
+        append(data,population);
+    }
+    data.insert(data.end(),h.textureBytes,avatar ? 56 : 78);
+    out.write(name+".dav",data);
+
+    dpl::Header header{};
+    header.instanceChecksum = crc32(objects.data(),objects.size());
+    dpl::MotionHeader anim{};
+    anim.events = anim.tracks = 1+unsigned(resident);
+    anim.samples = 2*h.bones;
+    anim.paletteChecksum = crc32(poses.data(),poses.size());
+    Bytes sidecar;
+    append(sidecar,header);
+    append(sidecar,anim);
+    for (unsigned i=0; i<anim.tracks; ++i) {
+        dpl::MotionTrack t{};
+        t.firstMesh = i ? first+parts : first;
+        t.firstSample = i ? 2*heroBones : 0;
+        t.frames = 2;
+        t.bones = i ? 1 : heroBones;
+        t.firstEvent = i;
+        t.events = 1;
+        t.seconds = t.linearScale = t.translationScale = 1;
+        std::strcpy(t.node,avatar ? "new" : "base");
+        std::strcpy(t.resource,"test.ani");
+        append(sidecar,t);
+    }
+    for (unsigned i=0; i<anim.samples; ++i) append(sidecar,dpl::MotionSample{});
+    for (unsigned i=0; i<anim.events; ++i) append(sidecar,MotionEvent{.375,1,i,{}});
+    header.bytes = unsigned(sidecar.size());
+    header.checksum = crc32(sidecar.data()+12,sidecar.size()-12);
+    std::memcpy(sidecar.data(),&header,sizeof(header));
+    out.write(name+".dpl",sidecar);
+}
+
+void replacement()
+{
+    Scratch files;
+    const std::string path = files.path.string();
+    const AvatarSelection avatar{path,"new"};
+    fixture(files,"new",true,false,2);
+    for (bool resident : {false,true}) for (unsigned count : {1u,3u}) {
+        fixture(files,"start",false,resident,count);
+        auto p = AssetPack::loadResource(path,"start",true,0,avatar);
+        p.validate();
+        check(p.header.spawn[0]==19 && p.header.height==1.55f && p.header.fps==15 &&
+              p.collision.front()==34 && p.population.count==unsigned(resident),"World or capsule mismatch");
+        check(p.header.meshes==3+unsigned(resident) && p.meshes[1].firstSkin==0 &&
+              p.meshes[2].firstVertex==6 && p.vertices[3].x==100 &&
+              p.texels[p.textures[p.meshes[2].texture].offset]==56,"Wrong hero geometry or texture");
+        const auto &motions = p.placeables.motions;
+        check(motions.tracks.at(0).firstMesh==1 && !std::strcmp(motions.tracks[0].node,"new"),
+              "Old action survived");
+        if (resident) {
+            const auto &rig = p.population.residents[0].actor;
+            const auto &track = motions.tracks.at(1);
+            check(rig.firstBone==2 && rig.firstMesh==3 && p.meshes[3].firstSkin==6 &&
+                  p.palettes[5].m[0]==3 && track.firstMesh==3 && track.firstSample==4 &&
+                  track.firstEvent==1 && motions.events[1].target==1,"Damaged resident bindings");
+        }
+        AreaLoader reader(path,"start",1u<<20,avatar);
+        auto streamed = reader.take();
+        streamed.validate();
+        check(streamed.streamed.attachedBytes==8 && streamed.texels.empty(),"Missing streamed avatar");
+        check(AssetPack::loadResource(path,"start",false,0,avatar).header.height==1.55f,
+              "Wrong collision-only capsule");
+        check(AssetPack::loadResource(path,"start").header.height==1.8f,"Modified source area");
+        bool rejected = false;
+        try { AssetPack::loadResource(path,"start",true,0,{path,"start"}); }
+        catch (const std::runtime_error &) { rejected = true; }
+        check(rejected,"Ordinary map accepted as an avatar");
+    }
+}
+} // namespace
+
+int main()
+{
+    try { replacement(); }
+    catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
+}

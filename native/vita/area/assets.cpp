@@ -47,6 +47,16 @@ template<std::size_t N> bool valid(const float (&p)[N])
     return std::all_of(p, p + N, coord);
 }
 
+std::size_t packedBytes(const Header &h)
+{
+    return sizeof(Header) + h.meshes*sizeof(Mesh) + h.instances*sizeof(Instance) +
+        h.textures*sizeof(Texture) + h.vertices*sizeof(Vertex) + (h.indices+h.indices%2)*2 +
+        h.skins*sizeof(Skin) + h.frames*h.bones*sizeof(Palette) + h.rooms*sizeof(Room) +
+        (hasPartyMember(h.version) ? sizeof(PartyMember) : 0) +
+        (hasRoster(h.version) ? sizeof(PartyRoster) : 0) +
+        (hasPopulation(h.version) ? sizeof(Population) : 0) + h.textureBytes;
+}
+
 void checkHeader(const Header &h, std::uint32_t size)
 {
     const bool populated = hasPopulation(h.version);
@@ -60,13 +70,7 @@ void checkHeader(const Header &h, std::uint32_t size)
             (h.skins ? (h.bones && h.frames) : !h.bones && !h.frames) &&
             h.collisionBytes >= 16 && h.collisionBytes <= 16 * MiB,
             "AREA LIMIT EXCEEDED");
-    const auto bytes = sizeof(Header) + h.meshes * sizeof(Mesh) + h.instances * sizeof(Instance) +
-        h.textures * sizeof(Texture) + h.vertices * sizeof(Vertex) + (h.indices + h.indices % 2) * 2 +
-        h.skins * sizeof(Skin) + h.frames * h.bones * sizeof(Palette) + h.rooms * sizeof(Room) +
-        (hasPartyMember(h.version) ? sizeof(PartyMember) : 0) +
-        (hasRoster(h.version) ? sizeof(PartyRoster) : 0) +
-        (populated ? sizeof(Population) : 0) + h.textureBytes;
-    require(bytes == size, "AREA SIZE MISMATCH");
+    require(packedBytes(h) == size, "AREA SIZE MISMATCH");
     require(valid(h.spawn) && coord(h.yaw) && h.height > 0 && h.height <= 6 &&
             h.radius > 0 && h.radius <= 3 && h.fps > 0 && h.fps <= 240 &&
             valid(h.sky) && valid(h.sun) && valid(h.ambient) && valid(h.direct), "INVALID AREA METADATA");
@@ -280,8 +284,9 @@ AssetPack AssetPack::load(const std::string &directory, AreaId id, bool graphics
 }
 
 AssetPack AssetPack::loadResource(const std::string &directory, const std::string &resource,
-                                  bool graphics, std::uint32_t textureBudget)
+                                  bool graphics, std::uint32_t textureBudget, const AvatarSelection &avatar)
 {
+    require(avatar.directory.empty()==avatar.resource.empty(),"INCOMPLETE AVATAR SELECTION");
     require(world::resourceName(resource),"INVALID AREA NAME");
     const std::string base = directory + "/" + resource;
     File archive(base + ".dav");
@@ -297,6 +302,23 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     require(world.size == h.collisionBytes, "COLLISION SIZE MISMATCH");
     world.read(data.collision, world.size);
     require(crc32(data.collision.data(), world.size) == h.collisionCrc32, "COLLISION CHECK FAILED");
+    std::unique_ptr<AssetPack> chosen;
+    if (!avatar.resource.empty()) {
+        require(!hasPartyMember(h.version) && h.bones && world::resourceName(avatar.resource),
+                "AVATAR REQUIRES A SOLO START");
+        chosen = std::make_unique<AssetPack>(loadResource(avatar.directory,avatar.resource,graphics));
+        const auto &a = chosen->header;
+        require(a.version==areaVersion && a.frames==h.frames && a.bones && a.skins==a.vertices &&
+                a.instances==a.meshes && !a.rooms,"INCOMPATIBLE AVATAR");
+        data.header.height = a.height;
+        data.header.radius = a.radius;
+        data.header.fps = a.fps;
+        // Avoid growing a large scenery array while inserting the new body.
+        if (graphics) {
+            data.vertices.reserve(h.vertices+a.vertices);
+            data.indices.reserve(h.indices+a.indices);
+        }
+    }
     if (!graphics) return data;
     archive.read(data.meshes, h.meshes);
     archive.read(data.instances, h.instances);
@@ -333,12 +355,25 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         }
         data.validateMotions();
     }
+    std::vector<std::uint8_t> attached;
+    if (chosen) {
+        data.applyAvatar(*chosen);
+        attached = std::move(chosen->texels);
+        chosen.reset();
+        // Logical bytes of the composed pack. Streaming still uses the
+        // physical archive offset and only reads textures from this area.
+        data.fileSize = std::uint32_t(packedBytes(data.header));
+        data.validateTables();
+        data.validateMotions();
+    }
     if (textureBudget) {
-        data.streamed = texture_cache::prepare(base + ".dav",data.fileSize - h.textureBytes,h,
-                                                data.textures,textureBudget);
+        data.streamed = texture_cache::prepare(base+".dav",archive.size-h.textureBytes,data.header,
+                                                data.textures,textureBudget,attached);
         require(bool(data.streamed),"TEXTURE POOL EMPTY");
     } else {
+        data.texels.reserve(data.header.textureBytes);
         archive.read(data.texels, h.textureBytes);
+        data.texels.insert(data.texels.end(),attached.begin(),attached.end());
     }
     return data;
 }

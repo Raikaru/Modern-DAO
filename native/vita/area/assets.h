@@ -1,4 +1,5 @@
 #pragma once
+#include "avatar.h"
 #include "renderer.h"
 #include "physics.h"
 #include "placeables.h"
@@ -84,7 +85,8 @@ struct AssetPack {
     // Explicit campaign resource from the local area index. Coexists
     // with the three fixed benchmark presets and their original names.
     static AssetPack loadResource(const std::string &directory, const std::string &resource,
-                                  bool graphics = true, std::uint32_t textureBudget = 0);
+                                  bool graphics = true, std::uint32_t textureBudget = 0,
+                                  const AvatarSelection &avatar = {});
     Upload upload() const;
     std::unique_ptr<Physics> makePhysics() const;
     void validate() const;
@@ -95,5 +97,6 @@ private:
         : campaignArea(resource), header(h), fileSize(size) {}
     void validateTables() const;
     void validateMotions() const;
+    void applyAvatar(AssetPack &avatar);
 };
 } // namespace dao::vita

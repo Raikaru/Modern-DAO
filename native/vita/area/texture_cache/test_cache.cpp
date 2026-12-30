@@ -97,6 +97,42 @@ void until(F view)
     }
 }
 
+void avatarTexture()
+{
+    File file;
+    // Three streamed surfaces leave room to promote one 512 x 512
+    // source while the separate 256 x 256 avatar is pinned at full size.
+    for (int i=0; i<3; ++i) file.add(512,512,bc1);
+    const unsigned budget = 256*KiB;
+    file.load(budget);
+    const auto bytes = file.bytes.size();
+    file.add(256,256,bc1);
+    std::vector<std::uint8_t> hero(file.bytes.begin()+bytes,file.bytes.end());
+    const auto prepareScene = [&] {
+        return prepare(file.path.string(),sizeof(Header),file.h,file.textures,budget,hero);
+    };
+    auto p = prepareScene();
+    require(p.attachedBytes==hero.size() && p.tails.back().width==256 &&
+            p.tails.front().width<512 && p.poolBytes<=budget,"Avatar texture residency");
+    std::vector<std::uint8_t> pool(p.poolBytes);
+    Cache cache(p,pool.data(),unsigned(pool.size()));
+    unsigned n = 0;
+    until([&] {
+        cache.begin(n++%2);
+        cache.request(0,500,false);
+        cache.request(3,10,true);
+        cache.submit();
+        file.verify(3,cache.binding(3),pool);
+        return cache.binding(0).width==512;
+    });
+    require(cache.stats().loads==1 && !cache.stats().errors,"Wrong avatar texture source");
+    file.verify(0,cache.binding(0),pool);
+    p.tails.back() = smaller(p.tails.back());
+    rejects([&] { Cache invalid(p,pool.data(),unsigned(pool.size())); });
+    --file.textures.back().offset;
+    rejects(prepareScene);
+}
+
 void eviction()
 {
     File file;
@@ -232,6 +268,7 @@ void failures()
 int main()
 {
     try {
+        avatarTexture();
         eviction();
         largeChains();
         failures();

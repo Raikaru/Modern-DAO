@@ -38,23 +38,29 @@ struct Entry {
 } // namespace
 
 Prepared prepare(const std::string &path, std::uint32_t offset, const Header &h,
-                 const std::vector<Texture> &textures, std::uint32_t budget)
+                 const std::vector<Texture> &textures, std::uint32_t budget,
+                 const std::vector<std::uint8_t> &attached)
 {
     if (path.empty() || !supportedAreaVersion(h.version) || !h.textures || h.textures > 2048 ||
-        h.textures != textures.size() || offset > maxArchive || h.textureBytes > maxArchive - offset)
+        h.textures != textures.size() || offset > maxArchive || attached.size()>h.textureBytes ||
+        h.textureBytes>maxArchive || h.textureBytes-attached.size()>maxArchive-offset)
         throw std::runtime_error("Invalid texture archive");
+    const auto archiveBytes = h.textureBytes-unsigned(attached.size());
     const unsigned limit = std::min(budget, maxArchive) / block * block;
     if (!limit) throw std::runtime_error("Texture budget below one CDRAM block");
 
     std::uint64_t full = 0;
     for (const auto &t : textures) {
         checkSource(t, h.textureBytes);
+        if (t.offset<archiveBytes && t.bytes>archiveBytes-t.offset)
+            throw std::runtime_error("Texture crosses file boundary");
         full += rounded(t.bytes, textureAlignment);
     }
     Prepared p;
     p.path = path;
     p.textureOffset = offset;
     p.textureBytes = h.textureBytes;
+    p.attachedBytes = unsigned(attached.size());
     p.budgetBytes = budget;
     p.poolBytes = full <= limit ? rounded(unsigned(full), block) : limit;
     p.originals = textures;
@@ -67,7 +73,8 @@ Prepared prepare(const std::string &path, std::uint32_t offset, const Header &h,
         p.tails.clear();
         unsigned total = 0;
         for (auto t : textures) {
-            while (t.levels > 1 && std::max(t.width, t.height) > side) t = smaller(t);
+            if (t.offset<archiveBytes)
+                while (t.levels > 1 && std::max(t.width, t.height) > side) t = smaller(t);
             t.offset = total;
             p.tails.push_back(t);
             total += rounded(t.bytes, textureAlignment);
@@ -81,7 +88,7 @@ Prepared prepare(const std::string &path, std::uint32_t offset, const Header &h,
         }
         side /= 2;
     }
-    readTails(p);
+    readTails(p,attached);
     return p;
 }
 
@@ -99,7 +106,8 @@ struct Cache::Impl {
     {
         if (!pool || !p || p.poolBytes > capacity || p.poolBytes > p.budgetBytes || p.poolBytes % block ||
             p.poolBytes > maxArchive || p.resident.empty() || p.resident.size() > p.poolBytes ||
-            p.textureOffset > maxArchive || p.textureBytes > maxArchive - p.textureOffset ||
+            p.textureOffset > maxArchive || p.attachedBytes>p.textureBytes || p.textureBytes>maxArchive ||
+            p.textureBytes-p.attachedBytes>maxArchive-p.textureOffset ||
             p.originals.empty() || p.originals.size() > 2048 || p.originals.size() != p.tails.size())
             throw std::runtime_error("Invalid texture pool");
 
@@ -115,7 +123,9 @@ struct Cache::Impl {
             auto source = p.originals[i];
             checkSource(tail, counters.tailBytes);
             checkSource(source, p.textureBytes);
-            if (tail.offset % textureAlignment || tail.levels > source.levels)
+            const unsigned end = p.textureBytes-p.attachedBytes;
+            if (tail.offset % textureAlignment || tail.levels > source.levels ||
+                (source.offset<end ? source.bytes>end-source.offset : tail.levels!=source.levels))
                 throw std::runtime_error("Invalid resident mip chain");
             counters.readBytes += tail.bytes;
             // If a single image exceeds the detail pool, keep the highest
