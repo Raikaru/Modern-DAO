@@ -322,6 +322,7 @@ struct ActorUpdate {
     std::optional<int> decayDelayMs;
     std::optional<bool> statue;
     std::optional<RoamState> roam;
+    std::optional<bool> lookAtEnabled;
 };
 struct MoneyChange {
     unsigned actor;
@@ -377,6 +378,8 @@ struct AreaEffects {
     std::vector<PopupRequest> popups;
     std::vector<GroupChange> groupChanges;
     std::vector<MinimapLink> minimapLinks;
+    std::optional<unsigned> revealArea;
+    std::map<unsigned,AchievementProgress> achievements;
     std::optional<StageSelection> stage;
     std::vector<PlotChange> plotChanges;
     std::vector<ActorSwitch> actorSwitches;

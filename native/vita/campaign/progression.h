@@ -3,6 +3,7 @@
 #include "hostility.h"
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 
 namespace dao::vita::campaign {
@@ -26,6 +27,11 @@ struct LevelChange {
 struct MembershipChange {
     unsigned object;
     GroupMember previous, next;
+};
+
+struct AchievementProgress {
+    int count{};
+    bool unlocked{};
 };
 
 struct TrainingUpdate {
@@ -56,6 +62,9 @@ struct Progression {
     std::map<unsigned, GroupMember> memberships;
     std::map<unsigned, Quickslots> quickslots;
     TrainingState training;
+    std::map<unsigned,AchievementProgress> achievements;
+    std::set<unsigned> exploredAreas; // full-map reveals keyed by live area ID
+    std::map<unsigned,bool> lookAtEnabled;
     void apply(const AreaEffects &);
 };
 } // namespace dao::vita::campaign

@@ -1,7 +1,11 @@
 #include "test_program.h"
 #include "Game/ScriptConstants.h"
+#include "worksheet_writer.h"
 
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 
 namespace {
@@ -156,6 +160,72 @@ void tutorial()
           "Character generation pause restoration");
 }
 
+void achievements()
+{
+    worksheet::Book book;
+    book[0x10c] = {"Awards",{{worksheetHash("id"),false},{0xbb263395,true},{0xe43d219b,false}},
+                  {{2,{2u,"score",3u}},{4,{4u,"quest",1u}},{7,{7u,"story",1u}}}};
+    const auto bytes = worksheet::encode(book);
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = std::filesystem::temp_directory_path()/("dao-achievements-"+suffix+".dvg");
+    struct Clean {
+        std::filesystem::path name;
+        ~Clean() { std::error_code ec; std::filesystem::remove(name,ec); }
+    } clean{path};
+    {
+        std::ofstream file(path,std::ios::binary);
+        check(bool(file.write(reinterpret_cast<const char *>(bytes.data()),std::streamsize(bytes.size()))),
+              "Achievement worksheet fixture");
+    }
+    Worksheets tables(path.string());
+    Progression state;
+    auto ctx = source();
+    ctx.progression = &state;
+    ctx.worksheets = &tables;
+    auto changes = Program()
+        .integer(2).call(603,1).record("before")
+        .integer(2).integer(2).call(617,2).record("partial")
+        .integer(2).call(618,1).record("count")
+        .integer(4).integer(2).call(617,2).record("award")
+        .text("score").call(629,1).record("after")
+        .integer(4).call(616,1).text("story").call(638,1)
+        .integer(401).call(616,1).run(ctx);
+    check(state.achievements.empty() && changes.achievements.size() == 3 &&
+          !changes.locals.at(0).value && !changes.locals.at(1).value &&
+          changes.locals.at(2).value == 2 && changes.locals.at(3).value && changes.locals.at(4).value,
+          "Staged achievement threshold, identifier and name");
+    state.apply(changes);
+    auto again = Program().integer(1).integer(2).call(617,2).record("again")
+        .integer(2).call(618,1).record("final").text("quest").call(629,1).record("quest")
+        .integer(7).call(603,1).record("story").text("Quest").call(629,1).record("case").run(ctx);
+    check(!again.locals.at(0).value && again.locals.at(1).value == 3 &&
+          again.locals.at(2).value && again.locals.at(3).value && !again.locals.at(4).value,
+          "Achievement increments cap at the threshold without repeat awards");
+}
+
+void exploration()
+{
+    auto ctx = source();
+    ctx.area.id = 61;
+    ctx.location = [](unsigned id) -> std::optional<ScriptLocation> {
+        if (id == 17) return ScriptLocation{62,{},{1,0,0}};
+        return std::nullopt;
+    };
+    Progression state;
+    ctx.progression = &state;
+    auto change = Program().call(332,0).integer(0).self().call(805,2).run(ctx);
+    check(state.exploredAreas.empty() && state.lookAtEnabled.empty() && change.clearCommands.empty(),
+          "Reveal and look-at updates are staged without interrupting orders");
+    state.apply(change);
+    check(state.exploredAreas == std::set<unsigned>{62} && !state.lookAtEnabled.at(17),
+          "Reveal the controlled creature's current map and reset actor gaze");
+    ctx.controlled = ~0u;
+    auto reset = Program().call(332,0).integer(-1).self().call(805,2).self(false).call(805,1).run(ctx);
+    state.apply(reset);
+    check(!reset.revealArea && state.lookAtEnabled.size() == 1 && state.lookAtEnabled.at(17),
+          "Missing controlled actor and gaze target do not alter map exploration");
+}
+
 void conversions()
 {
     auto magnitude = Program{}.scalar(-2.5f).call(27,1).text("x").self().call(67,3).run(source());
@@ -181,6 +251,8 @@ int main() try
     levels();
     groups();
     tutorial();
+    achievements();
+    exploration();
     conversions();
     return 0;
 } catch (const std::exception &e) {

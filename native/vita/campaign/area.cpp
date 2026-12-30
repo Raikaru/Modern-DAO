@@ -68,6 +68,8 @@ enum AreaCommand {
     EffectObject = 687, SetEffectObject = 688, EffectString = 689, SetEffectString = 690,
     Random = 25, IntToString = 50, GetLocalInt = 63, SetLocalInt = 64,
     Abs = 26, FAbs = 27, GetTime = 705,
+    HasAchievementId = 603, UnlockAchievementId = 616, IncrementAchievement = 617,
+    AchievementCount = 618, HasAchievement = 629, UnlockAchievement = 638,
     StringToInt = 51, FloatToString = 52, ObjectToString = 54, VectorToString = 55,
     IntToHexString = 57, HexStringToInt = 58, ClearAllCommands = 538,
     SetRoamLocation = 824, SetRoamRadius = 825, GetRoamLocation = 826,
@@ -104,7 +106,7 @@ enum AreaCommand {
     SetPartyPicker = 311, ShowPopup = 323, CloseWorldMap = 387, PreloadCharacterCreation = 390,
     StartCharacterCreation = 746,
     SetCreatureGender = 264, SetCreatureRace = 270, SetCreatureRank = 766, SetAppearance = 178,
-    SetCreatureIsStatue = 642,
+    SetCreatureIsStatue = 642, SetLookAtEnabled = 805, RevealCurrentMap = 332,
     SetSoundSet = 182, SetName = 276, LoadItemsFromTemplate = 340, SetQuickslot = 748, GetQuickslot = 330,
     GetAbilityCount = 615, IsAbilityAvailable = 610, AddAbility = 253, RemoveAbility = 254,
     ClearAbilityList = 320, GetTacticPreset = 365, SetTacticPreset = 366, AddTacticPreset = 367,
@@ -927,6 +929,57 @@ class Commands final : public detail::ScriptCommands, private DialogHost {
         const bool local = (obj == context.owner.id && obj != context.module.id &&
                             obj != context.area.id) || partyContains(obj);
         return local ? context.area.id : missing;
+    }
+    void achievement(int command,int argc)
+    {
+        if (argc != (command == IncrementAchievement ? 2 : 1)) invalid();
+        const bool named = command == HasAchievement || command == UnlockAchievement;
+        const bool unlock = command == UnlockAchievement || command == UnlockAchievementId;
+        const bool increment = command == IncrementAchievement;
+        // OnlineFeatures::InitializeOfflineAchievements uses row IDs as
+        // profile indices and performs a case-sensitive name lookup.
+        constexpr int table = 0x10c;
+        constexpr unsigned nameColumn = 0xbb263395;
+        unsigned index = ~0u;
+        if (named) {
+            const auto name = text();
+            const auto &rules = worksheets();
+            if (!name.empty()) for (const auto row : rules.rowIds(table)) {
+                if (unsigned(row) >= 400) continue;
+                if (rules.text(table,row,nameColumn) == name) { index = unsigned(row); break; }
+            }
+        } else index = unsigned(integer());
+        const int amount = increment ? integer() : 0;
+        AchievementProgress value;
+        if (auto it = out.achievements.find(index); it != out.achievements.end()) value = it->second;
+        else if (context.progression) {
+            const auto &previous = context.progression->achievements;
+            auto old = previous.find(index);
+            if (old != previous.end()) value = old->second;
+        }
+        if (!unlock && !increment) {
+            vm.StackPushInteger(command == AchievementCount ? value.count : int(value.unlocked));
+            return;
+        }
+        bool awarded = false;
+        if (index < 400) {
+            const auto &rules = worksheets();
+            const auto &rows = rules.rowIds(table);
+            if (std::binary_search(rows.begin(),rows.end(),int(index))) {
+                const int required = int(rules.number(table,int(index),0xe43d219b).value_or(1));
+                if (increment) {
+                    value.count = int(unsigned(value.count)+unsigned(amount));
+                    if (value.count >= required) value.count = required;
+                }
+                if ((unlock || value.count >= required) && !value.unlocked &&
+                    !rules.text(table,int(index),nameColumn).empty()) {
+                    value.unlocked = true;
+                    awarded = true;
+                }
+                if (increment || awarded) out.achievements[index] = value;
+            }
+        }
+        if (increment) vm.StackPushInteger(awarded);
     }
     void updateEvent(int id)
     {
@@ -2262,11 +2315,15 @@ public:
             }
             break;
         }
-        case SetCreatureIsStatue: {
+        case SetLookAtEnabled: case SetCreatureIsStatue: {
             if (argc != 1 && argc != 2) invalid();
             const auto target = object();
             const bool on = argc > 1 && integer() != 0;
             if (!creature(target)) break;
+            if (id == SetLookAtEnabled) {
+                out.actorUpdates[target].lookAtEnabled = on;
+                break;
+            }
             out.actorUpdates[target].statue = on;
             if (on) {
                 const auto index = unsigned(out.clearCommands.size());
@@ -3106,6 +3163,9 @@ public:
             vm.StackPushInteger(n < 0 ? int(0u - unsigned(n)) : n);
             break;
         }
+        case HasAchievementId: case UnlockAchievementId: case IncrementAchievement:
+        case AchievementCount: case HasAchievement: case UnlockAchievement:
+            achievement(id,argc); break;
         case GetTime:
             arity(0);
             if (!context.worldSeconds) throw UnsupportedScript("Missing world timer");
@@ -3765,6 +3825,12 @@ public:
         }
         case SetPartyPicker: arity(1); out.partyPickerStatus = integer(); break;
         case ShowPartyPicker: arity(0); out.showPartyPicker = true; break;
+        case RevealCurrentMap: {
+            arity(0);
+            const auto area = areaOf(controlledActor(),~0u);
+            if (area != ~0u) out.revealArea = area;
+            break;
+        }
         case LinkAreaMinimaps:
             arity(2);
             out.minimapLinks.push_back({text(), text()});
