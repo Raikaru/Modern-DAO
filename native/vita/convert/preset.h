@@ -19,4 +19,7 @@ void dalishCharacter(Pack &pack, const data::Installation &game, const HeadPrese
                      const std::string &tattoo, Word lod, Word maxSize);
 void dalishAvatars(const data::Installation &game, const data::fs::path &directory,
                    std::vector<std::string> keys, MotionRequest motions, Word lod, Word maxSize);
+void actorPreviews(const data::Installation &game, const data::fs::path &directory,
+                   const std::string &area, const std::vector<Word> &records,
+                   MotionRequest motions, Word lod, Word maxSize);
 } // namespace dao::vita::convert

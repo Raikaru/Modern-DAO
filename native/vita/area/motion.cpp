@@ -51,7 +51,8 @@ unsigned Scene::motionSlot(MotionActor actor) const
         }
         break;
     case MotionActor::Role::resident:
-        if (actor.index<visitors.size() && assets.rigFor(actor.index)<actorLimit)
+        if (actor.index<visitors.size() && (assets.rigFor(actor.index)<actorLimit ||
+                                            visitors[actor.index].supported()))
             return firstResident+actor.index;
         break;
     }

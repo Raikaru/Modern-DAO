@@ -220,6 +220,7 @@ int run(int argc, char **argv)
     std::string selected = "all", resource, waypoint;
     Options options;
     std::vector<std::string> avatars;
+    std::vector<Word> previews;
     bool allAvatars = false;
     bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
@@ -234,6 +235,8 @@ int run(int argc, char **argv)
                            "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
                            "[--max-texture 64..2048] [--player-lod 0|2|3] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "dao_vita_convert --game INSTALL --out WORLD --resource AREA --actor-preview RECORD ... "
+                           "[--player-lod 0|2|3] [--max-texture 64..2048] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -276,12 +279,15 @@ int run(int argc, char **argv)
         }
         else if (key == "--max-texture" || key == "--player-lod" || key == "--resident-lod" ||
                  key == "--residents" || key == "--area-actors" || key=="--actor-instances" ||
-                 key == "--resident-motion-fps") {
+                 key == "--resident-motion-fps" || key=="--actor-preview") {
             Word number;
             const auto end = value + std::strlen(value);
             const auto parsed = std::from_chars(value,end,number);
             require(parsed.ec==std::errc{} && parsed.ptr==end,"Expected an unsigned integer");
-            if (key=="--resident-motion-fps") {
+            if (key=="--actor-preview") {
+                require(number<65536 && previews.size()<64,"Invalid actor preview record or count");
+                previews.push_back(number);
+            } else if (key=="--resident-motion-fps") {
                 require(!options.residentMotionFps && number>=10 && number<=30,
                         "Expected one resident pose rate from 10 through 30");
                 options.residentMotionFps = number;
@@ -312,14 +318,20 @@ int run(int argc, char **argv)
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
     require(!options.residentMotionFps || (options.useAreaActors && !options.motions.empty()),
             "Resident pose rate requires --area-actors and combat or named motions");
-    if (allAvatars || !avatars.empty()) {
+    if (allAvatars || !avatars.empty() || !previews.empty()) {
         if (gamePath.empty() || folder.empty() || !save.empty() || actors || companionOnly ||
             !options.character || options.placeables || options.inactiveActors || options.actorInstances ||
             options.residentLod!=data::nullRef || options.optionalActors || options.materialCulling ||
-            !resource.empty() || !waypoint.empty() || selected!="all" || (allAvatars && !avatars.empty()))
+            (!resource.empty() && previews.empty()) || !waypoint.empty() || selected!="all" ||
+            (allAvatars && !avatars.empty()))
             throw std::invalid_argument(usage);
-        dalishAvatars(data::Installation(gamePath),folder,std::move(avatars),options.motions,
-                       explicitLod ? options.playerLod : 2,options.maxTexture ? options.maxTexture : 256);
+        const Word lod = explicitLod ? options.playerLod : 2;
+        const Word size = options.maxTexture ? options.maxTexture : 256;
+        if (!previews.empty()) {
+            require(world::resourceName(resource) && !allAvatars && avatars.empty(),
+                    "Actor previews require a source area");
+            actorPreviews(data::Installation(gamePath),folder,resource,previews,options.motions,lod,size);
+        } else dalishAvatars(data::Installation(gamePath),folder,std::move(avatars),options.motions,lod,size);
         return 0;
     }
     if (!resource.empty()) {

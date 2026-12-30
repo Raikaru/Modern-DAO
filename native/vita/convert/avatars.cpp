@@ -1,6 +1,10 @@
 #include "preset.h"
+#include "animation_clip.h"
+#include "gff3.h"
+#include "world.h"
 #include "scene/internal.h"
 #include "../area/avatar.h"
+#include "../area/template_actor.h"
 #include "../area/collision_pack.h"
 #include "../world/area.h"
 #include <cstdio>
@@ -90,6 +94,47 @@ void dalishAvatars(const data::Installation &game, const fs::path &directory,
                     "motions=%zu bytes=%llu\n",key.c_str(),head.gender,h.vertices,h.indices/3,h.textures,
                     h.bones,h.frames,pack.placeables.motions.tracks.size(),static_cast<unsigned long long>(size));
         std::fflush(stdout);
+    }
+}
+void actorPreviews(const data::Installation &game, const fs::path &directory,
+                   const std::string &resource, const std::vector<Word> &records,
+                   MotionRequest motions, Word lod, Word maxSize)
+{
+    ImportCounts counts;
+    const auto area = importArea(game,resource,counts);
+    const auto bytes = game.read(resource+".are");
+    const Gff3 source(bytes,"ARE V3.2");
+    const auto frames = 1+Word(std::lround(animation::Clip(game.read("mov.walkf.ani")).duration*30));
+    const auto scenes = directory/"scenes", areas = directory/"areas";
+    fs::create_directories(scenes);
+    fs::create_directories(areas);
+    const auto floor = previewFloor();
+    motions.combat = true;
+    resolveMotionRows(game,motions);
+    for (const auto *node : {"walkf","runf"})
+        if (std::find(motions.names.begin(),motions.names.end(),node)==motions.names.end())
+            motions.names.emplace_back(node);
+    std::set<std::string> keys;
+    for (const auto record : records) {
+        const auto it = std::find_if(area.objects.begin(),area.objects.end(),[&](const auto &o) {
+            return o.type==world::Type::creature && o.record==record;
+        });
+        require(it!=area.objects.end(),"Missing actor preview record");
+        const auto tag = area.text(it->tag);
+        const auto key = templateActorResource(tag);
+        require(!key.empty() && keys.insert(key).second && area.unique(world::Type::creature,tag)==&*it,
+                "Actor preview needs a unique, short creature tag");
+        Pack pack;
+        pack.compressed = true;
+        pack.motionRequest = motions;
+        const auto duration = templateCharacter(pack,game,source,it->record,std::string(area.text(it->resource)),
+                                                lod,maxSize,frames,false);
+        require(duration>0 && !pack.placeables.motions.empty(),"Missing actor preview motion");
+        pack.write(scenes/key,{floor.data(),floor.size()});
+        previewArea(areas,key);
+        std::printf("actor_preview=%s record=%u vertices=%u bones=%u frames=%u motions=%zu\n",
+                    key.c_str(),record,pack.header.vertices,pack.header.bones,pack.header.frames,
+                    pack.placeables.motions.tracks.size());
     }
 }
 } // namespace dao::vita::convert

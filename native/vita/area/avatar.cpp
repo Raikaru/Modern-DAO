@@ -162,4 +162,75 @@ void AssetPack::applyAvatar(AssetPack &avatar)
     h.textures = kept;
     h.textureBytes += a.textureBytes;
 }
+
+void AssetPack::appendArrival(AssetPack &actor, const TemplateActorSelection &selection)
+{
+    const auto span = playerRange(actor);
+    const auto &a = actor.header;
+    auto &h = header;
+    check(!span.mesh && !span.vertex && !span.index && span.meshes==a.meshes &&
+          span.vertices==a.vertices && span.indices==a.indices &&
+          population.count<ScenePopulation::capacity && arrivalPartySize()<PartyRoster::capacity &&
+          h.bones+a.bones<=2048 && h.frames<=64 && h.textureBytes+a.textureBytes<=56u<<20);
+    const unsigned rig = rigCount();
+    auto &motions = placeables.motions;
+    const auto &extra = actor.placeables.motions;
+    check(motions.tracks.size()+extra.tracks.size()<=dpl::Motions::limit);
+    for (auto track : extra.tracks) {
+        track.firstMesh += h.meshes;
+        track.firstSample += unsigned(motions.samples.size());
+        track.firstEvent += unsigned(motions.events.size());
+        motions.tracks.push_back(track);
+    }
+    const auto append = [](auto &out, const auto &source) {
+        out.insert(out.end(),source.begin(),source.end());
+    };
+    append(motions.samples,extra.samples);
+    append(motions.events,extra.events);
+    for (auto m : actor.meshes) {
+        m.firstVertex += h.vertices;
+        m.firstIndex += h.indices;
+        m.firstSkin += h.skins;
+        m.texture += h.textures;
+        meshes.push_back(m);
+    }
+    for (auto i : actor.instances) {
+        i.mesh += h.meshes;
+        instances.push_back(i);
+    }
+    for (auto t : actor.textures) {
+        t.offset += h.textureBytes;
+        textures.push_back(t);
+    }
+    append(vertices,actor.vertices);
+    append(indices,actor.indices);
+    append(skins,actor.skins);
+    std::vector<Palette> poses;
+    poses.reserve(palettes.size()+actor.palettes.size());
+    for (unsigned frame=0; frame<h.frames; ++frame) {
+        const auto old = palettes.begin()+frame*h.bones;
+        const auto guest = actor.palettes.begin()+frame*a.bones;
+        poses.insert(poses.end(),old,old+h.bones);
+        poses.insert(poses.end(),guest,guest+a.bones);
+    }
+    palettes = std::move(poses);
+    // The incoming actor's local skin palette is independent of the
+    // existing hero and NPCs. Preserve every shared placement and rig ID.
+    auto *rows = population.residents;
+    std::move_backward(rows+rig,rows+population.count,rows+population.count+1);
+    const auto &start = h.spawn;
+    rows[rig] = {{h.meshes,h.bones,{start[0],start[1],start[2]},h.yaw,a.height,a.radius},
+                 float(h.frames-1)/a.fps};
+    ++population.count;
+    arrivals.push_back({selection.resource,selection.sourceRecord});
+    h.version = crowdAreaVersion;
+    h.meshes += a.meshes;
+    h.instances += a.instances;
+    h.textures += a.textures;
+    h.vertices += a.vertices;
+    h.indices += a.indices;
+    h.skins += a.skins;
+    h.bones += a.bones;
+    h.textureBytes += a.textureBytes;
+}
 } // namespace dao::vita

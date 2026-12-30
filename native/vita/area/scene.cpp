@@ -125,12 +125,19 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
 {
     // The QA zero-actor mode remains a solo rendering baseline. A
     // positive resident rig cap never drops members of a saved party.
-    if (!assets.partySize() || assets.partySize()>PartyRoster::capacity)
+    if (!assets.partySize() || assets.arrivalPartySize()>PartyRoster::capacity ||
+        (!actorLimit && !assets.arrivals.empty()))
         throw std::runtime_error("INVALID PARTY SIZE");
     if (actorLimit) followers.resize(assets.partySize()-1);
     avatar.resize(assets.meshes.size());
     populate(placements);
     installPlaceables(placements);
+    for (auto index : recruits) {
+        auto &v = visitors.at(index);
+        v.active = true;
+        v.partySlot = partySize();
+        followers.emplace_back();
+    }
     partition();
     pose.resize(assets.header.bones);
 #ifdef DAO_AREA_WALK_CACHE_MIB
@@ -153,8 +160,12 @@ Scene::Scene(AssetPack pack, unsigned maxActors, const world::Area *placements)
 #endif
     }
     initMotions();
+    for (auto index : recruits) {
+        const auto slot = motionSlot(MotionActor::resident(index));
+        if (slot<playback.size() && playback[slot].walk!=~0u) prepareMotion(slot);
+    }
 #ifdef DAO_AREA_PARALLEL_SKINNING
-    if (hasCompanion()) {
+    if (assets.hasCompanion() && hasCompanion()) {
         // Validation guarantees distinct player and companion meshes.
         // All storage addressed here stays fixed for the entire scene.
         std::vector<skinning::Pair::Part> parts;
@@ -266,12 +277,17 @@ void Scene::reset()
     for (unsigned i=0; i<followers.size(); ++i) {
         const auto &record = followerRecord(i+1);
         auto &ally = followers[i];
-        ally.reset(*world,record,assets.header.radius,yaw,assets.waypointArrival,{followers.data(),i});
+        const auto recruit = partyResident(i+1);
+        const bool arrival = assets.waypointArrival || (recruit!=~0u && !assets.arrivals.empty());
+        ally.reset(*world,record,assets.header.radius,yaw,arrival,{followers.data(),i});
         followerGround[i] = contact(ally.feet(),world->terrain(ally.feet()),record.radius);
-        if (partyResident(i+1)!=~0u) followResident(i+1,false);
+        if (recruit!=~0u) {
+            followResident(i+1,false);
+            visitors[recruit].changed = false;
+        }
         animate(cycles[i+1],i+1);
     }
-    std::array<bool,Population::capacity> sampled{};
+    std::array<bool,ScenePopulation::capacity> sampled{};
     for (unsigned i = 0; i < visitors.size(); ++i) {
         const auto rig = assets.rigFor(i);
         if (visitors[i].active && !sampled[rig]) {
@@ -549,6 +565,26 @@ void Scene::populate(const world::Area *placements)
                 throw std::runtime_error("SHARED ACTOR OWNER MISMATCH");
         }
     }
+    // Reuse the original resident slot on a return trip. An area without
+    // that placement has a separate travelling rig from the source ARE.
+    std::array<bool,ScenePopulation::capacity> travelling{};
+    for (unsigned n=0; n<assets.arrivals.size(); ++n) {
+        const auto &guest = assets.arrivals[n];
+        unsigned slot = assets.areaRigs()+n;
+        if (placements) {
+            const auto tag = std::string_view(guest.resource).substr(3);
+            const auto *object = placements->unique(world::Type::creature,tag);
+            if (guest.sourceRecord!=world::unknown && (!object || object->record!=guest.sourceRecord))
+                throw std::runtime_error("TRAVELLING ACTOR RECORD MISMATCH");
+            if (object) {
+                for (unsigned i=0; i<pop.count; ++i)
+                    if (bound[i]==object) slot = i;
+            }
+        }
+        if (travelling[slot]) throw std::runtime_error("DUPLICATE RECRUIT");
+        travelling[slot] = true;
+        recruits.push_back(slot);
+    }
     std::array<ResidentChange,ScenePopulation::capacity> initial{};
     unsigned count = 0;
     visitors.resize(pop.count);
@@ -559,7 +595,14 @@ void Scene::populate(const world::Area *placements)
             const unsigned end = i+1<assets.rigCount() ? pop.residents[i+1].actor.firstMesh : assets.header.meshes;
             for (unsigned j=a.firstMesh; j<end; ++j) avatar[j].resident = int(i);
         }
-        if (rig>=actorLimit || (placements && !bound[i])) continue;
+        if (travelling[i]) {
+            // Party members sweep their own controller. Keep a disabled
+            // body ready for this same actor if it leaves the party.
+            const auto cap = port::physics::creatureCapsule(a.height,a.radius,false);
+            visitors[i].body = world->addResident(world->feet(),cap,false);
+            continue;
+        }
+        if (assets.arrivalRig(rig) || rig>=actorLimit || (placements && !bound[i])) continue;
         const bool prone = bound[i] && startsProne(*placements,*bound[i]);
         if (bound[i]) initial[count++] = {i,bool(bound[i]->active)};
         auto &v = visitors[i];
@@ -882,7 +925,7 @@ bool Scene::planResidents(const ResidentChange *changes, std::size_t count, Resi
 
 void Scene::applyResidents(const ResidentPlan &target, bool animate)
 {
-    std::array<bool,Population::capacity> refreshed{};
+    std::array<bool,ScenePopulation::capacity> refreshed{};
     for (const bool enable : {false,true}) {
         for (unsigned i=0; i<visitors.size(); ++i) {
             auto &v = visitors[i];
@@ -1081,7 +1124,7 @@ void Scene::prepare(Frame &frame, unsigned width, unsigned height, float fractio
     // Refresh the most overdue visible pose first to spread skinning work.
     float priority = 0;
     unsigned refresh = 0;
-    std::array<bool,Population::capacity> drawn{};
+    std::array<bool,ScenePopulation::capacity> drawn{};
     const auto partyContacts = frame.contacts.count;
     std::array<float,GroundContacts::capacity> depth{};
     const auto interpolate = [&](const Visitor &v) { return v.changed && !v.pending && fraction<1; };

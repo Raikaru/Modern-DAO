@@ -367,6 +367,28 @@ not yet expose individual face sliders, facial performance or dynamic
 weapon and wardrobe changes. Keep all converted scenes and worlds
 outside the VPK and source repository.
 
+## Traveling characters
+
+For a recruit who may move between maps, select the creature by its
+original ARE record number. The converter finds its template, active
+equipment, idle, gait and combat actions without a saved party.
+
+    dao_vita_convert --game "$GAME" --out "$WORLD" \
+        --resource "$SOURCE_AREA" --actor-preview "$ARE_RECORD" \
+        --player-lod 2 --max-texture 256 --motion 56 --motion 70
+
+The equivalent option on `adventure/prepare.py --new-game` is
+`--actor-preview AREA:RECORD`. Each supported actor needs a unique,
+portable tag of up to 29 characters. The private scene key is `ta_`
+followed by its lower-case tag. Include one source per tag.
+
+An active recruit reuses its existing resident rig on its home map.
+Where there is no matching resident, the loader can attach a separate
+rig from the selected preview before the shared actor instances.
+These operations only affect the scene in memory. Party membership,
+object identity, inventory and story progression belong to the
+campaign, so adding a preview alone does not recruit that character.
+
 ## Actor actions
 
 For large casts, `--resident-motion-fps 15` with `--area-actors` samples

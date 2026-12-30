@@ -27,8 +27,17 @@ struct AssetPack {
     PartyMember member;
     PartyRoster roster;
     ScenePopulation population;
+    // On-disk resident rigs retain their indices. Extra rigs for newly
+    // recruited actors precede the shared placements in memory only.
+    struct Arrival {
+        std::string resource;
+        unsigned sourceRecord;
+    };
+    std::vector<Arrival> arrivals;
     dpl::Data placeables;
     unsigned rigCount() const { return population.count-unsigned(placeables.actors.size()); }
+    unsigned areaRigs() const { return rigCount()-unsigned(arrivals.size()); }
+    bool arrivalRig(unsigned rig) const { return rig>=areaRigs() && rig<rigCount(); }
     unsigned rigFor(unsigned index) const {
         const auto count = rigCount();
         return index<count ? index : placeables.actors.at(index-count).rig;
@@ -36,6 +45,7 @@ struct AssetPack {
     unsigned partySize() const {
         return hasRoster(header.version) ? roster.count : hasPartyMember(header.version) ? 2 : 1;
     }
+    unsigned arrivalPartySize() const { return partySize()+unsigned(arrivals.size()); }
     const PartyIdentity *partyIdentity(unsigned slot) const {
         return hasRoster(header.version) && slot<roster.count && slot<PartyRoster::capacity ?
                &roster.actors[slot] : nullptr;
@@ -98,5 +108,6 @@ private:
     void validateTables() const;
     void validateMotions() const;
     void applyAvatar(AssetPack &avatar);
+    void appendArrival(AssetPack &actor, const TemplateActorSelection &selection);
 };
 } // namespace dao::vita

@@ -303,23 +303,43 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     world.read(data.collision, world.size);
     require(crc32(data.collision.data(), world.size) == h.collisionCrc32, "COLLISION CHECK FAILED");
     std::unique_ptr<AssetPack> chosen;
+    std::vector<AssetPack> travelling;
+    require(avatar.companions.empty() ||
+            (graphics && avatar.companions.size()<PartyRoster::capacity &&
+             !hasPartyMember(h.version) && h.bones),"UNSUPPORTED TRAVELLING PARTY");
+    unsigned reserveVertices = h.vertices, reserveIndices = h.indices;
+    const auto preview = [&](const auto &selection) {
+        require(!selection.directory.empty() && world::resourceName(selection.resource),
+                "MISSING CHARACTER SELECTION");
+        auto character = loadResource(selection.directory,selection.resource,graphics);
+        const auto &a = character.header;
+        require(a.version==areaVersion && a.frames==h.frames && a.bones && a.skins==a.vertices &&
+                a.instances==a.meshes && !a.rooms,"INCOMPATIBLE AVATAR");
+        reserveVertices += a.vertices;
+        reserveIndices += a.indices;
+        return character;
+    };
     if (!avatar.resource.empty()) {
         require(!hasPartyMember(h.version) && h.bones && world::resourceName(avatar.resource),
                 "AVATAR REQUIRES A SOLO START");
-        chosen = std::make_unique<AssetPack>(loadResource(avatar.directory,avatar.resource,graphics));
+        chosen = std::make_unique<AssetPack>(preview(avatar));
         const auto &a = chosen->header;
-        require(a.version==areaVersion && a.frames==h.frames && a.bones && a.skins==a.vertices &&
-                a.instances==a.meshes && !a.rooms,"INCOMPATIBLE AVATAR");
         data.header.height = a.height;
         data.header.radius = a.radius;
         data.header.fps = a.fps;
-        // Avoid growing a large scenery array while inserting the new body.
-        if (graphics) {
-            data.vertices.reserve(h.vertices+a.vertices);
-            data.indices.reserve(h.indices+a.indices);
-        }
     }
     if (!graphics) return data;
+    travelling.reserve(avatar.companions.size());
+    for (const auto &guest : avatar.companions) {
+        require(guest.resource.size()>3 && guest.resource.compare(0,3,"ta_")==0,
+                "INVALID TRAVELLING ACTOR");
+        for (const auto &old : travelling)
+            require(old.campaignArea!=guest.resource,"DUPLICATE TRAVELLING ACTOR");
+        travelling.push_back(preview(guest));
+    }
+    // Avoid reallocating the complete scenery arrays when inserting bodies.
+    data.vertices.reserve(reserveVertices);
+    data.indices.reserve(reserveIndices);
     archive.read(data.meshes, h.meshes);
     archive.read(data.instances, h.instances);
     archive.read(data.textures, h.textures);
@@ -360,6 +380,14 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
         data.applyAvatar(*chosen);
         attached = std::move(chosen->texels);
         chosen.reset();
+    }
+    for (unsigned i=0; i<travelling.size(); ++i) {
+        auto &actor = travelling[i];
+        data.appendArrival(actor,avatar.companions[i]);
+        attached.insert(attached.end(),actor.texels.begin(),actor.texels.end());
+        actor = {};
+    }
+    if (!attached.empty()) {
         // Logical bytes of the composed pack. Streaming still uses the
         // physical archive offset and only reads textures from this area.
         data.fileSize = std::uint32_t(packedBytes(data.header));
@@ -484,7 +512,8 @@ void AssetPack::validateTables() const
     }
     const bool populated = hasPopulation(h.version);
     require(population.count<=ScenePopulation::capacity && placeables.actors.size()<=population.count &&
-            rigCount()<=Population::capacity && (rigCount()>0)==populated,
+            arrivals.size()<=rigCount() && areaRigs()<=Population::capacity &&
+            arrivalPartySize()<=PartyRoster::capacity && (rigCount()>0)==populated,
             "INVALID RESIDENT COUNT");
     unsigned lastMesh = hasCompanion() ? member.firstMesh : 0, lastBone = 0;
     for (unsigned slot=2; slot<partySize(); ++slot) {

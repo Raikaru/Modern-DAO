@@ -1,6 +1,7 @@
 #include "../area/stream.h"
 #include "../area/scene.h"
 #include "../area/collision_pack.h"
+#include "../world/area.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -193,10 +194,54 @@ void replacement()
               scene.setResidentActive(0,true),"Demotion lost controller support");
     }
 }
+
+void travel()
+{
+    Scratch files;
+    const auto path = files.path.string();
+    const auto key = templateActorResource("Guide");
+    check(key=="ta_guide" && templateActorResource("../file").empty(),"Invalid traveller key");
+    fixture(files,"hero",true,false,1);
+    fixture(files,key,true,false,1);
+    fixture(files,"ta_scout",true,false,1);
+    fixture(files,"arrival",false,false,1);
+    fixture(files,"origin",false,true,1);
+    AvatarSelection party{path,"hero",{{path,key},{path,"ta_scout"}}};
+    auto next = AssetPack::loadResource(path,"arrival",true,1u<<20,party);
+    next.validate();
+    check(next.arrivalPartySize()==3 && next.areaRigs()==0 && next.rigCount()==2 &&
+          next.streamed.attachedBytes==12,"Travellers not staged");
+    Scene destination(std::move(next),1);
+    check(destination.partySize()==3 && destination.partyResident(1)==0 &&
+          destination.partyResident(2)==1 && destination.hasMotion(MotionActor::party(2),"new"),
+          "Party limited by resident capacity");
+    destination.tick({});
+    check(destination.demoteResident(0) && destination.partyResident(1)==1 &&
+          destination.promoteResident(0) && destination.partyResident(2)==0,"Traveller order after dismissal");
+
+    world::Area placement;
+    placement.strings = {0,'g','u','i','d','e',0};
+    auto &actor = placement.objects.emplace_back();
+    actor.record = 27;
+    actor.type = world::Type::creature;
+    actor.tag = 1;
+    actor.feet = {20,0,0};
+    actor.active = 1;
+    party.companions.resize(1);
+    party.companions.front().sourceRecord = actor.record;
+    Scene back(AssetPack::loadResource(path,"origin",true,0,party),1,&placement);
+    check(back.partySize()==2 && back.partyResident(1)==0 && !back.residentFeet(1) &&
+          back.hasMotion(MotionActor::party(1),"base"),"Duplicate actor on return to original map");
+    bool rejected = false;
+    party.companions.front().sourceRecord++;
+    try { Scene mismatch(AssetPack::loadResource(path,"origin",true,0,party),1,&placement); }
+    catch (const std::runtime_error &) { rejected = true; }
+    check(rejected,"Missing original actor accepted");
+}
 } // namespace
 
 int main()
 {
-    try { replacement(); }
+    try { replacement(); travel(); }
     catch (const std::exception &e) { std::fprintf(stderr,"%s\n",e.what()); return 1; }
 }
