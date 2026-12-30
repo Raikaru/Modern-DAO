@@ -269,10 +269,14 @@ void grants()
     data.insert(5,extra,replacement);
     check(data.first(5,"reward",&replacement) == 83,"Group insertion order");
     data.removeByTag(5,"reward",1,replacement);
-    check(replacement.addedItems().empty(),"Reclaimed pending grant");
+    check(replacement.addedItems().empty() && replacement.removedItems().empty(),"Reclaimed pending grant");
     data.apply({},{},replacement);
     data.validate();
     check(data.first(5,"reward") == 80,"Remove staged grant");
+    InventoryChanges removal;
+    data.removeByTag(5,"reward",1,removal);
+    check(removal.removedItems() == std::vector<unsigned>{80} && removal.addedItems().empty(),
+          "Remove a previously committed grant");
 }
 
 void edits()

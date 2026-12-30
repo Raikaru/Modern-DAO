@@ -126,6 +126,14 @@ std::vector<unsigned> InventoryChanges::addedItems() const
     return result;
 }
 
+std::vector<unsigned> InventoryChanges::removedItems() const
+{
+    std::vector<unsigned> result;
+    for (const auto &entry : edits)
+        if (!entry.created && entry.erased) result.push_back(entry.next.id);
+    return result;
+}
+
 unsigned Inventory::insert(unsigned owner,InventoryItem value,InventoryChanges &pending,
                            const std::vector<std::pair<unsigned,bool>> &flags) const
 {

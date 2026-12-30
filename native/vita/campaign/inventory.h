@@ -110,6 +110,7 @@ class InventoryChanges {
 public:
     bool empty() const { return edits.empty(); }
     std::vector<unsigned> addedItems() const;
+    std::vector<unsigned> removedItems() const;
     const std::vector<unsigned> &contents(unsigned owner,bool plot,const ItemHolder &) const;
 };
 struct InventoryRemoval {
