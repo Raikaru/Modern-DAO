@@ -394,7 +394,18 @@ same kind of preview for that speaker and supply it as a local encounter.
 `placedEncounter` checks the tag and placement for ambiguity and keeps
 initially hidden characters under script control. The loader reuses
 existing residents and never adds a second copy of a traveling companion.
-It cannot stage hidden-by-stealth or prone poses this way. Supplemental
+For an actor with a reused tag or an authored prone pose, choose an
+area-local record instead.
+
+    dao_vita_convert --game INSTALL --out WORLD --resource AREA \
+        --placed-preview RECORD --player-lod 3 --max-texture 128 \
+        --motion 250 --motion 3
+
+Repeat `--placed-preview` in the same command to include other records.
+The loader resolves each `ea_<area>_<record>` key in its source area
+only. The complete key must fit 32 characters. These actors use the
+original placement and activation state. A record with unresolved
+stealth or ambiguous coordinates cannot be staged. Supplemental
 characters share the scene's total budget of 64 actor placements, 2,048
 bones, 256 motion tracks and the configured texture pool.
 

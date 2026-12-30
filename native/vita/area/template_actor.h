@@ -28,4 +28,19 @@ inline std::string templateActorResource(std::string_view tag)
     }
     return key;
 }
+
+// Names of local encounter rigs must remain unambiguous when the same
+// template appears several times with different equipment or poses.
+// Reject names that cannot fit the runtime's 32-byte resource field.
+inline std::string placedActorResource(std::string_view area, unsigned record)
+{
+    if (record==~0u) return {};
+    auto key = templateActorResource(area);
+    if (key.empty()) return {};
+    key[0] = 'e';
+    key += '_';
+    key += std::to_string(record);
+    if (key.size()>32) return {};
+    return key;
+}
 } // namespace dao::vita

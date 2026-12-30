@@ -571,10 +571,13 @@ void Scene::populate(const world::Area *placements)
     for (unsigned i=assets.encounterStart(); i<assets.rigCount(); ++i) {
         const auto &guest = assets.encounters[i-assets.encounterStart()];
         const auto *o = bound[i];
-        if (!placements || !o || o->record!=guest.sourceRecord ||
-            guest.resource!=templateActorResource(placements->text(o->tag)) ||
-            placements->unique(world::Type::creature,placements->text(o->tag))!=o ||
-            startsProne(*placements,*o))
+        if (!placements || !o || o->record!=guest.sourceRecord)
+            throw std::runtime_error("ENCOUNTER ACTOR RECORD MISMATCH");
+        const auto local = placedActorResource(assets.campaignArea,o->record);
+        if (guest.resource!=local &&
+            (guest.resource!=templateActorResource(placements->text(o->tag)) ||
+             placements->unique(world::Type::creature,placements->text(o->tag))!=o ||
+             startsProne(*placements,*o)))
             throw std::runtime_error("ENCOUNTER ACTOR RECORD MISMATCH");
     }
     // Reuse the original resident slot on a return trip. An area without

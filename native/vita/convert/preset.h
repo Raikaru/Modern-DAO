@@ -21,5 +21,5 @@ void dalishAvatars(const data::Installation &game, const data::fs::path &directo
                    std::vector<std::string> keys, MotionRequest motions, Word lod, Word maxSize);
 void actorPreviews(const data::Installation &game, const data::fs::path &directory,
                    const std::string &area, const std::vector<Word> &records,
-                   MotionRequest motions, Word lod, Word maxSize);
+                   MotionRequest motions, Word lod, Word maxSize, bool local);
 } // namespace dao::vita::convert

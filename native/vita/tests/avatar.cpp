@@ -311,6 +311,36 @@ void encounters()
           recruited.encounters.empty(),"Encounter duplicated a party member");
     area.objects[1].tag = area.objects[0].tag;
     check(!placedEncounter(area,1,path),"Ambiguous tag accepted as an encounter");
+    const auto local = placedActorResource("START",21);
+    check(local=="ea_start_21" && placedActorResource("../file",21).empty() &&
+          placedActorResource("start",~0u).empty() &&
+          placedActorResource("12345678901234567890123456789",21).empty(),
+          "Invalid local placement key");
+    fixture(files,local,true,false,1);
+    AvatarSelection byRecord;
+    byRecord.encounters.push_back(placedEncounter(area,1,path,"start").value());
+    Scene staged(AssetPack::loadResource(path,"start",true,1u<<20,byRecord),1,&area);
+    check(!staged.residentFeet(1) && staged.setResidentActive(1,true) &&
+          staged.residentFeet(1)->x==22 && staged.playMotion(MotionActor::resident(1),"new") &&
+          staged.setResidentActive(1,false) && staged.residentFeet(0)->x==20,
+          "Trigger activation used the wrong actor with the same tag");
+    auto wrong = byRecord;
+    wrong.encounters[0].character.sourceRecord = 20;
+    rejected = false;
+    try { AssetPack::loadResource(path,"start",true,0,wrong); }
+    catch (const std::runtime_error &) { rejected = true; }
+    check(rejected,"Foreign placement key accepted");
+    const char variable[] = "CREATURE_SPAWN_DEAD";
+    const auto field = unsigned(area.strings.size());
+    area.strings.insert(area.strings.end(),variable,variable+sizeof(variable));
+    area.variables = {{field,world::Value::integer,2}};
+    area.objects[1].variables = 1;
+    check(bool(placedEncounter(area,1,path,"start")),"Prone local placement unavailable");
+    Scene prone(AssetPack::loadResource(path,"start",true,0,byRecord),1,&area);
+    check(prone.setResidentActive(1,true) && prone.playMotion(MotionActor::resident(1),"new") &&
+          !prone.moveResident(1,.1f,0).accepted && !prone.promoteResident(1),
+          "Prone local placement was activated standing");
+    area.objects[1].variables = 0;
     area.objects[1].tag = 7;
     area.objects[1].feet = area.objects[0].feet;
     check(!placedEncounter(area,1,path),"Ambiguous location accepted as an encounter");

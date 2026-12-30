@@ -42,20 +42,22 @@ inline bool uniqueActorPlacement(const world::Area &area, const world::Object &o
     return true;
 }
 
-// Resolve an optional external rig for a uniquely tagged character.
-// The ordinary area conversion owns prone poses and hidden templates.
+// A traveller is identified by its unique tag. A local encounter can
+// instead name the original area and record, including a prone template.
 inline std::optional<EncounterSelection> placedEncounter(const world::Area &area, unsigned objectIndex,
-                                                          const std::string &directory)
+                                                          const std::string &directory,
+                                                          std::string_view sourceArea = {})
 {
     if (directory.empty() || objectIndex>=area.objects.size()) return {};
     const auto &actor = area.objects[objectIndex];
     if (actor.type!=world::Type::creature || actor.record==world::unknown ||
-        !actor.resource || startsProne(area,actor)) return {};
+        !actor.resource || (sourceArea.empty() && startsProne(area,actor))) return {};
     const auto *behavior = area.behavior(objectIndex);
     if (behavior && behavior->stealth!=world::unknown && behavior->stealth) return {};
     const auto tag = area.text(actor.tag);
-    const auto key = templateActorResource(tag);
-    if (key.empty() || area.unique(world::Type::creature,tag)!=&actor ||
+    const auto key = sourceArea.empty() ? templateActorResource(tag) :
+                                         placedActorResource(sourceArea,actor.record);
+    if (key.empty() || (sourceArea.empty() && area.unique(world::Type::creature,tag)!=&actor) ||
         !uniqueActorPlacement(area,actor,false)) return {};
     return EncounterSelection{{directory,key,actor.record},
                               {actor.feet.x,actor.feet.y,actor.feet.z},actor.yaw};

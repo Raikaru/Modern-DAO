@@ -346,7 +346,8 @@ AssetPack AssetPack::loadResource(const std::string &directory, const std::strin
     staged.reserve(avatar.encounters.size());
     for (const auto &placement : avatar.encounters) {
         const auto &guest = placement.character;
-        require(guest.resource.size()>3 && guest.resource.compare(0,3,"ta_")==0 &&
+        const auto local = placedActorResource(resource,guest.sourceRecord);
+        require(guest.resource.size()>3 && (guest.resource.compare(0,3,"ta_")==0 || guest.resource==local) &&
                 guest.sourceRecord!=world::unknown && valid(placement.feet) && coord(placement.yaw),
                 "INVALID ENCOUNTER ACTOR");
         if (std::any_of(travelling.begin(),travelling.end(),[&](const auto &other) {

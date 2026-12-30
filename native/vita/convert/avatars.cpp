@@ -4,6 +4,7 @@
 #include "world.h"
 #include "scene/internal.h"
 #include "../area/avatar.h"
+#include "../area/actor_bindings.h"
 #include "../area/template_actor.h"
 #include "../area/collision_pack.h"
 #include "../world/area.h"
@@ -98,7 +99,7 @@ void dalishAvatars(const data::Installation &game, const fs::path &directory,
 }
 void actorPreviews(const data::Installation &game, const fs::path &directory,
                    const std::string &resource, const std::vector<Word> &records,
-                   MotionRequest motions, Word lod, Word maxSize)
+                   MotionRequest motions, Word lod, Word maxSize, bool local)
 {
     ImportCounts counts;
     const auto area = importArea(game,resource,counts);
@@ -121,14 +122,19 @@ void actorPreviews(const data::Installation &game, const fs::path &directory,
         });
         require(it!=area.objects.end(),"Missing actor preview record");
         const auto tag = area.text(it->tag);
-        const auto key = templateActorResource(tag);
-        require(!key.empty() && keys.insert(key).second && area.unique(world::Type::creature,tag)==&*it,
-                "Actor preview needs a unique, short creature tag");
+        const auto key = local ? placedActorResource(resource,record) : templateActorResource(tag);
+        if (local) {
+            const auto index = unsigned(it-area.objects.begin());
+            require(bool(placedEncounter(area,index,scenes.string(),resource)),
+                    "Actor needs an unambiguous placement and short area name");
+        } else require(!key.empty() && area.unique(world::Type::creature,tag)==&*it,
+                       "Actor preview needs a unique, short creature tag");
+        require(keys.insert(key).second,"Duplicate actor preview");
         Pack pack;
         pack.compressed = true;
         pack.motionRequest = motions;
         const auto duration = templateCharacter(pack,game,source,it->record,std::string(area.text(it->resource)),
-                                                lod,maxSize,frames,false);
+                                                lod,maxSize,frames,local && startsProne(area,*it));
         require(duration>0 && !pack.placeables.motions.empty(),"Missing actor preview motion");
         pack.write(scenes/key,{floor.data(),floor.size()});
         previewArea(areas,key);
