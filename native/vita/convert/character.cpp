@@ -574,6 +574,15 @@ void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &out
     skin(pack,game,outfit,maxSize,Clip(game.read("mov.pausewalkf.ani")),Clip(game.read("mov.walkf.ani")),0);
 }
 
+void skinAvatar(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
+                const std::string &rest, const std::string &walk)
+{
+    // Preserve the shared frame count of the area and its residents.
+    // The avatar's own gait duration determines its playback speed.
+    const auto samples = Word(std::lround(Clip(game.read("mov.walkf.ani")).duration*30));
+    skin(pack,game,outfit,maxSize,Clip(game.read(rest)),Clip(game.read(walk)),samples);
+}
+
 float skinIdle(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
                const std::string &animation, Word totalFrames)
 {

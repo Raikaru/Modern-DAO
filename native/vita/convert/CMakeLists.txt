@@ -18,10 +18,10 @@ target_compile_features(vita_scene PUBLIC cxx_std_17)
 target_compile_definitions(vita_scene PRIVATE DAO_TREE_CACHE DAO_SPEEDTREE_BATCH)
 target_link_libraries(vita_scene PUBLIC glm::glm EXPAT::EXPAT ZLIB::ZLIB)
 
-add_library(vita_pack STATIC pack.cpp textures.cpp blocks.cpp character.cpp companion.cpp simplify.cpp
+add_library(vita_pack STATIC pack.cpp textures.cpp blocks.cpp character.cpp companion.cpp preset.cpp simplify.cpp
     material_culling.cpp ../area/collision_pack.cpp)
 target_link_libraries(vita_pack PUBLIC vita_scene)
-add_executable(dao_vita_convert main.cpp area_actors.cpp placeables.cpp)
+add_executable(dao_vita_convert main.cpp area_actors.cpp placeables.cpp avatars.cpp)
 target_link_libraries(dao_vita_convert PRIVATE vita_pack)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(vita_pack PRIVATE -Wall -Wextra -Wpedantic)

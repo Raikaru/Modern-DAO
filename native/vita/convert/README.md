@@ -335,6 +335,38 @@ Draw counts include every visible placement. The renderer keeps contact
 shadows for the party and nearest visible residents up to the existing
 combined limit of 16.
 
+## New Dalish characters
+
+To prepare all the elf heads in the installed `chargenmorphcfg.xml`,
+select a private campaign root. The converter writes preview worlds to
+`areas` and their three matching scene files to `scenes`.
+
+    dao_vita_convert --game "$GAME" --out "$WORLD" --dalish-avatars \
+        --player-lod 2 --max-texture 256 --motion 56 --motion 70
+
+For a smaller selection, replace `--dalish-avatars` with one or more
+`--dalish-avatar` options, for example `--dalish-avatar av0em_cps_p01
+--dalish-avatar av0ef_cps_p01`. Each key starts with `av0` and ends in
+the lower-case preset resource without its `.mop` suffix. Both classes
+use the same initial shortbow and armor. Conversion compares the
+visible items in both UTCs before sharing their first weapon set.
+
+Each preview includes a flat collision platform and a `preview`
+waypoint. The campaign can load the avatar from that scene into any
+solo waypoint start including areas with placed residents. The preview
+platform stays in the preview scene. The campaign retains its own
+collision, actor placements, navigation and waypoint. Loading a saved
+party together with a new avatar is unsupported.
+
+Conversion uses the original preset's signed mesh deltas, hair, eyes,
+skin tints, brow and the Dalish default tattoo. It includes the normal
+idle, a gender-selected walk cycle, and combat motions. The existing
+BC texture and diffuse lighting path approximates PC facial shading.
+This path handles presets and the initial active equipment. It does
+not yet expose individual face sliders, facial performance or dynamic
+weapon and wardrobe changes. Keep all converted scenes and worlds
+outside the VPK and source repository.
+
 ## Actor actions
 
 Add `--combat-motions` to a `--resource` conversion to include a full-body

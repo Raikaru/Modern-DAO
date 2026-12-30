@@ -4,6 +4,7 @@
 #include "gff3.h"
 #include "material_culling.h"
 #include "party.h"
+#include "preset.h"
 #include "../area/collision_pack.h"
 #include "../world/area.h"
 
@@ -217,6 +218,8 @@ int run(int argc, char **argv)
     fs::path gamePath, folder, save;
     std::string selected = "all", resource, waypoint;
     Options options;
+    std::vector<std::string> avatars;
+    bool allAvatars = false;
     bool companionOnly = false, explicitLod = false;
     constexpr auto usage = "dao_vita_convert --game INSTALL --out FOLDER [--area forest|ruins|denerim "
                            "[--save FILE] [--with-companion] [--residents 1..12]] "
@@ -228,6 +231,8 @@ int run(int argc, char **argv)
                            "[--residents 1..12 | --area-actors 1..12 [--inactive-actors] [--actor-instances 1..52]] "
                            "[--resident-lod 0|2|3] [--allow-missing-actors] [--placeables] "
                            "[--combat-motions] [--motion ROW_OR_NODE_OR_ANI] ...\n"
+                           "dao_vita_convert --game INSTALL --out WORLD (--dalish-avatars | --dalish-avatar KEY ...) "
+                           "[--max-texture 64..2048] [--player-lod 0|2|3] [--motion ROW_OR_NODE_OR_ANI] ...\n"
                            "dao_vita_convert --game INSTALL --out FOLDER --companion --save FILE "
                            "[--max-texture 64..2048] [--player-lod 0|2|3]";
     for (int i = 1; i < argc; ++i) {
@@ -235,6 +240,7 @@ int run(int argc, char **argv)
         if (key == "--help") { std::puts(usage); return 0; }
         if (key == "--static") { options.character = false; continue; }
         if (key == "--companion") { companionOnly = true; continue; }
+        if (key == "--dalish-avatars") { allAvatars = true; continue; }
         if (key == "--with-companion") { options.withCompanion = true; continue; }
         if (key == "--full-party") {
             options.savedPlayer = options.withCompanion = options.fullParty = true;
@@ -254,6 +260,7 @@ int run(int argc, char **argv)
         if (key == "--game") gamePath = value;
         else if (key == "--out") folder = value;
         else if (key == "--area") selected = value;
+        else if (key == "--dalish-avatar") avatars.push_back(data::lower(value));
         else if (key == "--resource") resource = data::lower(value);
         else if (key == "--waypoint") waypoint = data::lower(value);
         else if (key == "--save") save = value;
@@ -297,6 +304,16 @@ int run(int argc, char **argv)
         else throw std::invalid_argument("Unknown option "+key);
     }
     const bool actors = options.withCompanion || options.residentCount || options.savedPlayer;
+    if (allAvatars || !avatars.empty()) {
+        if (gamePath.empty() || folder.empty() || !save.empty() || actors || companionOnly ||
+            !options.character || options.placeables || options.inactiveActors || options.actorInstances ||
+            options.residentLod!=data::nullRef || options.optionalActors || options.materialCulling ||
+            !resource.empty() || !waypoint.empty() || selected!="all" || (allAvatars && !avatars.empty()))
+            throw std::invalid_argument(usage);
+        dalishAvatars(data::Installation(gamePath),folder,std::move(avatars),options.motions,
+                       explicitLod ? options.playerLod : 2,options.maxTexture ? options.maxTexture : 256);
+        return 0;
+    }
     if (!resource.empty()) {
         require(world::resourceName(resource) && !companionOnly && selected=="all" &&
                 (!save.empty() || !waypoint.empty()) && (save.empty() || waypoint.empty() || actors),

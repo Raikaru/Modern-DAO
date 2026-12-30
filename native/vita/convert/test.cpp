@@ -3,6 +3,8 @@
 #include "character.h"
 #include "headgear.h"
 #include "material_culling.h"
+#include "preset.h"
+#include "../area/avatar.h"
 #include "data/dds.h"
 
 #include <algorithm>
@@ -17,6 +19,37 @@ namespace {
 void check(bool ok, const char *why)
 {
     if (!ok) throw std::runtime_error(why);
+}
+
+void headPresets()
+{
+    const auto read = [](const std::string &xml) {
+        return dalishPresets(Bytes(xml.begin(),xml.end()));
+    };
+    const std::string prefix = "<morph_config><heads><human_male><resource name='ignore.mop'/></human_male>"
+                               "<elf_male><resource name='EM_FIRST.mop'/>";
+    const std::string end = "</elf_male><elf_female><resource name='ef_other.mop'/></elf_female></heads>"
+                            "<tattoo_colors><resource name='Ink'/><resource name='Wrong'/></tattoo_colors>"
+                            "</morph_config>";
+    const auto config = read(prefix+"<resource name='em_second.mop'/>"+end);
+    check(config.tattoo=="ink" && config.heads.size()==3 && config.heads[0].resource=="em_first" &&
+          config.heads[1].resource=="em_second" && config.heads[1].gender==1 &&
+          config.heads[2].gender==2,"Creation preset order or gender");
+    check(avatarResource(1,"em_first")==avatarResource(3,"em_first") &&
+          avatarResource(1,"em_first")!=avatarResource(1,"ef_other"),"Dalish starting sets");
+    for (auto name : {"em_first.mop","../head.mop","file.mor","missing"}) {
+        bool rejected = false;
+        try { read(prefix+"<resource name='"+name+"'/>"+end); }
+        catch (const std::runtime_error &) { rejected = true; }
+        check(rejected,"Invalid preset accepted");
+    }
+    using Positions = std::vector<glm::vec3>;
+    const glm::vec3 a(1,2,3), b(4,5,6), c(8,9,10), d(12,13,14);
+    const Positions base{a,a,b,c,c}, first{b,c,c,d}, second{b,b,c,d,d};
+    auto result = base;
+    check(applyTarget(result,base,first,2.f) && applyTarget(result,base,second,-1.f) &&
+          result==second,"Morph seam positions or negative corrective weights");
+    check(!applyTarget(result,base,{a,a,b},1.f) && result==second,"Incompatible target changed face");
 }
 
 void materialCulling()
@@ -527,6 +560,7 @@ int main()
 {
     try {
         using namespace dao::vita::convert;
+        headPresets();
         materialCulling();
         headgear();
         localIndices();

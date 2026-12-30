@@ -60,6 +60,8 @@ inline Word paletteBone(Word requested, Word first, Word total, const std::map<W
 gfx::Image characterTexture(const data::Installation &game, const Textures &maps, const Part &part,
                             const MorphNode &node, Word maxSize);
 void skinCharacter(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize);
+void skinAvatar(Pack &pack, const data::Installation &game, const Outfit &outfit, Word maxSize,
+                const std::string &rest, const std::string &walk);
 void savedCharacter(Pack &pack, const data::Installation &game, const data::fs::path &save,
                     Word lod, Word maxSize, PartyIdentity *identity = nullptr);
 glm::quat decodeRotation(std::uint64_t packed, unsigned width);

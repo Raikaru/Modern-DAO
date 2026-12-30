@@ -88,7 +88,7 @@ def main():
                                NATIVE/"scene/models.cpp",NATIVE/"scene/world.cpp",NATIVE/"scene/trees.cpp"])
         pack = compile_files([CONVERT/name for name in
                               ("pack.cpp","textures.cpp","blocks.cpp","character.cpp","companion.cpp","simplify.cpp",
-                               "material_culling.cpp")])
+                               "material_culling.cpp","preset.cpp")])
         adapter = compile_files([HERE/"xml.cpp"])
         base = common+scene+pack+adapter
         libs = ("xmllite.lib","shlwapi.lib")
@@ -98,7 +98,7 @@ def main():
         # campaign readers unique names to preserve the existing PC objects.
         run("cl",*flags,"/c","/Focampaign_world.obj",CONVERT/"world.cpp")
         run("cl",*flags,"/c","/Focampaign_area.obj",NATIVE/"vita/world/area.cpp")
-        converter = compile_files([CONVERT/"main.cpp",CONVERT/"area_actors.cpp",CONVERT/"placeables.cpp",
+        converter = compile_files([CONVERT/"main.cpp",CONVERT/"area_actors.cpp",CONVERT/"placeables.cpp",CONVERT/"avatars.cpp",
                                    NATIVE/"vita/area/collision_pack.cpp"])
         link("dao_vita_convert",base+converter+["campaign_world.obj","campaign_area.obj"],*libs)
         link("dao_tree_cache",common+compile_files([HERE/"tree_cache.cpp"]),"bcrypt.lib")

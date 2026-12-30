@@ -2,6 +2,7 @@
 #include "gff3.h"
 #include "headgear.h"
 #include "party.h"
+#include "preset.h"
 #include "data/save_area.h"
 #include "scene/internal.h"
 #include <charconv>
@@ -141,22 +142,13 @@ void hiddenSurfaces(Gff::Record row, std::set<std::string> &names, unsigned dept
         for (auto child : row.children(MMHChildren)) hiddenSurfaces(child,names,depth+1);
 }
 
-// A compiled MORP stores the final absolute model-space float4 positions.
-// Preserve the exported vertex order and pair each replacement stream with
-// its original full-resolution MMH node. The body can use a lower LOD.
-Tint head(const Installation &game, Bytes bytes, Outfit &outfit, HeadCover cover)
+Tint headParts(const Installation &game, const std::vector<std::string> &models,
+               const std::vector<std::string> &tints, Outfit &outfit,
+               HeadCover cover, std::set<std::string> &omitted)
 {
-    const View file{bytes.data(),bytes.size()};
-    const auto start = file.word(24);
-    const auto body = file.sub(start,file.size-start);
-    Gff morph(std::move(bytes),"MORP");
-    auto root = morph.root();
-    const auto models = strings(root,body,MorphParts);
-    const auto tints = strings(root,body,MorphTintFileNames);
     require(models.size() == 6 && !models.front().empty() && !tints.empty(),
-            "Expected a compiled humanoid head");
+            "Expected a humanoid head");
     auto skin = loadTint(game,tints.front());
-    std::set<std::string> omitted;
     for (size_t i = 0; i < models.size(); ++i) {
         if (models[i].empty()) continue;
         Part part;
@@ -172,6 +164,22 @@ Tint head(const Installation &game, Bytes bytes, Outfit &outfit, HeadCover cover
         part.tint = skin;
         outfit.parts.push_back(part);
     }
+    return skin;
+}
+
+// A compiled MORP stores the final absolute model-space float4 positions.
+// Preserve the exported vertex order and pair each replacement stream with
+// its original full-resolution MMH node. The body can use a lower LOD.
+Tint head(const Installation &game, Bytes bytes, Outfit &outfit, HeadCover cover)
+{
+    const View file{bytes.data(),bytes.size()};
+    const auto start = file.word(24);
+    const auto body = file.sub(start,file.size-start);
+    Gff morph(std::move(bytes),"MORP");
+    auto root = morph.root();
+    std::set<std::string> omitted;
+    auto skin = headParts(game,strings(root,body,MorphParts),strings(root,body,MorphTintFileNames),
+                          outfit,cover,omitted);
     for (auto node : root.children(MorphNodes)) {
         const auto key = data::lower(node.text(Name));
         if (omitted.count(key)) continue;
@@ -206,6 +214,9 @@ Tint head(const Installation &game, Bytes bytes, Outfit &outfit, HeadCover cover
 
 struct Item {
     Word base, variation, material;
+    bool operator==(const Item &other) const {
+        return base==other.base && variation==other.variation && material==other.material;
+    }
 };
 
 // PC save slot numbers from ScriptConst::INVENTORY_SLOT_*.
@@ -526,6 +537,39 @@ void resolveMotionRows(const Installation &game, MotionRequest &request)
         require(result.ec==std::errc{} && nodes.count(id),"Unknown animation row");
         name = nodes.at(id);
     }
+}
+
+void dalishCharacter(Pack &pack, const Installation &game, const HeadPreset &preset,
+                     const std::string &tattoo, Word lod, Word maxSize)
+{
+    const auto equipped = [&](const char *name) {
+        const auto bytes = game.read(name);
+        const Gff3 file(bytes,"UTC V3.2");
+        return templateInventory(game,file,file.record());
+    };
+    const auto gear = equipped("default_elf_dal_w.utc");
+    require(gear==equipped("default_elf_dal_r.utc"),"Dalish starting sets require separate visuals");
+    const Table appearance(game,"apr_base");
+    const Appearance visual{2,preset.gender,preset.resource};
+    require(appearance.text(visual.type,0x5d092182)=="p" &&
+            (visual.gender==1 || visual.gender==2),"Invalid Dalish appearance");
+    Outfit result;
+    const Gff file(game.read(resource(preset.resource,".mop")),"MOP ");
+    const auto root = file.root();
+    std::set<std::string> omitted;
+    const auto skin = headParts(game,root.strings(MorphParts,6,1024),
+                                root.strings(MorphTintFileNames,12,1024),
+                                result,headCover(game,gear),omitted);
+    applyPreset(game,root,result,loadTint(game,tattoo));
+    const auto outfit = dressed(game,gear,lod,visual,std::move(result),skin);
+    auto &h = pack.header;
+    h.height = appearance.dimension(visual.type,visual.gender==2 ? 0x1b23d645 : 0x0dd1f4c1);
+    h.radius = appearance.dimension(visual.type,0xb04db298);
+    MotionRequest movement;
+    movement.names.emplace_back("walkf");
+    const auto clips = motionSources(game,outfit,movement);
+    require(clips.size()==1 && clips.front().node=="walkf","Missing Dalish walk cycle");
+    skinAvatar(pack,game,outfit,maxSize,idleAnimation(game,appearance,visual.type),clips.front().file);
 }
 
 std::vector<MotionSource> motionSources(const Installation &game, const Outfit &outfit,
