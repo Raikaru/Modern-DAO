@@ -41,6 +41,7 @@ enum AreaCommand {
     SetFacing = 18, SetFacingPosition = 23, SetFacingObject = 24,
     GetGore = 719, SetGore = 720,
     SetCooldown = 194, RemainingCooldown = 195,
+    TogglePause = 188, GetAutoPauseCombat = 189,
     IsPartyAIEnabled = 787, GetNumTactics = 772, IsTacticEnabled = 774,
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
@@ -1674,6 +1675,11 @@ public:
             setFacing(id,argc); break;
         case SetCooldown: case RemainingCooldown:
             cooldown(id,argc); break;
+        case GetAutoPauseCombat: arity(0); vm.StackPushInteger(context.autoPauseCombat); break;
+        case TogglePause:
+            if (argc != 0 && argc != 1) invalid();
+            out.pause = argc ? integer() != 0 : !out.pause.value_or(context.paused);
+            break;
         case IsPartyAIEnabled: case GetNumTactics:
             arity(1); tacticsQuery(id); break;
         case IsTacticEnabled: case GetTacticTargetType: case GetTacticTargetObject:

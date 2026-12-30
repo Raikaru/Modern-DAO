@@ -226,6 +226,7 @@ struct AttackTotals {
             if (effects.floatSeed) { ++floatAdvances; context.floatSeed = *effects.floatSeed; }
             if (effects.nextCommandSequence) context.nextCommandSequence = *effects.nextCommandSequence;
             if (effects.nextCombatRandom) context.combatRandom = *effects.nextCombatRandom;
+            if (effects.pause) context.paused = *effects.pause;
             statWrites += unsigned(effects.propertyChanges.size());
             for (const auto &op : effects.propertyChanges) if (op.id == ScriptConst::PROPERTY_DEPLETABLE_HEALTH) {
                 ++healthWrites;

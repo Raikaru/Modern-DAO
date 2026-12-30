@@ -180,6 +180,7 @@ struct AreaContext {
     unsigned nextCommandSequence{1};
     int difficultyLevel{1}; // CClientOptions::RegisterOption default
     bool showGore{true};
+    bool autoPauseCombat{}, paused{};
     const std::vector<std::string> *packages{}; // mounted CampaignCIFPackagesList, lower case
     const PerceptionState *perception{};
     // CRoom::SeesRoom. The campaign host supplies the two actual rooms.
@@ -341,6 +342,7 @@ struct AreaEffects {
     std::vector<std::pair<bool,unsigned>> commandEdits;
     std::optional<unsigned> nextCommandSequence;
     std::optional<unsigned> nextCombatRandom;
+    std::optional<bool> pause;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

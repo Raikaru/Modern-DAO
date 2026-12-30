@@ -190,6 +190,13 @@ void cooldowns()
 {
     CombatState state;
     auto ctx = fixture(state);
+    check(!Program().call(189,0).record("default").run(ctx).locals[0].value,
+          "Default combat auto-pause option");
+    ctx.autoPauseCombat = true;
+    const auto pause = Program().call(189,0).call(188,1).call(188,0).run(ctx);
+    check(pause.pause == false && !ctx.paused,"Toggle staged combat pause");
+    ctx.paused = true;
+    check(Program().call(188,0).run(ctx).pause == false,"Toggle live pause");
     Inventory inventory;
     ctx.inventory = &inventory;
     auto &holder = inventory.holders[5];
