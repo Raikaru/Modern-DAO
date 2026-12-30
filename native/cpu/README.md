@@ -173,3 +173,44 @@ An earlier run also favored both shortcuts with smaller changes of
 about −11% and −15% respectively. These results apply to the recorded
 input distribution. Scenes with frequent facial animation or rescaling
 can spend more time on the fallback paths. Neither run measures FPS.
+
+## Animation track presence
+
+For each exported channel the Linux controller previously searched the
+clip rows for any bound key on every update. Binding a clip is the only
+operation that changes these key pointers. The first cursor for each
+channel now stores the answer in its existing padding. A bind refreshes
+the table, including released rows until they are rebound. Advancing
+or resetting a playhead changes only the cursor index. These operations
+leave the answer intact. The scene update test exercises adding and
+replacing rows, changing indices and clearing key pointers.
+
+The same active Linux campaign runs compared every new lookup to a full
+row search. The answers matched, including after clip changes. Counts
+use the difference between complete 16,384-lookup reports on each of
+five reporting threads. A cached lookup reads at most one presence flag.
+
+| Scene | Lookups | Key pointers read before | Mean previous reads per lookup | Row binds |
+| --- | ---: | ---: | ---: | ---: |
+| Market | 7,651,328 | 24,381,195 | 3.19 | 1,667 |
+| City Gates | 1,277,952 | 4,414,113 | 3.45 | 106 |
+| Palace | 802,816 | 3,146,680 | 3.92 | 118 |
+
+A diagnostic loop also counted the bound channels of each object using
+both methods in ABBA order. The times below sum the elapsed nanoseconds
+from monotonic timers across reporting threads, then divide by the number
+of complete traversals. The cached time includes the separately measured
+cost of all table refreshes in the same samples.
+
+| Scene | Traversals | Mean scan / cached with refresh (ns) |
+| --- | ---: | ---: |
+| Market | 67,901 | 1,341 / 354 |
+| City Gates | 8,029 | 2,517 / 448 |
+| Palace | 6,943 | 1,482 / 329 |
+
+The diagnostic loop reads consecutive columns without doing animation
+blends. Its times exclude the rest of the controller. The x86-64 VM
+ran Box3D with direct Vulkan, GPU draws suppressed during the windows
+and restored for HUD checks. Compilation ran concurrently and the VM
+reported CPU throttling throughout. The elapsed times include clock and
+scheduling costs. They do not quantify savings per frame.

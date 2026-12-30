@@ -1,6 +1,7 @@
 #include "Port/ActiveSlots.h"
 #include "Port/SceneBatch.h"
 #include "Port/SceneObjects.h"
+#include "Port/TrackPresence.h"
 #include <array>
 #include <atomic>
 #include <cstdio>
@@ -13,6 +14,41 @@
 
 using dao::port::ActiveSlots;
 using dao::port::SceneBatch;
+
+static void trackPresence()
+{
+    struct Cursor
+    {
+        const int *keys = nullptr;
+        unsigned short key = 0;
+        bool hasBoundKey = false;
+    };
+    const int source = 0;
+    constexpr unsigned columns = 137;
+    std::vector<Cursor> table;
+    dao::port::refreshTrackPresence(table.data(), 0, columns);
+    for (unsigned rows = 1; rows <= 9; ++rows)
+    {
+        table.resize(rows * columns);
+        for (unsigned turn = 0; turn <= rows; ++turn)
+        {
+            const unsigned changed = rows - 1 - turn % rows;
+            for (unsigned i = 0; i < columns; ++i)
+                table[changed * columns + i].keys = turn != rows && (i + turn) % 7 == 0 ? &source : nullptr;
+            dao::port::refreshTrackPresence(table.data(), rows, columns);
+            for (unsigned i = 0; i < columns; ++i)
+            {
+                bool any = false;
+                for (unsigned j = i; j < table.size(); j += columns)
+                {
+                    ++table[j].key;
+                    any |= table[j].keys != nullptr;
+                }
+                CHECK(table[i].hasBoundKey == any);
+            }
+        }
+    }
+}
 
 static void sceneObjects()
 {
@@ -209,6 +245,7 @@ static void lateHelper()
 
 int main()
 {
+    trackPresence();
     sceneObjects();
     activity();
     batches();

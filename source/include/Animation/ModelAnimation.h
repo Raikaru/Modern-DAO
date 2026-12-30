@@ -45,7 +45,15 @@ struct TrackCursor
     // The node's KeyTrack (BindTracks stores ModelAnimationNode::GetKeys).
     KeyTrack *keys;
     unsigned short key;
+#ifdef DAO_LINUX_ENGINE
+    // The first cursor in a column records key presence for every row.
+    // Fits in the existing tail padding of the Linux cursor.
+    bool hasBoundKey = false;
+#endif
 };
+#ifdef DAO_LINUX_ENGINE
+static_assert(sizeof(TrackCursor) == 2 * sizeof(KeyTrack *));
+#endif
 
 class ModelAnimation : public Multithreading::SynchSafePointerList<ModelAnimation>, public Graphics::IMemoryFootprint
 {

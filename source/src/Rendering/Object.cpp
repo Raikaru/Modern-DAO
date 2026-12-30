@@ -3,6 +3,9 @@
 
 #include "PCH/GraphicsPCH.h"
 #include "GraphicsStructures/Object.h"
+#ifdef DAO_LINUX_ENGINE
+#include "Port/TrackPresence.h"
+#endif
 #include "Graphics/GraphicsDriver.h"
 #include "Animation/BlendNode.h"
 #include "Animation/ClipContribution.h"
@@ -1122,6 +1125,9 @@ void GraphicsStructures::ExportValue::BlendTreeVector3(Vector3f *out, ::Animatio
 bool GraphicsStructures::ExportValue::AnyTrackHasKey(::Animation::TrackCursor *tracks, unsigned int count, int stride,
                                                      int start)
 {
+#ifdef DAO_LINUX_ENGINE
+    return count && tracks[start].hasBoundKey;
+#else
     bool result = false;
     for (unsigned int i = 0; i < count; ++i)
     {
@@ -1132,6 +1138,7 @@ bool GraphicsStructures::ExportValue::AnyTrackHasKey(::Animation::TrackCursor *t
         }
     }
     return result;
+#endif
 }
 
 // FUNCTION: 0x005442B0
@@ -4027,6 +4034,9 @@ void GraphicsStructures::Object::AcquireTrackRow(Animation::ModelAnimationTree *
                                  // library's ECDynArray<int>::s_default 0x00C2A8D4)
         idx *= count;
         tree->BindClip(entry, &exportValues, &clipKeyCursors[idx]);
+#ifdef DAO_LINUX_ENGINE
+        ::dao::port::refreshTrackPresence(clipKeyCursors.Begin(), trackRowsInUse.InlineSize(), count);
+#endif
         entry->clipId = static_cast<unsigned short>(idx);
     }
 }
