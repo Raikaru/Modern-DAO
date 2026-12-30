@@ -1,6 +1,7 @@
 #include "dialog.h"
 #include "area.h"
 #include "party.h"
+#include "test_program.h"
 #include "Game/ScriptConstants.h"
 #include "Scripting/VMOpcodes.h"
 
@@ -301,6 +302,14 @@ void storyFeedback()
     const auto &message = result.floating.front();
     check(message.text == "\xf0\x9f\x8c\x81" && message.object == 17 &&
           message.duration == 7 && message.style == 3 && message.color == 4);
+    context.controlled = 13;
+    const auto hud = test::Program{}.integer(0xffffff).text("status").call(747,2)
+        .integer(0x123456).text("portrait").self().call(770,3).run(context);
+    check(hud.floating.size() == 2 && hud.floating[0].kind == FloatingText::Kind::status &&
+          hud.floating[0].object == 13 && hud.floating[0].text == "status" &&
+          hud.floating[0].color == 0xffffff && hud.floating[1].kind == FloatingText::Kind::portrait &&
+          hud.floating[1].object == 17 && hud.floating[1].text == "portrait" &&
+          hud.floating[1].color == 0x123456);
     context.autoScreenshots = true;
     AddInStatus record{true,true,false,true,true};
     context.addIn = [&](std::string_view key) { check(key == "x"); return record; };

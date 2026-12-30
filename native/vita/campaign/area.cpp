@@ -121,7 +121,8 @@ enum AreaCommand {
     SetSharedStage = 858, FindSubstring = 103, GetStringByStrId = 179, RandomFloat = 767,
     AddGold = 406, GetGold = 408, SetGold = 409, GetMaxLevel = 840,
     GetCreatureGender = 263, GetStealthEnabled = 759, Substring = 102,
-    TakeScreenshot = 599, DisplayFloatyMessage = 744, SetPlotGiver = 751, GetPrcEnabled = 828,
+    TakeScreenshot = 599, DisplayFloatyMessage = 744, DisplayStatusMessage = 747,
+    DisplayPortraitMessage = 770, SetPlotGiver = 751, GetPrcEnabled = 828,
     IntToFloat = 48, AppearanceType = 150, CreatureAttribute = 248,
     CreaturePropertyType = 739, SetCreatureProperty = 740, UpdateCreatureProperty = 741,
     SetTeamId = 806, GetTeamId = 807, GetTeam = 808
@@ -2897,6 +2898,17 @@ public:
                 request.event = text();
             }
             if (context.autoScreenshots) out.captures.push_back(std::move(request));
+            break;
+        }
+        case DisplayStatusMessage: case DisplayPortraitMessage: {
+            const bool portrait = id == DisplayPortraitMessage;
+            arity(portrait ? 3 : 2);
+            const auto target = portrait ? object() : controlledActor();
+            auto message = text();
+            const int color = integer();
+            if (out.floating.size() >= 512) throw UnsupportedScript("Campaign message limit");
+            out.floating.push_back({target,std::move(message),0,color,0.f,
+                portrait ? FloatingText::Kind::portrait : FloatingText::Kind::status});
             break;
         }
         case DisplayFloatyMessage: {
