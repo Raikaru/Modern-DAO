@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play.h"
+#include <optional>
 
 namespace dao::vita::adventure {
 // The slot browser is outside the simulation. It does not consume a world
@@ -8,20 +9,23 @@ namespace dao::vita::adventure {
 class Saves {
 public:
     enum class Mode { startup, save, load };
-    enum class Result { browsing, back, save, load };
+    enum class Result { browsing, back, save, load, start };
     explicit Saves(const Play &play,Mode mode);
     const ui::Panel &panel() const { return screen; }
     Result result() const { return choice; }
     unsigned slot() const { return selected; }
     bool previous() const { return backup; }
     void press(ui::Panel::Key key);
+    // Re-read the files after failed I/O without changing the selected row.
+    void retry(const Play &play);
 private:
-    std::array<checkpoint::Info,checkpoint::slotCount> slots;
+    std::array<std::optional<checkpoint::Info>,checkpoint::slotCount> slots;
     Mode mode;
     Result choice=Result::browsing;
     ui::Panel screen;
     bool confirming=false,backup=false;
-    unsigned selected{};
+    unsigned selected{},row{};
+    bool scan(const Play &game);
     void list();
 };
 } // namespace dao::vita::adventure

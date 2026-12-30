@@ -5,6 +5,7 @@
 #include "simd/simd.h"
 #include "../vita.h"
 #ifdef DAO_AREA_CAMPAIGN
+#include "../adventure/controls.h"
 #include "../adventure/saves.h"
 #include "../adventure/combat_hud.h"
 #endif
@@ -41,6 +42,12 @@ namespace dao::vita {
 namespace {
 constexpr char storage[] = "ux0:data/dao-area";
 constexpr unsigned linkButton = SCE_CTRL_TRIANGLE;
+#ifdef DAO_AREA_CAMPAIGN
+constexpr adventure::CampaignButtons buttons{
+    SCE_CTRL_CIRCLE,SCE_CTRL_CROSS,SCE_CTRL_UP,SCE_CTRL_DOWN,SCE_CTRL_LTRIGGER,
+    SCE_CTRL_RTRIGGER,SCE_CTRL_START,SCE_CTRL_SELECT,linkButton
+};
+#endif
 
 struct Pad {
     SceCtrlData pad{};
@@ -144,13 +151,7 @@ public:
                     link();
                     continue;
                 }
-                load();
-#ifdef DAO_AREA_CAMPAIGN
-                if (campaign && campaign->game().creator() && campaign->game().creator()->cancelled()) {
-                    leave();
-                    break;
-                }
-#endif
+                if (!load()) { leave(); break; }
                 const auto action = play();
                 leave();
                 if (!action) break;
@@ -205,7 +206,6 @@ private:
 #ifdef DAO_AREA_CAMPAIGN
     bool createCharacter()
     {
-        using Key=ui::Panel::Key;
         Frame frame;
         pad.read();
         unsigned held=0, repeat=0;
@@ -222,12 +222,7 @@ private:
                 repeat=0;
                 held=direction;
             } else if (++repeat>=20 && repeat%5==0) pressed|=direction;
-            if (pressed & SCE_CTRL_CIRCLE) campaign->game().creationKey(Key::cancel);
-            else if (pressed & SCE_CTRL_CROSS) campaign->game().creationKey(Key::confirm);
-            else if (pressed & SCE_CTRL_UP) campaign->game().creationKey(Key::up);
-            else if (pressed & SCE_CTRL_DOWN) campaign->game().creationKey(Key::down);
-            else if (pressed & SCE_CTRL_LTRIGGER) campaign->game().creationKey(Key::pageUp);
-            else if (pressed & SCE_CTRL_RTRIGGER) campaign->game().creationKey(Key::pageDown);
+            if (const auto key=buttons.key(pressed)) campaign->game().creationKey(*key);
         }
         return true;
     }
@@ -239,62 +234,65 @@ private:
         campaign->finish(renderer);
     }
 
-    std::optional<ui::Panel::Key> menuKey() const
+    ui::Panel::Key panelInput(const ui::Panel &panel)
     {
-        using Key=ui::Panel::Key;
-        if (pad.pressed & SCE_CTRL_CIRCLE) return Key::cancel;
-        if (pad.pressed & SCE_CTRL_CROSS) return Key::confirm;
-        if (pad.pressed & SCE_CTRL_UP) return Key::up;
-        if (pad.pressed & SCE_CTRL_DOWN) return Key::down;
-        if (pad.pressed & SCE_CTRL_LTRIGGER) return Key::pageUp;
-        if (pad.pressed & SCE_CTRL_RTRIGGER) return Key::pageDown;
-        return {};
+        Frame page;
+        page.clear=0xff191714u;
+        panel.draw(page);
+        for (;;) {
+            renderer.render(page);
+            sceDisplayWaitVblankStart();
+            pad.read();
+            if (const auto key=buttons.key(pad.pressed)) return *key;
+        }
     }
 
-    bool filesMenu(adventure::Saves::Mode mode)
+    bool confirmLeave(adventure::CampaignButtons::Action action)
+    {
+        adventure::LeaveCampaign prompt(action);
+        for (;;) {
+            if (const auto result=prompt.press(panelInput(prompt.panel()))) return *result;
+        }
+    }
+
+    adventure::Saves::Result filesMenu(adventure::Saves::Mode mode)
     {
         using Saves=adventure::Saves;
-        try {
-            Saves slots(*campaign,mode);
-            while (slots.result()==Saves::Result::browsing) {
-                Frame page;
-                page.clear=0xff191714u;
-                slots.panel().draw(page);
-                renderer.render(page);
-                sceDisplayWaitVblankStart();
-                pad.read();
-                if (const auto key=menuKey()) slots.press(*key);
-            }
-            if (slots.result()==Saves::Result::load) {
-                draw(renderer,"LOAD GAME","OPENING CAMPAIGN SAVE","","");
-                campaign->load(slots.slot(),renderer,slots.previous(),[&](unsigned n,unsigned total) {
-                    const int progress=total ? int(100ull*n/total) : 0;
-                    draw(renderer,"LOAD GAME","RESTORING CAMPAIGN","","",progress);
-                });
-                pad.read();
-                return true;
-            }
-            if (slots.result()==Saves::Result::save) {
-                campaign->save(slots.slot());
-                draw(renderer,"SAVE GAME","GAME SAVED ON THIS DEVICE","","CROSS  CONTINUE");
+        Saves slots(*campaign,mode);
+        for (;;) {
+            while (slots.result()==Saves::Result::browsing)
+                slots.press(panelInput(slots.panel()));
+            try {
+                if (slots.result()==Saves::Result::load) {
+                    draw(renderer,"LOAD GAME","OPENING CAMPAIGN SAVE","","");
+                    campaign->load(slots.slot(),renderer,slots.previous(),[&](unsigned n,unsigned total) {
+                        const int progress=total ? int(100ull*n/total) : 0;
+                        draw(renderer,"LOAD GAME","RESTORING CAMPAIGN","","",progress);
+                    });
+                    pad.read();
+                } else if (slots.result()==Saves::Result::save) {
+                    campaign->save(slots.slot());
+                    draw(renderer,"SAVE GAME","GAME SAVED ON THIS DEVICE","","CROSS  CONTINUE");
+                    dismiss(pad);
+                }
+                return slots.result();
+            } catch (const std::exception &error) {
+                draw(renderer,"CAMPAIGN SAVE",error.what(),"","CROSS  RETURN TO SAVE LIST");
                 dismiss(pad);
+                slots.retry(*campaign);
             }
-        } catch (const std::exception &error) {
-            draw(renderer,"CAMPAIGN SAVE",error.what(),"","CROSS  CONTINUE");
-            dismiss(pad);
         }
-        return false;
     }
 
     bool handleMenu()
     {
         if (!campaign || campaign->game().busy()) return false;
         if (!campaign->game().paused()) {
-            if (!(pad.pressed & SCE_CTRL_START) || (pad.down & SCE_CTRL_LTRIGGER)) return false;
+            if (buttons.action(pad.pressed)!=adventure::CampaignButtons::Action::pause) return false;
             campaign->pause();
             return true;
         }
-        if (const auto key=menuKey()) {
+        if (const auto key=buttons.key(pad.pressed)) {
             const auto action=campaign->press(*key);
             if (action==adventure::Play::Action::save) filesMenu(adventure::Saves::Mode::save);
             if (action==adventure::Play::Action::load) filesMenu(adventure::Saves::Mode::load);
@@ -313,7 +311,7 @@ private:
         while (device::exitPressed()) sceDisplayWaitVblankStart();
     }
 
-    void load()
+    bool load()
     {
         leave();
         selectNeon(neonAvailable());
@@ -324,10 +322,12 @@ private:
         if (campaignSelected) {
             auto content=adventure::Files::read(std::string(storage)+"/campaign",textureBudget);
             campaign=std::make_unique<adventure::Play>(std::move(content),std::string(storage)+"/saves");
-            if (filesMenu(adventure::Saves::Mode::startup)) return;
-            if (campaign->game().creator() && !createCharacter()) return;
+            const auto choice=filesMenu(adventure::Saves::Mode::startup);
+            if (choice==adventure::Saves::Result::back) return false;
+            if (choice==adventure::Saves::Result::load) return true;
+            if (campaign->game().creator() && !createCharacter()) return false;
             transfer();
-            return;
+            return true;
         }
 #endif
         draw(renderer,areaTitle(area),"READING AREA DATA","LEFT STICK  WALK     RIGHT STICK  LOOK",
@@ -340,6 +340,7 @@ private:
              "SQUARE  CONTROLS     TRIANGLE  LINK");
         scene = std::make_unique<Scene>(std::move(pack),renderer);
         checkpoint(storage,Phase::firstFrame,area);
+        return true;
     }
 
     unsigned play()
@@ -359,8 +360,22 @@ private:
         for (;;) {
             pad.read();
             bool menuInput=false;
+            unsigned action=pad.pressed & (SCE_CTRL_SELECT | linkButton | SCE_CTRL_UP | SCE_CTRL_DOWN);
 #ifdef DAO_AREA_CAMPAIGN
-            menuInput=handleMenu();
+            if (campaign) {
+                // Up/Down are navigation only. An extra press after the last
+                // reply must never leave an unsaved campaign for a benchmark.
+                action=0;
+                menuInput=handleMenu();
+                if (!menuInput) {
+                    using Action=adventure::CampaignButtons::Action;
+                    const auto request=buttons.action(pad.pressed);
+                    if (request==Action::explorer || request==Action::linked) {
+                        if (confirmLeave(request)) return request==Action::linked ? linkButton : unsigned(SCE_CTRL_SELECT);
+                        menuInput=true;
+                    }
+                }
+            }
 #endif
             if (menuInput) {
                 // No pending world input may leak through the modal panel.
@@ -370,7 +385,6 @@ private:
                 pad.pressed=0;
             }
             if (!(pad.down & SCE_CTRL_CIRCLE)) closingMenu=false;
-            const auto action=pad.pressed & (SCE_CTRL_SELECT | linkButton | SCE_CTRL_UP | SCE_CTRL_DOWN);
             if (action) return action;
             const auto now = micros();
             if (!menuInput && !closingMenu && (pad.down & SCE_CTRL_CIRCLE)) {

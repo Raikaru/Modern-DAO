@@ -43,7 +43,7 @@ void Session::pause()
     if (paused() || busy() || !current || requestedDialog) return;
     menu=Menu::pause;
     std::vector<Choice> rows{
-        {"Resume",true,"Return to the current area"},
+        {"Resume",true,slotsEnabled ? "R   Save game     R then Down   Load game" : "Return to the current area"},
         {"Party",true,"View the active party and available followers"},
         {"World map",map.primary!=~0u,map.primary!=~0u ?
             "Inspect known locations" : "No map selected by this campaign"},

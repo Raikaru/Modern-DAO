@@ -124,11 +124,20 @@ An absent start file leaves the interactive app in explorer mode.
 
 ## Local campaign saves
 
-Use Start and choose Save game or Load game. A new session offers a
-startup picker when slots exist. The interactive title uses
-`ux0:data/dao-area/saves`. Slots 1 through 7 are manual, slot 0 is
-reserved for script-requested autosaves. Confirming an overwrite keeps
-one earlier generation. The QA title has its own test directory.
+Press Start and then R to highlight **Save game** on the second page.
+For **Load game**, press Start, R, then Down. Press Cross to open the
+slot list. Slot 0 holds script-requested autosaves. Slots 1 through 7
+are manual. An overwrite requires confirmation and keeps one earlier
+generation. Choose **Load previous save** to return to that generation
+when it is compatible.
+
+With saves present, the startup list shows **Start campaign**, the
+autosave and the manual slots. Use Down and Cross to choose a slot.
+Confirming a new campaign warns about future autosaves. Circle backs
+out of a confirmation and keeps the selected row. If a load fails,
+dismiss the error to retry the same slot or choose another one.
+The interactive title uses `ux0:data/dao-area/saves`. The QA title has
+its own test directory.
 
 Local saves preserve the character choices and external actions. After
 travel a new campaign can also save an [area checkpoint](../checkpoint/README.md#optional-area-checkpoints).
@@ -198,11 +207,12 @@ python3 native/vita/adventure/check.py --source vita \
 | L + Cross | Issue the explorer's companion order |
 | R + Cross | Attack the current visible enemy, or the nearest visible enemy if the old target is gone |
 | Start | Pause and inspect party, map, controls and inventory, attack, save or load |
-| Up or Down | Navigate a panel |
+| Up or Down | Navigate a panel. Outside panels these buttons do nothing in campaign play |
 | Circle | Go back. Hold outside a panel to exit |
 | Left or Right | Cycle internal resolution |
 | Square or L + Square | Change telemetry, or switch display rate |
-| Select | Leave the session for the explorer. Cycle past Market to start a new session |
+| Select | Confirm leaving for the explorer. Cycle past Market to start a new session |
+| Triangle | Confirm leaving for linked mode |
 
 Interaction first checks range and visibility. A placeable action is
 validated again on arrival before running the original script. Travel

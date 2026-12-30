@@ -1,4 +1,5 @@
 #include "saves.h"
+#include <stdexcept>
 
 namespace dao::vita::adventure {
 namespace {
@@ -12,7 +13,8 @@ std::string status(const checkpoint::Info &info)
     switch (info.status) {
     case Status::empty: return "Empty";
     case Status::corrupt: return "Damaged save";
-    case Status::incompatible: return "Different campaign data or version";
+    case Status::incompatible:
+        return info.hasPrevious ? "Earlier save available" : "Different campaign data or version";
     case Status::ready: break;
     }
     const unsigned seconds=info.ticks/30;
@@ -23,35 +25,55 @@ std::string status(const checkpoint::Info &info)
 
 Saves::Saves(const Play &game,Mode operation) : mode(operation)
 {
-    bool any=false;
-    for (unsigned i=0;i<slots.size();++i) {
-        slots[i]=game.inspect(i);
-        any|=slots[i].status!=Status::empty;
-    }
-    if (mode==Mode::startup && !any) {
-        choice=Result::back;
+    if (!scan(game) && mode==Mode::startup) {
+        choice=Result::start;
         return;
     }
     selected=mode==Mode::save ? 1 : 0;
     list();
 }
 
+bool Saves::scan(const Play &game)
+{
+    bool any=false;
+    for (unsigned i=0;i<slots.size();++i) {
+        try {
+            slots[i]=game.inspect(i);
+            any|=slots[i]->status!=Status::empty;
+        } catch (const std::runtime_error &) {
+            // A missing file is empty. An I/O failure must never offer an
+            // unchecked overwrite or make other local saves inaccessible.
+            slots[i].reset();
+            any=true;
+        }
+    }
+    return any;
+}
+
+void Saves::retry(const Play &game)
+{
+    scan(game);
+    list();
+}
+
 void Saves::list()
 {
-    const bool returning=confirming;
+    choice=Result::browsing;
     confirming=backup=false;
     std::vector<ui::Panel::Choice> rows;
     if (mode==Mode::startup)
         rows.push_back({"Start campaign",true,"Begin from the installed starting point"});
     for (unsigned i=mode==Mode::save ? 1 : 0;i<slots.size();++i) {
-        const auto &slot=slots[i];
+        if (!slots[i]) {
+            rows.push_back({label(i)+"   Storage error",false,"Check the card and reopen the save list"});
+            continue;
+        }
+        const auto &slot=*slots[i];
         const auto enabled=mode==Mode::save || slot.status==Status::ready || slot.hasPrevious;
         std::string help=mode==Mode::save ? "Save the current game" : "Choose a save to load";
         if (!enabled) help="No compatible save here";
         rows.push_back({label(i)+"   "+status(slot),enabled,std::move(help)});
     }
-    auto row=mode==Mode::save ? selected-1 : selected;
-    if (mode==Mode::startup) row=returning ? selected+1 : 0;
     screen.openList(mode==Mode::save ? "Save game" : "Load game",std::move(rows),row);
 }
 
@@ -68,19 +90,28 @@ void Saves::press(ui::Panel::Key key)
     if (button.action!=Action::selected) return;
     if (confirming) {
         if (!button.index) { list(); return; }
-        choice=mode==Mode::save ? Result::save : Result::load;
+        if (mode==Mode::startup && row==0) choice=Result::start;
+        else choice=mode==Mode::save ? Result::save : Result::load;
         backup=button.index==2;
         return;
     }
-    if (mode==Mode::startup && !button.index) { choice=Result::back; return; }
-    selected=unsigned(button.index)+unsigned(mode==Mode::save)-unsigned(mode==Mode::startup);
-    const auto &slot=slots.at(selected);
+    row=unsigned(button.index);
+    if (mode==Mode::startup && !row) {
+        confirming=true;
+        screen.openList("Start campaign",{
+            {"Back",true,"Return to the save list"},
+            {"Start campaign",true,"Later autosaves may replace an earlier autosave"}
+        });
+        return;
+    }
+    selected=row+unsigned(mode==Mode::save)-unsigned(mode==Mode::startup);
+    const auto &slot=slots.at(selected).value();
     if (mode==Mode::save && slot.status==Status::empty) {
         choice=Result::save;
         return;
     }
     confirming=true;
-    std::vector<ui::Panel::Choice> rows{{"Back",true,"Keep playing"}};
+    std::vector<ui::Panel::Choice> rows{{"Back",true,"Return to the save list"}};
     if (mode==Mode::save) {
         rows.push_back({"Replace this save",true,"The older backup may be replaced"});
     } else {
