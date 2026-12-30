@@ -42,6 +42,7 @@ enum AreaCommand {
     GetGore = 719, SetGore = 720,
     SetCooldown = 194, RemainingCooldown = 195,
     TogglePause = 188, GetAutoPauseCombat = 189,
+    SetGameMode = 530, OpenStore = 447,
     IsPartyAIEnabled = 787, GetNumTactics = 772, IsTacticEnabled = 774,
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
@@ -2601,7 +2602,41 @@ public:
             break;
         }
         case GetModule: arity(0); vm.StackPushObject(int(context.module.id)); break;
-        case GetGameMode: arity(0); vm.StackPushInteger(context.gameMode); break;
+        case GetGameMode:
+            arity(0);
+            vm.StackPushInteger(context.gameMode == ScriptConst::GM_FLYCAM
+                                ? context.previousGameMode : context.gameMode);
+            break;
+        case SetGameMode: {
+            arity(1);
+            const int mode = integer();
+            if (mode < ScriptConst::GM_INVALID || mode > ScriptConst::GM_PARTYPICKER) invalid();
+            if (mode == ScriptConst::GM_INVALID || mode == ScriptConst::GM_EXPLORE ||
+                mode == ScriptConst::GM_COMBAT || mode == ScriptConst::GM_FIXED)
+                out.requestedGameMode = mode;
+            else {
+                if (out.queuedGameModes.size() >= 64) throw std::runtime_error("Game mode request limit");
+                out.queuedGameModes.push_back(mode);
+            }
+            break;
+        }
+        case OpenStore: {
+            arity(1);
+            const auto id = object();
+            if (id == ~0u) break;
+            bool store = false;
+            if (context.inventory && context.inventory->holders.count(id))
+                store = context.inventory->holders.at(id).type == ScriptConst::OBJECT_TYPE_STORE;
+            else if (context.lookupObject) {
+                const auto *obj = context.lookupObject(id);
+                store = obj && obj->type == ScriptConst::OBJECT_TYPE_STORE;
+            } else throw UnsupportedScript("Missing store directory");
+            if (store) {
+                if (out.openStores.size() >= 64) throw std::runtime_error("Store request limit");
+                out.openStores.push_back(id);
+            }
+            break;
+        }
         case GetLocalInt: case GetLocalString: case GetLocalResource:
         case GetLocalObject: case GetLocalFloat: case SetLocalInt: case SetLocalString: case SetLocalFloat:
         case SetLocalObject: {

@@ -164,6 +164,15 @@ equipment swaps or inventories for newly streamed areas. A script that
 needs a known creature's unbound inventory stops before committing.
 The optional item traits preserve uniqueness, material progression and
 stealability. Reads of those fields require an updated inventory pack.
+For material changes and removals by tag, pass
+`effects.inventoryChanges` as the third argument of both
+`inventory.validateChanges` and `inventory.apply`. The staged view copies
+only affected items and ID lists. Material changes respect occupied
+rune slots, update the price and reinsert unequipped goods using their
+grouping and stack limits. A merchant request is returned in
+`effects.openStores` for the UI. Changing worn gear, inventory splits
+that require a new event object, infinite-stock transfers and removing
+an item-granted party ability require additional host services.
 
 The optional creature fields include the UTC combatant type, event
 handler, disabled event IDs, saved rank, class ranks and facing. The
@@ -240,6 +249,11 @@ consequences. Paired alignment requires additional actor state.
   `AreaEffects::facings` carries desired directions to the movement
   controller. A staged change in appearance level requires the host
   renderer to update the corresponding materials.
+* Apply `requestedGameMode` at the next controller update, retaining
+  nonbase requests in the order in `queuedGameModes`. The script still
+  sees the current mode during the turn in which it requests another.
+  `pause` is an optional requested boolean. Combat auto-pause defaults
+  to off, matching the PC client option.
 * In the private trigger replay command, replace `--triggers` with
   `--attacks` to probe active, living party members against active,
   living hostile creatures. Use `--enemy-attacks` to reverse the parties
@@ -339,6 +353,14 @@ subactions to their highest-priority animations. Four had already
 signaled death. The x86-64 host completed 116 of 116 trigger probes
 and 51 of 54 dialogue walks. The three remaining Market walks reached
 item material changes and removal by tag.
+
+With stock, grouping and price data, the pack occupied 319,624 bytes.
+Passing `--tables "$WORK/rules.dvg"` after the effects argument to
+`dao_objects_tests` recalculated all 695 rune-free item prices. All
+matched their saved values. The updated x86-64 Market script replay
+completed all 48 walks, using 26 deterministic random words across two
+merchant turns. It produced two store requests. Neither request opens
+a shop in the command-line replay.
 
 Four isolated rounds per hostile pair in each Forest slot gave these
 x86-64 host results. The same deterministic streams were used in each

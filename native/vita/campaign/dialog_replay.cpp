@@ -18,7 +18,7 @@ struct Totals {
     unsigned owners{}, active{}, missing{}, walks{}, ended{}, unavailable{}, bounded{}, lines{}, options{};
     unsigned visible{}, instructions{}, scriptCount{}, plotReads{}, plotScripts{}, plotWrites{}, persistent{};
     unsigned actorSwitches{}, signals{}, missingText{}, digest{2166136261u};
-    unsigned randomWords{}, inventoryTurns{};
+    unsigned randomWords{}, inventoryTurns{}, stores{};
     std::map<std::string, unsigned> blocked;
     void mix(unsigned value) { digest = (digest ^ value) * 16777619u; }
 };
@@ -112,6 +112,7 @@ void walk(Totals &total, const Scripts &scripts, const TalkTables &talk, AreaCon
         total.signals += unsigned(effects.queued.size());
         total.randomWords += effects.randomConsumed;
         total.inventoryTurns += !effects.inventoryChanges.empty();
+        total.stores += unsigned(effects.openStores.size());
         for (unsigned n = 0; n < effects.randomConsumed; ++n) random.next();
         state.apply(effects.plotChanges);
         stats.apply(effects.propertyChanges);
@@ -268,7 +269,8 @@ int replayDialogs(int argc, char **argv)
                 "seen=%u actor_switches=%u deferred_signals=%u\n", total.instructions, total.scriptCount,
                 total.plotReads, total.plotScripts, total.plotWrites, total.persistent, total.actorSwitches,
                 total.signals);
-    std::printf("random_words=%u inventory_turns=%u\n",total.randomWords,total.inventoryTurns);
+    std::printf("random_words=%u inventory_turns=%u stores_requested=%u\n",
+                total.randomWords,total.inventoryTurns,total.stores);
     for (auto &[failure, count] : total.blocked) std::printf("blocked=%u %s\n", count, failure.c_str());
     if (restored) {
         std::printf("snapshot=%u unmatched=%u inactive=%u dead=%u\n", slot,unassigned,inactive,dead);

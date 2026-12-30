@@ -103,6 +103,7 @@ struct AreaContext {
     std::vector<unsigned> selected;
     unsigned hero{~0u}, controlled{~0u}, leader{~0u};
     int gameMode{};
+    int previousGameMode{-1}; // GETGAMEMODE while using the flying camera.
     // Query only, never move the player inside a script. Missing queries
     // cause an error when the command is executed.
     std::function<bool(const Transition &)> canEnter;
@@ -344,6 +345,11 @@ struct AreaEffects {
     std::optional<unsigned> nextCommandSequence;
     std::optional<unsigned> nextCombatRandom;
     std::optional<bool> pause;
+    // Base mode requests replace earlier base requests. Nonbase modes
+    // enter a FIFO. Current mode changes on the controller's next tick.
+    std::optional<int> requestedGameMode;
+    std::vector<int> queuedGameModes;
+    std::vector<unsigned> openStores;
     void applyLocals(unsigned object, Locals &target) const;
 };
 

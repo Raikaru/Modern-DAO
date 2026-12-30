@@ -220,6 +220,10 @@ void edits()
     ctx.inventory = &data;
     AreaEvent event{1,2};
     event.objects = {20,21,22,23};
+    auto storeEvent = event;
+    storeEvent.objects = {8,7,~0u};
+    check(Program().eventArg(0).call(447,1).eventArg(1).call(447,1).eventArg(2).call(447,1)
+          .run(ctx,storeEvent).openStores == std::vector<unsigned>{8},"Only stores open the merchant UI");
     check(Program().eventArg(1).call(291,1).record("price").run(ctx,event).locals[0].value == 150,
           "Script item value");
     auto changes = Program()

@@ -55,6 +55,15 @@ void events()
           "Command completion event");
     CombatState state;
     auto ctx = fixture(state);
+    auto modes = Program().integer(GM_COMBAT).call(530,1).call(529,0).record("during")
+        .integer(GM_DIALOG).call(530,1).integer(GM_FIXED).call(530,1).integer(GM_DEAD).call(530,1).run(ctx);
+    check(modes.locals[0].value == GM_EXPLORE && modes.requestedGameMode == GM_FIXED &&
+          modes.queuedGameModes == std::vector<int>{GM_DIALOG,GM_DEAD},"Deferred base and queued game modes");
+    ctx.previousGameMode = GM_COMBAT;
+    ctx.gameMode = GM_FLYCAM;
+    check(Program().call(529,0).record("camera").run(ctx).locals[0].value == GM_COMBAT,
+          "Previous mode during fly camera");
+    ctx.gameMode = GM_EXPLORE;
     auto projectile = added;
     projectile.creator = 12;
     projectile.vectors = {{3,4,0},{0,0,1}};
