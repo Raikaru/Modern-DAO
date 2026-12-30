@@ -99,13 +99,19 @@ def prepare(args):
         for source, target in text:
             shutil.copyfile(source, out / target)
             check_file(out / target)
-        for area, waypoint in route:
+        for index, (area, waypoint) in enumerate(route):
             check_file(areas / (area + ".daw"))
             command = [convert, "--game", game, "--out", scenes, "--resource", area,
-                       "--waypoint", waypoint, "--bc", "--packed-collision",
+                       "--bc", "--packed-collision",
                        "--player-lod", str(args.lod), "--max-texture", str(args.max_texture)]
-            if args.saved_player or args.with_companion:
-                command.extend(["--party-save", args.save[args.snapshot]])
+            if not index and args.saved_position:
+                # The converter verifies the area's layout and tag. Let
+                # it place both the leader and follower from that save.
+                command.extend(["--save", args.save[args.snapshot]])
+            else:
+                command.extend(["--waypoint", waypoint])
+                if args.saved_player or args.with_companion:
+                    command.extend(["--party-save", args.save[args.snapshot]])
             if args.saved_player:
                 command.append("--saved-player")
             if args.with_companion:
@@ -120,12 +126,17 @@ def prepare(args):
                 command.append("--allow-missing-actors")
             if args.placeables:
                 command.append("--placeables")
+            if args.combat_motions:
+                command.append("--combat-motions")
+            for motion in args.motion:
+                command.extend(["--motion", motion])
             if not args.keep_geometry:
                 command.append("--simplify")
             run(*command)
             for ext in (".bin", ".dav"):
                 check_file(scenes / (area + ext))
-        start = ("DAO-START-1", *route[0], args.snapshot, *args.state)
+        first, waypoint = route[0]
+        start = ("DAO-START-1", first, "-" if args.saved_position else waypoint, args.snapshot, *args.state)
         if args.area_actors:
             start += ("placed-actors",)
         (out / "start.txt").write_bytes((" ".join(map(str, start)) + "\n").encode("ascii"))
@@ -157,6 +168,10 @@ def main():
     parser.add_argument("--max-texture", type=int, choices=(64, 128, 256, 512, 1024, 2048), default=128)
     parser.add_argument("--keep-geometry", action="store_true", help="disable geometric simplification")
     parser.add_argument("--saved-player", action="store_true", help="read character art from the selected save")
+    parser.add_argument("--saved-position", action="store_true",
+                        help="start the first area at the saved player position instead of the listed waypoint")
+    parser.add_argument("--combat-motions", action="store_true", help="pack weapon actions and hit reactions")
+    parser.add_argument("--motion", action="append", default=[], help="additional animation row, node or resource")
     parser.add_argument("--with-companion", action="store_true")
     parser.add_argument("--area-actors", type=int, choices=range(1,13))
     parser.add_argument("--actor-instances", type=int, choices=range(1,53), metavar="1..52",
@@ -178,6 +193,10 @@ def main():
         parser.error("--inactive-actors requires --area-actors")
     if args.actor_instances and not args.area_actors:
         parser.error("--actor-instances requires --area-actors")
+    if args.saved_position and not args.saved_player:
+        parser.error("--saved-position requires --saved-player")
+    if len(args.motion) > 16 or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", name) for name in args.motion):
+        parser.error("expected at most 16 animation rows, nodes or resource names")
     if args.allow_missing_actors and not (args.with_companion or args.area_actors):
         parser.error("--allow-missing-actors requires --area-actors or --with-companion")
     if not re.fullmatch("[a-z]{2}-[a-z]{2}", args.language):

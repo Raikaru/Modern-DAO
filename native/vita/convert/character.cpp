@@ -474,6 +474,7 @@ void bakeAction(Pack &pack, const data::Installation &game, Word first, const Ri
 void Pack::character(const data::Installation &game, Word lod, Word maxSize)
 {
     Outfit outfit;
+    outfit.bodyLod=lod;
     // One elf equipment set independent of save-game inventory. The full
     // helmet avoids requiring custom head morphs or facial material layers.
     for (auto model : {"em_arm_lgta","em_glv_lgta","em_boo_lgta","em_hlf_s02a"}) {
@@ -561,6 +562,10 @@ static void skin(Pack &pack, const data::Installation &game, const Outfit &outfi
     for (const auto &[name,node] : outfit.morph)
         require(node.positions.empty() || applied.count(name),"Unused face morph stream");
     const float floor = bake(pack,first,base,palette,rest,loop,samples);
+    if (!pack.motionRequest.empty()) {
+        if (outfit.bodyLod==2) pack.meshes.at(first).flags |= bodyLod2;
+        if (outfit.bodyLod==3) pack.meshes.at(first).flags |= bodyLod3;
+    }
     for (const auto &action : actions) bakeAction(pack,game,first,base,palette,floor,action,weapons);
 }
 

@@ -308,8 +308,12 @@ Add `--combat-motions` to a `--resource` conversion to include a full-body
 attack and heavy hit reaction where the actor's animation trees provide
 them. Weapon class and equipped hand slots select the weapon tree. The
 appearance's combat and normal trees provide further clips. The converter
-uses `attk_v1` or `fire` for the attack and `hvydam` for the hit. A weapon
-on a sheath socket moves to its equipped hand socket during combat.
+uses `attk_v1` for a melee attack and `hvydam` for the hit. On a launcher
+tree with both `fire` and `aim`, it also resolves `aimloop` and
+`withdraw`. The load and release markers stay on their respective clips.
+A weapon on a sheath socket moves to its equipped hand socket during
+combat. Motion-enabled conversions carry the selected body detail level
+on the first mesh, including when the model falls back to full detail.
 
     dao_vita_convert --game "$GAME" --out "$OUT" --resource bed100ar_forest_clearing \
         --waypoint bed100wp_from_ruins --saved-player --party-save "$PARTY_SAVE" \

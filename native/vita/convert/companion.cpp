@@ -346,6 +346,7 @@ Outfit dressed(const Installation &game, const Equipment &equipped, Word lod, co
     result.appearance = type;
     result.gender = gender;
     result.weaponTree = weaponTree(items,equipped);
+    if (appearance.text(visual.type,0x5d092182)=="p") result.bodyLod=lod;
     const auto race = appearance.text(type,0x364f5082);
     auto sex = appearance.text(type,0x7b02eb1a);
     require(!race.empty() && (gender==1 || gender==2),"Missing character model prefix");
@@ -434,7 +435,10 @@ Outfit templateParts(const Installation &game, const Table &appearance, const Ap
                 part.model = headPartModel(part.model,slot,cover);
                 if (part.model.empty()) return;
             }
-            if (game.contains(part.model)) break;
+            if (game.contains(part.model)) {
+                if (!headPart) result.bodyLod=level;
+                break;
+            }
         }
         if (!game.contains(part.model) && cover!=HeadCover::full) part.model = resource(base,".mmh");
         if (!game.contains(part.model)) {
@@ -542,8 +546,15 @@ std::vector<MotionSource> motionSources(const Installation &game, const Outfit &
             sources.push_back({action,name,files.at(name),drawn || action!=Motion::named});
         };
         if (request.combat) {
-            add(Motion::attack,"attk_v1");
-            add(Motion::attack,"fire");
+            // A launcher draws from the weapon tree. Load, release and
+            // recovery can have separate tracks and event timelines.
+            if (files.count("fire") && files.count("aim")) {
+                add(Motion::attack,"fire");
+                for (const auto name : {"aim","aimloop","withdraw"}) add(Motion::named,name);
+            } else {
+                add(Motion::attack,"attk_v1");
+                add(Motion::attack,"fire");
+            }
             add(Motion::hit,"hvydam");
         }
         for (const auto &requested : request.names) {

@@ -35,6 +35,7 @@ struct Outfit {
     std::map<std::string,MorphNode> morph;
     Word appearance = data::nullRef, gender = 0;
     std::string weaponTree;
+    Word bodyLod = 0;
 };
 
 struct MotionSource {
