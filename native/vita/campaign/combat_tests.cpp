@@ -1171,6 +1171,18 @@ void perception()
     check(nearby.locals[0].value && nearby.locals[1].value && !nearby.locals[2].value &&
           nearby.locals[3].value,"Perceived group and hostility filters");
     seen.perceived[7].insert(5);
+    const auto listed = Program()
+        .integer(0).self().call(169,2).call(708,1).record("all")
+        .integer(1).self().call(169,2).call(708,1).record("enemies")
+        .integer(2).self().call(169,2).call(708,1).record("unused")
+        .self().call(446,1)
+        .integer(0).self().call(169,2).call(708,1).record("none")
+        .eventArg(1).self().call(166,2).record("refresh")
+        .integer(1).self().call(169,2).call(708,1).record("again")
+        .run(ctx,AttackOrder::player(5,7).pending());
+    check(listed.locals[0].value==1 && listed.locals[1].value==1 && !listed.locals[2].value &&
+          !listed.locals[3].value && listed.locals[4].value && listed.locals[5].value==1,
+          "Perceived creature lists must reflect the current script's changes");
     const auto cleared = Program()
         .self().call(446,1)
         .eventArg(1).self().call(170,2).record("old")

@@ -52,7 +52,7 @@ enum AreaCommand {
     GetTacticTargetType = 775, GetTacticCondition = 776, GetTacticCommand = 777,
     GetTacticCommandParam = 778, GetTacticTargetObject = 372, GetTacticConditionObject = 373,
     GetTacticCommandItem = 374,
-    IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165,
+    IsPerceivingHostile = 164, IsPartyPerceivingHostile = 165, PerceivedCreatures = 169,
     IsPerceiving = 170, PlayOverlayAnimation = 196,
     IsImmortal = 219, GetCanDiePermanently = 184, SpawnBodyBag = 672,
     EffectVisual = 635, SetCombatState = 525, GetAbilitiesDueToAreas = 389,
@@ -2517,6 +2517,28 @@ public:
                     [&](const Object &member) { return perceivingHostile(member.id); });
             }
             vm.StackPushInteger(result);
+            break;
+        }
+        case PerceivedCreatures: {
+            arity(2);
+            const auto observer = object();
+            const int mode = integer();
+            ScriptArray::ObjectArray ids;
+            if ((mode == 0 || mode == 1) && creature(observer)) {
+                if (!context.perception) throw UnsupportedScript("Missing observer perception state");
+                std::set<unsigned> contacts;
+                const auto it = context.perception->perceived.find(observer);
+                if (it != context.perception->perceived.end()) contacts = it->second;
+                for (const auto &edit : out.perception) {
+                    if (edit.observer != observer) continue;
+                    if (edit.clears()) contacts.clear();
+                    else if (edit.remembered) contacts.insert(edit.target);
+                }
+                for (const auto id : contacts)
+                    if (!mode || hostile(observer,id)) ids.push_back(id);
+            }
+            ScriptArray result(&ids);
+            if (!vm.StackPushArray(&result)) invalid();
             break;
         }
         case IsPerceiving: {

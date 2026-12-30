@@ -48,6 +48,10 @@ void abilityLocation()
         return name=="ShowSpecialMoveFloaties" ? "0" : "";
     };
     check(!displays(),"Custom special move notification");
+    const auto swap=Program().integer(0).integer(1).integer(-1).call(162,1)
+        .self().call(533,4).record("swap").run(ctx,event);
+    check(swap.orders.at(0).command.type==ScriptConst::COMMAND_TYPE_SWITCH_WEAPON_SETS &&
+          swap.orders.at(0).command.integers.at(0)==-1,"Switch to next weapon set");
     auto trails=Program().integer(1).self().call(185,2);
     check(trails.run(ctx,event).actorUpdates.at(5).weaponTrail==true,"Enable attack trails");
     check(trails.integer(0).self().call(185,2).run(ctx,event).actorUpdates.at(5).weaponTrail==false,
