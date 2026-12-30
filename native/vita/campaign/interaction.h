@@ -15,6 +15,12 @@ struct Appearance {
     int baseType{};
     std::string table;
 };
+// An area's original GFF record number is stable across loads. A live
+// object id, a tag or a repeated creature template isn't unique here.
+struct InstanceName {
+    unsigned ref{~0u};
+    std::string literal;
+};
 struct UseOrder {
     int command{}, queuePosition{}, action{};
     unsigned actor{}, target{};
@@ -27,6 +33,8 @@ struct Interactions {
     std::map<std::string, std::vector<InteractionState>> states;
     std::map<int, std::vector<int>> rowIds;
     std::vector<std::string> areas;
+    std::map<std::string,std::map<unsigned,InstanceName>> names;
+    const InstanceName *displayName(const std::string &area, unsigned record) const;
 
     // Use the currently active object's state. The caller supplies live
     // object IDs, party, property reads, random stream and area lookup.

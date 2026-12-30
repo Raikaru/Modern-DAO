@@ -296,6 +296,21 @@ void areaScripts()
         reject([&] { Interactions::decode(Bytes(data.begin(), data.begin()+size)); });
     data.push_back(0);
     reject([&] { Interactions::decode(data); });
+    pack.areas = {"court","village"};
+    const auto unnamedSize = pack.encode().size();
+    pack.names["court"][3] = {707,{}};
+    pack.names["village"][3] = {~0u,"Guard"};
+    const auto named = pack.encode();
+    const auto view = Interactions::decode(named);
+    check(view.encode() == named && view.displayName("court",3)->ref == 707);
+    check(view.displayName("village",3)->literal == "Guard");
+    check(!view.displayName("court",4) && !view.displayName("ruins",3));
+    for (size_t i = unnamedSize+1; i < named.size(); ++i)
+        reject([&] { Interactions::decode(Bytes(named.begin(),named.begin()+i)); });
+    pack.names["village"][3].literal = "\xc0\x81";
+    reject([&] { pack.encode(); });
+    pack.names["village"][3].literal.clear();
+    reject([&] { pack.encode(); });
 }
 
 void moduleScripts()

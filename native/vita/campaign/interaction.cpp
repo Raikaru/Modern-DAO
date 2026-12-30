@@ -1,5 +1,6 @@
 #include "interaction.h"
 #include "pack_io.h"
+#include "utf.h"
 #include "Game/ScriptConstants.h"
 
 #include <algorithm>
@@ -8,7 +9,16 @@
 namespace dao::vita::campaign {
 namespace {
 constexpr unsigned magic = 0x31415644; // DVA1
+constexpr unsigned nameTable = 0x314d414e; // NAM1
 using binary::require;
+
+void validateName(const InstanceName &value)
+{
+    require(value.literal.size() <= 4096 && value.literal.find('\0') == std::string::npos);
+    require(!value.literal.empty() || (value.ref && value.ref != ~0u));
+    std::u16string units;
+    detail::appendUtf8(units,value.literal);
+}
 
 void populate(ScriptObject &target, const world::Area &area, const world::Object &row, int type)
 {
@@ -191,6 +201,14 @@ AreaEffects Interactions::crossing(const world::Area &area, const world::Object 
     return scripts.dispatch(context, {type, creator, {0}, creator, {context.owner.id}});
 }
 
+const InstanceName *Interactions::displayName(const std::string &area, unsigned record) const
+{
+    const auto found = names.find(area);
+    if (found == names.end()) return nullptr;
+    const auto row = found->second.find(record);
+    return row == found->second.end() ? nullptr : &row->second;
+}
+
 world::Bytes Interactions::encode() const
 {
     binary::Writer out;
@@ -220,6 +238,25 @@ world::Bytes Interactions::encode() const
         out.number(id);
         out.count(rows);
         for (int row : rows) out.number(row);
+    }
+    // Optional so existing DVA1 packs round-trip unchanged. This belongs
+    // with the localized interaction data, separate from script locals.
+    if (!names.empty()) {
+        require(names.size() <= areas.size());
+        out.number(nameTable);
+        out.count(names);
+        for (const auto &[area,rows] : names) {
+            require(std::binary_search(areas.begin(),areas.end(),area));
+            require(!rows.empty() && rows.size() <= 65536);
+            out.write(area);
+            out.count(rows);
+            for (const auto &[record,value] : rows) {
+                validateName(value);
+                out.number(record);
+                out.number(value.ref);
+                out.write(value.literal);
+            }
+        }
     }
     require(out.bytes.size() <= binary::maximumSize);
     return std::move(out.bytes);
@@ -259,6 +296,21 @@ Interactions Interactions::decode(const world::Bytes &bytes)
         auto [it, inserted] = result.rowIds.try_emplace(id);
         require(inserted);
         for (auto k = in.count(65536); k; --k) it->second.push_back(int(in.number()));
+    }
+    if (in.pos != bytes.size()) {
+        require(in.number() == nameTable);
+        for (auto n = in.count(unsigned(result.areas.size()),1); n; --n) {
+            const auto area = in.text();
+            require(std::binary_search(result.areas.begin(),result.areas.end(),area));
+            auto [it,inserted] = result.names.try_emplace(area);
+            require(inserted);
+            for (auto k = in.count(65536,1); k; --k) {
+                const auto record = in.number();
+                InstanceName value{in.number(),in.read<std::string>(4096)};
+                validateName(value);
+                require(it->second.emplace(record,std::move(value)).second);
+            }
+        }
     }
     require(in.pos == bytes.size());
     return result;

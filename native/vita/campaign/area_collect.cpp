@@ -1,5 +1,7 @@
 #include "campaign/interaction.h"
+#include "convert/gff3.h"
 #include "tables.h"
+#include "utf.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -62,18 +64,62 @@ void readTables(const Installation &game, Interactions &out)
     }
 }
 
+// CCObject::ReadFields reads LocName first from the template, then from
+// the placement. A present but empty placement supersedes its template.
+std::optional<InstanceName> locName(const convert::Gff3 &file, Word record)
+{
+    const auto fields = file.record(record);
+    const auto it = fields.find("LocName");
+    if (it == fields.end()) return {};
+    if (it->second.word(0) != 12) throw std::runtime_error("Expected localized placement name");
+    const std::size_t offset = it->second.word(8);
+    const auto span = file.values.sub(offset+4,file.values.word(offset));
+    InstanceName value{span.word(0),{}};
+    if (span.word(4)) {
+        const auto size = span.word(12);
+        if (size > 2048) throw std::runtime_error("Placement name exceeds limit");
+        detail::Text text;
+        for (unsigned char ch : span.ascii(16,size)) {
+            if (!ch) break;
+            text.push(ch);
+        }
+        value.literal = text.take();
+        value.ref = ~0u;
+    }
+    return value;
+}
+
 void collectAreas(const Installation &game, const std::string &dir, Interactions &out)
 {
     std::set<std::string> handlers{"trigger_core","placeable_core"};
+    std::map<std::string,std::optional<InstanceName>> templates;
     for (const auto &file : std::filesystem::directory_iterator(dir)) {
         if (!file.is_regular_file() || file.path().extension() != ".daw") continue;
         const auto name = file.path().stem().string();
         if (!game.contains(name + ".are")) throw std::runtime_error("Unknown area file");
         const auto area = world::Area::read(dir, name);
         out.areas.push_back(name);
-        for (auto &obj : area.objects)
+        const auto bytes = game.read(name + ".are");
+        const convert::Gff3 placements(bytes,"ARE V3.2");
+        for (auto &obj : area.objects) {
             if (area.configuredLink(obj) && obj.script)
                 handlers.insert(std::string(area.text(obj.script)));
+            const bool creature = obj.type == world::Type::creature;
+            if (!creature && obj.type != world::Type::placeable) continue;
+            auto label = locName(placements,obj.record);
+            if (!label && obj.resource) {
+                const auto fileName = std::string(area.text(obj.resource)) + (creature ? ".utc" : ".utp");
+                auto [entry,fresh] = templates.try_emplace(fileName);
+                if (fresh && game.contains(fileName)) {
+                    const auto source = game.read(fileName);
+                    const convert::Gff3 definition(source,creature ? "UTC V3.2" : "UTP V3.2");
+                    entry->second = locName(definition,0);
+                }
+                label = entry->second;
+            }
+            if (label && (!label->literal.empty() || (label->ref && label->ref != ~0u)))
+                out.names[name].emplace(obj.record,std::move(*label));
+        }
     }
     if (out.areas.empty()) throw std::runtime_error("No converted areas");
     std::sort(out.areas.begin(), out.areas.end());
