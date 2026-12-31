@@ -150,6 +150,28 @@ static SDL_Window *window(Surface p)
     return static_cast<SDL_Window *>(p);
 }
 
+// The renderer stretches the game's image over the whole window, which is the
+// desktop in full screen. The game works in its own resolution, so mouse
+// positions have to be converted between the two.
+void gameSize(int &w, int &h)
+{
+    w = g_ClientOptions->resolutionWidth.Get();
+    h = g_ClientOptions->resolutionHeight.Get();
+    if (w < 320 || w > 8192)
+        w = 1280;
+    if (h < 200 || h > 8192)
+        h = 800;
+}
+Point toGame(SDL_Window *w, int x, int y)
+{
+    int ww = 0, wh = 0, gw, gh;
+    SDL_GetWindowSize(w, &ww, &wh);
+    gameSize(gw, gh);
+    if (ww <= 0 || wh <= 0)
+        return {x, y};
+    return {x * gw / ww, y * gh / wh};
+}
+
 class Host final : public Display
 {
     bool captured = false;
@@ -183,8 +205,10 @@ class Host final : public Display
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
             {
                 raw->SetCursorInside(true);
-                const Point position =
-                    e.type == SDL_MOUSEMOTION ? Point{e.motion.x, e.motion.y} : Point{e.button.x, e.button.y};
+                auto *from = SDL_GetWindowFromID(e.type == SDL_MOUSEMOTION ? e.motion.windowID : e.button.windowID);
+                const int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x;
+                const int y = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
+                const Point position = from ? toGame(from, x, y) : Point{x, y};
                 raw->SetHeldCursorPoint(SDL_GetRelativeMouseMode() ? Point{-1, -1} : position);
             }
             if (e.type == SDL_TEXTINPUT)
@@ -252,6 +276,8 @@ class Host final : public Display
             return false;
         int x = 0, y = 0, w, h;
         SDL_GetWindowSize(window(s), &w, &h);
+        if (area == Area::Client)
+            gameSize(w, h);
         if (area == Area::Outer)
             SDL_GetWindowPosition(window(s), &x, &y);
         out = {x, y, x + w, y + h};
@@ -317,14 +343,19 @@ class Host final : public Display
     {
         if (!s)
             return false;
-        SDL_GetMouseState(&p.x, &p.y);
+        int x = 0, y = 0;
+        SDL_GetMouseState(&x, &y);
+        p = toGame(window(s), x, y);
         return true;
     }
     bool warp(Surface s, Point p) override
     {
         if (!s)
             return false;
-        SDL_WarpMouseInWindow(window(s), p.x, p.y);
+        int ww = 0, wh = 0, gw, gh;
+        SDL_GetWindowSize(window(s), &ww, &wh);
+        gameSize(gw, gh);
+        SDL_WarpMouseInWindow(window(s), p.x * ww / gw, p.y * wh / gh);
         return true;
     }
     bool clip(const Bounds *region) override
@@ -375,11 +406,8 @@ class LinuxPlatform final : public Eclipse::IPlatform
     {
         if (handle)
             return true;
-        int w = g_ClientOptions->resolutionWidth.Get(), h = g_ClientOptions->resolutionHeight.Get();
-        if (w < 320 || w > 8192)
-            w = 1280;
-        if (h < 200 || h > 8192)
-            h = 800;
+        int w, h;
+        gameSize(w, h);
         fprintf(stderr, "Creating SDL Vulkan window %dx%d\n", w, h);
         handle = SDL_CreateWindow("Modern DAO | Linux engine", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
                                   SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN);
