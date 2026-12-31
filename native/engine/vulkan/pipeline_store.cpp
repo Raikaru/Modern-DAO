@@ -7,13 +7,19 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#ifdef _WIN32
+#include <fstream>
+#include <process.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace dao::gfx::game::store {
 namespace {
 namespace fs = std::filesystem;
+#ifndef _WIN32
 struct File {
     int fd;
     explicit File(int n) : fd(n) {}
@@ -21,12 +27,18 @@ struct File {
     File &operator=(const File &) = delete;
     ~File() { if (fd >= 0) ::close(fd); }
 };
+#endif
 
 fs::path directory()
 {
     if (const char *enabled = std::getenv("DAO_VK_PIPELINE_CACHE"); enabled && !std::strcmp(enabled, "0"))
         return {};
     fs::path root;
+#ifdef _WIN32
+    if (const wchar_t *local = _wgetenv(L"LOCALAPPDATA")) root = local;
+    return root.is_absolute() ? root / "modern-dao" : fs::path{};
+}
+#else
     if (const char *xdg = std::getenv("XDG_CACHE_HOME")) root = xdg;
     if (!root.is_absolute()) {
         const char *home = std::getenv("HOME");
@@ -35,17 +47,20 @@ fs::path directory()
     }
     return root / "modern-dao";
 }
+#endif
 
 std::string filename(const VkPhysicalDeviceProperties &gpu)
 {
     return "pipelines-" + std::to_string(gpu.vendorID) + "-" + std::to_string(gpu.deviceID) + ".bin";
 }
 
+#ifndef _WIN32
 bool owned(const File &file, mode_t type, struct stat &s)
 {
     return file.fd >= 0 && !fstat(file.fd, &s) && (s.st_mode & S_IFMT) == type &&
            s.st_uid == geteuid() && !(s.st_mode & (S_IWGRP | S_IWOTH));
 }
+#endif
 
 bool compatible(const VkPhysicalDeviceProperties &gpu, const Blob &bytes)
 {
@@ -67,6 +82,44 @@ Header header(const VkPhysicalDeviceProperties &gpu, const Blob &bytes)
 }
 } // namespace
 
+#ifdef _WIN32
+// The profile folder belongs to the signed-in user, so no ownership checks.
+Blob load(const VkPhysicalDeviceProperties &gpu) noexcept
+try {
+    const auto path = directory();
+    if (path.empty()) return {};
+    std::ifstream file(path / filename(gpu), std::ios::binary | std::ios::ate);
+    if (!file) return {};
+    const auto size = static_cast<std::size_t>(file.tellg());
+    if (size <= sizeof(Header) || size > limit + sizeof(Header)) return {};
+    Header h{};
+    Blob bytes(size - sizeof(h));
+    file.seekg(0);
+    if (!file.read(reinterpret_cast<char *>(&h), sizeof(h)) ||
+        !file.read(reinterpret_cast<char *>(bytes.data()), bytes.size()) ||
+        !compatible(gpu, bytes) || h != header(gpu, bytes)) return {};
+    return bytes;
+} catch (...) { return {}; }
+
+bool save(const VkPhysicalDeviceProperties &gpu, const Blob &bytes) noexcept
+try {
+    const auto path = directory();
+    if (path.empty() || !compatible(gpu, bytes)) return false;
+    fs::create_directories(path);
+    const auto name = path / filename(gpu);
+    auto temp = name;
+    temp += "." + std::to_string(_getpid()) + ".tmp";
+    const Header h = header(gpu, bytes);
+    {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        file.write(reinterpret_cast<const char *>(&h), sizeof(h));
+        file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+        if (!file) return false;
+    }
+    fs::rename(temp, name);
+    return true;
+} catch (...) { return false; }
+#else
 Blob load(const VkPhysicalDeviceProperties &gpu) noexcept
 try {
     const auto path = directory();
@@ -107,4 +160,5 @@ try {
     unlinkat(dir.fd, temp.c_str(), 0);
     return false;
 } catch (...) { return false; }
+#endif
 } // namespace dao::gfx::game::store

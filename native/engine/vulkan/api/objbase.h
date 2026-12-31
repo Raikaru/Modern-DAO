@@ -1,7 +1,7 @@
-#pragma once
 #ifdef _WIN32
 #include_next <objbase.h>
 #else
+#pragma once
 #include "windows.h"
 #define DECLARE_INTERFACE(t) struct t
 #define DECLARE_INTERFACE_(t,b) struct t : public b

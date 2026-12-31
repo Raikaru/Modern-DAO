@@ -111,7 +111,7 @@ class Device final : public Object<IDirect3DDevice9, IID_IDirect3DDevice9> {
 public:
     Device(IDirect3D9 *parent, D3DDEVICE_CREATION_PARAMETERS info, const D3DPRESENT_PARAMETERS &p)
         : context(std::make_shared<Context>(this, p.BackBufferWidth, p.BackBufferHeight,
-                  static_cast<SDL_Window *>(p.hDeviceWindow ? p.hDeviceWindow : info.hFocusWindow),
+                  reinterpret_cast<SDL_Window *>(p.hDeviceWindow ? p.hDeviceWindow : info.hFocusWindow),
                   p.PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE)),
           creation(info), params(p) {
         api.bind(parent);
@@ -357,7 +357,7 @@ public:
         state.samplers[i][t] = v;
         return D3D_OK;
     }
-    HRESULT ValidateDevice(DWORD *passes) override { return get(passes, 1u); }
+    HRESULT ValidateDevice(DWORD *passes) override { return get(passes, DWORD(1)); }
     HRESULT DrawPrimitive(D3DPRIMITIVETYPE type, UINT first, UINT n) override {
         return draw({type, n, int(first)});
     }

@@ -264,7 +264,7 @@ protected:
 public:
     Storage storage;
     Sampled(Shared c, Storage t) : Resource<Interface, id, type>(c), storage(std::move(t)) {}
-    DWORD SetLOD(DWORD lod) override { return std::exchange(storage->lod, std::min(lod, storage->levels - 1)); }
+    DWORD SetLOD(DWORD lod) override { return std::exchange(storage->lod, std::min<DWORD>(lod, storage->levels - 1)); }
     DWORD GetLOD() override { return storage->lod; }
     DWORD GetLevelCount() override { return storage->usage & D3DUSAGE_AUTOGENMIPMAP ? 1 : storage->levels; }
     HRESULT SetAutoGenFilterType(D3DTEXTUREFILTERTYPE t) override { filter = t; return D3D_OK; }

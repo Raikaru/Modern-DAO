@@ -27,13 +27,13 @@ unsigned vertexCount(const Batch &b)
 
 VkRect2D clipped(const D3DVIEWPORT9 &v, VkExtent2D extent, const RECT *clip)
 {
-    int x = v.X, y = v.Y, right = std::min(v.X + v.Width, extent.width),
-        bottom = std::min(v.Y + v.Height, extent.height);
+    int x = v.X, y = v.Y, right = std::min<std::uint32_t>(v.X + v.Width, extent.width),
+        bottom = std::min<std::uint32_t>(v.Y + v.Height, extent.height);
     if (clip) {
-        x = std::max(x, clip->left);
-        y = std::max(y, clip->top);
-        right = std::min(right, clip->right);
-        bottom = std::min(bottom, clip->bottom);
+        x = std::max<int>(x, clip->left);
+        y = std::max<int>(y, clip->top);
+        right = std::min<int>(right, clip->right);
+        bottom = std::min<int>(bottom, clip->bottom);
     }
     return {{x, y}, {unsigned(std::max(0, right - x)), unsigned(std::max(0, bottom - y))}};
 }

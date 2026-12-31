@@ -72,9 +72,9 @@ VkBlendFactor factor(DWORD v, bool alpha)
     }
 }
 
-VkCompareOp compare(DWORD value) { return VkCompareOp(std::clamp(value, 1u, 8u) - 1); }
-VkStencilOp stencil(DWORD value) { return VkStencilOp(std::clamp(value, 1u, 8u) - 1); }
-VkBlendOp blend(DWORD value) { return VkBlendOp(std::clamp(value, 1u, 5u) - 1); }
+VkCompareOp compare(DWORD value) { return VkCompareOp(std::clamp<DWORD>(value, 1, 8) - 1); }
+VkStencilOp stencil(DWORD value) { return VkStencilOp(std::clamp<DWORD>(value, 1, 8) - 1); }
+VkBlendOp blend(DWORD value) { return VkBlendOp(std::clamp<DWORD>(value, 1, 5) - 1); }
 
 VkSamplerAddressMode address(DWORD mode)
 {
@@ -211,7 +211,7 @@ VkSampler Campaign::Impl::sampler(unsigned index, const Sampling &state, unsigne
     ci.magFilter = state[D3DSAMP_MAGFILTER] >= D3DTEXF_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     ci.mipmapMode = state[D3DSAMP_MIPFILTER] == D3DTEXF_LINEAR ?
         VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    ci.minLod = float(std::max(lod, state[D3DSAMP_MAXMIPLEVEL]));
+    ci.minLod = float(std::max<DWORD>(lod, state[D3DSAMP_MAXMIPLEVEL]));
     ci.maxLod = state[D3DSAMP_MIPFILTER] == D3DTEXF_NONE ? ci.minLod : std::max(ci.minLod, 16.0f);
     ci.mipLodBias = std::clamp(value(state[D3DSAMP_MIPMAPLODBIAS]), -limits.maxSamplerLodBias, limits.maxSamplerLodBias);
     ci.anisotropyEnable = features.samplerAnisotropy && state[D3DSAMP_MINFILTER] == D3DTEXF_ANISOTROPIC;
@@ -343,7 +343,7 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         for (unsigned i = 1; i < targets.colors.size(); ++i)
             if (!targets.colors[i]) options.colors &= ~(1u << i);
         if (r[D3DRS_ALPHATESTENABLE]) {
-            options.alphaFunction = std::clamp(r[D3DRS_ALPHAFUNC], 1u, 8u);
+            options.alphaFunction = std::clamp<DWORD>(r[D3DRS_ALPHAFUNC], 1, 8);
             options.alphaReference = r[D3DRS_ALPHAREF] & 255;
         }
         stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
