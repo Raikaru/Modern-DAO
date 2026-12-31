@@ -96,7 +96,7 @@ Startup startNewGame(const Module &definition, AreaContext context, unsigned pla
             throw UnsupportedScript("Module startup changed another object's locals");
         effects.applyLocals(context.module.id, context.module.locals);
         result.hostility.apply(effects.groupChanges);
-        result.plots.apply(effects.plotChanges);
+        result.plots.apply(effects.plotChanges,context.plots);
         result.minimapLinks.insert(result.minimapLinks.end(), effects.minimapLinks.begin(),
                                    effects.minimapLinks.end());
         if (effects.randomConsumed > context.random.size()) throw std::runtime_error("Random stream exhausted");

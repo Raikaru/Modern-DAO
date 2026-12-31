@@ -313,3 +313,15 @@ actions, cutscenes, equipment changes, audio and PC save export remain
 incomplete. Unsupported commands are reported as limitations. A loaded
 scene or a successful interaction alone does not establish campaign
 playability or sustained frame rate.
+
+
+## Quest journal
+
+When the plot pack carries quest text, the pause menu ends with `Journal`.
+It lists open quests and then completed ones, and Cross shows the current
+text. Entries follow flag changes in the order they happen, as the original
+`PlotManager` and `Journal` do, and are kept in area saves. A pack collected
+before the quest section existed shows no journal. Quest alerts, the active
+quest, map destinations, codex entries and quest group headings are not
+implemented. It passed a desktop save and load with stand-in quest text, but has not run
+with real quest text or on a Vita.

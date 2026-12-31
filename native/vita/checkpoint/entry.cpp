@@ -274,6 +274,31 @@ class EntryCodec : public Records<EntryCodec,true> {
             }
         }
     }
+    void put(c::QuestEntry &v) { fields(v.guid,v.flag,v.completed,v.orphan); }
+    void questExtension(Session &s)
+    {
+        constexpr unsigned marker=0x31474c51; // QLG1
+        auto &entries=s.livePlots.quests.entries;
+        unsigned tag=marker;
+        if (reading()) {
+            // Starting the campaign may already have opened quests. The
+            // image replaces them, and no section means there were none.
+            entries.clear();
+            if (pos==bytes.size()) return;
+            word(tag);
+            if (tag!=marker) { pos-=4; return; }
+        } else {
+            if (entries.empty()) return;
+            word(tag);
+        }
+        put(entries);
+        std::set<std::string> seen;
+        for (const auto &entry : entries) {
+            const auto *plot=s.files.plots.find(entry.guid);
+            wire::require(plot && plot->entryType==1 && plot->flags.count(entry.flag) &&
+                          seen.insert(entry.guid).second);
+        }
+    }
     void put(Session::State &v)
     {
         fields(v.id,v.ids,v.states,v.interactive,v.active,v.positions,v.locals,v.plotGivers,
@@ -329,6 +354,7 @@ class EntryCodec : public Records<EntryCodec,true> {
         fields(page,selection);
         areaExtension(s,0x314c4850,&Session::State::placeableHealth); // PHL1
         areaExtension(s,0x314c5441,&Session::State::atmosphere);     // ATL1
+        questExtension(s);
         if (reading()) {
             Orders::Update update;
             update.sequence=sequence;

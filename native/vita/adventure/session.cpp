@@ -663,7 +663,7 @@ void Session::apply(unsigned owner, campaign::AreaEffects effects, Orders::Updat
     }
     if (statistics) statistics->apply(effects.propertyChanges);
     for (const auto &[id,value] : effects.plotGivers) state.plotGivers[id]=value;
-    livePlots.apply(effects.plotChanges);
+    livePlots.apply(effects.plotChanges,&files.plots);
     totals.plotChanges+=unsigned(effects.plotChanges.size());
     seen.insert(effects.seenLines.begin(),effects.seenLines.end());
     if (talking && talking->cursor.ambient()) {

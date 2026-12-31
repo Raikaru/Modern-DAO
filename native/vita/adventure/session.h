@@ -271,7 +271,8 @@ private:
     std::map<unsigned,std::size_t> mapDefinitions;
     enum class Menu { none, pause, roster, picker, atlas, travel, message, answers, info,
                       inventoryIndex, inventoryList, inventoryDetail,
-                      speech, responses, readResponse, attackTargets, defeat };
+                      speech, responses, readResponse, attackTargets, defeat,
+                      journal, journalEntry };
     ui::Panel panel;
     Menu menu=Menu::none;
     std::vector<unsigned> choices;
@@ -441,6 +442,9 @@ private:
     void speech();
     void responses();
     void selectResponse(unsigned id);
+    void journalMenu();
+    void journalText(unsigned entry);
+    bool hasJournal() const;
     void partyMenu(bool picking);
     void inventoryMenu(std::size_t selected);
     void itemList(std::size_t page,std::size_t selected);

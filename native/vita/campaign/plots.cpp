@@ -21,6 +21,81 @@ bool Plot::hasQuestData() const
     return false;
 }
 
+namespace {
+bool sameResource(std::string_view a, std::string_view b)
+{
+    auto lower=[](char c) { return c>='A' && c<='Z' ? char(c-'A'+'a') : c; };
+    if (a.size()!=b.size()) return false;
+    for (std::size_t i=0;i<a.size();++i) if (lower(a[i])!=lower(b[i])) return false;
+    return true;
+}
+
+// A parent that is not itself a quest names a journal group.
+const Plot *parentQuest(const Plots &plots, const Plot &plot)
+{
+    if (plot.parent.empty()) return nullptr;
+    for (const auto &[guid,other] : plots.definitions)
+        if (other.entryType==1 && sameResource(other.resource,plot.parent)) return &other;
+    return nullptr;
+}
+} // namespace
+
+const QuestEntry *QuestLog::find(std::string_view guid) const
+{
+    for (const auto &entry : entries) if (entry.guid==guid) return &entry;
+    return nullptr;
+}
+
+void QuestLog::apply(const Plots &plots, const PlotChange &op)
+{
+    if (!op.value || op.previous) return;
+    const auto *plot=plots.find(op.guid);
+    if (!plot || plot->entryType!=1) return;
+    const auto flag=plot->flags.find(unsigned(op.flag));
+    if (flag==plot->flags.end()) return;
+    const bool text=flag->second.journal!=0 && flag->second.journal!=~0u;
+    const auto at=[&](const std::string &guid) {
+        std::size_t i=0;
+        while (i<entries.size() && entries[i].guid!=guid) ++i;
+        return i;
+    };
+    auto index=at(plot->guid);
+    if (index<entries.size() && entries[index].completed) return;
+
+    const auto *parent=parentQuest(plots,*plot);
+    const auto *listed=parent ? find(parent->guid) : nullptr;
+    const bool open=!parent || (listed && !listed->orphan && !listed->completed);
+    if (text) {
+        const bool added=index==entries.size();
+        if (added) entries.push_back({plot->guid,flag->first,false,!open});
+        else {
+            entries[index].flag=flag->first;
+            if (open) entries[index].orphan=false;
+        }
+        // A quest that appears adopts the sub-quests waiting for it.
+        if (open) for (auto &entry : entries) {
+            if (!entry.orphan) continue;
+            const auto *child=plots.find(entry.guid);
+            if (child && sameResource(child->parent,plot->resource)) entry.orphan=false;
+        }
+    }
+    if (!open || !flag->second.endsQuest || index==entries.size()) return;
+    entries[index].completed=true;
+    if (parent) return;
+    // Ending a main quest closes everything under it. A second pass
+    // picks up sub-quests of sub-quests whatever order they arrived in.
+    for (bool changed=true;changed;) {
+        changed=false;
+        for (auto &entry : entries) {
+            if (entry.completed || entry.orphan) continue;
+            const auto *child=plots.find(entry.guid);
+            const auto *above=child ? parentQuest(plots,*child) : nullptr;
+            const auto *done=above ? find(above->guid) : nullptr;
+            if (done && done->completed) entry.completed=changed=true;
+        }
+    }
+}
+
 const Plot *Plots::byResource(std::string_view name) const
 {
     for (auto &[guid, plot] : definitions) if (plot.resource == name) return &plot;

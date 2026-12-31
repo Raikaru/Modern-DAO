@@ -30,14 +30,35 @@ struct PlotChange {
     unsigned owner;
     bool previous, value;
 };
+struct Plots;
+// One journal line. An orphan is a sub-quest whose parent quest is not
+// open yet: it is remembered and stays hidden until the parent appears.
+struct QuestEntry {
+    std::string guid;
+    unsigned flag{};
+    bool completed{}, orphan{};
+};
+// Built from flag changes in the order they happen, following
+// PlotManager::SetPlotFlag and Journal::UpdateEntry and CompletePlot.
+// The highest set flag says nothing about which text is current.
+struct QuestLog {
+    std::vector<QuestEntry> entries; // oldest first
+    void apply(const Plots &, const PlotChange &);
+    const QuestEntry *find(std::string_view guid) const;
+};
+
 // Only low flags persist. Computed flags still produce notifications
 // and script events, but never occupy bits in the four saved words.
 struct PlotState {
     std::map<std::pair<std::string, int>, bool> values;
-    void apply(const std::vector<PlotChange> &changes)
+    QuestLog quests;
+    // Without definitions only the flags are kept.
+    void apply(const std::vector<PlotChange> &changes, const Plots *definitions = nullptr)
     {
-        for (const auto &op : changes)
+        for (const auto &op : changes) {
             if (unsigned(op.flag) < 128) values[{op.guid,op.flag}] = op.value;
+            if (definitions) quests.apply(*definitions,op);
+        }
     }
 };
 

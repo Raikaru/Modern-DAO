@@ -255,7 +255,7 @@ void Session::confirmHero(const creation::Draft &draft,bool deferScene)
         if (e.nextEffectId) context.nextEffectId=effects.nextId=*e.nextEffectId;
         stats.apply(e.propertyChanges);
         groups.apply(e.groupChanges);
-        plots.apply(e.plotChanges);
+        plots.apply(e.plotChanges,&files.plots);
         regions.apply(e.map,{});
         account(progress,e);
         for (auto &event : e.queued) {

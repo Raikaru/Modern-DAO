@@ -1427,8 +1427,77 @@ void queuedUse()
 }
 } // namespace
 
+void questLog()
+{
+    Plots data;
+    auto add=[&](char id, const char *resource, const char *parent) -> Plot & {
+        const std::string guid(32,id);
+        auto &plot=data.definitions[guid];
+        plot.guid=guid;
+        plot.resource=resource;
+        plot.parent=parent;
+        plot.name=20;
+        plot.entryType=1;
+        plot.flags[0]={"start",0,100,false};
+        plot.flags[1]={"later",0,101,false};
+        plot.flags[2]={"silent",0,~0u,false};
+        plot.flags[3]={"done",0,103,true};
+        plot.flags[200]={"computed",0,104,false};
+        return plot;
+    };
+    add('1',"main","a_group");
+    add('2',"side","Main");
+    add('3',"deeper","side");
+    const std::string main(32,'1'), side(32,'2'), deeper(32,'3');
+
+    const auto bytes=data.encode();
+    const auto plots=Plots::decode(bytes);
+    check(plots.encode()==bytes && plots.find(side)->parent=="Main");
+    check(plots.find(main)->flags.at(3).endsQuest && plots.find(main)->flags.at(1).journal==101);
+    // A pack without quest text keeps the old layout.
+    auto plain=data;
+    for (auto &[guid,plot] : plain.definitions) {
+        plot.parent.clear();
+        for (auto &[id,flag] : plot.flags) { flag.journal=~0u; flag.endsQuest=false; }
+    }
+    const auto legacy=plain.encode();
+    check(legacy.size()<bytes.size() && std::equal(legacy.begin(),legacy.end(),bytes.begin()));
+    for (std::size_t size=legacy.size()+1;size<bytes.size();++size)
+        reject([&] { Plots::decode(Bytes(bytes.begin(),bytes.begin()+size)); });
+
+    PlotState state;
+    auto set=[&](const std::string &guid,int flag,bool previous=false,bool value=true) {
+        state.apply({{guid,flag,0,previous,value}},&plots);
+    };
+    // Sub-quests wait, hidden, for their parent.
+    set(deeper,0);
+    set(side,0);
+    check(state.quests.entries.size()==2 && state.quests.find(side)->orphan);
+    set(main,2); // no journal text
+    check(!state.quests.find(main));
+    set(main,1);
+    check(!state.quests.find(side)->orphan && state.quests.find(main)->flag==1);
+    set(main,0); // text follows the order of events, not the flag number
+    check(state.quests.find(main)->flag==0);
+    set(main,200);
+    check(state.quests.find(main)->flag==200 && !state.values.count({main,200}));
+    set(main,1,true,true); // already set
+    set(main,1,true,false); // cleared
+    set("unknown",0);
+    check(state.quests.find(main)->flag==200 && state.quests.entries.size()==3);
+    set(deeper,1);
+    check(state.quests.find(deeper)->flag==1);
+    // Ending the main quest closes everything under it, for good.
+    set(main,3);
+    check(state.quests.find(main)->completed && state.quests.find(side)->completed &&
+          state.quests.find(deeper)->completed);
+    set(main,0);
+    check(state.quests.find(main)->flag==3 && state.quests.find(main)->completed);
+}
+
 int main(int argc, char **argv) try
 {
+    questLog();
     lists();
     scripts();
     areaScripts();

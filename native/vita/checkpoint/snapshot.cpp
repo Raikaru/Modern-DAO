@@ -199,6 +199,9 @@ std::uint32_t snapshot(const Session &s,unsigned revision)
     // Equal deadlines retain insertion order, including attached effects.
     for (const auto &[when,signal] : s.posted) d.fields(when,signal);
 
+    // Only present once a quest exists, so older digests are unchanged.
+    for (const auto &q : s.livePlots.quests.entries)
+        d.fields(q.guid,q.flag,unsigned(q.completed),unsigned(q.orphan));
     d.fields(s.map,s.minimapLinks,s.hostility.entries(),s.progression,s.livePlots.values,
              s.commands.sequence(),s.commands.actors,s.combat.actors,s.leaderTurn);
     if (modern) d.fields(s.leaderDirection);

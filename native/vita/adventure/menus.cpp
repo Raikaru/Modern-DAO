@@ -57,7 +57,47 @@ void Session::pause()
         rows.push_back({"Save game",true,"Save progress on this device"});
         rows.push_back({"Load game",true,"Return to an earlier save"});
     }
+    // Last, so Save and Load keep their places. Content without quest
+    // text keeps the old menu.
+    if (hasJournal()) rows.push_back({"Journal",true,"Current and completed quests"});
     panel.openList("Campaign",std::move(rows));
+}
+
+bool Session::hasJournal() const
+{
+    for (const auto &[guid,plot] : files.plots.definitions)
+        if (plot.hasQuestData()) return true;
+    return false;
+}
+
+// Open quests first, newest first within each group.
+void Session::journalMenu()
+{
+    menu=Menu::journal;
+    choices.clear();
+    std::vector<Choice> rows;
+    const auto &entries=livePlots.quests.entries;
+    for (bool completed : {false,true})
+        for (auto i=entries.size();i--;) {
+            const auto &entry=entries[i];
+            const auto *plot=files.plots.find(entry.guid);
+            if (!plot || entry.orphan || entry.completed!=completed) continue;
+            choices.push_back(unsigned(i));
+            rows.push_back({label(unsigned(plot->name),plot->resource),true,
+                            completed ? "Completed" : "Open"});
+        }
+    if (rows.empty()) rows.push_back({"No quests yet",false,{}});
+    panel.openList("Journal",std::move(rows));
+}
+
+void Session::journalText(unsigned index)
+{
+    const auto &entry=livePlots.quests.entries.at(index);
+    const auto *plot=files.plots.find(entry.guid);
+    if (!plot) return journalMenu();
+    menu=Menu::journalEntry;
+    panel.openText(label(unsigned(plot->name),plot->resource),
+                   label(plot->flags.at(entry.flag).journal,"Journal text unavailable"));
 }
 
 void Session::partyMenu(bool picking)
@@ -238,6 +278,7 @@ void Session::press(Panel::Key button)
             else if (selected==2) destinations(false);
             else if (selected==4) inventoryMenu(0);
             else if (selected==5) targetMenu();
+            else if (hasJournal() && selected==(slotsEnabled ? 8u : 6u)) journalMenu();
             else {
                 menu=Menu::info;
                 panel.openText("Controls","Left stick   Walk\nRight stick   Look\nL / R   Zoom\n"
@@ -254,6 +295,11 @@ void Session::press(Panel::Key button)
             else if (choices.at(selected)!=controlled() && !selectParty(choices.at(selected)))
                 partyMenu(false);
             return;
+        case Menu::journal:
+            if (cancel) pause();
+            else journalText(choices.at(selected));
+            return;
+        case Menu::journalEntry: journalMenu(); return;
         case Menu::atlas: case Menu::info: pause(); return;
         case Menu::inventoryIndex:
             if (cancel) pause();
