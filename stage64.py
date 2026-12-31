@@ -151,11 +151,15 @@ def deployment_sources(args):
     reference = dependencies()
     for name, digest in reference["x86"].items():
         yield args.game / "bin_ship", name, X86, digest
+    # A Box3D build links its physics in and loads no PhysX libraries.
+    marker = args.engine / "out/physics.txt" if args.engine else None
+    box = bool(marker and marker.is_file() and marker.read_text().strip() == "box3d")
+    require(box or args.physx284, "Pass --physx284 with the PhysX 2.8.4.6 SDK")
     physx = args.physx284
-    if (physx / "Bin/win64").is_dir():
+    if not box and (physx / "Bin/win64").is_dir():
         physx = physx / "Bin/win64"
     for name, digest in reference["x64"].items():
-        if name != D3D:
+        if name != D3D and not box:
             yield physx, name, AMD64, digest
     if args.d3dx9:
         dx = args.d3dx9
@@ -233,7 +237,7 @@ def stage(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--game", required=True, type=Path, help="Parent of bin_ship and packages")
-    p.add_argument("--physx284", required=True, type=Path, help="PhysX 2.8.4.6 SDK root or its Bin/win64")
+    p.add_argument("--physx284", type=Path, help="PhysX 2.8.4.6 SDK root or its Bin/win64. Not used by a Box3D build")
     p.add_argument("--d3dx9", type=Path, help="x64 d3dx9_36.dll, defaults to the system copy on Windows")
     p.add_argument("--folder", default="DAOPhase5", help="New child of --game. Never overwrite a run.")
     p.add_argument("--check-only", action="store_true")

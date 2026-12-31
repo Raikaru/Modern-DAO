@@ -111,7 +111,10 @@ def run(dx, extra):
     ):
         raise ValueError("Duplicate or out-of-tree object in compilation plan")
     third = sorted((BUILD / "lib/third").glob("*.lib"))
-    if (len(plan["units"]), len(plan["pchs"]), len(third)) != (764, 25, 5):
+    if os.environ.get("DAO_BOX3D_ROOT"):
+        if not any(f.name == "box3d.lib" for f in third) or len(third) != 5:
+            raise ValueError("Unexpected Box3D library inventory")
+    elif (len(plan["units"]), len(plan["pchs"]), len(third)) != (764, 25, 5):
         raise ValueError("Unexpected build inventory")
     for obj in objects:
         verify_coff(obj)

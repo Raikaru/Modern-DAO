@@ -35,6 +35,12 @@ Keep `--speedtree-bridge` on both compilation and link invocations. It selects t
 
 The output is `..\engine64\out\DAOrigins64.exe`. There are 764 game compilation units, 25 PCH objects and 84 members in five static libraries. The linker records a response file, map, log, JSON summary and an unresolved-symbol CSV. On success that CSV contains only the header. An import library alone would not prove the presence of working providers. The next two checks exercise the DLLs and audit the staged images.
 
+### Box3D instead of PhysX
+
+Replace `--physx284 ..\v2.8.4_win` with `--box3d ..\box3d`, in a fresh build directory. Check out [Box3D](https://github.com/erincatto/box3d) at `804557eb957ae77454c33f09b34a23bd4ffb0708`, the revision the Linux build is tested with. The build then needs no PhysX SDK, `nxh` or `nxu`, and staging with `--engine` needs no `--physx284`.
+
+This path has not been built with Microsoft's compiler or run on Windows. The unit and library counts below describe the PhysX build.
+
 ### Alternative host profile
 
 To exercise the C++ providers together, repeat the x64 game build in a separate output directory with `--standard-host`. The x86 control and middleware builds stay the same. For example, use this command in the x64 prompt.

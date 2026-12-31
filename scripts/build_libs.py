@@ -76,7 +76,7 @@ def imports():
         print("Import", lib.name, len(imports), "entries", flush=True)
 
 
-def third_party():
+def third_party(skip=frozenset()):
     newer = X64 and os.environ.get("DAO_PHYSX_VERSION") == "2.8.4"
     groups = [
         (
@@ -100,6 +100,8 @@ def third_party():
     for lib, (name, folder, files, defs, incs) in zip(
         L.THIRD_PARTY_LIBS, groups, strict=True
     ):
+        if name in skip:
+            continue
         wd = P / "third" / name
         wd.mkdir(parents=True, exist_ok=True)
         generated = (
@@ -162,7 +164,31 @@ def third_party():
         )
 
 
+def box3d_library(root):
+    """Box3D is C17. wide8.c is its AVX2 path, chosen at run time."""
+    wd = P / "third/box3d"
+    wd.mkdir(parents=True, exist_ok=True)
+    common = [*tool("cl"), "/nologo", "/c", "/TC", "/std:c17", "/O2", "/MT", "/Gy", "/fp:precise",
+              "/D_CRT_SECURE_NO_WARNINGS", "/DNDEBUG",
+              "/I" + rel(root / "include"), "/I" + rel(root / "src")]
+
+    def build(file):
+        obj = wd / (file.stem + ".obj")
+        extra = ["/arch:AVX2"] if file.name == "wide8.c" else []
+        run("compile-box3d-" + file.stem, [*common, *extra, "/Fo" + rel(obj), rel(file)])
+        return rel(obj)
+
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
+        objs = list(pool.map(build, sorted((root / "src").glob("*.c"))))
+    target = P / "lib/third/box3d.lib"
+    run("static-box3d", tool("link", "/lib", "/nologo", "/machine:x64", "/out:" + rel(target), *objs))
+    print("Static box3d.lib", len(objs), "objects", flush=True)
+
+
 if __name__ == "__main__":
     if not X64:
         imports()
-    third_party()
+    root = os.environ.get("DAO_BOX3D_ROOT")
+    third_party(skip={"nxu"} if root else set())
+    if root:
+        box3d_library(Path(root))

@@ -10,6 +10,7 @@ import re
 import json
 import time
 import tempfile
+import box3d
 import daocheck, pch_build, daodb
 from plan import check_plan
 from host import as_include, tool_command, includes, ARCH, CODEGEN, target_flags
@@ -18,6 +19,7 @@ from host import BUILD as P, SDK, SOURCE as SRC
 
 JOBS = int(os.environ.get("JOBS", "4"))
 STAGE = P / "stage"
+BOX3D = Path(os.environ["DAO_BOX3D_ROOT"]) if os.environ.get("DAO_BOX3D_ROOT") else None
 
 
 def rel(p):
@@ -32,11 +34,17 @@ def update(path, data):
 
 
 def stage():
+    # The Box3D headers replace the game's own files in the private copy. An
+    # include path would not be enough: cl.exe searches the includers' folders first.
+    overrides = {}
+    if BOX3D:
+        overrides = {Path("include") / p.relative_to(box3d.API): p
+                     for p in box3d.API.rglob("*.h")}
     for sub in ("include", "src"):
         for p in sorted((SRC / sub).rglob("*")):
             if not p.is_file():
                 continue
-            b = p.read_bytes().replace(
+            b = overrides.get(p.relative_to(SRC), p).read_bytes().replace(
                 b"C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/",
                 (as_include((P if ARCH == "x64" else SDK) / "nxu") + "/").encode(),
             )
@@ -62,6 +70,7 @@ def compile_one(task):
         "/D_CRT_SECURE_NO_WARNINGS",
         "/D_CRT_NONSTDC_NO_WARNINGS",
         "/D_SCL_SECURE_NO_WARNINGS",
+        *(["/DDAO_ENGINE_BOX3D"] if BOX3D else []),
         "/c",
         *extra,
         "/Fo" + rel(obj),
@@ -172,6 +181,18 @@ if __name__ == "__main__":
         f"using MSVC 2022 {ARCH}",
         flush=True,
     )
+    check_plan(tasks, list(creators.values()))
+    if BOX3D:
+        # The inherited plan is checked whole, then the provider is swapped.
+        physics = next(t for t in tasks if t[0].as_posix().endswith("Physics/PhysicsWorld.cpp"))
+        tasks = [t for t in tasks if not box3d.uses_physx(t[0])]
+        used = {t[3][1] for t in tasks if t[3]}
+        creators = {k: c for k, c in creators.items() if c[3][1] in used}
+        for s in box3d.ADAPTERS + box3d.COLLISION:
+            inside = s.relative_to(box3d.NATIVE_ROOT)
+            tasks.append((Path(rel(s)), physics[1], physics[2], [], P / "obj/native" / (str(inside) + ".obj")))
+        incs += ["/I" + rel(box3d.NATIVE_ROOT), "/I" + rel(box3d.NATIVE_ROOT / "engine"),
+                 "/I" + rel(BOX3D / "include")]
     update(
         P / "build-plan.json",
         json.dumps(
@@ -180,7 +201,6 @@ if __name__ == "__main__":
             indent=1,
         ).encode(),
     )
-    check_plan(tasks, list(creators.values()))
     if os.environ.get("DAO_COMPACT_PCH") == "1":
         compact_build(list(creators.values()), tasks)
     else:

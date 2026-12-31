@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import box3d
 import physx284
 
 
@@ -87,7 +88,7 @@ def prepare(args):
     if not os.environ.get("LIB") or not os.environ.get("INCLUDE"):
         raise SystemExit("Set the Windows SDK and compiler INCLUDE and LIB directories")
     for marker in (
-        *([] if args.physx284 else ["nxh/NxPhysics.h", "nxu/NXU_tinyxmlparser.cpp"]),
+        *([] if args.physx284 or args.box3d else ["nxh/NxPhysics.h", "nxu/NXU_tinyxmlparser.cpp"]),
         "dx/d3dx9.h",
         "eastl/EASTL/vector.h",
         "fmod/fmod_event.h",
@@ -106,12 +107,19 @@ def prepare(args):
         args.speedtree_bridge = args.speedtree_bridge.resolve()
         if not args.speedtree_bridge.is_file() or args.speedtree_bridge.suffix.lower() != ".lib":
             raise SystemExit("Supply the x64 SpeedTreeBridge.lib produced by providers.py")
-    selected = "2.8.4" if args.physx284 else "2.8.1"
+    if args.box3d:
+        if args.physx284:
+            raise SystemExit("Choose --box3d or --physx284")
+        args.box3d = args.box3d.resolve()
+        box3d.check(args.box3d)
+    selected = "box3d" if args.box3d else "2.8.4" if args.physx284 else "2.8.1"
     pin = build / "physx-version.txt"
     if pin.is_file() and pin.read_text() != selected:
-        raise SystemExit("Use a fresh build directory after changing PhysX")
+        raise SystemExit("Use a fresh build directory after changing physics")
     pin.write_text(selected)
-    if args.physx284:
+    if args.box3d:
+        args.sdk_digest = box3d.digest(args.box3d)
+    elif args.physx284:
         args.physx284 = args.physx284.resolve()
         args.sdk_digest = physx284.stage(args.physx284, build)
     else:
@@ -130,7 +138,8 @@ def prepare(args):
         MSVC_BIN=str(vc),
         DAO_BUILD_ARCH="x64",
         DAO_BUILD_STANDARD_HOST="1" if args.standard_host else "0",
-        DAO_PHYSX_VERSION=selected,
+        DAO_PHYSX_VERSION="" if args.box3d else selected,
+        DAO_BOX3D_ROOT=str(args.box3d or ""),
         DAO_SPEEDTREE_BATCH="1" if args.speedtree_bridge else "0",
         DAO_COMPACT_PCH="1" if args.compact_pch else "0",
         JOBS=str(args.jobs),
@@ -176,6 +185,8 @@ def run():
     p.add_argument("--speedtree-bridge", type=Path,
                    help="Use the AMD64 bridge library and batch forest LOD queries")
     p.add_argument("--physx284", type=Path, help="Root of the NVIDIA v2.8.4_win SDK")
+    p.add_argument("--box3d", type=Path,
+                   help="Root of an erincatto/box3d checkout. Replaces PhysX")
     p.add_argument("--compact-pch", action="store_true",
                    help="Build one precompiled-header group at a time to limit disk use")
     p.add_argument("--sdk", required=True, type=Path)
@@ -207,6 +218,8 @@ def run():
     build = Path(env["P"])
     def inputs():
         marker = fingerprint() + ("+" + args.sdk_digest if args.sdk_digest else "")
+        if args.box3d:
+            marker += "+" + box3d.digest(args.box3d)
         if args.standard_host:
             marker += "+standard-host"
         return marker + ("+tree-batch" if args.speedtree_bridge else "")
@@ -246,7 +259,10 @@ def run():
             args.lib.extend(physx284.libraries(args.physx284))
         for lib in args.lib:
             command.extend(["--lib", lib.resolve()])
-        raise SystemExit(subprocess.run(command, cwd=build, env=env).returncode)
+        result = subprocess.run(command, cwd=build, env=env).returncode
+        if not result:
+            (build / "out/physics.txt").write_text("box3d\n" if args.box3d else "physx\n")
+        raise SystemExit(result)
 
 
 if __name__ == "__main__":
