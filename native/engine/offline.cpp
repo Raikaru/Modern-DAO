@@ -220,3 +220,37 @@ int ProtoSSLStat(ProtoSSLRef *, int, void *, int)
     return -1;
 }
 } // namespace DirtySDK
+
+#ifdef _WIN32
+// The Windows socket and tracking code is left out of this offline build. The
+// Linux link drops the code that calls it; PE linkers still want the names.
+namespace DirtySDK
+{
+NetCrit *g_netIdleCritPtr = nullptr;
+SocketRec *SocketOpen(int, int, int)
+{
+    return nullptr;
+}
+void SocketClose(SocketRec *)
+{
+}
+int SocketBind(SocketRec *, const sockaddr *, int)
+{
+    return -1;
+}
+int SocketSendto(SocketRec *, const char *, int, int, const sockaddr *, int)
+{
+    return -1;
+}
+int SocketRecvfrom(SocketRec *, char *, int, int, sockaddr *, int *)
+{
+    return -1;
+}
+} // namespace DirtySDK
+
+// EASTL leaves its named array allocation to the program.
+void *operator new[](size_t size, const char *, int, unsigned, const char *, int)
+{
+    return ::operator new[](size);
+}
+#endif

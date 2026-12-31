@@ -1,14 +1,17 @@
 # Bring in the portable D3D9 API declarations only. Keeping them in an
 # isolated include directory prevents platform headers from leaking in.
-set(DAO_D3D9_HEADERS "" CACHE PATH "Wine source include directory with the public D3D9 and D3DX9 headers")
-foreach(header d3d9.h d3d9types.h d3d9caps.h d3dx9.h d3dx9anim.h d3dx9core.h
-        d3dx9effect.h d3dx9math.h d3dx9math.inl d3dx9mesh.h d3dx9shader.h
-        d3dx9shape.h d3dx9tex.h d3dx9xof.h)
-    if(NOT EXISTS "${DAO_D3D9_HEADERS}/${header}")
-        message(FATAL_ERROR "Set DAO_D3D9_HEADERS to a Wine source include directory containing ${header}")
-    endif()
-    configure_file("${DAO_D3D9_HEADERS}/${header}" "declarations/${header}" COPYONLY)
-endforeach()
+# MinGW ships its own Direct3D 9 headers.
+if(NOT WIN32)
+    set(DAO_D3D9_HEADERS "" CACHE PATH "Wine source include directory with the public D3D9 and D3DX9 headers")
+    foreach(header d3d9.h d3d9types.h d3d9caps.h d3dx9.h d3dx9anim.h d3dx9core.h
+            d3dx9effect.h d3dx9math.h d3dx9math.inl d3dx9mesh.h d3dx9shader.h
+            d3dx9shape.h d3dx9tex.h d3dx9xof.h)
+        if(NOT EXISTS "${DAO_D3D9_HEADERS}/${header}")
+            message(FATAL_ERROR "Set DAO_D3D9_HEADERS to a Wine source include directory containing ${header}")
+        endif()
+        configure_file("${DAO_D3D9_HEADERS}/${header}" "declarations/${header}" COPYONLY)
+    endforeach()
+endif()
 find_path(VKD3D_SHADER_INCLUDE vkd3d_shader.h PATH_SUFFIXES vkd3d REQUIRED)
 find_library(VKD3D_SHADER_LIBRARY vkd3d-shader REQUIRED)
 file(STRINGS "${VKD3D_SHADER_INCLUDE}/vkd3d_shader.h" shader_api REGEX "VKD3D_SHADER_API_VERSION_1_18")
@@ -26,6 +29,10 @@ if(DAO_WINDOW)
     target_link_libraries(dao_game_vulkan PRIVATE SDL2::SDL2)
 endif()
 target_compile_options(dao_game_vulkan PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+if(WIN32)
+    # The Direct3D interface IDs live in this library on Windows.
+    target_link_libraries(dao_game_vulkan PRIVATE dxguid)
+endif()
 
 if(BUILD_TESTING)
     add_executable(dao_pipeline_store_test store_test.cpp pipeline_store.cpp)

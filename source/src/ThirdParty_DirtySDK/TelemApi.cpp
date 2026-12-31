@@ -451,7 +451,7 @@ void __cdecl TelemApiEvent(TelemApiRef *ref, int module, int group, const char *
 #undef IS_ALNUM
 
 // FUNCTION: 0x00445C70
-inline void TelemApiStop(TelemApiRef *ref)
+void TelemApiStop(TelemApiRef *ref)
 {
     ref->lastFlush = 0;
     TelemApiUpdate(ref);

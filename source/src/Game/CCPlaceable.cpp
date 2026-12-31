@@ -162,6 +162,9 @@
 #include "KeyTexts.h"
 #include "SmartData/IndexedPointerArrayTraits.h"
 
+// Defined in another unit: declared here so this one does not instantiate its own.
+template <> Math::Vector4f FixedArray<Math::Vector4f>::s_default;
+
 // KeyTexts.h: this unit's copies of the four key text maps
 // FUNCTION: 0x00AD2230 `dynamic initializer for 'g_keyboardKeyTexts''
 // FUNCTION: 0x00AD2260 `dynamic initializer for 'g_mouseKeyTexts''
@@ -877,6 +880,14 @@ bool CCPlaceable::SetCollisionBlocking(bool blocking)
 // FUNCTION: 0x0074D3B0 SmartData::Attribute<ItemRepository *,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
 
 // FUNCTION: 0x0074D3F0 SmartData::IndexedPointerMemberLookup<ItemRepository *>::GetMemberName
+template <>
+ECBase::ECString *SmartData::IndexedPointerMemberLookup<ItemRepository *>::GetMemberName(ItemRepository *,
+                                                                                         unsigned int index)
+{
+    static ECBase::ECString s_name;
+    s_name.IntToWide(index);
+    return &s_name;
+}
 
 // FUNCTION: 0x0074D470
 template <> void FixedArray<Pathfinding::AreaGridEntry *>::DeleteElements()

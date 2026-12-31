@@ -13,8 +13,8 @@
 #include "wideformat.h"
 #include "Port/Providers/StandardHost.h"
 #define DAO_INPUT_PROVIDER_HEADER "Port/Providers/SdlInput.h"
-#define DAO_WINDOW_PROVIDER_HEADER "display.h"
-#define DAO_APPLICATION_PROVIDER_HEADER "application.h"
+#define DAO_WINDOW_PROVIDER_HEADER "host_display.h"
+#define DAO_APPLICATION_PROVIDER_HEADER "host_application.h"
 #ifndef _WIN32
 #define _stricmp strcasecmp
 #define _wcsicmp wcscasecmp
@@ -35,6 +35,7 @@
 #endif
 #include <windows.h>
 #undef SendMessage
+#undef GetObject
 #else
 #define LF_FACESIZE 32
 struct TEXTMETRICA;
@@ -62,10 +63,12 @@ typedef long long LONG64;
 #endif
 #define __max(a, b) ((a) > (b) ? (a) : (b))
 #define __min(a, b) ((a) < (b) ? (a) : (b))
+#ifndef _WIN32
 [[noreturn]] inline void _invalid_parameter_noinfo()
 {
     std::abort();
 }
+#endif
 #ifdef _WIN32
 #include <float.h>
 #include <stdio.h>

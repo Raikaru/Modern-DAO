@@ -3567,7 +3567,7 @@ void IntrusiveList::Clear()
 }
 
 // FUNCTION: 0x00420DC0
-inline void *IntrusiveList::Append(unsigned payloadSize)
+void *IntrusiveList::Append(unsigned payloadSize)
 {
     Node *node = ::new (Fesl::Allocator::GetInstance()->vf07_Allocate(payloadSize + sizeof(Node), 0)) Node;
     node->next = 0;

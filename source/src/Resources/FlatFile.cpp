@@ -19,6 +19,9 @@
 #include <utility>
 #include <vector>
 
+// Defined in another unit: declared here so this one does not instantiate its own.
+template <> Gff4::Field ECBase::ECDynArray<Gff4::Field>::s_default;
+
 namespace Gff4
 {
 static inline TypeWord ReadFieldTypeWord(const Field &field)

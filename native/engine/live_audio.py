@@ -28,14 +28,12 @@ def generate(sdk, output):
                 rows[cls, name] = dll, r["amd64_symbol"]
     lines = [
         "#include <fmod_event.hpp>",
-        "// Declared by hand: <windows.h> in this build brings the engine's prefix.",
-        'extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *);',
-        'extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *, const char *);',
+        "#include <windows.h>",
         "namespace {",
         "void *lookup(const char *dll, const char *symbol)",
         "{",
-        "    void *library = LoadLibraryA(dll);",
-        "    return library ? GetProcAddress(library, symbol) : nullptr;",
+        "    const HMODULE library = LoadLibraryA(dll);",
+        "    return library ? reinterpret_cast<void *>(GetProcAddress(library, symbol)) : nullptr;",
         "}",
         "}",
         "namespace FMOD {",
