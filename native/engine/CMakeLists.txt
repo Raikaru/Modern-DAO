@@ -10,7 +10,7 @@ endif()
 set(DAO_CAMPAIGN_PHYSICS "${default_physics}" CACHE STRING "Campaign physics provider (BOX3D or PHYSX)")
 set_property(CACHE DAO_CAMPAIGN_PHYSICS PROPERTY STRINGS BOX3D PHYSX)
 if(NOT DAO_WINDOW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    message(FATAL_ERROR "DAO_ENGINE needs Clang and SDL2 (DAO_WINDOW) on x86-64 Linux")
+    message(FATAL_ERROR "DAO_ENGINE needs Clang and SDL2 (DAO_WINDOW) on x86-64 Linux or MinGW")
 endif()
 if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
     if(NOT TARGET dao_collision)
@@ -57,7 +57,19 @@ else()
     set(game_graphics "${DXVK_D3D9}")
 endif()
 find_path(STB_HEADERS stb/stb_image_resize.h REQUIRED)
-find_library(STB_LIB stb REQUIRED)
+if(WIN32)
+    # MSYS2 ships stb as headers only.
+    set(STB_LIB "")
+    set(DAO_STB_IMPLEMENTATION "${CMAKE_CURRENT_BINARY_DIR}/stb.c")
+    file(WRITE "${DAO_STB_IMPLEMENTATION}"
+        "#define STB_IMAGE_IMPLEMENTATION\n#define STB_IMAGE_WRITE_IMPLEMENTATION\n"
+        "#define STB_IMAGE_RESIZE_IMPLEMENTATION\n#define STB_DXT_IMPLEMENTATION\n"
+        "#include <stb/stb_image.h>\n#include <stb/stb_image_write.h>\n"
+        "#include <stb/stb_image_resize.h>\n#include <stb/stb_dxt.h>\n")
+    enable_language(C)
+else()
+    find_library(STB_LIB stb REQUIRED)
+endif()
 find_path(AV_HEADERS libavcodec/avcodec.h REQUIRED)
 foreach(lib avcodec avformat avutil)
     find_library(${lib}_LIB ${lib} REQUIRED)
@@ -100,7 +112,10 @@ add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 target_compile_features(dao_game PRIVATE cxx_std_17)
 if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
-    target_compile_definitions(dao_game PRIVATE DAO_ENGINE_BOX3D LINUX=1)
+    target_compile_definitions(dao_game PRIVATE DAO_ENGINE_BOX3D)
+    if(NOT WIN32)
+        target_compile_definitions(dao_game PRIVATE LINUX=1)
+    endif()
     target_include_directories(dao_game BEFORE PRIVATE box/api)
     target_sources(dao_game PRIVATE
         box/actors.cpp box/cloth.cpp box/constraints.cpp box/controllers.cpp box/emitters.cpp
@@ -192,13 +207,21 @@ target_compile_options(dao_game PRIVATE -fms-extensions -fdeclspec -ffp-contract
 target_link_libraries(dao_game PRIVATE dao_trees ${campaign_physics} dao_tinyxml
     SDL2::SDL2 glm::glm "${game_graphics}" EXPAT::EXPAT JPEG::JPEG ZLIB::ZLIB "${STB_LIB}"
     "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
-# The game overrides operator new/delete. Keep these local to the executable.
-set(exports "${CMAKE_CURRENT_SOURCE_DIR}/local.exports")
-target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--version-script=${exports}")
-set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
+if(WIN32)
+    target_sources(dao_game PRIVATE "${DAO_STB_IMPLEMENTATION}")
+    set_property(SOURCE "${DAO_STB_IMPLEMENTATION}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+    target_compile_definitions(dao_game PRIVATE NOMINMAX)
+    target_link_libraries(dao_game PRIVATE ws2_32 winmm)
+    target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--stack,8388608")
+else()
+    # The game overrides operator new/delete. Keep these local to the executable.
+    set(exports "${CMAKE_CURRENT_SOURCE_DIR}/local.exports")
+    target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--version-script=${exports}")
+    set_property(TARGET dao_game APPEND PROPERTY LINK_DEPENDS "${exports}")
+endif()
 
-
-if(BUILD_TESTING)
+# The checks below build against the Linux host.
+if(BUILD_TESTING AND NOT WIN32)
     target_sources(dao_game PRIVATE ../tests/material_ranges.cpp ../tests/campaign_lookups.cpp)
     set_property(SOURCE linuxmain.cpp APPEND PROPERTY COMPILE_DEFINITIONS DAO_CAMPAIGN_CPU_TESTS)
     add_test(NAME campaign_material_ranges COMMAND dao_game --material-range-check)
