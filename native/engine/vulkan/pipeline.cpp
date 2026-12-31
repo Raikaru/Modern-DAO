@@ -1,6 +1,8 @@
 #include "backend.h"
 #include "pipeline_store.h"
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -140,22 +142,27 @@ void Campaign::Impl::createLayouts()
     check(vkCreatePipelineCache(device, &ci, nullptr, &cache), "Campaign pipeline cache");
 }
 
+namespace {
+void savePipelineCache(VkDevice device, VkPipelineCache cache, const VkPhysicalDeviceProperties &gpu)
+{
+    std::size_t size = 0;
+    if (!cache || vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS ||
+        size <= sizeof(VkPipelineCacheHeaderVersionOne) || size > store::limit) return;
+    try {
+        store::Blob bytes(size);
+        if (vkGetPipelineCacheData(device, cache, &size, bytes.data()) == VK_SUCCESS && size == bytes.size() &&
+            store::save(gpu, bytes))
+            std::fprintf(stderr, "dao-vk pipeline cache saved %zu bytes\n", size);
+    } catch (const std::bad_alloc &) {} // Optional.
+}
+} // namespace
+
 void Campaign::Impl::releasePipelines()
 {
     for (auto &it : pipelines) vkDestroyPipeline(device, it.second.handle, nullptr);
     for (auto &it : modules) vkDestroyShaderModule(device, it.second, nullptr);
     for (auto &it : samplers) vkDestroySampler(device, it.second, nullptr);
-    // No file operations or cache retrieval on a draw or present.
-    std::size_t size = 0;
-    if (cache && !pipelines.empty() && vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS &&
-        size > sizeof(VkPipelineCacheHeaderVersionOne) && size <= store::limit) {
-        try {
-            store::Blob bytes(size);
-            if (vkGetPipelineCacheData(device, cache, &size, bytes.data()) == VK_SUCCESS && size == bytes.size() &&
-                store::save(frames->properties(), bytes) && trace)
-                std::fprintf(stderr, "dao-vk pipeline cache saved %zu bytes\n", size);
-        } catch (const std::bad_alloc &) {} // Optional during teardown.
-    }
+    if (!pipelines.empty()) savePipelineCache(device, cache, frames->properties());
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyPipelineLayout(device, layout, nullptr);
     vkDestroyDescriptorSetLayout(device, descriptors, nullptr);
@@ -435,7 +442,19 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
     pi.pColorBlendState = &cb;
     pi.pDynamicState = &dyn;
     pi.layout = layout;
+    const auto started = std::chrono::steady_clock::now();
     check(vkCreateGraphicsPipelines(device, cache, 1, &pi, nullptr, &out.handle), "Campaign pipeline");
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - started;
+    if (took.count() > 250)
+        std::fprintf(stderr, "dao-vk pipeline %zu took %.0f ms\n", pipelines.size(), took.count());
+    // A game that is closed or crashes never reaches teardown. Save after
+    // every two seconds of compiling so that work is not repeated.
+    static double unsaved = 0;
+    unsaved += took.count();
+    if (unsaved > 2000) {
+        unsaved = 0;
+        savePipelineCache(device, cache, frames->properties());
+    }
     entry.pipeline = &out;
     return out;
 }
