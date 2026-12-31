@@ -228,7 +228,8 @@ if(WIN32)
         target_compile_definitions(dao_game PRIVATE DAO_PUBLIC_EASTL)
     endif()
     target_link_libraries(dao_game PRIVATE ws2_32 winmm ${audio_libraries})
-    target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--stack,8388608")
+    # lld, not GNU ld: the latter left references to unused template code.
+    target_link_options(dao_game PRIVATE -fuse-ld=lld "LINKER:--gc-sections" "LINKER:--stack,8388608")
 else()
     # The game overrides operator new/delete. Keep these local to the executable.
     set(exports "${CMAKE_CURRENT_SOURCE_DIR}/local.exports")
