@@ -493,14 +493,11 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
             savePipelineCache(device, cache, gpu);
         }
     };
-    // Frame comparisons need every draw present, so elsewhere it is opt-in.
+    // Opt in only. A draw left out while its pipeline builds is never repeated,
+    // which spoils anything rendered once, such as a party portrait.
     static const bool background = [] {
         const char *choice = std::getenv("DAO_VK_ASYNC");
-#ifdef _WIN32
-        return !choice || std::strcmp(choice, "0");
-#else
         return choice && !std::strcmp(choice, "1");
-#endif
     }();
     out.requested = true;
     if (background) compiler.post(std::move(build));
