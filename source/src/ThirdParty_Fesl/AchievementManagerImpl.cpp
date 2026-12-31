@@ -71,7 +71,9 @@ template <> GroupMap::iterator GroupMap::insert(const_iterator, const value_type
 
 typedef eastl::vector<eastl::string> StringVector;
 
+#ifndef DAO_PUBLIC_EASTL
 extern template void StringVector::DoDestroyValues(StringVector::pointer, StringVector::pointer);
+#endif
 
 // CollectOfflineGroupNames inlines both the allocation and the copy. The vector's growth path
 // and the other string copies in this unit call RangeInitialize (0x00433270) out of line.

@@ -27,6 +27,7 @@ else()
 endif()
 message(STATUS "Campaign physics provider ${DAO_CAMPAIGN_PHYSICS}")
 
+option(DAO_PUBLIC_EASTL "The SDK holds public EASTL 3.02.01, not the pinned kit" OFF)
 set(DAO_ENGINE_SDK "" CACHE PATH "Local root with fmod, eastl and tinyxml from the port kit")
 foreach(file fmod/fmod_event.hpp eastl/EASTL/vector.h tinyxml/tinyxml.h)
     if(NOT EXISTS "${DAO_ENGINE_SDK}/${file}")
@@ -82,13 +83,25 @@ add_library(dao_tinyxml STATIC "${xml}/tinyxml.cpp" "${xml}/tinyxmlerror.cpp"
     "${xml}/tinyxmlparser.cpp" "${xml}/tinystr.cpp")
 target_compile_features(dao_tinyxml PRIVATE cxx_std_17)
 
-set(generated "${CMAKE_CURRENT_BINARY_DIR}/offline_audio.inl")
 set(root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(sdk "${DAO_ENGINE_SDK}/fmod")
-add_custom_command(OUTPUT "${generated}"
-    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/offline_audio.py" "${sdk}" "${generated}"
-    DEPENDS offline_audio.py "${root}/backends/fmod_plan.py" "${root}/evidence/amd64-api.csv"
-        "${sdk}/fmod.hpp" "${sdk}/fmod_event.hpp" VERBATIM)
+if(WIN32)
+    # Real sound through the user's FMOD Ex 4.24 SDK: headers in fmod, the
+    # x64 import libraries in fmod/lib. Its DLLs go next to the game.
+    set(audio_sources "${CMAKE_CURRENT_BINARY_DIR}/live_audio.cpp")
+    add_custom_command(OUTPUT "${audio_sources}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/live_audio.py" "${sdk}" "${audio_sources}"
+        DEPENDS live_audio.py "${root}/backends/fmod_plan.py" "${root}/evidence/amd64-api.csv"
+            "${sdk}/fmod.hpp" "${sdk}/fmod_event.hpp" VERBATIM)
+    set(audio_libraries "${sdk}/lib/fmodex64_vc.lib" "${sdk}/lib/fmod_event64.lib")
+else()
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/offline_audio.inl")
+    add_custom_command(OUTPUT "${generated}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/offline_audio.py" "${sdk}" "${generated}"
+        DEPENDS offline_audio.py "${root}/backends/fmod_plan.py" "${root}/evidence/amd64-api.csv"
+            "${sdk}/fmod.hpp" "${sdk}/fmod_event.hpp" VERBATIM)
+    set(audio_sources audio.cpp "${generated}")
+endif()
 
 # Omit standalone PCH creators, a translation unit included by FeslCore,
 # Windows-only drivers, online transport, LCD support and the XML authoring tool.
@@ -108,8 +121,8 @@ list(FILTER game EXCLUDE REGEX "/ThirdParty_DirtySDK/(DirtyLibWin|DirtyNet|Dirty
 list(LENGTH game game_count)
 message(STATUS "Building ${game_count} engine translation units for Linux")
 
-add_executable(dao_game ${game} "${generated}" linuxmain.cpp platform_shared.cpp
-    threads.cpp delete.cpp offline.cpp audio.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
+add_executable(dao_game ${game} ${audio_sources} linuxmain.cpp platform_shared.cpp
+    threads.cpp delete.cpp offline.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 target_compile_features(dao_game PRIVATE cxx_std_17)
 if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
     target_compile_definitions(dao_game PRIVATE DAO_ENGINE_BOX3D)
@@ -211,7 +224,10 @@ if(WIN32)
     target_sources(dao_game PRIVATE "${DAO_STB_IMPLEMENTATION}")
     set_property(SOURCE "${DAO_STB_IMPLEMENTATION}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
     target_compile_definitions(dao_game PRIVATE NOMINMAX)
-    target_link_libraries(dao_game PRIVATE ws2_32 winmm)
+    if(DAO_PUBLIC_EASTL)
+        target_compile_definitions(dao_game PRIVATE DAO_PUBLIC_EASTL)
+    endif()
+    target_link_libraries(dao_game PRIVATE ws2_32 winmm ${audio_libraries})
     target_link_options(dao_game PRIVATE "LINKER:--gc-sections" "LINKER:--stack,8388608")
 else()
     # The game overrides operator new/delete. Keep these local to the executable.

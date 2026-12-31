@@ -21,9 +21,13 @@ template eastl::set<Fesl::UserInfo *>::set(const eastl::allocator &);
 // FUNCTION: 0x00442330 eastl::rbtree<Fesl::UserKey,Fesl::UserKey,eastl::less<Fesl::UserKey>,eastl::allocator,eastl::use_self<Fesl::UserKey>,0,1>::DoNukeSubtree
 template void UserKeyTree::DoNukeSubtree(UserKeyTree::node_type *);
 // FUNCTION: 0x00442370 eastl::rbtree<Fesl::UserKey,Fesl::UserKey,eastl::less<Fesl::UserKey>,eastl::allocator,eastl::use_self<Fesl::UserKey>,0,1>::DoInsertValueImpl
+#ifndef DAO_PUBLIC_EASTL
 template UserKeyTree::iterator UserKeyTree::DoInsertValueImpl(UserKeyTree::node_type *, const Fesl::UserKey &, bool);
+#endif
 // FUNCTION: 0x00442400 eastl::rbtree<Fesl::UserKey,Fesl::UserKey,eastl::less<Fesl::UserKey>,eastl::allocator,eastl::use_self<Fesl::UserKey>,0,1>::DoInsertValue
+#ifndef DAO_PUBLIC_EASTL
 template eastl::pair<UserKeyTree::iterator, bool> UserKeyTree::DoInsertValue(const Fesl::UserKey &, eastl::true_type);
+#endif
 
 namespace
 {

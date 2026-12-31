@@ -37,8 +37,10 @@ extern template UserKeyTree::iterator UserKeyTree::find(const Fesl::UserKey &);
 extern template void UserInfoTree::DoNukeSubtree(UserInfoTree::node_type *);
 extern template UserInfoTree::rbtree(const UserInfoTree::allocator_type &);
 extern template void UserKeyTree::DoNukeSubtree(UserKeyTree::node_type *);
+#ifndef DAO_PUBLIC_EASTL
 extern template eastl::pair<UserKeyTree::iterator, bool> UserKeyTree::DoInsertValue(const Fesl::UserKey &,
                                                                                     eastl::true_type);
+#endif
 
 // Avoid emitting duplicate DoFreeNode/~rbtree_node<UserKey> COMDATs (which differ in ~UserKey inlining
 // from UserKeySet.cpp's copy and would trip comdat_gate's dtor_odr check).

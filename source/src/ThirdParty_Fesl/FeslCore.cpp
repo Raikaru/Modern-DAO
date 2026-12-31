@@ -6078,7 +6078,11 @@ namespace Fesl
 {
 int g_nextSequenceId = 0;
 } // namespace Fesl
+#ifdef DAO_PUBLIC_EASTL
+eastl::EmptyString eastl::gEmptyString = {0};
+#else
 eastl::uint32_t_may_alias eastl::gEmptyString = 0;
+#endif
 
 // ============================================================================
 // FESL Core .data (0x00BF1004..0x00BF1DEC) in exact GOG ascending order
@@ -6473,7 +6477,11 @@ namespace
 void (*s_feslAssertHandler)(const char *) = OutputDebugStringAndBreak;
 } // namespace
 
+#ifdef DAO_PUBLIC_EASTL
+void *eastl::gpEmptyBucketArray[2] = {0, reinterpret_cast<void *>(-1)};
+#else
 eastl::void_may_alias eastl::gpEmptyBucketArray[2] = {0, reinterpret_cast<void *>(-1)};
+#endif
 
 // --- Pass 2: Constructed command records and global singletons (0x00BF14A4..0x00BF1DEB) ---
 
