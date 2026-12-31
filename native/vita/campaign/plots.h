@@ -67,6 +67,14 @@ struct PlotState {
 struct Plots {
     std::map<std::string, Plot, std::less<>> definitions;
     std::vector<PlotSnapshot> saves;
+    // Many quest flags reference a string that is empty. The original
+    // game ignores those, so drop them once the text tables are loaded.
+    template<class HasText> void dropEmptyJournal(HasText hasText)
+    {
+        for (auto &[guid,plot] : definitions)
+            for (auto &[id,flag] : plot.flags)
+                if (flag.journal!=~0u && !hasText(flag.journal)) flag.journal=~0u;
+    }
     const Plot *find(std::string_view key) const;
     const Plot *byResource(std::string_view name) const;
     bool savedOnly(const std::string &guid, int flag, unsigned snapshot) const;

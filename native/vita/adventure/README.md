@@ -323,5 +323,7 @@ text. Entries follow flag changes in the order they happen, as the original
 `PlotManager` and `Journal` do, and are kept in area saves. A pack collected
 before the quest section existed shows no journal. Quest alerts, the active
 quest, map destinations, codex entries and quest group headings are not
-implemented. It passed a desktop save and load with stand-in quest text, but has not run
-with real quest text or on a Vita.
+implemented. Empty journal strings are ignored, as in the original. A desktop
+save and load with stand-in text passed, and the Ruins route's flags replayed
+against the installed English text give the expected entries. It has not run
+in the game with real quest data, or on a Vita.

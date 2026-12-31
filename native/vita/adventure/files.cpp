@@ -202,5 +202,9 @@ void Files::load()
     tables=std::make_unique<campaign::Worksheets>(path("rules.dvg"));
     text.add(path("campaign.tlk"));
     text.add(path("core.tlk"));
+    plots.dropEmptyJournal([&](unsigned id) {
+        const auto line=text.find(id);
+        return line && !line->empty();
+    });
 }
 } // namespace dao::vita::adventure

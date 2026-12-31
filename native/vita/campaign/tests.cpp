@@ -1488,6 +1488,14 @@ void questLog()
     set(deeper,1);
     check(state.quests.find(deeper)->flag==1);
     // Ending the main quest closes everything under it, for good.
+    // A reference to an empty string neither creates nor rewrites a line.
+    auto pruned=plots;
+    pruned.dropEmptyJournal([](unsigned id) { return id!=101; });
+    PlotState quiet;
+    quiet.apply({{main,1,0,false,true}},&pruned);
+    check(quiet.quests.entries.empty());
+    quiet.apply({{main,0,0,false,true},{main,1,0,false,true}},&pruned);
+    check(quiet.quests.find(main)->flag==0);
     set(main,3);
     check(state.quests.find(main)->completed && state.quests.find(side)->completed &&
           state.quests.find(deeper)->completed);

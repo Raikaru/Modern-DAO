@@ -83,7 +83,7 @@ void Session::journalMenu()
             const auto *plot=files.plots.find(entry.guid);
             if (!plot || entry.orphan || entry.completed!=completed) continue;
             choices.push_back(unsigned(i));
-            rows.push_back({label(unsigned(plot->name),plot->resource),true,
+            rows.push_back({dialogueText(unsigned(plot->name),plot->resource),true,
                             completed ? "Completed" : "Open"});
         }
     if (rows.empty()) rows.push_back({"No quests yet",false,{}});
@@ -96,8 +96,8 @@ void Session::journalText(unsigned index)
     const auto *plot=files.plots.find(entry.guid);
     if (!plot) return journalMenu();
     menu=Menu::journalEntry;
-    panel.openText(label(unsigned(plot->name),plot->resource),
-                   label(plot->flags.at(entry.flag).journal,"Journal text unavailable"));
+    panel.openText(dialogueText(unsigned(plot->name),plot->resource),
+                   dialogueText(plot->flags.at(entry.flag).journal,"Journal text unavailable"));
 }
 
 void Session::partyMenu(bool picking)
