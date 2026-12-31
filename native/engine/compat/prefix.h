@@ -15,6 +15,7 @@
 #define DAO_INPUT_PROVIDER_HEADER "Port/Providers/SdlInput.h"
 #define DAO_WINDOW_PROVIDER_HEADER "display.h"
 #define DAO_APPLICATION_PROVIDER_HEADER "application.h"
+#ifndef _WIN32
 #define _stricmp strcasecmp
 #define _wcsicmp wcscasecmp
 #define _strnicmp strncasecmp
@@ -25,13 +26,22 @@
 #define _snwprintf dao::port::text::printWide
 #define _finite std::isfinite
 #define _isnan std::isnan
+#endif
 #define _alloca __builtin_alloca
 #define _countof(array) (sizeof(array) / sizeof(array[0]))
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#undef SendMessage
+#else
 #define LF_FACESIZE 32
 struct TEXTMETRICA;
 struct TEXTMETRICW;
 #define STDAPI extern "C" HRESULT
 #define STDAPI_(x) extern "C" x
+#endif
 #include <vector>
 #include <map>
 #include <set>
@@ -47,13 +57,21 @@ struct TEXTMETRICW;
 #define DECLARE_INTERFACE_IID(x, id) DECLARE_INTERFACE(x)
 using HBITMAP = struct HBITMAP__ *;
 typedef long long LONG64;
+#ifndef _WIN32
 #define _wcstoui64 wcstoull
+#endif
 #define __max(a, b) ((a) > (b) ? (a) : (b))
 #define __min(a, b) ((a) < (b) ? (a) : (b))
 [[noreturn]] inline void _invalid_parameter_noinfo()
 {
     std::abort();
 }
+#ifdef _WIN32
+#include <float.h>
+#include <stdio.h>
+#include <wchar.h>
+#include <time.h>
+#else
 #define _FPCLASS_SNAN 1
 #define _FPCLASS_QNAN 2
 #define _FPCLASS_NINF 4
@@ -62,6 +80,8 @@ inline int _fpclass(double v)
 {
     return std::isnan(v) ? 2 : std::isinf(v) ? (v < 0 ? 4 : 512) : 0;
 }
+#endif
+#ifndef _WIN32
 inline int _vswprintf_c_l(wchar_t *dst, size_t n, const wchar_t *fmt, void *, va_list args)
 {
     return dao::port::text::formatWide(dst, n, fmt, args);
@@ -70,6 +90,8 @@ inline int _vscwprintf(const wchar_t *fmt, va_list args)
 {
     return dao::port::text::measureWide(fmt, args);
 }
+#endif
+#ifndef _WIN32
 #define InterlockedExchange(p, v) __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST)
 #define InterlockedExchangeAdd(p, v) __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST)
 #define InterlockedCompareExchange(p, x, c) __sync_val_compare_and_swap(p, c, x)
@@ -91,6 +113,7 @@ struct WNDCLASSEXW
 {
 };
 
+#endif
 #include <ctime>
 #include <charconv>
 #include <chrono>
@@ -102,6 +125,7 @@ struct WNDCLASSEXW
 #include <cerrno>
 #include <cwctype>
 #define GFC_NO_BUILTIN_KOREAN_IME
+#ifndef _WIN32
 using __time64_t = long long;
 inline __time64_t _time64(__time64_t *out)
 {
@@ -122,6 +146,8 @@ inline wchar_t *_wctime64(const __time64_t *timep)
     auto t = _localtime64(timep);
     return t && std::wcsftime(text, 64, L"%a %b %e %H:%M:%S %Y\n", t) ? text : nullptr;
 }
+#endif
+#ifndef _WIN32
 inline int wcstombs_s(size_t *written, char *out, size_t n, const wchar_t *in, size_t limit)
 {
     if (!n || !out || !in)
@@ -145,6 +171,8 @@ inline double _wtof(const wchar_t *s)
 {
     return std::wcstod(s, nullptr);
 }
+#endif
+#ifndef _WIN32
 inline char *itoa(int val, char *out, int radix)
 {
     if (radix < 2 || radix > 36)
@@ -160,9 +188,13 @@ inline wchar_t *wcstok(wchar_t *s, const wchar_t *delim)
     thread_local wchar_t *p{};
     return std::wcstok(s, delim, &p);
 }
+#endif
+#ifndef _WIN32
 #define vswprintf_s vswprintf
 #define _vswprintf(d, f, a) std::vswprintf((d), _countof(d), (f), (a))
 #define lstrlenW(x) ((int)std::wcslen(x))
+#endif
+#ifndef _WIN32
 #define INFINITE 0xffffffffu
 #define ERROR_SUCCESS 0
 #define mmioFOURCC(a, b, c, d)                                                                                     \
@@ -178,6 +210,9 @@ inline void Sleep(unsigned ms)
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 
+#ifdef _WIN32
+#include <sys/stat.h>
+#else
 #include <sys/stat.h>
 #define __stat64 stat
 #define _stat64 stat
@@ -216,20 +251,25 @@ inline int fopen_s(FILE **f, const char *file, const char *mode)
     *f = std::fopen(file, mode);
     return *f ? 0 : errno;
 }
+#endif
+#ifndef _WIN32
 inline int _vsnprintf_s(char *buf, size_t size, size_t limit, const char *fmt, va_list va)
 {
     size_t cap = limit == SIZE_MAX ? size : std::min(size, limit + 1);
     int n = std::vsnprintf(buf, cap, fmt, va);
     return n >= 0 && size_t(n) < cap ? n : -1;
 }
+#endif
 inline void OutputDebugStringA(const char *s)
 {
     if (s)
         std::fputs(s, stderr);
 }
 
+#ifndef _WIN32
 #define _difftime64 std::difftime
 #define _mkgmtime64 timegm
+#endif
 using CRITICAL_SECTION = std::recursive_mutex *;
 inline void InitializeCriticalSection(CRITICAL_SECTION *p)
 {
@@ -265,8 +305,15 @@ inline bool QueryPerformanceCounter(LARGE_INTEGER *out)
             .count();
     return true;
 }
+#ifdef _WIN32
+#include <process.h>
+// Declared by hand: <windows.h> here is the portable stand-in.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId();
+#else
 #include <unistd.h>
 inline unsigned GetCurrentThreadId()
 {
     return static_cast<unsigned>(gettid());
 }
+#endif
+#endif

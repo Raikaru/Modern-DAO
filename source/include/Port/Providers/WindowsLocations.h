@@ -3,8 +3,20 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <vector>
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include "Port/TextProvider.h"
 
 namespace dao { namespace port { namespace paths {
+inline std::string utf8(const std::wstring &value) { return text::toUtf8(value.data(), value.size()); }
+inline std::wstring wide(const std::string &value) { return text::fromUtf8(value.data(), value.size()); }
+// UTF-8 for libraries that take narrow names. Windows accepts either separator.
+inline std::string native(const wchar_t *filename)
+{
+    return filename && *filename ? utf8(filename) : std::string{};
+}
+
 inline std::wstring executable()
 {
     // Capacities for GetModuleFileNameW are characters, including the terminator.

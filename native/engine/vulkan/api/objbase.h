@@ -1,4 +1,7 @@
 #pragma once
+#ifdef _WIN32
+#include_next <objbase.h>
+#else
 #include "windows.h"
 #define DECLARE_INTERFACE(t) struct t
 #define DECLARE_INTERFACE_(t,b) struct t : public b
@@ -24,3 +27,4 @@ struct IUnknown {
 using LPUNKNOWN = IUnknown *;
 DEFINE_GUID(IID_IUnknown, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46)
 #define interface struct
+#endif

@@ -72,6 +72,40 @@ unsigned NetTick()
     using namespace std::chrono;
     return unsigned(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
+#ifdef _WIN32
+static CRITICAL_SECTION *critical(NetCrit *c)
+{
+    static CRITICAL_SECTION shared;
+    static const bool ready = (InitializeCriticalSection(&shared), true);
+    (void)ready;
+    return c ? &c->section : &shared;
+}
+void NetCritInit(NetCrit *c, const char *)
+{
+    if (c)
+    {
+        *c = {};
+        InitializeCriticalSection(&c->section);
+    }
+}
+void NetCritKill(NetCrit *c)
+{
+    if (c)
+        DeleteCriticalSection(&c->section);
+}
+void NetCritEnter(NetCrit *c)
+{
+    EnterCriticalSection(critical(c));
+}
+void NetCritLeave(NetCrit *c)
+{
+    LeaveCriticalSection(critical(c));
+}
+int NetCritTry(NetCrit *c)
+{
+    return TryEnterCriticalSection(critical(c));
+}
+#else
 static std::recursive_mutex &critical(NetCrit *c)
 {
     static std::recursive_mutex shared;
@@ -102,6 +136,7 @@ int NetCritTry(NetCrit *c)
 {
     return critical(c).try_lock();
 }
+#endif
 unsigned NetConnStartup(const char *)
 {
     return unsigned(-1);

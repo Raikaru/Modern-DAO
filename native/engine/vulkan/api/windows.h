@@ -1,4 +1,7 @@
 #pragma once
+#ifdef _WIN32
+#include_next <windows.h>
+#else
 // Fixed width types used by the portable engine and the public D3D9 declarations.
 // The game and the renderer use the host C++ calling convention throughout.
 #include <cstddef>
@@ -95,3 +98,4 @@ constexpr HRESULT E_OUTOFMEMORY = HRESULT(0x8007000eu);
 #define DEFINE_GUID(n,a,b,c,...) inline constexpr GUID n{a,b,c,{__VA_ARGS__}};
 #define __CRT_UUID_DECL(...)
 #include "objbase.h"
+#endif

@@ -879,7 +879,7 @@ void GASDateCtorFunction::GlobalCtor(const GASFnCall &fnArg)
     }
     else
     {
-#if defined(DAO_LINUX_ENGINE)
+#if defined(DAO_LINUX_ENGINE) && !defined(_WIN32)
         const auto now = std::chrono::system_clock::now();
         const std::time_t seconds = std::chrono::system_clock::to_time_t(now);
         std::tm zone{};

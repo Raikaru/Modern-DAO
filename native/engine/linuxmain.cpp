@@ -1,7 +1,13 @@
+#ifdef _WIN32
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <filesystem>
+#else
 #include <SDL.h>
 #include <sys/file.h>
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 #include "PCH/AppPCH.h"
 #include "Port/ApplicationProvider.h"
 #include "Port/WindowProvider.h"
@@ -32,6 +38,39 @@ double DAT_00c1d3d0 = std::numeric_limits<double>::infinity();
 
 namespace dao::port
 {
+#ifdef _WIN32
+class InstanceLock final : public NamedMutex
+{
+    HANDLE handle;
+
+  public:
+    explicit InstanceLock(HANDLE mutex) : handle(mutex)
+    {
+    }
+    ~InstanceLock() override
+    {
+        CloseHandle(handle);
+    }
+    bool tryLock() override
+    {
+        const auto result = WaitForSingleObject(handle, 0);
+        return result == WAIT_OBJECT_0 || result == WAIT_ABANDONED;
+    }
+    void unlock() override
+    {
+        ReleaseMutex(handle);
+    }
+};
+ProcessLock openMutex(const wchar_t *name)
+{
+    if (!name)
+        return {};
+    const auto handle = CreateMutexW(nullptr, FALSE, name);
+    if (!handle)
+        return {};
+    return std::make_unique<InstanceLock>(handle);
+}
+#else
 class InstanceLock final : public NamedMutex
 {
     int fd;
@@ -73,6 +112,8 @@ ProcessLock openMutex(const wchar_t *name)
         return {};
     return std::make_unique<InstanceLock>(fd);
 }
+
+#endif
 
 struct LinuxApp final : Application
 {
@@ -486,7 +527,11 @@ try
 #endif
     fprintf(stderr, "Modern DAO Linux engine starting\n");
 #ifndef DAO_ENGINE_VULKAN
+#ifdef _WIN32
+    SDL_SetMainReady();
+#else
     setenv("DXVK_WSI_DRIVER", "SDL2", 1);
+#endif
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) < 0)
     {

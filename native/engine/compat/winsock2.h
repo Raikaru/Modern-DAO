@@ -1,4 +1,7 @@
 #pragma once
+#ifdef _WIN32
+#include_next <winsock2.h>
+#else
 #include <windows.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -38,3 +41,4 @@ inline int ioctlsocket(int fd, unsigned long req, unsigned long *arg)
     *arg = value;
     return ret;
 }
+#endif
