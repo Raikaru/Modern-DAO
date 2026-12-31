@@ -182,7 +182,7 @@ template<class Interface, const GUID &id, bool vertex>
 class Shader final : public Child<Interface, id> {
 public:
     Program program;
-    Shader(Shared c, const DWORD *tokens) : Child<Interface, id>(c), program(tokens, 65536) {
+    Shader(Shared c, const DWORD *tokens) : Child<Interface, id>(c), program(reinterpret_cast<const std::uint32_t *>(tokens), 65536) {
         if (program.vertex != vertex) throw std::runtime_error("Wrong shader stage");
     }
     HRESULT GetFunction(void *out, UINT *size) override {

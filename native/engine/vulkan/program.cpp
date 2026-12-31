@@ -247,7 +247,7 @@ const Program &screenVertex()
         mov, dst(D3DSPR_OUTPUT, 2), src(D3DSPR_INPUT, 2),
         D3DSIO_END
     };
-    static const Program program(words, std::size(words));
+    static const Program program(reinterpret_cast<const std::uint32_t *>(words), std::size(words));
     return program;
 }
 
