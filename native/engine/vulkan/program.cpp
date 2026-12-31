@@ -1,6 +1,7 @@
 #include "program.h"
 
 #include "shader_words.h"
+#include <cstdio>
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -102,8 +103,10 @@ struct Messages {
     char *value = nullptr;
     ~Messages() { vkd3d_shader_free_messages(value); }
     void check(int result) {
-        if (result < 0)
+        if (result < 0) {
+            std::fprintf(stderr, "Shader compiler error %d: %s\n", result, value ? value : "no message");
             throw std::runtime_error(value ? value : "Invalid shader bytecode");
+        }
     }
 };
 
@@ -217,7 +220,10 @@ std::vector<std::uint32_t> Program::compile(const Program *fragment, ShaderOptio
     if (!selected.empty()) info.source = {selected.data(), selected.size() * sizeof(std::uint32_t)};
     Binary output;
     Messages messages;
-    messages.check(vkd3d_shader_compile(&info, &output.data, &messages.value));
+    const int result = vkd3d_shader_compile(&info, &output.data, &messages.value);
+    // A failed SPIR-V compile frees its output but leaves the pointer set.
+    if (result < 0) output.data = {};
+    messages.check(result);
     if (!output.data.code || output.data.size % 4) throw std::runtime_error("Malformed SPIR-V");
     std::vector<std::uint32_t> binary(output.data.size / 4);
     std::memcpy(binary.data(), output.data.code, output.data.size);
