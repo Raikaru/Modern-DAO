@@ -181,7 +181,12 @@ restore verifies its stored state before accepting input. Use a
 separate private save directory for QA. Leave the option at `full` for
 the single-launch test.
 
-Open problem, seen on hardware on 2026-12-30: the `manual` and `automatic`
+Update, 2026-12-31: the `manual` and `automatic` loads each passed once on
+hardware with both the main stack size and progress-file fixes
+in place, at the default optimisation. The cause of the earlier
+freeze is not established and one pass each does not show it is reliable.
+
+Earlier problem, seen on hardware on 2026-12-30: the `manual` and `automatic`
 loads of the Dalish entrance save never finish, so neither passes. Replaying
 from the arrival image stops while restoring or entering the second area,
 and not always at the same step. Full replay (image skipped) stops after
