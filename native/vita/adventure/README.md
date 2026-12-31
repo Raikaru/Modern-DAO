@@ -191,6 +191,11 @@ skipping the scene upload, progress-page drawing, the main stack size and the
 progress-file race. A diagnostic second thread never reported, even in a
 control run with a deliberate stall, so whether the process survives is unknown.
 
+The same save and `manual` load pass on a desktop with the same release and
+recording: x86-64 with AddressSanitizer and UBSan, x86-64 under Valgrind (no
+errors), and 32-bit ARM under QEMU. Peak resident memory there is about 100 MB.
+A Vita build at `-O1` also fails, stopping at progress 10.
+
 Use `DAO_AREA_QA_JOURNEY=stage` for a long origin with a solo ending.
 Version 11 requires evidence that a companion joined and subsequently
 departed when the final party contains only the player. It also records
