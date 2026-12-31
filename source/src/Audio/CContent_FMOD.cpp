@@ -3564,6 +3564,11 @@ bool EclipsePrivate::CContentRenderer_FMOD::Init(SoundSettings *settings, bool l
 {
     FMOD_Memory_Initialize(0, 0, FMODMemoryAllocCallback, FMODMemoryReallocCallback, FMODMemoryFreeCallback,
                            FMOD_MEMORY_XBOX360_PHYSICAL);
+#if defined(DAO_LINUX_ENGINE) && defined(_WIN32)
+    // The engine's window is SDL's, not the HWND that DirectSound expects.
+    // FMOD falls back to the foreground window.
+    outputData = nullptr;
+#endif
     FMOD::EventSystem_Create(&g_fmodEventSystem);
     if (!g_fmodEventSystem)
     {

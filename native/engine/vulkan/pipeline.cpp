@@ -240,7 +240,13 @@ VkShaderModule Campaign::Impl::shader(const Program &program, const Program *fra
             options.colors, unsigned(tests)};
     auto &out = modules[key];
     if (out) return out;
+    const auto started = std::chrono::steady_clock::now();
     auto binary = program.compile(fragment, options);
+    static double spent = 0;
+    static unsigned count = 0;
+    spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    if (++count % 100 == 0)
+        std::fprintf(stderr, "dao-vk translated %u shaders in %.0f ms\n", count, spent);
     enableEarlyDepth(binary, tests);
     VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     info.codeSize = binary.size() * sizeof(std::uint32_t);
@@ -449,7 +455,10 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         std::fprintf(stderr, "dao-vk pipeline %zu took %.0f ms\n", pipelines.size(), took.count());
     // A game that is closed or crashes never reaches teardown. Save after
     // every two seconds of compiling so that work is not repeated.
-    static double unsaved = 0;
+    static double unsaved = 0, total = 0;
+    total += took.count();
+    if (pipelines.size() % 100 == 0)
+        std::fprintf(stderr, "dao-vk built %zu pipelines in %.0f ms\n", pipelines.size(), total);
     unsaved += took.count();
     if (unsaved > 2000) {
         unsaved = 0;
