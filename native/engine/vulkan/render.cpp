@@ -356,6 +356,11 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     for (unsigned i = 0; i < strides.size(); ++i) strides[i] = s.streams[i].stride;
     if (b.verticesUP) strides[0] = b.strideUP;
     const auto &pipe = pipeline(s, vertex, b, ts, shadows, strides);
+    const VkPipeline ready = pipe.handle.load(std::memory_order_acquire);
+    if (!ready) {
+        ++stats.skipped; // Still compiling.
+        return;
+    }
     const auto first = std::int64_t(b.base) + b.minimum;
     require(first >= 0, "Negative vertex range");
     // Bind the dense set of input streams together, retaining each
@@ -415,9 +420,9 @@ void Campaign::Impl::draw(const State &s, const Batch &b)
     }
     beginPass(ts);
     const bool firstDraw = !bound;
-    if (pipe.handle != bound) {
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe.handle);
-        bound = pipe.handle;
+    if (ready != bound) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ready);
+        bound = ready;
     }
     // D3D9 raster coordinates use integer pixel centres and a top-left origin.
     const auto &v = s.viewport;

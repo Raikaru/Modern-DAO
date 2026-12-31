@@ -159,6 +159,7 @@ void savePipelineCache(VkDevice device, VkPipelineCache cache, const VkPhysicalD
 
 void Campaign::Impl::releasePipelines()
 {
+    compiler.stop();
     for (auto &it : pipelines) vkDestroyPipeline(device, it.second.handle, nullptr);
     for (auto &it : modules) vkDestroyShaderModule(device, it.second, nullptr);
     for (auto &it : samplers) vkDestroySampler(device, it.second, nullptr);
@@ -339,7 +340,7 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
         attributes[attributeCount++] = {v.register_index, binding, format, offset};
     }
     auto &out = pipelines[key];
-    if (out.handle) {
+    if (out.requested) {
         entry.pipeline = &out;
         return out;
     }
@@ -448,21 +449,64 @@ const Pipeline &Campaign::Impl::pipeline(const State &s, const Program &vertex, 
     pi.pColorBlendState = &cb;
     pi.pDynamicState = &dyn;
     pi.layout = layout;
-    const auto started = std::chrono::steady_clock::now();
-    check(vkCreateGraphicsPipelines(device, cache, 1, &pi, nullptr, &out.handle), "Campaign pipeline");
-    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - started;
-    if (took.count() > 250)
-        std::fprintf(stderr, "dao-vk pipeline %zu took %.0f ms\n", pipelines.size(), took.count());
-    // A game that is closed or crashes never reaches teardown. Save after
-    // every two seconds of compiling so that work is not repeated.
-    static double unsaved = 0, total = 0;
-    total += took.count();
-    if (pipelines.size() % 100 == 0)
-        std::fprintf(stderr, "dao-vk built %zu pipelines in %.0f ms\n", pipelines.size(), total);
-    unsaved += took.count();
-    if (unsaved > 2000) {
-        unsaved = 0;
-        savePipelineCache(device, cache, frames->properties());
+    // Everything above lives on this stack, so the build takes copies and
+    // points the creation info at them.
+    auto build = [=, device = device, cache = cache, gpu = frames->properties(), number = pipelines.size(),
+                  target = &out]() mutable {
+        input.pVertexBindingDescriptions = bindings.data();
+        input.pVertexAttributeDescriptions = attributes.data();
+        cb.pAttachments = blends.data();
+        dyn.pDynamicStates = dynamic;
+        renderingInfo.pColorAttachmentFormats = colors.data();
+        pi.pNext = &renderingInfo;
+        pi.pStages = stages;
+        pi.pVertexInputState = &input;
+        pi.pInputAssemblyState = &assembly;
+        pi.pViewportState = &viewport;
+        pi.pRasterizationState = &raster;
+        pi.pMultisampleState = &samples;
+        pi.pDepthStencilState = &ds;
+        pi.pColorBlendState = &cb;
+        pi.pDynamicState = &dyn;
+        VkPipeline handle{};
+        const auto started = std::chrono::steady_clock::now();
+        const auto result = vkCreateGraphicsPipelines(device, cache, 1, &pi, nullptr, &handle);
+        const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - started;
+        if (result != VK_SUCCESS) {
+            std::fprintf(stderr, "dao-vk pipeline %zu failed: %d\n", number, int(result));
+            return;
+        }
+        target->handle.store(handle, std::memory_order_release);
+        if (took.count() > 250)
+            std::fprintf(stderr, "dao-vk pipeline %zu took %.0f ms\n", number, took.count());
+        // A game that is closed or crashes never reaches teardown. Save after
+        // every two seconds of compiling so that work is not repeated.
+        static std::mutex saving;
+        static double unsaved = 0, total = 0;
+        std::lock_guard<std::mutex> lock(saving);
+        total += took.count();
+        unsaved += took.count();
+        if (number % 100 == 0)
+            std::fprintf(stderr, "dao-vk built %zu pipelines, %.0f ms of compiling\n", number, total);
+        if (unsaved > 2000) {
+            unsaved = 0;
+            savePipelineCache(device, cache, gpu);
+        }
+    };
+    // Frame comparisons need every draw present, so elsewhere it is opt-in.
+    static const bool background = [] {
+        const char *choice = std::getenv("DAO_VK_ASYNC");
+#ifdef _WIN32
+        return !choice || std::strcmp(choice, "0");
+#else
+        return choice && !std::strcmp(choice, "1");
+#endif
+    }();
+    out.requested = true;
+    if (background) compiler.post(std::move(build));
+    else {
+        build();
+        require(out.handle.load() != VK_NULL_HANDLE, "Campaign pipeline");
     }
     entry.pipeline = &out;
     return out;

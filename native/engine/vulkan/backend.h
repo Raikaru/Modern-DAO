@@ -3,6 +3,11 @@
 #include "render.h"
 #include "early_depth.h"
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <thread>
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -92,9 +97,61 @@ struct TargetSet {
 };
 
 struct Pipeline {
-    VkPipeline handle{};
+    // Null until built. A background build publishes it here.
+    std::atomic<VkPipeline> handle{};
+    bool requested = false;
     std::array<std::uint8_t, 16> streams{};
     unsigned bindingCount = 0;
+};
+
+// Builds pipelines off the render thread, so that the driver's compiler never
+// holds up a frame. Draws waiting for their pipeline are left out until then.
+class Compiler {
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::deque<std::function<void()>> jobs;
+    std::vector<std::thread> workers;
+    bool stopping = false;
+
+  public:
+    void post(std::function<void()> job) {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            jobs.push_back(std::move(job));
+            if (workers.empty()) {
+                const unsigned count = std::max(2u, std::thread::hardware_concurrency() / 4);
+                for (unsigned i = 0; i < count; ++i) workers.emplace_back([this] { run(); });
+            }
+        }
+        ready.notify_one();
+    }
+    // Waits for builds in progress and drops those not started.
+    void stop() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stopping = true;
+            jobs.clear();
+        }
+        ready.notify_all();
+        for (auto &worker : workers) worker.join();
+        workers.clear();
+    }
+    ~Compiler() { stop(); }
+
+  private:
+    void run() {
+        for (;;) {
+            std::function<void()> job;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                ready.wait(lock, [this] { return stopping || !jobs.empty(); });
+                if (stopping) return;
+                job = std::move(jobs.front());
+                jobs.pop_front();
+            }
+            job();
+        }
+    }
 };
 
 struct FrameStats {
@@ -140,6 +197,8 @@ struct Campaign::Impl {
     std::array<SamplerBinding, textureSlots> lastSamplers{};
     using Key = std::vector<std::uint32_t>;
     std::map<Key, Pipeline> pipelines;
+    // Declared after the pipelines it writes to, so it stops first.
+    Compiler compiler;
     // The map owns all pipelines. This bounded index avoids resolving
     // vertex semantics again for common shader and declaration pairs.
     struct PipelineEntry {
