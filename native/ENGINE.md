@@ -49,6 +49,8 @@ ctest --test-dir "$BUILD" --output-on-failure
 python3 -B native/tools/physics_audit.py --build "$BUILD" --standalone
 ```
 
+Encrypted add-ins (DLC) are unlocked with passwords read from the original 32-bit `daorigins.exe`. Pass `-DDAO_ORIGINAL_EXE=/path/to/daorigins.exe` to CMake, or leave it empty to auto-detect `bin_ship/DAOrigins.original.exe` or `bin_ship/daorigins.exe` under `DAO_GAME_ROOT` or the path in the `DAO_ORIGINAL_EXE` environment variable. The build writes the arrays to `dlc_keys.cpp` in the build directory; no key bytes are stored in the repository. Without an executable the build still links with zero placeholders and encrypted add-ins stay locked. Set `DAO_DLC_TRACE=1` when launching to report each archive's unlock result.
+
 Box3D is the new-build default when its checkout is supplied. Leave
 `DAO_PHYSX_ROOT` empty in a standalone build. To run the reference use a
 fresh build directory and substitute `-DDAO_CAMPAIGN_PHYSICS=PHYSX

@@ -5036,8 +5036,8 @@ ECBase::ECString OnlineFeatures::GetResultText(int key)
 }
 
 // The obfuscated built-in passwords of the DLC archives, one per content id (100..150). Their bytes are not in the
-// repository: tools/extract_keys.py defines every `// KEYDATA` array from the user's own exe at build time
-// (build/generated/keys.cpp).
+// repository: native/tools/extract_dlc_keys.py defines every `// KEYDATA` array from the user's own exe at build
+// time (the generated dlc_keys.cpp). Taken from DAODecomp src/Online/OnlineFeatures.cpp 0x00487840.
 extern const char DAT_00AEB320[9]; // KEYDATA
 
 extern const char DAT_00AEB314[9]; // KEYDATA
@@ -5149,9 +5149,186 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
 {
     ECResMan::ErfSource *source = erfSource;
     bool result = false;
-    // Private base-game build. Encrypted add-ins stay locked and pending.
+#ifdef DAO_LINUX_ENGINE
+    ECBase::ECString password;
+    int id = erfSource->id;
+    switch (id)
+    {
+    case 100:
+        password = DAT_00AEB320;
+        break;
+    case 101:
+        password = DAT_00AEB314;
+        break;
+    case 102:
+        password = DAT_00AEB308;
+        break;
+    case 103:
+        password = DAT_00AEB2FC;
+        break;
+    case 104:
+        password = DAT_00AEB2F0;
+        break;
+    case 105:
+        password = DAT_00AEB2E4;
+        break;
+    case 106:
+        password = DAT_00AEB2D8;
+        break;
+    case 107:
+        password = DAT_00AEB2CC;
+        break;
+    case 108:
+        password = DAT_00AEB2C0;
+        break;
+    case 109:
+        password = DAT_00AEB2B4;
+        break;
+    case 110:
+        password = DAT_00AEB2A8;
+        break;
+    case 111:
+        password = DAT_00AEB29C;
+        break;
+    case 112:
+        password = DAT_00AEB290;
+        break;
+    case 113:
+        password = DAT_00AEB284;
+        break;
+    case 114:
+        password = DAT_00AEB278;
+        break;
+    case 115:
+        password = DAT_00AEB26C;
+        break;
+    case 116:
+        password = DAT_00AEB260;
+        break;
+    case 117:
+        password = DAT_00AEB254;
+        break;
+    case 118:
+        password = DAT_00AEB248;
+        break;
+    case 119:
+        password = DAT_00AEB23C;
+        break;
+    case 120:
+        password = DAT_00AEB230;
+        break;
+    case 121:
+        password = DAT_00AEB224;
+        break;
+    case 122:
+        password = DAT_00AEB218;
+        break;
+    case 123:
+        password = DAT_00AEB20C;
+        break;
+    case 124:
+        password = DAT_00AEB200;
+        break;
+    case 125:
+        password = DAT_00AEB1F4;
+        break;
+    case 126:
+        password = DAT_00AEB1E8;
+        break;
+    case 127:
+        password = DAT_00AEB1DC;
+        break;
+    case 128:
+        password = DAT_00AEB1D0;
+        break;
+    case 129:
+        password = DAT_00AEB1C4;
+        break;
+    case 130:
+        password = DAT_00AEB1B8;
+        break;
+    case 131:
+        password = DAT_00AEB1AC;
+        break;
+    case 132:
+        password = DAT_00AEB1A0;
+        break;
+    case 133:
+        password = DAT_00AEB194;
+        break;
+    case 134:
+        password = DAT_00AEB188;
+        break;
+    case 135:
+        password = DAT_00AEB17C;
+        break;
+    case 136:
+        password = DAT_00AEB170;
+        break;
+    case 138:
+        password = DAT_00AEB164;
+        break;
+    case 139:
+        password = DAT_00AEB158;
+        break;
+    case 140:
+        password = DAT_00AEB14C;
+        break;
+    case 142:
+        password = DAT_00AEB140;
+        break;
+    case 143:
+        password = DAT_00AEB134;
+        break;
+    case 144:
+        password = DAT_00AEB128;
+        break;
+    case 145:
+        password = DAT_00AEB11C;
+        break;
+    case 146:
+        password = DAT_00AEB110;
+        break;
+    case 147:
+        password = DAT_00AEB104;
+        break;
+    case 148:
+        password = DAT_00AEB0F8;
+        break;
+    case 149:
+        password = DAT_00AEB0EC;
+        break;
+    case 150:
+        password = DAT_00AEB0E0;
+        break;
+    }
+    if (password.length() == 0)
+    {
+        if (offerMgr != 0 && offerMgr->GetDecodedOfferTextById(id, &password))
+        {
+            result = erfSource->SetKeyFromPassword(&password);
+            offerMgr->SetOfferSeen(id, result);
+        }
+    }
+    else
+    {
+        // the built-in password decodes to digits: two letters per digit
+        for (unsigned int i = 0; i < password.length(); ++i)
+            PasswordCharAt(password, i) = (PasswordCharAt(password, i) - L'A') / 2 + L'0';
+        result = erfSource->SetKeyFromPassword(&password);
+        if (offerMgr != 0)
+            offerMgr->SetOfferSeen(id, result);
+    }
     if (!result && pendingErfSources.IndexOf(source) == -1)
         pendingErfSources.push_back(source);
+    const char *trace = getenv("DAO_DLC_TRACE");
+    if (!result || (trace && *trace && *trace != '0'))
+        fprintf(stderr, "OnlineFeatures: archive %d %s\n", id, result ? "unlocked" : "locked");
+#else
+    // The MSVC build does not compile the extracted password table.
+    if (!result && pendingErfSources.IndexOf(source) == -1)
+        pendingErfSources.push_back(source);
+#endif
     return result;
 }
 

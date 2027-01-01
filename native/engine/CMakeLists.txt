@@ -85,6 +85,45 @@ target_compile_features(dao_tinyxml PRIVATE cxx_std_17)
 
 set(root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(sdk "${DAO_ENGINE_SDK}/fmod")
+# Built-in DLC archive passwords live in the original 32-bit DAOrigins.exe.
+# Read them from the user's own copy at build time; never store them here.
+set(DAO_ORIGINAL_EXE "" CACHE FILEPATH "Original 32-bit DAOrigins.exe used to extract built-in DLC archive passwords")
+if(DAO_ORIGINAL_EXE)
+    if(NOT EXISTS "${DAO_ORIGINAL_EXE}")
+        message(FATAL_ERROR "DAO_ORIGINAL_EXE does not exist: ${DAO_ORIGINAL_EXE}")
+    endif()
+else()
+    set(_dao_original_candidates)
+    if(DAO_GAME_ROOT)
+        list(APPEND _dao_original_candidates
+            "${DAO_GAME_ROOT}/bin_ship/DAOrigins.original.exe"
+            "${DAO_GAME_ROOT}/bin_ship/daorigins.exe"
+            "${DAO_GAME_ROOT}/bin_ship/DAOrigins.exe")
+    endif()
+    if(DEFINED ENV{DAO_ORIGINAL_EXE} AND NOT "$ENV{DAO_ORIGINAL_EXE}" STREQUAL "")
+        list(INSERT _dao_original_candidates 0 "$ENV{DAO_ORIGINAL_EXE}")
+    endif()
+    foreach(_candidate IN LISTS _dao_original_candidates)
+        if(EXISTS "${_candidate}")
+            set(DAO_ORIGINAL_EXE "${_candidate}")
+            break()
+        endif()
+    endforeach()
+endif()
+set(dao_dlc_keys "${CMAKE_CURRENT_BINARY_DIR}/dlc_keys.cpp")
+if(DAO_ORIGINAL_EXE)
+    set(_dao_dlc_key_args --exe "${DAO_ORIGINAL_EXE}")
+    set(_dao_dlc_key_deps "${DAO_ORIGINAL_EXE}")
+else()
+    set(_dao_dlc_key_args --zero)
+    set(_dao_dlc_key_deps)
+    message(WARNING "DAO_ORIGINAL_EXE is not set; encrypted DLC add-ins will stay locked")
+endif()
+add_custom_command(OUTPUT "${dao_dlc_keys}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_dlc_keys.py"
+            --source-root "${root}" ${_dao_dlc_key_args} "${dao_dlc_keys}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_dlc_keys.py"
+            "${root}/source/src/Online/OnlineFeatures.cpp" ${_dao_dlc_key_deps} VERBATIM)
 if(WIN32)
     # Real sound through the user's FMOD Ex 4.24 SDK: headers in fmod, the
     # x64 import libraries in fmod/lib. Its DLLs go next to the game.
@@ -121,8 +160,9 @@ list(FILTER game EXCLUDE REGEX "/ThirdParty_DirtySDK/(DirtyLibWin|DirtyNet|Dirty
 list(LENGTH game game_count)
 message(STATUS "Building ${game_count} engine translation units for Linux")
 
-add_executable(dao_game ${game} ${audio_sources} linuxmain.cpp platform_shared.cpp
+add_executable(dao_game ${game} ${dao_dlc_keys} ${audio_sources} linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
+set_property(SOURCE "${dao_dlc_keys}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
 target_compile_features(dao_game PRIVATE cxx_std_17)
 if(DAO_CAMPAIGN_PHYSICS STREQUAL "BOX3D")
     target_compile_definitions(dao_game PRIVATE DAO_ENGINE_BOX3D)
