@@ -24,6 +24,10 @@
 #include <hash_map>
 #include <xstring>
 #include <limits>
+#ifdef DAO_LINUX_ENGINE
+#include <chrono>
+#include <thread>
+#endif
 #include "ECBase/ECString.h"
 #include "ECBase/ECDynArray.h"
 #include "ECBase/ECList.h"
@@ -2148,10 +2152,23 @@ bool EclipseGame::Update()
 #ifdef DAO_CAMPAIGN_TRACE
     dao::bench::UpdateTrace::enter(dao::bench::Stage::Render);
 #endif
+#ifdef DAO_LINUX_ENGINE
+    // The port's fullscreen is a borderless window, so keep drawing while
+    // another window has focus, but at a modest rate.
+    if (!IsInputSuspended())
+    {
+        g_graphics->RenderFrame(true);
+    }
+    if (!platform->IsWindowActive())
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(33));
+    }
+#else
     if ((platform->IsWindowActive() || !g_graphics->IsFullScreen()) && !IsInputSuspended())
     {
         g_graphics->RenderFrame(true);
     }
+#endif
 #ifdef DAO_CAMPAIGN_TRACE
     dao::bench::UpdateTrace::enter(dao::bench::Stage::Other);
 #endif
