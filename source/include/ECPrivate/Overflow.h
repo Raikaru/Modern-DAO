@@ -44,7 +44,7 @@ class Overflow
                 return result;
 
         // The pools count in 32 bits, which bounds a single arena.
-        const unsigned int slack = 1u << 20, largest = 0x70000000u;
+        const unsigned int slack = 1u << 16, largest = 0x70000000u; // slack covers block headers
         const unsigned int index = Count();
         if (index == kMax || size > largest - slack)
             return nullptr;
