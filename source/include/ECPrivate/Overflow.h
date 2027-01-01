@@ -13,7 +13,7 @@ namespace ECPrivate
 class Overflow
 {
   public:
-    constexpr explicit Overflow(unsigned int step) : step(step) {}
+    explicit Overflow(unsigned int step) : step(step) {}
 
     // Moving a block holds its own arena's lock while allocating in another,
     // so callers serialise Reallocate on the main pool with this.
