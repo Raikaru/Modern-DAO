@@ -1,6 +1,10 @@
 // The original translation unit of the object 0x005ECA90..0x005FB800 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#ifdef DAO_LINUX_ENGINE
+#include <cstdio>
+#include "ECFileAccess/Aliases.h"
+#endif
 #include "PCH/GamePCH.h"
 #include "AddInsManager.h"
 #include "CClientExoApp.h"
@@ -115,6 +119,15 @@ bool AddInsManager::AddFolderSource(const ECBase::ECString &addInName, const ECB
             }
         }
     }
+#ifdef DAO_LINUX_ENGINE
+    if (flag && addInName.size())
+    {
+        const ECBase::ECString local = ECBase::ECString(L"ADDINS:") + addInName + L"\\" + subfolder;
+        const ECBase::ECString shipped = ECBase::ECString(L"BUILD_ADDINS:") + addInName + L"\\" + subfolder;
+        fprintf(stderr, "AddIns: %ls %s; local %ls; shipped %ls\n", shipped.c_str(), result ? "added" : "NOT added",
+                ECFileAccess::Aliases::Get()->Path(local).c_str(), ECFileAccess::Aliases::Get()->Path(shipped).c_str());
+    }
+#endif
     return result;
 }
 
