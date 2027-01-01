@@ -1,5 +1,5 @@
 diff --git a/src/App/CClientExoApp.cpp b/src/App/CClientExoApp.cpp
-index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60800ca6c1 100644
+index fedd6229e1acf9de79802e35b7657339bcad67c7..95eb251e67acc392656528b2d2eb7b742680bcd1 100644
 --- a/src/App/CClientExoApp.cpp
 +++ b/src/App/CClientExoApp.cpp
 @@ -1,4 +1,7 @@
@@ -10,17 +10,20 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
  #include "Math/MathEpsilon.h"
  #include "CClientOptions.h"
  #include "CameraRig.h"
-@@ -79,7 +82,8 @@
+@@ -79,7 +82,11 @@
  #include "GraphicsDriver.h"
  #include "Diagnostics.h"
  #include <time.h>
 -#include "TickCount.h"
 +#include "Port/Time.h"
 +#include "Port/WindowProvider.h"
++#ifdef DAO_LINUX_ENGINE
++#include <chrono>
++#endif
  
  // File-scope constants in .rdata (0x00B00080..0x00B00093) immediately preceding SaveGameMessage's vftable.
  // External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
-@@ -280,7 +284,7 @@ void CClientExoApp::NewSaveGame()
+@@ -280,7 +287,7 @@ void CClientExoApp::NewSaveGame()
          saveGame = 0;
      }
      saveGame = new SaveGame();
@@ -29,7 +32,27 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
  }
  
  // FUNCTION: 0x005D4810
-@@ -1014,7 +1018,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
+@@ -536,6 +543,19 @@ void CClientExoApp::UpdateSound(float dt)
+         }
+     }
+     GameModeController *gmc = gameModeController;
++#ifdef DAO_LINUX_ENGINE
++    // The sound system needs about 100 updates a second, not one a frame.
++    // Skipped frames' time is carried into the next update.
++    static float pending;
++    static std::chrono::steady_clock::time_point lastUpdate;
++    pending += dt;
++    const auto now = std::chrono::steady_clock::now();
++    if (now - lastUpdate < std::chrono::milliseconds(10))
++        return;
++    lastUpdate = now;
++    dt = pending;
++    pending = 0;
++#endif
+     SoundManager::Get()->Update(gmc->GetGameMode(), dt);
+ }
+ 
+@@ -1014,7 +1034,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
              if (s.EnsureResolved() != 0)
              {
                  const wchar_t *lp = s.GetText()->c_str();
@@ -38,7 +61,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
              }
          }
      }
-@@ -1118,11 +1122,11 @@ void CClientExoApp::SetPaused(bool paused, bool userPaused)
+@@ -1118,11 +1138,11 @@ void CClientExoApp::SetPaused(bool paused, bool userPaused)
      if (paused)
      {
          if (userPaused)
@@ -52,7 +75,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
      }
  }
  
-@@ -1304,6 +1308,10 @@ void CClientExoApp::ShutdownGame()
+@@ -1304,6 +1324,10 @@ void CClientExoApp::ShutdownGame()
      {
          gameModeController->Shutdown();
      }
@@ -63,7 +86,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
      UnloadModule();
      RemoveTokenRoot(L"Objects");
      ClearTokenObject(L"Player");
-@@ -1467,7 +1475,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+@@ -1467,7 +1491,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
  
      ECFileAccess::FileAccess *file =
          new ECFileAccess::FileAccess(path + L"\\" + name + L"\\" + filename, kFileAccessRead, kFileOpenExisting, 2);
@@ -72,7 +95,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
      {
          filename.Assign(L"campaign.cif");
          delete file;
-@@ -1477,7 +1485,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+@@ -1477,7 +1501,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
  
      if (file != 0)
      {
@@ -81,7 +104,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
          {
              unsigned int size = file->Size();
              void *contents = ::operator new(size);
-@@ -1844,13 +1852,13 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+@@ -1844,13 +1868,13 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
          path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 1) + L"\\" + filename);
      }
      ECFileAccess::FileAccess *file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
@@ -97,7 +120,7 @@ index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60
      {
          delete file;
          name.Assign(L"campaign.cif");
-@@ -1858,7 +1866,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+@@ -1858,7 +1882,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
          file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
      }
  

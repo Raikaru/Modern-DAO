@@ -1,5 +1,5 @@
 diff --git a/src/GUI/ScaleformManager.cpp b/src/GUI/ScaleformManager.cpp
-index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf1984f637c7 100644
+index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..264843d52d21720d8c15f98fa521dc7d10e2c224 100644
 --- a/src/GUI/ScaleformManager.cpp
 +++ b/src/GUI/ScaleformManager.cpp
 @@ -1,6 +1,7 @@
@@ -10,7 +10,7 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
  #include "GUI/ScaleformManager.h"
  #include "GUI/ScaleformMemoryAllocator.h"
  #include "GUI/ScaleformDebugMemoryAllocator.h"
-@@ -49,7 +50,7 @@
+@@ -49,11 +50,14 @@
  #include "EclipseGFxImageLoader.h"
  #include "SmartData/TokenManager.h"
  #include "Input/DeviceStates.h"
@@ -19,7 +19,14 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
  #include "GFxJpegSupport.h"
  #include "gfx/GJPEGUtil.h"
  #include "GJPEGSystem_jpeglib.h"
-@@ -218,15 +219,17 @@ void GUI::ScaleformMemoryAllocator::Free(void *block)
+ #include <vector>
++#ifdef DAO_LINUX_ENGINE
++#include <chrono>
++#endif
+ 
+ // KeyTexts.h: this unit's copies of the four key text maps
+ // FUNCTION: 0x00ACF2B0 `dynamic initializer for 'g_keyboardKeyTexts''
+@@ -218,15 +222,17 @@ void GUI::ScaleformMemoryAllocator::Free(void *block)
  }
  
  // FUNCTION: 0x00510F10
@@ -40,7 +47,7 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
  }
  
  void GUI::ScaleformMemoryAllocator::FreeAligned(void *block)
-@@ -235,7 +238,7 @@ void GUI::ScaleformMemoryAllocator::FreeAligned(void *block)
+@@ -235,7 +241,7 @@ void GUI::ScaleformMemoryAllocator::FreeAligned(void *block)
  }
  
  // Realloc is the exe's 0x008192C0, the body Physics::PhysicsAllocator::realloc also has (the linker folds the two).
@@ -49,7 +56,7 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
  {
      return ECMemory::ReallocateOrAllocate(memory, size);
  }
-@@ -248,14 +251,14 @@ void GUI::ScaleformDebugMemoryAllocator::Free(char *p, int blocktype, const char
+@@ -248,14 +254,14 @@ void GUI::ScaleformDebugMemoryAllocator::Free(char *p, int blocktype, const char
  }
  
  // FUNCTION: 0x00510F50
@@ -66,7 +73,7 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
                                                    int line, const char *pclassname)
  {
      return ECMemory::ReallocateOrAllocate(p, size);
-@@ -268,11 +271,13 @@ void GUI::ScaleformDebugMemoryAllocator::FreeAligned(char *p, int blocktype, con
+@@ -268,11 +274,13 @@ void GUI::ScaleformDebugMemoryAllocator::FreeAligned(char *p, int blocktype, con
  }
  
  // FUNCTION: 0x00510F80
@@ -82,3 +89,24 @@ index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf19
  }
  
  // GuiMovie.h's GetMovieView, emitted here (this is the first object that calls it).
+@@ -1159,6 +1167,20 @@ void GUI::ScaleformManager::SendMouseMoves()
+ {
+     Input::AxisPoint pt;
+     MouseToViewport(&pt);
++#ifdef DAO_LINUX_ENGINE
++    // Finding the movies under the pointer tests every shape. While the
++    // pointer is still and no button is held, 20 times a second is enough
++    // to notice an interface that changed beneath it.
++    static float lastX = -2, lastY = -2;
++    static std::chrono::steady_clock::time_point lastTest;
++    const auto now = std::chrono::steady_clock::now();
++    if (pt.x == lastX && pt.y == lastY && !pressedMovie && draggedMovies.InlineSize() == 0 && !InputIsDown(0x36) &&
++        !InputIsDown(0x37) && !InputIsDown(0x38) && now - lastTest < std::chrono::milliseconds(50))
++        return;
++    lastX = pt.x;
++    lastY = pt.y;
++    lastTest = now;
++#endif
+     if (pt.x == -1 && pt.y == -1)
+     {
+         for (unsigned i = 0; i < hoveredMovies.InlineSize(); ++i)
