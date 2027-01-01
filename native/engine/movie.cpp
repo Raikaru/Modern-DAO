@@ -1,6 +1,9 @@
 // Local-file Bink video through libavformat and libavcodec. The engine
-// uploads planar Y, Cr and Cb textures. No DirectSound device is exposed.
+// uploads planar Y, Cr and Cb textures. The first audio track plays through
+// SDL; no DirectSound device is exposed.
 #include "BINK.h"
+#include <SDL.h>
+#include <vector>
 #include <chrono>
 #include <memory>
 #include <filesystem>
@@ -19,7 +22,13 @@ struct Decoder : BINK
     AVCodecContext *codec = nullptr;
     AVPacket *packet = av_packet_alloc();
     AVFrame *image = av_frame_alloc();
-    AVStream *video = nullptr;
+    AVStream *video = nullptr, *audio = nullptr;
+    AVCodecContext *audioCodec = nullptr;
+    AVFrame *samples = av_frame_alloc();
+    SDL_AudioDeviceID speaker = 0;
+    std::vector<float> mixed;
+    float gain = 1;
+    int track = 0;
     BINKFRAMEBUFFERS *planes = nullptr;
     Clock::time_point start{}, pauseTime{};
     unsigned first = 1, played = 0;
@@ -29,6 +38,10 @@ struct Decoder : BINK
     }
     ~Decoder()
     {
+        if (speaker)
+            SDL_CloseAudioDevice(speaker);
+        av_frame_free(&samples);
+        avcodec_free_context(&audioCodec);
         av_frame_free(&image);
         av_packet_free(&packet);
         avcodec_free_context(&codec);
@@ -68,7 +81,65 @@ struct Decoder : BINK
         frameRate = video->time_base.den;
         frameRateDiv = video->time_base.num;
         frameNum = 1;
+        openAudio();
         return true;
+    }
+    // A movie without a usable track or device still plays, silently.
+    void openAudio()
+    {
+        int index = av_find_best_stream(input, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+        if (index < 0 || !samples)
+            return;
+        auto *params = input->streams[index]->codecpar;
+        auto *impl = avcodec_find_decoder(params->codec_id);
+        if (!impl)
+            return;
+        audioCodec = avcodec_alloc_context3(impl);
+        if (!audioCodec || avcodec_parameters_to_context(audioCodec, params) < 0 ||
+            avcodec_open2(audioCodec, impl, nullptr) < 0 || SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
+            return;
+        SDL_AudioSpec want{};
+        want.freq = audioCodec->sample_rate;
+        want.format = AUDIO_F32SYS;
+        want.channels = Uint8(audioCodec->ch_layout.nb_channels);
+        want.samples = 1024;
+        speaker = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0); // opens paused
+        if (!speaker)
+            return;
+        audio = input->streams[index];
+        soundTrackCount = 1;
+        soundTrackIds = &track;
+    }
+    void updateSpeaker()
+    {
+        if (speaker)
+            SDL_PauseAudioDevice(speaker, paused || !started);
+    }
+    // Queue one audio packet. The device's buffer keeps it in step with video.
+    void play()
+    {
+        if (avcodec_send_packet(audioCodec, packet) < 0)
+            return;
+        while (avcodec_receive_frame(audioCodec, samples) >= 0)
+        {
+            const bool planar = samples->format == AV_SAMPLE_FMT_FLTP;
+            const int channels = samples->ch_layout.nb_channels;
+            if ((!planar && samples->format != AV_SAMPLE_FMT_FLT) || channels != audioCodec->ch_layout.nb_channels)
+                continue;
+            // After a seek, drop sound from before the frame being sought.
+            if (samples->pts != AV_NOPTS_VALUE &&
+                samples->pts * av_q2d(audio->time_base) + double(samples->nb_samples) / audioCodec->sample_rate <
+                    (frameNum - 1.0) * frameRateDiv / frameRate)
+                continue;
+            mixed.resize(size_t(samples->nb_samples) * channels);
+            for (int i = 0; i < samples->nb_samples; ++i)
+                for (int c = 0; c < channels; ++c)
+                {
+                    auto *from = reinterpret_cast<const float *>(samples->extended_data[planar ? c : 0]);
+                    mixed[size_t(i) * channels + c] = gain * from[planar ? i : i * channels + c];
+                }
+            SDL_QueueAudio(speaker, mixed.data(), Uint32(mixed.size() * sizeof(float)));
+        }
     }
     double timeOf(unsigned n) const
     {
@@ -87,10 +158,16 @@ struct Decoder : BINK
             return;
         }
         avcodec_flush_buffers(codec);
+        if (speaker)
+        {
+            avcodec_flush_buffers(audioCodec);
+            SDL_ClearQueuedAudio(speaker);
+        }
         frameNum = first = n;
         lastFrameNum = 0;
         started = false;
         failed = false;
+        updateSpeaker();
         av_frame_unref(image);
     }
     bool read()
@@ -103,6 +180,8 @@ struct Decoder : BINK
         {
             if (packet->stream_index != video->index)
             {
+                if (speaker && packet->stream_index == audio->index)
+                    play();
                 av_packet_unref(packet);
                 continue;
             }
@@ -120,6 +199,7 @@ struct Decoder : BINK
                 started = true;
                 first = frameNum;
                 start = pauseTime = Clock::now();
+                updateSpeaker();
             }
             lastFrameNum = frameNum;
             ++played;
@@ -171,8 +251,9 @@ int BinkSetSoundSystem(BINKSNDSYSOPEN, void *)
 {
     return 0;
 }
-void BinkSetVolume(BINK *, unsigned, int)
+void BinkSetVolume(BINK *b, unsigned, int volume)
 {
+    state(b).gain = std::clamp(volume / 32768.0f, 0.0f, 2.0f); // 0x8000 is full
 }
 void BinkGetFrameBuffersInfo(BINK *b, BINKFRAMEBUFFERS *i)
 {
@@ -222,6 +303,7 @@ int BinkPause(BINK *b, int pause)
     if (!pause && d.paused)
         d.start += Clock::now() - d.pauseTime;
     d.paused = pause != 0;
+    d.updateSpeaker();
     return d.paused;
 }
 int BinkWait(BINK *b)

@@ -308,7 +308,7 @@ if(BUILD_TESTING AND NOT WIN32)
                 $<TARGET_FILE:engine_visibility>)
 
     host_check(engine_movie ../tests/game_movie.cpp movie.cpp)
-    target_link_libraries(engine_movie PRIVATE "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
+    target_link_libraries(engine_movie PRIVATE SDL2::SDL2 "${avformat_LIB}" "${avcodec_LIB}" "${avutil_LIB}")
     set(DAO_GAME_ROOT "" CACHE PATH "Root containing the PC game's modules and packages")
     if(DAO_GAME_ROOT)
         foreach(dir "packages/core" "modules/single player")
