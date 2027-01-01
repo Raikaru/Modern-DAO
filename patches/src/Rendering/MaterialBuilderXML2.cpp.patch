@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/MaterialBuilderXML2.cpp b/src/Rendering/MaterialBuilderXML2.cpp
-index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b1388ceb5b0 100644
+index 49ba387963e15cdb527a137ced18cb2f2c2a1813..1dababa9501e284e20a39ca7f2b8dbd98edfe1ce 100644
 --- a/src/Rendering/MaterialBuilderXML2.cpp
 +++ b/src/Rendering/MaterialBuilderXML2.cpp
-@@ -585,6 +585,8 @@ void Graphics::MaterialEffectParamTemp::Build()
+@@ -586,6 +586,8 @@ void Graphics::MaterialEffectParamTemp::Build()
          Renderer::ProcessFBEffectRequests();
          fb = Renderer::FindFrameBufferEffect(effectID);
      }
@@ -11,7 +11,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      Renderer::FrameBufferResource *res = fb->FindResource(resourceID);
      fb->SetEnabled(true);
      if (res != 0)
-@@ -1316,6 +1318,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1317,6 +1319,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
      }
      MaterialBuilderTemp *child = stack[stack.size() - 1];
      MaterialTemp *materialNode;
@@ -29,7 +29,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      if (TryGetElement(child, MaterialElement, materialNode))
      {
          materialNode->Build();
-@@ -1325,21 +1338,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1326,21 +1339,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
          }
          delete child;
          built = true;
@@ -54,7 +54,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      {
          logic->Build();
          MaterialBuilderTemp *parent = *stack.At(stack.size() - 2);
-@@ -1350,21 +1359,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1351,21 +1360,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
          else if (TryGetElement(parent, LogicElement, logicParent))
              logicParent->AddPass(logic);
          else
@@ -79,7 +79,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      {
          technique->Build();
          MaterialLogicTemp *logicParent;
-@@ -1372,10 +1377,8 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1373,10 +1378,8 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
              logicParent->SetTechnique(technique);
          else
              delete child;
@@ -91,7 +91,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      {
          pass->Build();
          MaterialTechniqueTemp *techniqueParent;
-@@ -1383,15 +1386,14 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1384,15 +1387,14 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
              techniqueParent->AddPass(pass);
          else
              delete child;
@@ -109,7 +109,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
          if (TryGetElement(parent, PassElement, passParent))
          {
              if (artParam->GetParam())
-@@ -1400,21 +1402,22 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1401,21 +1403,22 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
                  delete child;
              }
              else
@@ -137,7 +137,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
          if (TryGetElement(parent, PassElement, passParent))
          {
              if (internalParam->GetParam())
-@@ -1423,16 +1426,16 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1424,16 +1427,16 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
                  delete child;
              }
              else
@@ -159,7 +159,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      {
          effect->Build();
          MaterialPassTemp *passParent;
-@@ -1446,38 +1449,31 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1447,38 +1450,31 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
                  passParent->AddParam(art, false);
              delete child;
          }
@@ -202,7 +202,7 @@ index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b13
      {
          setRef->Build();
          MaterialPassTemp *passParent;
-@@ -1501,21 +1497,15 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+@@ -1502,21 +1498,15 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
              }
          }
          delete child;

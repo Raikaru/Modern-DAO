@@ -1,8 +1,8 @@
 diff --git a/src/AI/PartyTacticEntry.cpp b/src/AI/PartyTacticEntry.cpp
-index 23eb72228a704c463eacfc71ee65d93e95eb0a7e..d81ec2e01f632ce666010b7a1d131118c08f3a44 100644
+index 9fc64af823e2db8b0812ee5f38291edc46c5b38a..e7e57481fa2138e6bb2ecd247e2c5cc732e6e59d 100644
 --- a/src/AI/PartyTacticEntry.cpp
 +++ b/src/AI/PartyTacticEntry.cpp
-@@ -44,12 +44,7 @@ typedef ECBase::ECDynArray<PartyTacticEntry *> TacticArray;
+@@ -45,12 +45,7 @@ typedef ECBase::ECDynArray<PartyTacticEntry *> TacticArray;
  
  static inline IntAttr &PresetIdAt(PresetIds &ids, unsigned int i)
  {

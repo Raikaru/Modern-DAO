@@ -1,5 +1,5 @@
 diff --git a/src/Network/CNetLayer.cpp b/src/Network/CNetLayer.cpp
-index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b00b4d46c 100644
+index f1ae01b49f53ae7379f1049bcd8407735eb059ab..2184866c47731c6155f2016ec4947039900058fe 100644
 --- a/src/Network/CNetLayer.cpp
 +++ b/src/Network/CNetLayer.cpp
 @@ -2,15 +2,13 @@
@@ -50,7 +50,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
  }
  
  // FUNCTION: 0x00A330D0
-@@ -741,7 +738,7 @@ int CNetLayer::vfunction50(unsigned int code)
+@@ -736,7 +733,7 @@ int CNetLayer::vfunction50(unsigned int code)
  int CNetLayer::KeepHostEndpointAlive()
  {
      char address[16];
@@ -59,7 +59,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
      {
          if (joinInProgress == 0)
          {
-@@ -756,7 +753,7 @@ int CNetLayer::KeepHostEndpointAlive()
+@@ -751,7 +748,7 @@ int CNetLayer::KeepHostEndpointAlive()
                  internal->IsSocketOpen(kNetProtocolUdp);
              }
          }
@@ -68,7 +68,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
      }
      return 1;
  }
-@@ -779,7 +776,7 @@ int CNetLayer::UpdateSessionEntryPing(unsigned int index)
+@@ -774,7 +771,7 @@ int CNetLayer::UpdateSessionEntryPing(unsigned int index)
          sessionEntries[index].pingDeadlineTick = 0xffffffff;
          return 1;
      }
@@ -77,7 +77,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
      for (unsigned int k = 0; k < 4; k++)
      {
          if (now > sessionEntries[index].pingDeadlineTick)
-@@ -953,7 +950,7 @@ int CNetLayer::JoinSession(unsigned int index, int, int, int, ECBase::ECString *
+@@ -948,7 +945,7 @@ int CNetLayer::JoinSession(unsigned int index, int, int, int, ECBase::ECString *
              joinStatus = 0;
              field431e8 = 0;
              joinEndpointId = sessionEntries[index].endpointId;
@@ -86,7 +86,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
              if (joinedSession == 0)
              {
                  joinedSession = new CNetLayerSessionInfo();
-@@ -997,7 +994,7 @@ int CNetLayer::PollJoin()
+@@ -992,7 +989,7 @@ int CNetLayer::PollJoin()
          {
              return joinResult;
          }
@@ -95,7 +95,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
          if (joinDeadlineTick <= now)
          {
              joinResultReady = 0;
-@@ -1075,7 +1072,7 @@ int CNetLayer::BeginResolveHost(ECBase::ECString *host, int seconds)
+@@ -1070,7 +1067,7 @@ int CNetLayer::BeginResolveHost(ECBase::ECString *host, int seconds)
      resolvingHost = 1;
      resolveFinished = 0;
      resolveResult = 0;
@@ -104,7 +104,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
      unsigned int pos = host->find(L':', 0);
      if (pos != 0xffffffff)
      {
-@@ -1093,7 +1090,7 @@ int CNetLayer::PollResolveHost(unsigned int *outAddress)
+@@ -1088,7 +1085,7 @@ int CNetLayer::PollResolveHost(unsigned int *outAddress)
  {
      if (resolvingHost == 0)
          return 0;
@@ -113,7 +113,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
      if (resolveDeadlineTick <= now)
      {
          resolveFinished = 1;
-@@ -1134,9 +1131,9 @@ int CNetLayer::Update(unsigned int mask)
+@@ -1129,9 +1126,9 @@ int CNetLayer::Update(unsigned int mask)
          if (sessionListingActive == one)
          {
              KeepHostEndpointAlive();
@@ -125,7 +125,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
                  if (historyHostCount > 0 && historyHosts != 0)
                      RegisterListedHostEndpoints(1);
                  if (favoriteHostCount > 0 && favoriteHosts != 0)
-@@ -1153,9 +1150,9 @@ int CNetLayer::Update(unsigned int mask)
+@@ -1148,9 +1145,9 @@ int CNetLayer::Update(unsigned int mask)
      }
      else if (mask == 0x800000)
      {
@@ -137,7 +137,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
              PurgeStaleEndpoints();
          }
      }
-@@ -1198,7 +1195,7 @@ ECBase::ECString *CNetLayer::GetLocalHostAddressString()
+@@ -1193,7 +1190,7 @@ ECBase::ECString *CNetLayer::GetLocalHostAddressString()
  }
  
  // FUNCTION: 0x00A345E0
@@ -146,7 +146,7 @@ index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b
  {
      return internal->GetUdpSocket();
  }
-@@ -1693,7 +1690,7 @@ int CNetLayer::StartSessionListing(int pageSize, int kind, int *hostAddress, uns
+@@ -1688,7 +1685,7 @@ int CNetLayer::StartSessionListing(int pageSize, int kind, int *hostAddress, uns
          if (hostAddress == 0)
              return 0;
          CNetLayerInternal *p = internal;

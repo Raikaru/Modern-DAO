@@ -1,5 +1,5 @@
 diff --git a/include/Graphics/Texture2D.h b/include/Graphics/Texture2D.h
-index c6d4ffa1c8e5bb6d5d8e31adaf2009a463eb1874..b22c688552cce43df53becda1d757b49ba559692 100644
+index de8c13d34025c00572429c30bf5af411e729d053..b4955c1be6d185f6ae551cacd9ce8cad9516c3f9 100644
 --- a/include/Graphics/Texture2D.h
 +++ b/include/Graphics/Texture2D.h
 @@ -1,4 +1,5 @@
@@ -12,11 +12,11 @@ index c6d4ffa1c8e5bb6d5d8e31adaf2009a463eb1874..b22c688552cce43df53becda1d757b49
      virtual int GetPool() = 0;   // slot 9
      virtual bool WriteLevel(void *src, int level,
                              int unused); // slot 12, 0x00554800
--    virtual bool ReadRect(const tagRECT *rect, char *buffer, int level,
-+    virtual bool ReadRect(const ::dao::port::window::Bounds *rect, char *buffer, int level,
+-    virtual bool ReadRect(const tagRECT *rect, void *buffer, int level,
++    virtual bool ReadRect(const ::dao::port::window::Bounds *rect, void *buffer, int level,
                            int unused); // slot 13, 0x005548C0
--    virtual bool WriteRect(const tagRECT *rect, char *buffer, int level,
-+    virtual bool WriteRect(const ::dao::port::window::Bounds *rect, char *buffer, int level,
+-    virtual bool WriteRect(const tagRECT *rect, void *buffer, int level,
++    virtual bool WriteRect(const ::dao::port::window::Bounds *rect, void *buffer, int level,
                             int unused); // slot 14, 0x00554A10
 -    virtual bool CopyRectFrom(Texture2D *source, const tagRECT *sourceRect, const tagRECT *destinationRect, int level,
 +    virtual bool CopyRectFrom(Texture2D *source, const ::dao::port::window::Bounds *sourceRect, const ::dao::port::window::Bounds *destinationRect, int level,

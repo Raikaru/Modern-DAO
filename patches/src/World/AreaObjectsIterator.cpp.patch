@@ -1,5 +1,5 @@
 diff --git a/src/World/AreaObjectsIterator.cpp b/src/World/AreaObjectsIterator.cpp
-index bda629284aac92af10a5bcf1631ed4d08ea81833..b70cdbb9a9aaa2bb7bf04250d40d0438f4dc451f 100644
+index 5a71f78d33fad5576c8dcb6c05162a1411d30e60..fc5b371a84dd556e6ec005c1a4972cb8275ef42e 100644
 --- a/src/World/AreaObjectsIterator.cpp
 +++ b/src/World/AreaObjectsIterator.cpp
 @@ -14,7 +14,6 @@

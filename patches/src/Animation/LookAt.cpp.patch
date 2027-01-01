@@ -1,5 +1,5 @@
 diff --git a/src/Animation/LookAt.cpp b/src/Animation/LookAt.cpp
-index a86275c754ad664f9192cdb29f1afc213cb60fc1..75881fb36f43781ab050f9300c5d800a1abf3d7a 100644
+index 35d0cdf11567a495b9325ce3c5294e6ce5dda2c4..1b41a3862d664990a4a34582e6e6e66721b1046f 100644
 --- a/src/Animation/LookAt.cpp
 +++ b/src/Animation/LookAt.cpp
 @@ -2,6 +2,7 @@
@@ -10,7 +10,7 @@ index a86275c754ad664f9192cdb29f1afc213cb60fc1..75881fb36f43781ab050f9300c5d800a
  #include "Quaternion.h"
  #include "Math/MathEpsilon.h"
  #include "CCParty.h"
-@@ -201,7 +202,7 @@ void LookAt::RecomputeTargetRotation()
+@@ -202,7 +203,7 @@ void LookAt::RecomputeTargetRotation()
              float yaw2 = Quaternion::Yaw(&targetRotation);
              float pitch2 = Quaternion::Pitch(&targetRotation);
              targetRotation =
@@ -19,7 +19,7 @@ index a86275c754ad664f9192cdb29f1afc213cb60fc1..75881fb36f43781ab050f9300c5d800a
              dirty = 0;
              return;
          }
-@@ -479,8 +480,8 @@ unsigned int LookAt::FillAttackTargetSlot(AimInfo *aimInfo)
+@@ -480,8 +481,8 @@ unsigned int LookAt::FillAttackTargetSlot(AimInfo *aimInfo)
          aimInfo->position = position;
          return targetSlots[0] = owner->CGameObject_data.Get();
      }

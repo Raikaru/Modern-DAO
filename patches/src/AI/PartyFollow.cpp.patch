@@ -1,5 +1,5 @@
 diff --git a/src/AI/PartyFollow.cpp b/src/AI/PartyFollow.cpp
-index 7b2e6e1b72fd3b70cfe5c2fd8c6f6844278ee8a1..f90b0e17661d9b5d1be19594fab7b9e2e36fc1f2 100644
+index 232b394b586393d4fcc6fd995721ccba7c27c926..60bdd081fd45cfeb591911b8ad1361bf030ec10b 100644
 --- a/src/AI/PartyFollow.cpp
 +++ b/src/AI/PartyFollow.cpp
 @@ -442,3 +442,9 @@ PartyFollow::FormationRow PartyFollow::s_formationTight3[11] = {

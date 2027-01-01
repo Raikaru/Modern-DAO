@@ -1,5 +1,5 @@
 diff --git a/include/GraphicsStructures/SceneCamera.h b/include/GraphicsStructures/SceneCamera.h
-index 3075a363946fea98ba4a0579be98d3f2125d1c3e..877ad4ff51dd64fcfeb1223f0dcbe3f52487b4db 100644
+index 7390591572daf4dd760e6c45fa16faf67b9d48e6..58296ff2249d6b0bbb5e87155bd79d783d067361 100644
 --- a/include/GraphicsStructures/SceneCamera.h
 +++ b/include/GraphicsStructures/SceneCamera.h
 @@ -3,7 +3,6 @@

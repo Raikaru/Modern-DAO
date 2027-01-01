@@ -1,8 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxStream.cpp b/src/ThirdParty_Scaleform/GFxStream.cpp
-index 5bd971b6806a9890011dba0b5e1e1196fc8a688b..44e437c2d204bb9e05acdccf1adc6de79bfca566 100644
+index 4a183fed2c75dcd7080d5eb08839009665f71751..13c0ca2587cafea18a8456da3a9432be0ec39729 100644
 --- a/src/ThirdParty_Scaleform/GFxStream.cpp
 +++ b/src/ThirdParty_Scaleform/GFxStream.cpp
-@@ -524,7 +524,7 @@ void GFxStream::LogParseClass(GColor color)
+@@ -503,7 +503,7 @@ void GFxStream::LogParseClass(GColor color)
  {
      char buffer[Stream_BufferSize];
      color.Format(buffer);
@@ -11,7 +11,7 @@ index 5bd971b6806a9890011dba0b5e1e1196fc8a688b..44e437c2d204bb9e05acdccf1adc6de7
  }
  
  // FUNCTION: 0x00916750
-@@ -535,7 +535,7 @@ void GFxStream::LogParseClass(const GRectF &rect)
+@@ -514,7 +514,7 @@ void GFxStream::LogParseClass(const GRectF &rect)
      gfc_sprintf(buffer, sizeof(buffer), "xmin = %g, ymin = %g, xmax = %g, ymax = %g\n", TwipsToPixels(rect.Left),
                  TwipsToPixels(rect.Top), TwipsToPixels(rect.Right), TwipsToPixels(rect.Bottom));
  
@@ -20,7 +20,7 @@ index 5bd971b6806a9890011dba0b5e1e1196fc8a688b..44e437c2d204bb9e05acdccf1adc6de7
  }
  
  // FUNCTION: 0x009167F0
-@@ -543,7 +543,7 @@ void GFxStream::LogParseClass(const GRenderer::Cxform &cxform)
+@@ -522,7 +522,7 @@ void GFxStream::LogParseClass(const GRenderer::Cxform &cxform)
  {
      char buffer[Stream_BufferSize];
      cxform.Format(buffer);
@@ -29,7 +29,7 @@ index 5bd971b6806a9890011dba0b5e1e1196fc8a688b..44e437c2d204bb9e05acdccf1adc6de7
  }
  
  // FUNCTION: 0x00916840
-@@ -551,7 +551,7 @@ void GFxStream::LogParseClass(const GRenderer::Matrix &matrix)
+@@ -530,7 +530,7 @@ void GFxStream::LogParseClass(const GRenderer::Matrix &matrix)
  {
      char buffer[Stream_BufferSize];
      matrix.Format(buffer);

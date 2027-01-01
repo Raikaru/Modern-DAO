@@ -1,5 +1,5 @@
 diff --git a/src/GUI/GUICrafting.cpp b/src/GUI/GUICrafting.cpp
-index 5adc3ec8da7c6c501871fe8cde21dd59d6e8855c..c3fe822a2a571636d1c6be0b6e5c1b8d3614d992 100644
+index b5d3b47d107d8c80ce1ab7415032036705d323d6..3218fd89a7246b0d0ad6d9c6550d2d2a703339b0 100644
 --- a/src/GUI/GUICrafting.cpp
 +++ b/src/GUI/GUICrafting.cpp
 @@ -34,7 +34,6 @@

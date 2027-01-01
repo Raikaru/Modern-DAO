@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MaterialObjectBuilderXML2.cpp b/src/Rendering/MaterialObjectBuilderXML2.cpp
-index 323c4dca4ab31d46512eabe820e6673ddaa80fba..d64b7c3012bb6fb5cb0417ef84c90a0a0ed27c72 100644
+index e2b41ffc635bddd4149f474b922dfe7cf2705e77..0e6632280b5484e3909af929030c86e6502d753b 100644
 --- a/src/Rendering/MaterialObjectBuilderXML2.cpp
 +++ b/src/Rendering/MaterialObjectBuilderXML2.cpp
 @@ -9,7 +9,7 @@

@@ -1,5 +1,5 @@
 diff --git a/src/GUI/ScaleformRenderer.cpp b/src/GUI/ScaleformRenderer.cpp
-index 02e5aa8680c721314f7890cc20472705edeb7c5d..a25da50a5e455a90fdb9ed0d34f5145b1b8b1f1c 100644
+index a19f472850354c99b57b281b9c95c3257d172db6..a58bb9d357321a5dadbdbaaa3724431353dbfae9 100644
 --- a/src/GUI/ScaleformRenderer.cpp
 +++ b/src/GUI/ScaleformRenderer.cpp
 @@ -66,7 +66,7 @@ void Renderer::ScaleformRenderer::SetVertexShader(int index)
@@ -11,7 +11,7 @@ index 02e5aa8680c721314f7890cc20472705edeb7c5d..a25da50a5e455a90fdb9ed0d34f5145b
  {
      int w = *width >> 1;
      int h = *height >> 1;
-@@ -633,7 +633,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
+@@ -626,7 +626,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
      if (bitmaps != 0 && tex != 0 &&
          ((tex->d3dTexture != 0 && tex->d3dTexture->HasDeviceTexture()) || tex->CallRecreate()))
      {
@@ -21,17 +21,17 @@ index 02e5aa8680c721314f7890cc20472705edeb7c5d..a25da50a5e455a90fdb9ed0d34f5145b
          ApplySampleMode(0, Sample_Linear);
          driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, 1);
  
-@@ -673,7 +675,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
+@@ -666,7 +668,9 @@ void Renderer::ScaleformRenderer::DrawBitmaps(BitmapDesc *bitmaps, int listSize,
  // FUNCTION: 0x00A20B30
- void Renderer::ScaleformRenderer::FillStyle::Apply(ScaleformRenderer *r)
+ void Renderer::ScaleformRenderer::FillStyle::Apply(ScaleformRenderer *renderer)
  {
 +#ifndef DAO_LINUX_ENGINE
-     r->ApplyBlendMode(r->blendMode);
+     renderer->ApplyBlendMode(renderer->blendMode);
 +#endif
-     int alphaBlend = color.Channels.Alpha == 0xff && r->blendMode <= Blend_Normal && mode != 3 ? 0 : 1;
-     r->driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, alphaBlend);
+     int alphaBlend = color.Channels.Alpha == 0xff && renderer->blendMode <= Blend_Normal && mode != 3 ? 0 : 1;
+     renderer->driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, alphaBlend);
  
-@@ -936,6 +940,8 @@ void Renderer::ScaleformRenderer::BeginDisplay(GColor backgroundColor, const GVi
+@@ -925,6 +929,8 @@ void Renderer::ScaleformRenderer::BeginDisplay(GColor backgroundColor, const GVi
  
      blendMode = Blend_None;
      driver->SetRenderState(Graphics::DS_ALPHABLENDENABLE, 1);
@@ -40,23 +40,23 @@ index 02e5aa8680c721314f7890cc20472705edeb7c5d..a25da50a5e455a90fdb9ed0d34f5145b
      ApplyBlendMode(blendMode);
      driver->SetRenderState(Graphics::DS_ALPHATESTENABLE, 0);
      float bias = -0.5f;
-@@ -982,6 +988,11 @@ void Renderer::ScaleformRenderer::PopBlendMode()
+@@ -971,6 +977,11 @@ void Renderer::ScaleformRenderer::PopBlendMode()
  {
-     if (blendStack.size() != 0)
+     if (blendModeStack.size() != 0)
      {
 +#ifdef DAO_LINUX_ENGINE
 +        // Push saved the effective mode, including any inherited blend
 +        // from a parent sprite. It is already the one to restore.
-+        const int mode = blendStack[blendStack.size() - 1];
++        const int mode = blendModeStack[blendModeStack.size() - 1];
 +#else
          int mode = Blend_None;
-         int i = blendStack.size() - 1;
-         if (i >= 0)
-@@ -996,6 +1007,7 @@ void Renderer::ScaleformRenderer::PopBlendMode()
-                 --i;
-             } while (i >= 0);
+         int i = blendModeStack.size() - 1;
+         while (i >= 0)
+@@ -982,6 +993,7 @@ void Renderer::ScaleformRenderer::PopBlendMode()
+             }
+             --i;
          }
 +#endif
-         blendStack.pop_back();
+         blendModeStack.pop_back();
          if (mode != blendMode)
          {

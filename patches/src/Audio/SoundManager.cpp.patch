@@ -1,5 +1,5 @@
 diff --git a/src/Audio/SoundManager.cpp b/src/Audio/SoundManager.cpp
-index d16ca550d305e7015530eee0cf8ace4b88e43327..f5013ae75ce7445a94b095ff1d23fb9cb1281062 100644
+index 065974340c7cb88c83d61154868874256152ca18..a6aae2673989268a0cf10c16ecb40df18fa195f1 100644
 --- a/src/Audio/SoundManager.cpp
 +++ b/src/Audio/SoundManager.cpp
 @@ -5,12 +5,12 @@
@@ -28,10 +28,10 @@ index d16ca550d305e7015530eee0cf8ace4b88e43327..f5013ae75ce7445a94b095ff1d23fb9c
  #include "MusicThemeWrapper.h"
 -#include "EclipsePrivate/CMusicThemeContent_FMOD.h"
 +#include "EclipsePrivate/CMusicThemeContent.h"
+ #include "GdaColumn.h"
  extern const wchar_t *g_voiceCategoryNames[4];
  
- static inline const ECBase::ECString *StringArgument(const ECBase::ECString &value)
-@@ -105,7 +105,7 @@ void SoundManager::GetMemoryStats(int *current, int *maximum)
+@@ -106,7 +106,7 @@ void SoundManager::GetMemoryStats(int *current, int *maximum)
  }
  
  // FUNCTION: 0x005B5F00
@@ -40,7 +40,7 @@ index d16ca550d305e7015530eee0cf8ace4b88e43327..f5013ae75ce7445a94b095ff1d23fb9c
  {
      if (renderer != 0)
      {
-@@ -632,7 +632,7 @@ void SoundEventInstance::SetOcclusion(float direct, float reverb)
+@@ -633,7 +633,7 @@ void SoundEventInstance::SetOcclusion(float direct, float reverb)
  }
  
  // FUNCTION: 0x005B6A40
@@ -49,7 +49,7 @@ index d16ca550d305e7015530eee0cf8ace4b88e43327..f5013ae75ce7445a94b095ff1d23fb9c
  {
      if (content != 0)
          return content->GetEvent();
-@@ -2886,7 +2886,7 @@ bool SoundManager::Initialize(bool loadMusicProject, bool forceStereo, void *out
+@@ -2868,7 +2868,7 @@ bool SoundManager::Initialize(bool loadMusicProject, bool forceStereo, void *out
      settings.output.forceStereo = forceStereo;
      LoadSoundSettings();
      if (renderer == 0)

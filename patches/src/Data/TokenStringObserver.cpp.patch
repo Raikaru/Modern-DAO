@@ -1,5 +1,5 @@
 diff --git a/src/Data/TokenStringObserver.cpp b/src/Data/TokenStringObserver.cpp
-index 25b7be08437cb5fbb0337e54907d76f8e659be7d..7525cefb8148f043ab9b42fe3003cc42289b3df1 100644
+index 5e514514af4edeba19e7ab237391c696700795af..f13eb21fdc3d4bcd86e460e3434f16c894da0c55 100644
 --- a/src/Data/TokenStringObserver.cpp
 +++ b/src/Data/TokenStringObserver.cpp
 @@ -13,7 +13,11 @@ unsigned char g_tokenStringObserverFlag = 1;

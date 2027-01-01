@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/FrameBufferEffects.cpp b/src/Rendering/FrameBufferEffects.cpp
-index 082cd3562e10ef8222b18085063bd95bf2166f00..aece3ac4561f8ca80258e10604ed089cce8351c1 100644
+index e0c91ebcdeaf58c7769f50eade9aaca8fda9ddbf..a1b23dc6094478f9204c0abe440c1c6614560b94 100644
 --- a/src/Rendering/FrameBufferEffects.cpp
 +++ b/src/Rendering/FrameBufferEffects.cpp
-@@ -477,7 +477,7 @@ const wchar_t *Gff4::ReadStringPtrAt(const char *data, int offset)
+@@ -478,7 +478,7 @@ const wchar_t *Gff4::ReadStringPtrAt(const char *data, int offset)
      memcpy(&textOffset, data + offset, sizeof(textOffset));
      if (textOffset != ~0u)
      {
@@ -11,7 +11,7 @@ index 082cd3562e10ef8222b18085063bd95bf2166f00..aece3ac4561f8ca80258e10604ed089c
      }
      return L"";
  }
-@@ -648,7 +648,7 @@ float ValueRef::ReadFloat()
+@@ -647,7 +647,7 @@ float ValueRef::ReadFloat()
  Math::Vector4f ValueRef::ReadVector4()
  {
      const char *data = image->Data();

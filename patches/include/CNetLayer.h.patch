@@ -1,5 +1,5 @@
 diff --git a/include/CNetLayer.h b/include/CNetLayer.h
-index 5567285f491a2dad36a2a13f8975621336d1ce2f..579d857deb44ec00743b1f4b1549f8d72d480f40 100644
+index 1efa8b4f47da1e59e3635c3aab4fbc79f066ed58..9e4ea8cff17f4a8e7c81e76608303bf4c8e9137d 100644
 --- a/include/CNetLayer.h
 +++ b/include/CNetLayer.h
 @@ -92,7 +92,7 @@ class CNetLayer : public INetLayer

@@ -1,5 +1,5 @@
 diff --git a/include/Graphics/ISceneInstance.h b/include/Graphics/ISceneInstance.h
-index db4fd5225534455a20f59fe77df0895eb2bd1939..7e6a56dd11f4fb2d365e66d7e720e6fe089ef5da 100644
+index 600d794ac4613d34cbdb93ed5a087647677d9b54..ac4b87f0f44b86a3be200af7f36f29b80539cda7 100644
 --- a/include/Graphics/ISceneInstance.h
 +++ b/include/Graphics/ISceneInstance.h
 @@ -10,6 +10,9 @@

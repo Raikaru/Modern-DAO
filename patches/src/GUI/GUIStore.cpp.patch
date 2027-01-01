@@ -1,5 +1,5 @@
 diff --git a/src/GUI/GUIStore.cpp b/src/GUI/GUIStore.cpp
-index c66c6c67e4661f70f1e33e298a823b3420e65aa6..de5f92aceabe8daf34f2add6ea4524642645469c 100644
+index c1357dd0340dcb38413a763f9929a5343e3c9120..003388da31056209153bf334ceb563c9f46f7f9b 100644
 --- a/src/GUI/GUIStore.cpp
 +++ b/src/GUI/GUIStore.cpp
 @@ -302,3 +302,8 @@ SmartData::SmartObject *GUI::GUIStore::Clone()

@@ -1,8 +1,8 @@
 diff --git a/src/GUI/GUICommunityFeatures.cpp b/src/GUI/GUICommunityFeatures.cpp
-index 23d190f7634d369779600e619b2bfdec9571f720..901deeb3c060eea793a68cb2493f2e2a21dafc28 100644
+index 422c4530d8efad6e185dfd21a47e4ca25abc5884..edc88765f23e13510d6c4498376a129f1462210d 100644
 --- a/src/GUI/GUICommunityFeatures.cpp
 +++ b/src/GUI/GUICommunityFeatures.cpp
-@@ -1179,7 +1179,7 @@ void GUI::GUICommunityFeatures::ReadScreenshotInfoAt(int index)
+@@ -1151,7 +1151,7 @@ void GUI::GUICommunityFeatures::ReadScreenshotInfoAt(int index)
          return;
      }
      ECFileAccess::JPGFileAccess jpg(*info->filename.GetValueAddress(), kFileAccessReadWrite, kFileOpenExisting, 2);
@@ -11,7 +11,7 @@ index 23d190f7634d369779600e619b2bfdec9571f720..901deeb3c060eea793a68cb2493f2e2a
      {
          ECFileAccess::ImageTextInfo imageText((ECBase::ECString()));
          ExifValue(imageText, L"Hero") = *info->hero.GetValueAddress();
-@@ -1233,7 +1233,7 @@ bool GUI::GUICommunityFeatures::HandleMessage(const ::LoadScreenshotInfoMessage
+@@ -1199,7 +1199,7 @@ bool GUI::GUICommunityFeatures::HandleMessage(const ::LoadScreenshotInfoMessage
              {
                  ECFileAccess::JPGFileAccess f(*info->filename.GetValueAddress(), kFileAccessReadWrite,
                                                kFileOpenExisting, 2);
@@ -20,7 +20,7 @@ index 23d190f7634d369779600e619b2bfdec9571f720..901deeb3c060eea793a68cb2493f2e2a
                  {
                      info->hero.Set(ExifValue(f.imageText, L"Hero"));
                      info->heroClassID.Set(ExifValue(f.imageText, L"HeroClassID"));
-@@ -1270,7 +1270,7 @@ void GUI::GUICommunityFeatures::ReadPendingScreenshot()
+@@ -1236,7 +1236,7 @@ void GUI::GUICommunityFeatures::ReadPendingScreenshot()
          }
      }
      ECFileAccess::JPGFileAccess file(pendingUploadFileName, kFileAccessReadWrite, kFileOpenExisting, 2);

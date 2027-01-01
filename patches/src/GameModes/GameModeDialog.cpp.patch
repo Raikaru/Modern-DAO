@@ -1,5 +1,5 @@
 diff --git a/src/GameModes/GameModeDialog.cpp b/src/GameModes/GameModeDialog.cpp
-index e6ad605d7a2558d91bd8e9613591f16e4a3f2b75..f384178bbce4ac89c79724bff33e0106f44918d6 100644
+index eb909fbf05408d88c5231643f570afbef1a68108..7ac38f203fe6a091d42dc59551ac004a34d674ad 100644
 --- a/src/GameModes/GameModeDialog.cpp
 +++ b/src/GameModes/GameModeDialog.cpp
 @@ -623,21 +623,6 @@ static inline Vector3f PositionXYZ(const Math::Vector4f &p)
@@ -66,7 +66,7 @@ index e6ad605d7a2558d91bd8e9613591f16e4a3f2b75..f384178bbce4ac89c79724bff33e0106
              }
              if (partner)
                  partner->SetFade(0.0f, false);
-@@ -1586,7 +1591,7 @@ bool GameModeDialog::BeginConversation()
+@@ -1577,7 +1582,7 @@ bool GameModeDialog::BeginConversation()
  
      g_clientExoApp->gameModeController->ShowRoofsForScene(false);
      soundProjectName = conversationName;

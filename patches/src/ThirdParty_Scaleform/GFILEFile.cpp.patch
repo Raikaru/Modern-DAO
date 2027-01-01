@@ -1,5 +1,5 @@
 diff --git a/src/ThirdParty_Scaleform/GFILEFile.cpp b/src/ThirdParty_Scaleform/GFILEFile.cpp
-index 38080d616ddec95264044e8c22cd7afaeb50ef72..34ab1a24e5677819593a1b2f694e43a0840c99ed 100644
+index ed95c789b75fb45e59d0d6c0804c89e14b640c77..90173751510ed4179535abfd9256baf6f1216bca 100644
 --- a/src/ThirdParty_Scaleform/GFILEFile.cpp
 +++ b/src/ThirdParty_Scaleform/GFILEFile.cpp
 @@ -170,7 +170,7 @@ bool GFILEFile::Close()

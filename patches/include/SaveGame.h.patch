@@ -1,5 +1,5 @@
 diff --git a/include/SaveGame.h b/include/SaveGame.h
-index 1c0416196913b9f0faa196923d21fc1b1bb372ff..20cde05feef8cb3f3244e72dfe2ec276b438a2a7 100644
+index 8c114815057e65b4ae4e795f5060f940809db4bc..d2792e9be221df75632e13b3d2b5e28148e3fb01 100644
 --- a/include/SaveGame.h
 +++ b/include/SaveGame.h
 @@ -47,8 +47,8 @@ class SaveGame
@@ -12,4 +12,4 @@ index 1c0416196913b9f0faa196923d21fc1b1bb372ff..20cde05feef8cb3f3244e72dfe2ec276
 +    void CreateSaveMetadata();                                       // 0x00648050
      void WriteMetadata(ECBase::ECString *saveName);              // 0x00648110
      void Write(int slot, int kind, ECBase::ECString *saveName,
-                ECBase::ECString *copyToPath);                                // 0x00646280
+                ECBase::ECString *copyToPath);                                      // 0x00646280

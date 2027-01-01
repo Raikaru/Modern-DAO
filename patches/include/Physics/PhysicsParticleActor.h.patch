@@ -1,5 +1,5 @@
 diff --git a/include/Physics/PhysicsParticleActor.h b/include/Physics/PhysicsParticleActor.h
-index 9f44e5e3a205669674db523a73e1330acd11a10b..5896a8571f18059e2b71f287d941cf48cf6ac01f 100644
+index 94a3ee37f6b7dd46391cf9360620dd4735992965..9b19da5c33c634e05d6e7dd70b3d3a748f2b247f 100644
 --- a/include/Physics/PhysicsParticleActor.h
 +++ b/include/Physics/PhysicsParticleActor.h
 @@ -15,6 +15,7 @@ namespace GraphicsStructures

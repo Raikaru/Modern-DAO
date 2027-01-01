@@ -1,5 +1,5 @@
 diff --git a/src/AI/ClientAIMaster.cpp b/src/AI/ClientAIMaster.cpp
-index 606b325331c2df4e4ea22ed81723af50bb364bc9..1a9ba9213ac737a839e30f92bd68baa493825ed0 100644
+index 73de273e63305bc363a5e3abf1702ca5ea9b5c42..f580ae97e5f2922f4bbb64f8655ef0f3e78c08d4 100644
 --- a/src/AI/ClientAIMaster.cpp
 +++ b/src/AI/ClientAIMaster.cpp
 @@ -34,7 +34,6 @@ void ClientAIMaster::DiscardDelayedPayload(int kind, void *payload)

@@ -1,5 +1,5 @@
 diff --git a/src/Resources/PNGFileAccess.cpp b/src/Resources/PNGFileAccess.cpp
-index a62de70e3fca840cd02046639aecd7b1a54dc929..cfc12c0fcd4da793c9056ed268a236335db175ee 100644
+index 1e52a116a2c41acf1426e1558025afc44c1d703c..e9a524c968a17d3ddd227db1ac4d3d60449c02f1 100644
 --- a/src/Resources/PNGFileAccess.cpp
 +++ b/src/Resources/PNGFileAccess.cpp
 @@ -37,7 +37,7 @@ unsigned int ECFileAccess::PNGFileAccess::ComputeCrc(unsigned char *data, unsign
@@ -9,11 +9,11 @@ index a62de70e3fca840cd02046639aecd7b1a54dc929..cfc12c0fcd4da793c9056ed268a23633
 -    if (handle != INVALID_HANDLE_VALUE && descriptionWritten == 0)
 +    if (isOpen() && descriptionWritten == 0)
      {
-         unsigned char buf[12];
-         buf[0] = 0;
+         unsigned char endChunk[12];
+         endChunk[0] = 0;
 @@ -70,7 +70,7 @@ void ECFileAccess::PNGFileAccess::ReadDescriptionChunk()
  
-     unsigned char buf[8];
+     unsigned char header[8];
      descriptionWritten = 0;
 -    if (handle == INVALID_HANDLE_VALUE)
 +    if (!isOpen())

@@ -1,5 +1,5 @@
 diff --git a/include/AppearanceCache.h b/include/AppearanceCache.h
-index 35761d423daf2c8811e2c278ccbd2bd31842d5c2..ebce1288f415313b3dc953a5f7be6523849d5b7f 100644
+index 111a5e90d57608e033e9e18a8b75c7f931fd3757..ab63b5a5f31785611919630f7b9370b8328025fc 100644
 --- a/include/AppearanceCache.h
 +++ b/include/AppearanceCache.h
 @@ -1,7 +1,6 @@

@@ -1,5 +1,5 @@
 diff --git a/src/GameModes/GameModeController.cpp b/src/GameModes/GameModeController.cpp
-index 8dc9c0998f94e95ca0325edd32a56f906e7c446e..bde7b203830f6d275f364a0ee8f95d9a60e4fc64 100644
+index 5d0b0bd58810df2d4f01fa4311eb767eed2358e4..a78978c212c467480b51e96eec42ce562b49cfc3 100644
 --- a/src/GameModes/GameModeController.cpp
 +++ b/src/GameModes/GameModeController.cpp
 @@ -1,11 +1,8 @@
@@ -15,21 +15,23 @@ index 8dc9c0998f94e95ca0325edd32a56f906e7c446e..bde7b203830f6d275f364a0ee8f95d9a
  #include "KeyTexts.h"
  #undef CreateDirectory
  #include <time.h>
-@@ -843,14 +840,13 @@ bool GameModeController::HandleMessage(const TakeScreenshotMessage &msg)
+@@ -846,15 +843,14 @@ bool GameModeController::HandleMessage(const TakeScreenshotMessage &message)
              }
          }
      }
--    SYSTEMTIME t;
--    GetLocalTime(&t);
-+    const auto t = ::dao::port::calendar::local();
-     ECBase::ECString full, filename;
-     if (event > 0)
-         ECBase::ECString::Format(&filename, L"%ls_%d%ls", prefix.c_str(), event, g_screenshotJpgExtension.c_str());
+-    SYSTEMTIME localTime;
+-    GetLocalTime(&localTime);
++    const auto localTime = ::dao::port::calendar::local();
+     ECBase::ECString fullPath, filename;
+     if (eventId > 0)
+         ECBase::ECString::Format(&filename, L"%ls_%d%ls", prefix.c_str(), eventId, g_screenshotJpgExtension.c_str());
      else
--        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.wYear, t.wMonth,
--                                 t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
-+        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.year, t.month,
-+                                 t.day, t.hour, t.minute, t.second, t.millisecond,
-                                  g_screenshotJpgExtension.c_str());
-     ECBase::ECString::Format(&full, L"%ls%ls", path.c_str(), filename.c_str());
+-        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), localTime.wYear,
+-                                 localTime.wMonth, localTime.wDay, localTime.wHour, localTime.wMinute,
+-                                 localTime.wSecond, localTime.wMilliseconds, g_screenshotJpgExtension.c_str());
++        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), localTime.year,
++                                 localTime.month, localTime.day, localTime.hour, localTime.minute,
++                                 localTime.second, localTime.millisecond, g_screenshotJpgExtension.c_str());
+     ECBase::ECString::Format(&fullPath, L"%ls%ls", path.c_str(), filename.c_str());
      ECBase::ECString date;
+     __time64_t timestamp;

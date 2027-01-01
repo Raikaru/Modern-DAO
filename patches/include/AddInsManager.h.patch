@@ -1,5 +1,5 @@
 diff --git a/include/AddInsManager.h b/include/AddInsManager.h
-index 4c6ac19c0dc139155038f175257ac816692c10d0..8351e50eb5cec22428a46363b1d77f4de052802a 100644
+index 3c4b07444ba3b784778ffa0bdcef654d09bfb0f7..581b691979a216e795a7506af2d175d67dd6f0b8 100644
 --- a/include/AddInsManager.h
 +++ b/include/AddInsManager.h
 @@ -2,6 +2,7 @@
@@ -10,9 +10,9 @@ index 4c6ac19c0dc139155038f175257ac816692c10d0..8351e50eb5cec22428a46363b1d77f4d
  
  class TiXmlElement;
  class TiXmlNode;
-@@ -93,5 +94,5 @@ class AddInsManager : public ECBase::ECDynArray<AddInRecord>
-     bool hasCompletedAddInLoad;                  // +0x2F4
-     bool isAddInsXmlDirty;                       // +0x2F5
+@@ -95,5 +96,5 @@ class AddInsManager : public ECBase::ECDynArray<AddInRecord>
+     bool hasCompletedAddInLoad;                       // +0x2F4
+     bool isAddInsXmlDirty;                            // +0x2F5
      char pad2F6[2];
 -    void *addInsXmlMutex; // +0x2F8
 +    ::dao::port::ProcessLock addInsXmlMutex; // +0x2F8

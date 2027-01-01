@@ -1,8 +1,8 @@
 diff --git a/src/World/CCArea.cpp b/src/World/CCArea.cpp
-index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e7117fe7022 100644
+index 862b20a2fdcf43d9572205fc18074a405a64cb66..6a4f6e9508c7577cce320b30ed49ab587bc7895e 100644
 --- a/src/World/CCArea.cpp
 +++ b/src/World/CCArea.cpp
-@@ -11,6 +11,9 @@
+@@ -12,6 +12,9 @@
  #include "ECBase/ECStringHashParams.h"
  #include "ECBase/ECHashMap.h"
  #include "CCArea.h"
@@ -12,7 +12,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
  #include "CAIEvent.h"
  #include "ObjectTimer.h"
  #include "SoundManager.h"
-@@ -18,7 +21,6 @@
+@@ -19,7 +22,6 @@
  #include "CClientExoApp.h"
  #include "CGameObjectArray.h"
  #include "CGameObject.h"
@@ -20,7 +20,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
  #include "ECFileAccess/FileAccess.h"
  #include "Graphics/ISceneInstance.h"
  #include "Physics/IPhysicsScene.h"
-@@ -344,18 +346,6 @@ void __cdecl AddObjectNameField(Gff4::Template *builder, Gff4::RootedFile *regis
+@@ -338,18 +340,6 @@ void __cdecl AddObjectNameField(Gff4::Template *builder, Gff4::RootedFile *regis
  
  extern const unsigned char kObjectTypeTrigger;
  
@@ -39,7 +39,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
  template <> MinimapLink *ECBase::ECDynArray<MinimapLink>::At(unsigned int index);
  
  typedef WStringMap<float> PresetWeights;
-@@ -806,7 +796,7 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
+@@ -784,7 +774,7 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
                  ECBase::ECString path = layout->layoutName + L".bin";
                  unsigned int size = 0;
                  ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
@@ -48,38 +48,38 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
                  {
                      file.Read(&size, 4, 1);
                      if (size != 0)
-@@ -814,8 +804,14 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
-                         void *buf = ::operator new(size);
-                         if (buf != 0)
+@@ -792,8 +782,14 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
+                         void *contents = ::operator new(size);
+                         if (contents != 0)
                          {
 +#ifdef _WIN64
-+                            if (size >= 16 && file.Read(buf, 1, size) == size &&
-+                                Physics::StaticStream::Read(buf) == size)
-+                                physics->LoadStaticPhysics(buf, false);
++                            if (size >= 16 && file.Read(contents, 1, size) == size &&
++                                Physics::StaticStream::Read(contents) == size)
++                                physics->LoadStaticPhysics(contents, false);
 +#else
-                             file.Read(buf, 1, size);
-                             physics->LoadStaticPhysics(buf, 0);
+                             file.Read(contents, 1, size);
+                             physics->LoadStaticPhysics(contents, 0);
 +#endif
-                             ::operator delete(buf);
+                             ::operator delete(contents);
                          }
                      }
-@@ -1452,7 +1448,14 @@ bool Combat::LineOfSight(CCObject *source, CCObject *target, unsigned int ignore
+@@ -1419,7 +1415,14 @@ bool Combat::LineOfSight(CCObject *source, CCObject *target, unsigned int ignore
              {
                  dir.v = _mm_sub_ps(target->position.v, source->position.v);
-                 Math::Vector4f n;
--                Vector3::Normalized(&n, MakeSideVector(dir, n));
+                 Math::Vector4f side;
+-                Vector3::Normalized(&side, MakeSideVector(dir, side));
 +                // The forward vector goes in the storage reserved for the normalized side vector.
-+                Math::Vector4f &forward = n;
++                Math::Vector4f &forward = side;
 +                Vector3::Normalized(&forward, &dir);
 +                const Vector3f &up = Vector3f::UnitZ();
 +                dir.x = forward.y * up.z - forward.z * up.y;
 +                dir.y = forward.z * up.x - forward.x * up.z;
 +                dir.z = forward.x * up.y - forward.y * up.x;
-+                Vector3::Normalized(&n, &dir);
-                 CCCombatData *data = creature->combatData;
-                 float off = data->RangedSightOffset(&creature->equipment);
-                 dir.x = n.x * off;
-@@ -1838,7 +1841,14 @@ bool CCArea::LoadLevelPhysics(Resources *resource)
++                Vector3::Normalized(&side, &dir);
+                 CCCombatData *combatData = creature->combatData;
+                 float off = combatData->RangedSightOffset(&creature->equipment);
+                 dir.x = side.x * off;
+@@ -1800,7 +1803,14 @@ bool CCArea::LoadLevelPhysics(Resources *resource)
          Resources physics = Resources::Find(file, kReadPriorityHigh);
          if (physics.resource)
          {
@@ -94,8 +94,8 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
          }
      }
      return true;
-@@ -4235,8 +4245,8 @@ void CCArea::RebuildCreatureTree()
-             treeLeavesByX.push_back(n);
+@@ -4122,8 +4132,8 @@ void CCArea::RebuildCreatureTree()
+             treeLeavesByX.push_back(leaf);
          }
      }
 -    std::sort(std::_Checked_base(treeLeavesByX.begin()), std::_Checked_base(treeLeavesByX.end()), CompareByX());
@@ -104,8 +104,8 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
 +    std::sort(treeLeavesByY.begin(), treeLeavesByY.end(), CompareByY());
      if (treeLeavesByY.InlineSize())
      {
-         IKDNode **px = treeLeavesByX.Begin();
-@@ -4912,7 +4922,7 @@ inline Messages::ClassInfo *CCArea::GetClassInfo()
+         IKDNode **leavesByX = treeLeavesByX.Begin();
+@@ -4781,7 +4791,7 @@ inline Messages::ClassInfo *CCArea::GetClassInfo()
  }
  
  // FUNCTION: 0x006898D0
@@ -114,7 +114,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
  {
      return objectType;
  }
-@@ -4959,7 +4969,11 @@ inline EffectList *CCArea::GetEffectList()
+@@ -4828,7 +4838,11 @@ inline EffectList *CCArea::GetEffectList()
  }
  
  // FUNCTION: 0x00689AA0
@@ -126,7 +126,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
  {
      return -1;
  }
-@@ -5224,8 +5238,8 @@ int CCArea::RemoveObject(unsigned int objectId)
+@@ -5092,8 +5106,8 @@ int CCArea::RemoveObject(unsigned int objectId)
  // FUNCTION: 0x0068B1B0
  int CCArea::Load()
  {
@@ -137,7 +137,7 @@ index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e71
      vf68();
  
      ECBase::ECString display;
-@@ -5536,3 +5550,7 @@ void CCArea::RemoveVfx(int handle, bool immediate)
+@@ -5401,3 +5415,7 @@ void CCArea::RemoveVfx(int handle, bool immediate)
  // FUNCTION: 0x00AD0E70 `dynamic initializer for 'CCArea::s_noEntry''
  
  // FUNCTION: 0x00AD6E60 `dynamic atexit destructor for 'CCArea::s_noEntry''

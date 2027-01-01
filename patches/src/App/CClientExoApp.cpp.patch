@@ -1,5 +1,5 @@
 diff --git a/src/App/CClientExoApp.cpp b/src/App/CClientExoApp.cpp
-index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4604c8d19 100644
+index fedd6229e1acf9de79802e35b7657339bcad67c7..47eac851a1ef1b6636f75f4f1039cc60800ca6c1 100644
 --- a/src/App/CClientExoApp.cpp
 +++ b/src/App/CClientExoApp.cpp
 @@ -1,4 +1,7 @@
@@ -20,7 +20,7 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
  
  // File-scope constants in .rdata (0x00B00080..0x00B00093) immediately preceding SaveGameMessage's vftable.
  // External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
-@@ -283,7 +287,7 @@ void CClientExoApp::NewSaveGame()
+@@ -280,7 +284,7 @@ void CClientExoApp::NewSaveGame()
          saveGame = 0;
      }
      saveGame = new SaveGame();
@@ -29,7 +29,7 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
  }
  
  // FUNCTION: 0x005D4810
-@@ -1017,7 +1021,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
+@@ -1014,7 +1018,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
              if (s.EnsureResolved() != 0)
              {
                  const wchar_t *lp = s.GetText()->c_str();
@@ -38,10 +38,10 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
              }
          }
      }
-@@ -1121,11 +1125,11 @@ void CClientExoApp::SetPaused(bool paused, bool userInitiated)
+@@ -1118,11 +1122,11 @@ void CClientExoApp::SetPaused(bool paused, bool userPaused)
      if (paused)
      {
-         if (userInitiated)
+         if (userPaused)
 -            pausedSince = GetTickCount();
 +            pausedSince = ::dao::port::Time::ticks();
      }
@@ -52,7 +52,7 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
      }
  }
  
-@@ -1308,6 +1312,10 @@ void CClientExoApp::ShutdownGame()
+@@ -1304,6 +1308,10 @@ void CClientExoApp::ShutdownGame()
      {
          gameModeController->Shutdown();
      }
@@ -63,7 +63,7 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
      UnloadModule();
      RemoveTokenRoot(L"Objects");
      ClearTokenObject(L"Player");
-@@ -1486,7 +1494,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+@@ -1467,7 +1475,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
  
      ECFileAccess::FileAccess *file =
          new ECFileAccess::FileAccess(path + L"\\" + name + L"\\" + filename, kFileAccessRead, kFileOpenExisting, 2);
@@ -72,7 +72,7 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
      {
          filename.Assign(L"campaign.cif");
          delete file;
-@@ -1496,7 +1504,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+@@ -1477,7 +1485,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
  
      if (file != 0)
      {
@@ -80,26 +80,24 @@ index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4
 +        if (file->isOpen())
          {
              unsigned int size = file->Size();
-             void *data = ::operator new(size);
-@@ -1862,7 +1870,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+             void *contents = ::operator new(size);
+@@ -1844,13 +1852,13 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
          path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 1) + L"\\" + filename);
      }
      ECFileAccess::FileAccess *file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
 -    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
 +    if (file == 0 || !file->isOpen())
      {
-         if (file != 0)
-         {
-@@ -1871,7 +1879,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+         delete file;
          path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 0) + L"\\" + filename);
          file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
      }
 -    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
 +    if (file == 0 || !file->isOpen())
      {
-         if (file != 0)
-         {
-@@ -1882,7 +1890,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+         delete file;
+         name.Assign(L"campaign.cif");
+@@ -1858,7 +1866,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
          file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
      }
  

@@ -1,5 +1,5 @@
 diff --git a/src/Core/TaskGroup.cpp b/src/Core/TaskGroup.cpp
-index 218a7f50fcf3b9dfda7b06f44fd6148740bd4d21..2f34a89c2d5fb79fa9952f2c2b6aabdcffbec662 100644
+index d7f4dce3fd5c9c84f84d5acc273709ac0df0e467..1b1901eeeceff5bdce2b299c51100090892eeefd 100644
 --- a/src/Core/TaskGroup.cpp
 +++ b/src/Core/TaskGroup.cpp
 @@ -1,12 +1,59 @@
@@ -114,7 +114,7 @@ index 218a7f50fcf3b9dfda7b06f44fd6148740bd4d21..2f34a89c2d5fb79fa9952f2c2b6aabdc
  // Folded with Renderer::FrameBufferEffect::GetStageCount (0x0045F4E0).
  int Multithreading::TaskGroup::GetStageCount()
  {
-@@ -125,3 +176,4 @@ Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
+@@ -120,3 +171,4 @@ Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
      removedFromQueue = true;
      queueRemovalAcknowledged = true;
  }

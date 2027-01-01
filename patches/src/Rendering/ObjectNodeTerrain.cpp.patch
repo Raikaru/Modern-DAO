@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ObjectNodeTerrain.cpp b/src/Rendering/ObjectNodeTerrain.cpp
-index 54cb9d3e7641e0c706dd98070281d655a85008c5..7c6da4cd76c27ef9b6715f6f6aa2b2d15e7dc05e 100644
+index 3b4f03d7823ed5f81e6ed700f9191173390ab516..e11ffe526506f3d62d2e9005886504c8126123c2 100644
 --- a/src/Rendering/ObjectNodeTerrain.cpp
 +++ b/src/Rendering/ObjectNodeTerrain.cpp
 @@ -34,11 +34,15 @@

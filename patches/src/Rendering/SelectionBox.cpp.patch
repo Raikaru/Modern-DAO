@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/SelectionBox.cpp b/src/Rendering/SelectionBox.cpp
-index 5a9003142b27bab833bf0ac28ea4ab1a9de5c839..ade1be2f2be6603e71e4cd0d35ba0bf1e485e1f3 100644
+index e90a6a1ac1c54e6701dfe2c96f2822634d169cda..8ef7dff8087d5e65b1f2a3f0df13892bcfabae85 100644
 --- a/src/Rendering/SelectionBox.cpp
 +++ b/src/Rendering/SelectionBox.cpp
 @@ -19,7 +19,6 @@ extern Eclipse::IGraphicsInternal *g_graphics;

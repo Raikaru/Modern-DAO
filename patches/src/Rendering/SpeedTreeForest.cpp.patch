@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/SpeedTreeForest.cpp b/src/Rendering/SpeedTreeForest.cpp
-index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c2ae06f2e 100644
+index b08dd0e1ccd0c7997ef03472bdf09a887a1218ff..db84b6860c37dae64d8bb2bde43cde2308f2cd47 100644
 --- a/src/Rendering/SpeedTreeForest.cpp
 +++ b/src/Rendering/SpeedTreeForest.cpp
 @@ -1,7 +1,9 @@
@@ -22,7 +22,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  #include "ECSpeedTreeAllocator.h"
  
  #include "GraphicsStructures/SpeedTreeForest.h"
-@@ -81,16 +83,13 @@
+@@ -82,16 +84,13 @@
  
  #include <algorithm>
  #include <d3d9.h>
@@ -39,7 +39,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  #include <xmmintrin.h>
  
  extern const float kSpeedTreeLodMinFactor = 0.01f; // 0x00AF6E40
-@@ -537,7 +536,7 @@ void SpeedTreeModel::FillLeafCardVertices(char *dest, const LeafLod *leaves)
+@@ -538,7 +537,7 @@ void SpeedTreeModel::FillLeafCardVertices(char *dest, const LeafLod *leaves)
      if ((kindMask & 4) != 0)
      {
          unsigned int numLods = GetNumLeafLodLevels();
@@ -68,8 +68,8 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
 +                                         static_cast<float>(leaf.windMatrixIndices[1][i]), leaf.windMatrixWeights[1][i]};
                          Math::FloatsToHalfFloats(vertex->wind, wind, 4);
                          cardBytes += leafCardGeometry.vertexSize;
-                         ++vertexIndex;
-@@ -613,7 +612,7 @@ void SpeedTreeModel::FillLeafMeshVertices(char *dest, const LeafLod *geometry)
+                     }
+@@ -612,7 +611,7 @@ void SpeedTreeModel::FillLeafMeshVertices(char *dest, const LeafLod *geometry)
      }
      unsigned int numLod = GetNumLeafLodLevels();
      int indexOffset = 0;
@@ -78,7 +78,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      int lodOffset = 0;
      for (unsigned int lod = 0; lod < numLod; ++lod)
      {
-@@ -645,11 +644,11 @@ void SpeedTreeModel::FillLeafMeshVertices(char *dest, const LeafLod *geometry)
+@@ -644,11 +643,11 @@ void SpeedTreeModel::FillLeafMeshVertices(char *dest, const LeafLod *geometry)
                      static_cast<const float *const volatile &>(leaves->cornerNormals)[centerOffset * 4 + 2], 1.0f};
                  Math::FloatsToHalfFloats(vertex->tangentFrameZ, tangentFrameZ, 4);
                  SpeedTree::PackVec3ToHalf4(vertex->center, leaves->centerCoords + centerOffset, 1);
@@ -92,7 +92,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
                                   matrixWeights[1][i]};
                  Math::FloatsToHalfFloats(vertex->wind, wind, 4);
                  meshBytes += leafMeshGeometry.vertexSize;
-@@ -706,7 +705,11 @@ void SpeedTreeModel::UpdateAlphaMultiplier()
+@@ -705,7 +704,11 @@ void SpeedTreeModel::UpdateAlphaMultiplier()
  } // namespace GraphicsStructures
  
  // FUNCTION: 0x0052CD60
@@ -104,7 +104,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  {
      this->lod = lod;
      if (lod <= 0.0f)
-@@ -715,8 +718,13 @@ void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
+@@ -714,8 +717,13 @@ void GraphicsStructures::SpeedTreeInstance::SetLod(float lod)
          billboardFade = 1.0f;
          return;
      }
@@ -120,7 +120,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      branchAlpha = s.branchAlpha;
      frondAlpha = s.frondAlpha;
      branchLod = s.branchLod;
-@@ -923,7 +931,7 @@ Physics::BoxShapePrototype::BoxShapePrototype(const Vector3f &src)
+@@ -922,7 +930,7 @@ Physics::BoxShapePrototype::BoxShapePrototype(const Vector3f &src)
  // FUNCTION: 0x0052D380
  Physics::CapsuleShapePrototype::CapsuleShapePrototype(float radius, float height)
      : ShapePrototype(3, Math::Vector4f(0.0f, 0.0f, height * 0.5 + radius, 1.0f),
@@ -129,7 +129,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  {
      this->radius = radius;
      this->height = height;
-@@ -1015,13 +1023,6 @@ Physics::ISimulatable *CInstancePhysicsNode::GetOwnerSimulatable()
+@@ -1014,13 +1022,6 @@ Physics::ISimulatable *CInstancePhysicsNode::GetOwnerSimulatable()
      return owner;
  }
  
@@ -143,7 +143,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  // the exe folds this trivial body with Stub::ReturnZero_4 (0x009BD510)
  unsigned int GraphicsStructures::SpeedTreeInstance::GetPhysicsDescriptionNames(ECBase::ECDynArray<ECBase::ECString> *)
  {
-@@ -1144,9 +1145,9 @@ namespace SpeedTree
+@@ -1143,9 +1144,9 @@ namespace SpeedTree
  // FUNCTION: 0x0052D810
  void UpdateCameraAngles()
  {
@@ -156,7 +156,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      if (azimuth < 0.0f)
      {
          azimuth = azimuth + 360.0;
-@@ -1378,13 +1379,7 @@ void SpeedTreeModel::SetInstanceConstants(SpeedTreeInstance *instance)
+@@ -1377,13 +1378,7 @@ void SpeedTreeModel::SetInstanceConstants(SpeedTreeInstance *instance)
  GraphicsStructures::SpeedTreeInstance::~SpeedTreeInstance()
  {
      ReleasePhysics();
@@ -171,7 +171,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  }
  
  // FUNCTION: 0x0052E150
-@@ -1517,9 +1512,7 @@ void SpeedTreeWorld::Update()
+@@ -1516,9 +1511,7 @@ void SpeedTreeWorld::Update()
      float diff = now - lastWindTime;
      if (diff > 0.001f && windWorld != 0)
      {
@@ -182,7 +182,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
          Math::Vector4f v(pos[0], pos[1], pos[2]);
          windWorld->Advance(now, &v.x, true, true);
          lastWindTime = now;
-@@ -1552,18 +1545,18 @@ void GraphicsStructures::SpeedTreeWorld::WindProxy::SetPosition(const Math::Vect
+@@ -1551,18 +1544,18 @@ void GraphicsStructures::SpeedTreeWorld::WindProxy::SetPosition(const Math::Vect
  // FUNCTION: 0x0052EA80
  void __cdecl SpeedTree::GetShaderMatrices(ECBase::ECDynArray<Math::VectorUA4f> *dest)
  {
@@ -213,7 +213,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  }
  
  // FUNCTION: 0x0052ED30
-@@ -1581,50 +1574,26 @@ void GraphicsStructures::SpeedTreeLibrary::UpdateWinds(float dt)
+@@ -1580,50 +1573,26 @@ void GraphicsStructures::SpeedTreeLibrary::UpdateWinds(float dt)
      if (!g_windsEnabled)
          return;
      windTime += dt;
@@ -279,7 +279,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      }
  }
  
-@@ -2031,8 +2000,11 @@ void GraphicsStructures::SpeedTreeModel::UpdateShaderConstants()
+@@ -2026,8 +1995,11 @@ void GraphicsStructures::SpeedTreeModel::UpdateShaderConstants()
      const double frondScale = (double)(float)(lightShaderParams.lightScalarFrond * lightShaderParams.lightScalarGlobal);
      frondDiffuseScale.y *= frondScale;
      frondDiffuseScale.z *= frondScale;
@@ -293,7 +293,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      Vector3f cameraVector(Vector3f::Uninitialized);
      cameraVector.x = cameraDirection.x;
      cameraVector.y = cameraDirection.y;
-@@ -2332,7 +2304,9 @@ void SpeedTree::SetCameraAndLodFactor(Graphics::ICamera *camera)
+@@ -2327,7 +2299,9 @@ void SpeedTree::SetCameraAndLodFactor(Graphics::ICamera *camera)
              dir.x = matrix.row2.x;
              dir.y = matrix.row2.y;
              dir.z = matrix.row2.z;
@@ -304,7 +304,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
          }
          SpeedTree::UpdateCameraAngles();
      }
-@@ -2386,8 +2360,19 @@ GraphicsStructures::SpeedTreeModel *GraphicsStructures::SpeedTreeLibrary::GetMod
+@@ -2381,8 +2355,19 @@ GraphicsStructures::SpeedTreeModel *GraphicsStructures::SpeedTreeLibrary::GetMod
      return models[index];
  }
  
@@ -325,7 +325,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
                                                    float height)
  {
      if ((flags & 0x1000000) != 0)
-@@ -2402,10 +2387,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name,
+@@ -2397,10 +2382,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name,
      {
          return false;
      }
@@ -337,7 +337,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
      treeSize = width;
      treeSizeVariance = height;
      bool failed = false;
-@@ -2428,7 +2410,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name,
+@@ -2423,7 +2405,7 @@ bool GraphicsStructures::SpeedTreeModel::LoadTree(const ECBase::ECString &name,
  
  // FUNCTION: 0x00531D00
  GraphicsStructures::SpeedTreeInstance::SpeedTreeInstance(SpeedTreeModel *m, int id)
@@ -346,7 +346,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
        tintFrond(0.0f, 0.0f, 0.0f, 1.0f), tintLeaf(0.0f, 0.0f, 0.0f, 1.0f), yaw(0), scale(1), windMatrixOffset(0),
        drawBillboard(0), billboardFade(1), lod(0), branchLod(0), frondLod(0), physicsObject(0), physicsActor(0),
        simulatableNode(0), branchAlpha(1.0f), frondAlpha(1.0f), sphereCenter(0.0f, 0.0f, 0.0f), billboardId(0xffff)
-@@ -3585,27 +3567,18 @@ void __cdecl GetInstanceWindMatrices(GraphicsStructures::SpeedTreeInstance *inst
+@@ -3563,27 +3545,18 @@ void __cdecl GetInstanceWindMatrices(GraphicsStructures::SpeedTreeInstance *inst
      GraphicsStructures::SpeedTreeInstance *instance = instanceData;
      GraphicsStructures::SpeedTreeModel *model = instance->model;
      GraphicsStructures::SpeedTreeLibrary *library = model->library;
@@ -381,7 +381,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
          }
          *outData = &s_windMatrices[0];
      }
-@@ -3882,7 +3855,11 @@ SpeedTreeForest::ModelGroup *SpeedTreeForest::GetModelGroup(SpeedTreeModel *mode
+@@ -3855,7 +3828,11 @@ SpeedTreeForest::ModelGroup *SpeedTreeForest::GetModelGroup(SpeedTreeModel *mode
  #define SPEEDTREE_LOD_MIN(value, high) ((value) < (high) ? (value) : (high))
  
  // FUNCTION: 0x00536010
@@ -393,27 +393,26 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  {
      unsigned int count = batch->instances.size();
      ECBase::ECDynArray<SpeedTreeInstance *> &instances = batch->instances;
-@@ -3918,6 +3895,11 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
-                 Math::Vector4f diff;
-                 diff.v = _mm_sub_ps(g_speedTreeCameraPosition.v, inst->position.v);
-                 float d = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
+@@ -3888,6 +3865,10 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
+             Math::Vector4f diff;
+             diff.v = _mm_sub_ps(g_speedTreeCameraPosition.v, inst->position.v);
+             float d = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
 +#ifdef DAO_SPEEDTREE_BATCH
-+                const float level =
-+                    1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0);
-+                queries.push_back({::dao::port::vegetation::borrow(inst->model), level, {}, entry});
++            const float level = 1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0);
++            queries.push_back({::dao::port::vegetation::borrow(inst->model), level, {}, entry});
 +#else
-                 inst->SetLod(1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0));
-                 if (!(fabsf(inst->lod) < 0.001f))
-                 {
-@@ -3927,6 +3909,7 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
-                 {
-                     billboards.push_back(entry);
-                 }
-+#endif
+             inst->SetLod(1.0f - SPEEDTREE_LOD_MIN(SPEEDTREE_LOD_MAX((d - nearD) / (farD - nearD), 0.0), 1.0));
+             if (!(fabsf(inst->lod) < 0.001f))
+             {
+@@ -3897,6 +3878,7 @@ void SpeedTreeForest::UpdateGroupLods(ModelGroup *batch)
+             {
+                 billboards.push_back(entry);
              }
-             ++i;
-         } while (i < count);
-@@ -3992,10 +3975,36 @@ void SpeedTreeForest::UpdateLods()
++#endif
+         }
+     }
+ }
+@@ -3960,10 +3942,36 @@ void SpeedTreeForest::UpdateLods()
      ModelGroup **arr = modelGroups.Begin();
      this->drawFlags &= 0xfffffffd;
      bool allEmpty = true;
@@ -450,7 +449,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
          if (!batch->pendingInstances.IsEmpty())
              allEmpty = false;
      }
-@@ -4062,7 +4071,10 @@ static inline void AssignMeshName(GraphicsStructures::Mesh *target, const ECBase
+@@ -4030,7 +4038,10 @@ static inline void AssignMeshName(GraphicsStructures::Mesh *target, const ECBase
  
  // FUNCTION: 0x005365C0
  GraphicsStructures::SpeedTreeLibrary::SpeedTreeLibrary()
@@ -462,7 +461,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
        billboardTexCoords(0)
  {
      flags = 1;
-@@ -4092,44 +4104,27 @@ GraphicsStructures::SpeedTreeLibrary::SpeedTreeLibrary()
+@@ -4060,42 +4071,25 @@ GraphicsStructures::SpeedTreeLibrary::SpeedTreeLibrary()
  // FUNCTION: 0x005369C0
  void GraphicsStructures::SpeedTreeLibrary::LoadWinds(const WindSettings *windSettings)
  {
@@ -481,8 +480,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
 -       << "LeafRustling_LaLsHaHs 3 1 2 20\n";
 -    int len = strlen(ss.str().c_str());
      const WindSettings &settings = *windSettings;
-     int i = 0;
-     do
+     for (int i = 0; i != 5; ++i)
      {
 -        CSpeedWind *wind = &winds[i];
 -        wind->Load(&ss.str()[0], len);
@@ -500,13 +498,12 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
              (settings.gustStrengthMin > settings.gustStrengthMax) ? settings.gustStrengthMin : settings.gustStrengthMax;
 -        wind->SetGusting(settings.gustStrengthMin, maxStrength, settings.gustFrequency, settings.gustDurationMin,
 -                         maxDuration);
-+        wind.setGust(settings.gustStrengthMin, maxStrength, settings.gustFrequency, settings.gustDurationMin,
-+                     maxDuration);
-         ++i;
-     } while (i != 5);
+-    }
 -    {
 -        extraWind.Load(&ss.str()[0], len);
--    }
++        wind.setGust(settings.gustStrengthMin, maxStrength, settings.gustFrequency, settings.gustDurationMin,
++                     maxDuration);
+     }
 -    extraWind.SetGusting(0.5f, 0.8f, 0.8f, 0.3f, 0.6f);
 -    extraWind.SetWindStrengthAndDirection(0.8f, 1.0f, 0.0f, 0.0f);
 +    extraWind->loadProfile();
@@ -515,7 +512,7 @@ index 91355cab4e225a9beae05b794e56eba22022ff70..977f79f5ab16801649c04dd7701f939c
  }
  
  // FUNCTION: 0x00536D30
-@@ -4145,7 +4140,7 @@ bool GraphicsStructures::SpeedTreeLibrary::AddTree(ECBase::ECString &sptName, fl
+@@ -4111,7 +4105,7 @@ bool GraphicsStructures::SpeedTreeLibrary::AddTree(ECBase::ECString &sptName, fl
              {
                  SpeedTreeModel *model = ::new SpeedTreeModel(s_nextModelId, this);
                  s_nextModelId++;

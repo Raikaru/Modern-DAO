@@ -1,53 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxLoaderImpl.cpp b/src/ThirdParty_Scaleform/GFxLoaderImpl.cpp
-index 084b50dc38ef99c2cbcef4842cc00ccaa3abb22d..a108570dd3cb53c4acaafa4ecc7a6e6c850c6dd4 100644
+index 6c6f26f5677bf1a2548155543b3b69dd3284e3fc..5849fbd41bfa0c8e43c5b5a16aec5fabeab1b7de 100644
 --- a/src/ThirdParty_Scaleform/GFxLoaderImpl.cpp
 +++ b/src/ThirdParty_Scaleform/GFxLoaderImpl.cpp
-@@ -444,6 +444,7 @@ GFxMovieDefImpl *GFxLoaderImpl::BindMovieAndWait(GFxMovieDefImpl *movie, GFxMovi
-     if (process && ((flags & GFxLoader::LoadWaitCompletion) || !states->SubmitBackgroundTask(process)))
-         process->Execute();
- 
-+    bool bound = true;
-     for (LoadStackItem *entry = stack; entry; entry = entry->pNext)
-     {
-         if (entry->pDefImpl != movie)
-@@ -465,24 +466,23 @@ GFxMovieDefImpl *GFxLoaderImpl::BindMovieAndWait(GFxMovieDefImpl *movie, GFxMovi
-             trace += line;
-             states->GetLog()->LogError("Error: Recursive import detected. Import stack:\n%s", trace.ToCStr());
-         }
--        goto failure;
-+        bound = false;
-+        break;
-     }
- 
--    if (flags & GFxLoader::LoadWaitCompletion)
-+    if (bound)
-     {
--        if (movie->WaitForBindStateFlags(GFxMovieDefImpl::BSF_LastFrameLoaded))
--            goto success;
--        goto failure;
-+        if (flags & GFxLoader::LoadWaitCompletion)
-+            bound = movie->WaitForBindStateFlags(GFxMovieDefImpl::BSF_LastFrameLoaded);
-+        else if (flags & GFxLoader::LoadWaitFrame1)
-+            bound = movie->WaitForBindStateFlags(GFxMovieDefImpl::BSF_Frame1Loaded);
-+    }
-+    if (!bound)
-+    {
-+        movie->Release();
-+        return 0;
-     }
--    if ((flags & GFxLoader::LoadWaitFrame1) && !movie->WaitForBindStateFlags(GFxMovieDefImpl::BSF_Frame1Loaded))
--        goto failure;
--
--success:
-     return movie;
--
--failure:
--    movie->Release();
--    return 0;
- }
- 
- // FUNCTION: 0x00913810
-@@ -692,7 +692,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
+@@ -694,7 +694,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
              {
                  GFxString message = GFxString("Error loading SWF file \"") + url + "\" - GFX file format expected\n";
                  if (log)
@@ -56,7 +11,7 @@ index 084b50dc38ef99c2cbcef4842cc00ccaa3abb22d..a108570dd3cb53c4acaafa4ecc7a6e6c
                  handle.CancelResolve(message.ToCStr());
                  return 0;
              }
-@@ -711,7 +711,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
+@@ -713,7 +713,7 @@ GFxMovieDefImpl *GFxLoaderImpl::CreateMovie_LoadState(GFxLoadStates *states,
          default: {
              GFxString message = GFxString("Unknown file format at URL \"") + url + "\"\n";
              if (log)

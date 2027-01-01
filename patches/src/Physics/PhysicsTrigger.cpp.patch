@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsTrigger.cpp b/src/Physics/PhysicsTrigger.cpp
-index fb6d63667e6eee0d2bd3c4f5b026a51d53f6a420..68aecbb72e4e588210497c4f1037748d3a651ebf 100644
+index 5842a071857dc6c070494ee27c66df4294fc2c7e..bd47fce97065177a0480bac6476d143a503f208d 100644
 --- a/src/Physics/PhysicsTrigger.cpp
 +++ b/src/Physics/PhysicsTrigger.cpp
 @@ -4,7 +4,7 @@

@@ -1,5 +1,5 @@
 diff --git a/include/GraphicsStructures/ObjectNode.h b/include/GraphicsStructures/ObjectNode.h
-index a4660d027e3fee3700ae30c83559c4a2ee3520e8..ad1e0182876bf5f7deb7567314a591a32fb2fc8c 100644
+index bacaca4c31b7fb723f473cd024f8328d5dad7eca..ca7bf611244d2664e99030809fa6e039074c432d 100644
 --- a/include/GraphicsStructures/ObjectNode.h
 +++ b/include/GraphicsStructures/ObjectNode.h
 @@ -11,7 +11,7 @@
@@ -42,7 +42,7 @@ index a4660d027e3fee3700ae30c83559c4a2ee3520e8..ad1e0182876bf5f7deb7567314a591a3
  class IRoomLayout;
  
  namespace GraphicsStructures
-@@ -125,7 +101,7 @@ class ObjectNode : public Graphics::IAnimatableNode,
+@@ -126,7 +102,7 @@ class ObjectNode : public Graphics::IAnimatableNode,
      void ReleaseDrawBatch();
      void SetPhysicsActor(Physics::PhysicsActor *);
      Graphics::Batch *GetDrawBatch();

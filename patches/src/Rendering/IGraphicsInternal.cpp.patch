@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/IGraphicsInternal.cpp b/src/Rendering/IGraphicsInternal.cpp
-index 5fbecf8910e82b316b9c7b1c67d07341449ef4bc..18c1da195436a802acde3e444fca85af8624eb87 100644
+index a9bdfbcd0c91cfcbece63f9e4fefd3d32133b275..649b3ea8cdcbe88830a388de9569d69dc2c577d0 100644
 --- a/src/Rendering/IGraphicsInternal.cpp
 +++ b/src/Rendering/IGraphicsInternal.cpp
 @@ -2,6 +2,10 @@
@@ -44,18 +44,18 @@ index 5fbecf8910e82b316b9c7b1c67d07341449ef4bc..18c1da195436a802acde3e444fca85af
      }
  }
  
-@@ -436,6 +441,10 @@ void Graphics::SetMultiProcessorMode(bool multiProcessor)
+@@ -435,6 +440,10 @@ void Graphics::SetMultiProcessorMode(bool multiProcessor)
  void __cdecl Graphics::SelectRenderThreadDriver(bool threaded)
  {
-     Eclipse::IGraphicsInternal *g = g_graphics;
+     Eclipse::IGraphicsInternal *graphics = g_graphics;
 +#ifdef DAO_LINUX_ENGINE
-+    if (g->threadedDriver && g->renderThreadDriver == g->threadedDriver)
-+        g->threadedDriver->commandRing->bindings.end();
++    if (graphics->threadedDriver && graphics->renderThreadDriver == graphics->threadedDriver)
++        graphics->threadedDriver->commandRing->bindings.end();
 +#endif
      if (threaded && g_multiProcessorMode)
      {
-         g->renderThreadDriver = g->threadedDriver;
-@@ -501,7 +510,7 @@ void Eclipse::IGraphicsInternal::EnableGameRendering()
+         graphics->renderThreadDriver = graphics->threadedDriver;
+@@ -500,7 +509,7 @@ void Eclipse::IGraphicsInternal::EnableGameRendering()
  }
  
  // FUNCTION: 0x00527B30
@@ -64,25 +64,28 @@ index 5fbecf8910e82b316b9c7b1c67d07341449ef4bc..18c1da195436a802acde3e444fca85af
  {
      WaitForRenderThread();
      int curW = windowWidth;
-@@ -638,7 +647,7 @@ void Eclipse::IGraphicsInternal::RenderScene(Graphics::ISceneInstance *scene)
+@@ -637,7 +646,8 @@ void Eclipse::IGraphicsInternal::RenderScene(Graphics::ISceneInstance *scene)
  }
  
  // FUNCTION: 0x00527E90
--void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, HWND__ *e)
-+void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
+-void Eclipse::IGraphicsInternal::PresentRect(int left, int right, int top, int bottom, HWND__ *windowOverride)
++void Eclipse::IGraphicsInternal::PresentRect(int left, int right, int top, int bottom,
++                                             ::dao::port::window::Surface windowOverride)
  {
-     renderer->PresentSurfaceRect(a, b, c, d, e);
+     renderer->PresentSurfaceRect(left, right, top, bottom, windowOverride);
  }
-@@ -1249,7 +1258,7 @@ void Eclipse::IGraphicsInternal::FlushDeferredDeletes()
+@@ -1248,8 +1258,8 @@ void Eclipse::IGraphicsInternal::FlushDeferredDeletes()
  // FUNCTION: 0x00529C30 ECBase::ECDynArray<GuiMovieEntry>::~ECDynArray
  
  // FUNCTION: 0x00529C70
 -bool Eclipse::IGraphicsInternal::StartRenderer(HWND__ *window, unsigned width, unsigned height, bool fullscreen,
-+bool Eclipse::IGraphicsInternal::StartRenderer(::dao::port::window::Surface window, unsigned width, unsigned height, bool fullscreen,
-                                                bool useHAL, int a6)
+-                                               bool useHAL, int driverMode)
++bool Eclipse::IGraphicsInternal::StartRenderer(::dao::port::window::Surface window, unsigned width, unsigned height,
++                                               bool fullscreen, bool useHAL, int driverMode)
  {
      GraphicsStructures::CreateManager();
-@@ -1343,6 +1352,9 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
+     directDriver = D3DDriver::D3DGraphicsDriverManager::Get()->AcquireGraphicsDriver(
+@@ -1342,6 +1352,9 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
      Graphics::MaterialPass::ResetFrameStat();
      GraphicsStructures::AdvanceFrameStamp();
      s->PrepareFrame();
@@ -92,7 +95,7 @@ index 5fbecf8910e82b316b9c7b1c67d07341449ef4bc..18c1da195436a802acde3e444fca85af
      s->BeginAnimationUpdate(camera->innerCamera);
      s->WaitAnimationUpdate();
      if (tickFaces)
-@@ -1350,17 +1362,29 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
+@@ -1349,17 +1362,29 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
          FacialAnimation::FacialAnimationManager::Get()->Update(sceneTime);
          FacialAnimation::FacialAnimationManager::Get()->vf38();
      }

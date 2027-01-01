@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsWorld.cpp b/src/Physics/PhysicsWorld.cpp
-index 329163db476c9109896db939a76ea9c3a948e96f..add5b385d3a4cc4484ac06d6f9f2765dd2f89177 100644
+index d4191aedb62a11ea5dc650b7ccb101bff5eeecde..543408920b9980f196b180eaea056d47f849623c 100644
 --- a/src/Physics/PhysicsWorld.cpp
 +++ b/src/Physics/PhysicsWorld.cpp
 @@ -1,14 +1,22 @@
@@ -88,38 +88,36 @@ index 329163db476c9109896db939a76ea9c3a948e96f..add5b385d3a4cc4484ac06d6f9f2765d
  
  // FUNCTION: 0x008373A0
  Physics::PhysicsWorld::~PhysicsWorld()
-@@ -130,15 +169,18 @@ Physics::PhysicsWorld::~PhysicsWorld()
+@@ -130,25 +169,30 @@ Physics::PhysicsWorld::~PhysicsWorld()
  // FUNCTION: 0x00837410
  Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
  {
--    static const float s_maxTimestepSeconds = 1.0f / 30.0f;
 +#ifdef DAO_ENGINE_BOX3D
 +    auto *scene = new PhysicsScene(this, flag);
 +#else
-+    static const float s_maxTimestepSeconds = ::dao::port::physics::maxStep;
-     NxScene *sdkScene;
-     {
-         NxSceneDesc desc;
-         desc.gravity.x = 0.0f;
-         desc.gravity.y = 0.0f;
--        desc.gravity.z = -9.8f;
-+        desc.gravity.z = ::dao::port::physics::gravity;
-         desc.maxTimestep = s_maxTimestepSeconds;
--        desc.maxIter = 1;
-+        desc.maxIter = ::dao::port::physics::maxIterations;
-         desc.flags = 0x40;
+     NxSceneDesc desc;
+     desc.gravity.x = 0.0f;
+     desc.gravity.y = 0.0f;
+-    desc.gravity.z = -9.8f;
+-    desc.maxTimestep = 1.0f / 30.0f;
+-    desc.maxIter = 1;
++    desc.gravity.z = ::dao::port::physics::gravity;
++    desc.maxTimestep = ::dao::port::physics::maxStep;
++    desc.maxIter = ::dao::port::physics::maxIterations;
+     desc.flags &= ~NX_SF_SIMULATE_SEPARATE_THREAD;
  
-         PhysicsManager *mgr = PhysicsManager::Get();
-@@ -148,12 +190,13 @@ Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
-         mgr->Unlock();
-     }
-     NxMaterial *h = sdkScene->getMaterialFromIndex(0);
--    h->setRestitution(0.5f);
--    h->setStaticFriction(0.5f);
--    h->setDynamicFriction(0.5f);
-+    h->setRestitution(::dao::port::physics::restitution);
-+    h->setStaticFriction(::dao::port::physics::friction);
-+    h->setDynamicFriction(::dao::port::physics::friction);
++
+     PhysicsManager::Get()->Lock(true);
+     NxScene *sdkScene = physicsSdk->createScene(desc);
+     PhysicsManager::Get()->Unlock();
+ 
+     NxMaterial *material = sdkScene->getMaterialFromIndex(0);
+-    material->setRestitution(0.5f);
+-    material->setStaticFriction(0.5f);
+-    material->setDynamicFriction(0.5f);
++    material->setRestitution(::dao::port::physics::restitution);
++    material->setStaticFriction(::dao::port::physics::friction);
++    material->setDynamicFriction(::dao::port::physics::friction);
  
      PhysicsScene *scene = new PhysicsScene(sdkScene, this, flag);
      sdkScene->userData = scene;

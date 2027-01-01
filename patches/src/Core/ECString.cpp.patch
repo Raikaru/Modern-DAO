@@ -1,5 +1,5 @@
 diff --git a/src/Core/ECString.cpp b/src/Core/ECString.cpp
-index b6707d4a580ccefe9e5fe87235d7cc055e86006a..c82c06048df8ce2d71cb7560a5f0ee6ef7df2d91 100644
+index 4746b9d60ede918627339c5127d7e32fb6cfb21f..4cb43851a0f9cd5ca88a5f5ac18d428cf7261124 100644
 --- a/src/Core/ECString.cpp
 +++ b/src/Core/ECString.cpp
 @@ -2,7 +2,7 @@
@@ -56,7 +56,7 @@ index b6707d4a580ccefe9e5fe87235d7cc055e86006a..c82c06048df8ce2d71cb7560a5f0ee6e
  }
  
  // FUNCTION: 0x004C2CC0
- ECBase::PoolCharString ECBase::ECString::ToUtf8()
+ ECBase::PoolCharString ECBase::ECString::ToUtf8() const
  {
 -    PoolCharString tmp;
 -    tmp.erase();

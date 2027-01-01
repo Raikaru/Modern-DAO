@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/Object.cpp b/src/Rendering/Object.cpp
-index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5da641c6f 100644
+index 60c4dad5e50fb58c98fd5254117f947de54d62d6..161ae1a393d159e9daf75bf9f4905f39b5130ba0 100644
 --- a/src/Rendering/Object.cpp
 +++ b/src/Rendering/Object.cpp
 @@ -3,6 +3,9 @@
@@ -12,9 +12,9 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
  #include "Graphics/GraphicsDriver.h"
  #include "Animation/BlendNode.h"
  #include "Animation/ClipContribution.h"
-@@ -64,8 +67,7 @@
- #include "Graphics/MaterialObject.h"
+@@ -65,8 +68,7 @@
  #include "Graphics/Material.h"
+ #include "Graphics/NodeKind.h"
  #include "Renderer/UmbraBinding.h"
 -#include "Umbra/OBBModel.h"
 -#include "Umbra/Matrix4x4.h"
@@ -22,7 +22,7 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
  #include "GraphicsStructures/LightmapRecord.h"
  #include "GraphicsStructures/ObjectNodeEmitterBlueprint.h"
  #include "FacialAnimation/FacialAnimationManager.h"
-@@ -80,6 +82,8 @@
+@@ -81,6 +83,8 @@
  #include "GraphicsStructures/UserParamMap.h"
  #include <stdlib.h>
  
@@ -31,7 +31,7 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
  ECBase::ECString GraphicsStructures::Object::s_rootBoneName(L"Root");
  
  // FUNCTION: 0x00ACF720 `dynamic initializer for 'GraphicsStructures::Object::s_rootBoneName''
-@@ -859,15 +863,15 @@ void GraphicsStructures::Object::SyncUmbraProxyVisibility()
+@@ -857,15 +861,15 @@ void GraphicsStructures::Object::SyncUmbraProxyVisibility()
      }
      bool visible = (flags & 1) != 0 && (flags & 2) == 0;
      bool shadow = (flags & 0x4000) == 0x4000;
@@ -50,7 +50,7 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
      }
  }
  
-@@ -1121,6 +1125,9 @@ void GraphicsStructures::ExportValue::BlendTreeVector3(Vector3f *out, ::Animatio
+@@ -1119,6 +1123,9 @@ void GraphicsStructures::ExportValue::BlendTreeVector3(Vector3f *out, ::Animatio
  bool GraphicsStructures::ExportValue::AnyTrackHasKey(::Animation::TrackCursor *tracks, unsigned int count, int stride,
                                                       int start)
  {
@@ -60,7 +60,7 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
      bool result = false;
      for (unsigned int i = 0; i < count; ++i)
      {
-@@ -1131,6 +1138,7 @@ bool GraphicsStructures::ExportValue::AnyTrackHasKey(::Animation::TrackCursor *t
+@@ -1129,6 +1136,7 @@ bool GraphicsStructures::ExportValue::AnyTrackHasKey(::Animation::TrackCursor *t
          }
      }
      return result;
@@ -68,27 +68,26 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
  }
  
  // FUNCTION: 0x005442B0
-@@ -2973,8 +2981,8 @@ void GraphicsStructures::Object::ApplyLightmapRecords(ECBase::ECDynArray<MeshLig
-                     }
-                     if (found)
-                     {
--                        mesh->OverrideTextures(cur._Myptr->textureName.c_str());
--                        mesh->SetLightmapOffsetAndScale(&cur._Myptr->offsetScale);
-+                        mesh->OverrideTextures(cur->textureName.c_str());
-+                        mesh->SetLightmapOffsetAndScale(&cur->offsetScale);
-                     }
+@@ -2893,8 +2901,8 @@ void GraphicsStructures::Object::ApplyLightmapRecords(ECBase::ECDynArray<MeshLig
+                 }
+                 if (found)
+                 {
+-                    mesh->OverrideTextures(cur._Myptr->textureName.c_str());
+-                    mesh->SetLightmapOffsetAndScale(&cur._Myptr->offsetScale);
++                    mesh->OverrideTextures(cur->textureName.c_str());
++                    mesh->SetLightmapOffsetAndScale(&cur->offsetScale);
                  }
              }
-@@ -3200,7 +3208,7 @@ bool GraphicsStructures::Object::UpdateTransforms(ECBase::ECDynArray<Graphics::I
+         }
+@@ -3081,17 +3089,17 @@ bool GraphicsStructures::Object::UpdateTransforms(ECBase::ECDynArray<Graphics::I
          float radius;
          if (GetWorldBoundingSphere(&center, &radius))
          {
 -            Umbra::Object *proxy = umbraProxy->object;
 +            visibility::Proxy proxy = umbraProxy->object;
              Math::Matrix4x4f m2;
-             Math::Vector4f rs;
-             rs.x = radius;
-@@ -3210,10 +3218,10 @@ bool GraphicsStructures::Object::UpdateTransforms(ECBase::ECDynArray<Graphics::I
+             Math::Vector4f rs(radius, radius, radius);
+             Math::Matrix4x4f::FromScale(&m2, rs);
              m2.m30 = center.x;
              m2.m31 = center.y;
              m2.m32 = center.z;
@@ -102,18 +101,18 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
          }
      }
      return result;
-@@ -4026,6 +4034,9 @@ void GraphicsStructures::Object::AcquireTrackRow(Animation::ModelAnimationTree *
+@@ -3882,6 +3890,9 @@ void GraphicsStructures::Object::AcquireTrackRow(Animation::ModelAnimationTree *
                                   // library's ECDynArray<int>::s_default 0x00C2A8D4)
-         idx *= count;
-         tree->BindClip(entry, &exportValues, &clipKeyCursors[idx]);
+         row *= count;
+         tree->BindClip(entry, &exportValues, &clipKeyCursors[row]);
 +#ifdef DAO_LINUX_ENGINE
 +        ::dao::port::refreshTrackPresence(clipKeyCursors.Begin(), trackRowsInUse.InlineSize(), count);
 +#endif
-         entry->clipId = static_cast<unsigned short>(idx);
+         entry->clipId = static_cast<unsigned short>(row);
      }
  }
-@@ -4596,25 +4607,7 @@ GraphicsStructures::Object::~Object()
-         scene->RemoveObject(this, 0);
+@@ -4431,25 +4442,7 @@ GraphicsStructures::Object::~Object()
+         scene->RemoveObject(this, false);
          scene = 0;
      }
 -    Renderer::UmbraBinding *p = umbraProxy;
@@ -139,7 +138,7 @@ index a6bcd02f75f2ca413a1accfe270a3b35b9f93451..932ba80cb806eee3de6150ee18ed58c5
      umbraProxy = 0;
      if (animationTask)
      {
-@@ -4838,7 +4831,7 @@ inline void GraphicsStructures::Object::SetAnimationScaleVector(const Math::Vect
+@@ -4669,7 +4662,7 @@ inline void GraphicsStructures::Object::SetAnimationScaleVector(const Math::Vect
  // FUNCTION: 0x0054F7E0
  inline int *GraphicsStructures::Object::GetAnimationScaleVector()
  {

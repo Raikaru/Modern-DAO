@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ObjectNodeVFXMesh.cpp b/src/Rendering/ObjectNodeVFXMesh.cpp
-index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1adbe052af 100644
+index f7dbbfb7bbbb24df9a9ea5317efa4d84861f02df..541d421442461c13e7490351d5a2544d846add65 100644
 --- a/src/Rendering/ObjectNodeVFXMesh.cpp
 +++ b/src/Rendering/ObjectNodeVFXMesh.cpp
 @@ -6,7 +6,9 @@
@@ -13,7 +13,7 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
  #include "GraphicsStructures/ObjectNodeMeshBlueprint.h"
  #include "GraphicsStructures/Morph.h"
  #include "GraphicsStructures/Mesh.h"
-@@ -40,6 +42,8 @@
+@@ -41,6 +43,8 @@
  #include <string.h>
  #include <d3d9.h>
  
@@ -22,7 +22,7 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
  extern Eclipse::IGraphicsInternal *g_graphics;
  extern ECBase::ECString g_emptyString;
  
-@@ -319,14 +323,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateWorldTransform(Math::Matrix4x4f *
+@@ -320,13 +324,13 @@ void GraphicsStructures::ObjectNodeMesh::UpdateWorldTransform(const Math::Matrix
      {
          boundSphere = new Math::Sphere(center, GetRadius(sphere));
      }
@@ -31,16 +31,15 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
      if (umbraBlock && GetMeshChunkFlag_0x1D0() && (obj = umbraBlock->object))
      {
          Math::Matrix4x4f m;
-         Math::Matrix4x4f transposed;
          m = *GetWorldMatrix();
--        Umbra::Matrix4x4 values = Renderer::ToUmbraMatrix(*m.Transpose(&transposed));
+-        Umbra::Matrix4x4 values = Renderer::ToUmbraMatrix(m.Transpose());
 -        obj->setObjectToCellMatrix(values);
-+        const auto values = visibility::fromRows(*m.Transpose(&transposed));
++        const auto values = visibility::fromRows(m.Transpose());
 +        visibility::objects().pose(obj, values);
      }
  }
  
-@@ -654,9 +658,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateBonePalette()
+@@ -652,9 +656,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateBonePalette()
                  }
                  if (node != 0)
                  {
@@ -55,7 +54,7 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
                  }
                  palette += 3;
              }
-@@ -741,17 +750,6 @@ static inline Graphics::Batch *BuildBatch(Graphics::GraphicsDriver *driver,
+@@ -739,17 +748,6 @@ static inline Graphics::Batch *BuildBatch(Graphics::GraphicsDriver *driver,
      return driver->CreateBatch(&streams, vertices, primitiveType, startIndex, elements, 1);
  }
  
@@ -73,7 +72,7 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
  // FUNCTION: 0x0055B450
  unsigned char GraphicsStructures::ObjectNodeMesh::GetCastRuntimeShadow()
  {
-@@ -841,11 +839,16 @@ bool ObjectNodeMesh::RebuildRenderMesh(unsigned count, void *vertexData, VertexE
+@@ -839,11 +837,16 @@ bool ObjectNodeMesh::RebuildRenderMesh(unsigned count, void *vertexData, VertexE
      }
      if (drawBatch)
          Graphics::GetSubmitDriver()->DestroyBatch(drawBatch);
@@ -93,7 +92,7 @@ index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1a
      return true;
  }
  
-@@ -975,8 +978,12 @@ void GraphicsStructures::ObjectNodeMesh::ReplaceMesh(ECBase::ECString *resourceN
+@@ -973,8 +976,12 @@ void GraphicsStructures::ObjectNodeMesh::ReplaceMesh(ECBase::ECString *resourceN
              int indexCount = base->indexCount;
              if (indexCount > 0)
              {

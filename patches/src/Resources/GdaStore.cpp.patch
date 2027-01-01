@@ -1,5 +1,5 @@
 diff --git a/src/Resources/GdaStore.cpp b/src/Resources/GdaStore.cpp
-index d527bfcfe962a942b51de5d51d644a07591e48b2..e19f90fdab08cab1929ee1bb765957a64742a42d 100644
+index f112f2c9cb0f03420b646ca679f376d42098c6c9..a104fbcf9608f0017b326c6f9a932f28ad010ce7 100644
 --- a/src/Resources/GdaStore.cpp
 +++ b/src/Resources/GdaStore.cpp
 @@ -2,7 +2,7 @@
@@ -11,7 +11,7 @@ index d527bfcfe962a942b51de5d51d644a07591e48b2..e19f90fdab08cab1929ee1bb765957a6
  #include "GdaStore.h"
  #include "ECBase/ECString.h"
  #include "ECResMan/NameList.h"
-@@ -101,33 +101,6 @@ ECResMan::NameList::~NameList()
+@@ -102,33 +102,6 @@ ECResMan::NameList::~NameList()
  
  // FUNCTION: 0x004DFE00 std::list<ECBase::ECString>::push_front
  
@@ -45,7 +45,7 @@ index d527bfcfe962a942b51de5d51d644a07591e48b2..e19f90fdab08cab1929ee1bb765957a6
  // FUNCTION: 0x004E0050 stdext::_Hash<ECHashParams,int>::insert
  // FUNCTION: 0x004E04D0 stdext::_Hash<stdext::_Hmap_traits<int,TwoDimArrayCache::Entry*> >::erase(std::list<std::pair<int const, TwoDimArrayCache::Entry *>, std::allocator<std::pair<int const, TwoDimArrayCache::Entry *> > >::_Iterator<1>, std::list<std::pair<int const, TwoDimArrayCache::Entry *>, std::allocator<std::pair<int const, TwoDimArrayCache::Entry *> > >::_Iterator<1>)
  
-@@ -182,7 +155,7 @@ GdaStore::~GdaStore()
+@@ -183,7 +156,7 @@ GdaStore::~GdaStore()
  // FUNCTION: 0x004E0BF0
  void GdaStore::Load()
  {
@@ -54,7 +54,7 @@ index d527bfcfe962a942b51de5d51d644a07591e48b2..e19f90fdab08cab1929ee1bb765957a6
      DeleteIndexedTables();
      ECResMan::NameList names((ECBase::ECString()));
      ECResMan::Manager()->ListNames(&names, L"", L"GDA", 0, g_emptyString);
-@@ -222,7 +195,7 @@ void GdaStore::Load()
+@@ -223,7 +196,7 @@ void GdaStore::Load()
  // FUNCTION: 0x004E0EA0
  int GdaStore::LoadEnvironmentTables()
  {

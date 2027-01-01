@@ -1,8 +1,8 @@
 diff --git a/src/AI/GroupHostility.cpp b/src/AI/GroupHostility.cpp
-index ea4355c9a66afc35e26a730f0ff53e532f61ba5e..83590311078f78ff47a5ffb643d6adc8a4f0b726 100644
+index 83a6e184a7e0cd4210ae5e06bd425da52aec1aa1..5baa68f1d27dc642bf9a2b853c797fe98e785141 100644
 --- a/src/AI/GroupHostility.cpp
 +++ b/src/AI/GroupHostility.cpp
-@@ -79,35 +79,6 @@ void HostilityRow::Save(Gff4::BlockRef *block)
+@@ -77,35 +77,6 @@ void HostilityRow::Save(Gff4::BlockRef *block)
      }
  }
  
@@ -38,12 +38,12 @@ index ea4355c9a66afc35e26a730f0ff53e532f61ba5e..83590311078f78ff47a5ffb643d6adc8
  // FUNCTION: 0x0064B750
  void GroupHostility::RefreshPerceptionForGroupChange(unsigned int groupA, unsigned int groupB)
  {
-@@ -119,7 +90,7 @@ void GroupHostility::RefreshPerceptionForGroupChange(unsigned int groupA, unsign
-             ECBase::ECDynArray<unsigned int> *v = &area->creatures;
-             for (unsigned int i = 0; i < v->size(); ++i)
+@@ -117,7 +88,7 @@ void GroupHostility::RefreshPerceptionForGroupChange(unsigned int groupA, unsign
+             ECBase::ECDynArray<unsigned int> *creatureIds = &area->creatures;
+             for (unsigned int i = 0; i < creatureIds->size(); ++i)
              {
--                CCCreature *c = g_clientExoApp->GetCreatureById(CreatureIdAt(v, i));
-+                CCCreature *c = g_clientExoApp->GetCreatureById((*v)[i]);
-                 if (c != 0)
+-                CCCreature *creature = g_clientExoApp->GetCreatureById(CreatureIdAt(creatureIds, i));
++                CCCreature *creature = g_clientExoApp->GetCreatureById((*creatureIds)[i]);
+                 if (creature != 0)
                  {
-                     if (c->groupId == groupA)
+                     if (creature->groupId == groupA)

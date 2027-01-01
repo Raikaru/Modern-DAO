@@ -1,5 +1,5 @@
 diff --git a/src/World/EclipseUmbraCommander.cpp b/src/World/EclipseUmbraCommander.cpp
-index 46b9638e3f15b00989acd529cca4a7494f4dbcf3..686698fb0627d6a985edcf994ef89c6f439f5221 100644
+index 703060ab94c3fac5c85d11a01fc9c3470dd41462..8624aee0b7b35283fee955c31316db45f628e9e8 100644
 --- a/src/World/EclipseUmbraCommander.cpp
 +++ b/src/World/EclipseUmbraCommander.cpp
 @@ -18,6 +18,7 @@
@@ -10,7 +10,7 @@ index 46b9638e3f15b00989acd529cca4a7494f4dbcf3..686698fb0627d6a985edcf994ef89c6f
  #include "Renderer/EclipseUmbraScene.h"
  #include "Renderer/ICameraInternal.h"
  #include "Graphics/ISceneInstance.h"
-@@ -439,6 +440,12 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
+@@ -431,6 +432,12 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
      }
          return;
      case 0xa0: {
@@ -23,7 +23,7 @@ index 46b9638e3f15b00989acd529cca4a7494f4dbcf3..686698fb0627d6a985edcf994ef89c6f
          g_inUmbraDepthPass = true;
          if (g_rendererSceneEnabled)
          {
-@@ -545,3 +552,71 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
+@@ -537,3 +544,71 @@ void Renderer::EclipseUmbraCommander::command(unsigned cmd)
          return;
      }
  }

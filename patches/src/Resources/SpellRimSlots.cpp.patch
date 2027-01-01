@@ -1,5 +1,5 @@
 diff --git a/src/Resources/SpellRimSlots.cpp b/src/Resources/SpellRimSlots.cpp
-index 75234611f45b1ff2552528945c7c9ade6aa68842..b4bfccd2a3a8d1cbe30ebb01a9643feb148da3b1 100644
+index f277247232d66eacdc06e0b3d0fe53a4c0a3b666..b40b61a6b942df48eb41431304096b443e1e4131 100644
 --- a/src/Resources/SpellRimSlots.cpp
 +++ b/src/Resources/SpellRimSlots.cpp
 @@ -19,7 +19,6 @@
@@ -10,7 +10,7 @@ index 75234611f45b1ff2552528945c7c9ade6aa68842..b4bfccd2a3a8d1cbe30ebb01a9643feb
  
  // FUNCTION: 0x00706360
  void __cdecl SpellRimSlots::Refresh()
-@@ -38,13 +37,13 @@ void __cdecl SpellRimSlots::WaitUntilLoaded(ECBase::ECString *name)
+@@ -36,13 +35,13 @@ void __cdecl SpellRimSlots::WaitUntilLoaded(ECBase::ECString *name)
      ECResMan::ResMan *mgr = ECResMan::Manager();
      while (mgr->GetRimLoadState(*name) == 1)
      {

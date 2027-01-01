@@ -1,8 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxAction.cpp b/src/ThirdParty_Scaleform/GFxAction.cpp
-index 387bc36bc740b774f3efe75f210651b2b2f5e2af..ad148c6230995e2b2ae759fcfb9235d3641309ec 100644
+index bb6c0fb407166c307dc5418e4c00f5fa781f79e1..f1835bf9f3aa2421e59446b7728418d3ad1ea471 100644
 --- a/src/ThirdParty_Scaleform/GFxAction.cpp
 +++ b/src/ThirdParty_Scaleform/GFxAction.cpp
-@@ -4135,6 +4135,7 @@ bool GASEnvironment::FindVariable(const GetVarParams *pparams, bool onlyTargets,
+@@ -3980,6 +3980,7 @@ bool GASEnvironment::FindVariable(const GetVarParams *pparams, bool onlyTargets,
              current = member;
              currentFound = memberFound;
          }
@@ -10,18 +10,18 @@ index 387bc36bc740b774f3efe75f210651b2b2f5e2af..ad148c6230995e2b2ae759fcfb9235d3
          if (delim == onlySlashesDelim)
          {
              if (sep == ':')
-@@ -4142,20 +4143,19 @@ bool GASEnvironment::FindVariable(const GetVarParams *pparams, bool onlyTargets,
+@@ -3987,20 +3988,19 @@ bool GASEnvironment::FindVariable(const GetVarParams *pparams, bool onlyTargets,
                  delim = parser.SetDelimiters(regularDelim);
-                 if (pparams->ppLastTarget && current.IsCharacter())
-                     *pparams->ppLastTarget = current.ToASCharacter(this);
+                 if (pparams->ppNewTarget && current.IsCharacter())
+                     *pparams->ppNewTarget = current.ToASCharacter(this);
 -                goto next_token;
 +                memberSeparator = true;
              }
          }
          else if (sep == '.')
          {
-             if (pparams->ppLastTarget && current.IsCharacter())
-                 *pparams->ppLastTarget = current.ToASCharacter(this);
+             if (pparams->ppNewTarget && current.IsCharacter())
+                 *pparams->ppNewTarget = current.ToASCharacter(this);
 -            goto next_token;
 +            memberSeparator = true;
          }
@@ -33,4 +33,4 @@ index 387bc36bc740b774f3efe75f210651b2b2f5e2af..ad148c6230995e2b2ae759fcfb9235d3
 -    next_token:
          first_token = false;
      }
-     if (pparams->ppLastTarget && current.IsCharacter())
+     if (pparams->ppNewTarget && current.IsCharacter())

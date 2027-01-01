@@ -1,13 +1,13 @@
 diff --git a/src/Resources/RIMSource.cpp b/src/Resources/RIMSource.cpp
-index b6d48b48853d2a9a661afb4cfebb9d3b7a08bedf..5cfb7eb9c454bc14fefdb51ce94dc9f420b8b72c 100644
+index 8447c10573cd4445f2587a5bdf379732a2764258..2278cf1ffc9190b1b9b46eb6cec3d12428915e9a 100644
 --- a/src/Resources/RIMSource.cpp
 +++ b/src/Resources/RIMSource.cpp
-@@ -418,7 +418,7 @@ ECResMan::ErfSource::ErfSource()
+@@ -419,7 +419,7 @@ ECResMan::ErfSource::ErfSource()
  }
  
  // FUNCTION: 0x004CE240 ECResMan::ErfSource::GetSortRank
 -inline int ECResMan::ErfSource::GetSortRank()
 +int ECResMan::ErfSource::GetSortRank()
  {
-     return 3;
+     return kSourceErf;
  }

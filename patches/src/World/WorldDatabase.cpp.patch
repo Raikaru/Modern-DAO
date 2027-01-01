@@ -1,5 +1,5 @@
 diff --git a/src/World/WorldDatabase.cpp b/src/World/WorldDatabase.cpp
-index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b4177d067 100644
+index 5a47f809f43789b8f0b2390ba3e8ce705cbe78a8..22b88c5024f4e3539d539346f95b2805150979c3 100644
 --- a/src/World/WorldDatabase.cpp
 +++ b/src/World/WorldDatabase.cpp
 @@ -5,6 +5,9 @@
@@ -12,16 +12,16 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
  #include "ECResMan/ResourceSource.h"
  #include "Resources.h"
  #include "Gff4/FieldTypeCode.h"
-@@ -198,7 +201,7 @@ bool Resources::WaitLoaded(Resources *self)
+@@ -194,7 +197,7 @@ bool Resources::WaitLoaded(Resources *resource)
+     int state = resource->State();
+     while (state == 1)
      {
-         do
-         {
--            Multithreading::Yield();
-+            Multithreading::YieldCurrentThread();
-             s = self->State();
-         } while (s == 1);
+-        Multithreading::Yield();
++        Multithreading::YieldCurrentThread();
+         state = resource->State();
      }
-@@ -396,6 +399,21 @@ bool WorldDatabase::TakeId(unsigned int id, int group)
+     if (state == 2)
+@@ -386,6 +389,21 @@ bool WorldDatabase::TakeId(unsigned int id, int group)
      return result;
  }
  
@@ -43,7 +43,7 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
  // FUNCTION: 0x004D5EB0
  EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
  {
-@@ -403,7 +421,13 @@ EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
+@@ -393,7 +411,13 @@ EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
      {
          return 0;
      }
@@ -57,7 +57,7 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
      if (object != 0)
      {
          bool ok;
-@@ -506,7 +530,14 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
+@@ -496,7 +520,14 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
              id = TakeNextId(0);
          }
          proxy->SetId(id);
@@ -72,7 +72,7 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
          result = id;
      }
      return result;
-@@ -515,6 +546,9 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
+@@ -505,6 +536,9 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
  // FUNCTION: 0x004D66A0
  void WorldDatabase::DeleteAllObjects()
  {
@@ -82,7 +82,7 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
      for (const_iterator it = begin(); it != end(); ++it)
      {
          delete (*it).second;
-@@ -568,6 +602,9 @@ void WorldDatabase::ReleaseObjectById(unsigned int id)
+@@ -558,6 +592,9 @@ void WorldDatabase::ReleaseObjectById(unsigned int id)
                  object->DecrementRefCount();
                  return;
              }
@@ -92,7 +92,7 @@ index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b
              erase(id);
              delete object;
          }
-@@ -586,6 +623,9 @@ void WorldDatabase::ReleaseObjectRef(EC::WDObject **slot)
+@@ -576,6 +613,9 @@ void WorldDatabase::ReleaseObjectRef(EC::WDObject **slot)
              return;
          }
          unsigned int id = (*slot)->GetId();

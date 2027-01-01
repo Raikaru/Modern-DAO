@@ -1,5 +1,5 @@
 diff --git a/src/Core/DateTimeLocalization.cpp b/src/Core/DateTimeLocalization.cpp
-index 53f5a7116983fb189aae7bd5625ad3f635115254..7b51257085b1a7644f70d0ee5ee1ff94a49fde86 100644
+index 31a7d1956d22f9906da2f71cca452cdc10e7c340..fdd6a2799c42c3d3ff5a2f36c18cb8ff0df33aef 100644
 --- a/src/Core/DateTimeLocalization.cpp
 +++ b/src/Core/DateTimeLocalization.cpp
 @@ -6,7 +6,7 @@
@@ -8,12 +8,12 @@ index 53f5a7116983fb189aae7bd5625ad3f635115254..7b51257085b1a7644f70d0ee5ee1ff94
  #include <time.h>
 -#include <windows.h>
 +#include "Port/TextProvider.h"
+ #include "GdaColumn.h"
  
  extern CClientOptions *g_ClientOptions;
- extern CRules *g_rules;
-@@ -166,24 +166,8 @@ bool __cdecl DateTimeLocalization::FormatNumber(ECString *number, ECString *out,
-     ReadColumn(0x2fca2941, &thou);
-     ReadColumn(0xc10b603e, &dec);
+@@ -167,24 +167,8 @@ bool __cdecl DateTimeLocalization::FormatNumber(ECString *number, ECString *out,
+     ReadColumn(GdaColumn::ThousandSeparator, &thou);
+     ReadColumn(GdaColumn::DecimalSeparator, &dec);
  
 -    wchar_t thousandSeparator[2] = {0};
 -    wchar_t decimalSeparator[2] = {0};

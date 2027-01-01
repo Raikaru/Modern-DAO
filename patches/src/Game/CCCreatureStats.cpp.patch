@@ -1,8 +1,8 @@
 diff --git a/src/Game/CCCreatureStats.cpp b/src/Game/CCCreatureStats.cpp
-index fef9404c9286595b5027209de8571aaf6f91c453..8ad274ecfe00cb42a65b3b7848b89e12135845d8 100644
+index 6a24c1d520e6c29175ac93000b12e791278b0d0b..57a31859a87b3556a1cad9f50e00b6af448337db 100644
 --- a/src/Game/CCCreatureStats.cpp
 +++ b/src/Game/CCCreatureStats.cpp
-@@ -36,8 +36,6 @@
+@@ -37,8 +37,6 @@
  #undef GetClassName
  #endif
  
@@ -11,7 +11,7 @@ index fef9404c9286595b5027209de8571aaf6f91c453..8ad274ecfe00cb42a65b3b7848b89e12
  
  extern CRules *g_rules;
  
-@@ -132,7 +130,6 @@ typedef std::list<CooldownEntry *>::iterator EntryIterator;
+@@ -133,7 +131,6 @@ typedef std::list<CooldownEntry *>::iterator EntryIterator;
  
  typedef ECBase::ECList<CooldownEntry *>::Cursor ListCursor;
  
@@ -19,7 +19,7 @@ index fef9404c9286595b5027209de8571aaf6f91c453..8ad274ecfe00cb42a65b3b7848b89e12
  
  static inline CooldownEntry *&Current(Core::ListQueue<CooldownEntry *> &list, ListCursor &pos)
  {
-@@ -1584,11 +1581,9 @@ void CCCreatureStats::UpdateQuickbarUsable()
+@@ -1563,11 +1560,9 @@ void CCCreatureStats::UpdateQuickbarUsable()
          }
      }
      RefreshQuickslotUsable(0);

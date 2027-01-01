@@ -1,8 +1,8 @@
 diff --git a/src/Save/SaveLoadProxy.cpp b/src/Save/SaveLoadProxy.cpp
-index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb7b486046 100644
+index 1f477bb009a197d8b5a3fb44a90ed9b3bcb1cbad..2c87332ba8f15b8fc19bad9e7f9325a9c3bc7759 100644
 --- a/src/Save/SaveLoadProxy.cpp
 +++ b/src/Save/SaveLoadProxy.cpp
-@@ -186,7 +186,7 @@ ECBase::ECString SaveLoadProxy::ScreenshotPath(const ECBase::ECString &character
+@@ -188,7 +188,7 @@ ECBase::ECString SaveLoadProxy::ScreenshotPath(const ECBase::ECString &character
      if (checkExists)
      {
          ECFileAccess::FileAccess fa(result, kFileAccessRead, kFileOpenExisting, 2);
@@ -11,16 +11,16 @@ index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb
          {
              result.Assign(L"");
          }
-@@ -210,7 +210,7 @@ void SaveLoadProxy::SetLastPlayedGame(const ECBase::ECString &path)
+@@ -212,7 +212,7 @@ void SaveLoadProxy::SetLastPlayedGame(const ECBase::ECString &path)
  bool SaveLoadProxy::CanOpenForRead(ECBase::ECString *path)
  {
-     ECFileAccess::FileAccess local(*path, kFileAccessRead, kFileOpenExisting, 2);
--    return local.handle != INVALID_HANDLE_VALUE;
-+    return local.isOpen();
+     ECFileAccess::FileAccess file(*path, kFileAccessRead, kFileOpenExisting, 2);
+-    return file.handle != INVALID_HANDLE_VALUE;
++    return file.isOpen();
  }
  
  // FUNCTION: 0x006CB950 ECBase::ECDynArray<SaveFileInfo*>::At
-@@ -726,17 +726,18 @@ static inline C2DASource *FindNamedTable(const ECBase::ECString &name)
+@@ -724,17 +724,18 @@ static inline C2DASource *FindNamedTable(const ECBase::ECString &name)
      return store->FindTableByName(name);
  }
  
@@ -43,7 +43,7 @@ index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb
      {
          size = file.Size();
          data = new unsigned char[size];
-@@ -760,7 +761,7 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+@@ -758,7 +759,7 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
      {
          unsigned size = 0;
          unsigned char *data = 0;
@@ -52,7 +52,7 @@ index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb
                                        kFileOpenExisting, 2);
          ReadSaveMetadata(file, data, size);
          Gff4::ImageView image(data, size);
-@@ -799,12 +800,12 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+@@ -797,12 +798,12 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
                  }
  
                  for (unsigned j = 0; j < allowed.size(); ++j)
@@ -67,7 +67,7 @@ index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb
                          {
                              skipHero = true;
                              break;
-@@ -823,8 +824,8 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+@@ -821,8 +822,8 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
  
          if (!skipHero)
          {

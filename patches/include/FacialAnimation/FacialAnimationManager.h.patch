@@ -1,9 +1,9 @@
 diff --git a/include/FacialAnimation/FacialAnimationManager.h b/include/FacialAnimation/FacialAnimationManager.h
-index e8aaf4cc657d6af3ff48553b21615d76eb25455f..8204e40121699bba9c64965287e535746a24294e 100644
+index fca1b21b830c8aff5a6cc4a3ace6e8bc6e67202c..b6d77ab335cfa7f540149a04cd616eed30edbdef 100644
 --- a/include/FacialAnimation/FacialAnimationManager.h
 +++ b/include/FacialAnimation/FacialAnimationManager.h
 @@ -51,15 +51,15 @@ class FacialAnimationManager : public IFacialAnimationManager
-     virtual void SetIgnoreVoicePosition(unsigned char flag); // slot 15, 0x0084D370
+     virtual void SetIgnoreVoicePosition(unsigned char ignore); // slot 15, 0x0084D370
  
      static FacialAnimationManager *Get();                                      // 0x0084DCB0
 -    static void *__cdecl Allocate(unsigned int size);                          // 0x0084C600

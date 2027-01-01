@@ -1,5 +1,5 @@
 diff --git a/src/ThirdParty_FaceFX/FxGenericTargetNode.cpp b/src/ThirdParty_FaceFX/FxGenericTargetNode.cpp
-index 3813e62aac9508290e84007a88a27ce9993b7cf2..9aab9e12fa14c4469077aad5ed3231516bdf14e5 100644
+index 7db5775a958d4630cff1183305fb1569a60c254f..c0d7038c38d34ff34c478c59f15bf4cb6c9265cd 100644
 --- a/src/ThirdParty_FaceFX/FxGenericTargetNode.cpp
 +++ b/src/ThirdParty_FaceFX/FxGenericTargetNode.cpp
 @@ -19,7 +19,7 @@ void FxGenericTargetNode::Serialize(FxArchive &arc)
@@ -9,5 +9,5 @@ index 3813e62aac9508290e84007a88a27ce9993b7cf2..9aab9e12fa14c4469077aad5ed323151
 -inline FxGenericTargetNode::FxGenericTargetNode()
 +FxGenericTargetNode::FxGenericTargetNode()
  {
-     flag34 = 0;
+     isPlaceable = 0;
  }

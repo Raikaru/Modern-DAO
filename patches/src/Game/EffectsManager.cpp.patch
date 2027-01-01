@@ -1,5 +1,5 @@
 diff --git a/src/Game/EffectsManager.cpp b/src/Game/EffectsManager.cpp
-index 5cf418237548fc1e7c147ea4f7770e441cff661b..16311950690fb0397b920d1d55470ae600658cc8 100644
+index f8dfe5a1c6e0f798eb7e2bff92d3c81028268e7e..0f1178cd2f34904845f11ba1fbfa5938a3ecca36 100644
 --- a/src/Game/EffectsManager.cpp
 +++ b/src/Game/EffectsManager.cpp
 @@ -2,6 +2,7 @@
@@ -10,7 +10,7 @@ index 5cf418237548fc1e7c147ea4f7770e441cff661b..16311950690fb0397b920d1d55470ae6
  
  #include "EffectsManager.h"
  #include "CClientExoApp.h"
-@@ -208,7 +209,7 @@ int EffectsHolder::GetTopEffectAnimationPriority()
+@@ -168,7 +169,7 @@ int EffectsHolder::GetTopEffectAnimationPriority()
  // FUNCTION: 0x0079F2A0
  void CGameEffect::AddElapsed(int delta)
  {
@@ -19,19 +19,19 @@ index 5cf418237548fc1e7c147ea4f7770e441cff661b..16311950690fb0397b920d1d55470ae6
  }
  
  // FUNCTION: 0x0079F2C0
-@@ -505,19 +506,19 @@ void EffectsManager::FitDurationToVisual(SEffectsHolder *holder, CGameEffect *ef
+@@ -462,19 +463,19 @@ void EffectsManager::FitDurationToVisual(SEffectsHolder *holder, CGameEffect *ef
          if (!held)
          {
              int duration = effect->duration;
--            int total = max(0, obj->AnimationLength(0x1f6));
--            total += max(0, obj->AnimationLength(0x1f5));
-+            int total = (std::max)(obj->AnimationLength(0x1f6), 0);
-+            total += (std::max)(obj->AnimationLength(0x1f5), 0);
+-            int total = max(0, object->AnimationLength(0x1f6));
+-            total += max(0, object->AnimationLength(0x1f5));
++            int total = (std::max)(object->AnimationLength(0x1f6), 0);
++            total += (std::max)(object->AnimationLength(0x1f5), 0);
              int newDuration;
              if (durationType == ScriptConst::EFFECT_DURATION_TYPE_TEMPORARY)
              {
--                int trimLength = max(0, obj->AnimationLength(0x1f7));
-+                int trimLength = (std::max)(obj->AnimationLength(0x1f7), 0);
+-                int trimLength = max(0, object->AnimationLength(0x1f7));
++                int trimLength = (std::max)(object->AnimationLength(0x1f7), 0);
                  if (stopModeOne)
                  {
 -                    newDuration = max(0, min(duration, total) - trimLength);
@@ -44,7 +44,7 @@ index 5cf418237548fc1e7c147ea4f7770e441cff661b..16311950690fb0397b920d1d55470ae6
                  }
              }
              else
-@@ -1435,15 +1436,14 @@ int EffectsManager::AddEffect(SEffectsHolder *holder, CGameEffect **effectRef)
+@@ -1390,15 +1391,14 @@ int EffectsManager::AddEffect(SEffectsHolder *holder, CGameEffect **effectRef)
                      invalid = 1;
                  }
              }

@@ -1,8 +1,8 @@
 diff --git a/src/Physics/PHYLoader.cpp b/src/Physics/PHYLoader.cpp
-index dbd5bd76d2ef739d7b5b2db19c4892aa6db64160..f597c75809ff323f7fbd8daf88c086daa0e6ea2f 100644
+index e7e20f8f8ebbd0e429f0eefbe4afbf9330b6ef39..02fcc1e0cae9a12c955bc86031622f9c88fdc244 100644
 --- a/src/Physics/PHYLoader.cpp
 +++ b/src/Physics/PHYLoader.cpp
-@@ -14,7 +14,9 @@
+@@ -15,7 +15,9 @@
  #include "Gff4/ReadChild.h"
  #include "GraphicsStructures/PHYToBlueprintBuilder.h"
  #include "GraphicsStructures/PHYBuilder.h"
@@ -12,7 +12,7 @@ index dbd5bd76d2ef739d7b5b2db19c4892aa6db64160..f597c75809ff323f7fbd8daf88c086da
  #include "GraphicsStructures/ZeroVector4.h"
  #include "Physics/MemoryStream.h"
  #include "Math/Vector3f.h"
-@@ -647,7 +649,12 @@ bool GraphicsStructures::PHYLoader::LoadPHY(void *data, unsigned size, int type)
+@@ -636,7 +638,12 @@ bool GraphicsStructures::PHYLoader::LoadPHY(void *data, unsigned size, int type)
      }
      else if (type == 0)
      {

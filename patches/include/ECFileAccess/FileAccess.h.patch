@@ -1,5 +1,5 @@
 diff --git a/include/ECFileAccess/FileAccess.h b/include/ECFileAccess/FileAccess.h
-index 2322db53313ab197cbe5f921391e7cab4565ccfc..e3c604679edae5ac462cae4229d733c27e66fb87 100644
+index c12b71417f85c54fb077a4c31cafea2d925086a4..b707a91db054a5ce42de51d690fbefcfd518312c 100644
 --- a/include/ECFileAccess/FileAccess.h
 +++ b/include/ECFileAccess/FileAccess.h
 @@ -1,6 +1,6 @@

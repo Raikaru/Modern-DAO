@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsScene.cpp b/src/Physics/PhysicsScene.cpp
-index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba7c034af1 100644
+index e41e24e5c7feff53c803be2ece53a6dd21850233..08ba1313e16bb84b7a540b4bf9a5589a568cade0 100644
 --- a/src/Physics/PhysicsScene.cpp
 +++ b/src/Physics/PhysicsScene.cpp
 @@ -1,11 +1,20 @@
@@ -87,28 +87,28 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
 @@ -300,6 +326,10 @@ bool Physics::PhysicsScene::RaycastAnySegment(const Math::Vector4f *origin, cons
      }
      Math::Vector4f unit;
-     NxRay nxray(ToNxVec3(&origin->x), ToNxVec3(&::Vector3::DivideScalar(&unit, &d, s)->x));
+     NxRay ray(ToNxVec3(&origin->x), ToNxVec3(&::Vector3::DivideScalar(&unit, &d, length)->x));
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+    if (!flag)
-+        dao::collision::audit::observe(nxScene, nxray, s, hitMask);
++    if (!useBounds)
++        dao::collision::audit::observe(nxScene, ray, length, hitMask);
 +#endif
      NxGroupsMask mask;
      SetQueryMask(mask, hitMask);
-     if (flag)
+     if (useBounds)
 @@ -313,6 +343,10 @@ bool Physics::PhysicsScene::RaycastAnyRay(const float *origin, const float *dir,
      Multithreading::ScopedLock lock(&mutex, false);
      lock.Lock(-1);
      NxRay ray(ToNxVec3(origin), ToNxVec3(dir));
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+    if (!flag)
++    if (!useBounds)
 +        dao::collision::audit::observe(nxScene, ray, NX_MAX_F32, hitMask);
 +#endif
      NxGroupsMask mask;
      SetQueryMask(mask, hitMask);
-     if (flag)
-@@ -383,7 +417,8 @@ void PhysicsActorPairFiltering::onActorPairs(NxActorPairFilter *pairs, NxU32 cou
+     if (useBounds)
+@@ -382,7 +416,8 @@ void PhysicsActorPairFiltering::onActorPairs(NxActorPairFilter *pairs, NxU32 cou
  // FUNCTION: 0x00821AD0
- Physics::PhysicsTrigger *Physics::PhysicsScene::CreateTrigger(RigidBodyPrototype *prototype, int b)
+ Physics::PhysicsTrigger *Physics::PhysicsScene::CreateTrigger(RigidBodyPrototype *prototype, int unused)
  {
 -    return new PhysicsTrigger(CreateActor(prototype));
 +    PhysicsActor *actor = CreateActor(prototype);
@@ -116,7 +116,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
  }
  
  // FUNCTION: 0x00821B40
-@@ -408,6 +443,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
+@@ -407,6 +442,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
          cd.height = cap->height;
          cd.userData = hit;
          ::NxController *sh = controllerManager->createController(nxScene, cd);
@@ -126,7 +126,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          return new PhysicsControllerCapsule(this, static_cast<NxCapsuleController *>(sh));
      }
      case 1: {
-@@ -423,6 +461,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
+@@ -422,6 +460,9 @@ Physics::IPhysicsController *Physics::PhysicsScene::CreateController(SCtrlDesc *
          bd.callback = &hit->report;
          bd.userData = hit;
          ::NxController *sh = controllerManager->createController(nxScene, bd);
@@ -136,7 +136,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          return new PhysicsControllerBox(this, static_cast<NxBoxController *>(sh));
      }
      }
-@@ -603,40 +644,15 @@ void Physics::PhysicsScene::AddRadialImpulse(const float *position, float magnit
+@@ -601,40 +642,15 @@ void Physics::PhysicsScene::AddRadialImpulse(const float *position, float magnit
  
  // FUNCTION: 0x00822860 ECBase::ECDynArray<Physics::PhysicsNxClothVariableSet<float> *>::At
  
@@ -181,7 +181,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          if (substeps != 0)
          {
              controllerManager->updateControllers();
-@@ -724,6 +740,9 @@ void Physics::PhysicsScene::ReleaseNxActor(NxActor *nxActor)
+@@ -722,6 +738,9 @@ void Physics::PhysicsScene::ReleaseNxActor(NxActor *nxActor)
      if (actor != 0)
      {
          loadedActors.RemoveValue(nxActor);
@@ -190,8 +190,8 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
 +#endif
          unsigned int count = actor->getNbShapes();
          NxShape *const *shapes = actor->getShapes();
-         unsigned int i = 0;
-@@ -791,6 +810,9 @@ void Physics::PhysicsScene::ReleaseVariableSet(IPhysicsVariableSet *set)
+         for (unsigned int i = 0; i < count; ++i)
+@@ -782,6 +801,9 @@ void Physics::PhysicsScene::ReleaseVariableSet(IPhysicsVariableSet *set)
  // FUNCTION: 0x008245E0
  void Physics::PhysicsScene::ReleaseStaticActors()
  {
@@ -201,7 +201,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      while (!loadedActors.empty())
      {
          ReleaseNxActor(loadedActors[loadedActors.size() - 1]);
-@@ -1167,7 +1189,7 @@ bool Physics::RaycastReportAll::onHit(const NxRaycastHit &hit)
+@@ -1156,7 +1178,7 @@ bool Physics::RaycastReportAll::onHit(const NxRaycastHit &hit)
                      {
                          NxVec3 edgePt = bestCorner + edge * u;
                          maxVal = Vector3::AngleBetweenUnitDegrees(
@@ -210,41 +210,33 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
                          if (maxVal < bestAngle)
                              bestAngle = maxVal;
                      }
-@@ -1294,24 +1316,16 @@ void Physics::PhysicsScene::ReleaseMaterialAndPrototype(ECBase::ECString *name)
+@@ -1281,18 +1303,15 @@ void Physics::PhysicsScene::ReleaseMaterialAndPrototype(ECBase::ECString *name)
  // FUNCTION: 0x00829C30
  void Physics::PhysicsScene::QueueObjectRelease(IPhysicsActor *obj)
  {
 -    NxShape *const *shapes = 0;
 -    Multithreading::ScopedLock lock(&mutex, false);
 -    lock.Lock(-1);
--    unsigned int i = 0;
--    if (obj->GetNxActor(0) != 0)
+-    for (unsigned int i = 0; obj->GetNxActor(i) != 0; ++i)
 +    Multithreading::ScopedLock lock(&mutex, true);
 +    for (unsigned int i = 0; ; ++i)
      {
--        do
+-        NxActor *actor = obj->GetNxActor(i);
+-        unsigned int count = actor->getNbShapes();
+-        shapes = actor->getShapes();
+-        for (unsigned int k = 0; k < count; ++k)
 -        {
--            NxActor *actor = obj->GetNxActor(i);
--            unsigned int count = actor->getNbShapes();
--            shapes = actor->getShapes();
--            for (unsigned int k = 0; k < count; ++k)
--            {
--                DestroyShapeUserRecord(shapes[k]);
--            }
--            DestroyActorUserRecord(actor);
--            ++i;
--        } while (obj->GetNxActor(i) != 0);
 +        NxActor *actor = static_cast<NxActor *>(obj->SceneActorForRelease(i));
 +        if (!actor)
 +            break;
 +        NxShape *const *shapes = actor->getShapes();
 +        for (unsigned int k = 0; k < actor->getNbShapes(); ++k)
-+            DestroyShapeUserRecord(shapes[k]);
-+        DestroyActorUserRecord(actor);
+             DestroyShapeUserRecord(shapes[k]);
+-        }
+         DestroyActorUserRecord(actor);
      }
      obj->ReleaseOwner();
-     obj->RemoveFromScene();
-@@ -1340,8 +1354,13 @@ void Physics::PhysicsScene::ProcessQueuedObjectReleases()
+@@ -1322,8 +1341,13 @@ void Physics::PhysicsScene::ProcessQueuedObjectReleases()
      IPhysicsActor **cur = objectReleaseQueue.Begin();
      while (cur != objectReleaseQueue.End())
      {
@@ -260,7 +252,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          ++cur;
      }
      objectReleaseQueue.DeleteAll(false);
-@@ -1380,7 +1399,7 @@ void Physics::PhysicsScene::ProcessQueuedControllerReleases()
+@@ -1362,7 +1386,7 @@ void Physics::PhysicsScene::ProcessQueuedControllerReleases()
          IPhysicsController **end = controllerReleaseQueue.End();
          if (cur == end)
              break;
@@ -269,7 +261,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          if (c != 0)
          {
              ControllerHitReportBlock *p = static_cast<ControllerHitReportBlock *>(c->getUserData());
-@@ -1487,6 +1506,11 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
+@@ -1469,6 +1493,11 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
  {
      if (scene != 0)
      {
@@ -281,15 +273,15 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          int len = strlen(userProperties);
          if (propertiesCapacity < len)
          {
-@@ -1532,6 +1556,7 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
-                 i++;
-             } while (i < count);
+@@ -1509,6 +1538,7 @@ void Physics::UserDataEncoder::NXU_notifyActor(NxActor *actor, const char *userP
+                 shapes[i]->setGroup(5);
+             }
          }
 +#endif
      }
  }
  
-@@ -1663,6 +1688,20 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
+@@ -1639,6 +1669,20 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
      }
      if (out)
      {
@@ -310,7 +302,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
          int dataSize = 0;
          void *data = NXU::saveCollectionToMemory(&collection, "Physics", NXU::FT_BINARY, false, false, 0, 0, dataSize);
          int actors = encoder.actorRecordCount;
-@@ -1690,29 +1729,67 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
+@@ -1666,29 +1710,67 @@ bool Physics::PhysicsScene::SaveStaticPhysics(Pathfinding::Grid *grid, void **ou
              NXU::releaseCollectionMemory(data);
              NXU::releasePersistentMemory();
          }
@@ -336,19 +328,19 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
 -// FUNCTION: 0x0082B970 Physics::PhysicsObject::`scalar deleting destructor'
 -
  // FUNCTION: 0x0082B990
- bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
+ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool isXml)
  {
 +#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
 +    StaticStream::Data source;
 +    if (!data || !StaticStream::Parse(data, StaticStream::Read(data), source))
 +        return false;
 +    std::vector<unsigned char> bytes;
-+    if (flag)
++    if (isXml)
 +        bytes.assign(source.collection, source.collection + source.collectionSize);
 +    else if (!StaticStream::Collection(source, NX_SDK_VERSION_NUMBER, bytes))
 +        return false;
 +
-+    auto *collection = NXU::loadCollection("Static Physics", flag ? NXU::FT_XML : NXU::FT_BINARY,
++    auto *collection = NXU::loadCollection("Static Physics", isXml ? NXU::FT_XML : NXU::FT_BINARY,
 +                                            bytes.data(), int(bytes.size()));
 +    if (!collection)
 +        return false;
@@ -382,11 +374,11 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
 +        shapeUserRecords = nullptr;
 +    }
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+    else if (!flag)
++    else if (!isXml)
 +        dao::collision::audit::attach(nxScene, data, StaticStream::Read(data), loadedActors.Begin(), loadedActors.size());
 +#endif
 +#ifdef DAO_CONTROLLER_RECORD
-+    if (staticPhysicsLoaded && !flag)
++    if (staticPhysicsLoaded && !isXml)
 +        dao::bench::moves::loaded(this, data, StaticStream::Read(data));
 +#endif
 +    return staticPhysicsLoaded;
@@ -394,7 +386,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      char *cur = static_cast<char *>(data);
      bool result = false;
      if (cur != 0)
-@@ -1776,6 +1853,7 @@ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool flag)
+@@ -1752,6 +1834,7 @@ bool Physics::PhysicsScene::LoadStaticPhysics(void *data, bool isXml)
          }
      }
      return result;
@@ -402,7 +394,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
  }
  
  // The material table's operator[], out of line (CreateMaterial).
-@@ -1846,17 +1924,18 @@ void Physics::PhysicsScene::MoveActorGlobalPose(NxActor *actor, const NxMat34 &p
+@@ -1822,17 +1905,18 @@ void Physics::PhysicsScene::MoveActorGlobalPose(NxActor *actor, const NxMat34 &p
  {
      Multithreading::ScopedLock lock(&mutex, false);
      lock.Lock(-1);
@@ -430,7 +422,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
  }
  
  // FUNCTION: 0x0082C580
-@@ -1983,8 +2062,8 @@ static float g_bounceThreshold = -0.2f;      // 0x00C127E0
+@@ -1959,8 +2043,8 @@ static float g_bounceThreshold = -0.2f;      // 0x00C127E0
  static float g_dynFrictScaling = 1.0f;       // 0x00C127E4
  static float g_staFrictScaling = 1.0f;       // 0x00C127E8
  static float g_sdkParam73 = 0.001f;          // 0x00C127EC
@@ -441,7 +433,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
  static float g_defaultMaterialValue24 = 0.5f; // 0x00C127F8
  static float g_defaultMaterialValue14 = 0.5f; // 0x00C127FC
  static float g_defaultMaterialValue1C = 0.5f; // 0x00C12800
-@@ -1996,7 +2075,6 @@ static float s_twoPi = 6.2831855f; // 0x00C1280C: nothing in the exe reads it
+@@ -1972,7 +2056,6 @@ static float s_twoPi = 6.2831855f; // 0x00C1280C: nothing in the exe reads it
  // FUNCTION: 0x0082CCC0
  void Physics::PhysicsScene::Simulate()
  {
@@ -449,26 +441,26 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      static __declspec(align(16)) float s_upVector[4] = {0, 0, 1, 1};
      static unsigned char s_applySdkParameters = 0;
      static unsigned char s_enableSse = 0;
-@@ -2017,8 +2095,7 @@ void Physics::PhysicsScene::Simulate()
-         p.setParameter(NX_ADAPTIVE_FORCE, s_sdkParam68);
-         p.setParameter(NX_COLL_VETO_JOINTED, s_sdkParam69);
-         p.setParameter(NX_CCD_EPSILON, g_sdkParam73);
+@@ -1993,8 +2076,7 @@ void Physics::PhysicsScene::Simulate()
+         sdk.setParameter(NX_ADAPTIVE_FORCE, s_sdkParam68);
+         sdk.setParameter(NX_COLL_VETO_JOINTED, s_sdkParam69);
+         sdk.setParameter(NX_CCD_EPSILON, g_sdkParam73);
 -        nxScene->setTiming(s_maxTimestep, s_maxIterations,
 -                           s_accumulateTimeSteps == 1 ? NX_TIMESTEP_VARIABLE : NX_TIMESTEP_FIXED);
 +        ::dao::port::simulation::bind(*nxScene).configure(s_maxTimestep, s_maxIterations, s_accumulateTimeSteps);
-         NxMaterial *m = nxScene->getMaterialFromIndex(0);
-         m->setRestitution(g_defaultMaterialValue24);
-         m->setDynamicFriction(g_defaultMaterialValue14);
-@@ -2030,7 +2107,7 @@ void Physics::PhysicsScene::Simulate()
+         NxMaterial *material = nxScene->getMaterialFromIndex(0);
+         material->setRestitution(g_defaultMaterialValue24);
+         material->setDynamicFriction(g_defaultMaterialValue14);
+@@ -2006,7 +2088,7 @@ void Physics::PhysicsScene::Simulate()
              inv = 1.0f / s_upVector[3];
          else
              inv = 1.0f;
--        m->setDirOfAnisotropy(ToNxVec3(ScaleDirection(s_upVector, inv).simd.m128_f32));
-+        m->setDirOfAnisotropy(ToNxVec3(::dao::port::lanes(ScaleDirection(s_upVector, inv).simd)));
-         unsigned f;
+-        material->setDirOfAnisotropy(ToNxVec3(ScaleDirection(s_upVector, inv).simd.m128_f32));
++        material->setDirOfAnisotropy(ToNxVec3(::dao::port::lanes(ScaleDirection(s_upVector, inv).simd)));
+         unsigned flags;
          if (s_enableSse == 1)
-             f = m->getFlags() | 1;
-@@ -2046,52 +2123,16 @@ void Physics::PhysicsScene::Simulate()
+             flags = material->getFlags() | NX_MF_ANISOTROPIC;
+@@ -2022,52 +2104,16 @@ void Physics::PhysicsScene::Simulate()
      contactReport.contacts.Clear(false);
      if (simulationEnabled)
      {
@@ -531,7 +523,7 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      }
  }
  
-@@ -2311,23 +2352,22 @@ Physics::PhysicsScene::PhysicsScene(NxScene *scene, PhysicsWorld *owner, bool en
+@@ -2285,23 +2331,22 @@ Physics::PhysicsScene::PhysicsScene(NxScene *scene, PhysicsWorld *owner, bool en
          CreateMaterial(prototype);
      }
  
@@ -559,39 +551,39 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
  {
      __m128 v = start.v;
      v = _mm_sub_ps(end.v, v);
-@@ -2351,6 +2391,10 @@ bool Physics::PhysicsScene::RaycastClosestSegment(RaycastResult *out, const floa
+@@ -2325,6 +2370,10 @@ bool Physics::PhysicsScene::RaycastClosestSegment(RaycastResult *out, const floa
          return false;
      NxRaycastHit hit;
-     NxRay ray(ToNxVec3(originPtr), ToNxVec3(&::Vector3::DivideScalar(&Math::Vector4f(), &delta, len)->x));
+     NxRay ray(ToNxVec3(originPtr), ToNxVec3(&::Vector3::DivideScalar(&Math::Vector4f(), &delta, length)->x));
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+    if (!flag)
-+        dao::collision::audit::observe(nxScene, ray, len, filter);
++    if (!useBounds)
++        dao::collision::audit::observe(nxScene, ray, length, filter);
 +#endif
      SetQueryMask(mask, filter);
      PushFilter(true, mask, mask);
-     PushFilterOps(0, 0, 0);
-@@ -2414,6 +2458,10 @@ bool Physics::PhysicsScene::RaycastClosestSegmentMasked(Math::CollisionOutputPar
-         {
-             Math::Vector4f nd;
-             NxRay ray(ToNxVec3(&start->x), ToNxVec3(&::Vector3::DivideScalar(&nd, &d, len)->x));
+     PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
+@@ -2386,6 +2435,10 @@ bool Physics::PhysicsScene::RaycastClosestSegmentMasked(Math::CollisionOutputPar
+     }
+     Math::Vector4f nd;
+     NxRay ray(ToNxVec3(&start->x), ToNxVec3(&::Vector3::DivideScalar(&nd, &d, len)->x));
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+            if (!masked)
-+                dao::collision::audit::observe(nxScene, ray, len, mask, filter);
++    if (!masked)
++        dao::collision::audit::observe(nxScene, ray, len, mask, filter);
 +#endif
-             NxGroupsMask f;
-             SetQueryMask(f, mask);
-             RaycastReportClosest rep(out, mask, filter, len);
-@@ -2454,6 +2502,9 @@ void Physics::PhysicsScene::RaycastAllSegment(std::vector<Math::CollisionOutputP
-         {
-             Math::Vector4f scaled;
-             NxRay ray(ToNxVec3(origin), ToNxVec3(&::Vector3::DivideScalar(&scaled, &d, len)->x));
+     NxGroupsMask f;
+     SetQueryMask(f, mask);
+     RaycastReportClosest report(out, mask, filter, len);
+@@ -2421,6 +2474,9 @@ void Physics::PhysicsScene::RaycastAllSegment(std::vector<Math::CollisionOutputP
+         return;
+     Math::Vector4f scaled;
+     NxRay ray(ToNxVec3(origin), ToNxVec3(&::Vector3::DivideScalar(&scaled, &d, len)->x));
 +#ifdef DAO_CAMPAIGN_BOX3D_AUDIT
-+            dao::collision::audit::observe(nxScene, ray, len, mask, unsigned(p5));
++    dao::collision::audit::observe(nxScene, ray, len, mask, unsigned(p5));
 +#endif
-             NxGroupsMask filter;
-             SetQueryMask(filter, mask);
-             RaycastReportAll report(hits, len, mask, p5, &ray, p6);
-@@ -2475,6 +2526,9 @@ bool Physics::PhysicsScene::RaycastClosestRay(RaycastResult *out, const float *o
+     NxGroupsMask filter;
+     SetQueryMask(filter, mask);
+     RaycastReportAll report(hits, len, mask, p5, &ray, p6);
+@@ -2440,6 +2496,9 @@ bool Physics::PhysicsScene::RaycastClosestRay(RaycastResult *out, const float *o
      Multithreading::ScopedLock lock(&mutex, false);
      lock.Lock(-1);
      NxRay ray(ToNxVec3(originPtr), ToNxVec3(dirPtr));
@@ -600,8 +592,8 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
 +#endif
      SetQueryMask(mask, flag);
      PushFilter(true, mask, mask);
-     PushFilterOps(0, 0, 0);
-@@ -2516,6 +2570,9 @@ void Physics::PhysicsScene::RaycastAllRay(std::vector<Math::CollisionOutputParam
+     PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
+@@ -2479,6 +2538,9 @@ void Physics::PhysicsScene::RaycastAllRay(std::vector<Math::CollisionOutputParam
      Multithreading::ScopedLock lock(&mutex, false);
      lock.Lock(-1);
      NxRay ray(ToNxVec3(origin), ToNxVec3(dir));
@@ -611,16 +603,16 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      RaycastReportRay report(hits);
      NxGroupsMask groups;
      SetQueryMask(groups, mask);
-@@ -2596,7 +2653,7 @@ bool Physics::PhysicsScene::OverlapCapsule(const Math::Vector4f *p0Ptr, const Ma
+@@ -2552,7 +2614,7 @@ bool Physics::PhysicsScene::OverlapCapsule(const Math::Vector4f *p0Ptr, const Ma
      PopFilter();
      NxBounds3 box;
      box.setCenterExtents(
 -        ToNxVec3(&DivideCapsuleVec(Math::Vector4f(_mm_add_ps(p0Ptr->v, p1Ptr->v)), 2.0f, Math::Vector4f()).x),
 +        ToNxVec3(FloatAddress(DivideCapsuleVec(Math::Vector4f(_mm_add_ps(p0Ptr->v, p1Ptr->v)), 2.0f, Math::Vector4f()).x)),
          NxVec3(radius, radius, p1Ptr->z - p0Ptr->z));
-     PhysicsEntityReport<unsigned int> ids(0);
-     report.entities.GetRange(&begin, &end);
-@@ -2702,7 +2759,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
+     PhysicsEntityReport<unsigned int> triangles(0);
+     NxShape **end;
+@@ -2661,7 +2723,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
      PhysicsEntityReport<NxSweepQueryHit> report(filterArg);
      const Math::Vector4f &start = *startPtr;
      const Math::Vector4f &end = *endPtr;
@@ -629,21 +621,21 @@ index 86fe351a8805064710d74ececd819b45ef1e5ba6..90e762f71e68d3128beba9de0fbf82ba
      NxGroupsMask filter;
      SetQueryMask(filter, mask);
      report.entities.Clear(false);
-@@ -2711,7 +2768,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
+@@ -2670,7 +2732,7 @@ bool Physics::PhysicsScene::SweepCapsule(ECBase::ECDynArray<Math::CollisionOutpu
      PushFilter(true, filter, filter);
-     PushFilterOps(0, 0, 0);
-     unsigned int n = report.entities.InlineSize();
+     PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
+     unsigned int count = report.entities.InlineSize();
 -    nxScene->linearCapsuleSweep(capsule, ToNxVec3(&SweepCapsuleMotion(start, end, Math::Vector4f()).x),
 +    nxScene->linearCapsuleSweep(capsule, ToNxVec3(FloatAddress(SweepCapsuleMotion(start, end, Math::Vector4f()).x)),
-                                 NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, n, 0, &report, 0xffffffff, &filter);
+                                 NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, count, 0, &report, 0xffffffff,
+                                 &filter);
      PopFilterOps();
-     PopFilter();
-@@ -2776,7 +2833,7 @@ bool Physics::PhysicsScene::SweepBox(ECBase::ECDynArray<Math::CollisionOutputPar
+@@ -2735,7 +2797,7 @@ bool Physics::PhysicsScene::SweepBox(ECBase::ECDynArray<Math::CollisionOutputPar
      PushFilter(true, filter, filter);
-     PushFilterOps(0, 0, 0);
-     unsigned int n = report.entities.InlineSize();
+     PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
+     unsigned int count = report.entities.InlineSize();
 -    nxScene->linearOBBSweep(box, ToNxVec3(&SweepCapsuleMotion(start, end, Math::Vector4f()).x),
 +    nxScene->linearOBBSweep(box, ToNxVec3(FloatAddress(SweepCapsuleMotion(start, end, Math::Vector4f()).x)),
-                             NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, n, 0, &report, 0xffffffff, &filter);
+                             NX_SF_STATICS | NX_SF_DYNAMICS | NX_SF_ALL_HITS, 0, count, 0, &report, 0xffffffff, &filter);
      PopFilterOps();
      PopFilter();

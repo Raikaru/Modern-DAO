@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/LightManagerDefault.cpp b/src/Rendering/LightManagerDefault.cpp
-index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687ec0f8bcc 100644
+index ebb8fcc7cf1e458923b68345af9add750102c5a7..b61abc524481ddcf9b2796fc4e499eef485a57b9 100644
 --- a/src/Rendering/LightManagerDefault.cpp
 +++ b/src/Rendering/LightManagerDefault.cpp
-@@ -404,7 +404,11 @@ bool Renderer::LightManagerDefault::GetSun(float *outDirection, float *outLevelC
+@@ -405,7 +405,11 @@ bool Renderer::LightManagerDefault::GetSun(float *outDirection, float *outLevelC
  // FUNCTION: 0x00462790
  void Renderer::LightList::RefreshBrightness()
  {
@@ -11,10 +11,10 @@ index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687
 +#else
      int count = references.InlineSize();
 +#endif
-     int i = 0;
-     if (count > 0)
+     for (int i = 0; i < count; ++i)
      {
-@@ -603,7 +607,11 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
+         LightPointer &entry = references[i];
+@@ -595,7 +599,11 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
          return;
      }
  
@@ -26,7 +26,7 @@ index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687
  
      for (unsigned n = 0; n < count; ++n)
      {
-@@ -626,12 +634,16 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
+@@ -618,12 +626,16 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
      }
  
      unsigned chosenCount = 0;
@@ -45,7 +45,7 @@ index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687
  
          chosenCount = 0;
          for (unsigned n = 0; n < count; ++n)
-@@ -639,7 +651,7 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
+@@ -631,7 +643,7 @@ void Renderer::LightList::ChooseFor(const Math::Vector4f *centre, float radius,
              if (lights[n].Get()->node->score > 0.0f)
                  ++chosenCount;
          }
@@ -54,7 +54,7 @@ index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687
              priorityReset = true;
      }
  
-@@ -901,7 +913,11 @@ void Renderer::LightManagerDefault::ChooseForMoving(Graphics::IRenderableNode **
+@@ -893,7 +905,11 @@ void Renderer::LightManagerDefault::ChooseForMoving(Graphics::IRenderableNode **
      if (g_graphicsDetailLevel == 0 && figureStatic.references.size() > 1 && colour->x == 0.0f && colour->y == 0.0f &&
          colour->z == 0.0f)
      {
@@ -66,7 +66,7 @@ index 34cd3179d9869fc9f8965cc9c1afc41bd987d6f1..a8c75ff7dde8de38f76a79252a798687
          GraphicsStructures::ObjectNodePointLight *light =
              static_cast<GraphicsStructures::ObjectNodePointLight *>(handle->Get()->node);
          Math::Vector4f position;
-@@ -953,7 +969,11 @@ template <> void ECBase::ECDynArray<LightPointer>::RemoveAtSwap(unsigned int ind
+@@ -945,7 +961,11 @@ template <> void ECBase::ECDynArray<LightPointer>::RemoveAtSwap(unsigned int ind
  }
  
  // FUNCTION: 0x00464A30

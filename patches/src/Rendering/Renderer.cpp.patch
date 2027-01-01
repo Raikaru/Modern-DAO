@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/Renderer.cpp b/src/Rendering/Renderer.cpp
-index d80eb612c702c2d91f925f67f9af5d625c5ffbc4..cf33f360b8ddee14621286520d3a73c15c4dabfb 100644
+index ba9651a6d397a71988144cb819414ff7772d7c11..626d4ee4a9c338ea65eb512a2d029815e2aee96f 100644
 --- a/src/Rendering/Renderer.cpp
 +++ b/src/Rendering/Renderer.cpp
 @@ -1,11 +1,13 @@
@@ -26,31 +26,32 @@ index d80eb612c702c2d91f925f67f9af5d625c5ffbc4..cf33f360b8ddee14621286520d3a73c1
          if (apply)
          {
              SetTextureQuality(level);
-@@ -337,7 +341,7 @@ void Renderer::Renderer::PresentSurface()
+@@ -337,7 +341,8 @@ void Renderer::Renderer::PresentSurface()
  }
  
  // FUNCTION: 0x00459460
--void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, HWND__ *e)
-+void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
+-void Renderer::Renderer::PresentSurfaceRect(int left, int right, int top, int bottom, HWND__ *windowOverride)
++void Renderer::Renderer::PresentSurfaceRect(int left, int right, int top, int bottom,
++                                            ::dao::port::window::Surface windowOverride)
  {
-     if (surface0C != 0)
+     if (swapChain != 0)
      {
-@@ -373,12 +377,12 @@ void Renderer::Renderer::ResetDisplay()
+@@ -373,12 +378,12 @@ void Renderer::Renderer::ResetDisplay()
  }
  
  // FUNCTION: 0x00459570
--bool Renderer::Renderer::AttachWindow(HWND__ *hwnd, int *width, int *height, bool flag)
-+bool Renderer::Renderer::AttachWindow(::dao::port::window::Surface hwnd, int *width, int *height, bool flag)
+-bool Renderer::Renderer::AttachWindow(HWND__ *hwnd, int *width, int *height, bool windowed)
++bool Renderer::Renderer::AttachWindow(::dao::port::window::Surface hwnd, int *width, int *height, bool windowed)
  {
-     Graphics::GetSubmitDriver()->DestroySwapChain(surface0C);
+     Graphics::GetSubmitDriver()->DestroySwapChain(swapChain);
      g_graphics->WaitForRenderThread();
-     surface0C = 0;
+     swapChain = 0;
 -    ShowWindow(hwnd, 1);
 +    ::dao::port::window::display().showNormal(hwnd);
-     if (ownSwapChain == 0)
+     if (createSwapChain == 0)
      {
-         device->SetDisplayMode(width, height, flag);
-@@ -621,7 +625,7 @@ void Renderer::SaveQueuedScreenshots()
+         device->SetDisplayMode(width, height, windowed);
+@@ -624,7 +629,7 @@ void Renderer::SaveQueuedScreenshots()
  } // namespace Renderer
  
  // FUNCTION: 0x0045A7E0
@@ -58,8 +59,8 @@ index d80eb612c702c2d91f925f67f9af5d625c5ffbc4..cf33f360b8ddee14621286520d3a73c1
 +Renderer::Renderer::Renderer(Graphics::GraphicsDriver *dev, ::dao::port::window::Surface window, int width, int height,
                               unsigned char drawPhysicsDebug, unsigned char createSwapChain, unsigned char clearDepth,
                               unsigned char clearStencil, bool copyBackBuffer)
-     : device(dev), synch14(0), synch20(0), physicsDebugMaterial(0), vec2C(0), consoleFont(0), flag41(1), flag44(1),
-@@ -748,7 +752,7 @@ inline Multithreading::SynchSafePointer<Graphics::Texture> Renderer::Renderer::G
+     : device(dev), targetTexture(0), secondaryTexture(0), physicsDebugMaterial(0), screenshotRequests(0),
+@@ -752,7 +757,7 @@ inline Multithreading::SynchSafePointer<Graphics::Texture> Renderer::Renderer::G
  namespace Renderer
  {
  // FUNCTION: 0x0045ADB0
@@ -68,7 +69,7 @@ index d80eb612c702c2d91f925f67f9af5d625c5ffbc4..cf33f360b8ddee14621286520d3a73c1
                                   int width, int height, int unused1, int unused2, int depth, int stencil, int offscreen,
                                   bool flags)
  {
-@@ -821,6 +825,5 @@ Renderer::MoviePlayerInternal *Renderer::Renderer::GetMoviePlayer()
+@@ -825,6 +830,5 @@ Renderer::MoviePlayerInternal *Renderer::Renderer::GetMoviePlayer()
  
  // MoviePlayerInternal expands the hash reset in ClearPreloaded. The preload
  // table destructor and range erase use the normal out-of-line STL calls.

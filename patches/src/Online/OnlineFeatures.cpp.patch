@@ -1,5 +1,5 @@
 diff --git a/src/Online/OnlineFeatures.cpp b/src/Online/OnlineFeatures.cpp
-index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097332f9969 100644
+index 05e706a57daf19076fe998f85957f931ffa88e6c..ba65280d171c22cdabd5dcc0d1f0ca54481088a9 100644
 --- a/src/Online/OnlineFeatures.cpp
 +++ b/src/Online/OnlineFeatures.cpp
 @@ -2,6 +2,9 @@
@@ -9,10 +9,10 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
 +#include "Port/Time.h"
 +#include "Port/ApplicationProvider.h"
 +#include "Port/MachineProvider.h"
+ #include "GUI/SceneIds.h"
  #include "DateTimeLocalization.h"
  #include "DirtySDK/LockerApi.h"
- #include "FeslCore.h"
-@@ -59,12 +62,11 @@
+@@ -60,12 +63,11 @@
  #include "Messages/Private/MessageHandler.h"
  #include "Messages/Private/MemberFunctionMessageHandler.h"
  #include <new>
@@ -26,7 +26,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  #include "Game/ScriptConstants.h"
  #include "Gff4/FieldIds.h"
  #include "Gff4/FieldTypeCode.h"
-@@ -190,7 +192,7 @@ ECBase::ECString __cdecl StringTable::GetStringAtOffset(const Gff4::Block *block
+@@ -192,7 +194,7 @@ ECBase::ECString __cdecl StringTable::GetStringAtOffset(const Gff4::Block *block
  {
      const wchar_t *s;
      if (offset != -1)
@@ -35,7 +35,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      else
          s = L"";
      return ECBase::ECString(s);
-@@ -313,7 +315,11 @@ void __cdecl AtlThrowLastWin32(void)
+@@ -310,7 +312,11 @@ void __cdecl AtlThrowLastWin32(void)
  {
      int hr;
  
@@ -47,7 +47,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      if (hr > 0)
      {
          hr = (hr & 0xffff) | 0x80070000;
-@@ -836,7 +842,7 @@ void OnlineFeatures::SaveTermsOfService(char *text)
+@@ -833,7 +839,7 @@ void OnlineFeatures::SaveTermsOfService(char *text)
          new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(full), kFileAccessWrite, kFileCreateAlways, 2);
      if (file != 0)
      {
@@ -56,25 +56,25 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
          {
              ECBase::ECString data(text);
              file->Write(text, data.size(), 1);
-@@ -1306,7 +1312,7 @@ void Gff4::BlockRef::SetListUInt8(unsigned int index, const unsigned char &value
+@@ -1303,7 +1309,7 @@ void Gff4::BlockRef::SetListUInt8(unsigned int index, const unsigned char &value
  // FUNCTION: 0x00478340 Gff4::BlockRef::SetUInt8
  
  // FUNCTION: 0x004783B0
 -inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
 +void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
  {
-     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(structType);
      Gff4::Field *field = view.FindFieldById(fieldId);
-@@ -1320,7 +1326,7 @@ inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
+@@ -1317,7 +1323,7 @@ inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
  }
  
  // FUNCTION: 0x00478420
 -inline void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
 +void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
  {
-     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(structType);
      Gff4::Field *field = view.FindFieldById(fieldId);
-@@ -1649,19 +1655,7 @@ void OnlineFeatures::ApplyOnlineOptions()
+@@ -1646,19 +1652,7 @@ void OnlineFeatures::ApplyOnlineOptions()
  // FUNCTION: 0x004796B0
  bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
  {
@@ -95,16 +95,16 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  }
  
  // FUNCTION: 0x00479760 ATL::CW2AEX<128>::CW2AEX
-@@ -1673,7 +1667,7 @@ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
+@@ -1670,7 +1664,7 @@ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
  // FUNCTION: 0x00479960 Gff4::BlockRef::GetStringById
  
  // FUNCTION: 0x004799E0
 -inline void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
 +void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
  {
-     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(structType);
      Gff4::Field *field = view.FindFieldById(id);
-@@ -2818,13 +2812,15 @@ void OnlineFeatures::LoadAchievementDefinitions(Fesl::AchievementManagerParamete
+@@ -2811,13 +2805,15 @@ void OnlineFeatures::LoadAchievementDefinitions(Fesl::AchievementManagerParamete
  unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length)
  {
      int version;
@@ -122,7 +122,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      unsigned int imported = 0;
      char *end = strstr(entry, "@");
      if (achievementsEnabled != 0 && GetServiceHub() != 0)
-@@ -2839,16 +2835,8 @@ unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length
+@@ -2832,16 +2828,8 @@ unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length
      {
          *end = 0;
          int value = 0;
@@ -141,7 +141,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
          {
              unsigned int index = 0;
              bool found = false;
-@@ -3063,37 +3051,17 @@ void OnlineFeatures::SendHardwareTelemetry()
+@@ -3056,37 +3044,17 @@ void OnlineFeatures::SendHardwareTelemetry()
      ECBase::ECString version(static_cast<long>(EngineServices::GetBuildVersion()->GetBuildNumber()), 0);
      {
          SendOnlineTelemetry(TelemetryCategoryGame, TelemetryEventGameVersion, version, 0);
@@ -189,7 +189,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
          }
          unsigned long gpu = D3DDriver::D3DGraphicsDriverManager::Get()->GetVideoMemoryMiB();
          if (gpu > 0)
-@@ -3110,9 +3078,7 @@ void OnlineFeatures::SendHardwareTelemetry()
+@@ -3103,9 +3071,7 @@ void OnlineFeatures::SendHardwareTelemetry()
              ECBase::ECString::Format(&text, L"%ix%i", width, height);
              SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventResolution, text, 0);
          }
@@ -200,7 +200,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
          ECBase::ECString memory(total, 0);
          memory = memory.Left(memory.find(L'.', 0));
          SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventProcessMemory, memory, 0);
-@@ -3184,7 +3150,7 @@ void OnlineFeatures::OnLoginFailed(int code, int count, const Fesl::FieldError *
+@@ -3177,7 +3143,7 @@ void OnlineFeatures::OnLoginFailed(int code, int count, const Fesl::FieldError *
  // FUNCTION: 0x00481030
  unsigned char OnlineFeatures::LoadProfileFile(ECFileAccess::FileAccess *file, const ECBase::ECString *)
  {
@@ -209,7 +209,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      {
          Gff4::RootedFile *old = profileFile;
          if (old != 0)
-@@ -3258,7 +3224,7 @@ bool OnlineFeatures::LoadProfile()
+@@ -3251,7 +3217,7 @@ bool OnlineFeatures::LoadProfile()
                  ECLog::Log(EngineServices::GetLog(), L".\\OnlineFeatures.cpp", 0x14d4, 0x2e,
                             L"LoadProfile() : Failed to load profile save file: %ls", path.c_str());
              }
@@ -218,7 +218,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
              {
                  if (file.Size() == 0)
                  {
-@@ -3448,11 +3414,8 @@ template <> ECBase::ECList<IniSectionEntry>::~ECList()
+@@ -3441,11 +3407,8 @@ template <> ECBase::ECList<IniSectionEntry>::~ECList()
  
  // FUNCTION: 0x00482870 std::vector<OnlineRec24>::_Insert_n
  
@@ -232,7 +232,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  
  // FUNCTION: 0x00483980 std::pair<ECBase::ECString,ECBase::ECList<IniSectionEntry> >::~pair
  
-@@ -3635,7 +3598,7 @@ void OnlineFeatures::Shutdown()
+@@ -3628,7 +3591,7 @@ void OnlineFeatures::Shutdown()
                  while (isConnected != 0)
                  {
                      FUN_0042EBD0();
@@ -241,7 +241,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
                  }
                  eng->RemoveConnectionListener(this);
              }
-@@ -4128,7 +4091,7 @@ ListWithDefault::~ListWithDefault()
+@@ -4121,7 +4084,7 @@ ListWithDefault::~ListWithDefault()
  }
  
  // FUNCTION: 0x0048A970
@@ -250,7 +250,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  {
  }
  
-@@ -4156,6 +4119,7 @@ bool OnlineFeatures::Initialize(const char *locale)
+@@ -4149,6 +4112,7 @@ bool OnlineFeatures::Initialize(const char *locale)
      if (options && options->debugOptions.enablePlasmaLogging.Get())
          g_enablePlasmaLogging = true;
  
@@ -258,7 +258,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      LoadSavedLogin();
      if (httpManager)
      {
-@@ -4174,12 +4138,26 @@ bool OnlineFeatures::Initialize(const char *locale)
+@@ -4167,12 +4131,26 @@ bool OnlineFeatures::Initialize(const char *locale)
          request.parameters[ECString(L"platform")] = ECString(L"pc");
          httpManager->QueueRequest(&request);
      }
@@ -285,7 +285,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      ECString value;
      IniFile ini;
      for (unsigned i = 0; i < 9; ++i)
-@@ -4290,6 +4268,7 @@ bool OnlineFeatures::Initialize(const char *locale)
+@@ -4283,6 +4261,7 @@ bool OnlineFeatures::Initialize(const char *locale)
      }
      dadm.Initialize(autoDownload, true, downloadOld, true, installPrompt);
      return result;
@@ -293,7 +293,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  }
  
  static inline bool HasLoginCharacter(const ECBase::ECString &name, const wchar_t *character)
-@@ -4657,7 +4636,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
+@@ -4650,7 +4629,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
  {
      ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"Profile.dap";
      ECFileAccess::FileAccess file(path, kFileAccessWrite, kFileOpenExisting, 2);
@@ -302,7 +302,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      {
          // Create the default profile and its achievement records.
          if (!profileFile)
-@@ -4746,7 +4725,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
+@@ -4739,7 +4718,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
          if (!profileFile->Write(bytes))
              return false;
          ECFileAccess::FileAccess output(path, kFileAccessWrite, kFileCreateAlways, 2);
@@ -311,7 +311,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
              return false;
          output.Write(bytes.DataOrNull(), bytes.size(), 1);
      }
-@@ -4887,7 +4866,7 @@ void OnlineFeatures::ProcessHttpResponses()
+@@ -4880,7 +4859,7 @@ void OnlineFeatures::ProcessHttpResponses()
                  OnlineRec24 *response = responses->GetOrDefault(idx);
                  if (response->id == HttpRequestServerStatus)
                  {
@@ -320,7 +320,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
                      {
                          ECBase::ECString *sb = &response->payload;
                          long result = sb->WideToLongSigned();
-@@ -4916,7 +4895,7 @@ void OnlineFeatures::ProcessHttpResponses()
+@@ -4909,7 +4888,7 @@ void OnlineFeatures::ProcessHttpResponses()
                      }
                      else
                      {
@@ -329,7 +329,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
                      }
                      responses->RemoveAt(idx);
                  }
-@@ -5057,8 +5036,8 @@ ECBase::ECString OnlineFeatures::GetResultText(int key)
+@@ -5050,8 +5029,8 @@ ECBase::ECString OnlineFeatures::GetResultText(int key)
  }
  
  // The obfuscated built-in passwords of the DLC archives, one per content id (100..150). Their bytes are not in the
@@ -340,7 +340,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  extern const char DAT_00AEB320[9]; // KEYDATA
  
  extern const char DAT_00AEB314[9]; // KEYDATA
-@@ -5170,6 +5149,7 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
+@@ -5163,6 +5142,7 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
  {
      ECResMan::ErfSource *source = erfSource;
      bool result = false;
@@ -348,7 +348,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      ECBase::ECString password;
      int id = erfSource->id;
      switch (id)
-@@ -5341,6 +5321,14 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
+@@ -5334,6 +5314,14 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
      }
      if (!result && pendingErfSources.IndexOf(source) == -1)
          pendingErfSources.push_back(source);
@@ -363,7 +363,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
      return result;
  }
  
-@@ -5515,7 +5503,7 @@ void OnlineFeatures::vf34(Fesl::AchievementAwardList *, int, Fesl::AwardResultMa
+@@ -5508,7 +5496,7 @@ void OnlineFeatures::vf34(Fesl::AchievementAwardList *, int, Fesl::AwardResultMa
  // FUNCTION: 0x00ACE800 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec24>::s_default''
  // FUNCTION: 0x00ACE820 `dynamic initializer for 'ECBase::ECDynArray<AddInItem>::s_default''
  // FUNCTION: 0x00ACE840 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec84>::s_default''
@@ -372,7 +372,7 @@ index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097
  
  // FUNCTION: 0x00ACE860 `dynamic initializer for 'ECBase::ECDynArray<OnlineFeatures::Achievement>::s_default''
  
-@@ -5578,3 +5566,8 @@ OnlineFeatures::OnlineFeatures()
+@@ -5571,3 +5559,8 @@ OnlineFeatures::OnlineFeatures()
  
  // VC8 emits the covariant return thunk for the MessageReceiver vftable.
  // FUNCTION: 0x0048F710 OnlineFeatures::Clone

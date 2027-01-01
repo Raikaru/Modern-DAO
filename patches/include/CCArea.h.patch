@@ -1,5 +1,5 @@
 diff --git a/include/CCArea.h b/include/CCArea.h
-index 851a0bf7d03520b3024ab0b9bec9b8a48c364317..352747b7dd43c5203126620d913b8b6983b5bb4a 100644
+index 04936acdc628cfde153bbc62d9128a4cdb1f7ae1..666f1c1e61de6a0775fe5839dd5f624c6f53fa82 100644
 --- a/include/CCArea.h
 +++ b/include/CCArea.h
 @@ -111,6 +111,7 @@ class ChunkManager;

@@ -1,5 +1,5 @@
 diff --git a/src/GUI/ScaleformTokenObserver.cpp b/src/GUI/ScaleformTokenObserver.cpp
-index fe600fe3c4fc5780f39cd52c0f21c52ddf615d89..bc9a772c2b172a7a706e694649604e7ebf532af7 100644
+index 268d57c0a09c2bbc377fde2be34850d7d9ba095f..41332337a27f44478b7183b3a27ef199bf122e8a 100644
 --- a/src/GUI/ScaleformTokenObserver.cpp
 +++ b/src/GUI/ScaleformTokenObserver.cpp
 @@ -23,10 +23,7 @@

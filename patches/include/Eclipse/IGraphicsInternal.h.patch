@@ -1,5 +1,5 @@
 diff --git a/include/Eclipse/IGraphicsInternal.h b/include/Eclipse/IGraphicsInternal.h
-index b252a55e4eea2bc27b31574536ed741e36479587..d532eeb1dc03285521ec0de6b66ca6e8f127b4d9 100644
+index abb19f7f63769bb76d6107327a95a112de3098ea..46d835a5e6c94b4beabc8d18b74dbb1509c93382 100644
 --- a/include/Eclipse/IGraphicsInternal.h
 +++ b/include/Eclipse/IGraphicsInternal.h
 @@ -1,4 +1,5 @@

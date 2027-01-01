@@ -1,5 +1,5 @@
 diff --git a/src/Game/AI.cpp b/src/Game/AI.cpp
-index 9753231652fd52f258e657e10bdb791cb1979f62..7ca147ffdfc27f96418f9f8daba310c2ed425241 100644
+index ad12d061806a6b81a764e3058b5311090b4e98f7..1e3b87a21a0190993531e184be7d5da07c78cc9d 100644
 --- a/src/Game/AI.cpp
 +++ b/src/Game/AI.cpp
 @@ -1,10 +1,6 @@

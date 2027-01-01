@@ -1,8 +1,8 @@
 diff --git a/src/Resources/GdaTables.cpp b/src/Resources/GdaTables.cpp
-index 4f16ff8c37d58f76a50770e9fba7c6f6a19b3e57..d353703cb5f1fc8c21dc3adf67a62dbc81770ffe 100644
+index a0bd581d46f26b69483eef970f5c104c8f5a8f69..bedf1cc6eef37a139f12b6d56da8c71171d33ba7 100644
 --- a/src/Resources/GdaTables.cpp
 +++ b/src/Resources/GdaTables.cpp
-@@ -15,7 +15,6 @@
+@@ -16,7 +16,6 @@
  
  typedef ECBase::ECDynArray<unsigned int> AreaIdList;
  typedef ECBase::ECHashMap<ECBase::ECString, AreaIdList *> PoolStringMap;
@@ -10,7 +10,7 @@ index 4f16ff8c37d58f76a50770e9fba7c6f6a19b3e57..d353703cb5f1fc8c21dc3adf67a62dbc
  extern CRules *g_rules;
  
  unsigned char g_animNamesLoaded;
-@@ -200,7 +199,6 @@ unsigned char GdaTables::HasAnimName(int animId)
+@@ -202,7 +201,6 @@ unsigned char GdaTables::HasAnimName(int animId)
  }
  
  // FUNCTION: 0x005CADD0 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString, ECBase::ECDynArray<unsigned int> *> >::_Hash

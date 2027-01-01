@@ -1,5 +1,5 @@
 diff --git a/src/Conversation/Cutscene.cpp b/src/Conversation/Cutscene.cpp
-index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a61dec96d 100644
+index b2c1e516508df0849d21d8cb07040488c7f4021c..ce15069f57c44c6a852c06ee53019de69b2e2391 100644
 --- a/src/Conversation/Cutscene.cpp
 +++ b/src/Conversation/Cutscene.cpp
 @@ -1,7 +1,11 @@
@@ -24,7 +24,7 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
  #include "ECLog.h"
  #include "EngineServices.h"
  #include "FacialAnimation/FacialAnimationManager.h"
-@@ -226,12 +230,6 @@ char __cdecl ReadAreaTagAndLodPosition(ECBase::ECString *resourceName, ECBase::E
+@@ -207,12 +211,6 @@ char __cdecl ReadAreaTagAndLodPosition(ECBase::ECString *resourceName, ECBase::E
  
  } // namespace EC
  
@@ -37,15 +37,15 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
  static inline void AddClip(ECBase::ECDynArray<ClipRecord> &clips, const ClipRecord &record)
  {
      if (clips.IndexOf(record) == -1)
-@@ -1241,7 +1239,24 @@ void EC::Cutscene::Actor::ActionPlayMovie::Update(float dt, float tLocal)
+@@ -1221,7 +1219,24 @@ void EC::Cutscene::Actor::ActionPlayMovie::Update(float dt, float tLocal)
              if (tLocal < 0.001 && tLocal - dt <= 0.0)
              {
-                 Graphics::IMoviePlayer *m = g_graphics->GetMoviePlayer();
+                 Graphics::IMoviePlayer *player = g_graphics->GetMoviePlayer();
 +#ifdef DAO_LINUX_ENGINE
 +                // With a partial installation the timeline still includes the
 +                // unavailable film. Seek past it through the normal player so
 +                // actions stop together and the next scene can start.
-+                if (!m->Play(path, false))
++                if (!player->Play(path, false))
 +                {
 +                    std::fprintf(stderr, "Skipping unavailable cutscene movie\n");
 +                    // The open-ended stop sentinel (1e10 seconds) cannot
@@ -57,28 +57,28 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
 +                    return;
 +                }
 +#else
-                 m->Play(path, false);
+                 player->Play(path, false);
 +#endif
                  SoundManager::Get()->PlayOneShot(StringArgument(L"audio_categories/ducking/OnMovie"), 0, false, 0);
                  movieStarted = 1;
              }
-@@ -3089,11 +3104,12 @@ void EC::Cutscene::Actor::ActionMoveSpline::Update(float dt, float tLocal)
+@@ -3034,11 +3049,12 @@ void EC::Cutscene::Actor::ActionMoveSpline::Update(float dt, float tLocal)
      Curve *const &p1 = CurveAt(1);
      Curve *const &p0 = CurveAt(0);
  
--    float t0 = TimeValue(tLocal) + start;
+-    float pitchTime = TimeValue(tLocal) + start;
 +    const float &actionStart = start;
-+    float t0 = tLocal + actionStart;
-     rot.x = p0->SlopeAt(t0);
--    float t1 = TimeValue(tLocal) + start;
-+    float t1 = tLocal + actionStart;
-     rot.y = p1->SlopeAt(t1);
--    float t2 = TimeValue(tLocal) + start;
-+    float t2 = tLocal + actionStart;
-     rot.z = p2->SlopeAt(t2);
++    float pitchTime = tLocal + actionStart;
+     rot.x = p0->SlopeAt(pitchTime);
+-    float yawTime = TimeValue(tLocal) + start;
++    float yawTime = tLocal + actionStart;
+     rot.y = p1->SlopeAt(yawTime);
+-    float rollTime = TimeValue(tLocal) + start;
++    float rollTime = tLocal + actionStart;
+     rot.z = p2->SlopeAt(rollTime);
      this->actor->travelSlope = rot;
  }
-@@ -5214,14 +5230,12 @@ void EC::Cutscene::Actor::ActionJumpToPlace::Update(float dt, float tLocal)
+@@ -5087,14 +5103,12 @@ void EC::Cutscene::Actor::ActionJumpToPlace::Update(float dt, float tLocal)
      if (!resolved)
      {
          CutscenePlayer *player = actor->player;
@@ -95,16 +95,16 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
              {
                  bool gotTarget = false;
                  {
-@@ -5690,7 +5704,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
-             const Math::Vector4f offset(p->stagePosition.simd);
+@@ -5544,7 +5558,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+             const Math::Vector4f offset(cutscene->stagePosition.simd);
              _ReadBarrier();
-             p = actor->player;
+             cutscene = actor->player;
 -            _mm_store_ps(targetWorld.v.m128_f32, _mm_add_ps(rotated.v, offset.v));
 +            _mm_store_ps(::dao::port::lanes(targetWorld.v), _mm_add_ps(rotated.v, offset.v));
          }
          {
              Math::Vector4f sourceWorld;
-@@ -5703,7 +5717,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+@@ -5558,7 +5572,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
          float distance;
          {
              Math::Vector4f toTarget;
@@ -113,7 +113,7 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
              float ratio = sourceHeight / 1.75;
              float product = dz * ratio;
              float diff = product - dz;
-@@ -5720,7 +5734,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+@@ -5575,7 +5589,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
          Quaternion pitch;
          {
              Math::Vector4f xAxis;
@@ -122,7 +122,7 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
          }
          position.z += dz;
          {
-@@ -6123,60 +6137,55 @@ void CutscenePlayer::ApplyHenchmanActions()
+@@ -5976,60 +5990,55 @@ void CutscenePlayer::ApplyHenchmanActions()
      }
  }
  
@@ -159,7 +159,7 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
 -            for (unsigned index = 0; index < actions.size(); ++index)
 +            if (firstFrame)
              {
--                if (actions[index]->type == 0x19)
+-                if (actions[index]->type == EC::Cutscene::ActionTypeJumpToPlace)
 -                {
 -                    EC::Cutscene::Actor::Action *action = *actions.At(index);
 -                    const ECBase::ECString &place =
@@ -187,7 +187,7 @@ index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a
 +                    ECBase::ECDynArray<Action *> &actions = henchman->actions;
 +                    for (unsigned index = 0; index < actions.size(); ++index)
 +                    {
-+                        if (actions[index]->type == 0x19)
++                        if (actions[index]->type == EC::Cutscene::ActionTypeJumpToPlace)
 +                        {
 +                            Action *action = *actions.At(index);
 +                            const ECBase::ECString &place = static_cast<ActionJumpToPlace *>(action)->placeTag;

@@ -1,8 +1,8 @@
 diff --git a/src/GUI/GUICharGen.cpp b/src/GUI/GUICharGen.cpp
-index 6cf75f1fb29e94f6a45beefcb5b30afa42be0164..a3eafce8f294f5550fda37dcdae2901e881dc48c 100644
+index a709335596c416000bc99dcfb6fb2da99a61bb89..d1aacf99660c702e95b7dadf84db8c375e425289 100644
 --- a/src/GUI/GUICharGen.cpp
 +++ b/src/GUI/GUICharGen.cpp
-@@ -200,7 +200,7 @@ ECBase::ECString *CharGenResetCreatureMessage::GetName()
+@@ -201,7 +201,7 @@ ECBase::ECString *CharGenResetCreatureMessage::GetName()
  }
  
  // FUNCTION: 0x007347F0
@@ -11,7 +11,7 @@ index 6cf75f1fb29e94f6a45beefcb5b30afa42be0164..a3eafce8f294f5550fda37dcdae2901e
  {
      creatureId = 0;
      previousGenderId = 0;
-@@ -260,7 +260,7 @@ void CharGenSelectGenderMessage::Read(Messages::DataStream *input)
+@@ -261,7 +261,7 @@ void CharGenSelectGenderMessage::Read(Messages::DataStream *input)
  }
  
  // FUNCTION: 0x00734920
@@ -20,7 +20,7 @@ index 6cf75f1fb29e94f6a45beefcb5b30afa42be0164..a3eafce8f294f5550fda37dcdae2901e
  {
      creatureId = 0;
      previousRaceId = 0;
-@@ -320,7 +320,7 @@ void CharGenSelectRaceMessage::Read(Messages::DataStream *input)
+@@ -321,7 +321,7 @@ void CharGenSelectRaceMessage::Read(Messages::DataStream *input)
  }
  
  // FUNCTION: 0x00734A50
@@ -29,7 +29,7 @@ index 6cf75f1fb29e94f6a45beefcb5b30afa42be0164..a3eafce8f294f5550fda37dcdae2901e
      : creatureId(0), previousClassId(0), classId(0), rebuildPaperdoll(0)
  {
  }
-@@ -432,7 +432,7 @@ void CharGenSelectSpecializationMessage::Read(Messages::DataStream *input)
+@@ -433,7 +433,7 @@ void CharGenSelectSpecializationMessage::Read(Messages::DataStream *input)
  }
  
  // FUNCTION: 0x00734C90

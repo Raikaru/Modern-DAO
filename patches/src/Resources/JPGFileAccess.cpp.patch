@@ -1,5 +1,5 @@
 diff --git a/src/Resources/JPGFileAccess.cpp b/src/Resources/JPGFileAccess.cpp
-index 67e3a3735c85c8aa8c3abc3c17d7c356fb34dc1c..c3ebd30eba1a1bdd977f78b836bc9c0213031971 100644
+index d163e3024273cd5a2047baacc3dc6c4c3ebb8c0c..421ea74d08fb44487ccbf4edbfcc0336b6021900 100644
 --- a/src/Resources/JPGFileAccess.cpp
 +++ b/src/Resources/JPGFileAccess.cpp
 @@ -1,9 +1,9 @@
@@ -16,29 +16,29 @@ index 67e3a3735c85c8aa8c3abc3c17d7c356fb34dc1c..c3ebd30eba1a1bdd977f78b836bc9c02
  #include <string.h>
 @@ -83,13 +83,14 @@ void ECFileAccess::JPGFileAccess::SerializeScreenshotInfo(const ImageTextInfo *i
  // FUNCTION: 0x004E2D30
- bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *arg)
+ bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *info)
  {
 -    if (handle == INVALID_HANDLE_VALUE)
 +    if (!isOpen())
      {
          return false;
      }
-     ECBase::ECString info;
-     SerializeScreenshotInfo(arg, &info);
--    unsigned int sz = info.size() * 2;
-+    const auto encoded = dao::port::text::toUtf16(info.c_str(), info.size());
-+    unsigned int sz = static_cast<unsigned>(encoded.size() * sizeof(char16_t));
-     PatchExifTemplate(sz);
+     ECBase::ECString text;
+     SerializeScreenshotInfo(info, &text);
+-    unsigned int textSize = text.size() * 2;
++    const auto encoded = dao::port::text::toUtf16(text.c_str(), text.size());
++    unsigned int textSize = static_cast<unsigned>(encoded.size() * sizeof(char16_t));
+     PatchExifTemplate(textSize);
      unsigned int fileSize = Size();
-     unsigned int writeLen = fileSize;
-@@ -118,7 +119,7 @@ bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *arg)
+     unsigned int imageSize = fileSize;
+@@ -118,7 +119,7 @@ bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *info)
      memcpy(buffer + 0x32, "Dragon Age: Origins", 20);
      memcpy(buffer + 0x46, &s_exifTemplate.exifEntryCount, 0x1a);
  
--    memcpy(buffer + 0x60, info.c_str(), sz);
-+    memcpy(buffer + 0x60, encoded.data(), sz);
+-    memcpy(buffer + 0x60, text.c_str(), textSize);
++    memcpy(buffer + 0x60, encoded.data(), textSize);
      Seek(kFileSeekBegin, 0, 0);
-     Write(buffer, writeLen + 0x5e + sz, 1);
+     Write(buffer, imageSize + 0x5e + textSize, 1);
      ::operator delete(buffer);
 @@ -136,10 +137,8 @@ void ECFileAccess::JPGFileAccess::WriteExifIfAny(ImageTextInfo *arg)
  
@@ -52,21 +52,21 @@ index 67e3a3735c85c8aa8c3abc3c17d7c356fb34dc1c..c3ebd30eba1a1bdd977f78b836bc9c02
  // The image-text lookup adds a found flag to the checked tree iterator.
  // FUNCTION: 0x004E2FD0 WStringMap<ECBase::ECString>::Find
 @@ -218,14 +217,10 @@ void ECFileAccess::JPGFileAccess::ParseScreenshotInfo(ECBase::ECString *text)
- bool ECFileAccess::JPGFileAccess::ReadExifMakerNote(char *p, unsigned int a, unsigned int b)
+ bool ECFileAccess::JPGFileAccess::ReadExifMakerNote(char *tiff, unsigned int noteOffset, unsigned int noteLength)
  {
-     const char *src = p + a;
+     const char *src = tiff + noteOffset;
 -    if (strcmp(src, "UNICODE") != 0)
 -        return false;
--    unsigned int offset = a + b;
+-    unsigned int offset = noteOffset + noteLength;
 -    unsigned short saved;
--    memcpy(&saved, p + offset, sizeof(saved));
--    memset(p + offset, 0, sizeof(saved));
--    ECBase::ECString s(reinterpret_cast<const wchar_t *>(src + sizeof(s_exifTemplate.userCommentCharset)));
--    memcpy(p + offset, &saved, sizeof(saved));
+-    memcpy(&saved, tiff + offset, sizeof(saved));
+-    memset(tiff + offset, 0, sizeof(saved));
+-    ECBase::ECString text(reinterpret_cast<const wchar_t *>(src + sizeof(s_exifTemplate.userCommentCharset)));
+-    memcpy(tiff + offset, &saved, sizeof(saved));
 +    constexpr unsigned tag = sizeof(s_exifTemplate.userCommentCharset);
-+    if (b < tag || memcmp(src, "UNICODE", tag) != 0) return false;
-+    const auto text = dao::port::text::fromUtf16(src + tag, (b - tag) / 2);
-+    ECBase::ECString s(text.c_str());
-     ParseScreenshotInfo(&s);
++    if (noteLength < tag || memcmp(src, "UNICODE", tag) != 0) return false;
++    const auto decoded = dao::port::text::fromUtf16(src + tag, (noteLength - tag) / 2);
++    ECBase::ECString text(decoded.c_str());
+     ParseScreenshotInfo(&text);
      return true;
  }

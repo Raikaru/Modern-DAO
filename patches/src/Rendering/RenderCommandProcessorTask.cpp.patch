@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/RenderCommandProcessorTask.cpp b/src/Rendering/RenderCommandProcessorTask.cpp
-index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4da2fad80 100644
+index 495fa3e1f6e9d1bacc2c6677d5487a9368c93b48..698fbc9607e9ad535028012068cf56653620b8f5 100644
 --- a/src/Rendering/RenderCommandProcessorTask.cpp
 +++ b/src/Rendering/RenderCommandProcessorTask.cpp
 @@ -2,16 +2,20 @@
@@ -19,8 +19,8 @@ index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4
  
  template <class T> __forceinline T Read(Renderer::GraphicsCommandRing *r)
  {
--    T value = *(T *)r->readCursor;
--    r->readCursor += sizeof(T) / 4;
+-    T value = *static_cast<T *>(r->readCursor);
+-    r->readCursor = static_cast<T *>(r->readCursor) + 1;
 -    return value;
 +    return r->ReadValue<T>();
  }
@@ -30,13 +30,13 @@ index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4
  // FUNCTION: 0x00A1ECB0
  void Renderer::GraphicsCommandRing::SkipBytes(unsigned int byteCount)
  {
--    unsigned int rem = byteCount & 3;
--    int pad = 0;
--    if (rem > 0)
+-    unsigned int remainder = byteCount & 3;
+-    int padding = 0;
+-    if (remainder > 0)
 -    {
--        pad = 4 - rem;
+-        padding = 4 - remainder;
 -    }
--    this->readCursor = (unsigned int *)((char *)this->readCursor + pad + byteCount);
+-    readCursor = static_cast<unsigned char *>(readCursor) + padding + byteCount;
 +    readCursor += Padded(byteCount) / 4;
  }
  
@@ -60,8 +60,8 @@ index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4
 +            ring->WaitForDrain();
 +#endif
      }
-     ring->readCursor = ring->commandBuffer;
-     ring->writeCursor = ring->commandBuffer;
+     ring->readCursor = ring->buffer;
+     ring->writeCursor = ring->buffer;
 @@ -55,7 +60,7 @@ Renderer::RenderCommandProcessorTask::RenderCommandProcessorTask(Renderer::Threa
  // FUNCTION: 0x00A1EDA0
  void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring)
@@ -118,7 +118,7 @@ index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4
 -        wchar_t path[512];
 +        GraphicsCommandRing::CapturePath path;
          memcpy(path, ring->readCursor, sizeof(path));
-         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
+         ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
          int format = Read<int>(ring);
 @@ -362,7 +380,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
      }
@@ -127,7 +127,7 @@ index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4
 -        wchar_t path[512];
 +        GraphicsCommandRing::CapturePath path;
          memcpy(path, ring->readCursor, sizeof(path));
-         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
+         ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
          int format = Read<int>(ring);
 @@ -376,21 +394,46 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
          break;

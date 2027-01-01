@@ -1,5 +1,5 @@
 diff --git a/src/Resources/ErfSource.cpp b/src/Resources/ErfSource.cpp
-index 0256bafecc6ac7c2d92b7d70c825b9ad87a23d1f..36f1d82c80b72c5cf8235a23f4cd923231664200 100644
+index 8663107141aab4e77ca9fb1a00ae105b207499d1..527091f05bccbe841877c22b52b11fbab58c4956 100644
 --- a/src/Resources/ErfSource.cpp
 +++ b/src/Resources/ErfSource.cpp
 @@ -1,4 +1,8 @@
@@ -31,7 +31,7 @@ index 0256bafecc6ac7c2d92b7d70c825b9ad87a23d1f..36f1d82c80b72c5cf8235a23f4cd9232
      unsigned int day;
 @@ -52,7 +56,7 @@ struct ErfHeaderV22
  // FUNCTION: 0x004D03D0
- bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUnused, unsigned short *outFlags)
+ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUnpackedSize, unsigned short *outFlags)
  {
 -    wchar_t magic[8];
 +    char16_t magic[8];
@@ -57,17 +57,17 @@ index 0256bafecc6ac7c2d92b7d70c825b9ad87a23d1f..36f1d82c80b72c5cf8235a23f4cd9232
                      if (file->Read(&h22.fileCount, 0x28, 1) == 0x28)
                      {
 @@ -162,7 +166,7 @@ bool ECResMan::ErfSource::OpenFile()
-         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, disposition);
+         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, accessHint);
      }
-     ECFileAccess::FileAccess *f = file;
--    return f != 0 && f->handle != INVALID_HANDLE_VALUE;
-+    return f != 0 && f->isOpen();
+     ECFileAccess::FileAccess *openedFile = file;
+-    return openedFile != 0 && openedFile->handle != INVALID_HANDLE_VALUE;
++    return openedFile != 0 && openedFile->isOpen();
  }
  
  // FUNCTION: 0x004D0930
-@@ -243,6 +247,13 @@ ECResMan::ErfSource::~ErfSource()
+@@ -244,6 +248,13 @@ ECResMan::ErfSource::~ErfSource()
  // FUNCTION: 0x004D0D70
- bool ECResMan::ErfSource::Empty(bool a, bool b)
+ bool ECResMan::ErfSource::Empty(bool skipSubfolders, bool pollChanges)
  {
 +#ifdef DAO_LINUX_ENGINE
 +    // SweepClosedSources holds the manager lock, which also serializes
@@ -79,7 +79,7 @@ index 0256bafecc6ac7c2d92b7d70c825b9ad87a23d1f..36f1d82c80b72c5cf8235a23f4cd9232
      bool all = true;
      if (!Lock(true))
          return true;
-@@ -281,6 +292,9 @@ bool ECResMan::ErfSource::Empty(bool a, bool b)
+@@ -282,6 +293,9 @@ bool ECResMan::ErfSource::Empty(bool skipSubfolders, bool pollChanges)
  void ECResMan::ErfSource::Close()
  {
      closed = true;

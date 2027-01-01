@@ -1,5 +1,5 @@
 diff --git a/src/GUI/ScaleformManager.cpp b/src/GUI/ScaleformManager.cpp
-index 49478141a8bb90bbc52e27ed18daeb3dbfabdaa9..9d3e119a5fc2b1bd26850e71044aa2d843e62991 100644
+index 21a2d9ede72c5e135c2d4b9f28c94eb09a73f096..a1630c87f5572c55f71e4e0ea4d2cf1984f637c7 100644
 --- a/src/GUI/ScaleformManager.cpp
 +++ b/src/GUI/ScaleformManager.cpp
 @@ -1,6 +1,7 @@

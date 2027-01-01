@@ -1,5 +1,5 @@
 diff --git a/src/Resources/XMLBuilderBase.cpp b/src/Resources/XMLBuilderBase.cpp
-index 71cca21cd023f101a4a2222b0b4ca1c278e78f02..63d490064fcf8afdae90a64cf9d864b2d8b6691d 100644
+index 9138eb434ac1fe12abd454a0f2f36f87d1129bfb..6a88b3bb24f89cd6d5dd40847e941a3fb8a000b1 100644
 --- a/src/Resources/XMLBuilderBase.cpp
 +++ b/src/Resources/XMLBuilderBase.cpp
 @@ -7,8 +7,8 @@

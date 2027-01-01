@@ -1,5 +1,5 @@
 diff --git a/include/GUI/PrintToConsoleMessage.h b/include/GUI/PrintToConsoleMessage.h
-index 9a707caedc1c15ca971c329a86f0d48cb4b60307..c6ec8c4acd2221a6400a92266d64c761bbc04400 100644
+index b41133a3c8966696c9bc92a1e34df9f045e80e5f..79a86c4f8e6ee25dea7ecba5a45adc7e34012688 100644
 --- a/include/GUI/PrintToConsoleMessage.h
 +++ b/include/GUI/PrintToConsoleMessage.h
 @@ -1,7 +1,6 @@

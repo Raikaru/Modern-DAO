@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/VfxManager.cpp b/src/Rendering/VfxManager.cpp
-index 6f2ee1b55d3af18beb4ff88f3b1dc5154ca7adfc..12be4e78d4ff4bf9b3ea5e95f5cb86a9d1c2c187 100644
+index d96ac8f513d688234f03106065286ed7368c21e7..317e48e1ca88ac0fee741d3c0b796147ecd75ca5 100644
 --- a/src/Rendering/VfxManager.cpp
 +++ b/src/Rendering/VfxManager.cpp
 @@ -16,7 +16,7 @@

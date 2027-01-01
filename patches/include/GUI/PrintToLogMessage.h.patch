@@ -1,5 +1,5 @@
 diff --git a/include/GUI/PrintToLogMessage.h b/include/GUI/PrintToLogMessage.h
-index 86da428e2c6570b2f5aac1630a9ec24e904badfb..e52ee46ec2d2794f847b403b64c5f9a23cf45e97 100644
+index 7f248599ec01a00a2121656a67dbfd1ac7f8ad49..65eaf1591deb3b2588503c239134e4d31fff12ba 100644
 --- a/include/GUI/PrintToLogMessage.h
 +++ b/include/GUI/PrintToLogMessage.h
 @@ -1,7 +1,6 @@

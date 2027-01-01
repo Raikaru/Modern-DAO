@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MaterialState.cpp b/src/Rendering/MaterialState.cpp
-index 2c113857a8108f0abf979ef9d2143784c15b0656..989645001163a5cf65cdc59c0af68d2d248124b9 100644
+index e4c5ac48ef944db456fad16282f0670d09c9f645..aed7184b03b667fe9ee631818dd961499e625770 100644
 --- a/src/Rendering/MaterialState.cpp
 +++ b/src/Rendering/MaterialState.cpp
 @@ -342,7 +342,6 @@ unsigned int Graphics::MaterialState::ParseSamplerStateValue(const ECBase::ECStr

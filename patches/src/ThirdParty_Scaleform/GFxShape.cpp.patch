@@ -1,8 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxShape.cpp b/src/ThirdParty_Scaleform/GFxShape.cpp
-index 0e2f69f33bf10b91a6a34d6bd40563a34bd87d45..9b065dd5fd109c630edcea9faefd19b873d38696 100644
+index a6cd4f469cedc8f179206194966c153cc66035a9..a2dfccfa405509e603ca1f126d28c5abb952a247 100644
 --- a/src/ThirdParty_Scaleform/GFxShape.cpp
 +++ b/src/ThirdParty_Scaleform/GFxShape.cpp
-@@ -3132,7 +3132,7 @@ GFxPathPacker::GFxPathPacker()
+@@ -3074,7 +3074,7 @@ GFxPathPacker::GFxPathPacker()
  }
  
  // FUNCTION: 0x0094CA80

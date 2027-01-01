@@ -1,5 +1,5 @@
 diff --git a/include/WorldDatabase.h b/include/WorldDatabase.h
-index cb85ad53a4167c068c669158221a7204492647c6..05bf803fbd47c479b81ef86b551b7a1ec96e0839 100644
+index 936f44919aad7ab03709b3a77c3c98a701b0c5ae..8a9b7e92958109ef8f054f5a40fda2bb64e8dafb 100644
 --- a/include/WorldDatabase.h
 +++ b/include/WorldDatabase.h
 @@ -6,6 +6,9 @@
@@ -13,7 +13,7 @@ index cb85ad53a4167c068c669158221a7204492647c6..05bf803fbd47c479b81ef86b551b7a1e
  
  // The id-to-object table of the world: a hash map (0x28 bytes) plus ECHashMap's
 @@ -55,4 +58,12 @@ class WorldDatabase : public ECBase::ECHashMap<unsigned int, EC::WDObject *>
-     void ReleaseObjectPtr(EC::WDObject **slot);           // 0x004D68B0
+     void ReleaseObjectPtr(EC::WDObject **object);                            // 0x004D68B0
  
      IdPool *idPools[3]; // +0x30
 +#if defined(DAO_LINUX_ENGINE)

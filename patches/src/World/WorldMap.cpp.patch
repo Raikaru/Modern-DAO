@@ -1,5 +1,5 @@
 diff --git a/src/World/WorldMap.cpp b/src/World/WorldMap.cpp
-index 289452df12be47fe604873e09bc3760e384b560c..49ef5ffa336feefb2e21f12f79a11cb045000d6b 100644
+index 6c6344646984d7145e6a79bb426bec27f85846e3..9eaf770f594a8e27a13358509b51135e2951d403 100644
 --- a/src/World/WorldMap.cpp
 +++ b/src/World/WorldMap.cpp
 @@ -5,7 +5,6 @@

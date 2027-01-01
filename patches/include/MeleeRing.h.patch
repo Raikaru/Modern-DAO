@@ -1,5 +1,5 @@
 diff --git a/include/MeleeRing.h b/include/MeleeRing.h
-index 1515c877d797c75725db1736401637585da03bbd..97f0d2bb6bc7c816b55c3fd0d975c6d7faed5bf9 100644
+index 27ab1c2ca65b94981bf71ef9c286cc28df599bac..249a78680eac65cad15b4c13a379204e3fa615b3 100644
 --- a/include/MeleeRing.h
 +++ b/include/MeleeRing.h
 @@ -17,7 +17,7 @@

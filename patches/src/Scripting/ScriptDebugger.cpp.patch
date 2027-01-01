@@ -1,5 +1,5 @@
 diff --git a/src/Scripting/ScriptDebugger.cpp b/src/Scripting/ScriptDebugger.cpp
-index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e677b7eab6b 100644
+index e5bbb6681ea64a60e2ef2e77f5fa422aa175b266..18f71f77e5878aedcc4ad5d8223841d854470737 100644
 --- a/src/Scripting/ScriptDebugger.cpp
 +++ b/src/Scripting/ScriptDebugger.cpp
 @@ -11,7 +11,7 @@
@@ -11,7 +11,7 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
  #include <xstring>
  
  extern const unsigned int kReadPriorityHigh;
-@@ -594,7 +594,7 @@ unsigned int ScriptDebugger::GetTypeSize(const ECBase::ECString &type)
+@@ -560,7 +560,7 @@ unsigned int ScriptDebugger::GetTypeSize(const ECBase::ECString &type)
          return 4;
  
      char kind[2];
@@ -20,7 +20,7 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
      if (kind[0] == 'i' || kind[0] == 'f' || kind[0] == 'o' || kind[0] == 's' || kind[0] == 'e')
          return 4;
      if (kind[0] == 't')
-@@ -615,7 +615,7 @@ ECBase::ECString ScriptDebugger::GetTypeName(const ECBase::ECString &type)
+@@ -581,7 +581,7 @@ ECBase::ECString ScriptDebugger::GetTypeName(const ECBase::ECString &type)
      char buf[3];
      if (type.size())
      {
@@ -29,7 +29,7 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
          if (buf[0] == 'v')
              return ECBase::ECString(L"void");
          if (buf[0] == 'i')
-@@ -645,7 +645,7 @@ ECBase::ECString ScriptDebugger::FormatValue(int slot, const ECBase::ECString &t
+@@ -611,7 +611,7 @@ ECBase::ECString ScriptDebugger::FormatValue(int slot, const ECBase::ECString &t
      if (type.size() == 0)
          return s;
  
@@ -38,7 +38,7 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
      if (kind[0] == 'i')
      {
          CVirtualMachine *vm = owner;
-@@ -822,7 +822,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
+@@ -780,7 +780,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
      if (type && type->c_str())
      {
          char tag1[2];
@@ -47,7 +47,7 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
          if (tag1[0] == 'o' || tag1[0] == 'e' || tag1[0] == 't')
          {
              state = 1;
-@@ -891,7 +891,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
+@@ -849,7 +849,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
  
      if (type && type->c_str())
      {
@@ -56,16 +56,16 @@ index ef6802a4764a4f76a54be06b893fc3a021783a64..5c417997b0258736259f821ae0f59e67
          const char kind = engine[0];
          if (kind == 'o' || kind == 'e')
          {
-@@ -940,7 +940,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
+@@ -896,7 +896,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
              else if (kind == 'e' && expanded[slotIndex] == 1)
              {
                  char tag3[3];
 -                WideCharToMultiByte(0, 0, type->c_str(), 3, tag3, 3, 0, 0);
 +                ::dao::port::text::writeTag(type->c_str(), tag3, 3);
-                 owner->implementer->DescribeGameDefinedStructure(tag3[1] - '0', owner->stack.values[stackSlot].p,
-                                                                  &count, labels, values);
+                 owner->implementer->DescribeGameDefinedStructure(tag3[1] - '0', owner->stack.cells[stackSlot].p, &count,
+                                                                  labels, values);
                  for (int i = 0; i < count; ++i)
-@@ -960,7 +960,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
+@@ -916,7 +916,7 @@ void ScriptDebugger::SendVariable(ECBase::ECString *id, ECBase::ECString *name,
      seenInFrame[slotIndex] = 1;
      if (type && type->c_str())
      {

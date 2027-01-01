@@ -1,55 +1,14 @@
 diff --git a/src/AI/Pathfinder.cpp b/src/AI/Pathfinder.cpp
-index 42b36e058f334de2d3eebed4aa20bd3c151710e2..ddcb7a7274d540ca47de74580939b5307ce45caf 100644
+index 56b668e97c7e2d014cfe147d214e967e819c3b46..9c4a53e98b6eef51fbda654e631cb16168b33abf 100644
 --- a/src/AI/Pathfinder.cpp
 +++ b/src/AI/Pathfinder.cpp
-@@ -711,31 +711,29 @@ int Pathfinding::Pathfinder::RunLeg(Path *state, Path *path)
+@@ -707,9 +707,6 @@ int Pathfinding::Pathfinder::RunLeg(Path *state, Path *path)
              col = state->legStartCell >> 16;
              row = state->legStartCell & 0xffff;
          }
--        // Every path into the loop advances the route index first. This test can never pass (count is non-zero
+-        // Every path into the loop advances the route index first. This test can never pass (routeCount is non-zero
 -        // here), but it gives the loop a second entry, and VC8 then leaves the loop top unpadded and unrotated and
 -        // keeps the "jb found; jmp top" latch of the original. The duplicated increments merge into one.
--        if (!count)
--            goto advance;
-+        bool found = false;
+         bool found = false;
          ++state->abstractRouteIndex;
--    nextEntrance:
--        if (state->abstractRouteIndex < last)
-+        while (!found)
-         {
--            if (!map)
--                goto advance;
--            map->EntranceCell(route[state->abstractRouteIndex] >> 16, route[state->abstractRouteIndex] & 0xffff,
--                              &endCol, &endRow);
--            if (grid->CellKind(endRow, endCol) >= 8)
-+            if (state->abstractRouteIndex < last)
-             {
--            advance:
--                ++state->abstractRouteIndex;
--                goto nextEntrance;
-+                if (map)
-+                {
-+                    map->EntranceCell(route[state->abstractRouteIndex] >> 16, route[state->abstractRouteIndex] & 0xffff,
-+                                      &endCol, &endRow);
-+                    if (grid->CellKind(endRow, endCol) < 8)
-+                        found = true;
-+                }
-+                if (!found)
-+                    ++state->abstractRouteIndex;
-+            }
-+            else
-+            {
-+                state->abstractRouteIndex = last;
-+                endCol = grid->ColumnOfPoint(state->goalPosition);
-+                endRow = grid->RowOfPoint(state->goalPosition);
-+                found = true;
-             }
--        }
--        else
--        {
--            state->abstractRouteIndex = last;
--            endCol = grid->ColumnOfPoint(state->goalPosition);
--            endRow = grid->RowOfPoint(state->goalPosition);
-         }
-     }
-     if (col == -1 || row == -1 || endCol == -1 || endRow == -1)
+         while (!found)

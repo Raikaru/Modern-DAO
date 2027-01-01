@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/D3DSwapChain.cpp b/src/Rendering/D3DSwapChain.cpp
-index ae38a8a3b744a7870fb046c2705b8d0de8d1984d..ef0c3f4ba326c4796a701bdf1b3bbeeb689d7667 100644
+index 515f9f877dae2158f54f827bfef8c2e3fb74fc3b..ae8bf03fcfb2dd14e9dfa2787ad3552d4926b3f4 100644
 --- a/src/Rendering/D3DSwapChain.cpp
 +++ b/src/Rendering/D3DSwapChain.cpp
 @@ -2,6 +2,7 @@
@@ -32,19 +32,19 @@ index ae38a8a3b744a7870fb046c2705b8d0de8d1984d..ef0c3f4ba326c4796a701bdf1b3bbeeb
          return;
      }
      {
--        RECT rc;
--        GetWindowRect(hwnd, &rc);
--        int w = rc.right - rc.left;
--        int h = rc.bottom - rc.top;
+-        RECT rect;
+-        GetWindowRect(hwnd, &rect);
+-        int w = rect.right - rect.left;
+-        int height = rect.bottom - rect.top;
 +        ::dao::port::window::Bounds bounds{};
 +        if (!::dao::port::window::display().bounds(hwnd, ::dao::port::window::Area::Outer, bounds))
 +            return;
 +        int w = bounds.width();
-+        int h = bounds.height();
++        int height = bounds.height();
  
-         D3DPRESENT_PARAMETERS pp;
-         memset(&pp, 0, sizeof(pp));
-@@ -205,7 +207,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
+         D3DPRESENT_PARAMETERS params;
+         memset(&params, 0, sizeof(params));
+@@ -204,7 +206,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
      {
      case 3: {
          ECFileAccess::PNGFileAccess png(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
@@ -53,7 +53,7 @@ index ae38a8a3b744a7870fb046c2705b8d0de8d1984d..ef0c3f4ba326c4796a701bdf1b3bbeeb
          {
              png.WriteDescriptionAndEndChunks();
          }
-@@ -213,7 +215,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
+@@ -212,7 +214,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
      }
      case 4: {
          ECFileAccess::JPGFileAccess jpg(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
@@ -62,7 +62,7 @@ index ae38a8a3b744a7870fb046c2705b8d0de8d1984d..ef0c3f4ba326c4796a701bdf1b3bbeeb
          {
              jpg.WriteExifIfAny(imageTextInfo);
              jpg.PostScreenshotToOnlineFeatures(imageTextInfo);
-@@ -421,13 +423,13 @@ void D3DDriver::D3DSwapChain::SaveToFile(const wchar_t *path, int format, int mo
+@@ -420,13 +422,13 @@ void D3DDriver::D3DSwapChain::SaveToFile(const wchar_t *path, int format, int mo
          {
          case 3: {
              ECFileAccess::PNGFileAccess file(path, kFileAccessReadWrite, kFileOpenExisting, 2);

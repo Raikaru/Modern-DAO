@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/D3DGraphicsDriverManager.cpp b/src/Rendering/D3DGraphicsDriverManager.cpp
-index dd012ad1fa99c7fbba4145e183f089566fecf87e..eca4eb8b84fff8921348ffb197b6fc7a6b589fce 100644
+index e852700e733f028f0f9c9eb63e05bc30fbb58b11..274e93aad08ab91e55f02686bbc62d6a42e6291e 100644
 --- a/src/Rendering/D3DGraphicsDriverManager.cpp
 +++ b/src/Rendering/D3DGraphicsDriverManager.cpp
-@@ -7,7 +7,8 @@
+@@ -8,7 +8,8 @@
  #include "D3DDeviceCombo.h"
  #include "D3DDeviceInfo.h"
  #include "Graphics/GraphicsCapabilitiesDriver.h"
@@ -12,7 +12,7 @@ index dd012ad1fa99c7fbba4145e183f089566fecf87e..eca4eb8b84fff8921348ffb197b6fc7a
  #include <stdlib.h>
  #include <string.h>
  #include <vector>
-@@ -329,73 +330,7 @@ void __stdcall ChooseBehaviorFlags(CreationParameters *out, D3DCAPS9 *src)
+@@ -331,73 +332,7 @@ void __stdcall ChooseBehaviorFlags(CreationParameters *out, D3DCAPS9 *src)
  // FUNCTION: 0x00865660
  void D3DGraphicsDriverManager::QueryVideoMemory()
  {
@@ -87,7 +87,7 @@ index dd012ad1fa99c7fbba4145e183f089566fecf87e..eca4eb8b84fff8921348ffb197b6fc7a
  }
  
  // FUNCTION: 0x00865830
-@@ -408,10 +343,11 @@ void D3DGraphicsDriverManager::DestroyDriver()
+@@ -410,10 +345,11 @@ void D3DGraphicsDriverManager::DestroyDriver()
  // FUNCTION: 0x00865850 IExternalDeviceCaps::~IExternalDeviceCaps
  
  // FUNCTION: 0x00865860
@@ -100,7 +100,7 @@ index dd012ad1fa99c7fbba4145e183f089566fecf87e..eca4eb8b84fff8921348ffb197b6fc7a
      if (driver)
      {
          ++driverRefCount;
-@@ -532,13 +468,11 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
+@@ -534,13 +470,11 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
              p->pp.BackBufferWidth = 200;
          if (p->pp.BackBufferHeight < 200)
              p->pp.BackBufferHeight = 200;
@@ -117,9 +117,9 @@ index dd012ad1fa99c7fbba4145e183f089566fecf87e..eca4eb8b84fff8921348ffb197b6fc7a
 +        dev->windowedRect = {0, 0, width, height};
 +        dev->initialWindowRect = {outer.left, outer.top, outer.right, outer.bottom};
      }
-     if (!flag && dev->device != 0 && !dev->HasDisplaySettingsChanged(p))
+     if (!reset && dev->device != 0 && !dev->HasDisplaySettingsChanged(p))
      {
-@@ -574,19 +508,13 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
+@@ -576,19 +510,13 @@ IDirect3DDevice9 *D3DGraphicsDriverManager::ResetDevice(HWND hwnd, CreationParam
      }
      if (p->pp.Windowed != 0)
      {

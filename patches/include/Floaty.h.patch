@@ -1,5 +1,5 @@
 diff --git a/include/Floaty.h b/include/Floaty.h
-index ee0d93d6a5e68faecf8a71b1c28fc985893e4b49..c7303bcb13719100478d9cd083de61b20b1aeab8 100644
+index 4c1f6a02e54b2dba0b8df4f4f6265703e5794e00..e5f30b646de0fd1c270b1fa936e2aa0e55b25494 100644
 --- a/include/Floaty.h
 +++ b/include/Floaty.h
 @@ -1,5 +1,4 @@

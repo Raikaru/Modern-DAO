@@ -1,5 +1,5 @@
 diff --git a/src/Game/CCParty.cpp b/src/Game/CCParty.cpp
-index 12f52092c0a3e61c08a2d0ff8b36ca9a48fbc63d..0544d5fadaa7754e2bb8adf83c9ec435c62d5d33 100644
+index ad92fe0e23235a33b0af921e0fc39d550be6ba54..a6ad6a717077d90d4f0600c0da7253805158e66a 100644
 --- a/src/Game/CCParty.cpp
 +++ b/src/Game/CCParty.cpp
 @@ -2,6 +2,7 @@
@@ -10,7 +10,7 @@ index 12f52092c0a3e61c08a2d0ff8b36ca9a48fbc63d..0544d5fadaa7754e2bb8adf83c9ec435
  #include <new>
  #include "InventoryFlagsGuard.h"
  #include "Math/MathEpsilon.h"
-@@ -297,7 +298,7 @@ LocString TlkString::ReadFromStruct(Gff4::Block *reader, unsigned int offset)
+@@ -293,7 +294,7 @@ LocString TlkString::ReadFromStruct(Gff4::Block *reader, unsigned int offset)
      if (constReader->FindChild(pos + 4, &child))
      {
          const char *childData = child->data;
@@ -19,16 +19,16 @@ index 12f52092c0a3e61c08a2d0ff8b36ca9a48fbc63d..0544d5fadaa7754e2bb8adf83c9ec435
          result.SetText(text);
      }
      return result;
-@@ -1052,7 +1053,7 @@ void CCParty::ModifyFollowerApproval(unsigned int id, int delta)
-         PartyMemberApproval *m = (*arr)[i];
-         if (m != 0 && m->objectId.Get() == id)
+@@ -1041,7 +1042,7 @@ void CCParty::ModifyFollowerApproval(unsigned int id, int delta)
+         PartyMemberApproval *member = (*members)[i];
+         if (member != 0 && member->objectId.Get() == id)
          {
--            m->approval.Set(min(max(m->approval.Get() + delta, -100), 100));
-+            m->approval.Set((std::min)(100, (std::max)(-100, m->approval.Get() + delta)));
+-            member->approval.Set(min(max(member->approval.Get() + delta, -100), 100));
++            member->approval.Set((std::min)(100, (std::max)(-100, member->approval.Get() + delta)));
              break;
          }
      }
-@@ -3805,3 +3806,11 @@ const float CCParty::s_replanSeconds = 0.5f;
+@@ -3708,3 +3709,11 @@ const float CCParty::s_replanSeconds = 0.5f;
  // FUNCTION: 0x00AD6B80 `ObjectIDArrayMemberLookup<ECBase::ECDynArray<unsigned int> >::GetMemberName'::`2'::`dynamic atexit destructor for 's_name''
  // FUNCTION: 0x00AD6B90 `HideAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
  // FUNCTION: 0x00AD6BA0 `HideUberAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''

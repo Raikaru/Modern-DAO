@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MaterialObjectInstance.cpp b/src/Rendering/MaterialObjectInstance.cpp
-index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900ffb116a6 100644
+index 8afd9cb3be0e74ffc56d494f517bbe8f7d2cbc08..883276c0772282abc74c1d6308c6221b78bb1a7c 100644
 --- a/src/Rendering/MaterialObjectInstance.cpp
 +++ b/src/Rendering/MaterialObjectInstance.cpp
 @@ -3,6 +3,9 @@
@@ -12,7 +12,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
  #include "Graphics/Material.h"
  #include "Graphics/MaterialSemantic.h"
  #include "Graphics/MaterialParam.h"
-@@ -367,6 +370,9 @@ void Graphics::MaterialObjectInstance::GetMemoryFootprint(int *systemBytes, int
+@@ -368,6 +371,9 @@ void Graphics::MaterialObjectInstance::GetMemoryFootprint(int *systemBytes, int
      *systemBytes = 0;
      *otherBytes = 0;
      *systemBytes += sizeof(MaterialObjectInstance);
@@ -22,7 +22,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      for (TextureMap::Iterator i = textureParameters.Begin(); i.valid; textureParameters.Next(i))
          *systemBytes += 4;
      for (Map<unsigned int, Vector4Provider *>::Iterator i = vector4Providers.Begin(); i.valid; vector4Providers.Next(i))
-@@ -379,7 +385,6 @@ void Graphics::MaterialObjectInstance::GetMemoryFootprint(int *systemBytes, int
+@@ -380,7 +386,6 @@ void Graphics::MaterialObjectInstance::GetMemoryFootprint(int *systemBytes, int
  template Math::VectorUA4f *ECBase::ECDynArray<Math::VectorUA4f>::DataOrNull();
  
  // FUNCTION: 0x004F2F90 std::vector<Math::VectorUA4f>::clear
@@ -30,7 +30,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
  // FUNCTION: 0x004F2FD0
  float *Graphics::MaterialObjectInstance::GetFloatParameter(const ECBase::ECString *name)
  {
-@@ -498,6 +503,68 @@ void Graphics::MaterialStateOverride::ApplyToPass(MaterialPassStateArray::PassBi
+@@ -499,6 +504,68 @@ void Graphics::MaterialStateOverride::ApplyToPass(MaterialPassStateArray::PassBi
  
  // FUNCTION: 0x004F3330 Graphics::MaterialPassStateArray::PassBinding::~PassBinding
  
@@ -99,7 +99,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
  // FUNCTION: 0x004F3340
  void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, unsigned int index)
  {
-@@ -507,9 +574,23 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
+@@ -508,9 +575,23 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
          ParameterRequest **cur;
          ParameterRequest **end;
          pass->parameterRequests.GetRange(&cur, &end);
@@ -123,7 +123,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
              if (!ProvideParameter(request, block))
                  materialObject.Get()->ProvideParameter(request, block);
          }
-@@ -517,7 +598,6 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
+@@ -518,7 +599,6 @@ void Graphics::MaterialObjectInstance::ApplyPassParameters(MaterialPass *pass, u
  }
  
  // FUNCTION: 0x004F33D0 std::vector<Math::VectorUA4f>::operator=
@@ -131,7 +131,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
  // FUNCTION: 0x004F3500
  void Graphics::MaterialPassStateArray::Clear()
  {
-@@ -571,6 +651,9 @@ void Graphics::MaterialObjectInstance::RemoveFloatParameter(const ECBase::ECStri
+@@ -572,6 +652,9 @@ void Graphics::MaterialObjectInstance::RemoveFloatParameter(const ECBase::ECStri
      Map<unsigned int, FloatProvider *>::Tree &m = floatProviders.entries;
      if (m.find(id) != m.end())
      {
@@ -141,7 +141,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
          delete m[id];
          m.erase(id);
      }
-@@ -584,6 +667,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4Parameter(const ECBase::ECSt
+@@ -585,6 +668,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4Parameter(const ECBase::ECSt
      Map<unsigned int, Vector4Provider *>::Tree &m = vector4Providers.entries;
      if (m.find(id) != m.end())
      {
@@ -151,7 +151,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
          delete m[id];
          m.erase(id);
      }
-@@ -597,6 +683,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4ArrayParameter(const ECBase:
+@@ -598,6 +684,9 @@ void Graphics::MaterialObjectInstance::RemoveVector4ArrayParameter(const ECBase:
      Map<unsigned int, Vector4ArrayProvider *>::Tree &m = vector4ArrayProviders.entries;
      if (m.find(id) != m.end())
      {
@@ -161,7 +161,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
          delete m[id];
          m.erase(id);
      }
-@@ -610,6 +699,9 @@ void Graphics::MaterialObjectInstance::RemoveMatrixParameter(const ECBase::ECStr
+@@ -611,6 +700,9 @@ void Graphics::MaterialObjectInstance::RemoveMatrixParameter(const ECBase::ECStr
      Map<unsigned int, MatrixProvider *>::Tree &m = matrixProviders.entries;
      if (m.find(id) != m.end())
      {
@@ -171,7 +171,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
          delete m[id];
          m.erase(id);
      }
-@@ -628,6 +720,9 @@ void Graphics::MaterialObjectInstance::SetParameter(const ECBase::ECString &name
+@@ -629,6 +721,9 @@ void Graphics::MaterialObjectInstance::SetParameter(const ECBase::ECString &name
          return;
      }
      Vector4Provider *provider = CreateVector4Provider(&value, byReference);
@@ -181,7 +181,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      m[id] = provider;
  }
  
-@@ -647,6 +742,9 @@ void Graphics::MaterialObjectInstance::SetFloatParameter(const ECBase::ECString
+@@ -648,6 +743,9 @@ void Graphics::MaterialObjectInstance::SetFloatParameter(const ECBase::ECString
          p = new ParameterValueProvider<float, ParameterAccessByReference<float> >(value);
      else
          p = new ParameterValueProvider<float, ParameterAccessByValue<float> >(value);
@@ -191,7 +191,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      m[id] = p;
  }
  
-@@ -664,6 +762,9 @@ void Graphics::MaterialObjectInstance::SetMatrixParameter(const ECBase::ECString
+@@ -665,6 +763,9 @@ void Graphics::MaterialObjectInstance::SetMatrixParameter(const ECBase::ECString
          return;
      }
      MatrixProvider *provider = CreateMatrixProvider(matrix, byReference);
@@ -201,7 +201,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      m[id] = provider;
  }
  
-@@ -821,6 +922,9 @@ void Graphics::MaterialObjectInstance::SetVector4ArrayParameter(const ECBase::EC
+@@ -822,6 +923,9 @@ void Graphics::MaterialObjectInstance::SetVector4ArrayParameter(const ECBase::EC
              }
          }
      }
@@ -211,7 +211,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      providers[id] = provider;
  }
  
-@@ -840,6 +944,9 @@ bool Graphics::MaterialStateOverride::SetMaterialOpacity(int id, float opacity)
+@@ -841,6 +945,9 @@ bool Graphics::MaterialStateOverride::SetMaterialOpacity(int id, float opacity)
  // FUNCTION: 0x004F49B0
  void Graphics::MaterialObjectInstance::SetMaterialObject(Multithreading::SynchSafePointer<MaterialObject> *handle)
  {
@@ -220,8 +220,8 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
 +#endif
      if (!handle->Get()->IsValid())
      {
-         MaterialObjectManager *m = MaterialObjectManager::Get();
-@@ -855,6 +962,9 @@ void Graphics::MaterialObjectInstance::SetMaterialObject(Multithreading::SynchSa
+         MaterialObjectManager *manager = MaterialObjectManager::Get();
+@@ -856,6 +963,9 @@ void Graphics::MaterialObjectInstance::SetMaterialObject(Multithreading::SynchSa
  // FUNCTION: 0x004F4A60
  void Graphics::MaterialObjectInstance::ClearParameters()
  {
@@ -231,7 +231,7 @@ index 2a35c16a90061e8b471e6b0546c66188ba4bff01..4192a79a74a64b53036c46b8d6a6d900
      textureParameters.entries.clear();
      vector4Providers.DeleteValues();
      vector4ArrayProviders.DeleteValues();
-@@ -908,7 +1018,12 @@ void Graphics::MaterialObjectInstance::RemoveTextureParameter(const ECBase::ECSt
+@@ -909,7 +1019,12 @@ void Graphics::MaterialObjectInstance::RemoveTextureParameter(const ECBase::ECSt
      Graphics::MaterialParameterNames *names = Graphics::MaterialParameterNames::Get();
      unsigned int id = names->FindId(name);
      if (textureParameters.entries.find(id) != textureParameters.entries.end())

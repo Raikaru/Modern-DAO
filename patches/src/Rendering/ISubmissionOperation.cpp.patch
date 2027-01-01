@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ISubmissionOperation.cpp b/src/Rendering/ISubmissionOperation.cpp
-index be01f74ea4368eb6179da244a8c6ce907fd58985..d6f23a35c77385d2dc57eccb239f8941b1b11fdd 100644
+index 64ac8f0efbc3bd0dd004cfae2dacb5c3cface284..679e68f5b07fd8da64eea1179ee819e5e9e4ad90 100644
 --- a/src/Rendering/ISubmissionOperation.cpp
 +++ b/src/Rendering/ISubmissionOperation.cpp
 @@ -2,6 +2,11 @@

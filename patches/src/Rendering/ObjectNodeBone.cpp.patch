@@ -1,16 +1,15 @@
 diff --git a/src/Rendering/ObjectNodeBone.cpp b/src/Rendering/ObjectNodeBone.cpp
-index 747436def2eba3b826c9ef899663051ae22b66ff..9b3bf4837746f48b79bffe307babff0d8f213ad1 100644
+index 851f60c3d5aa17df2e83c8ca309a26586d71c839..c3568fcdeae97fa483cc263d23d5a79c78c6348b 100644
 --- a/src/Rendering/ObjectNodeBone.cpp
 +++ b/src/Rendering/ObjectNodeBone.cpp
-@@ -35,10 +35,22 @@ void GraphicsStructures::ObjectNodeBone::GetMemoryFootprint(int *size, int *shar
- void GraphicsStructures::ObjectNodeBone::UpdateWorldTransform(Math::Matrix4x4f *a, Math::Matrix4x4f *b, Math::Matrix4x4f *c)
+@@ -38,15 +38,30 @@ void GraphicsStructures::ObjectNodeBone::UpdateWorldTransform(const Math::Matrix
+                                                               const Math::Matrix4x4f &inverseObjectWorld)
  {
-     ObjectNode::UpdateWorldTransform(a, b, c);
+     ObjectNode::UpdateWorldTransform(parentWorld, objectWorld, inverseObjectWorld);
 +#ifdef DAO_LINUX_ENGINE
 +    skin.invalidate();
 +#else
-     Math::Matrix4x4f tmp;
-     skinMatrix = *Math::Matrix4x4f::Multiply(&tmp, &modelSpaceMatrix, &bindInverse);
+     skinMatrix = Math::Matrix4x4f::Multiply(modelSpaceMatrix, bindInverse);
 +#endif
  }
  
@@ -25,13 +24,12 @@ index 747436def2eba3b826c9ef899663051ae22b66ff..9b3bf4837746f48b79bffe307babff0d
  // FUNCTION: 0x005B5DB0
  void GraphicsStructures::ObjectNodeBone::UpdateBindPose(Math::Matrix4x4f *parentBind)
  {
-@@ -47,6 +59,9 @@ void GraphicsStructures::ObjectNodeBone::UpdateBindPose(Math::Matrix4x4f *parent
-     Math::Matrix4x4f inv;
-     Math::Matrix4x4f::FromQuaternionTranslation(localBind.m, &localRotation.x, &restTranslation.x);
-     Math::Matrix4x4f::Multiply(&worldBind, parentBind, &localBind);
+     Math::Matrix4x4f localBind;
+     Math::Matrix4x4f::FromQuaternionTranslation(&localBind, localRotation, restTranslation);
+     Math::Matrix4x4f worldBind = Math::Matrix4x4f::Multiply(*parentBind, localBind);
 +#ifdef DAO_LINUX_ENGINE
 +    GetSkinRows();
 +#endif
-     bindInverse = *worldBind.InverseRigid(&inv);
+     bindInverse = worldBind.InverseRigid();
      ObjectNode **p;
      ObjectNode **e;

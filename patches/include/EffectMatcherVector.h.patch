@@ -1,5 +1,5 @@
 diff --git a/include/EffectMatcherVector.h b/include/EffectMatcherVector.h
-index 31464b3ba3b7d92526dadd01fffbb716d9a7c8f4..74761eb85b44c27a39db45ba419ecf0defde112b 100644
+index 86d2ae0003fc2eecf937011db0353d8d07656d11..0368765ff33d1b49740bbb346edad6177410da37 100644
 --- a/include/EffectMatcherVector.h
 +++ b/include/EffectMatcherVector.h
 @@ -35,7 +35,6 @@ class EffectMatcherVector : public ECBase::ECDynArray<EffectMatcher>

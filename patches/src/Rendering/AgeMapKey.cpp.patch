@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/AgeMapKey.cpp b/src/Rendering/AgeMapKey.cpp
-index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f161756af2b08 100644
+index 0251090ebaf6c0b1f34b27adf533f530947d75b5..5e5a09e446b87541ae82838dd7041a5b96f0b9a1 100644
 --- a/src/Rendering/AgeMapKey.cpp
 +++ b/src/Rendering/AgeMapKey.cpp
 @@ -1,19 +1,19 @@
@@ -33,7 +33,7 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
  #include "Graphics/ISceneInstance.h"
  #include "Math/CollisionOutputParameter.h"
  #include "Math/Vector3.h"
-@@ -126,7 +125,7 @@ unsigned int VertexElementSizeOf(int);
+@@ -127,7 +126,7 @@ unsigned int VertexElementSizeOf(int);
  // FUNCTION: 0x0053DEC0 Math::PointUA4f::Scaled
  
  // FUNCTION: 0x0053DEF0
@@ -42,45 +42,18 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
  {
      return Random15() * unitScale;
  }
-@@ -771,8 +770,8 @@ void GraphicsStructures::ObjectNodeEmitter::Birth(__m128 *outPositionAndVelocity
+@@ -753,8 +752,8 @@ void GraphicsStructures::ObjectNodeEmitter::Birth(__m128 *outPositionAndVelocity
          Math::Vector4f transformed;
          const Math::Vector4f *dv = Vector3::DivideScalar(&transformed, &scratch, dt);
-         __m128 result = _mm_add_ps(dv->v, vel.v);
--        _mm_store_ps(outPositionAndVelocity[0].m128_f32, pos.v);
+         __m128 result = _mm_add_ps(dv->v, vel.simd);
+-        _mm_store_ps(outPositionAndVelocity[0].m128_f32, pos.simd);
 -        _mm_store_ps(outPositionAndVelocity[1].m128_f32, result);
-+        _mm_store_ps(::dao::port::lanes(outPositionAndVelocity[0]), pos.v);
++        _mm_store_ps(::dao::port::lanes(outPositionAndVelocity[0]), pos.simd);
 +        _mm_store_ps(::dao::port::lanes(outPositionAndVelocity[1]), result);
      }
      else
      {
-@@ -808,17 +807,17 @@ static inline float SplatPercentLifeElapsed(const GraphicsStructures::Splat &par
-     double fraction;
-     if (particle.inverseLife == -1.0f)
-         return 0.0f;
--    if (particle.age < 0.0f)
--        goto expired;
- 
--    float elapsed = particle.age;
--    fraction = elapsed * particle.inverseLife;
--    if (fraction >= 1.0f)
--        goto expired;
-+    bool expired = particle.age < 0.0f;
-+    if (!expired)
-+    {
-+        float elapsed = particle.age;
-+        fraction = elapsed * particle.inverseLife;
-+        expired = fraction >= 1.0f;
-+    }
-+    if (expired)
-+        return 1.0f;
-     return fraction;
--
--expired:
--    return 1.0f;
- }
- 
- // FUNCTION: 0x00540090
-@@ -973,22 +972,7 @@ void GraphicsStructures::ObjectNodeEmitter::SpawnSplat(SpriteParticle *particle)
+@@ -942,22 +941,7 @@ void GraphicsStructures::ObjectNodeEmitter::SpawnSplat(SpriteParticle *particle)
      Vector3f rowScale(rowStep, rowStep, rowStep);
      rowAxis.simd = _mm_mul_ps(rowAxis.simd, rowScale.simd);
      unsigned index = 0;
@@ -104,7 +77,7 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
      {
          const Vector3f scaled = y * rowAxis;
          const Vector3f row = scaled + (rowOrigin + Vector3f(particle->position.simd));
-@@ -996,8 +980,7 @@ void GraphicsStructures::ObjectNodeEmitter::SpawnSplat(SpriteParticle *particle)
+@@ -965,8 +949,7 @@ void GraphicsStructures::ObjectNodeEmitter::SpawnSplat(SpriteParticle *particle)
          {
              points[index] = (columnOrigin + x * columnAxis) + row;
          }
@@ -114,7 +87,7 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
  
      Physics::IPhysicsScene *scene = owner->GetScene()->GetPhysicsScene(0);
      Math::CollisionOutputParameter collisionResult;
-@@ -1036,38 +1019,37 @@ gridDone:
+@@ -1005,38 +988,37 @@ gridDone:
          unsigned rows = blueprint->splat.gridRows;
          index = 0;
          float step = columnStep > rowStep ? columnStep : rowStep;
@@ -158,7 +131,7 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
                      IncludeHeight(maximum, difference, hit, hits[y * columns + x + 1]);
                      if (y < rows - 1)
                          IncludeHeight(maximum, difference, hit, hits[(y + 1) * columns + x + 1]);
-@@ -1291,8 +1273,8 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
+@@ -1260,8 +1242,8 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
          unsigned int count = physActor->shapes.size();
          for (unsigned int i = 0; i < count; ++i)
          {
@@ -169,7 +142,7 @@ index 0cff7f040ab55ef5aaeb30a1b6a73fb8221cff2f..c537bffa8f11b9ad7886a83b021f1617
              {
                  unsigned int bindingIndex = shapes.size();
                  shapes.ResizeZeroFilled(bindingIndex + 1);
-@@ -1300,7 +1282,7 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
+@@ -1269,7 +1251,7 @@ bool GraphicsStructures::ObjectNodeEmitter::BindToPhysicsShapes(Physics::Physics
                  shapes[bindingIndex].spawnAccumulator = 0.0f;
                  shapes[bindingIndex].spawnOnSurface = spawnOnSurface;
                  shapes[bindingIndex].useNormalForVelocity = useNormalForVelocity;

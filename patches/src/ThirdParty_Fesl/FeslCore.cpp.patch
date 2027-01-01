@@ -1,5 +1,5 @@
 diff --git a/src/ThirdParty_Fesl/FeslCore.cpp b/src/ThirdParty_Fesl/FeslCore.cpp
-index 5b941f710bc961dd3bb93c61ec3b221add40b421..5aaa700922e89a6aa57076253f63322d1b8d4362 100644
+index ade95c315c3dbf34db193747f9c6ef39703ede4f..0c71bb7ae19c5c78202058f503762b6b0f56c988 100644
 --- a/src/ThirdParty_Fesl/FeslCore.cpp
 +++ b/src/ThirdParty_Fesl/FeslCore.cpp
 @@ -1,3 +1,6 @@
@@ -105,12 +105,12 @@ index 5b941f710bc961dd3bb93c61ec3b221add40b421..5aaa700922e89a6aa57076253f63322d
 +#if defined(DAO_LINUX_ENGINE)
 +    // No hardware telemetry on the offline host.
 +#else
-     SubmitEvent(0x48445752, 0x4f505359, GetOperatingSystemName());
+     SubmitEvent('HDWR', 'OPSY', GetOperatingSystemName());
      float availableGiB = 0.0f;
      ULARGE_INTEGER available;
      if (GetDiskFreeSpaceExA(0, &available, 0, 0))
          availableGiB = static_cast<__int64>(available.QuadPart) / 1073741824.0;
-     SubmitFloatEvent(0x48445752, 0x48445350, availableGiB);
+     SubmitFloatEvent('HDWR', 'HDSP', availableGiB);
 +#endif
  }
  
@@ -400,7 +400,7 @@ index 5b941f710bc961dd3bb93c61ec3b221add40b421..5aaa700922e89a6aa57076253f63322d
      }
 @@ -10582,7 +10618,7 @@ void Fesl::TheaterService::GDATByUid(TxnPacket *msg, __int64 uid, int type)
      msg->Clear();
-     msg->SetMessageType(0x47444154);
+     msg->SetMessageType('GDAT');
      msg->SetRequiredState(TxnPacket::Connected);
 -    sprintf(buf, "%I64d", uid);
 +    sprintf(buf, "%lld", uid);

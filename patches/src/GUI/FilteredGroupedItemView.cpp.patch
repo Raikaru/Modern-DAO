@@ -1,5 +1,5 @@
 diff --git a/src/GUI/FilteredGroupedItemView.cpp b/src/GUI/FilteredGroupedItemView.cpp
-index 4b98b03acc27f379a2c26689cbc2b1e3be532d3d..3a1eba152de65cc74ed0b345f1606128623d01f0 100644
+index 64c564e8fa53ce965104cd55fa764a28c4690bfc..a26930e01130f077737ed78346854dfa3150390a 100644
 --- a/src/GUI/FilteredGroupedItemView.cpp
 +++ b/src/GUI/FilteredGroupedItemView.cpp
 @@ -21,7 +21,6 @@ extern CClientOptions *g_ClientOptions;
@@ -10,8 +10,8 @@ index 4b98b03acc27f379a2c26689cbc2b1e3be532d3d..3a1eba152de65cc74ed0b345f1606128
  
  Messages::ClassInfo FilteredGroupedItemView::s_classInfo = {-1, 0};
  
-@@ -278,10 +277,10 @@ void FilteredGroupedItemView::Refresh(ItemLocation *loc)
-     switch (loc->GetSortMode())
+@@ -278,10 +277,10 @@ void FilteredGroupedItemView::Refresh(ItemLocation *location)
+     switch (location->GetSortMode())
      {
      case 0:
 -        std::sort(std::_Checked_base(entries.begin()), std::_Checked_base(entries.end()), EntryOrder());

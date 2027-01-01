@@ -1,5 +1,5 @@
 diff --git a/include/gfx/GFxButtonCharacter.h b/include/gfx/GFxButtonCharacter.h
-index f407691aad63f2a31ba9092f34a52a2ec0f27c90..46052060d7d24300ffb6665a02bf26baafb87b56 100644
+index f11bde03b512d2594e588fe9e71677bc47dfe077..45628202a3892c66218c2f94d2572e0782d12f9a 100644
 --- a/include/gfx/GFxButtonCharacter.h
 +++ b/include/gfx/GFxButtonCharacter.h
 @@ -56,7 +56,7 @@ class GFxButtonCharacter : public GFxASCharacter

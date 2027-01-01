@@ -1,5 +1,5 @@
 diff --git a/src/Game/ItemLocation.cpp b/src/Game/ItemLocation.cpp
-index ac619c0991793fb8b59b7aeb8c5eee2f6d15542a..8778cd32a1dc065172c1030133138913cdc749e2 100644
+index bbd8721e42a77af30d541494191a76479f148ec7..f3d5e9285f6be399c5817f0d5a4364b445f13c5e 100644
 --- a/src/Game/ItemLocation.cpp
 +++ b/src/Game/ItemLocation.cpp
 @@ -1,6 +1,9 @@
@@ -12,7 +12,7 @@ index ac619c0991793fb8b59b7aeb8c5eee2f6d15542a..8778cd32a1dc065172c1030133138913
  #include "CCParty.h"
  #include "InventoryFlagsGuard.h"
  #include "Math/Vector3f.h"
-@@ -561,6 +564,10 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
+@@ -526,6 +529,10 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *saveStruct, unsigned int listId)
                      unsigned int defItemId = -1;
                      unsigned int itemId = entry.GetRawDword(Gff4::FieldId::ObjectID, defItemId);
                      CCItem *item = g_clientExoApp->GetItemById(itemId);
@@ -22,8 +22,8 @@ index ac619c0991793fb8b59b7aeb8c5eee2f6d15542a..8778cd32a1dc065172c1030133138913
 +#endif
                      if (item == 0)
                      {
-                         ECBase::ECString name = entry.GetStringById(Gff4::FieldId::TemplateResRef,
-@@ -578,6 +585,9 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
+                         ECBase::ECString templateName = entry.GetStringById(Gff4::FieldId::TemplateResRef,
+@@ -543,6 +550,9 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *saveStruct, unsigned int listId)
                              }
                              else
                              {
@@ -33,9 +33,9 @@ index ac619c0991793fb8b59b7aeb8c5eee2f6d15542a..8778cd32a1dc065172c1030133138913
                                  delete item;
                                  item = 0;
                                  if (g_clientExoApp->GetGameMode() == ScriptConst::GM_CHARGEN)
-@@ -593,6 +603,11 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
-                         Math::VectorXYZ4f p(item->position);
-                         ItemLocationKey key = PositionToLocation(&p);
+@@ -558,6 +568,11 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *saveStruct, unsigned int listId)
+                         Math::VectorXYZ4f position(item->position);
+                         ItemLocationKey key = PositionToLocation(&position);
                          ItemMove move = Add(item, key);
 +#ifdef DAO_LINUX_ENGINE
 +                        if (!move.success || !move.displaced.IsEmpty())

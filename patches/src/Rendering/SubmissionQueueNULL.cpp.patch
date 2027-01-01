@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/SubmissionQueueNULL.cpp b/src/Rendering/SubmissionQueueNULL.cpp
-index 752aa860c03369b5372a81708896935d87af7eaf..4d7ca875bd3cfdde80dcf626fa6501287aaff6ae 100644
+index a8c8773494390f8f25cf9f7774c53df7c371211d..d9195a6ca368f9792abe83c9a3ccb16d8a5d3c20 100644
 --- a/src/Rendering/SubmissionQueueNULL.cpp
 +++ b/src/Rendering/SubmissionQueueNULL.cpp
 @@ -13,10 +13,16 @@

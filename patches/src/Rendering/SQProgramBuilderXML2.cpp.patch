@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/SQProgramBuilderXML2.cpp b/src/Rendering/SQProgramBuilderXML2.cpp
-index 7990236bcbc262c3f1bc12a211e4866602149656..34d846941b10e69fef57b61f9c8fb186ae5515df 100644
+index 307ddae06c40c15d45db26a57f68e41e898a8f4f..4b8b6c38a1c118bb6a7e86c0ac7ee6e79999e9df 100644
 --- a/src/Rendering/SQProgramBuilderXML2.cpp
 +++ b/src/Rendering/SQProgramBuilderXML2.cpp
 @@ -1,4 +1,5 @@
@@ -18,13 +18,13 @@ index 7990236bcbc262c3f1bc12a211e4866602149656..34d846941b10e69fef57b61f9c8fb186
      static_cast<IBuilder *>(userData)->CharacterData(text, count);
  }
 @@ -43,12 +44,12 @@ int Renderer::SQProgramBuilderXML2::SplitInstructions(wchar_t *text)
-             len = len - skip;
-             if (len != 0 && len * 2 <= 0x200)
+             length = length - skip;
+             if (length != 0 && length * 2 <= 0x200)
              {
 -                memset(dst, 0, 0x200);
--                memcpy(dst, tok + skip, len * 4);
-+                memcpy(dst, tok + skip, len * sizeof(*dst));
-+                dst[len] = L'\0';
+-                memcpy(dst, tok + skip, length * 4);
++                memcpy(dst, tok + skip, length * sizeof(*dst));
++                dst[length] = L'\0';
                  count = count + 1;
                  dst += 0x200;
              }
@@ -32,8 +32,8 @@ index 7990236bcbc262c3f1bc12a211e4866602149656..34d846941b10e69fef57b61f9c8fb186
 +            if (dst >= s_instructionLines + 0x2000)
                  return count;
              tok = wcstok(0, L",");
-         } while (tok != 0);
-@@ -1104,16 +1105,16 @@ void Renderer::SQProgramBuilderXML2::CharacterData(const wchar_t *text, int len)
+         }
+@@ -1094,16 +1095,16 @@ void Renderer::SQProgramBuilderXML2::CharacterData(const wchar_t *text, int len)
          if (i >= len)
              return;
      }

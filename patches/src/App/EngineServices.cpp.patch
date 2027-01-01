@@ -1,5 +1,5 @@
 diff --git a/src/App/EngineServices.cpp b/src/App/EngineServices.cpp
-index b363cedf7ac6c5dbfd1d31845aea75be95890050..67a8236285c037bcb6404f9affcc68788c123192 100644
+index 82beb2e98c7530738e2b9aa5478f34e6de78a14d..6b248acc9244720fe5ca34449743f01428d90123 100644
 --- a/src/App/EngineServices.cpp
 +++ b/src/App/EngineServices.cpp
 @@ -10,7 +10,8 @@
@@ -38,36 +38,27 @@ index b363cedf7ac6c5dbfd1d31845aea75be95890050..67a8236285c037bcb6404f9affcc6878
  }
  
  // FUNCTION: 0x004BFF90
-@@ -178,31 +169,7 @@ EngineServices::~EngineServices()
- // FUNCTION: 0x004C0260
- void EngineServices::LaunchProcess(const ECBase::ECString &app, const ECBase::ECString &cmd, bool postQuit)
+@@ -175,22 +166,7 @@ EngineServices::~EngineServices()
+ void EngineServices::LaunchProcess(const ECBase::ECString &application, const ECBase::ECString &commandLine,
+                                    bool postQuit)
  {
--    PROCESS_INFORMATION pi;
--    STARTUPINFOW si;
--    memset(&si, 0, sizeof(si));
--    si.cb = sizeof(si);
+-    PROCESS_INFORMATION processInfo;
+-    STARTUPINFOW startupInfo;
+-    memset(&startupInfo, 0, sizeof(startupInfo));
+-    startupInfo.cb = sizeof(startupInfo);
 -    // The executable clears these bytes of si again after setting cb.
--    memset(&si, 0, sizeof(pi));
--    unsigned len = cmd.size();
--    wchar_t *buf = new wchar_t[len + 1];
--    const wchar_t *s = cmd.c_str();
--    wchar_t *d = buf;
--    wchar_t c;
--    do
--    {
--        c = *s;
--        *d = c;
--        ++s;
--        ++d;
--    } while (c != 0);
--    buf[cmd.size()] = 0;
--    BOOL ok = CreateProcessW(app.c_str(), buf, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+-    memset(&startupInfo, 0, sizeof(processInfo));
+-    unsigned len = commandLine.size();
+-    wchar_t *buffer = new wchar_t[len + 1];
+-    wcscpy(buffer, commandLine.c_str());
+-    buffer[commandLine.size()] = 0;
+-    BOOL ok = CreateProcessW(application.c_str(), buffer, NULL, NULL, FALSE, 0, NULL, NULL, &startupInfo, &processInfo);
 -    if (ok && postQuit)
 -    {
 -        PostQuitMessage(0);
 -    }
--    delete[] buf;
-+    ::dao::port::launch(::dao::port::application(), app.c_str(), cmd.c_str(), postQuit);
+-    delete[] buffer;
++    ::dao::port::launch(::dao::port::application(), application.c_str(), commandLine.c_str(), postQuit);
  }
  
  extern const unsigned int g_crc32Table[256];

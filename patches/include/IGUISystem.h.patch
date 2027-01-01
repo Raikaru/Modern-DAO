@@ -1,5 +1,5 @@
 diff --git a/include/IGUISystem.h b/include/IGUISystem.h
-index 7cfe551326b804d1f983aa208f15a30c8e8840b2..c29e537390a52d792d8e9258f1aa87992d85e9ad 100644
+index c482c6418c16a1f4be03f8bf824557f2b7469dc6..0a4c8d9b2683c66aef009c02fd96c8d948967603 100644
 --- a/include/IGUISystem.h
 +++ b/include/IGUISystem.h
 @@ -247,18 +247,19 @@ class IGUISystem : public SmartData::SmartObject

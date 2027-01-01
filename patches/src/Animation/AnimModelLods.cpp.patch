@@ -1,5 +1,5 @@
 diff --git a/src/Animation/AnimModelLods.cpp b/src/Animation/AnimModelLods.cpp
-index d3b77e0bddec360c1e8be8ab08d38da3e397a00a..374958c713586c8d2798277f96083b14ad365942 100644
+index 5f78a3cfe3804b4690b2c9ad9ab65a20b6c8409f..3ec1859cb466c7bf9663c52a16ed4cd5cdc2395f 100644
 --- a/src/Animation/AnimModelLods.cpp
 +++ b/src/Animation/AnimModelLods.cpp
 @@ -2,6 +2,9 @@

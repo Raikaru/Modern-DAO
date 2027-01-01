@@ -1,5 +1,5 @@
 diff --git a/src/Camera/CameraRig.cpp b/src/Camera/CameraRig.cpp
-index 8900f0f762c789c0292bf4441e7c57c065fe8aef..a1bf7d04a3dd14c97cee30b3f53ecc4cc56b9fb6 100644
+index 3dc497c12cb0ac508a544b9c458c1a7393953fae..fac155d22b388ed5cdbb381317d9303c44e08083 100644
 --- a/src/Camera/CameraRig.cpp
 +++ b/src/Camera/CameraRig.cpp
 @@ -1,6 +1,7 @@
@@ -10,7 +10,7 @@ index 8900f0f762c789c0292bf4441e7c57c065fe8aef..a1bf7d04a3dd14c97cee30b3f53ecc4c
  #include "CCParty.h"
  #include "CameraRig.h"
  #include "Math/MathEpsilon.h"
-@@ -470,7 +471,7 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
+@@ -463,7 +464,7 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
      Vector3f spherical = Vector3::ToSpherical(&delta);
      spherical.y += yawVelocity * dt;
      targetSpherical.z += pitchVelocity * dt;
@@ -19,7 +19,7 @@ index 8900f0f762c789c0292bf4441e7c57c065fe8aef..a1bf7d04a3dd14c97cee30b3f53ecc4c
      record->yawVelocity = yawVelocity;
      record->pitchVelocity = pitchVelocity;
      float newMeasuredYaw = spherical.y;
-@@ -485,9 +486,9 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
+@@ -478,9 +479,9 @@ bool CameraRig::UpdateOrbit(float dt, CameraRigBehaviour *record)
      if (!(difference < Math::EPSILON) && !snapZoom)
      {
          float accel = s_zoomEaseAcceleration * difference * dt;
@@ -31,7 +31,7 @@ index 8900f0f762c789c0292bf4441e7c57c065fe8aef..a1bf7d04a3dd14c97cee30b3f53ecc4c
          if (target < zoom)
              step = step * -1.0;
          zoom += step;
-@@ -715,7 +716,7 @@ void CameraRig::ApplyPullInHit(const Math::Vector4f *hitPosition, float dt)
+@@ -708,7 +709,7 @@ void CameraRig::ApplyPullInHit(const Math::Vector4f *hitPosition, float dt)
      if (fabs(wantedDistance - pullIn) > Math::EPSILON && pullIn < wantedDistance)
      {
          const float step = s_pullInRate * dt;
@@ -39,8 +39,8 @@ index 8900f0f762c789c0292bf4441e7c57c065fe8aef..a1bf7d04a3dd14c97cee30b3f53ecc4c
 +        pullIn = (std::min)(wantedDistance, pullIn + step);
  
          const float factor = pullIn;
-         offset.x = factor * direction.x;
-@@ -1207,7 +1208,7 @@ void CameraRig::SetOrientation(Quaternion *q, float seconds, bool amountIsDurati
+         SetXYZ(offset, factor * direction.x, direction.y * factor, factor * direction.z);
+@@ -1198,7 +1199,7 @@ void CameraRig::SetOrientation(Quaternion *q, float seconds, bool amountIsDurati
      float duration = 0.0f;
      if (!amountIsDuration)
      {

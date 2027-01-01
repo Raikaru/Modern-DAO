@@ -1,5 +1,5 @@
 diff --git a/include/Eclipse/IPlatform.h b/include/Eclipse/IPlatform.h
-index ccbcd7861612d7c39b03eb050069a40fa12639ed..eadaa21c59d6541f761b175d278be18aaaa5bac8 100644
+index 13959372ff93ec4de149ef3372d0d0dc9aa9a51d..83139803c87d3a373ad407ee26bbf1d1f9c44ec2 100644
 --- a/include/Eclipse/IPlatform.h
 +++ b/include/Eclipse/IPlatform.h
 @@ -1,7 +1,7 @@
@@ -30,4 +30,4 @@ index ccbcd7861612d7c39b03eb050069a40fa12639ed..eadaa21c59d6541f761b175d278be18a
 +    virtual void SetCursorClientPosition(::dao::port::window::Point point);
      virtual void ApplyPendingDisplayMode();
      virtual Rect GetClientRect() = 0;
-     virtual bool SetPendingDisplayMode(int a, int b, bool windowed);
+     virtual bool SetPendingDisplayMode(int width, int height, bool windowed);

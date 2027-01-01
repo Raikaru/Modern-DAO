@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/LodManager.cpp b/src/Rendering/LodManager.cpp
-index 028b4ec0b32774cbef1cd02899ab40663dc5248c..dd5c70cc68ee7d4f4ea7956129c0b9ff81a3df31 100644
+index 6f7a25044c2cd76b5a8a13967e79e968826cf9e4..9f5bffcd8036f5dce5efad46de562e96f989cab9 100644
 --- a/src/Rendering/LodManager.cpp
 +++ b/src/Rendering/LodManager.cpp
 @@ -2,6 +2,9 @@
@@ -28,9 +28,9 @@ index 028b4ec0b32774cbef1cd02899ab40663dc5248c..dd5c70cc68ee7d4f4ea7956129c0b9ff
 -    unsigned long startTick = GetTickCount();
 +    unsigned long startTick = ::dao::port::Time::ticks();
      bool timedOut = false;
-     int band = 0;
-     do
-@@ -532,7 +535,7 @@ void LodManager::ClassifyDistancesTimed()
+     for (int band = 0; band < 3; ++band)
+     {
+@@ -531,7 +534,7 @@ void LodManager::ClassifyDistancesTimed()
                  ++count;
                  if (classifyTimeLimit != 0)
                  {
@@ -39,7 +39,7 @@ index 028b4ec0b32774cbef1cd02899ab40663dc5248c..dd5c70cc68ee7d4f4ea7956129c0b9ff
                      timedOut = now - startTick > classifyTimeLimit;
                  }
              } while (count < listSize);
-@@ -548,6 +551,9 @@ void LodManager::ClassifyDistancesTimed()
+@@ -546,6 +549,9 @@ void LodManager::ClassifyDistancesTimed()
  // FUNCTION: 0x00619060
  void LodManager::Update(float deltaTime)
  {

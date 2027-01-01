@@ -1,8 +1,8 @@
 diff --git a/src/Resources/CTlkTable.cpp b/src/Resources/CTlkTable.cpp
-index 5becf26afd06f7854fdc38746a50d19e06f93a25..e4101c6f8921f3e2ed15f80e13a38cef864b68e2 100644
+index 4410c65df7305fe9c600f721d7159bb17559db6e..dcc38b06090bb3caa60844dcbacd85f631a4c0cd 100644
 --- a/src/Resources/CTlkTable.cpp
 +++ b/src/Resources/CTlkTable.cpp
-@@ -91,13 +91,13 @@ TlkFile *CTlkTable::Create(ECBase::ECString path)
+@@ -92,13 +92,13 @@ TlkFile *CTlkTable::Create(ECBase::ECString path)
      return result;
  }
  

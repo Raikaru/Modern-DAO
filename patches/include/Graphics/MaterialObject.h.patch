@@ -1,5 +1,5 @@
 diff --git a/include/Graphics/MaterialObject.h b/include/Graphics/MaterialObject.h
-index 1a1b2756cccdb55326c1614e8261fd799112568b..1798f8f3e10d8eebfb4f860b3e35d0c8bb5537e0 100644
+index 805c65bda035616bcdfedc6e99d325f90c602578..2c3fe20b9fcd930d799ea074c500ceece17b57e7 100644
 --- a/include/Graphics/MaterialObject.h
 +++ b/include/Graphics/MaterialObject.h
 @@ -111,5 +111,8 @@ class MaterialObject : public Multithreading::SynchSafePointerList<MaterialObjec

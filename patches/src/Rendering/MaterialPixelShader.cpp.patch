@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/MaterialPixelShader.cpp b/src/Rendering/MaterialPixelShader.cpp
-index 0b7550b4d08094b2819081d025b6c0f88d69250b..70f59d94ecb33d5025d3351b703e1fc27cec3c72 100644
+index e9596b04ab714ebe5483e4f55836bc8797a04743..1658a2e9fd4e0441cd0e0267f7c420c5da2b6190 100644
 --- a/src/Rendering/MaterialPixelShader.cpp
 +++ b/src/Rendering/MaterialPixelShader.cpp
-@@ -124,3 +124,20 @@ Graphics::MaterialPixelShader::MaterialPixelShader(const ECBase::ECString *name)
+@@ -123,3 +123,20 @@ Graphics::MaterialPixelShader::MaterialPixelShader(const ECBase::ECString *name)
  {
      deviceShader = 0;
  }

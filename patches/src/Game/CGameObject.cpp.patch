@@ -1,5 +1,5 @@
 diff --git a/src/Game/CGameObject.cpp b/src/Game/CGameObject.cpp
-index 0e4993e6a521eebfaa21a9744a679ef0aa7b88d5..1aebeb610e05c955a8f29025cd11a7087c19ae05 100644
+index 9d7c3b7f952426fa1e135954f1a5165cc7d60437..cd2bab9fdfbb8a93edcdb018b0edc4c7d4174bcc 100644
 --- a/src/Game/CGameObject.cpp
 +++ b/src/Game/CGameObject.cpp
 @@ -7,6 +7,9 @@
@@ -24,6 +24,6 @@ index 0e4993e6a521eebfaa21a9744a679ef0aa7b88d5..1aebeb610e05c955a8f29025cd11a708
 +            return kGameObjectArraySuccess;
 +    }
 +#endif
-     EC::WDObject *obj = WorldDatabase::Get()->FindObject(id, true);
-     if (obj != 0)
+     EC::WDObject *object = WorldDatabase::Get()->FindObject(id, true);
+     if (object != 0)
      {

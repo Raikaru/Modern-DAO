@@ -1,5 +1,5 @@
 diff --git a/src/Camera/GameModeFlyCam.cpp b/src/Camera/GameModeFlyCam.cpp
-index 40398d1d66b04fbc62129a8139f893c798ca906a..61c182d933b47ea00e69d7ad571fa138ddade50d 100644
+index ec4db19689a96cb19939d0582f7d957344957975..91ea728b73638cd1b71d8c8c9eae5b42a547f7dc 100644
 --- a/src/Camera/GameModeFlyCam.cpp
 +++ b/src/Camera/GameModeFlyCam.cpp
 @@ -1,4 +1,5 @@

@@ -1,5 +1,5 @@
 diff --git a/src/App/IPlatform.cpp b/src/App/IPlatform.cpp
-index 3ba0854ba73967b3eda9f946878b89c584512722..316293e701796699a536b34397e60713b189234c 100644
+index e88faa51a9036060fca7e32c05638611bcfd463d..4baccfb317effa74feff2e159b441acae4107bc4 100644
 --- a/src/App/IPlatform.cpp
 +++ b/src/App/IPlatform.cpp
 @@ -2,9 +2,10 @@
@@ -52,7 +52,7 @@ index 3ba0854ba73967b3eda9f946878b89c584512722..316293e701796699a536b34397e60713
  }
  
  // FUNCTION: 0x004136C0
-@@ -114,7 +121,7 @@ Eclipse::IPlatform::~IPlatform()
+@@ -113,7 +120,7 @@ Eclipse::IPlatform::~IPlatform()
  }
  
  // the exe folds this trivial body with Stub::ReturnZero (0x004137B0)
@@ -61,7 +61,7 @@ index 3ba0854ba73967b3eda9f946878b89c584512722..316293e701796699a536b34397e60713
  {
      return 0;
  }
-@@ -156,7 +163,7 @@ bool Eclipse::IPlatform::SetPendingDisplayMode(int, int, bool)
+@@ -155,7 +162,7 @@ bool Eclipse::IPlatform::SetPendingDisplayMode(int, int, bool)
  }
  
  // the exe folds this trivial body with Stub::NoOp_8 (0x00738C90)

@@ -1,5 +1,5 @@
 diff --git a/src/Resources/FileAccess.cpp b/src/Resources/FileAccess.cpp
-index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f0772cc2bb7d 100644
+index 110f1e632cf28443d71b7842bba528cbbb66eaa8..58bb426f67fef63d308552c965cddde7ddbeb57b 100644
 --- a/src/Resources/FileAccess.cpp
 +++ b/src/Resources/FileAccess.cpp
 @@ -1,7 +1,10 @@
@@ -71,8 +71,8 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
  }
  
  // FUNCTION: 0x004C8A70
--DWORD ECFileAccess::FileAccess::Read(void *buf, unsigned int size, unsigned int count)
-+::dao::port::files::ByteCount ECFileAccess::FileAccess::Read(void *buf, unsigned int size, unsigned int count)
+-DWORD ECFileAccess::FileAccess::Read(void *buffer, unsigned int size, unsigned int count)
++::dao::port::files::ByteCount ECFileAccess::FileAccess::Read(void *buffer, unsigned int size, unsigned int count)
  {
 -    DWORD result = 0;
 -    if (handle != INVALID_HANDLE_VALUE)
@@ -83,7 +83,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -            start = Clock::Microseconds();
 -        }
 -        DWORD bytesRead = 0;
--        ReadFile(handle, buf, size * count, &bytesRead, 0);
+-        ReadFile(handle, buffer, size * count, &bytesRead, 0);
 -        if (start != 0)
 -        {
 -            g_FileReadMicroseconds += Clock::Microseconds() - start;
@@ -95,7 +95,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 +    if (!isOpen())
 +        return 0;
 +    const auto start = g_services ? Clock::Microseconds() : 0;
-+    const auto read = readBytes(buf, ::dao::port::files::bytes(size, count));
++    const auto read = readBytes(buffer, ::dao::port::files::bytes(size, count));
 +    if (start)
 +        g_FileReadMicroseconds += Clock::Microseconds() - start;
 +    g_FileReadBytes += read;
@@ -103,7 +103,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
  }
  
  // FUNCTION: 0x004C8AF0
- unsigned int ECFileAccess::FileAccess::Write(const void *buffer, unsigned int elementSize, unsigned int count)
+ unsigned int ECFileAccess::FileAccess::Write(const void *data, unsigned int size, unsigned int count)
  {
 -    unsigned int result = 0;
 -    if (handle != INVALID_HANDLE_VALUE)
@@ -114,7 +114,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -            start = Clock::Microseconds();
 -        }
 -        DWORD written = 0;
--        WriteFile(handle, buffer, elementSize * count, &written, 0);
+-        WriteFile(handle, data, size * count, &written, 0);
 -        if (start != 0)
 -        {
 -            g_FileWriteMicroseconds += Clock::Microseconds() - start;
@@ -170,13 +170,13 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
  }
  
  // FUNCTION: 0x004C8BD0
- bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int bufferSize)
+ bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int size)
  {
 -    bool result = false;
 -    if (bufs[0] == 0)
 -    {
--        this->bufferSize = bufferSize;
--        bufs[0] = ::operator new(bufferSize);
+-        this->bufferSize = size;
+-        bufs[0] = ::operator new(size);
 -    }
 -    if (bufs[1] == 0)
 -    {
@@ -194,21 +194,21 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
  }
  
  // From
-@@ -181,47 +100,13 @@ bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int bufferSize)
+@@ -181,47 +100,13 @@ bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int size)
  // FUNCTION: 0x004C8C40
  void *ECFileAccess::FileAccess::PollDirectoryChanges(unsigned int *sizeInOut)
  {
 -    int idx = index;
 -    void *result = 0;
--    DWORD n = 0;
+-    DWORD transferred = 0;
 -    if (WaitForSingleObject(events[idx], 0) == WAIT_OBJECT_0)
 -    {
 -        index = (index == 0);
 -        if (BeginDirectoryWatch(*sizeInOut))
 -        {
--            if (GetOverlappedResult(handle, &ov[idx], &n, 0) != 0)
+-            if (GetOverlappedResult(handle, &ov[idx], &transferred, 0) != 0)
 -            {
--                *sizeInOut = n;
+-                *sizeInOut = transferred;
 -                result = bufs[idx];
 -            }
 -        }
@@ -230,15 +230,15 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -        }
 -        CancelIo(handle);
 -    }
--    HANDLE *p = events;
+-    HANDLE *event = events;
 -    for (int i = 2; i != 0; --i)
 -    {
--        if (*p != INVALID_HANDLE_VALUE)
+-        if (*event != INVALID_HANDLE_VALUE)
 -        {
--            CloseHandle(*p);
--            *p = INVALID_HANDLE_VALUE;
+-            CloseHandle(*event);
+-            *event = INVALID_HANDLE_VALUE;
 -        }
--        ++p;
+-        ++event;
 -    }
 +    stopWatch();
  }
@@ -320,7 +320,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
      else
      {
 @@ -350,85 +201,25 @@ bool __cdecl CreateDirectory(const ECBase::ECString &path, bool recursive)
- ECFileAccess::FileAccess::FileAccess(const ECBase::ECString &path, unsigned int access, unsigned int disposition,
+ ECFileAccess::FileAccess::FileAccess(const ECBase::ECString &filePath, unsigned int access, unsigned int disposition,
                                       int accessHint)
  {
 -    unsigned int flags;
@@ -340,7 +340,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -    index = 0;
 -    bufs[0] = 0;
 -    bufs[1] = 0;
--    if (path.size() <= 0)
+-    if (filePath.size() <= 0)
 +    const ::dao::port::files::Open request{access, disposition, accessHint};
 +    if (request.writing())
      {
@@ -356,7 +356,7 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -    events[1] = INVALID_HANDLE_VALUE;
 -    if (access == FILE_LIST_DIRECTORY)
 -    {
--        const wchar_t *name = path.c_str();
+-        const wchar_t *name = filePath.c_str();
 -        handle = CreateFileW(name, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0,
 -                             OPEN_EXISTING, FILE_FLAG_OVERLAPPED | FILE_FLAG_BACKUP_SEMANTICS, 0);
 -        events[0] = CreateEventW(0, TRUE, FALSE, 0);
@@ -372,22 +372,22 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -    }
 -    if (access == GENERIC_READ)
 -    {
--        const wchar_t *name = path.c_str();
+-        const wchar_t *name = filePath.c_str();
 -        handle = CreateFileW(name, GENERIC_READ, FILE_SHARE_READ, 0, disposition, flags | FILE_ATTRIBUTE_NORMAL, 0);
 -        return;
 -    }
--    int pos = path.rfind(L"\\");
--    if (pos != -1)
+-    int separator = filePath.rfind(L"\\");
+-    if (separator != -1)
 -    {
--        ECFileAccess::CreateDirectory(path.CheckedSubstring(0, pos + 1), true);
+-        ECFileAccess::CreateDirectory(filePath.CheckedSubstring(0, separator + 1), true);
 -    }
--    const wchar_t *name = path.c_str();
+-    const wchar_t *name = filePath.c_str();
 -    handle = CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0);
 +    openFile(path.c_str(), request);
  }
  
  // FUNCTION: 0x004C9300
- unsigned int ECFileAccess::FileAccess::WriteWString(const ECBase::ECString &s, unsigned int count)
+ unsigned int ECFileAccess::FileAccess::WriteWString(const ECBase::ECString &text, unsigned int count)
  {
 -    unsigned int result = 0;
 -    if (handle != INVALID_HANDLE_VALUE)
@@ -398,8 +398,8 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -            start = Clock::Microseconds();
 -        }
 -        DWORD written = 0;
--        const wchar_t *p = s.c_str();
--        WriteFile(handle, p, count * sizeof(wchar_t), &written, 0);
+-        const wchar_t *chars = text.c_str();
+-        WriteFile(handle, chars, count * sizeof(wchar_t), &written, 0);
 -        if (start != 0)
 -        {
 -            g_FileWriteMicroseconds += Clock::Microseconds() - start;
@@ -409,10 +409,10 @@ index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f077
 -    }
 -    return result;
 +#if defined(DAO_LINUX_ENGINE)
-+    const auto encoded = dao::port::text::toUtf16(s.c_str(), std::min(count, unsigned(s.size())));
++    const auto encoded = dao::port::text::toUtf16(text.c_str(), std::min(count, unsigned(text.size())));
 +    return Write(encoded.data(), sizeof(char16_t), unsigned(encoded.size())) / sizeof(char16_t);
 +#else
-+    return Write(s.c_str(), sizeof(wchar_t), count) / sizeof(wchar_t);
++    return Write(text.c_str(), sizeof(wchar_t), count) / sizeof(wchar_t);
 +#endif
  }
  

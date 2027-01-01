@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsActor.cpp b/src/Physics/PhysicsActor.cpp
-index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed7531672a43cac 100644
+index 9ab49d154d0b5325b79c7d200d0080bd6cd7db00..ccf86abd13f5b32fb7fd68db893421b72ef39f18 100644
 --- a/src/Physics/PhysicsActor.cpp
 +++ b/src/Physics/PhysicsActor.cpp
 @@ -71,20 +71,6 @@ static inline PhysicsScene *SceneOwner(PhysicsScene *scene)
@@ -23,7 +23,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
  // FUNCTION: 0x0081CD70
  void Physics::PhysicsActor::ReleaseOwner()
  {
-@@ -636,6 +622,16 @@ void Physics::PhysicsActor::SetGlobalPose(const float *pose)
+@@ -631,6 +617,16 @@ void Physics::PhysicsActor::SetGlobalPose(const float *pose)
      }
  }
  
@@ -40,7 +40,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
  // FUNCTION: 0x0081E920
  NxActor *Physics::PhysicsActor::GetNxActor(unsigned int index)
  {
-@@ -758,12 +754,6 @@ inline int Physics::PhysicsActor::GetActorGroup()
+@@ -751,12 +747,6 @@ inline int Physics::PhysicsActor::GetActorGroup()
      return actorGroup;
  }
  
@@ -53,7 +53,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
  // FUNCTION: 0x0081F100
  Physics::PhysicsActor::~PhysicsActor()
  {
-@@ -1106,7 +1096,6 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+@@ -1089,7 +1079,6 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
          bodies.push_back(proto);
      }
  
@@ -61,7 +61,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
      for (unsigned int i = 0; i < bodies.size(); ++i)
      {
          RigidBodyPrototype *body = bodies[i];
-@@ -1137,7 +1126,7 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+@@ -1120,7 +1109,7 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
              }
              AddDescShape(desc, shape);
          }
@@ -70,7 +70,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
          {
              ownerNode->GetOwnerSimulatable()->GetAnimatable();
          }
-@@ -1187,7 +1176,10 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+@@ -1170,7 +1159,10 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
          NxActor *actor = scene->nxScene->createActor(desc);
          if (!actor)
          {
@@ -82,7 +82,7 @@ index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed75316
              continue;
          }
          actor->resetUserActorPairFiltering();
-@@ -1235,5 +1227,30 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+@@ -1218,5 +1210,30 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
      {
          scene->AddDynamicActor(this);
      }

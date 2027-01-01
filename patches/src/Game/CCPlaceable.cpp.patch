@@ -1,5 +1,5 @@
 diff --git a/src/Game/CCPlaceable.cpp b/src/Game/CCPlaceable.cpp
-index f27448f2b0449cccf14b56c9f263b196ad7c1f34..bd81e28d17ae3b30d044224b15387b19d728de7d 100644
+index 8c9d4abbdd583a2313361952576df8f1373f679d..8172aacb991d11dd2d5ff5401cf7e8406b937631 100644
 --- a/src/Game/CCPlaceable.cpp
 +++ b/src/Game/CCPlaceable.cpp
 @@ -1,6 +1,7 @@
@@ -19,9 +19,9 @@ index f27448f2b0449cccf14b56c9f263b196ad7c1f34..bd81e28d17ae3b30d044224b15387b19
  #include <float.h>
  #include <math.h>
  #include <xmmintrin.h>
-@@ -162,6 +162,9 @@
- #include "KeyTexts.h"
+@@ -163,6 +163,9 @@
  #include "SmartData/IndexedPointerArrayTraits.h"
+ #include "GdaColumn.h"
  
 +// Defined in another unit: declared here so this one does not instantiate its own.
 +template <> Math::Vector4f FixedArray<Math::Vector4f>::s_default;
@@ -29,7 +29,7 @@ index f27448f2b0449cccf14b56c9f263b196ad7c1f34..bd81e28d17ae3b30d044224b15387b19
  // KeyTexts.h: this unit's copies of the four key text maps
  // FUNCTION: 0x00AD2230 `dynamic initializer for 'g_keyboardKeyTexts''
  // FUNCTION: 0x00AD2260 `dynamic initializer for 'g_mouseKeyTexts''
-@@ -215,8 +218,8 @@ struct PositionReference
+@@ -216,8 +219,8 @@ struct PositionReference
  
  inline float Length3(__m128 delta)
  {
@@ -40,7 +40,7 @@ index f27448f2b0449cccf14b56c9f263b196ad7c1f34..bd81e28d17ae3b30d044224b15387b19
      return sqrtf(squared);
  }
  
-@@ -877,6 +880,14 @@ bool CCPlaceable::SetCollisionBlocking(bool blocking)
+@@ -873,6 +876,14 @@ bool CCPlaceable::SetCollisionBlocking(bool blocking)
  // FUNCTION: 0x0074D3B0 SmartData::Attribute<ItemRepository *,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
  
  // FUNCTION: 0x0074D3F0 SmartData::IndexedPointerMemberLookup<ItemRepository *>::GetMemberName

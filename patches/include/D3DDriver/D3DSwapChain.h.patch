@@ -1,5 +1,5 @@
 diff --git a/include/D3DDriver/D3DSwapChain.h b/include/D3DDriver/D3DSwapChain.h
-index 73c3f12be1936db7838389570ab7f6ebaa4890e3..69030c271994174b2b7407247b89570a0333463f 100644
+index f7626d972b81116f9fceffa3b33ba116f8d39aa8..fddaf0cddc14c100e74504f02402465d4c3548b9 100644
 --- a/include/D3DDriver/D3DSwapChain.h
 +++ b/include/D3DDriver/D3DSwapChain.h
 @@ -1,4 +1,5 @@

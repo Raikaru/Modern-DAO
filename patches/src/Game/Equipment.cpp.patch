@@ -1,5 +1,5 @@
 diff --git a/src/Game/Equipment.cpp b/src/Game/Equipment.cpp
-index 944a36c5139b4b6c70ea60225f5e2cf05a6e2354..005124ecaadb4fc85a4c4ff767539cbdffdce4e8 100644
+index 0215a8c4c988320e58a187432f85b05095ee53ff..6c4b03b7a48c8b12f6374791e63c57da63d2bc8d 100644
 --- a/src/Game/Equipment.cpp
 +++ b/src/Game/Equipment.cpp
 @@ -1,6 +1,9 @@
@@ -12,7 +12,7 @@ index 944a36c5139b4b6c70ea60225f5e2cf05a6e2354..005124ecaadb4fc85a4c4ff767539cbd
  #include "PCH/GamePCH.h"
  #include "InventoryFlagsGuard.h"
  
-@@ -324,6 +327,10 @@ void Equipment::OnItemAdded(ItemMove *move)
+@@ -323,6 +326,10 @@ void Equipment::OnItemAdded(ItemMove *move)
  // FUNCTION: 0x00797E20
  inline void Equipment::OnItemRemoved(ItemMove *move)
  {

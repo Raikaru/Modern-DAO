@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ObjectNodeMeshBlueprint.cpp b/src/Rendering/ObjectNodeMeshBlueprint.cpp
-index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e7aa8a544 100644
+index 300da426a8deb9ffa2876345e07a6328e7191f41..bd950aa09e95c33f8b1b846d829e0d2be299aee0 100644
 --- a/src/Rendering/ObjectNodeMeshBlueprint.cpp
 +++ b/src/Rendering/ObjectNodeMeshBlueprint.cpp
 @@ -4,9 +4,11 @@
@@ -41,7 +41,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
              {
                  render->SyncUmbraProperties(old);
              }
-@@ -430,14 +430,28 @@ static __forceinline const VertexElement *FindPosition(const VertexElement *elem
+@@ -431,14 +431,28 @@ static __forceinline const VertexElement *FindPosition(const VertexElement *elem
      return 0;
  }
  
@@ -74,7 +74,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
  // FUNCTION: 0x0057D940
  void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreading::SynchSafePointer<Morph> *morphHandle,
                                                               const ModelWeights *weights, char apply)
-@@ -466,7 +480,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -467,7 +481,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
      int count;
      unsigned stride, bytes;
      unsigned char *blendedVertices;
@@ -83,7 +83,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
      if (existing)
      {
          needsStream = false;
-@@ -474,7 +488,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -475,7 +489,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
          count = info->vertexCount;
          stride = GetVertexStride(elements);
          bytes = stride * count;
@@ -92,7 +92,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
          {
              driver->UnlockBuffer(vertexBuffer);
              return;
-@@ -497,7 +511,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -498,7 +512,7 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
          elements[0].usageIndex = 0;
          elements[0].method = D3DDECLMETHOD_DEFAULT;
          elements[1].stream = -1;
@@ -101,7 +101,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
          stride = GetVertexStride(elements);
          bytes = stride * count;
          blendedVertices = new unsigned char[bytes];
-@@ -508,36 +522,26 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -509,36 +523,26 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
          }
      }
  
@@ -143,7 +143,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
          }
      }
  
-@@ -548,14 +552,13 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -549,14 +553,13 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
              continue;
          // The executable checks the array index again for the node lookup.
          const Multithreading::SynchSafePointer<ObjectBlueprint> &target = (*weights)[weightIndex].handle;
@@ -160,7 +160,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
          if (!morphPosition)
              continue;
          if (blueprint.Get()->meshes.InlineSize() != 0)
-@@ -567,22 +570,21 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -568,22 +571,21 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
          }
          unsigned offset = mesh->boundingShape->vertexByteOffset;
          Mesh *firstMesh = blueprint.Get()->GetMesh(0)->Get();
@@ -188,7 +188,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
                  morphDuplicates[vertexIndex] = 1;
                  for (int axis = 0; axis < 3; ++axis)
                  {
-@@ -592,7 +594,6 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -593,7 +595,6 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
                  }
                  if (morphDuplicates[vertexIndex])
                      --morphUnique;
@@ -196,7 +196,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
              }
          }
          if (morphUnique != uniqueCount)
-@@ -602,22 +603,21 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -603,22 +604,21 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
              continue;
          }
          {
@@ -223,7 +223,7 @@ index c6a3322724193609bd72f08bcffaa6b57eb4a4a7..eb4fa6db656e7f807836398b3d7fb89e
                  float *output = PositionAt(blendedVertices, baseIndex * stride + elements->offset);
                  const float *morph = PositionAt(morphSource, vertexIndex * morphStride + morphPosition->offset);
                  for (int axis = 0; axis < 3; ++axis)
-@@ -663,11 +663,11 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
+@@ -664,11 +664,11 @@ void GraphicsStructures::ObjectNodeMeshBlueprint::ApplyMorph(const Multithreadin
      }
      else
      {

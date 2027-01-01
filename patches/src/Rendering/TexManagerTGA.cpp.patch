@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/TexManagerTGA.cpp b/src/Rendering/TexManagerTGA.cpp
-index e1854625f13a1eca33d9ddad059c441dede5572a..6fe6b1643dd5257031205470bc209c4cac00be95 100644
+index c3d56b3c9c5b653c77a278f2077ea6af59f86169..0e9372dceca682538aacfdb09f1dc86a813a691f 100644
 --- a/src/Rendering/TexManagerTGA.cpp
 +++ b/src/Rendering/TexManagerTGA.cpp
 @@ -1,4 +1,5 @@

@@ -1,17 +1,17 @@
 diff --git a/src/Resources/DirectorySource.cpp b/src/Resources/DirectorySource.cpp
-index 23d41c83e934249a8677a590e23a66798b756ae4..519a524afcb63b110b21c123c15fcea084c3dedd 100644
+index 75a0b7b0e5bad0c8ff1a27ad199659330f2283fd..5b2837c915b3bb0f59d4c4ea8f7a648314c15970 100644
 --- a/src/Resources/DirectorySource.cpp
 +++ b/src/Resources/DirectorySource.cpp
-@@ -283,7 +283,7 @@ bool DirectorySource::Scan(ECBase::ECDynArray<ECBase::ECString> *skip)
-                 watcher = new ECFileAccess::FileAccess(folder, kFileAccessListDirectory, kFileOpenExisting, 2);
-                 if (watcher)
+@@ -284,7 +284,7 @@ bool DirectorySource::Scan(ECBase::ECDynArray<ECBase::ECString> *skip)
+                 directoryWatch = new ECFileAccess::FileAccess(folder, kFileAccessListDirectory, kFileOpenExisting, 2);
+                 if (directoryWatch)
                  {
--                    if (watcher->handle != INVALID_HANDLE_VALUE)
-+                    if (watcher->isOpen())
+-                    if (directoryWatch->handle != INVALID_HANDLE_VALUE)
++                    if (directoryWatch->isOpen())
                      {
                          result = true;
-                         watcher->BeginDirectoryWatch(0x1000);
-@@ -453,7 +453,7 @@ bool DirectorySource::Add(ECBase::ECString *resName, unsigned int size)
+                         directoryWatch->BeginDirectoryWatch(0x1000);
+@@ -455,7 +455,7 @@ bool DirectorySource::Add(ECBase::ECString *resName, unsigned int size)
          if (fileSize == 0)
          {
              ECFileAccess::FileAccess file(folder + *resName, kFileAccessRead, kFileOpenExisting, 2);

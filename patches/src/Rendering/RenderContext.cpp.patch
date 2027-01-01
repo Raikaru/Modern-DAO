@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/RenderContext.cpp b/src/Rendering/RenderContext.cpp
-index d71d2deb3bc6ba5001ea6a0ad8b05c7c9884574d..a3092b7336c6dc2e12eb4bbaa3aea1994dc545cc 100644
+index d166511a67f10d60cc78790b44e7c5dcc2cc75ca..a4ed1da2e03fa46be2f99a58fbcc41ca341e21fe 100644
 --- a/src/Rendering/RenderContext.cpp
 +++ b/src/Rendering/RenderContext.cpp
-@@ -64,6 +64,10 @@ void Renderer::RenderContext::SetViewMatrix(const Math::Matrix4x4f &matrix)
+@@ -63,6 +63,10 @@ void Renderer::RenderContext::SetViewMatrix(const Math::Matrix4x4f &matrix)
  {
      cameraPositionValid = false;
      viewMatrix = matrix;
@@ -13,7 +13,7 @@ index d71d2deb3bc6ba5001ea6a0ad8b05c7c9884574d..a3092b7336c6dc2e12eb4bbaa3aea199
  }
  
  // ApplyCamera passes the context to 0x004656C0. GetCameraPosition preserves this component.
-@@ -92,7 +96,11 @@ Renderer::RenderContext::RenderContext()
+@@ -91,7 +95,11 @@ Renderer::RenderContext::RenderContext()
      currentNode = 0;
      speedTreeInstance = 0;
  

@@ -1,5 +1,5 @@
 diff --git a/src/Save/SaveGame.cpp b/src/Save/SaveGame.cpp
-index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0741bc000 100644
+index 58850c6228f7495f8af4a614ee641d96fa88a46a..3bdcc92531301dc881ba48d829cc12e630437f99 100644
 --- a/src/Save/SaveGame.cpp
 +++ b/src/Save/SaveGame.cpp
 @@ -2,6 +2,7 @@
@@ -10,7 +10,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
  #include "Gff4/ReadAtOffset.h"
  #include "Gff4/ZeroWordDefault.h"
  #include "SaveGame.h"
-@@ -74,17 +75,6 @@ static __forceinline int StoryPropertyValue(CreatureProperties &properties, unsi
+@@ -75,17 +76,6 @@ static __forceinline int StoryPropertyValue(CreatureProperties &properties, unsi
      return static_cast<int>(value);
  }
  
@@ -64,13 +64,13 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 -                if (!element.block)
 -                    continue;
 -                handle = element.ResolveStruct(&resolved);
--                area.offset = handle->offset;
+-                area.structType = handle->structType;
 -            }
 +                count = genericList.GetListCount();
              else if (structList.block)
 -            {
 -                handle = structList.GetStructListElement(&result, i);
--                area.offset = handle->offset;
+-                area.structType = handle->structType;
 -            }
 -            else
 -                continue;
@@ -94,12 +94,12 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 +                    if (!element.block)
 +                        continue;
 +                    handle = element.ResolveStruct(&resolved);
-+                    area.offset = handle->offset;
++                    area.structType = handle->structType;
 +                }
 +                else if (structList.block)
 +                {
 +                    handle = structList.GetStructListElement(&result, i);
-+                    area.offset = handle->offset;
++                    area.structType = handle->structType;
 +                }
 +                else
 +                    continue;
@@ -130,12 +130,12 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 +                        }
 +                        out.block = block;
 +                        out.blockOffset = blockOffset;
-+                        out.offset = area.offset;
++                        out.structType = area.structType;
 +                        return out;
                      }
 -                    out.block = block;
 -                    out.blockOffset = blockOffset;
--                    out.offset = area.offset;
+-                    out.structType = area.structType;
 -                    return out;
                  }
              }
@@ -189,7 +189,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 +                else
 +                    added = false;
  
--            area.offset = typeWord;
+-            area.structType = typeWord;
 -            area.blockOffset = blockOffset;
 -            area.block = block;
 -            if (block)
@@ -198,11 +198,11 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 -                area.SetWideString(areaNameField, &name);
 -                out.block = block;
 -                out.blockOffset = blockOffset;
--                out.offset = typeWord;
+-                out.structType = typeWord;
 -                return out;
 +                if (added)
 +                {
-+                    area.offset = typeWord;
++                    area.structType = typeWord;
 +                    area.blockOffset = blockOffset;
 +                    area.block = block;
 +                    if (block)
@@ -211,7 +211,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 +                        area.SetWideString(areaNameField, &name);
 +                        out.block = block;
 +                        out.blockOffset = blockOffset;
-+                        out.offset = typeWord;
++                        out.structType = typeWord;
 +                        return out;
 +                    }
 +                }
@@ -222,8 +222,8 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
 +
      out.block = 0;
      out.blockOffset = 0;
-     memset(&out.offset, 0, sizeof(out.offset));
-@@ -996,7 +996,7 @@ void SaveGame::ExportStorySoFar(int slot, int kind)
+     memset(&out.structType, 0, sizeof(out.structType));
+@@ -997,7 +997,7 @@ void SaveGame::ExportStorySoFar(int slot, int kind)
              eventList->LinkEndChild(event);
          }
      }
@@ -232,7 +232,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
      if (file == 0 || !doc.SaveFile(file))
      {
          ECBase::ECString message;
-@@ -1057,19 +1057,16 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
+@@ -1058,19 +1058,16 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
      Gff4::ImageView image(data, size);
      Gff4::StructReader root;
  
@@ -255,7 +255,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
              {
                  unsigned int defaultValue = buildNumber;
                  Gff4::Field *buildField = FindField(section, Gff4::FieldId::SavegameBuildNumber);
-@@ -1085,15 +1082,10 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
+@@ -1086,15 +1083,10 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
                  Gff4::Field *cheatField = FindField(section, Gff4::FieldId::SavegameCheatUsed);
                  section.ReadByte(cheatField, &defaultValue);
              }
@@ -273,7 +273,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
      if (!s_acceptOldBuilds && buildNumber < 0x1ff7)
      {
          return false;
-@@ -1119,7 +1111,7 @@ bool SaveGame::Read(const ECBase::ECString &path)
+@@ -1120,7 +1112,7 @@ bool SaveGame::Read(const ECBase::ECString &path)
      unsigned int size = 0;
      {
          ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
@@ -301,7 +301,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
      }
 @@ -1491,10 +1483,22 @@ void SaveGame::RecordStorySoFarLevelUp()
              continue;
-         CCItem *item = IteratorCurrent(it);
+         CCItem *item = it.Current();
          unsigned slot = it.GetLocation().slot;
 -        if ((slot == ScriptConst::INVENTORY_SLOT_MAIN || slot == ScriptConst::INVENTORY_SLOT_OFFHAND ||
 -             slot == ScriptConst::INVENTORY_SLOT_RANGEDAMMO) &&
@@ -326,7 +326,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
          BlockRef savedItem = AppendEntry(equipmentList);
          savedItem.SetUInt32(Gff4::FieldId::SavegameStorySoFarEquipmentSlotID, it.GetLocation().slot);
          SetText(savedItem, Gff4::FieldId::SavegameStorySoFarEquipmentResRef, item->tagText.ToNarrow().c_str());
-@@ -1706,7 +1710,7 @@ unsigned int SaveGame::BuildAddInTemplate(Gff4::RootedFile *file)
+@@ -1707,7 +1711,7 @@ unsigned int SaveGame::BuildAddInTemplate(Gff4::RootedFile *file)
  }
  
  // FUNCTION: 0x00648050
@@ -335,7 +335,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
  {
      if (metaFile)
      {
-@@ -1726,7 +1730,7 @@ void SaveGame::CreateMetaFile()
+@@ -1727,7 +1731,7 @@ void SaveGame::CreateMetaFile()
  void SaveGame::WriteMetadata(ECBase::ECString *saveName)
  {
      Gff4::BlockRef root;
@@ -344,7 +344,7 @@ index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0
      GetMetaRootStruct(&root);
      if (root.block != 0)
      {
-@@ -1921,7 +1925,7 @@ bool SaveGame::ParseData()
+@@ -1916,7 +1920,7 @@ bool SaveGame::ParseData()
  }
  
  // FUNCTION: 0x006489A0

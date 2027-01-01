@@ -1,8 +1,8 @@
 diff --git a/src/GUI/GuiFSCommand.cpp b/src/GUI/GuiFSCommand.cpp
-index a56a2c6345bcaa8540dbeaa58da31fd8d77f8b29..a7bc7c4aa7f97d7d9e85fe62c065a5dda2305b04 100644
+index 702a17c00cf06cbd362d61ac064f92ff22bb2481..71868b233879d7055b9fa83c045e1422ba2625af 100644
 --- a/src/GUI/GuiFSCommand.cpp
 +++ b/src/GUI/GuiFSCommand.cpp
-@@ -901,7 +901,7 @@ void ReplaceDesignerTags(ECBase::ECString *text)
+@@ -893,7 +893,7 @@ void ReplaceDesignerTags(ECBase::ECString *text)
          const wchar_t &ch = i <= text->size() ? (*text)[i] : (*text)[text->size()];
          if (ch == L'<')
          {

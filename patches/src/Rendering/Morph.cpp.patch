@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/Morph.cpp b/src/Rendering/Morph.cpp
-index 2f1cbc5ec233587b84aa16063419c82f7dee322c..faa334729819e1c89cc381f926c2aff4d09d6c2c 100644
+index f22817a32a56c1e38c2a196bc6a89eba62c56a25..876f46852401e9c88fead82dad12861fb4354017 100644
 --- a/src/Rendering/Morph.cpp
 +++ b/src/Rendering/Morph.cpp
 @@ -56,7 +56,7 @@ static inline const Math::VectorUA4f &CheckedMorphVector(VectorParameterArray &v

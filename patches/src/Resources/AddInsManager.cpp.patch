@@ -1,5 +1,5 @@
 diff --git a/src/Resources/AddInsManager.cpp b/src/Resources/AddInsManager.cpp
-index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db2a1d66c3 100644
+index 5ff017de9d37006e63c1b9c7325e665e7764f3b7..a45fbee56530b46c2a869cfa7bca794d3020f4fb 100644
 --- a/src/Resources/AddInsManager.cpp
 +++ b/src/Resources/AddInsManager.cpp
 @@ -1,6 +1,10 @@
@@ -13,22 +13,22 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
  #include "PCH/GamePCH.h"
  #include "AddInsManager.h"
  #include "CClientExoApp.h"
-@@ -25,7 +29,8 @@
- #include "ECFileAccess/Aliases.h"
+@@ -26,7 +30,8 @@
  #include <tinyxml.h>
  #include "ECResMan/ResMan.h"
+ #include "ECResMan/ResourceSourceKind.h"
 -#include <windows.h>
 +#include "Port/ApplicationProvider.h"
 +#include "Port/FileProvider.h"
  #include "AddInRecord.h"
  #include "AddInXmlEntry.h"
  #include "CClientOptions.h"
-@@ -114,6 +119,15 @@ bool AddInsManager::AddFolderSource(const ECBase::ECString &addInName, const ECB
+@@ -116,6 +121,15 @@ bool AddInsManager::AddFolderSource(const ECBase::ECString &addInName, const ECB
              }
          }
      }
 +#ifdef DAO_LINUX_ENGINE
-+    if (flag && addInName.size())
++    if (includeSubfolders && addInName.size())
 +    {
 +        const ECBase::ECString local = ECBase::ECString(L"ADDINS:") + addInName + L"\\" + subfolder;
 +        const ECBase::ECString shipped = ECBase::ECString(L"BUILD_ADDINS:") + addInName + L"\\" + subfolder;
@@ -39,7 +39,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
      return result;
  }
  
-@@ -189,21 +203,14 @@ bool AddInsManager::MarkAddInsXmlDirty()
+@@ -191,21 +205,14 @@ bool AddInsManager::MarkAddInsXmlDirty()
  // FUNCTION: 0x005EDB20
  bool AddInsManager::TryLock()
  {
@@ -64,7 +64,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
  }
  
  // FUNCTION: 0x005EDB60 std::vector<AddInXmlEntry>::size
-@@ -537,84 +544,25 @@ void AddInsManager::FindAddInFolder(const ECBase::ECString &name, bool *found, b
+@@ -527,84 +534,25 @@ void AddInsManager::FindAddInFolder(const ECBase::ECString &name, bool *found, b
  {
      *found = false;
      *hasFiles = false;
@@ -166,7 +166,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
      }
  }
  
-@@ -738,7 +686,7 @@ bool AddInsManager::CreateDefaultAddInsXml()
+@@ -728,7 +676,7 @@ bool AddInsManager::CreateDefaultAddInsXml()
      doc.Parse("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<!--   AddIn "
                "information -->\n<AddInsList>\n</AddInsList>",
                0, TIXML_ENCODING_UNKNOWN);
@@ -175,7 +175,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
      if (!fp || !doc.SaveFile(fp))
      {
          ECBase::ECString msg(L"SaveAddIns() : Failed to create new default AddIns.xml file.");
-@@ -1591,8 +1539,7 @@ AddInsManager::AddInsManager() : ECBase::ECDynArray<AddInRecord>(0), records10(0
+@@ -1581,8 +1529,7 @@ AddInsManager::AddInsManager() : ECBase::ECDynArray<AddInRecord>(0), rejectedRec
  {
      hasCompletedAddInLoad = 0;
      isAddInsXmlDirty = 0;
@@ -185,16 +185,16 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
  }
  
  // FUNCTION: 0x005F9070
-@@ -1657,7 +1604,7 @@ void AddInsManager::ReleaseAllResources()
+@@ -1647,7 +1594,7 @@ void AddInsManager::ReleaseAllResources()
      }
  
-     entries20.Clear(false);
+     missingEntries.Clear(false);
 -    CloseHandle(addInsXmlMutex);
 +    addInsXmlMutex.reset();
  }
  
  // FUNCTION: 0x005FA090
-@@ -1667,7 +1614,7 @@ bool AddInsManager::SaveAddIns()
+@@ -1657,7 +1604,7 @@ bool AddInsManager::SaveAddIns()
      bool result = false;
      ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
      TiXmlDocument doc;
@@ -203,7 +203,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
      if (file)
      {
          result = doc.LoadFile(file, TIXML_ENCODING_UNKNOWN);
-@@ -1718,7 +1665,7 @@ bool AddInsManager::SaveAddIns()
+@@ -1708,7 +1655,7 @@ bool AddInsManager::SaveAddIns()
                      }
                  }
              }
@@ -212,7 +212,7 @@ index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db
              if (!file || !doc.SaveFile(file))
              {
                  ECString diagnostic(L"SaveAddIns() : Failed to save AddIns.xml file.");
-@@ -1826,7 +1773,7 @@ bool AddInsManager::LoadAddIns()
+@@ -1811,7 +1758,7 @@ bool AddInsManager::LoadAddIns()
  
      ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
      TiXmlDocument document;

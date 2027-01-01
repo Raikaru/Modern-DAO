@@ -1,5 +1,5 @@
 diff --git a/src/Animation/PartConfig.cpp b/src/Animation/PartConfig.cpp
-index b155f5a56451f8d101462d9bd3ec68c21f9d2c83..eaa04bb279dc52b0de6d8ebfd386e6841d864ba3 100644
+index 9c3127dab0058fda2279467bb57f72823dfe8d58..f17122b5b95e05a521244b9ce7e0e8b0b3b896e1 100644
 --- a/src/Animation/PartConfig.cpp
 +++ b/src/Animation/PartConfig.cpp
 @@ -4,6 +4,7 @@
@@ -9,8 +9,8 @@ index b155f5a56451f8d101462d9bd3ec68c21f9d2c83..eaa04bb279dc52b0de6d8ebfd386e684
 +#include <algorithm>
  #include "CClientExoApp.h"
  #include "LookAt.h"
- 
-@@ -40,21 +41,10 @@ void LookAt::PartConfig::Load(C2DASource *gdaTable, unsigned int rowId)
+ #include "GdaColumn.h"
+@@ -41,21 +42,10 @@ void LookAt::PartConfig::Load(C2DASource *gdaTable, unsigned int rowId)
      slowCos = cosf(slowCos * 0.5);
      fastCos = cosf(fastCos * 0.5);
  
@@ -36,7 +36,7 @@ index b155f5a56451f8d101462d9bd3ec68c21f9d2c83..eaa04bb279dc52b0de6d8ebfd386e684
  }
  
  // FUNCTION: 0x007F5FB0
-@@ -62,29 +52,54 @@ void __cdecl LookAt::ApplyDegreeTuning()
+@@ -63,29 +53,54 @@ void __cdecl LookAt::ApplyDegreeTuning()
  {
      if (s_degreeTuningEnabled != 0)
      {

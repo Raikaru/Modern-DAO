@@ -1,8 +1,8 @@
 diff --git a/src/Game/CreatureAbilities.cpp b/src/Game/CreatureAbilities.cpp
-index 3a756c93cf56fcc406ea040991f7b72d7f898009..5e2336fc3d6d5335d4cc65ddd02c99cfa7133512 100644
+index c96d95a38151a5392b4d8eb1d40f5dcceb9d6e43..a5f9bdc5599db1f90829e987ae8f6d38fc3e1d95 100644
 --- a/src/Game/CreatureAbilities.cpp
 +++ b/src/Game/CreatureAbilities.cpp
-@@ -99,7 +99,7 @@ QuickslotEntry::QuickslotEntry() : abilityId(0), resRef("")
+@@ -98,7 +98,7 @@ QuickslotEntry::QuickslotEntry() : abilityId(0), resRef(""), errorReason(-1), er
  const wchar_t *__cdecl Gff4::Block::GetBlockData(const Block *block, unsigned int offset)
  {
      const Block *child = 0;

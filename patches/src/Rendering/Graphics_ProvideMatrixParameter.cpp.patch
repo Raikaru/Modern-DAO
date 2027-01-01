@@ -1,55 +1,54 @@
 diff --git a/src/Rendering/Graphics_ProvideMatrixParameter.cpp b/src/Rendering/Graphics_ProvideMatrixParameter.cpp
-index 2bb6a9bf50d697abd007d5996c785416533b5228..8656cad258e2e6b8b2255e3d719163fddccb7242 100644
+index 35189e00662444a76bc1c8bcaac054b66cd8df1c..157896af19909a4482895667a1625235811ab629 100644
 --- a/src/Rendering/Graphics_ProvideMatrixParameter.cpp
 +++ b/src/Rendering/Graphics_ProvideMatrixParameter.cpp
-@@ -61,8 +61,12 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
-     case 0x26:
+@@ -60,8 +60,12 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
+     case ParamUsageViewInvTrans:
          transpose = true;
-     case 0x25:
+     case ParamUsageViewInv:
 +#ifdef DAO_LINUX_ENGINE
 +        matrix = renderContext->inverseView;
 +#else
          matrix = *renderContext->GetViewMatrix();
-         matrix = *matrix.InverseRigid(&temps[3]);
+         matrix = matrix.InverseRigid();
 +#endif
          break;
-     case 2:
+     case ParamUsageObjectTrans:
          transpose = true;
-@@ -82,10 +86,14 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
-     case 8:
+@@ -81,9 +85,13 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
+     case ParamUsageModelViewProjectionTrans:
          transpose = true;
-     case 7:
+     case ParamUsageModelViewProjection:
 +#ifdef DAO_LINUX_ENGINE
-+        matrix = *Math::Matrix4x4f::Multiply(&temps[0], &renderContext->projectionView, &renderContext->partMatrix);
++        matrix = Math::Matrix4x4f::Multiply(renderContext->projectionView, renderContext->partMatrix);
 +#else
-         matrix = *Math::Matrix4x4f::Multiply(
-             &temps[0],
-             Math::Matrix4x4f::Multiply(&temps[5], &renderContext->projection, renderContext->GetViewMatrix()),
-             &renderContext->partMatrix);
+         matrix = Math::Matrix4x4f::Multiply(
+             Math::Matrix4x4f::Multiply(renderContext->projection, *renderContext->GetViewMatrix()),
+             renderContext->partMatrix);
 +#endif
          break;
-     case 10:
+     case ParamUsageModelViewTrans:
          transpose = true;
-@@ -99,7 +107,11 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
-                       ->InverseRigid(&temps[1]);
+@@ -96,7 +104,11 @@ bool __cdecl Graphics::ProvideMatrixParameter(int usageId, Renderer::RenderConte
+         matrix = Math::Matrix4x4f::Multiply(*renderContext->GetViewMatrix(), renderContext->partMatrix).InverseRigid();
          break;
-     case 0x27:
+     case ParamUsageViewProjection:
 +#ifdef DAO_LINUX_ENGINE
 +        matrix = renderContext->projectionView;
 +#else
-         matrix = *Math::Matrix4x4f::Multiply(&temps[4], &renderContext->projection, renderContext->GetViewMatrix());
+         matrix = Math::Matrix4x4f::Multiply(renderContext->projection, *renderContext->GetViewMatrix());
 +#endif
          break;
-     case 14:
+     case ParamUsageBillboardTrans:
          transpose = true;
-@@ -273,26 +285,36 @@ bool __cdecl Graphics::ProvideTextureParameter(int usage, Renderer::RenderContex
+@@ -270,26 +282,36 @@ bool __cdecl Graphics::ProvideTextureParameter(int usage, Renderer::RenderContex
                                                 unsigned int *outSize)
  {
      void *texture;
 +    bool found = true;
      switch (usage)
      {
-     case 0x1a: {
+     case ParamUsageEnvironmentMap: {
          Renderer::LightState *lightState = renderContext->currentNode->GetLightState();
          if (lightState == 0)
 -            goto fail;
@@ -60,7 +59,7 @@ index 2bb6a9bf50d697abd007d5996c785416533b5228..8656cad258e2e6b8b2255e3d719163fd
          lightState->ProvideLightProbeCube(outData, outSize, renderContext->ambientColor);
          return true;
      }
-     case 0x17: {
+     case ParamUsageShadowTexturePrimary: {
          Renderer::ShadowMaps::Partition *nearPartition = Renderer::ShadowMaps::GetNearPartition();
          if (nearPartition == 0)
 -            goto fail;
@@ -71,7 +70,7 @@ index 2bb6a9bf50d697abd007d5996c785416533b5228..8656cad258e2e6b8b2255e3d719163fd
          texture = &nearPartition->shadowTarget->textureHandle;
      }
      break;
-     case 0x18: {
+     case ParamUsageShadowTextureSecondary: {
          Renderer::ShadowMaps::Partition *farPartition = Renderer::ShadowMaps::GetFarPartition();
          if (farPartition == 0)
 -            goto fail;
@@ -82,7 +81,7 @@ index 2bb6a9bf50d697abd007d5996c785416533b5228..8656cad258e2e6b8b2255e3d719163fd
          texture = &farPartition->shadowTarget->textureHandle;
      }
      break;
-@@ -306,12 +328,15 @@ bool __cdecl Graphics::ProvideTextureParameter(int usage, Renderer::RenderContex
+@@ -303,12 +325,15 @@ bool __cdecl Graphics::ProvideTextureParameter(int usage, Renderer::RenderContex
          texture = Renderer::GetColorCurveTextureRef();
          break;
      default:

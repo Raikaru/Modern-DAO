@@ -1,5 +1,5 @@
 diff --git a/src/World/CCTrigger.cpp b/src/World/CCTrigger.cpp
-index a667330facfb8865a3eb549badfdcd3a9416a662..05c2d34ac60bc8f9d9c130f548f6e916c7896769 100644
+index f035ea151b7ba640331d32e48878a15403baae22..d3169c559a2e7bedb15026e637d8c18fcedb9ea0 100644
 --- a/src/World/CCTrigger.cpp
 +++ b/src/World/CCTrigger.cpp
 @@ -34,7 +34,6 @@

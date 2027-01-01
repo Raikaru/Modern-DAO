@@ -1,5 +1,5 @@
 diff --git a/src/AI/AreaGridMap.cpp b/src/AI/AreaGridMap.cpp
-index b14c7e58adaca3eebc4923b0d10dfce9a20b6250..f13f9a8b4dac0843fbec1623c81af052a100ba56 100644
+index da4d8798a580a39ae737fafd4edd0ebacd7609be..63470ed316bf562cd11fc78c5bf049b3eb0fedfb 100644
 --- a/src/AI/AreaGridMap.cpp
 +++ b/src/AI/AreaGridMap.cpp
 @@ -1,7 +1,8 @@

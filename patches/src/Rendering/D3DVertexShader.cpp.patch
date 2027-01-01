@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/D3DVertexShader.cpp b/src/Rendering/D3DVertexShader.cpp
-index 5f6f48047f515a383d3e7852a0e384b524484ac4..91a9c3855e38154ba3cad45e78f2fc7031f6b91c 100644
+index a5cc57e26f0abdd116bb5945e272aeea3ce619d2..76ca7806bc44448ec01e4730dc49c4f3f602cdef 100644
 --- a/src/Rendering/D3DVertexShader.cpp
 +++ b/src/Rendering/D3DVertexShader.cpp
 @@ -4,6 +4,7 @@
@@ -10,39 +10,39 @@ index 5f6f48047f515a383d3e7852a0e384b524484ac4..91a9c3855e38154ba3cad45e78f2fc70
  #include "D3DDriver/D3DGraphicsDriver.h"
  #include "D3DDriver/D3DVertexShader.h"
  #include "D3DDriver/ShaderConstantTable.h"
-@@ -168,6 +169,7 @@ D3DDriver::D3DVertexShader::D3DVertexShader(const ECBase::ECString &file, const
-                                &compiledBytecode, &errors, &table);
+@@ -168,6 +169,7 @@ D3DDriver::D3DVertexShader::D3DVertexShader(const ECBase::ECString &source, cons
+                                &compiledCode, &errors, &table);
      if (errors)
          errors->Release();
-+    if (!table || !compiledBytecode) return;
-     params.ReadParameters(table);
++    if (!table || !compiledCode) return;
+     parameterTable.ReadParameters(table);
      table->Release();
-     dev->CreateVertexShader(static_cast<const DWORD *>(compiledBytecode->GetBufferPointer()), &shader);
+     dev->CreateVertexShader(static_cast<const DWORD *>(compiledCode->GetBufferPointer()), &d3dResource);
 @@ -182,14 +184,19 @@ D3DDriver::D3DVertexShader::D3DVertexShader(const DWORD *bytecode, IDirect3DDevi
-     shader = 0;
-     compiledBytecode = 0;
+     d3dResource = 0;
+     compiledCode = 0;
      unk1C = false;
--    dev->CreateVertexShader(bytecode, &shader);
+-    dev->CreateVertexShader(bytecode, &d3dResource);
 -    ID3DXConstantTable *table;
 -    D3DXGetShaderConstantTable(bytecode, &table);
 -    ShaderConstantTable::ReadConstants(table, &constants);
--    params.ReadParameters(table);
+-    parameterTable.ReadParameters(table);
 -    table->Release();
 -    unsigned int size;
--    shader->GetFunction(0, &size);
+-    d3dResource->GetFunction(0, &size);
 +    bytecodeCopy = nullptr;
-+    if (FAILED(dev->CreateVertexShader(bytecode, &shader)) || !shader) return;
++    if (FAILED(dev->CreateVertexShader(bytecode, &d3dResource)) || !d3dResource) return;
 +    unsigned size = 0;
-+    if (FAILED(shader->GetFunction(nullptr, &size)) || !size) return;
++    if (FAILED(d3dResource->GetFunction(nullptr, &size)) || !size) return;
 +    ID3DXConstantTable *table = nullptr;
 +    if (SUCCEEDED(readShaderMetadata(bytecode, size, &table)))
 +    {
 +        ShaderConstantTable::ReadConstants(table, &constants);
-+        params.ReadParameters(table);
++        parameterTable.ReadParameters(table);
 +        table->Release();
 +    }
 +    else
 +        fprintf(stderr, "Invalid Vertex shader metadata (%u bytes)\n", size);
-     DWORD *dst = static_cast<DWORD *>(::operator new(size));
-     memcpy(dst, bytecode, size);
-     bytecodeCopy = dst;
+     DWORD *copy = static_cast<DWORD *>(::operator new(size));
+     memcpy(copy, bytecode, size);
+     bytecodeCopy = copy;

@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/ObjectNode_GetWorldRotation.cpp b/src/Rendering/ObjectNode_GetWorldRotation.cpp
-index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225c3b327c5 100644
+index 890603b3250676dd2a6477a7a7943280a182263f..c395ad2a938f77f80c7b001fdbd4449b86c6dc8a 100644
 --- a/src/Rendering/ObjectNode_GetWorldRotation.cpp
 +++ b/src/Rendering/ObjectNode_GetWorldRotation.cpp
-@@ -12,7 +12,12 @@
+@@ -13,7 +13,12 @@
  #include <vector>
  #include <string>
  #include "GraphicsStructures/ObjectNode.h"
@@ -16,7 +16,7 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
  #include "Renderer/EclipseUmbraScene.h"
  #include "Physics/PhysicsObject.h"
  #include "Physics/RigidBodyPrototype.h"
-@@ -21,6 +26,8 @@
+@@ -22,6 +27,8 @@
  #include "GraphicsStructures/ObjectNodeEmitterBlueprint.h"
  #include "GraphicsStructures/Morph.h"
  
@@ -25,7 +25,7 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
  extern ECBase::ECString g_emptyString;
  
  namespace GraphicsStructures
-@@ -287,32 +294,21 @@ void GraphicsStructures::ObjectNode::SetFaceFXTransform(const Quaternion &rotati
+@@ -288,32 +295,21 @@ void GraphicsStructures::ObjectNode::SetFaceFXTransform(const Quaternion &rotati
  }
  
  // FUNCTION: 0x0055E040
@@ -47,10 +47,10 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
 -            float scale = s->radius;
 -            if (scale > 0.0f)
 -            {
--                float radii[4];
--                radii[0] = scale;
--                radii[1] = scale;
--                radii[2] = scale;
+-                Math::Vector4f radii;
+-                radii.x = scale;
+-                radii.y = scale;
+-                radii.z = scale;
 -                Math::Matrix4x4f transform;
 -                Math::Matrix4x4f::FromScale(&transform, radii);
 -                transform.m30 = s->center.x;
@@ -61,7 +61,7 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
 -                return;
 -            }
 -        }
-+        float radii[4] = {radius, radius, radius, 0.0f};
++        Math::Vector4f radii(radius, radius, radius, 0.0f);
 +        Math::Matrix4x4f transform;
 +        Math::Matrix4x4f::FromScale(&transform, radii);
 +        transform.m30 = boundSphere->center.x;
@@ -71,20 +71,10 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
      }
  }
  
-@@ -573,7 +569,7 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
- {
-     float inverseScale = 1.0f;
-     const int physicsMode = physicsActor != 0 ? physicsActor->GetMode() : -1;
--    Math::Matrix4x4f nodePose, temp, rotationTranslation;
-+    Math::Matrix4x4f nodePose, rotationTranslation;
- 
-     if (physicsMode == 0)
-     {
-@@ -589,7 +585,20 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
+@@ -587,6 +583,19 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(const Math::Matrix4x4f
      }
      else
      {
--        Math::Matrix4x4f scale;
 +#ifdef DAO_LINUX_ENGINE
 +        localTranslationSum.simd = ::dao::port::sumTranslations(
 +            animationTranslation.simd, restTranslation.v, faceTranslation.simd);
@@ -92,21 +82,20 @@ index 3a6c1889da509f8e20b052374c540a21a3198242..07cc0839a5c92b193f77e8604c9b8225
 +        const auto local = ::dao::port::loadPoseRow(&localRotation.x);
 +        ::dao::port::rotationTranslation(rotationTranslation.row, ::dao::port::composeRotation(face, local),
 +                                         localTranslationSum.simd);
-+        ::dao::port::multiplyRows(nodePose.row, parentWorld->row, rotationTranslation.row);
++        ::dao::port::multiplyRows(nodePose.row, parentWorld.row, rotationTranslation.row);
 +        ::dao::port::scalePose(worldMatrix.row, nodePose.row, localScale.x, localScale.y, localScale.z);
-+        ::dao::port::multiplyRows(modelSpaceMatrix.row, inverseObjectWorld->row, worldMatrix.row);
++        ::dao::port::multiplyRows(modelSpaceMatrix.row, inverseObjectWorld.row, worldMatrix.row);
 +        if (physicsMode == 1)
 +            inverseScale = 1.0f / owner->GetScale();
 +#else
-+        Math::Matrix4x4f scale, temp;
+         Math::Matrix4x4f scale;
          inverseScale = 1.0f / owner->GetScale();
          localTranslationSum.simd =
-             _mm_add_ps(_mm_add_ps(animationTranslation.simd, restTranslation.v), faceTranslation.simd);
-@@ -601,6 +610,7 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(Math::Matrix4x4f *pare
-         nodePose = *Math::Matrix4x4f::Multiply(&temp, parentWorld, &rotationTranslation);
-         worldMatrix = *Math::Matrix4x4f::Multiply(&temp, &nodePose, &scale);
-         modelSpaceMatrix = *Math::Matrix4x4f::Multiply(&temp, inverseObjectWorld, &worldMatrix);
+@@ -599,6 +608,7 @@ void GraphicsStructures::ObjectNode::UpdateWorldTransform(const Math::Matrix4x4f
+         nodePose = Math::Matrix4x4f::Multiply(parentWorld, rotationTranslation);
+         worldMatrix = Math::Matrix4x4f::Multiply(nodePose, scale);
+         modelSpaceMatrix = Math::Matrix4x4f::Multiply(inverseObjectWorld, worldMatrix);
 +#endif
      }
  
-     objectWorldMatrix = *objectWorld;
+     objectWorldMatrix = objectWorld;

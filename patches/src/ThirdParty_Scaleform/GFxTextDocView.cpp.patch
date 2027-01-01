@@ -1,8 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxTextDocView.cpp b/src/ThirdParty_Scaleform/GFxTextDocView.cpp
-index 7383fe69c1a0d1c4da39918c7d3ac617726132a7..2756456f4b5d812417672863251d6a971ca50c25 100644
+index bb48a1bb4fc01ec57ca3981af8ae21931dc67ac1..280a75ce0228755ccc8bb353a661c5e315092aba 100644
 --- a/src/ThirdParty_Scaleform/GFxTextDocView.cpp
 +++ b/src/ThirdParty_Scaleform/GFxTextDocView.cpp
-@@ -419,7 +419,7 @@ void GFxLineCursor::operator+=(UInt count)
+@@ -405,7 +405,7 @@ void GFxLineCursor::operator+=(UInt count)
          const UPInt textPos = CharIter.GetCurTextIndex() + pParagraph->GetStartIndex();
          if (textPos <= pComposStr->GetPosition() && textPos + count >= pComposStr->GetPosition())
          {

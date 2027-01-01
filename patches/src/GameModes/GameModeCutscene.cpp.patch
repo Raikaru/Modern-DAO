@@ -1,5 +1,5 @@
 diff --git a/src/GameModes/GameModeCutscene.cpp b/src/GameModes/GameModeCutscene.cpp
-index 63e72a08e64858651c5a1b69429c202877dcac29..019f2af6cb1a6f8b518e6a8701bd067b2b98fbe4 100644
+index 3ca2d8887c6923754a86bb6d73402eb97bcc6fad..7083190fd75689df6305df224275a2c7985db4ef 100644
 --- a/src/GameModes/GameModeCutscene.cpp
 +++ b/src/GameModes/GameModeCutscene.cpp
 @@ -5,7 +5,6 @@

@@ -1,5 +1,5 @@
 diff --git a/src/Input/DeviceStates.cpp b/src/Input/DeviceStates.cpp
-index 24ea62e59283f47e437f0bee42dbe31c0e160dcd..db8df214267de8e1949dba94785bd1c3853bb27f 100644
+index fe80f53de18f5a177e8d6a8df0b0ca060e864240..e47c62f8f9af2628c438d650491a45f5dea7bae4 100644
 --- a/src/Input/DeviceStates.cpp
 +++ b/src/Input/DeviceStates.cpp
 @@ -3,7 +3,7 @@

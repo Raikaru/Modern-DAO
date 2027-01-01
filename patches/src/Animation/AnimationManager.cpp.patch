@@ -1,5 +1,5 @@
 diff --git a/src/Animation/AnimationManager.cpp b/src/Animation/AnimationManager.cpp
-index fa652911f5338e3789dd566421895764fd3699ed..391942e41576a7fa8019c4c55aeb9f70b6ada6b0 100644
+index faedcd85cf102cc233ee4ae5c5843beabdef0e9f..b251e22f287c73c738185a78d70c6508837c2df0 100644
 --- a/src/Animation/AnimationManager.cpp
 +++ b/src/Animation/AnimationManager.cpp
 @@ -249,8 +249,8 @@ bool Animation::AnimationManager::ListTreeClips(const ECBase::ECString &treeName

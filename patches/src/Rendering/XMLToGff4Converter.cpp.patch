@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/XMLToGff4Converter.cpp b/src/Rendering/XMLToGff4Converter.cpp
-index 6b5c68f0d1fd49a48fc8af1d1d02c6e7d05161a8..cb9ba2ddd2ff43b5ac46f125b8fea21026d40e20 100644
+index f1fc96bda5a91be098f391c5c2b62478c554d840..5791b2538d0690318957ccab9d44793ff9499a6b 100644
 --- a/src/Rendering/XMLToGff4Converter.cpp
 +++ b/src/Rendering/XMLToGff4Converter.cpp
-@@ -494,10 +494,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookClothMesh(Mes
+@@ -495,10 +495,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookClothMesh(Mes
          desc.vertexFlags = 0;
      }
      desc.reserved30 = 0;
@@ -14,7 +14,7 @@ index 6b5c68f0d1fd49a48fc8af1d1d02c6e7d05161a8..cb9ba2ddd2ff43b5ac46f125b8fea210
  
      Physics::MemoryStream *stream = new Physics::MemoryStream();
      if (stream == 0)
-@@ -738,9 +735,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
+@@ -739,9 +736,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
          PhysicsManager::Get()->CookConvexMesh(&shape, stream);
          shape.triangles = 0;
          shape.points = 0;
@@ -25,7 +25,7 @@ index 6b5c68f0d1fd49a48fc8af1d1d02c6e7d05161a8..cb9ba2ddd2ff43b5ac46f125b8fea210
      }
      else
      {
-@@ -755,9 +750,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
+@@ -756,9 +751,7 @@ Physics::MemoryStream *GraphicsStructures::XMLToGff4Converter::CookPHYMeshShape(
          PhysicsManager::Get()->CookTriangleMesh(&shape, stream);
          shape.triangleIndices = 0;
          shape.vertices = 0;
@@ -36,7 +36,7 @@ index 6b5c68f0d1fd49a48fc8af1d1d02c6e7d05161a8..cb9ba2ddd2ff43b5ac46f125b8fea210
      }
      return stream;
  }
-@@ -1239,7 +1232,7 @@ template <> Gff4::FlatRef &WStringMap<Gff4::FlatRef>::operator[](const ECBase::E
+@@ -1240,7 +1233,7 @@ template <> Gff4::FlatRef &WStringMap<Gff4::FlatRef>::operator[](const ECBase::E
  {
      Map::iterator where = map.lower_bound(key);
      // VC8 map::operator[] compares the stored node key before dereferencing the checked iterator.
@@ -45,7 +45,7 @@ index 6b5c68f0d1fd49a48fc8af1d1d02c6e7d05161a8..cb9ba2ddd2ff43b5ac46f125b8fea210
          where = map.insert(where, Map::value_type(key, GraphicsStructures::NullRef()));
      return where->second;
  }
-@@ -2026,7 +2019,7 @@ void GraphicsStructures::XMLToGff4Converter::ReadXMLNodeCloth(XML_Document_Node
+@@ -2023,7 +2016,7 @@ void GraphicsStructures::XMLToGff4Converter::ReadXMLNodeCloth(XML_Document_Node
      unsigned int solverIterations = attr.empty() ? 5 : attr.WideToLong();
  
      attr = node->GetAttribute(L"WakeUpCounter", g_emptyString);

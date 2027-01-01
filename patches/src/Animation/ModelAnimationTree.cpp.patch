@@ -1,5 +1,5 @@
 diff --git a/src/Animation/ModelAnimationTree.cpp b/src/Animation/ModelAnimationTree.cpp
-index e2d639f01e5bf24e6c7d65b013871639f445caf1..d93d793c27ede20462e20266c9dd11c29db58416 100644
+index e9d7590bc248a90fb0bbeb8e68858d0fec07d1a8..3fcb195cf38e140afa3d1a573b6eb818b2927cd1 100644
 --- a/src/Animation/ModelAnimationTree.cpp
 +++ b/src/Animation/ModelAnimationTree.cpp
 @@ -161,6 +161,7 @@ bool ModelAnimationTree::StopNode(const wchar_t *name)

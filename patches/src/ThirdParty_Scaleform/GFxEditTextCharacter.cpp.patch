@@ -1,8 +1,8 @@
 diff --git a/src/ThirdParty_Scaleform/GFxEditTextCharacter.cpp b/src/ThirdParty_Scaleform/GFxEditTextCharacter.cpp
-index ace447da191ba21d728b7552d2e8800c0fe90f75..b55415eed8a474fdabb3b081df8f618bd85a49a5 100644
+index c9a848ff85c2a0aa956e816b267cbb0292a46246..63b8a5a83c83f7a3c4c9d900ed8b7f353caffb19 100644
 --- a/src/ThirdParty_Scaleform/GFxEditTextCharacter.cpp
 +++ b/src/ThirdParty_Scaleform/GFxEditTextCharacter.cpp
-@@ -1108,6 +1108,7 @@ void GFxEditTextCharacter::PropagateMouseEvent(const GFxEventId &id)
+@@ -1111,6 +1111,7 @@ void GFxEditTextCharacter::PropagateMouseEvent(const GFxEventId &id)
  
      const GFxMouseState *ms = movie->GetMouseState(MouseIndex(id));
      GPtr<GFxASCharacter> topMost = ms->GetTopmostEntity();
@@ -10,7 +10,7 @@ index ace447da191ba21d728b7552d2e8800c0fe90f75..b55415eed8a474fdabb3b081df8f618b
      if (topMost.GetPtr() != this)
      {
          if (pCSS && pCSS->pASStyleSheet && IsHtml() && pDocument->MayHaveUrl())
-@@ -1117,96 +1118,97 @@ void GFxEditTextCharacter::PropagateMouseEvent(const GFxEventId &id)
+@@ -1120,96 +1121,97 @@ void GFxEditTextCharacter::PropagateMouseEvent(const GFxEventId &id)
          }
          GFxTextEditorKit *editor = pDocument->GetEditorKit();
          if (!editor || !editor->IsMouseCaptured())
@@ -183,7 +183,7 @@ index ace447da191ba21d728b7552d2e8800c0fe90f75..b55415eed8a474fdabb3b081df8f618b
      GFxASCharacter::PropagateMouseEvent(id);
  }
  
-@@ -1587,64 +1589,71 @@ bool GFxEditTextCharacter::SetMember(GASEnvironment *envArg, const GASString &na
+@@ -1590,64 +1592,71 @@ bool GFxEditTextCharacter::SetMember(GASEnvironment *env, const GASString &name,
  
              pDocument->DisableSoftShadow();
  
@@ -191,114 +191,114 @@ index ace447da191ba21d728b7552d2e8800c0fe90f75..b55415eed8a474fdabb3b081df8f618b
 -            pShadow->ShadowOffsets.clear();
 -            pShadow->TextOffsets.clear();
 -
--            const char *pVar = strPtrVar;
--            GTL::garray<GPointF> *offsetsVar = 0;
--            while (*pVar)
+-            const char *p = strPtr;
+-            GTL::garray<GPointF> *offsets = 0;
+-            while (*p)
 +            bool parsed = false;
 +            while (!parsed)
              {
--                if (*pVar == 's' || *pVar == 'S')
+-                if (*p == 's' || *p == 'S')
 -                {
--                    offsetsVar = &pShadow->ShadowOffsets;
--                    pVar++;
+-                    offsets = &pShadow->ShadowOffsets;
+-                    p++;
 -                }
--                else if (*pVar == 't' || *pVar == 'T')
+-                else if (*p == 't' || *p == 'T')
 -                {
--                    offsetsVar = &pShadow->TextOffsets;
--                    pVar++;
+-                    offsets = &pShadow->TextOffsets;
+-                    p++;
 -                }
--                else if (*pVar == '{' && offsetsVar)
+-                else if (*p == '{' && offsets)
 +                pShadow->ShadowOffsets.clear();
 +                pShadow->TextOffsets.clear();
 +
-+                const char *pVar = strPtrVar;
-+                GTL::garray<GPointF> *offsetsVar = 0;
++                const char *p = strPtr;
++                GTL::garray<GPointF> *offsets = 0;
 +                bool valid = true;
-+                while (valid && *pVar)
++                while (valid && *p)
                  {
--                    char pnVar[24];
--                    pVar++;
--                    const char *qVar = pVar;
--                    while (*qVar && *qVar != ',')
--                        qVar++;
--                    if (!*qVar || qVar - pVar > 23)
-+                    if (*pVar == 's' || *pVar == 'S')
+-                    char pn[24];
+-                    p++;
+-                    const char *q = p;
+-                    while (*q && *q != ',')
+-                        q++;
+-                    if (!*q || q - p > 23)
++                    if (*p == 's' || *p == 'S')
                      {
--                        strPtrVar = pShadow->ShadowStyleStr.ToCStr();
+-                        strPtr = pShadow->ShadowStyleStr.ToCStr();
 -                        goto reset;
-+                        offsetsVar = &pShadow->ShadowOffsets;
-+                        pVar++;
++                        offsets = &pShadow->ShadowOffsets;
++                        p++;
 +                    }
-+                    else if (*pVar == 't' || *pVar == 'T')
++                    else if (*p == 't' || *p == 'T')
 +                    {
-+                        offsetsVar = &pShadow->TextOffsets;
-+                        pVar++;
++                        offsets = &pShadow->TextOffsets;
++                        p++;
                      }
--                    memcpy(pnVar, pVar, qVar - pVar);
--                    pnVar[qVar - pVar] = 0;
--                    Float xVar = Float(GASValue(envArg->CreateString(pnVar)).ToNumber(envArg) * 20.0);
--                    qVar++;
--                    pVar = qVar;
-+                    else if (*pVar == '{' && offsetsVar)
+-                    memcpy(pn, p, q - p);
+-                    pn[q - p] = 0;
+-                    Float x = Float(GASValue(env->CreateString(pn)).ToNumber(env) * 20.0);
+-                    q++;
+-                    p = q;
++                    else if (*p == '{' && offsets)
 +                    {
-+                        char pnVar[24];
-+                        pVar++;
-+                        const char *qVar = pVar;
-+                        while (*qVar && *qVar != ',')
-+                            qVar++;
-+                        if (!*qVar || qVar - pVar > 23)
++                        char pn[24];
++                        p++;
++                        const char *q = p;
++                        while (*q && *q != ',')
++                            q++;
++                        if (!*q || q - p > 23)
 +                        {
-+                            strPtrVar = pShadow->ShadowStyleStr.ToCStr();
++                            strPtr = pShadow->ShadowStyleStr.ToCStr();
 +                            valid = false;
 +                            continue;
 +                        }
-+                        memcpy(pnVar, pVar, qVar - pVar);
-+                        pnVar[qVar - pVar] = 0;
-+                        Float xVar = Float(GASValue(envArg->CreateString(pnVar)).ToNumber(envArg) * 20.0);
-+                        qVar++;
-+                        pVar = qVar;
++                        memcpy(pn, p, q - p);
++                        pn[q - p] = 0;
++                        Float x = Float(GASValue(env->CreateString(pn)).ToNumber(env) * 20.0);
++                        q++;
++                        p = q;
  
--                    while (*qVar && *qVar != '}')
-+                        while (*qVar && *qVar != '}')
-+                            qVar++;
-+                        if (!*qVar || qVar - pVar > 23)
+-                    while (*q && *q != '}')
++                        while (*q && *q != '}')
++                            q++;
++                        if (!*q || q - p > 23)
 +                        {
-+                            strPtrVar = pShadow->ShadowStyleStr.ToCStr();
++                            strPtr = pShadow->ShadowStyleStr.ToCStr();
 +                            valid = false;
 +                            continue;
 +                        }
-+                        memcpy(pnVar, pVar, qVar - pVar);
-+                        pnVar[qVar - pVar] = 0;
-+                        Float yVar = Float(GASValue(envArg->CreateString(pnVar)).ToNumber(envArg) * 20.0);
-                         qVar++;
--                    if (!*qVar || qVar - pVar > 23)
-+                        pVar = qVar;
++                        memcpy(pn, p, q - p);
++                        pn[q - p] = 0;
++                        Float y = Float(GASValue(env->CreateString(pn)).ToNumber(env) * 20.0);
+                         q++;
+-                    if (!*q || q - p > 23)
++                        p = q;
 +
-+                        offsetsVar->push_back(GPointF(xVar, yVar));
++                        offsets->push_back(GPointF(x, y));
 +                    }
 +                    else
                      {
-                         strPtrVar = pShadow->ShadowStyleStr.ToCStr();
+                         strPtr = pShadow->ShadowStyleStr.ToCStr();
 -                        goto reset;
 +                        valid = false;
                      }
--                    memcpy(pnVar, pVar, qVar - pVar);
--                    pnVar[qVar - pVar] = 0;
--                    Float yVar = Float(GASValue(envArg->CreateString(pnVar)).ToNumber(envArg) * 20.0);
--                    qVar++;
--                    pVar = qVar;
+-                    memcpy(pn, p, q - p);
+-                    pn[q - p] = 0;
+-                    Float y = Float(GASValue(env->CreateString(pn)).ToNumber(env) * 20.0);
+-                    q++;
+-                    p = q;
 -
--                    offsetsVar->push_back(GPointF(xVar, yVar));
+-                    offsets->push_back(GPointF(x, y));
                  }
 -                else
 -                {
--                    strPtrVar = pShadow->ShadowStyleStr.ToCStr();
+-                    strPtr = pShadow->ShadowStyleStr.ToCStr();
 -                    goto reset;
 -                }
 -            }
  
 +                parsed = valid;
 +            }
-             if (*strPtrVar)
-                 pShadow->ShadowStyleStr = envArg->CreateString(strPtrVar);
+             if (*strPtr)
+                 pShadow->ShadowStyleStr = env->CreateString(strPtr);
              return true;

@@ -1,5 +1,5 @@
 diff --git a/src/GUI/FloatyLayer.cpp b/src/GUI/FloatyLayer.cpp
-index 8bb91d2eaae0b24f4e59197a508866953e5c29ea..9c9abd1cdc5c517ca0b8adf1fdcb4db74cabcdee 100644
+index c7d306d414c4a8ea1787b90ff88008a2cae77098..bc903f41fcb37223728a7adcc060657d47159ed1 100644
 --- a/src/GUI/FloatyLayer.cpp
 +++ b/src/GUI/FloatyLayer.cpp
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 8bb91d2eaae0b24f4e59197a508866953e5c29ea..9c9abd1cdc5c517ca0b8adf1fdcb4db7
  #include "FloatyLayer.h"
  #include "GUI/GUIManager.h"
  #include "GUI/ScaleformManager.h"
-@@ -221,7 +222,7 @@ float FloatyLayer::CalcDistanceScale(float distance)
+@@ -227,7 +228,7 @@ float FloatyLayer::CalcDistanceScale(float distance)
      static float s_scaleFar = 0.6666667f; // 0x00C00B20
      static float s_depthFar = 30.0f;      // 0x00C00B24
      float d = Math::InverseLerp(distance, s_depthNear, s_depthFar);
@@ -17,7 +17,7 @@ index 8bb91d2eaae0b24f4e59197a508866953e5c29ea..9c9abd1cdc5c517ca0b8adf1fdcb4db7
      return Math::Lerp(d, s_scaleNear, s_scaleFar);
  }
  
-@@ -235,7 +236,7 @@ float FloatyLayer::CalcNearScale(float distance)
+@@ -241,7 +242,7 @@ float FloatyLayer::CalcNearScale(float distance)
      static float s_valueFar = 1.0f;  // 0x00C00B30
      static float s_depthFar = 7.0f;  // 0x00C00B34
      float d = Math::InverseLerp(distance, s_depthNear, s_depthFar);

@@ -1,5 +1,5 @@
 diff --git a/src/ThirdParty_Scaleform/GFxMovieRoot.cpp b/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
-index 7dad11885a475c88438de1fa112f4e75df84c118..36935c833ca907d282f8ad3abc710fd9601a1109 100644
+index 3fb9dd6c73a986298cd11a4ebd6718e47e0d7d6f..167b5e4db1fc8877be6cb548d25151da900e9528 100644
 --- a/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
 +++ b/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
 @@ -1339,45 +1339,27 @@ UInt GFxMovieRoot::HandleEvent(const GFxEvent &event)

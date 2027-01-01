@@ -1,5 +1,5 @@
 diff --git a/src/Scripting/CVirtualMachine.cpp b/src/Scripting/CVirtualMachine.cpp
-index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc608f2c92 100644
+index efeb862bc61d31b03469ad4942dd07d6293a1bff..c83105ea0236321876e4e55d2d8bcac87702d762 100644
 --- a/src/Scripting/CVirtualMachine.cpp
 +++ b/src/Scripting/CVirtualMachine.cpp
 @@ -1,7 +1,11 @@
@@ -38,7 +38,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
          return true;
      }
      return false;
-@@ -501,6 +510,7 @@ int CVirtualMachine::StackPushObject(int value)
+@@ -501,6 +510,7 @@ int CVirtualMachine::StackPushObject(unsigned int value)
  }
  
  // FUNCTION: 0x00A2D9C0
@@ -54,7 +54,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
  
  // FUNCTION: 0x00A2DA80 ECBase::ECDynArray<char>::At
  // FUNCTION: 0x00A2DAB0 ECBase::ECDynArray<ECBase::ECString *>::At
-@@ -1452,6 +1463,7 @@ static inline short ReadBE16(const unsigned char *code, const int &pc, int offse
+@@ -1439,6 +1450,7 @@ static inline short ReadBE16(const unsigned char *code, const int &pc, int offse
      return static_cast<short>(((code + pc)[offset] << 8) ^ (code + pc)[offset + 1]);
  }
  
@@ -62,7 +62,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
  static inline bool SingleStepping(const ResumeRecord *state)
  {
      const ResumeRecord &step = *state;
-@@ -1471,10 +1483,16 @@ static inline bool StopBeforeInstruction(int curPc, ResumeRecord *extra, int sta
+@@ -1458,10 +1470,16 @@ static inline bool StopBeforeInstruction(int curPc, ResumeRecord *extra, int sta
      }
      return false;
  }
@@ -79,7 +79,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
      int startLine = 0;
      int startDepth = 0;
      if (extra && extra->dbg && SingleStepping(extra))
-@@ -1482,13 +1500,20 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
+@@ -1469,13 +1487,20 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
          startLine = extra->dbg->FindLine(*pc, 0);
          startDepth = returnDepth;
      }
@@ -100,7 +100,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
          {
              return Scripting::VMError::IPOutOfCodeSegment;
          }
-@@ -1502,6 +1527,10 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
+@@ -1489,6 +1514,10 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
          int opcode = static_cast<signed char>(codeBytes[*pc]);
          int subtype = static_cast<signed char>(codeBytes[*pc + 1]);
  
@@ -111,7 +111,7 @@ index 15d6d2a032ca93a2addc5bc638c24e6853d44f78..66fbdfba1e8d00906e6d8f112ade8dbc
          if (profiling)
          {
              Clock::Microseconds();
-@@ -1790,7 +1819,9 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
+@@ -1777,7 +1806,9 @@ int CVirtualMachine::RunScriptChunk(int *pc, unsigned char *code, int codeSize,
                  {
                      return 0;
                  }

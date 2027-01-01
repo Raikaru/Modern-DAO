@@ -1,8 +1,8 @@
 diff --git a/src/Game/CRules.cpp b/src/Game/CRules.cpp
-index 935c2f38e6563fb4d373bf2040f6f30cbfb56bdc..78a90076429308e5c0a71289e43f24c42381aca5 100644
+index 88edcfc2be050f736be5b745b5cf16ac2dec0f5a..222c571593a57865fccdcf9936ce0910a2735e39 100644
 --- a/src/Game/CRules.cpp
 +++ b/src/Game/CRules.cpp
-@@ -8,8 +8,6 @@
+@@ -9,8 +9,6 @@
  
  // GdaStore expands one level of _Erase in DeleteIndexedTables. Preserve normal inlining for range erase.
  typedef Map<unsigned int, M2DA *>::Tree IndexedTableTree;

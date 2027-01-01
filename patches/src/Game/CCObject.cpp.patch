@@ -1,8 +1,8 @@
 diff --git a/src/Game/CCObject.cpp b/src/Game/CCObject.cpp
-index a5de3459434496a371aa8f029388b8e44a01634c..26cdda53b41823e445613f81dcfbea73feb56854 100644
+index 2508bc4aa448923ca7884c6a79d49bb47d16d9da..c24f172c5fc5db2a9df58118d5273a09e77aa5d6 100644
 --- a/src/Game/CCObject.cpp
 +++ b/src/Game/CCObject.cpp
-@@ -103,7 +103,11 @@ extern unsigned char g_objectGlowEnabled;
+@@ -105,7 +105,11 @@ extern unsigned char g_objectGlowEnabled;
  // no unwinding state for the string temporary around the call.
  template <>
  SmartData::Attribute<ECBase::ECString, SmartData::NoMemberLookup, SmartData::ExternalStorage,
@@ -14,43 +14,43 @@ index a5de3459434496a371aa8f029388b8e44a01634c..26cdda53b41823e445613f81dcfbea73
  
  template <class T> inline void DeleteAndClear(T *&ptr)
  {
-@@ -832,7 +836,13 @@ void CCObject::UpdateFade()
+@@ -823,7 +827,13 @@ void CCObject::UpdateFade()
+         return;
      float alpha = GetAppliedFade();
      EclipseGame *game = EclipseGame::Get();
-     EC::ITimer *t = game->renderTimer;
 +#ifdef DAO_LINUX_ENGINE
 +    // At 400 FPS a frame lasts 2.5 ms. Rounding every step down to 2 ms
 +    // stretches a half-second fade to 625 ms. Keep the fractional part.
-+    const float dt = t->GetDeltaSeconds() * 1000.0f;
++    const float deltaMs = game->renderTimer->GetDeltaSeconds() * 1000.0f;
 +#else
-     unsigned int dt = t->GetDeltaMilliseconds();
+     unsigned int deltaMs = game->renderTimer->GetDeltaMilliseconds();
 +#endif
      if (visibilityTarget == 1)
      {
          if (alpha >= GetFadeTargetAlpha())
-@@ -1376,13 +1386,10 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
+@@ -1349,13 +1359,10 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
          return 1;
      }
-     AnimBase *ab = animBase;
--    if (ab->GetAnimationState(animId) == 1)
-+    const bool finished = ab->GetAnimationState(animId) == 1 || ab->GetAnimationState(animId) == 2;
+     AnimBase *animation = animBase;
+-    if (animation->GetAnimationState(animId) == 1)
++    const bool finished = animation->GetAnimationState(animId) == 1 || animation->GetAnimationState(animId) == 2;
 +    if (finished)
      {
 -        goto fade;
 -    }
--    if (ab->GetAnimationState(animId) == 2)
+-    if (animation->GetAnimationState(animId) == 2)
 -    {
 -        goto fade;
-+        return FadeOutFinishedAnimation(rec);
++        return FadeOutFinishedAnimation(eventRecord);
      }
      if (animId == GetPlayingAnimation())
      {
-@@ -1401,8 +1408,6 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
-         rm->runWithoutClip = 0;
+@@ -1374,8 +1381,6 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
+         rootMotion->runWithoutClip = 0;
      }
      return 1;
 -fade:
--    return FadeOutFinishedAnimation(rec);
+-    return FadeOutFinishedAnimation(eventRecord);
  }
  
  // FUNCTION: 0x00696D20

@@ -1,5 +1,5 @@
 diff --git a/src/Data/TokenPath.cpp b/src/Data/TokenPath.cpp
-index 34e73123161405053ed34c43bc0549f1e46316b7..b39339e77dbcecaf8474985fae9da21fb7b1c054 100644
+index 40e8748654cb6eb83fd52af08baea36bbd62f509..15547019483fc5ee3e1c9b5fcc228cfac2916c12 100644
 --- a/src/Data/TokenPath.cpp
 +++ b/src/Data/TokenPath.cpp
 @@ -5,6 +5,9 @@
@@ -13,11 +13,11 @@ index 34e73123161405053ed34c43bc0549f1e46316b7..b39339e77dbcecaf8474985fae9da21f
      unsigned found = source.find(sep, 0);
      while (found != 0xffffffff)
 @@ -14,7 +17,7 @@ void SmartData::TokenPath::SplitText(const ECBase::ECString &source, wchar_t sep
-             int n = count;
-             if (n < 9)
+             int index = count;
+             if (index < 9)
              {
 -                const Segment segment = {pos, found - pos};
 +                const Segment segment = {static_cast<int>(pos), static_cast<int>(found - pos)};
-                 segments[n] = segment;
+                 segments[index] = segment;
                  ++count;
              }

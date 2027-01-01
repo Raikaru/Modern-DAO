@@ -1,5 +1,5 @@
 diff --git a/src/World/CRoom.cpp b/src/World/CRoom.cpp
-index 328bb41565c1064b77adc6d9089f48ed85b9f750..4677fc9ebd0d70b54a20241d627f6d5ab63a2d89 100644
+index a2f94ee88e75eb0b7836a1118c78cf923667f939..2d0f77c48ab28811e39cdcd51253fe6f90b6578b 100644
 --- a/src/World/CRoom.cpp
 +++ b/src/World/CRoom.cpp
 @@ -63,20 +63,6 @@ extern CClientExoApp *g_clientExoApp;
@@ -27,17 +27,17 @@ index 328bb41565c1064b77adc6d9089f48ed85b9f750..4677fc9ebd0d70b54a20241d627f6d5a
      int placed = 0;
      for (unsigned int i = 0; i < count; ++i)
      {
--        if (TakeObject(this, i, scene))
+-        if (TakeObject(this, i, objects))
 +        bool available = pendingObjects[i] != 0;
 +        if (available == true)
 +        {
-+            delete scene[i];
-+            scene[i] = pendingObjects[i];
-+            scene[i]->SetRoom(this);
-+            scene[i]->SetFlagBits(0x8000);
++            delete objects[i];
++            objects[i] = pendingObjects[i];
++            objects[i]->SetRoom(this);
++            objects[i]->SetFlagBits(0x8000);
 +            pendingObjects[i] = 0;
 +        }
 +        if (available)
          {
              ++placed;
-             layout->scene->PlaceModelObject(scene[i], this, &placements[i]);
+             layout->scene->PlaceModelObject(objects[i], this, &placements[i]);

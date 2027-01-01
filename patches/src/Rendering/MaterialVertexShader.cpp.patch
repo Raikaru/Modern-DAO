@@ -1,10 +1,10 @@
 diff --git a/src/Rendering/MaterialVertexShader.cpp b/src/Rendering/MaterialVertexShader.cpp
-index 7c95671828cf527fd6c1df67d7beaf4f1925f5b2..90fe03321a66c30cb9e59aae3fec07bbb5d361c4 100644
+index aa010e4218f7448439e1508d539fc14585a91628..1a57c95942d6825c91a9979c12239e1d75799062 100644
 --- a/src/Rendering/MaterialVertexShader.cpp
 +++ b/src/Rendering/MaterialVertexShader.cpp
-@@ -83,3 +83,20 @@ Graphics::MaterialVertexShader::MaterialVertexShader(const ECBase::ECString *n)
+@@ -83,3 +83,20 @@ Graphics::MaterialVertexShader::MaterialVertexShader(const ECBase::ECString *nam
+     : MaterialShader(name, 1), deviceShader(0)
  {
-     deviceShader = 0;
  }
 +#if defined(DAO_LINUX_ENGINE)
 +

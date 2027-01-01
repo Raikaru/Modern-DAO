@@ -1,5 +1,5 @@
 diff --git a/src/World/ChunkManager.cpp b/src/World/ChunkManager.cpp
-index 9442954acf844b065c37095dda3f2e782684f350..ef96b89ac8cc1bbd9d11dbec45242050a28ea13c 100644
+index 2f78630e5682664b7305b7398d2aec07ad353025..d084d0e81e22e3f1249ecf6a0353f5f3c8b9202e 100644
 --- a/src/World/ChunkManager.cpp
 +++ b/src/World/ChunkManager.cpp
 @@ -51,7 +51,7 @@
@@ -11,7 +11,7 @@ index 9442954acf844b065c37095dda3f2e782684f350..ef96b89ac8cc1bbd9d11dbec45242050
  #include "Game/ScriptConstants.h"
  
  extern ECBase::ECString g_emptyString;
-@@ -766,7 +766,7 @@ template <> inline EC::ChunkViewer **ECBase::ECDynArray<EC::ChunkViewer *>::Begi
+@@ -739,7 +739,7 @@ template <> inline EC::ChunkViewer **ECBase::ECDynArray<EC::ChunkViewer *>::Begi
  void EC::ChunkManager::Update()
  {
      s_instance = this;

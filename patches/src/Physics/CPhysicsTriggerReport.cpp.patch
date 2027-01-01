@@ -1,5 +1,5 @@
 diff --git a/src/Physics/CPhysicsTriggerReport.cpp b/src/Physics/CPhysicsTriggerReport.cpp
-index c33ab5bad8ea71b4bb38bc2b39959c294e9614e2..be02271623dd244e74b630fa1e4606720bab55ea 100644
+index b26c9e9ec4b4940d708355374367b2940107c13c..500440b51754b02f23f0e6ba4ee32c5e77a51cc7 100644
 --- a/src/Physics/CPhysicsTriggerReport.cpp
 +++ b/src/Physics/CPhysicsTriggerReport.cpp
 @@ -3,10 +3,10 @@
@@ -13,47 +13,47 @@ index c33ab5bad8ea71b4bb38bc2b39959c294e9614e2..be02271623dd244e74b630fa1e460672
 -#include "Physics/PhysicsUserRecord.h"
  
  // FUNCTION: 0x007E96B0
- void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned int flags,
-@@ -21,11 +21,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
-             a->ReadShape();
+ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *trigger, unsigned int flags,
+@@ -21,11 +21,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *trigger, unsi
+             trigger->ReadShape();
              b->ReadShape();
              CClientExoApp *app = g_clientExoApp;
 -            unsigned int oid = Physics::GetActorObjectId(b->actor);
 +            unsigned int oid = b->ObjectId();
-             CCPlaceable *pl = app->GetPlaceableById(oid);
-             if (pl != 0)
+             CCPlaceable *placeable = app->GetPlaceableById(oid);
+             if (placeable != 0)
              {
--                CCObject *pv = Physics::GetControllerUser(a->actor);
-+                CCObject *pv = a->ControllerUser();
-                 if (pv != 0)
+-                CCObject *object = Physics::GetControllerUser(trigger->actor);
++                CCObject *object = trigger->ControllerUser();
+                 if (object != 0)
                  {
-                     pl->RaiseTrapTriggeredEvent(pv->CGameObject_data.Get(), &b->linearVelocity.xyzw);
-@@ -37,11 +37,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
+                     placeable->RaiseTrapTriggeredEvent(object->CGameObject_data.Get(), &b->linearVelocity.xyzw);
+@@ -37,11 +37,11 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *trigger, unsi
          {
-             a->ReadShape();
+             trigger->ReadShape();
              b->ReadShape();
--            CCObject *pv = Physics::GetControllerUser(a->actor);
-+            CCObject *pv = a->ControllerUser();
-             if (pv != 0)
+-            CCObject *object = Physics::GetControllerUser(trigger->actor);
++            CCObject *object = trigger->ControllerUser();
+             if (object != 0)
              {
                  CClientExoApp *app = g_clientExoApp;
--                CCPlaceable *pl = app->GetPlaceableById(Physics::GetActorObjectId(b->actor));
-+                CCPlaceable *pl = app->GetPlaceableById(b->ObjectId());
-                 if (pl != 0 && pl->baseType == 1 && pl->doorMoving == 0)
+-                CCPlaceable *placeable = app->GetPlaceableById(Physics::GetActorObjectId(b->actor));
++                CCPlaceable *placeable = app->GetPlaceableById(b->ObjectId());
+                 if (placeable != 0 && placeable->baseType == 1 && placeable->doorMoving == 0)
                  {
-                     pv->OnPositionChanged(&pv->position, 1);
-@@ -62,12 +62,10 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *a, unsigned i
-         a->ReadShape();
+                     object->OnPositionChanged(&object->position, 1);
+@@ -62,12 +62,10 @@ void CPhysicsTriggerReport::OnTrigger(Physics::TriggerEventObjImp *trigger, unsi
+         trigger->ReadShape();
          b->ReadShape();
          CClientExoApp *app = g_clientExoApp;
--        CCPlaceable *pl = app->GetPlaceableById(Physics::GetActorObjectId(a->actor));
-+        CCPlaceable *pl = app->GetPlaceableById(a->ObjectId());
-         if (pl == 0)
+-        CCPlaceable *placeable = app->GetPlaceableById(Physics::GetActorObjectId(trigger->actor));
++        CCPlaceable *placeable = app->GetPlaceableById(trigger->ObjectId());
+         if (placeable == 0)
              return;
 -        if (b->actor == 0)
 -            return;
--        CCObject *pv = Physics::GetControllerUser(b->actor);
-+        CCObject *pv = b->ControllerUser();
-         if (pv == 0)
+-        CCObject *object = Physics::GetControllerUser(b->actor);
++        CCObject *object = b->ControllerUser();
+         if (object == 0)
              return;
-         unsigned int id = pv->CGameObject_data.Get();
+         unsigned int id = object->CGameObject_data.Get();

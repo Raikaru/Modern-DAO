@@ -1,5 +1,5 @@
 diff --git a/src/Game/EffectList.cpp b/src/Game/EffectList.cpp
-index 09206046ca5bbde58b5bc16e2e2f6766b3d7f115..a1f4518ae8ab939e7c6fdde77e7876995bf16017 100644
+index c6bb8070b9fcfbfb1887b10795910f9642b2edfd..17c0e9dbd95ab378c88381d39a4bb459d6a80c4b 100644
 --- a/src/Game/EffectList.cpp
 +++ b/src/Game/EffectList.cpp
 @@ -15,7 +15,7 @@

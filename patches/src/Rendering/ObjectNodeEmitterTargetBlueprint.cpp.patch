@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/ObjectNodeEmitterTargetBlueprint.cpp b/src/Rendering/ObjectNodeEmitterTargetBlueprint.cpp
-index 53cfd696c0b3cccfa65e99b2ad570fff408324be..b2202ed04f6992c2ca9a3a89829cec441a200f99 100644
+index 8a677e2e6bf87d865817631738df7bc0f96049a6..9ee6d7fbf8536c0a9c65aebb5f75182bd3a2ea94 100644
 --- a/src/Rendering/ObjectNodeEmitterTargetBlueprint.cpp
 +++ b/src/Rendering/ObjectNodeEmitterTargetBlueprint.cpp
-@@ -23,7 +23,7 @@
+@@ -24,7 +24,7 @@
  // FUNCTION: 0x005B0A90
  unsigned GraphicsStructures::ObjectNodeEmitterTargetBlueprint::GetNodeSize()
  {

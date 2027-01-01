@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MorphBuilderXML.cpp b/src/Rendering/MorphBuilderXML.cpp
-index c55bad0300e3d1736c108256da0ff2f3cc0aaa87..bef68814fab64c072321d78dcc4f8813ea82d691 100644
+index d5610aaa7e1dbb7f264ff909e8834b286c48cfd2..991e91b5edac7b2cbfbd91aeecc28407602406b2 100644
 --- a/src/Rendering/MorphBuilderXML.cpp
 +++ b/src/Rendering/MorphBuilderXML.cpp
 @@ -1,7 +1,8 @@
@@ -18,9 +18,9 @@ index c55bad0300e3d1736c108256da0ff2f3cc0aaa87..bef68814fab64c072321d78dcc4f8813
          for (unsigned i = 0; i < n; ++i)
 -            values.v.m128_f32[i] = TransformBuilder_data[i];
 +            ::dao::port::lanes(values.v)[i] = TransformBuilder_data[i];
-         Math::VectorUA4f q(&values.x);
-         rotation.x = q.x;
-         rotation.y = q.y;
+         Math::VectorUA4f quaternion(&values.x);
+         rotation.x = quaternion.x;
+         rotation.y = quaternion.y;
 @@ -207,12 +208,7 @@ XMLParser3000::XMLNodeBuilder *GraphicsStructures::MaterialObjectInstancePropert
          list[attributeMap->size() * 2] = 0;
          if (!attributeMap->empty())
@@ -33,5 +33,5 @@ index c55bad0300e3d1736c108256da0ff2f3cc0aaa87..bef68814fab64c072321d78dcc4f8813
 -            Online::NameValueMap::Cursor cursor(first, true);
 +            Online::NameValueMap::Cursor cursor(attributeMap->begin(), true);
              const wchar_t **output = list;
-             do
+             for (; cursor.second; output += 2)
              {

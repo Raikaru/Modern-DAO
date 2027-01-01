@@ -1,5 +1,5 @@
 diff --git a/src/World/EclipseUmbraScene.cpp b/src/World/EclipseUmbraScene.cpp
-index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0f2f4b7e1 100644
+index e847b1a4bc199fd3f68c833b1aaa1dc872e83622..02377e727f0d0a0ddcc5aab107e66c915407f1d2 100644
 --- a/src/World/EclipseUmbraScene.cpp
 +++ b/src/World/EclipseUmbraScene.cpp
 @@ -1,4 +1,7 @@
@@ -10,7 +10,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
  #include "Renderer/EclipseUmbraScene.h"
  #include "Umbra/Camera.h"
  #include "Umbra/Cell.h"
-@@ -23,13 +26,23 @@
+@@ -24,13 +27,23 @@
  #include "Math/Vector3.h"
  #include "Math/Vector3f.h"
  #include "Renderer/EclipseUmbraCommander.h"
@@ -35,16 +35,16 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
  typedef ECBase::ECList<GraphicsStructures::Object *> SceneObjectList;
  
  typedef ECBase::ECDynArray<Graphics::IRenderableNode *> RenderableNodes;
-@@ -59,7 +72,7 @@ unsigned __int64 EclipseUmbraScene::s_nonOpaquePassMask;
+@@ -60,7 +73,7 @@ unsigned __int64 EclipseUmbraScene::s_nonOpaquePassMask;
  } // namespace Renderer
  
  // FUNCTION: 0x004662D0
--void Renderer::EclipseUmbraScene::Inverse(Umbra::Matrix4x4 &out, const Math::Matrix4x4f &in)
-+void Renderer::EclipseUmbraScene::Inverse(::dao::port::visibility::Transform &out, const Math::Matrix4x4f &in)
+-void Renderer::EclipseUmbraScene::Inverse(Umbra::Matrix4x4 &out, const Umbra::Matrix4x4 &in)
++void Renderer::EclipseUmbraScene::Inverse(::dao::port::visibility::Transform &out, const Umbra::Matrix4x4 &in)
  {
-     const float m30 = in.m[12];
-     const float m31 = in.m[13];
-@@ -166,23 +179,12 @@ void EclipseUmbraScene::ClearObjectVisibleFlag(Graphics::IBaseObject *object)
+     const float m30 = in.d3d.m[3][0];
+     const float m31 = in.d3d.m[3][1];
+@@ -167,23 +180,12 @@ void EclipseUmbraScene::ClearObjectVisibleFlag(Graphics::IBaseObject *object)
      object->ClearFlagBits(0x20);
  }
  
@@ -73,7 +73,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
  }
  
  // FUNCTION: 0x00466880
-@@ -197,8 +199,9 @@ void EclipseUmbraScene::BuildSceneDatabase()
+@@ -198,8 +200,9 @@ void EclipseUmbraScene::BuildSceneDatabase()
      } commander;
  
      Eclipse::IGraphicsInternal *graphics = g_graphics;
@@ -85,31 +85,30 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
  }
  
  // FUNCTION: 0x00466930
-@@ -249,7 +252,8 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
-     Vector3f f = Vector3::Normalized(forward);
-     Vector3f r = Vector3::Normalized(up.Cross(f));
-     Vector3f u = f.Cross(r);
+@@ -250,7 +253,8 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *view)
+     Vector3f forwardAxis = Vector3::Normalized(forward);
+     Vector3f rightAxis = Vector3::Normalized(up.Cross(forwardAxis));
+     Vector3f upAxis = forwardAxis.Cross(rightAxis);
 -    Umbra::Matrix4x4 inverse;
-+    auto view = ::dao::port::visibility::bind(*camera, *umbraCommander);
++    auto query = ::dao::port::visibility::bind(*camera, *umbraCommander);
 +    ::dao::port::visibility::Transform inverse;
      Math::Matrix4x4f matrix;
-     matrix.SetRow(0, Math::Vector4f(r.x, u.x, f.x, 0));
-     matrix.SetRow(1, Math::Vector4f(r.y, u.y, f.y, 0));
-@@ -259,40 +263,21 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
-     {
-         Math::Matrix4x4f copy = matrix;
-         Inverse(inverse, copy);
--        camera->setCameraToCellMatrix(inverse);
-+        view.pose(inverse);
-     }
-     float nearPlane = cam->GetNear() < 0.0001f ? 0.0001f : cam->GetNear();
-     float farPlane = 10.0 > cam->GetFar() ? 10.0f : cam->GetFar();
-     float width = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m00);
-     float height = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m11);
+     matrix.SetRow(0, Math::Vector4f(rightAxis.x, upAxis.x, forwardAxis.x, 0));
+     matrix.SetRow(1, Math::Vector4f(rightAxis.y, upAxis.y, forwardAxis.y, 0));
+@@ -258,39 +262,21 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *view)
+     Vector3f translation(-position.Dot(rightAxis), -position.Dot(upAxis), -position.Dot(forwardAxis));
+     matrix.SetRow(3, Math::Vector4f(translation.x, translation.y, translation.z, 1));
+     Inverse(inverse, ToUmbraMatrix(matrix));
+-    camera->setCameraToCellMatrix(inverse);
++    query.pose(inverse);
+     float nearPlane = view->GetNear() < 0.0001f ? 0.0001f : view->GetNear();
+     float farPlane = 10.0 > view->GetFar() ? 10.0f : view->GetFar();
+     float width = ProjectionSpan(view->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m00);
+     float height = ProjectionSpan(view->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m11);
 -    Umbra::Frustum frustum;
-     if (cam->IsOrthogonal())
+     if (view->IsOrthogonal())
      {
--        OrthogonalCamera *orthogonal = cam->AsOrthogonalCamera();
+         OrthogonalCamera *orthogonal = view->AsOrthogonalCamera();
 -        frustum.ortho = 1;
 -        frustum.left = orthogonal->left;
 -        frustum.right = orthogonal->right;
@@ -117,9 +116,9 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
 -        frustum.bottom = orthogonal->top;
 -        frustum.farPlane = fabs(orthogonal->farDistance);
 -        frustum.nearPlane = fabs(orthogonal->nearDistance);
-+        auto *ortho = cam->AsOrthogonalCamera();
-+        view.projection(::dao::port::visibility::orthographic(ortho->left, ortho->right, ortho->top, ortho->bottom,
-+                                                             fabs(ortho->nearDistance), fabs(ortho->farDistance)));
++        query.projection(::dao::port::visibility::orthographic(
++            orthogonal->left, orthogonal->right, orthogonal->top, orthogonal->bottom, fabs(orthogonal->nearDistance),
++            fabs(orthogonal->farDistance)));
      }
      else
 -    {
@@ -132,17 +131,17 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
 -        frustum.farPlane = farPlane;
 -    }
 -    camera->setFrustum(frustum);
--    int flags = 0;
+-    int properties = 0;
 -    if (g_rendererSceneEnabled)
--        flags = 3;
+-        properties = 3;
 -    Eclipse::IGraphicsInternal *graphics = g_graphics;
--    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), flags, 1.0f, 1.0f);
-+        view.projection(::dao::port::visibility::perspective(width, height, nearPlane, farPlane));
-+    view.viewport(g_graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), g_rendererSceneEnabled != 0);
+-    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), properties, 1.0f, 1.0f);
++        query.projection(::dao::port::visibility::perspective(width, height, nearPlane, farPlane));
++    query.viewport(g_graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), g_rendererSceneEnabled != 0);
  }
  
  // FUNCTION: 0x00466EB0
-@@ -352,17 +337,32 @@ bool EclipseUmbraScene::ApplyCutoffToNode(Graphics::IRenderableNode *node)
+@@ -351,17 +337,32 @@ bool EclipseUmbraScene::ApplyCutoffToNode(Graphics::IRenderableNode *node)
  // FUNCTION: 0x00467000
  void EclipseUmbraScene::ClearObjectsVisibleFlag()
  {
@@ -175,7 +174,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
      if (renderingSuspended != 1)
      {
          viewCamera = view;
-@@ -370,9 +370,9 @@ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
+@@ -369,9 +370,9 @@ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
          view->GetPosition(&viewPosition.x);
          ClearObjectsVisibleFlag();
          UpdateUmbraCamera(view);
@@ -187,7 +186,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
          umbraCommander->DrawVisibleOnDirectDriver();
      }
  }
-@@ -412,7 +412,7 @@ void EclipseUmbraScene::SetCutoff(float value, bool force)
+@@ -411,7 +412,7 @@ void EclipseUmbraScene::SetCutoff(float value, bool force)
                  UmbraBinding *binding = node->umbraBlock;
                  if (binding != 0 && binding->enabled)
                  {
@@ -196,7 +195,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
                  }
              }
          }
-@@ -440,7 +440,7 @@ void EclipseUmbraScene::SetMeshObjectsUmbraProperty0(bool value)
+@@ -439,7 +440,7 @@ void EclipseUmbraScene::SetMeshObjectsUmbraProperty0(bool value)
                      UmbraBinding *binding = (*begin)->umbraBlock;
                      if (binding != 0 && binding->enabled)
                      {
@@ -205,7 +204,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
                      }
                  }
              }
-@@ -473,7 +473,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+@@ -472,7 +473,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
  {
      GraphicsStructures::ObjectNodeEmitter **begin;
      GraphicsStructures::ObjectNodeEmitter **end;
@@ -214,7 +213,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
      const unsigned long &ticks = now - lastEmitterUpdate;
      const float milliseconds = ticks;
      const double secondsPerTick = 0.001f;
-@@ -489,7 +489,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+@@ -488,7 +489,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
          if (node->flags & 0x200)
              continue;
          UmbraBinding *binding = node->umbraBlock;
@@ -223,7 +222,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
          if (!object)
              continue;
          node->UpdateDistanceFade(fadeStep);
-@@ -558,16 +558,6 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+@@ -557,16 +558,6 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
  
  namespace Renderer
  {
@@ -240,7 +239,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
  // FUNCTION: 0x004675D0
  void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
  {
-@@ -582,13 +572,6 @@ void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
+@@ -581,13 +572,6 @@ void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
      UmbraBinding *binding = node->umbraBlock;
      if (binding != 0)
      {
@@ -254,7 +253,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
          delete node->umbraBlock;
          node->umbraBlock = 0;
      }
-@@ -601,8 +584,6 @@ void EclipseUmbraScene::RemoveObject(Graphics::IBaseObject *objectInterface)
+@@ -600,8 +584,6 @@ void EclipseUmbraScene::RemoveObject(Graphics::IBaseObject *objectInterface)
      unsigned int flags = object->GetFlags();
      if ((flags & 0x100) != 0 && object->umbraProxy != 0)
      {
@@ -263,7 +262,7 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
          delete object->umbraProxy;
          object->umbraProxy = 0;
          return;
-@@ -819,9 +800,9 @@ void EclipseUmbraScene::AddNode(Graphics::IRenderableNode *node)
+@@ -818,9 +800,9 @@ void EclipseUmbraScene::AddNode(Graphics::IRenderableNode *node)
          RemoveNode(node);
      }
      UmbraBinding *binding = new UmbraBinding();
@@ -273,10 +272,10 @@ index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0
 +    binding->shadowObject = visibility::adopt(secondary);
 +    binding->object = visibility::adopt(object);
 +    binding->model = visibility::adopt(model);
-     binding->enabled = enabled;
+     binding->enabled = occluder;
      node->umbraBlock = binding;
  }
-@@ -844,8 +825,8 @@ void EclipseUmbraScene::AddObject(Graphics::IBaseObject *objectInterface)
+@@ -843,8 +825,8 @@ void EclipseUmbraScene::AddObject(Graphics::IBaseObject *objectInterface)
          BindUser(first, 0, objectInterface);
          BindUser(second, 0, objectInterface);
          UmbraBinding *binding = new UmbraBinding();

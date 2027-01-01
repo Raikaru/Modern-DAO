@@ -1,5 +1,5 @@
 diff --git a/include/GraphicsStructures/ObjectNodeBone.h b/include/GraphicsStructures/ObjectNodeBone.h
-index 12a5ffc9ae8f11bd284b6234358357b422f33af4..0e1fc253eb9620f7b12803769e1f024f1e8bdefc 100644
+index 7823afc6f25cabf605305279a13baa0ac6b931ba..6e50ac09aefc340211df9e9e3a156857ae59521b 100644
 --- a/include/GraphicsStructures/ObjectNodeBone.h
 +++ b/include/GraphicsStructures/ObjectNodeBone.h
 @@ -7,6 +7,9 @@
@@ -12,7 +12,7 @@ index 12a5ffc9ae8f11bd284b6234358357b422f33af4..0e1fc253eb9620f7b12803769e1f024f
  
  namespace GraphicsStructures
  {
-@@ -25,7 +28,15 @@ class ObjectNodeBone : public ObjectNode
+@@ -26,7 +29,15 @@ class ObjectNodeBone : public ObjectNode
      // arguments and permits null (a custom convention; caller pops 12 bytes).
      static ObjectNodeBone *ConstructAt(void *where, Object *owner, ObjectNodeBlueprint *blueprint); // 0x005B0920
      Math::Matrix4x4f bindInverse;                                                                   // +0x180

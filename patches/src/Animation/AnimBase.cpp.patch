@@ -1,5 +1,5 @@
 diff --git a/src/Animation/AnimBase.cpp b/src/Animation/AnimBase.cpp
-index 680712fdfe458f0ab3443c692162538437d50ca2..a52a444a24264879e5b771e241c3a3e0899732a7 100644
+index ea416ed5d918578716e67f48663f6614197f4c45..5510ce684f8f03f4574c9845bc7cd423d6db5774 100644
 --- a/src/Animation/AnimBase.cpp
 +++ b/src/Animation/AnimBase.cpp
 @@ -1735,11 +1735,11 @@ void AnimBase::SetCurrentAnimationByName(const ECBase::ECString *name, float spe

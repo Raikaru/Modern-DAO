@@ -1,5 +1,5 @@
 diff --git a/include/CCObject.h b/include/CCObject.h
-index af345410680a0caaa68f82ca6e2baf531c25a168..8b046ffe1b6bd823f3d2faf583a778d1eb236fb7 100644
+index 77b56d4e9ffc700be23368b79cdb0ea4c9863bea..0353190677f8fd4dfa4ac0170c020022c75129db 100644
 --- a/include/CCObject.h
 +++ b/include/CCObject.h
 @@ -76,7 +76,7 @@ class CCObject : public CGameObject, public SmartData::SmartObject, public SEffe

@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MaterialPass.cpp b/src/Rendering/MaterialPass.cpp
-index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc79910c850 100644
+index 478c98836d7922ae2b5af61d4fcff34ab106d53d..b57d9ddc8a507cfa7fac167bf4b6329ab39fe575 100644
 --- a/src/Rendering/MaterialPass.cpp
 +++ b/src/Rendering/MaterialPass.cpp
 @@ -2,7 +2,14 @@
@@ -17,7 +17,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
  #include "Graphics/MaterialPass.h"
  #include "Graphics/MaterialPixelShader.h"
  #include "Graphics/MaterialShaderManager.h"
-@@ -372,13 +379,27 @@ void Graphics::MaterialPass::AssignParameterRegisters(ECBase::ECDynArray<Materia
+@@ -363,10 +370,24 @@ void Graphics::MaterialPass::AssignParameterRegisters(ECBase::ECDynArray<Materia
  // FUNCTION: 0x00504470
  void Graphics::MaterialParameterBlock::UploadConstantRanges(GraphicsDriver *device)
  {
@@ -32,20 +32,17 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
 +#else
      const unsigned int count = ranges.InlineSize();
 +#endif
-     unsigned int i = 0;
-     if (count > i)
+     for (unsigned int i = 0; i < count; ++i)
      {
-         do
-         {
 +#ifdef DAO_LINUX_ENGINE
-+            Range *range = &layout.ranges[i];
++        Range *range = &layout.ranges[i];
 +#else
-             Range *range = &ranges[i];
+         Range *range = &ranges[i];
 +#endif
-             device->SetShaderConstants(range->startRegister,
-                                        MaterialPass::s_parameterPoolBlock + range->slotOffset * 16 + parameterOffset,
-                                        range->count, range->vertexStage, range->floatFlag);
-@@ -531,6 +552,11 @@ bool Graphics::MaterialEffectPass::AddStage(const ECBase::ECString &name)
+         device->SetShaderConstants(range->startRegister,
+                                    MaterialPass::s_parameterPoolBlock + range->slotOffset * 16 + parameterOffset,
+                                    range->count, range->vertexStage, range->floatFlag);
+@@ -516,6 +537,11 @@ bool Graphics::MaterialEffectPass::AddStage(const ECBase::ECString &name)
  // FUNCTION: 0x00504F10
  void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialParam *> *parameters, bool vertex)
  {
@@ -57,7 +54,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
      // HACK(0x00504F10): the cursor layout is inferred. The stage reference keeps the vertex test in memory.
      struct ParameterCursor
      {
-@@ -655,6 +681,11 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
+@@ -640,6 +666,11 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
              {
                  // The executable leaves slotOffset unwritten for a split on the final parameter.
                  ParamRange finalRange;
@@ -69,7 +66,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
                  finalRange.startRegister = start;
                  finalRange.count = count;
                  finalRange.floatFlag = floatFlag;
-@@ -665,6 +696,15 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
+@@ -650,6 +681,15 @@ void Graphics::MaterialPass::BuildConstantRanges(ECBase::ECDynArray<MaterialPara
              }
          }
      }
@@ -85,7 +82,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
  }
  
  static inline unsigned short ResolveSamplerStage(Graphics::GraphicsDriver *driver, Graphics::MaterialPass *pass,
-@@ -789,6 +829,11 @@ void Graphics::MaterialPass::ResolveParameters()
+@@ -775,6 +815,11 @@ void Graphics::MaterialPass::ResolveParameters()
          }
      }
  
@@ -97,7 +94,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
      parameterRequests.Clear(false);
      artTextureParameters.Clear(false);
  
-@@ -1135,6 +1180,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
+@@ -1116,6 +1161,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
      block->Allocate(registers);
      block->owner = this;
  
@@ -105,7 +102,7 @@ index 0074c6075970238519ca917e9dd4e79bae07cf00..5015e827172f05ee12870015e93e8fc7
      unsigned n = vertexRanges.InlineSize();
      for (unsigned i = 0; i < n; ++i)
      {
-@@ -1147,6 +1193,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
+@@ -1128,6 +1174,7 @@ void Graphics::MaterialPass::InitParameterBlock(MaterialParameterBlock *block)
          const ParamRange &range = pixelRanges[i];
          block->AddRange(range.slotOffset, range.startRegister, range.count, range.floatFlag, false);
      }

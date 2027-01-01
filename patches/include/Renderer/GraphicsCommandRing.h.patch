@@ -1,5 +1,5 @@
 diff --git a/include/Renderer/GraphicsCommandRing.h b/include/Renderer/GraphicsCommandRing.h
-index 3289d4a1758a0ab4587583541ff5d44ddf28f254..8cab436ae2f407075fbe25cba6311104e228097e 100644
+index 7d06cb52505e50e7b7967f7160f3fab2871abb29..0a16c7c97ffdb133f2e8633f8a08cd9f362502db 100644
 --- a/include/Renderer/GraphicsCommandRing.h
 +++ b/include/Renderer/GraphicsCommandRing.h
 @@ -1,5 +1,13 @@
@@ -187,10 +187,10 @@ index 3289d4a1758a0ab4587583541ff5d44ddf28f254..8cab436ae2f407075fbe25cba6311104
      void PushBytes(const void *src, unsigned int size)
      {
 -        memcpy(writeCursor, src, size);
--        writeCursor = static_cast<char *>(writeCursor) + size;
+-        writeCursor = static_cast<unsigned char *>(writeCursor) + size;
 +        if (size)
 +            memcpy(writeCursor, src, size);
-+        writeCursor = static_cast<char *>(writeCursor) + Padded(size);
++        writeCursor = static_cast<unsigned char *>(writeCursor) + Padded(size);
 +    }
 +    void PushInt(int value) { PushBytes(&value, sizeof(value)); }
 +    // The fields have no padding between them, even for an unaligned
@@ -229,7 +229,14 @@ index 3289d4a1758a0ab4587583541ff5d44ddf28f254..8cab436ae2f407075fbe25cba6311104
 +        readCursor += sizeof(T) / 4;
 +        return value;
      }
-     unsigned int commandBuffer[0x180000]; // 0x600000 bytes of 32-bit words
+-    unsigned char buffer[0x600000]; // +0x00
+-    void *writeCursor;              // +0x600000
+-    void *readCursor;               // +0x600004
+-    unsigned char *bufferEnd;       // +0x600008, one past buffer
+-    int freeBytes;                  // +0x60000C
+-    volatile long pendingCommands;  // +0x600010
+-    char pad_600014[0x4];           // +0x600014 to the end, unproven
++    unsigned int buffer[0x180000]; // +0x00, 0x600000 bytes of 32-bit words
 +#ifdef DAO_LINUX_ENGINE
 +    bool reuseBindings = true;
 +    Bindings bindings;
@@ -248,13 +255,12 @@ index 3289d4a1758a0ab4587583541ff5d44ddf28f254..8cab436ae2f407075fbe25cba6311104
 +    std::condition_variable ready;
 +    std::condition_variable empty;
 +#else
-     void *writeCursor;                    // +0x600000
-     unsigned int *readCursor;             // +0x600004
-     unsigned int *bufferEnd;              // +0x600008, one past commandBuffer
-     int freeBytes;                        // +0x60000C
--    volatile long pendingCommands;        // +0x600010
++    void *writeCursor;                    // +0x600000
++    unsigned int *readCursor;             // +0x600004
++    unsigned int *bufferEnd;              // +0x600008, one past buffer
++    int freeBytes;                        // +0x60000C
 +    std::atomic<std::int32_t> pendingCommands{0}; // +0x600010 in Win32
-     char pad_600014[0x4];                 // +0x600014 to the end, unproven
++    char pad_600014[0x4];                 // +0x600014 to the end, unproven
 +#endif
  };
  } // namespace Renderer

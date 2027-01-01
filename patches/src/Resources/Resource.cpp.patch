@@ -1,8 +1,8 @@
 diff --git a/src/Resources/Resource.cpp b/src/Resources/Resource.cpp
-index 83a8ed973c32a7ddf9e49a9591dff7069d35fe6d..71ea7ccb0e7ae05f7153ec885fdde5dce20b640e 100644
+index a7b3e837b3ee3508bd4ead1bc41fe54152544d60..dbdfb82e609a807bb72e45f1cb2fd2a9c62a952d 100644
 --- a/src/Resources/Resource.cpp
 +++ b/src/Resources/Resource.cpp
-@@ -228,7 +228,7 @@ void Resource::StartLoad(int a, Multithreading::Task *b, bool wait)
+@@ -225,7 +225,7 @@ void Resource::StartLoad(int priority, Multithreading::Task *waiter, bool wait)
                  while (r == 1)
                  {
                      ECResMan::Manager()->Unlock();
@@ -11,7 +11,7 @@ index 83a8ed973c32a7ddf9e49a9591dff7069d35fe6d..71ea7ccb0e7ae05f7153ec885fdde5dc
                      ECResMan::Manager()->Lock(0);
                      r = other->UpdateLoadState();
                  }
-@@ -315,7 +315,7 @@ bool Resource::ReplaceBuffer(unsigned int length, unsigned int fileSize, unsigne
+@@ -312,7 +312,7 @@ bool Resource::ReplaceBuffer(unsigned int newLength, unsigned int newFileSize, u
      while (st == 1)
      {
          ECResMan::Manager()->Unlock();

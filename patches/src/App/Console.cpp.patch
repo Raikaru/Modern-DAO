@@ -1,8 +1,8 @@
 diff --git a/src/App/Console.cpp b/src/App/Console.cpp
-index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04b6de6c5b 100644
+index 4b0390b19c8d5ca706def4f9093696ae40e4fbb6..953bf1b0f978d4ecca9315fe682d8be4b5f8118f 100644
 --- a/src/App/Console.cpp
 +++ b/src/App/Console.cpp
-@@ -189,7 +189,7 @@ void Console::Console::PrintCompletions()
+@@ -184,7 +184,7 @@ void Console::Console::PrintCompletions()
  void Console::Console::ExtendToCommonPrefix()
  {
      unsigned int pos = inputLine.length();
@@ -11,7 +11,7 @@ index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04
      if (separator != ECBase::ECString::npos)
          pos -= separator + 1;
      bool more = true;
-@@ -224,13 +224,6 @@ void Console::Console::ExtendToCommonPrefix()
+@@ -219,13 +219,6 @@ void Console::Console::ExtendToCommonPrefix()
      } while (more);
  }
  
@@ -25,7 +25,7 @@ index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04
  static inline wchar_t ScanCharacter(const ECBase::ECString &text, unsigned index)
  {
      if (index <= text.size())
-@@ -238,13 +231,6 @@ static inline wchar_t ScanCharacter(const ECBase::ECString &text, unsigned index
+@@ -233,13 +226,6 @@ static inline wchar_t ScanCharacter(const ECBase::ECString &text, unsigned index
      return 0;
  }
  
@@ -39,7 +39,7 @@ index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04
  // FUNCTION: 0x00841660
  const ECBase::ECString &Console::Console::ExpandNestedCommands(const ECBase::ECString &text)
  {
-@@ -255,7 +241,11 @@ const ECBase::ECString &Console::Console::ExpandNestedCommands(const ECBase::ECS
+@@ -250,7 +236,11 @@ const ECBase::ECString &Console::Console::ExpandNestedCommands(const ECBase::ECS
          if (!IsNotTraceCommand(text))
          {
              s_result = text;
@@ -52,7 +52,7 @@ index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04
              return s_result;
          }
  
-@@ -292,7 +282,10 @@ const ECBase::ECString &Console::Console::ExpandNestedCommands(const ECBase::ECS
+@@ -287,7 +277,10 @@ const ECBase::ECString &Console::Console::ExpandNestedCommands(const ECBase::ECS
          ECBase::ECString tail = text.CheckedSubstring(start, ECBase::ECString::npos);
          output = output + tail;
          s_result = output;
@@ -64,7 +64,7 @@ index eb56405e3d1201861a8cbc8b030a2bf04fe87656..1e541dd61a222d1260903227d8918d04
      }
      return s_result;
  }
-@@ -477,7 +470,7 @@ const ECBase::ECString &Console::Console::ExecuteCommand(const ECBase::ECString
+@@ -471,7 +464,7 @@ const ECBase::ECString &Console::Console::ExecuteCommand(const ECBase::ECString
          ECBase::ECString name(work.CheckedSubstring(start, end - start));
  
          ECBase::ECString args;

@@ -1,5 +1,5 @@
 diff --git a/include/GameModeGUI.h b/include/GameModeGUI.h
-index 00adad0de18f5bddc062b2aa026cb3004e1151bf..6f8a50c6d5c0fddfe0d0f5fd446a844afcdc21eb 100644
+index 3a16be80fae9ecd823f628eb73d7d6467ff710da..1df927d0066518168482996ff3bac9822787a681 100644
 --- a/include/GameModeGUI.h
 +++ b/include/GameModeGUI.h
 @@ -47,6 +47,7 @@ class GameModeGUI : public GameMode

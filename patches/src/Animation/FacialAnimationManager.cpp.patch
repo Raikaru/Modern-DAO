@@ -1,5 +1,5 @@
 diff --git a/src/Animation/FacialAnimationManager.cpp b/src/Animation/FacialAnimationManager.cpp
-index c4a378bc7597607f5352727e98788bfadcd79cfe..1e2c7e9ec2c8930ec702ff79fe577251e3d94847 100644
+index a6da39974d691b2398eabea6854f7adeedafe581..c79cd168c7368bcb34af757ba7b77e2c3e57f7c2 100644
 --- a/src/Animation/FacialAnimationManager.cpp
 +++ b/src/Animation/FacialAnimationManager.cpp
 @@ -28,10 +28,12 @@ typedef ECBase::ECHashMap<ECBase::ECString, OC3Ent::Face::FxAnimSet *> FacialAni

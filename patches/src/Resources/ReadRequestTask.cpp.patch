@@ -1,13 +1,14 @@
 diff --git a/src/Resources/ReadRequestTask.cpp b/src/Resources/ReadRequestTask.cpp
-index 77dc2eda7bf8dd7841aec5906f445069c300aeaa..4a74a06b7abaa9de205333fc79ed4e3eff0f9f41 100644
+index 0a05c3312e977ceade7488d77e77831677ae74bf..2f1678b956dc0b180103fa63db48be0eea6d5fd9 100644
 --- a/src/Resources/ReadRequestTask.cpp
 +++ b/src/Resources/ReadRequestTask.cpp
-@@ -86,7 +86,7 @@ int ECResMan::ReadRequestTask::Execute(float dt)
+@@ -86,8 +86,7 @@ int ECResMan::ReadRequestTask::Execute(float dt)
          {
-             f = new ECFileAccess::FileAccess(this->name, kFileAccessRead, kFileOpenExisting, this->accessHint);
+             source = new ECFileAccess::FileAccess(this->name, kFileAccessRead, kFileOpenExisting, this->accessHint);
          }
--        if (f != 0 && f->handle != INVALID_HANDLE_VALUE && f->Seek(kFileSeekBegin, resource->offset, 0) != 0xffffffff)
-+        if (f != 0 && f->isOpen() && f->Seek(kFileSeekBegin, resource->offset, 0) != 0xffffffff)
+-        if (source != 0 && source->handle != INVALID_HANDLE_VALUE &&
+-            source->Seek(kFileSeekBegin, resource->offset, 0) != 0xffffffff)
++        if (source != 0 && source->isOpen() && source->Seek(kFileSeekBegin, resource->offset, 0) != 0xffffffff)
          {
              unsigned int size = resource->fileSize;
              resource->bytes = new unsigned char[size];

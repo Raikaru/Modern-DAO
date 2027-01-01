@@ -1,8 +1,8 @@
 diff --git a/src/GUI/GUIScreenshots.cpp b/src/GUI/GUIScreenshots.cpp
-index 9a1d1fb3414e256c1b1f896d87f841a9dc927e71..cb16a9c1f816203b4418ab16e1fa735396e643d7 100644
+index 10bba37ab0791479d4ec440980f8c7c07d061e24..c7084104a8ae773ebc411ffa60d8bc9b3f156f3a 100644
 --- a/src/GUI/GUIScreenshots.cpp
 +++ b/src/GUI/GUIScreenshots.cpp
-@@ -179,7 +179,7 @@ void GUI::GUIScreenshots::SaveChangedDescriptions()
+@@ -180,7 +180,7 @@ void GUI::GUIScreenshots::SaveChangedDescriptions()
          {
              ECFileAccess::PNGFileAccess png(basePath + *(*fileList)[i].GetValueAddress(), kFileAccessReadWrite,
                                              kFileOpenExisting, 2);
@@ -11,7 +11,7 @@ index 9a1d1fb3414e256c1b1f896d87f841a9dc927e71..cb16a9c1f816203b4418ab16e1fa7353
              {
                  png.WriteTextChunk(L"Description", *(*descriptions.GetValueAddress())[i].GetValueAddress());
              }
-@@ -345,7 +345,7 @@ void GUI::GUIScreenshots::RefreshData()
+@@ -346,7 +346,7 @@ void GUI::GUIScreenshots::RefreshData()
          {
              ECFileAccess::DirectoryEntry entry(it.second ? *it.first : files.defaultValue);
              ECFileAccess::PNGFileAccess png(dir + entry.name, kFileAccessRead, kFileOpenExisting, 2);

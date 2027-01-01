@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsControllerBox.cpp b/src/Physics/PhysicsControllerBox.cpp
-index 3c8333377eefb4e590fd5aeb9171b20e6e985eec..a7d5c86d6eb2581371e8646b3089d311c0313d53 100644
+index 11cf07df8e654b6f40eccbe47cd4bb20b01f2f6a..c68d9ff842c70d74057524978a3f9c9f8aeeff99 100644
 --- a/src/Physics/PhysicsControllerBox.cpp
 +++ b/src/Physics/PhysicsControllerBox.cpp
 @@ -2,6 +2,9 @@
@@ -50,25 +50,25 @@ index 3c8333377eefb4e590fd5aeb9171b20e6e985eec..a7d5c86d6eb2581371e8646b3089d311
 +    dao::bench::moves::stepOffset(shape, offset);
 +#endif
      PhysicsScene *s = scene;
-     m = PhysicsManager::Get();
-     m->Unlock();
-@@ -322,7 +337,15 @@ void Physics::PhysicsControllerCapsule::Move(const Math::Vector4f &displacement,
-         f.bits3 = 0;
-         scene->PushFilter(true, f, f);
-         scene->PushFilterOps(0, 0, 0);
+     PhysicsManager::Get()->Unlock();
+     s->mutex.Unlock();
+@@ -307,7 +322,15 @@ void Physics::PhysicsControllerCapsule::Move(const Math::Vector4f &displacement,
+         mask.bits3 = 0;
+         scene->PushFilter(true, mask, mask);
+         scene->PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
 +#ifdef DAO_CONTROLLER_RECORD
 +        dao::bench::moves::Capture capture(shape, scene->IsStaticPhysicsLoaded(), displacement, activeGroups,
 +                                          minDistance, sharpness, groupsMask);
 +        if (capture) capture.capsule(shape->getDebugPosition(), shape->getRadius(), shape->getHeight());
 +#endif
-         shape->move(ToNxVec3(&displacement.x), activeGroups, minDistance, collisionFlags, sharpness, &f);
+         shape->move(ToNxVec3(&displacement.x), activeGroups, minDistance, collisionFlags, sharpness, &mask);
 +#ifdef DAO_CONTROLLER_RECORD
 +        if (capture) capture.finish(shape->getDebugPosition(), collisionFlags);
 +#endif
          collidingDown = HasControllerFlag(collisionFlags, NXCC_COLLISION_DOWN);
          collidingSides = HasControllerFlag(collisionFlags, NXCC_COLLISION_SIDES);
          collidingUp = HasControllerFlag(collisionFlags, NXCC_COLLISION_UP);
-@@ -489,6 +512,9 @@ int Physics::PhysicsControllerBox::GetType()
+@@ -466,6 +489,9 @@ int Physics::PhysicsControllerBox::GetType()
  
  Physics::PhysicsControllerBox::~PhysicsControllerBox()
  {
@@ -78,7 +78,7 @@ index 3c8333377eefb4e590fd5aeb9171b20e6e985eec..a7d5c86d6eb2581371e8646b3089d311
  }
  
  // The remaining virtuals are identical to PhysicsControllerCapsule and folded by /OPT:ICF.
-@@ -524,6 +550,9 @@ void Physics::PhysicsControllerBox::SetStepOffset(float offset)
+@@ -501,6 +527,9 @@ void Physics::PhysicsControllerBox::SetStepOffset(float offset)
      PhysicsManager *m = PhysicsManager::Get();
      m->Lock(1);
      shape->setStepOffset(offset);
@@ -88,10 +88,10 @@ index 3c8333377eefb4e590fd5aeb9171b20e6e985eec..a7d5c86d6eb2581371e8646b3089d311
      PhysicsScene *s = scene;
      m = PhysicsManager::Get();
      m->Unlock();
-@@ -639,7 +668,15 @@ void Physics::PhysicsControllerBox::Move(const Math::Vector4f &displacement, uns
+@@ -616,7 +645,15 @@ void Physics::PhysicsControllerBox::Move(const Math::Vector4f &displacement, uns
          f.bits3 = 0;
          scene->PushFilter(true, f, f);
-         scene->PushFilterOps(0, 0, 0);
+         scene->PushFilterOps(NX_FILTEROP_AND, NX_FILTEROP_AND, NX_FILTEROP_AND);
 +#ifdef DAO_CONTROLLER_RECORD
 +        dao::bench::moves::Capture capture(shape, scene->IsStaticPhysicsLoaded(), displacement, activeGroups,
 +                                          minDistance, sharpness, groupsMask);

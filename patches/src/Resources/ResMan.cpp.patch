@@ -1,8 +1,8 @@
 diff --git a/src/Resources/ResMan.cpp b/src/Resources/ResMan.cpp
-index d6acc56fc946059064d0b6b48cdf93b56a16c762..661c5e9ee2cd84ab520ec75c341ea7a25549a841 100644
+index af5de2db060f60b1542c9b1efd5fa2add056b475..e54ce7d8c897a24d2c0e65ab9e6deb7bcd75a307 100644
 --- a/src/Resources/ResMan.cpp
 +++ b/src/Resources/ResMan.cpp
-@@ -16,7 +16,6 @@
+@@ -17,7 +17,6 @@
  
  extern unsigned int g_streamingThreadId;
  
@@ -10,7 +10,7 @@ index d6acc56fc946059064d0b6b48cdf93b56a16c762..661c5e9ee2cd84ab520ec75c341ea7a2
  
  typedef Core::ListQueue<ECResMan::ResourceSource *> SourceList;
  typedef ECBase::ECHashMap<ECBase::ECString, SourceList *> SourceTypeMap;
-@@ -247,7 +246,7 @@ Resource *ECResMan::ResMan::FindResource(const ECBase::ECString &name, int prior
+@@ -250,7 +249,7 @@ Resource *ECResMan::ResMan::FindResource(const ECBase::ECString &name, int prior
              if (wait)
              {
                  while (resource->UpdateLoadState() == 1)
@@ -19,7 +19,7 @@ index d6acc56fc946059064d0b6b48cdf93b56a16c762..661c5e9ee2cd84ab520ec75c341ea7a2
              }
              if (resource->source->Lock(false))
              {
-@@ -516,8 +515,6 @@ ECBase::ECDynArray<ECBase::ECString> *ECResMan::ResMan::RescanDirectorySources(
+@@ -513,8 +512,6 @@ ECBase::ECDynArray<ECBase::ECString> *ECResMan::ResMan::RescanDirectorySources(
  }
  
  // FUNCTION: 0x004C6A50 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString,int,ECBase::ECHashParams<ECBase::ECString>,std::allocator<std::pair<ECBase::ECString const ,int> >,0> >::insert
@@ -28,7 +28,7 @@ index d6acc56fc946059064d0b6b48cdf93b56a16c762..661c5e9ee2cd84ab520ec75c341ea7a2
  
  // FUNCTION: 0x004C7000 stdext::_Hash<ECResMan::RimEntry>::_Hash
  // FUNCTION: 0x004C77F0 ECBase::ECHashMap<ECBase::ECString, ECResMan::RimEntry>::ECHashMap
-@@ -953,7 +950,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
+@@ -950,7 +947,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
      {
          while (GetRimLoadState(name) == 1)
          {
@@ -37,7 +37,7 @@ index d6acc56fc946059064d0b6b48cdf93b56a16c762..661c5e9ee2cd84ab520ec75c341ea7a2
          }
          if (!gpu)
          {
-@@ -961,7 +958,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
+@@ -958,7 +955,7 @@ bool ECResMan::ResMan::LoadRim(const ECBase::ECString &name, bool async, Multith
              GpuRimName(&gpuName);
              while (GetRimLoadState(gpuName) == 1)
              {

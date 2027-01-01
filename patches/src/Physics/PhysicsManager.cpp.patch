@@ -1,5 +1,5 @@
 diff --git a/src/Physics/PhysicsManager.cpp b/src/Physics/PhysicsManager.cpp
-index 2afe184c58c2d1a8a9076fd32b8e9e635587c3ae..dc2975de7ba3b868a3be6ef2eba866a07654a798 100644
+index 46a19bf9f7609673edac02857b0650687bbeb181..ca8544b647ccd4daa56b55fa348d133cf640a927 100644
 --- a/src/Physics/PhysicsManager.cpp
 +++ b/src/Physics/PhysicsManager.cpp
 @@ -2,7 +2,9 @@
@@ -62,7 +62,7 @@ index 2afe184c58c2d1a8a9076fd32b8e9e635587c3ae..dc2975de7ba3b868a3be6ef2eba866a0
  }
  
  // FUNCTION: 0x00818E40
-@@ -380,7 +392,7 @@ void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *file, int
+@@ -377,7 +389,7 @@ void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *file, int
  }
  
  // FUNCTION: 0x008192C0
@@ -71,7 +71,7 @@ index 2afe184c58c2d1a8a9076fd32b8e9e635587c3ae..dc2975de7ba3b868a3be6ef2eba866a0
  {
      return ECMemory::ReallocateOrAllocate(memory, size);
  }
-@@ -409,7 +421,7 @@ bool Physics::PhysicsManager::Initialize(bool connectRemoteDebugger, bool buildG
+@@ -406,7 +418,7 @@ bool Physics::PhysicsManager::Initialize(bool connectRemoteDebugger, bool buildG
      sdk = NxCreatePhysicsSDK(NX_PHYSICS_SDK_VERSION, PhysicsAllocator::Get(), &errorStream, desc, &result);
      if (sdk != 0)
      {
@@ -80,7 +80,7 @@ index 2afe184c58c2d1a8a9076fd32b8e9e635587c3ae..dc2975de7ba3b868a3be6ef2eba866a0
          sdk->setParameter(NX_VISUALIZE_COLLISION_SHAPES, 1.0f);
          sdk->setParameter(NX_VISUALIZE_CLOTH_SLEEP, 1.0f);
          foundationSdk = NxGetFoundationSDK();
-@@ -501,3 +513,27 @@ EC::ITimer *Physics::PhysicsManager::GetTimer()
+@@ -498,3 +510,27 @@ EC::ITimer *Physics::PhysicsManager::GetTimer()
  {
      return timer;
  }

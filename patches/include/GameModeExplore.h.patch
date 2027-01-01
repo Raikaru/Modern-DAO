@@ -1,5 +1,5 @@
 diff --git a/include/GameModeExplore.h b/include/GameModeExplore.h
-index a5a1a74aae7934778d9c0a9d0a0b6aef37d0c2db..48ade025ec9574769a3830dc59b08d1f58d879aa 100644
+index 2465f00ba3c36fefc1e5a0310a0f414b2a63eb2b..99287c32179df706eae9b2802eb43979a1cd0942 100644
 --- a/include/GameModeExplore.h
 +++ b/include/GameModeExplore.h
 @@ -195,6 +195,7 @@ class GameModeExplore : public GameMode

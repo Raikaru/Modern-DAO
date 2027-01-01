@@ -1,8 +1,8 @@
 diff --git a/include/GraphicsStructures/ObjectNodeEmitterSpriteLinked.h b/include/GraphicsStructures/ObjectNodeEmitterSpriteLinked.h
-index d34947be68aa3b75acab96e0a035df666d823c91..68fdceb389d3294456e38944a56075aba023f0d2 100644
+index f355adffa2fe725c1c30a9c0698dec6525eda97a..e635fea4b78d88b389b060c667eb65160a92faaf 100644
 --- a/include/GraphicsStructures/ObjectNodeEmitterSpriteLinked.h
 +++ b/include/GraphicsStructures/ObjectNodeEmitterSpriteLinked.h
-@@ -12,6 +12,19 @@ extern unsigned int ParticleRandomSeedRibbon; // 0x00C32234, the ribbon's random
+@@ -15,6 +15,19 @@ extern unsigned int ParticleRandomSeedRibbon; // 0x00C32234, the ribbon's random
  template <class T> class ObjectNodeEmitterSpriteLinked : public ObjectNodeEmitterSprite<T>
  {
    public:

@@ -1,5 +1,5 @@
 diff --git a/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp b/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
-index a33e43f7d5aafec09efb50c93cbeeaad147adfbb..29eb4cb1662df0dd8b44da5f9358218ca7e2598e 100644
+index 4e18fd0a153d0b6ce7ce11af8d6ba9d6e68f3281..dad00226fa013ea0cc011e975ab838af2b9a9dae 100644
 --- a/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
 +++ b/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
 @@ -239,7 +239,7 @@ void GFxButtonCharacterDef::GFxSoundInfo::Read(GFxStream *stream)

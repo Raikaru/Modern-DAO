@@ -1,5 +1,5 @@
 diff --git a/include/ECResMan/ErfSource.h b/include/ECResMan/ErfSource.h
-index b7296133fbe48d080ccb5905cb56f8a3d6745492..2d252eb85bfa68e38b2984d26e5083cb4821ed07 100644
+index b25c6babfde221dd3ec699825e88c244028cdf20..7090fe46ffc3cd81fdef20e39b9f9b90bcdbb250 100644
 --- a/include/ECResMan/ErfSource.h
 +++ b/include/ECResMan/ErfSource.h
 @@ -4,6 +4,9 @@
@@ -14,7 +14,7 @@ index b7296133fbe48d080ccb5905cb56f8a3d6745492..2d252eb85bfa68e38b2984d26e5083cb
  class ECString;
 @@ -51,5 +54,9 @@ class ErfSource : public ResourceSource
      ECBase::ECDynArray<Resource> resources; // +0xBC
-     bool flag;                              // +0xCC
+     bool addedLooseResources;               // +0xCC; name inferred: Add sets it for a file the archive lacks
      char padCD[3];
 +#ifdef DAO_LINUX_ENGINE
 +    Resource *Find(ECBase::ECString *name) override;

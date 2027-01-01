@@ -1,5 +1,5 @@
 diff --git a/include/ECBase/ECString.h b/include/ECBase/ECString.h
-index 463ccb2bf8b22fbee970a55b194400ab177b5f9d..a7951d8e518542d4246f9e6b498e79a10fcc64b6 100644
+index e5e5707377bcde15cfcb75c769f6c12107f233d6..0941e481d17df20177ec38840a049ba24e9b74c5 100644
 --- a/include/ECBase/ECString.h
 +++ b/include/ECBase/ECString.h
 @@ -50,8 +50,8 @@ class ECString : public PoolString

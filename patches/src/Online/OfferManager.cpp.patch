@@ -1,5 +1,5 @@
 diff --git a/src/Online/OfferManager.cpp b/src/Online/OfferManager.cpp
-index f1d4226efc2616bf8ef1489d001986947f1aa4a0..cd5ccbfc3d4ecc4bb5ea74cb3269ace1c8708c1e 100644
+index 48bae36aaf6ffbdeafe000f51d980b205d71f6f4..62ff61a86ecc96c216bf7a62035913869336d805 100644
 --- a/src/Online/OfferManager.cpp
 +++ b/src/Online/OfferManager.cpp
 @@ -2,6 +2,7 @@
@@ -19,7 +19,7 @@ index f1d4226efc2616bf8ef1489d001986947f1aa4a0..cd5ccbfc3d4ecc4bb5ea74cb3269ace1
  #include "AddInItem.h"
  #include "PrereqItem.h"
  #include <tinyxml.h>
-@@ -181,28 +182,8 @@ template <> Offer *ECBase::ECDynArray<Offer>::At(unsigned int index)
+@@ -182,28 +183,8 @@ template <> Offer *ECBase::ECDynArray<Offer>::At(unsigned int index)
  // FUNCTION: 0x00498830
  void Offer::MarkStaleIfOlderThanADay()
  {
@@ -50,7 +50,7 @@ index f1d4226efc2616bf8ef1489d001986947f1aa4a0..cd5ccbfc3d4ecc4bb5ea74cb3269ace1
  }
  
  wchar_t *AddInItem::s_trimChars = L"\t\n ";
-@@ -255,48 +236,47 @@ Offer::Offer(const ECBase::ECString &p1, const ECBase::ECString &p2, const ECBas
+@@ -256,48 +237,47 @@ Offer::Offer(const ECBase::ECString &p1, const ECBase::ECString &p2, const ECBas
  }
  
  // FUNCTION: 0x00498130
@@ -114,7 +114,7 @@ index f1d4226efc2616bf8ef1489d001986947f1aa4a0..cd5ccbfc3d4ecc4bb5ea74cb3269ace1
      return result;
  }
  
-@@ -1592,7 +1572,7 @@ bool OfferManager::LoadOffers()
+@@ -1593,7 +1573,7 @@ bool OfferManager::LoadOffers()
  
      ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"offers.xml";
      TiXmlDocument doc;
@@ -123,7 +123,7 @@ index f1d4226efc2616bf8ef1489d001986947f1aa4a0..cd5ccbfc3d4ecc4bb5ea74cb3269ace1
      if (fp != 0)
      {
          loaded = doc.LoadFile(fp, TIXML_ENCODING_UNKNOWN);
-@@ -1698,3 +1678,7 @@ OfferManager::OfferManager()
+@@ -1699,3 +1679,7 @@ OfferManager::OfferManager()
      sourcesReleased = 0;
      unk9A = 0;
  }

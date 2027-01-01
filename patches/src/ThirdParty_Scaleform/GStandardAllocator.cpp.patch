@@ -1,39 +1,45 @@
 diff --git a/src/ThirdParty_Scaleform/GStandardAllocator.cpp b/src/ThirdParty_Scaleform/GStandardAllocator.cpp
-index 0341996d283782f334b61f231c5c5f55be8a4226..82c28dee0346abbb3666097395ce2378566c76ba 100644
+index bd09608aea3af326a5077d3bdaf5ce737ffe8c68..084a0680facf52857eb8a2571434f1fa58d8a911 100644
 --- a/src/ThirdParty_Scaleform/GStandardAllocator.cpp
 +++ b/src/ThirdParty_Scaleform/GStandardAllocator.cpp
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,8 @@
  // FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR /DWIN32 /DNDEBUG /D_WINDOWS
  #include "gfx/GTypes.h"
--#ifdef GFC_OS_WIN32
 +#if defined(_WIN32)
  #include <windows.h>
- #endif
- #ifdef GFC_OS_XBOX360
-@@ -65,7 +65,7 @@ GStandardBlockAllocator::GStandardBlockAllocator()
++#endif
+ #include <malloc.h>
+ #include "gfx/GStandardAllocator.h"
+ #include "gfx/GAllocator.h"
+@@ -55,19 +57,31 @@ GStandardBlockAllocator::GStandardBlockAllocator()
  // FUNCTION: 0x0041AA50
- void GStandardBlockAllocator::Free(void *memArg)
+ void GStandardBlockAllocator::Free(void *mem)
  {
--#ifdef GFC_OS_WIN32
 +#if defined(_WIN32)
-     ::VirtualFree(memArg, 0, MEM_RELEASE);
- #else
-     ::free(memArg);
-@@ -75,7 +75,7 @@ void GStandardBlockAllocator::Free(void *memArg)
+     ::VirtualFree(mem, 0, MEM_RELEASE);
++#else
++    ::free(mem);
++#endif
+ }
+ 
  // FUNCTION: 0x0041AA70
- void *GStandardBlockAllocator::Alloc(UPInt sizeArg)
+ void *GStandardBlockAllocator::Alloc(UPInt size)
  {
--#ifdef GFC_OS_WIN32
 +#if defined(_WIN32)
-     return ::VirtualAlloc(0, sizeArg, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
- #else
-     return ::malloc(sizeArg);
-@@ -85,7 +85,7 @@ void *GStandardBlockAllocator::Alloc(UPInt sizeArg)
+     return ::VirtualAlloc(0, size, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
++#else
++    return ::malloc(size);
++#endif
+ }
+ 
  // FUNCTION: 0x0041AA90
- void *GStandardBlockAllocator::Realloc(void *memArg, UPInt sizeArg)
+ void *GStandardBlockAllocator::Realloc(void *mem, UPInt size)
  {
--#ifdef GFC_OS_WIN32
 +#if defined(_WIN32)
-     return ::VirtualAlloc(memArg, sizeArg, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
- #else
-     return ::realloc(memArg, sizeArg);
+     return ::VirtualAlloc(mem, size, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
++#else
++    return ::realloc(mem, size);
++#endif
+ }
+ 
+ // FUNCTION: 0x0041B310

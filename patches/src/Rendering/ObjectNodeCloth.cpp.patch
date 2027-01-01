@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ObjectNodeCloth.cpp b/src/Rendering/ObjectNodeCloth.cpp
-index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef475c65bb8 100644
+index 87e4d477d840c87cafcf344787d8a19273c8a044..c1c1f4e5e93b917f2a8113524eda59ca93697120 100644
 --- a/src/Rendering/ObjectNodeCloth.cpp
 +++ b/src/Rendering/ObjectNodeCloth.cpp
 @@ -1,16 +1,11 @@
@@ -27,7 +27,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
  #include <new>
  #include <string.h>
  #include <utility>
-@@ -69,16 +65,22 @@ typedef ECBase::ECDynArray<RangePair> RangeVec;
+@@ -70,16 +66,22 @@ typedef ECBase::ECDynArray<RangePair> RangeVec;
  // FUNCTION: 0x00564E30 ECBase::ECDynArray<GraphicsStructures::ObjectNodeCloth::VertexRange>::ECDynArray
  // FUNCTION: 0x00564E90 ECBase::ECDynArray<GraphicsStructures::ObjectNodeCloth::VertexRange>::Resize(unsigned int)
  
@@ -53,7 +53,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
  }
  
  // FUNCTION: 0x00563510
-@@ -87,7 +89,8 @@ void GraphicsStructures::ObjectNodeCloth::UpdateBonePalette()
+@@ -88,7 +90,8 @@ void GraphicsStructures::ObjectNodeCloth::UpdateBonePalette()
      if (physicsCloth != 0)
      {
          Graphics::Batch *batch = GetDrawBatch();
@@ -63,7 +63,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      }
  }
  
-@@ -103,14 +106,16 @@ bool GraphicsStructures::ObjectNodeCloth::SetRestMesh(Graphics::GraphicsDriver *
+@@ -104,14 +107,16 @@ bool GraphicsStructures::ObjectNodeCloth::SetRestMesh(Graphics::GraphicsDriver *
  // FUNCTION: 0x00563570
  void GraphicsStructures::ObjectNodeCloth::EnableSimulation()
  {
@@ -82,7 +82,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      simulationEnabled = false;
  }
  
-@@ -120,9 +125,7 @@ void GraphicsStructures::ObjectNodeCloth::SetWindEnabled(bool enabled)
+@@ -121,9 +126,7 @@ void GraphicsStructures::ObjectNodeCloth::SetWindEnabled(bool enabled)
      windEnabled = enabled;
      if (!enabled && physicsCloth != 0)
      {
@@ -93,7 +93,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      }
  }
  
-@@ -137,38 +140,15 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
+@@ -138,38 +141,15 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
  {
      if (meshData != 0)
      {
@@ -140,7 +140,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
          hasUploadedSimulationResults = false;
      }
  }
-@@ -176,6 +156,8 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
+@@ -177,6 +157,8 @@ void GraphicsStructures::ObjectNodeCloth::ReleaseMeshData(Physics::MeshFootprint
  // FUNCTION: 0x005636D0
  void GraphicsStructures::ObjectNodeCloth::ReleaseRenderBuffers()
  {
@@ -149,7 +149,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      Graphics::GraphicsDriver *driver = Graphics::GetSubmitDriver();
      if (vertexBuffer != 0)
      {
-@@ -195,6 +177,7 @@ void GraphicsStructures::ObjectNodeCloth::FreeVertexDeclaration()
+@@ -196,6 +178,7 @@ void GraphicsStructures::ObjectNodeCloth::FreeVertexDeclaration()
      if (vertexDeclaration)
      {
          delete[] vertexDeclaration;
@@ -157,14 +157,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      }
  }
  
-@@ -250,13 +233,14 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(Math::Matrix4x4f
-                                                                Math::Matrix4x4f *c)
- {
-     ObjectNode::UpdateWorldTransform(a, matrix, c);
--    if (!physicsCloth)
-+    if (!physicsCloth || !matrix)
-     {
-         return;
+@@ -258,7 +241,8 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(const Math::Matri
      }
      if (physicsCloth->IsDynamic() || simulationEnabled)
      {
@@ -174,7 +167,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
          {
              return;
          }
-@@ -281,8 +265,10 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(Math::Matrix4x4f
+@@ -282,8 +266,10 @@ void GraphicsStructures::ObjectNodeCloth::UpdateWorldTransform(const Math::Matri
  // FUNCTION: 0x00563950
  void GraphicsStructures::ObjectNodeCloth::Update()
  {
@@ -186,7 +179,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      Math::Vector4f cameraOffset;
      Math::Vector4f windVector;
      Math::Vector4f position;
-@@ -294,7 +280,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+@@ -295,7 +281,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
      }
      *boundSphere = clothBounds;
  
@@ -195,7 +188,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      if (scene != 0)
      {
          cameraOffset.x = 0.0f;
-@@ -318,7 +304,8 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+@@ -319,7 +305,8 @@ void GraphicsStructures::ObjectNodeCloth::Update()
      }
  
      ObjectNode *node = this;
@@ -204,8 +197,8 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
 +        node->UpdateUmbraObjectBounds(umbraBlock->object);
      scale = clothBounds.radius;
      const Math::Vector4f scaleVector(scale, scale, scale);
-     Math::Matrix4x4f::FromQuaternionTranslationScale(&windWorldMatrix, &Quaternion::UnitW()->x, &clothBounds.center.x,
-@@ -336,7 +323,10 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+     Math::Matrix4x4f::FromQuaternionTranslationScale(&windWorldMatrix, *Quaternion::UnitW(), clothBounds.center,
+@@ -337,7 +324,10 @@ void GraphicsStructures::ObjectNodeCloth::Update()
          return;
      }
  
@@ -217,7 +210,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      {
          simulationResultsPending = true;
          simulationEnabled = false;
-@@ -358,19 +348,18 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+@@ -359,19 +349,18 @@ void GraphicsStructures::ObjectNodeCloth::Update()
      }
      owner->placeChanged = true;
      owner->transformsPending = true;
@@ -239,7 +232,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      position.x = 0.0f;
      position.y = 0.0f;
      position.z = 0.0f;
-@@ -385,10 +374,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+@@ -386,10 +375,7 @@ void GraphicsStructures::ObjectNodeCloth::Update()
          Math::Vector4f rotatedWind;
          windVector.v = Quaternion::RotateVector(&rotatedWind, &orientation, &windVector)->v;
      }
@@ -251,7 +244,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      simulationResultsPending = true;
  }
  
-@@ -396,13 +382,15 @@ void GraphicsStructures::ObjectNodeCloth::Update()
+@@ -397,13 +383,15 @@ void GraphicsStructures::ObjectNodeCloth::Update()
  bool GraphicsStructures::ObjectNodeCloth::CreateRenderBuffers(Physics::MeshFootprint *meshData)
  {
      ReleaseRenderBuffers();
@@ -269,7 +262,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
          vertexBuffer = dev->CreateVertexStream(0, meshData->maxVertices * vertexStride,
                                                 Graphics::UsageDynamic | Graphics::UsageWriteOnly, 1, 0, 0);
          indexBuffer = dev->CreateIndexStream(
-@@ -420,7 +408,11 @@ bool GraphicsStructures::ObjectNodeCloth::CreateRenderBuffers(Physics::MeshFootp
+@@ -421,7 +409,11 @@ bool GraphicsStructures::ObjectNodeCloth::CreateRenderBuffers(Physics::MeshFootp
  bool GraphicsStructures::ObjectNodeCloth::BuildVertexDeclaration(VertexElement *vertexElements)
  {
      FreeVertexDeclaration();
@@ -281,7 +274,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      vertexDeclaration = new VertexElement[count];
      if (vertexDeclaration == 0)
      {
-@@ -480,15 +472,26 @@ void GraphicsStructures::ObjectNodeCloth::CollectResourceFootprint(Graphics::Mem
+@@ -481,15 +473,26 @@ void GraphicsStructures::ObjectNodeCloth::CollectResourceFootprint(Graphics::Mem
  // FUNCTION: 0x005641B0
  bool GraphicsStructures::ObjectNodeCloth::CopyParentVertexData()
  {
@@ -314,7 +307,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
              unsigned int rangeCount = uvRanges.size();
              for (unsigned int i = 0; i < rangeCount; ++i)
              {
-@@ -511,24 +514,35 @@ static inline void *GetShadowForUpload(Graphics::RenderStream *stream, unsigned
+@@ -512,24 +515,35 @@ static inline void *GetShadowForUpload(Graphics::RenderStream *stream, unsigned
  // FUNCTION: 0x00564300
  void GraphicsStructures::ObjectNodeCloth::UploadSimulationResults()
  {
@@ -356,7 +349,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
          driver->UnlockBuffer(indexBuffer);
  
          hasUploadedSimulationResults = true;
-@@ -543,7 +557,7 @@ void GraphicsStructures::ObjectNodeCloth::Render(Renderer::RenderContext *contex
+@@ -544,7 +558,7 @@ void GraphicsStructures::ObjectNodeCloth::Render(Renderer::RenderContext *contex
      {
          UploadSimulationResults();
      }
@@ -365,7 +358,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      {
          UpdateBonePalette();
          materialInstance->Render(GetDrawBatch(), context, instanceCount);
-@@ -558,7 +572,7 @@ void GraphicsStructures::ObjectNodeCloth::RenderPasses(Renderer::RenderContext *
+@@ -559,7 +573,7 @@ void GraphicsStructures::ObjectNodeCloth::RenderPasses(Renderer::RenderContext *
      {
          UploadSimulationResults();
      }
@@ -374,7 +367,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      {
          materialInstance->RenderPasses(GetDrawBatch(), context, instanceCount, pass, index);
      }
-@@ -571,9 +585,9 @@ GraphicsStructures::ObjectNodeCloth::~ObjectNodeCloth()
+@@ -572,9 +586,9 @@ GraphicsStructures::ObjectNodeCloth::~ObjectNodeCloth()
      {
          physicsCloth->simulatableNode = 0;
      }
@@ -385,7 +378,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
  }
  
  // FUNCTION: 0x00564940
-@@ -629,10 +643,13 @@ bool GraphicsStructures::ObjectNodeCloth::CreateDrawBatch(Physics::MeshFootprint
+@@ -630,10 +644,13 @@ bool GraphicsStructures::ObjectNodeCloth::CreateDrawBatch(Physics::MeshFootprint
          elem.stride = meshData->verticesPosByteStride;
          ECBase::ECDynArray<Renderer::VertexStreamEntry> streams(0);
          streams.push_back(elem);
@@ -401,7 +394,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      }
      return false;
  }
-@@ -669,14 +686,15 @@ void GraphicsStructures::ObjectNodeCloth::CollectVertexRanges(VertexElement *ele
+@@ -670,14 +687,15 @@ void GraphicsStructures::ObjectNodeCloth::CollectVertexRanges(VertexElement *ele
      if (ranges->size() > 0)
      {
          std::sort(ranges->begin(), ranges->end(), std::less<RangePair>());
@@ -419,7 +412,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
          }
      }
  }
-@@ -690,7 +708,8 @@ static inline GraphicsStructures::VertexElement *GetVertexElements(const Graphic
+@@ -691,7 +709,8 @@ static inline GraphicsStructures::VertexElement *GetVertexElements(const Graphic
  Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
  {
      int normalOffset;
@@ -429,7 +422,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      {
          return 0;
      }
-@@ -704,16 +723,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
+@@ -705,16 +724,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
      }
  
      unsigned int restCount = restMesh->vertexCount;
@@ -476,7 +469,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      meshData->maxVertices = maxVertices;
      meshData->numVerticesPtr = new unsigned int(0);
  
-@@ -723,8 +768,7 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
+@@ -724,8 +769,7 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
      meshData->maxIndices = indexCount;
      meshData->numIndicesPtr = new unsigned int(0);
  
@@ -486,7 +479,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      {
          ReleaseMeshData(meshData);
          return 0;
-@@ -743,13 +787,9 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
+@@ -744,13 +788,9 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
          }
      }
  
@@ -501,7 +494,7 @@ index b5f76840acba9ecfd9296876a041918fa2074221..472c96f52410f165ba2bda35044baef4
      for (unsigned int v = 0; v < copyCount; ++v)
      {
          unsigned int rangeCount = uvRanges.size();
-@@ -770,22 +810,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
+@@ -771,22 +811,42 @@ Physics::MeshFootprint *GraphicsStructures::ObjectNodeCloth::CreateMeshData()
  // FUNCTION: 0x00565740
  void GraphicsStructures::ObjectNodeCloth::CreatePhysicsActors(Physics::PhysicsObject *physicsObject)
  {

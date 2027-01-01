@@ -1,8 +1,8 @@
 diff --git a/src/GameModes/GameModePregame.cpp b/src/GameModes/GameModePregame.cpp
-index f340d0e81afeccfe93936d3cbfe486e150f8ec35..d54773956591d253aaadeaafdb7865a5ee983cf0 100644
+index d120a793b66401da0a0d77d5df7d8a4a4fc32f4f..e6f6e5cbe148354142a6da044c5cf112e4b89b0f 100644
 --- a/src/GameModes/GameModePregame.cpp
 +++ b/src/GameModes/GameModePregame.cpp
-@@ -240,7 +240,7 @@ inline unsigned short GameMode::GetLoadKind()
+@@ -238,7 +238,7 @@ inline unsigned short GameMode::GetLoadKind()
  }
  
  // FUNCTION: 0x0064D260

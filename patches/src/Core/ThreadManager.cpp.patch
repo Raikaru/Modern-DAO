@@ -1,5 +1,5 @@
 diff --git a/src/Core/ThreadManager.cpp b/src/Core/ThreadManager.cpp
-index e7534043d5599cea330def609ea0619d6ee67145..28cf30cc8b3651d2226a273db595c69dc6320a39 100644
+index 028a75ea85f1c2af3d9ce560c9a3dbbcf58c1f9a..0739744dd9cc288921337cffc3ea500fc9f207b4 100644
 --- a/src/Core/ThreadManager.cpp
 +++ b/src/Core/ThreadManager.cpp
 @@ -2,33 +2,26 @@
@@ -145,7 +145,7 @@ index e7534043d5599cea330def609ea0619d6ee67145..28cf30cc8b3651d2226a273db595c69d
          if (i != 1)
              queueByKind[i] = 0;
 +#endif
-     unsigned count = taskQueues.InlineSize();
+     unsigned count = taskQueues.size();
      for (unsigned i = 0; i < count; ++i)
      {
 @@ -373,7 +377,7 @@ bool Multithreading::ThreadManager::DrainWorkerQueues()

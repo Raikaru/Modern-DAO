@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/MaterialStateManager.cpp b/src/Rendering/MaterialStateManager.cpp
-index 7ddc70f7bf955c67bc46d3abe2c8c4d5ec5bad4e..4025c42cdf673965ebd153f2c68cd6592d082997 100644
+index b911e58ac31e6f8da89af922ecb8b6a2820ac466..e70b3f51bc32cd2fc7afa2ab0c14c5d7580ee4bc 100644
 --- a/src/Rendering/MaterialStateManager.cpp
 +++ b/src/Rendering/MaterialStateManager.cpp
 @@ -189,6 +189,12 @@ void Graphics::MaterialStateManager::ApplyState(Multithreading::SynchSafePointer

@@ -1,5 +1,5 @@
 diff --git a/src/Game/SlotItemLocation.cpp b/src/Game/SlotItemLocation.cpp
-index 4ec19087fc55225e93dfea276901b71f0ecea55a..4b9db7495fa8f7e1f2ad469ea8434d623fa51e38 100644
+index 5516ef3afb75941e189bd7b3f1d2f1405961768f..895276a2cd7ce4c1b4af3016dea02d2346f10671 100644
 --- a/src/Game/SlotItemLocation.cpp
 +++ b/src/Game/SlotItemLocation.cpp
 @@ -6,14 +6,12 @@

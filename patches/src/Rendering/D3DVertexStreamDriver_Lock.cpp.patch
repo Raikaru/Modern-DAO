@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/D3DVertexStreamDriver_Lock.cpp b/src/Rendering/D3DVertexStreamDriver_Lock.cpp
-index 3172178b5adddca3853d3f3ffb6298ed82ea9ea4..885c79291e41ca585437fd56f16558455b9af279 100644
+index 67a0a04dc57c3e7c6d9f3553493782bdfbad03b0..746d47634dcd72a466073bb1d6e611cef27dc567 100644
 --- a/src/Rendering/D3DVertexStreamDriver_Lock.cpp
 +++ b/src/Rendering/D3DVertexStreamDriver_Lock.cpp
-@@ -242,11 +242,10 @@ void Graphics::MemoryFootprintTally::Add(const void *resource, int bytes)
+@@ -241,11 +241,10 @@ void Graphics::MemoryFootprintTally::Add(const void *resource, int bytes)
          else if (flags & 1)
              idx = 0;
      }

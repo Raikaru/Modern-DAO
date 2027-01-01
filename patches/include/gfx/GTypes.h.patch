@@ -1,8 +1,8 @@
 diff --git a/include/gfx/GTypes.h b/include/gfx/GTypes.h
-index ac699765ecff9bf74a4087fc8416178017497509..7a55573470581dfb2276153d490a4eb071ee906a 100644
+index 74149dc51a5414261abbf412ea717306379e47ff..9aaf0a0eb849b2b574c48e985af5af537de110b5 100644
 --- a/include/gfx/GTypes.h
 +++ b/include/gfx/GTypes.h
-@@ -300,8 +300,13 @@ typedef UInt8 UByte;
+@@ -71,8 +71,13 @@ typedef UInt8 UByte;
  typedef short SInt16;
  typedef unsigned short UInt16;
  
@@ -16,31 +16,3 @@ index ac699765ecff9bf74a4087fc8416178017497509..7a55573470581dfb2276153d490a4eb0
  
  typedef __int64 SInt64;
  typedef unsigned __int64 UInt64;
-@@ -362,8 +367,13 @@ typedef unsigned int UByte __attribute__((__mode__(__QI__)));
- typedef int SInt16 __attribute__((__mode__(__HI__)));
- typedef unsigned int UInt16 __attribute__((__mode__(__HI__)));
- 
-+#if defined(DAO_LINUX_ENGINE)
-+typedef int SInt32;
-+typedef unsigned int UInt32;
-+#else
- typedef long SInt32;
- typedef unsigned long UInt32;
-+#endif
- 
- typedef int SInt64 __attribute__((__mode__(__DI__)));
- typedef unsigned int UInt64 __attribute__((__mode__(__DI__)));
-@@ -431,8 +441,13 @@ typedef UInt8 UByte;
- typedef short SInt16;
- typedef unsigned short UInt16;
- 
-+#if defined(DAO_LINUX_ENGINE)
-+typedef int SInt32;
-+typedef unsigned int UInt32;
-+#else
- typedef long SInt32;
- typedef unsigned long UInt32;
-+#endif
- 
- typedef long long SInt64;
- typedef unsigned long long UInt64;

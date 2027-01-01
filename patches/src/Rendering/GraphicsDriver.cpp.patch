@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/GraphicsDriver.cpp b/src/Rendering/GraphicsDriver.cpp
-index 08db4b2dab0022d4ef2bb28522c88079b8f7ffe8..705fbc6bd3c4f9e26cc7cb2504babacfc973047d 100644
+index 8d4f2789a1adbfdfe84a70aa0c4e30b5d931ac69..3dc51dc1c54a2defbb7b9886f2a9547400f60c38 100644
 --- a/src/Rendering/GraphicsDriver.cpp
 +++ b/src/Rendering/GraphicsDriver.cpp
 @@ -1,6 +1,7 @@

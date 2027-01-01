@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ISceneInstance.cpp b/src/Rendering/ISceneInstance.cpp
-index 4cbc291be9072fe5e0cfcb46f09b6fc81ae08558..d448915b9a2b1a4e1f02f1648543045ebbbb2ab0 100644
+index 924f9975155d97374201d3fd9011e7e0bf9cbbca..85c2f5ee6a097c5cc4a590c592b6ad5b73887f2d 100644
 --- a/src/Rendering/ISceneInstance.cpp
 +++ b/src/Rendering/ISceneInstance.cpp
 @@ -1,7 +1,8 @@
@@ -56,7 +56,7 @@ index 4cbc291be9072fe5e0cfcb46f09b6fc81ae08558..d448915b9a2b1a4e1f02f1648543045e
          atmosphere->dirty = 1;
          atmosphere->Recompute(owner, 0.0f, airRefractiveIndex, 2.545e+25f, 0.0035f);
      }
-@@ -747,7 +752,7 @@ bool Graphics::ISceneInstance::SubmitOverlayRenderables(ICamera *target)
+@@ -747,7 +752,7 @@ bool Graphics::ISceneInstance::SubmitOverlayRenderables(ICamera *camera)
      unsigned int count = pendingObjects.InlineSize();
      if (count != 0)
      {

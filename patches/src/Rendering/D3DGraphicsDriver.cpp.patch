@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/D3DGraphicsDriver.cpp b/src/Rendering/D3DGraphicsDriver.cpp
-index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e85e0c03e0 100644
+index e11e8998b1a497f3eaf13ebead593e83f0ced227..884476fc707bbe7923f3633040c492d83e44bb39 100644
 --- a/src/Rendering/D3DGraphicsDriver.cpp
 +++ b/src/Rendering/D3DGraphicsDriver.cpp
 @@ -3,6 +3,9 @@
@@ -12,7 +12,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  #include "Graphics/Format.h"
  #include "Graphics/ResourcePool.h"
  #include "Graphics/RenderTargetDepth.h"
-@@ -32,6 +35,7 @@
+@@ -33,6 +36,7 @@
  #include "D3DDriver/D3DVertexStreamDriver.h"
  #include "D3DDriver/D3DViewport.h"
  #include "D3DDriver/ShaderMember.h"
@@ -20,7 +20,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  #include "ECBase/ECDynArray.h"
  #include "ECBase/ECString.h"
  #include "Eclipse/IGraphicsInternal.h"
-@@ -299,9 +303,10 @@ void D3DDriver::D3DGraphicsDriver::SetClearStencil(unsigned int value)
+@@ -300,9 +304,10 @@ void D3DDriver::D3DGraphicsDriver::SetClearStencil(unsigned int value)
  }
  
  // FUNCTION: 0x008685D0
@@ -33,15 +33,15 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  }
  
  // FUNCTION: 0x008685F0
-@@ -733,6 +738,7 @@ Graphics::TextureVolume *D3DDriver::D3DGraphicsDriver::CreateVolumeTextureFromMe
+@@ -734,6 +739,7 @@ Graphics::TextureVolume *D3DDriver::D3DGraphicsDriver::CreateVolumeTextureFromMe
      D3DXCreateVolumeTextureFromFileInMemoryEx(device, data, dataSize, width, height, depth, mips, flags, d3dFmt,
-                                               D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, colorKey, 0, 0, &tex);
+                                               D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, colorKey, 0, 0, &d3dTexture);
      unsigned elemSize = s_formatElementSize[formatIndex];
-+    if (!tex) return nullptr;
-     D3DTextureVolume *obj = new D3DTextureVolume(tex, width, height, depth, mips, d3dFmt, elemSize, this);
-     obj->SetFormat(formatIndex);
-     return obj;
-@@ -865,14 +871,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
++    if (!d3dTexture) return nullptr;
+     D3DTextureVolume *texture = new D3DTextureVolume(d3dTexture, width, height, depth, mips, d3dFmt, elemSize, this);
+     texture->SetFormat(formatIndex);
+     return texture;
+@@ -878,14 +884,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
      switch (depthMode)
      {
      case Graphics::RenderTargetDepthDevice: {
@@ -61,22 +61,22 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
          break;
      }
      case Graphics::RenderTargetDepthOwn: {
-@@ -895,10 +898,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
+@@ -908,10 +911,11 @@ Graphics::RenderTarget *D3DDriver::D3DGraphicsDriver::CreateTextureRenderTarget(
  
  // FUNCTION: 0x00869840
- void D3DDriver::D3DGraphicsDriver::StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst,
+ void D3DDriver::D3DGraphicsDriver::StretchRect(Graphics::RenderTarget *source, Graphics::RenderTarget *destination,
 -                                               const tagRECT *srcRect, const tagRECT *dstRect, int filter)
 +                                               const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int filter)
  {
--    device->StretchRect(static_cast<D3DRenderTarget *>(src)->GetColorSurface(), srcRect,
--                        static_cast<D3DRenderTarget *>(dst)->GetColorSurface(), dstRect,
+-    device->StretchRect(static_cast<D3DRenderTarget *>(source)->GetColorSurface(), srcRect,
+-                        static_cast<D3DRenderTarget *>(destination)->GetColorSurface(), dstRect,
 +    const NativeRect from(srcRect), to(dstRect);
-+    device->StretchRect(static_cast<D3DRenderTarget *>(src)->GetColorSurface(), from.get(),
-+                        static_cast<D3DRenderTarget *>(dst)->GetColorSurface(), to.get(),
++    device->StretchRect(static_cast<D3DRenderTarget *>(source)->GetColorSurface(), from.get(),
++                        static_cast<D3DRenderTarget *>(destination)->GetColorSurface(), to.get(),
                          static_cast<D3DTEXTUREFILTERTYPE>(samplerStateValueTable[filter]));
  }
  
-@@ -1087,19 +1091,10 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplaySettings(const CreationParameters *
+@@ -1101,19 +1105,10 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplaySettings(const CreationParameters *
  // FUNCTION: 0x00869BD0
  void D3DDriver::D3DGraphicsDriver::ApplyWindowStyle()
  {
@@ -100,7 +100,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  }
  
  // FUNCTION: 0x00869C30
-@@ -1178,9 +1173,10 @@ unsigned int D3DDriver::VertexElementSizeOf(int type)
+@@ -1192,9 +1187,10 @@ unsigned int D3DDriver::VertexElementSizeOf(int type)
  }
  
  // FUNCTION: 0x00869F30
@@ -112,8 +112,8 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
      D3DSURFACE_DESC desc;
      D3DPRESENT_PARAMETERS pp = {};
      IDirect3DSwapChain9 *swap;
-@@ -1306,11 +1302,6 @@ Graphics::IndexRenderStream *D3DDriver::D3DGraphicsDriver::CreateIndexStream(con
-     return new D3DIndexStreamDriver(ib, size, usage, fmt, initial, this);
+@@ -1319,11 +1315,6 @@ Graphics::IndexRenderStream *D3DDriver::D3DGraphicsDriver::CreateIndexStream(con
+     return new D3DIndexStreamDriver(buffer, size, usage, format, data, this);
  }
  
 -static inline float AspectCorrection(float displayWidth, float bufferWidth, float displayHeight, float bufferHeight)
@@ -124,7 +124,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  // FUNCTION: 0x0086A500
  void D3DDriver::D3DGraphicsDriver::UpdateAspectCorrection()
  {
-@@ -1319,26 +1310,9 @@ void D3DDriver::D3DGraphicsDriver::UpdateAspectCorrection()
+@@ -1332,26 +1323,9 @@ void D3DDriver::D3DGraphicsDriver::UpdateAspectCorrection()
      const CreationParameters *settings = parameterCopy;
      if (settings != 0 && settings->pp.Windowed == 0 && !disabled)
      {
@@ -154,20 +154,20 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
      }
      float d = 1.0f - correction;
      d = fabs(d);
-@@ -1458,11 +1432,7 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplayMode(int *width, int *height, bool
-     bool result = manager->FindBestCreationParameters(&copy, &copy, t, hwnd, this, true);
+@@ -1471,11 +1445,7 @@ bool D3DDriver::D3DGraphicsDriver::SetDisplayMode(int *width, int *height, bool
+     bool result = manager->FindBestCreationParameters(&copy, &copy, &options, hwnd, this, true);
      *width = copy.pp.BackBufferWidth;
      *height = copy.pp.BackBufferHeight;
 -    HWND desk = GetDesktopWindow();
--    RECT rc;
--    GetClientRect(desk, &rc);
--    SetWindowPos(hwnd, HWND_NOTOPMOST, (rc.right - *width - rc.left) / 2, (rc.bottom - *height - rc.top) / 2, 0, 0,
--                 SWP_NOSIZE);
+-    RECT desktop;
+-    GetClientRect(desk, &desktop);
+-    SetWindowPos(hwnd, HWND_NOTOPMOST, (desktop.right - *width - desktop.left) / 2,
+-                 (desktop.bottom - *height - desktop.top) / 2, 0, 0, SWP_NOSIZE);
 +    ::dao::port::window::positionWindow(::dao::port::window::display(), hwnd, *width, *height);
      stateCache.Reset(this);
      UpdateAspectCorrection();
      return result;
-@@ -1514,7 +1484,7 @@ bool D3DDriver::D3DGraphicsDriver::ResetDevice()
+@@ -1527,7 +1497,7 @@ bool D3DDriver::D3DGraphicsDriver::ResetDevice()
      HRESULT hr = dev->TestCooperativeLevel();
      while (hr != D3DERR_DEVICENOTRESET && hr != D3D_OK)
      {
@@ -176,7 +176,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
          hr = dev->TestCooperativeLevel();
      }
      CreationParameters *params = parameterCopy;
-@@ -1600,7 +1570,7 @@ inline void D3DDriver::D3DGraphicsDriver::SetResetFailed(bool failed)
+@@ -1613,7 +1583,7 @@ inline void D3DDriver::D3DGraphicsDriver::SetResetFailed(bool failed)
  // FUNCTION: 0x0086B4C0 D3DDriver::D3DGraphicsDriver::GetResetFailed
  
  // FUNCTION: 0x0086B4D0
@@ -185,7 +185,7 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
  {
      return hwnd;
  }
-@@ -1696,6 +1666,7 @@ bool D3DDriver::D3DGraphicsDriver::LoadMeshFromXFile(const ECBase::ECString *fil
+@@ -1709,6 +1679,7 @@ bool D3DDriver::D3DGraphicsDriver::LoadMeshFromXFile(const ECBase::ECString *fil
  
      D3DXLoadMeshFromXW(filename->c_str(), D3DXMESH_MANAGED, device, &adjacency, &materials, &effects, &materialCount,
                         &mesh);
@@ -193,16 +193,16 @@ index eff6d51d4756dfddc667b3d7f814b8fee8b0378b..b4e19aabbb3d67a5bf1d61512d8e90e8
      DWORD vertexCount = mesh->GetNumVertices();
      DWORD stride = mesh->GetNumBytesPerVertex();
      mesh->GetDeclaration(decl);
-@@ -1795,14 +1766,14 @@ D3DDriver::D3DGraphicsDriver::D3DGraphicsDriver(const CreationParameters *params
+@@ -1808,14 +1779,14 @@ D3DDriver::D3DGraphicsDriver::D3DGraphicsDriver(const CreationParameters *params
      parameterCopy = new CreationParameters;
      *parameterCopy = *params;
      device = 0;
--    RECT rc;
--    GetClientRect(hwnd, &rc);
--    windowedRect = rc;
--    RECT rc2;
--    GetWindowRect(hwnd, &rc2);
--    initialWindowRect = rc2;
+-    RECT clientRect;
+-    GetClientRect(hwnd, &clientRect);
+-    windowedRect = clientRect;
+-    RECT windowRect;
+-    GetWindowRect(hwnd, &windowRect);
+-    initialWindowRect = windowRect;
 +    auto &host = ::dao::port::window::display();
 +    ::dao::port::window::Bounds client{}, outer{};
 +    host.bounds(hwnd, ::dao::port::window::Area::Client, client);

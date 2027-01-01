@@ -1,5 +1,5 @@
 diff --git a/include/CSCommandHandler.h b/include/CSCommandHandler.h
-index 2649670010a8181e174b10bc0bdc66969fe05ecc..e6582cc233bd1783df466235efea5328d477347a 100644
+index 49312dd85a409f1443b230ccae75685397cbdd17..2209b5dc43c91138373f57a380f81a3ef942dae0 100644
 --- a/include/CSCommandHandler.h
 +++ b/include/CSCommandHandler.h
 @@ -4,7 +4,6 @@

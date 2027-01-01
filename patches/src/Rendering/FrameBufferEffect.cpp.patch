@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/FrameBufferEffect.cpp b/src/Rendering/FrameBufferEffect.cpp
-index 6bad6b7f4db3c13831083b1585f161996b11397c..024cef2eb28bcacf72af8186c6158d0bf7e8eb1f 100644
+index bc419406109c0425d63c24dc7cdd4b7d8ec0cadd..e9488a2eec6126fbda6d2f8967a4da1ed46ba59f 100644
 --- a/src/Rendering/FrameBufferEffect.cpp
 +++ b/src/Rendering/FrameBufferEffect.cpp
-@@ -1217,12 +1217,7 @@ void Renderer::FBFloat32Resource::OnEvent(int event)
+@@ -1219,12 +1219,7 @@ void Renderer::FBFloat32Resource::OnEvent(int event)
  // FUNCTION: 0x0045F4E0
  int Renderer::FrameBufferEffect::GetStageCount() const
  {

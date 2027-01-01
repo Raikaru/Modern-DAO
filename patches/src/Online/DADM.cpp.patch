@@ -1,5 +1,5 @@
 diff --git a/src/Online/DADM.cpp b/src/Online/DADM.cpp
-index da94fad19459372398c694134250b6ba5ea10582..39d4387d9adeccfc485515a5b53eefd899b43028 100644
+index 019627244929d3029047a572ee259f5a3e0411bd..b2ace0943113a2fe1e5bc5743650f70c01e1eb3d 100644
 --- a/src/Online/DADM.cpp
 +++ b/src/Online/DADM.cpp
 @@ -2,6 +2,9 @@
@@ -429,7 +429,7 @@ index da94fad19459372398c694134250b6ba5ea10582..39d4387d9adeccfc485515a5b53eefd8
  }
  
  // FUNCTION: 0x004A7AF0
-@@ -1890,40 +1713,24 @@ void DADM::Update()
+@@ -1887,40 +1710,24 @@ void DADM::Update()
  
      if (state == 2)
      {

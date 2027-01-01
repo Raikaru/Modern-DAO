@@ -1,5 +1,5 @@
 diff --git a/include/Renderer/ScaleformRenderer.h b/include/Renderer/ScaleformRenderer.h
-index 3a84771c3e282db4b9695bf9eb9fac366841d457..a7f05328f712ce6d1052ecebcdb57812b6c0be73 100644
+index a9eb8f7235e31b21d0dcdac9e3e7fdf3d20ce18a..078dd80761b6a2720baabae051c22ad7403a0236 100644
 --- a/include/Renderer/ScaleformRenderer.h
 +++ b/include/Renderer/ScaleformRenderer.h
 @@ -197,5 +197,5 @@ class ScaleformRenderer : public GRenderer

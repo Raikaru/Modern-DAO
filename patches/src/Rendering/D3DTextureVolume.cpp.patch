@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/D3DTextureVolume.cpp b/src/Rendering/D3DTextureVolume.cpp
-index 3f8cef302c81617ea4ab87866ccce68da855dc4b..51b3d3718d46233a97649e478fc282beacdae6e8 100644
+index 2266293d280a0c625363beb7ff57b0d79eddf763..0bbeb5a8c57207f35efd2417b322e77925263b19 100644
 --- a/src/Rendering/D3DTextureVolume.cpp
 +++ b/src/Rendering/D3DTextureVolume.cpp
 @@ -2,6 +2,7 @@
@@ -10,41 +10,41 @@ index 3f8cef302c81617ea4ab87866ccce68da855dc4b..51b3d3718d46233a97649e478fc282be
  
  #include "D3DDriver/D3DGraphicsDriverManager.h"
  #include "D3DDriver/D3DStateCache.h"
-@@ -489,7 +490,7 @@ static inline void ClampMipDimension(unsigned &size)
+@@ -469,7 +470,7 @@ static inline void ClampMipDimension(unsigned &size)
  }
  
  // FUNCTION: 0x00876250
--void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics::LockedRect *out, unsigned mask)
-+void D3DDriver::D3DTexture2D::LockLevel(int level, const ::dao::port::window::Bounds *rect, Graphics::LockedRect *out, unsigned mask)
+-void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics::LockedRect *locked, unsigned flags)
++void D3DDriver::D3DTexture2D::LockLevel(int level, const ::dao::port::window::Bounds *rect, Graphics::LockedRect *locked, unsigned flags)
  {
      if (pool == D3DPOOL_DEFAULT)
      {
-@@ -502,11 +503,12 @@ void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics
-         scratch->LockRect(0, out, 0, ToLockFlags(mask));
+@@ -482,11 +483,12 @@ void D3DDriver::D3DTexture2D::LockLevel(int level, const tagRECT *rect, Graphics
+         scratch->LockRect(0, locked, 0, ToLockFlags(flags));
          return;
      }
--    deviceTexture->LockRect(level, out, rect, ToLockFlags(mask));
+-    deviceTexture->LockRect(level, locked, rect, ToLockFlags(flags));
 +    const NativeRect native(rect);
-+    deviceTexture->LockRect(level, out, native.get(), ToLockFlags(mask));
++    deviceTexture->LockRect(level, locked, native.get(), ToLockFlags(flags));
  }
  
  // FUNCTION: 0x00876350
 -void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const tagRECT *rect,
 +void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const ::dao::port::window::Bounds *rect,
-                                             Graphics::LockedRect *locked, unsigned mask)
+                                             Graphics::LockedRect *locked, unsigned flags)
  {
      if (pool == D3DPOOL_DEFAULT)
-@@ -518,7 +520,8 @@ void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const
-         tex->LockRect(0, locked, 0, ToLockFlags(mask));
+@@ -498,7 +500,8 @@ void D3DDriver::D3DTextureCubeMap::LockFace(unsigned face, unsigned level, const
+         scratch->LockRect(0, locked, 0, ToLockFlags(flags));
          return;
      }
--    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, rect, ToLockFlags(mask));
+-    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, rect, ToLockFlags(flags));
 +    const NativeRect native(rect);
-+    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, native.get(), ToLockFlags(mask));
++    deviceTexture->LockRect(static_cast<D3DCUBEMAP_FACES>(face), level, locked, native.get(), ToLockFlags(flags));
  }
  
  // FUNCTION: 0x00876450
-@@ -614,6 +617,12 @@ int D3DDriver::D3DTexture2D::GetWidth()
+@@ -594,6 +597,12 @@ int D3DDriver::D3DTexture2D::GetWidth()
      return width;
  }
  

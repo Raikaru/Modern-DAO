@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/DDSResourceHelper.cpp b/src/Rendering/DDSResourceHelper.cpp
-index dea6c82a77b252b25d0d1ed18bf116994dd1dfbd..37d51853919766ba08c7907e250b076d87f2f3a9 100644
+index a7e3bcc5d511ed53422b2e6d91b98507320fd5ce..184c65cf32e07b6bbf71c169cb7e0cd6962806d2 100644
 --- a/src/Rendering/DDSResourceHelper.cpp
 +++ b/src/Rendering/DDSResourceHelper.cpp
 @@ -1,6 +1,7 @@
@@ -18,16 +18,16 @@ index dea6c82a77b252b25d0d1ed18bf116994dd1dfbd..37d51853919766ba08c7907e250b076d
  
  namespace TexManager
  {
-@@ -357,7 +357,7 @@ Graphics::Texture2D *TexManager::CreateTexture2DFromDDS(const DDSFileHeader *hea
+@@ -356,7 +356,7 @@ Graphics::Texture2D *TexManager::CreateTexture2DFromDDS(const DDSFileHeader *hea
              for (unsigned int level = 0; level < mips; level++)
              {
-                 Graphics::LockedRect lr;
--                RECT rc;
-+                ::dao::port::window::Bounds rc;
-                 rc.top = 0;
-                 rc.left = 0;
-                 rc.bottom = height;
-@@ -414,7 +414,7 @@ Graphics::TextureCubeMap *TexManager::CreateCubeTextureFromDDS(const DDSFileHead
+                 Graphics::LockedRect locked;
+-                RECT rect;
++                ::dao::port::window::Bounds rect;
+                 rect.top = 0;
+                 rect.left = 0;
+                 rect.bottom = height;
+@@ -413,7 +413,7 @@ Graphics::TextureCubeMap *TexManager::CreateCubeTextureFromDDS(const DDSFileHead
  
      const unsigned char *src = header->PixelData();
      Graphics::LockedRect locked;
@@ -36,16 +36,16 @@ index dea6c82a77b252b25d0d1ed18bf116994dd1dfbd..37d51853919766ba08c7907e250b076d
      for (unsigned face = 0; face < 6; ++face)
      {
          unsigned width = header->width;
-@@ -610,7 +610,7 @@ Graphics::Texture2D *TexManager::CreateCompressedTexture2DFromDDS(const DDSFileH
+@@ -602,7 +602,7 @@ Graphics::Texture2D *TexManager::CreateCompressedTexture2DFromDDS(const DDSFileH
+         {
+             for (unsigned int k = 0; k < mips; ++k)
              {
-                 do
-                 {
--                    RECT rc;
-+                    ::dao::port::window::Bounds rc;
-                     rc.bottom = height;
-                     rc.top = 0;
-                     rc.left = 0;
-@@ -743,7 +743,7 @@ Graphics::TextureCubeMap *CreateCompressedCubeTextureFromDDS(const DDSFileHeader
+-                RECT rect;
++                ::dao::port::window::Bounds rect;
+                 rect.bottom = height;
+                 rect.top = 0;
+                 rect.left = 0;
+@@ -734,7 +734,7 @@ Graphics::TextureCubeMap *CreateCompressedCubeTextureFromDDS(const DDSFileHeader
                  height = header->height;
                  for (unsigned int level = 0; level < levels; ++level)
                  {

@@ -1,5 +1,5 @@
 diff --git a/include/CCCreature.h b/include/CCCreature.h
-index 95d3c0569a32e2b65fb6e7341505093a54171b13..8dad8fb9f2debbb808c1a61a35bc88119c20500d 100644
+index bb7fccbb4b34b9e059d54c0472e654a9afb429fa..20987d7a9bf103b3414de654bd8b3be97c31dd4c 100644
 --- a/include/CCCreature.h
 +++ b/include/CCCreature.h
 @@ -25,10 +25,7 @@
@@ -14,12 +14,12 @@ index 95d3c0569a32e2b65fb6e7341505093a54171b13..8dad8fb9f2debbb808c1a61a35bc8811
  class ResRef;
  class MovementPath;
  namespace Physics
-@@ -457,7 +454,7 @@ class CCCreature : public CCObject, public ItemPossessor
-     int PlayAttackAnimationRow(int row);                                          // 0x006A41A0
-     bool PlayMissEvadeReaction(AnimEvent *event, AttackRecord *handRecord);       // 0x006AAE20
+@@ -458,7 +455,7 @@ class CCCreature : public CCObject, public ItemPossessor
+     int PlayAttackAnimationRow(int row);                                             // 0x006A41A0
+     bool PlayMissEvadeReaction(AnimEvent *event, AttackRecord *handRecord);          // 0x006AAE20
      bool PlayMovementSoundInstance(SoundEventInstance *inst, const ECBase::ECString *eventName,
--                                   FMOD::Event **out);            // 0x006AA940
-+                                   ::dao::port::audio::EventHandle *out);            // 0x006AA940
-     void PlaySoundSet(int soundSetId, float volume, bool flag);   // 0x006B5740
-     void PlaySoundSetVoice(int strId, unsigned char force);       // 0x0069FE50
-     bool PushAside(CCCreature *other, const Math::Vector4f *dir); // 0x006AC0A0
+-                                   FMOD::Event **out);                   // 0x006AA940
++                                   ::dao::port::audio::EventHandle *out);                   // 0x006AA940
+     void PlaySoundSet(int soundSetId, float chance, bool force);         // 0x006B5740
+     void PlaySoundSetVoice(int strId, unsigned char force);              // 0x0069FE50
+     bool PushAside(CCCreature *other, const Math::Vector4f *projection); // 0x006AC0A0

@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ObjectNodeBlueprint.cpp b/src/Rendering/ObjectNodeBlueprint.cpp
-index caef40ce7848cad6c84440323241f14b3e586ae2..e5f2bee430028d7d1dc817e80783461494252cd1 100644
+index 1b0e88a6796ce0fc97be646da8322bf6e6d6ea75..58413d02dc027f2e921f2c4ecadcaa6a0ead4313 100644
 --- a/src/Rendering/ObjectNodeBlueprint.cpp
 +++ b/src/Rendering/ObjectNodeBlueprint.cpp
 @@ -106,8 +106,7 @@ bool GraphicsStructures::ObjectNodeBlueprint::UpdateNodeTree(ObjectNode *node, c

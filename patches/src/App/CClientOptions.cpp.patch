@@ -1,8 +1,8 @@
 diff --git a/src/App/CClientOptions.cpp b/src/App/CClientOptions.cpp
-index 7369f0c8b038ec0cdbb472159f8f32d9c4a56dd6..430692aeb63805efe8843feeb48bee757eda715a 100644
+index 03068f6e0a3f48f9647f6d37b2b0e047aee72781..005af0c05c6faa3f936b82d83f48a6739e4ad400 100644
 --- a/src/App/CClientOptions.cpp
 +++ b/src/App/CClientOptions.cpp
-@@ -38,7 +38,7 @@
+@@ -39,7 +39,7 @@
  #include "Diagnostics.h"
  #include "Renderer/Renderer.h"
  #include "KeyTexts.h"
@@ -10,8 +10,8 @@ index 7369f0c8b038ec0cdbb472159f8f32d9c4a56dd6..430692aeb63805efe8843feeb48bee75
 +#include "Port/LocationProvider.h"
  #include "SmartData/AttributeFormatters.h"
  #include "String/String.h"
- 
-@@ -383,13 +383,6 @@ void CClientOptions::ApplyVideoSelections()
+ #include "Game/ScriptConstants.h"
+@@ -380,13 +380,6 @@ void CClientOptions::ApplyVideoSelections()
  
  typedef std::pair<int, int> Resolution;
  
@@ -25,7 +25,7 @@ index 7369f0c8b038ec0cdbb472159f8f32d9c4a56dd6..430692aeb63805efe8843feeb48bee75
  typedef SmartData::Attribute<int> IntAttribute;
  
  typedef SmartData::Attribute<ECBase::ECString> StringAttribute;
-@@ -1192,14 +1185,26 @@ CClientOptions::CClientOptions()
+@@ -1190,14 +1183,26 @@ CClientOptions::CClientOptions()
      Observe(&swapMouseButtons);
  
      settingsDirectory.Assign(L".\\");

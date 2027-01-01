@@ -1,8 +1,8 @@
 diff --git a/src/Rendering/GDynamicVertexStream.cpp b/src/Rendering/GDynamicVertexStream.cpp
-index 0f731404fdbcc250db2ab0598c52bf8886ef1ab9..f60adece732c8610679891b54c434448fb789dee 100644
+index c18f8c5b295d07c7d0edfcc2350cda0f9c9c4dde..39111a8e3ccd2c011944d6ff73f8d705be18518b 100644
 --- a/src/Rendering/GDynamicVertexStream.cpp
 +++ b/src/Rendering/GDynamicVertexStream.cpp
-@@ -343,7 +343,8 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
+@@ -338,7 +338,8 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
      drawNumVertices = params[2];
      drawStartIndex = params[3];
      drawTriangleCount = params[4];
@@ -12,7 +12,7 @@ index 0f731404fdbcc250db2ab0598c52bf8886ef1ab9..f60adece732c8610679891b54c434448
      {
          return true;
      }
-@@ -367,8 +368,7 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
+@@ -362,8 +363,7 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
          void *vertices = LockVertices(vertexCount, stride);
          if (vertices)
          {
