@@ -1,0 +1,61 @@
+diff --git a/include/gfx/GAtomic.h b/include/gfx/GAtomic.h
+index da1d5c3ee155a73f56f9b50bedfa077ee9c00b4a..ce5b758a32f6de9956e5afab15d4f4356981efc8 100644
+--- a/include/gfx/GAtomic.h
++++ b/include/gfx/GAtomic.h
+@@ -7,6 +7,29 @@
+ // Operations on variables of a word that threads share. Exchanges return the old value. The interlocked functions are
+ // full fences on x86, so what order an operation asks for (Acquire, Release, Sync or none) makes no difference here.
+ // The values go through words of integer type.
++#ifdef DAO_LINUX_ENGINE
++// The port is 64-bit and uses these for pointers too, so each operation has the
++// width of its variable.
++template <class C> class GAtomicOps
++{
++  public:
++    inline static C Exchange_NoSync(volatile C *place, C value)
++    {
++        return __atomic_exchange_n(place, value, __ATOMIC_SEQ_CST);
++    }
++    inline static C ExchangeAdd_NoSync(volatile C *place, C summand)
++    {
++        return __atomic_fetch_add(place, summand, __ATOMIC_SEQ_CST);
++    }
++    inline static bool CompareAndSet_NoSync(volatile C *place, C expected, C value)
++    {
++        return __atomic_compare_exchange_n(place, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++    }
++    inline static C Load_Acquire(const volatile C *place)
++    {
++        return __atomic_load_n(place, __ATOMIC_ACQUIRE);
++    }
++#else
+ template <class C> class GAtomicOps
+ {
+     union Word {
+@@ -38,6 +61,13 @@ template <class C> class GAtomicOps
+         present.Value = expected;
+         return InterlockedCompareExchange((Place)place, next.Bits, present.Bits) == present.Bits;
+     }
++    inline static C Load_Acquire(const volatile C *place)
++    {
++        Word word;
++        word.Bits = *(const volatile LONG *)place;
++        return word.Value;
++    }
++#endif
+ 
+     inline static C Exchange_Sync(volatile C *place, C value)
+     {
+@@ -63,12 +93,6 @@ template <class C> class GAtomicOps
+     {
+         Exchange_NoSync(place, value);
+     }
+-    inline static C Load_Acquire(const volatile C *place)
+-    {
+-        Word word;
+-        word.Bits = *(const volatile LONG *)place;
+-        return word.Value;
+-    }
+ };
+ 
+ // A variable that is only changed that way.
