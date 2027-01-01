@@ -1,5 +1,5 @@
 diff --git a/src/App/EclipseGame_Main.cpp b/src/App/EclipseGame_Main.cpp
-index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..58dfc89796ff072d2d81c36ac31721fbce833033 100644
+index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..a611cc41bbf0f7c08d9b15a200234bd196dc70a9 100644
 --- a/src/App/EclipseGame_Main.cpp
 +++ b/src/App/EclipseGame_Main.cpp
 @@ -4,6 +4,12 @@
@@ -273,7 +273,7 @@ index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..58dfc89796ff072d2d81c36ac31721fb
      OnlineFeatures *onlineFeatures = GetOnlineFeatures();
      onlineFeatures->Update();
      GetAddInManager()->WriteAddInsXmlIfDirty();
-@@ -2073,6 +2091,18 @@ bool EclipseGame::Update()
+@@ -2073,11 +2091,35 @@ bool EclipseGame::Update()
          applyGammaPending = 0;
      }
      bool pumped = platform->PumpMessages(&exitCode);
@@ -292,7 +292,24 @@ index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..58dfc89796ff072d2d81c36ac31721fb
      if (!IsInputSuspended())
      {
          DispatchInput();
-@@ -2091,6 +2121,9 @@ bool EclipseGame::Update()
+     }
++#ifdef DAO_LINUX_ENGINE
++    // The sweep walks every resource source. Ten times a second is enough
++    // to drop closed ones and saves several percent of each frame.
++    static std::chrono::steady_clock::time_point lastSweep;
++    const auto sweepTime = std::chrono::steady_clock::now();
++    if (sweepTime - lastSweep >= std::chrono::milliseconds(100))
++    {
++        lastSweep = sweepTime;
++        ECResMan::Manager()->SweepClosedSources(1);
++    }
++#else
+     ECResMan::Manager()->SweepClosedSources(1);
++#endif
+     if (rendererReloadPending == 1)
+     {
+         rendererReloadPending = 0;
+@@ -2091,6 +2133,9 @@ bool EclipseGame::Update()
      }
      if (renderTimerAdvanced)
      {
@@ -302,7 +319,7 @@ index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..58dfc89796ff072d2d81c36ac31721fb
          if (g_clientExoApp->FrameUpdate() || Multithreading::ThreadManager::Get()->IsShuttingDown())
          {
              exitRequested = 1;
-@@ -2103,11 +2136,33 @@ bool EclipseGame::Update()
+@@ -2103,11 +2148,33 @@ bool EclipseGame::Update()
      {
          g_graphics->UpdateFrame(true);
      }
@@ -336,7 +353,7 @@ index a8c0f3a7e838f4956327ed3485d9123e988aa5e3..58dfc89796ff072d2d81c36ac31721fb
      Multithreading::SynchSafeDeleteQueue::Get()->DeleteUnreferenced(false);
      if (pendingStartupAction == 1)
      {
-@@ -2133,6 +2188,9 @@ bool EclipseGame::Update()
+@@ -2133,6 +2200,9 @@ bool EclipseGame::Update()
      }
      pending.helpers.ExecuteAndDeleteAll();
      ++frameCount;
