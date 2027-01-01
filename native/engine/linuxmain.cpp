@@ -12,6 +12,7 @@
 #include "Port/ApplicationProvider.h"
 #include "Port/WindowProvider.h"
 #include "Port/LocationProvider.h"
+#include "Port/FileProvider.h"
 #include "ECInput/RawInput.h"
 #include "Input/DeviceStates.h"
 #include "Eclipse/IPlatform.h"
@@ -409,7 +410,7 @@ class LinuxPlatform final : public Eclipse::IPlatform
         int w, h;
         gameSize(w, h);
         fprintf(stderr, "Creating SDL Vulkan window %dx%d\n", w, h);
-        handle = SDL_CreateWindow("Modern DAO | Linux engine", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+        handle = SDL_CreateWindow("Dragon Age: Origins", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
                                   SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN);
         if (!handle)
             fprintf(stderr, "SDL %s\n", SDL_GetError());
@@ -536,6 +537,26 @@ int main(int argc, char **argv)
 try
 {
     std::setlocale(LC_CTYPE, "");
+#ifdef _WIN32
+    // Start like the original: from the game's own folder, however launched.
+    const auto home = dao::port::paths::parentDirectory(dao::port::paths::executable());
+    if (!home.empty())
+        dao::port::files::setWorkingDirectory(home.c_str());
+    // A windowed program has no console, so keep the messages in a file.
+    const auto errorHandle = GetStdHandle(STD_ERROR_HANDLE);
+    if (errorHandle == nullptr || errorHandle == INVALID_HANDLE_VALUE)
+    {
+        const auto documents = dao::port::paths::documents();
+        if (!documents.empty())
+        {
+            const auto logs = std::filesystem::path(documents) / L"BioWare" / L"Dragon Age" / L"Logs";
+            std::error_code ignored;
+            std::filesystem::create_directories(logs, ignored);
+            if (_wfreopen((logs / L"ModernDAO.log").c_str(), L"w", stderr))
+                _wfreopen((logs / L"ModernDAO.out.log").c_str(), L"w", stdout);
+        }
+    }
+#endif
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     if (std::getenv("DAO_OBJECT_LOOKUP") && std::getenv("DAO_ARCHIVE_SWEEP"))
     {
@@ -577,7 +598,16 @@ try
         if (auto *game = EclipseGame::Create(&platform))
         {
             fprintf(stderr, "Starting EclipseGame::Run\n");
+#ifdef _WIN32
+            // Saves, settings and mods come from Documents, as in the original.
+            // A UserData folder beside the program keeps them separate instead.
+            std::string args;
+            std::error_code ignored;
+            if (std::filesystem::is_directory(L"UserData", ignored))
+                args = "-writedir=.\\UserData";
+#else
             std::string args = "-writedir=.\\UserData";
+#endif
             for (int i = 1; i < argc; i++)
             {
                 args += ' ';
