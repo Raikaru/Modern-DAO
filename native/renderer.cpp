@@ -2,6 +2,16 @@
 #include "vulkan_frames.h"
 
 #include <vulkan/vulkan.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <vulkan/vulkan_win32.h>
+#endif
 #ifdef DAO_SDL
 #include <SDL.h>
 #include <SDL_vulkan.h>
@@ -15,6 +25,7 @@
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "scene_vert.h"
 #include "scene_frag.h"
@@ -143,6 +154,9 @@ struct Renderer::Impl {
     unsigned current = 0, transfer = 0, timeBits = 0;
     std::uint64_t serial = 0;
     bool bc = false;
+#ifdef _WIN32
+    bool surfaceCapabilities2 = false, exclusiveControl = false;
+#endif
     Usage usage{};
     std::deque<Timing> completed;
     VkRenderPass pass{};
@@ -204,6 +218,18 @@ struct Renderer::Impl {
             extensions.resize(count);
             if (!SDL_Vulkan_GetInstanceExtensions(window, &count, extensions.data()))
                 throw std::runtime_error(SDL_GetError());
+#ifdef _WIN32
+            // Needed to ask the driver not to take exclusive fullscreen.
+            std::uint32_t total = 0;
+            vkEnumerateInstanceExtensionProperties(nullptr, &total, nullptr);
+            std::vector<VkExtensionProperties> offered(total);
+            vkEnumerateInstanceExtensionProperties(nullptr, &total, offered.data());
+            for (const auto &extension : offered)
+                if (!std::strcmp(extension.extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) {
+                    extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+                    surfaceCapabilities2 = true;
+                }
+#endif
         }
 #else
         require(!window, "This build only supports headless rendering");
@@ -226,7 +252,7 @@ struct Renderer::Impl {
         queueInfo.queueFamilyIndex = family;
         queueInfo.queueCount = 1;
         queueInfo.pQueuePriorities = &priority;
-        const char *deviceExtensions[2]{};
+        const char *deviceExtensions[3]{};
         unsigned extensionCount = 0;
         if (window) deviceExtensions[extensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
         bool pushSupported = false;
@@ -242,6 +268,19 @@ struct Renderer::Impl {
             }
         }
         if (pushSupported) deviceExtensions[extensionCount++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
+#ifdef _WIN32
+        if (window && surfaceCapabilities2) {
+            std::uint32_t count = 0;
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
+            std::vector<VkExtensionProperties> offered(count);
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, offered.data());
+            for (const auto &extension : offered)
+                if (!std::strcmp(extension.extensionName, VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME)) {
+                    deviceExtensions[extensionCount++] = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
+                    exclusiveControl = true;
+                }
+        }
+#endif
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         di.queueCreateInfoCount = 1;
         di.pQueueCreateInfos = &queueInfo;
@@ -781,6 +820,15 @@ void Renderer::Impl::swapchain() {
     }
     sw.presentMode = VulkanFrames::selectPresentMode(vsync, modes);
     sw.clipped = VK_TRUE;
+#ifdef _WIN32
+    // A window covering the screen is otherwise switched to exclusive
+    // fullscreen by some drivers, which flickers on focus changes and
+    // leaves nothing to show while the game is in the background.
+    VkSurfaceFullScreenExclusiveInfoEXT borderless{VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
+    borderless.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
+    if (exclusiveControl)
+        sw.pNext = &borderless;
+#endif
     check(vkCreateSwapchainKHR(device, &sw, nullptr, &chain), "vkCreateSwapchainKHR");
     check(vkGetSwapchainImagesKHR(device, chain, &count, nullptr), "Swapchain image count");
     windows.resize(count);
