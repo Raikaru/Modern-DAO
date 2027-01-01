@@ -113,7 +113,7 @@ void PhysicsActor::SetGlobalOrientation(Quaternion *rotation)
     auto &sim = scene->simulation;
     if (!sim.hasBody(body)) return;
     Math::Matrix4x4f m;
-    Math::Matrix4x4f::FromQuaternion(m.m, &rotation->x);
+    Math::Matrix4x4f::FromQuaternion(&m, Math::VectorUA4f(&rotation->x));
     auto pose = toPose(m.m);
     pose.position = sim.state(body).position;
     sim.setPose(body, pose);

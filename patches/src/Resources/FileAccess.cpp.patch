@@ -1,5 +1,5 @@
 diff --git a/src/Resources/FileAccess.cpp b/src/Resources/FileAccess.cpp
-index 110f1e632cf28443d71b7842bba528cbbb66eaa8..58bb426f67fef63d308552c965cddde7ddbeb57b 100644
+index 110f1e632cf28443d71b7842bba528cbbb66eaa8..1ee847cb21cfde2d185983a46ae931f3df9bb74e 100644
 --- a/src/Resources/FileAccess.cpp
 +++ b/src/Resources/FileAccess.cpp
 @@ -1,7 +1,10 @@
@@ -126,7 +126,7 @@ index 110f1e632cf28443d71b7842bba528cbbb66eaa8..58bb426f67fef63d308552c965cddde7
 +    if (!isOpen())
 +        return 0;
 +    const auto start = g_services ? Clock::Microseconds() : 0;
-+    const auto written = writeBytes(buffer, ::dao::port::files::bytes(elementSize, count));
++    const auto written = writeBytes(data, ::dao::port::files::bytes(size, count));
 +    if (start)
 +        g_FileWriteMicroseconds += Clock::Microseconds() - start;
 +    g_FileWriteBytes += written;

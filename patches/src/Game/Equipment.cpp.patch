@@ -1,5 +1,5 @@
 diff --git a/src/Game/Equipment.cpp b/src/Game/Equipment.cpp
-index 0215a8c4c988320e58a187432f85b05095ee53ff..6c4b03b7a48c8b12f6374791e63c57da63d2bc8d 100644
+index 0215a8c4c988320e58a187432f85b05095ee53ff..0f1e371bc600e5f1d5ea2d27afedf67b13b97422 100644
 --- a/src/Game/Equipment.cpp
 +++ b/src/Game/Equipment.cpp
 @@ -1,6 +1,9 @@
@@ -18,7 +18,7 @@ index 0215a8c4c988320e58a187432f85b05095ee53ff..6c4b03b7a48c8b12f6374791e63c57da
  {
 +#ifdef DAO_LINUX_ENGINE
 +    if (move->item != 0)
-+        fprintf(stderr, "Items: %ls taken off\n", move->item->wsD.c_str());
++        fprintf(stderr, "Items: %ls taken off\n", move->item->sourceTemplate.c_str());
 +#endif
      if (owner != 0)
      {

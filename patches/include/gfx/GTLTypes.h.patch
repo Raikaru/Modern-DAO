@@ -1,0 +1,22 @@
+diff --git a/include/gfx/GTLTypes.h b/include/gfx/GTLTypes.h
+index f29c512a3a7176c221c6eea4fa23fe198b6331e9..d9788ec852ad737f3cd7b96a4274bff97e58fc65 100644
+--- a/include/gfx/GTLTypes.h
++++ b/include/gfx/GTLTypes.h
+@@ -331,7 +331,7 @@ template <class C, class Base> class garray_base
+     }
+     iterator End()
+     {
+-        return end();
++        return this->end();
+     }
+     iterator Last()
+     {
+@@ -343,7 +343,7 @@ template <class C, class Base> class garray_base
+     }
+     const_iterator End() const
+     {
+-        return end();
++        return this->end();
+     }
+     const_iterator Last() const
+     {

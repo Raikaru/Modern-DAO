@@ -58,7 +58,7 @@ std::optional<Shape> shapeFrom(PhysicsScene &scene, ShapePrototype &proto, int g
         break;
     case kBoxShape: {
         shape.kind = Kind::box;
-        const auto &d = static_cast<BoxShapePrototype &>(proto).dimensions;
+        const auto &d = static_cast<BoxShapePrototype &>(proto).halfExtents;
         shape.extents = {d.x, d.y, d.z};
         if (!(d.x > 0 && d.y > 0 && d.z > 0)) return {};
         break;

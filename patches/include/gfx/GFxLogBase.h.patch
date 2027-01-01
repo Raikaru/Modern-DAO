@@ -1,0 +1,13 @@
+diff --git a/include/gfx/GFxLogBase.h b/include/gfx/GFxLogBase.h
+index 9193e5890546b05dced6bb9233697f36d3577ff3..947b77e66ca8d3b08d61bb521761391e8f317fa8 100644
+--- a/include/gfx/GFxLogBase.h
++++ b/include/gfx/GFxLogBase.h
+@@ -39,7 +39,7 @@ class GFxLogConstants
+         const Derived *source = static_cast<const Derived *>(this);                                                    \
+         if (enabled)                                                                                                   \
+         {                                                                                                              \
+-            GFxLog *log = source->GetLog();                                                                            \
++            auto *log = source->GetLog();                                                                            \
+             if (source->IsLogNotNull() || log)                                                                         \
+                 log->LogMessageVarg(type, format, args);                                                               \
+         }                                                                                                              \

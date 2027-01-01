@@ -1,0 +1,15 @@
+diff --git a/include/gfx/GMemory.h b/include/gfx/GMemory.h
+index 6a9a13aa502d8acd7cf43f73d9bc8f91867b17a8..512daaef3e2592b8e801cd866f2763daf7f01c0e 100644
+--- a/include/gfx/GMemory.h
++++ b/include/gfx/GMemory.h
+@@ -4,7 +4,9 @@
+ #include "GTypes.h"
+ #include "GAllocator.h"
+ 
+-#ifndef __PLACEMENT_NEW_INLINE
++#ifdef DAO_LINUX_ENGINE
++#include <new>
++#elif !defined(__PLACEMENT_NEW_INLINE)
+ #define __PLACEMENT_NEW_INLINE
+ GINLINE void *operator new(size_t, void *place)
+ {

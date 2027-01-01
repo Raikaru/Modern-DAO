@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/ShadowMaps.cpp b/src/Rendering/ShadowMaps.cpp
-index 17523e085365871f3cb2e0be31255419f090f1e0..f71e2f37452960ad6108f766b68a64afba7a38b7 100644
+index 17523e085365871f3cb2e0be31255419f090f1e0..230889fc896f6bf967e674c51261c5b21e82b87e 100644
 --- a/src/Rendering/ShadowMaps.cpp
 +++ b/src/Rendering/ShadowMaps.cpp
 @@ -1,7 +1,12 @@
@@ -138,10 +138,10 @@ index 17523e085365871f3cb2e0be31255419f090f1e0..f71e2f37452960ad6108f766b68a64af
  static __forceinline void MultiplyRows(Math::Matrix4x4f &result, const Math::Matrix4x4f &a, const Math::Matrix4x4f &b)
  {
 +#ifdef DAO_LINUX_ENGINE
-+    if (out != a && out != b)
++    if (&result != &a && &result != &b)
 +    {
-+        ::dao::port::multiplyRows(out->row, a->row, b->row);
-+        return out;
++        ::dao::port::multiplyRows(result.row, a.row, b.row);
++        return;
 +    }
 +    // Aliased calls can observe each intermediate store in the original loop.
 +#endif
@@ -213,34 +213,34 @@ index 17523e085365871f3cb2e0be31255419f090f1e0..f71e2f37452960ad6108f766b68a64af
  }
  
 -namespace Renderer
--{
++void CasterResults::visible(void *metadata)
+ {
 -namespace ShadowMaps
 -{
 -// FUNCTION: 0x00452E90
 -void ResolveCasterVisibility(Partition *partition)
-+void CasterResults::visible(void *metadata)
- {
+-{
 -    if (g_pIPartitionUmbraCommander)
 +    auto *up = static_cast<UserPointer *>(metadata);
 +    if (!up)
 +        return;
 +    if (up->object)
-     {
--        if (partition)
++    {
 +        const unsigned &flags = up->object->GetFlags();
 +        if ((flags & 0x100) != 0)
-         {
--            Umbra::Camera *camera = partition->umbraCamera;
--            if (camera)
++        {
 +            MarkObjectInPartition(up->object);
 +            return;
 +        }
 +    }
 +    if (up->node != 0)
-+    {
+     {
+-        if (partition)
 +        GraphicsStructures::Object *o = static_cast<GraphicsStructures::Object *>(up->node->GetOwnerRenderable());
 +        if (o != 0)
-+        {
+         {
+-            Umbra::Camera *camera = partition->umbraCamera;
+-            if (camera)
 +            Graphics::IBaseObject *bounds = o;
 +            unsigned flags = bounds->GetFlags();
 +            if ((flags & 0x10000) != 0)

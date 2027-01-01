@@ -1,5 +1,5 @@
 diff --git a/src/Input/GroupedInputMappings.cpp b/src/Input/GroupedInputMappings.cpp
-index 7d6eb79f58e36a7f09a2b7daad668c542c3d6ab5..bbc88e726752dbd8fa2334324281136c0f67db87 100644
+index 7d6eb79f58e36a7f09a2b7daad668c542c3d6ab5..0505908d0738928bec3a2f0e7fd970f0af586aa9 100644
 --- a/src/Input/GroupedInputMappings.cpp
 +++ b/src/Input/GroupedInputMappings.cpp
 @@ -57,9 +57,11 @@ void Eclipse::GroupedInputMappings::AddMapperEntry(const InputWord &key, const I
@@ -16,15 +16,7 @@ index 7d6eb79f58e36a7f09a2b7daad668c542c3d6ab5..bbc88e726752dbd8fa2334324281136c
  }
  
  enum
-@@ -143,6 +145,7 @@ void Eclipse::GroupedInputMappings::BindWithModifierVariants(const InputWord &ke
-                 &BindingKey(*InputWord().MakeKeyboard(key.GetCode(), ShiftModifier | ControlModifier | AltModifier)),
-                 &input);
-             return;
-+        }
-         case AxisDevice:
-         case GamepadDevice:
-             Input::Get()->AppendBinding(&key, &input);
-@@ -166,6 +169,7 @@ void Eclipse::GroupedInputMappings::BindPairWithModifierVariants(const InputWord
+@@ -166,6 +168,7 @@ void Eclipse::GroupedInputMappings::BindPairWithModifierVariants(const InputWord
          case MouseDevice:
              BindPairVariants<0>(deviceBits, firstKey, secondKey, input);
              return;

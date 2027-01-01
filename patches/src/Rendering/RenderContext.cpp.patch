@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/RenderContext.cpp b/src/Rendering/RenderContext.cpp
-index d166511a67f10d60cc78790b44e7c5dcc2cc75ca..a4ed1da2e03fa46be2f99a58fbcc41ca341e21fe 100644
+index d166511a67f10d60cc78790b44e7c5dcc2cc75ca..560dd8a58c593ec5767f17e186bb4f25bd1b5603 100644
 --- a/src/Rendering/RenderContext.cpp
 +++ b/src/Rendering/RenderContext.cpp
 @@ -63,6 +63,10 @@ void Renderer::RenderContext::SetViewMatrix(const Math::Matrix4x4f &matrix)
@@ -7,7 +7,7 @@ index d166511a67f10d60cc78790b44e7c5dcc2cc75ca..a4ed1da2e03fa46be2f99a58fbcc41ca
      cameraPositionValid = false;
      viewMatrix = matrix;
 +#ifdef DAO_LINUX_ENGINE
-+    Math::Matrix4x4f::Multiply(&projectionView, &projection, &viewMatrix);
++    projectionView = Math::Matrix4x4f::Multiply(projection, viewMatrix);
 +    viewMatrix.InverseRigid(&inverseView);
 +#endif
  }

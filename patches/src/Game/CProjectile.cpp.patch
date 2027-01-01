@@ -1,5 +1,5 @@
 diff --git a/src/Game/CProjectile.cpp b/src/Game/CProjectile.cpp
-index ece5cd3ee78c8fc26b50676572841e50bcc8b9ce..67dab1352b63af1d9a3f05236439a5cc06888c8f 100644
+index ece5cd3ee78c8fc26b50676572841e50bcc8b9ce..d642d2fdf108e16f70f1839096f1ed3084c6ade8 100644
 --- a/src/Game/CProjectile.cpp
 +++ b/src/Game/CProjectile.cpp
 @@ -2,6 +2,7 @@
@@ -10,7 +10,17 @@ index ece5cd3ee78c8fc26b50676572841e50bcc8b9ce..67dab1352b63af1d9a3f05236439a5cc
  #include "GameObjectType.h"
  #include "CProjectile.h"
  #include "CCArea.h"
-@@ -531,10 +532,10 @@ void CProjectile::ScatterMissAim()
+@@ -522,7 +523,8 @@ void CProjectile::ScatterMissAim()
+ 
+     Vector4f perpendicular;
+     {
+-        Vector3::Normalized(&perpendicular, &backward.Cross(Vector3f::UnitZ()).xyzw);
++        const Vector3f cross = backward.Cross(Vector3f::UnitZ());
++        Vector3::Normalized(&perpendicular, &cross.xyzw);
+     }
+ 
+     Quaternion axisRotation;
+@@ -531,10 +533,10 @@ void CProjectile::ScatterMissAim()
      Quaternion::RotateVector(&radialDirection.xyzw, &axisRotation, &perpendicular);
  
      delta = targetPosition - Vector3f(position.v);
@@ -23,7 +33,7 @@ index ece5cd3ee78c8fc26b50676572841e50bcc8b9ce..67dab1352b63af1d9a3f05236439a5cc
  
      delta = scatter * radialDirection + targetPosition - Vector3f(position.v);
      Vector3f missDirection(Vector3f::Uninitialized);
-@@ -1023,13 +1024,6 @@ void CProjectile::Arrive(Math::Vector4f *position)
+@@ -1023,13 +1025,6 @@ void CProjectile::Arrive(Math::Vector4f *position)
      state = 3;
  }
  
@@ -37,7 +47,7 @@ index ece5cd3ee78c8fc26b50676572841e50bcc8b9ce..67dab1352b63af1d9a3f05236439a5cc
  // FUNCTION: 0x007E9170
  void CProjectile::UpdateFlying(float step)
  {
-@@ -1155,7 +1149,10 @@ void CProjectile::UpdateFlying(float step)
+@@ -1155,7 +1150,10 @@ void CProjectile::UpdateFlying(float step)
      }
      bool stopped = travelled < Math::EPSILON;
      ProjectileCache::ProjectileEntry *row = GetProjectileEntry(projectileRow);

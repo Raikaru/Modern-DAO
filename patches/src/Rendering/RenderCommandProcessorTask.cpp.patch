@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/RenderCommandProcessorTask.cpp b/src/Rendering/RenderCommandProcessorTask.cpp
-index 495fa3e1f6e9d1bacc2c6677d5487a9368c93b48..698fbc9607e9ad535028012068cf56653620b8f5 100644
+index 495fa3e1f6e9d1bacc2c6677d5487a9368c93b48..669a87b4488a0b19bd3d37324f726c8333c7c009 100644
 --- a/src/Rendering/RenderCommandProcessorTask.cpp
 +++ b/src/Rendering/RenderCommandProcessorTask.cpp
 @@ -2,16 +2,20 @@
@@ -111,24 +111,30 @@ index 495fa3e1f6e9d1bacc2c6677d5487a9368c93b48..698fbc9607e9ad535028012068cf5665
      case CmdSetShaderConstants: {
          int startRegister = Read<int>(ring);
          void *data = Read<void *>(ring);
-@@ -345,7 +363,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+@@ -345,9 +363,9 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
      }
      case CmdSaveToFile: {
          Graphics::SwapChain *swapChain = Read<Graphics::SwapChain *>(ring);
 -        wchar_t path[512];
 +        GraphicsCommandRing::CapturePath path;
          memcpy(path, ring->readCursor, sizeof(path));
-         ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
+-        ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
++        ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
          int format = Read<int>(ring);
-@@ -362,7 +380,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+         int mode = Read<int>(ring);
+         Graphics::Rect rect;
+@@ -362,9 +380,9 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
      }
      case CmdSaveToFileOther: {
          Graphics::RenderTarget *target = Read<Graphics::RenderTarget *>(ring);
 -        wchar_t path[512];
 +        GraphicsCommandRing::CapturePath path;
          memcpy(path, ring->readCursor, sizeof(path));
-         ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
+-        ring->readCursor = static_cast<wchar_t *>(ring->readCursor) + sizeof(path) / sizeof(path[0]);
++        ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
          int format = Read<int>(ring);
+         Graphics::Rect rect;
+         rect.x = Read<int>(ring);
 @@ -376,21 +394,46 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
          break;
      }

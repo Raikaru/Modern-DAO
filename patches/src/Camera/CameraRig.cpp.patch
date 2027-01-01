@@ -1,5 +1,5 @@
 diff --git a/src/Camera/CameraRig.cpp b/src/Camera/CameraRig.cpp
-index 3dc497c12cb0ac508a544b9c458c1a7393953fae..fac155d22b388ed5cdbb381317d9303c44e08083 100644
+index 3dc497c12cb0ac508a544b9c458c1a7393953fae..8ce448ad3f2f1d74f42bca452fc58d2019950dd6 100644
 --- a/src/Camera/CameraRig.cpp
 +++ b/src/Camera/CameraRig.cpp
 @@ -1,6 +1,7 @@
@@ -31,6 +31,15 @@ index 3dc497c12cb0ac508a544b9c458c1a7393953fae..fac155d22b388ed5cdbb381317d9303c
          if (target < zoom)
              step = step * -1.0;
          zoom += step;
+@@ -687,7 +688,7 @@ void CameraRig::ApplyPullInHit(const Math::Vector4f *hitPosition, float dt)
+     GetOrbitCentre(&centre);
+     offset.v = _mm_sub_ps(centre.v, rawPosition.v);
+     float maxDistance = (0.0 < PullInLength(offset.v, delta) - 0.25) ? PullInLength(offset.v, delta) - 0.25 : 0.0;
+-    wantedDistance = min(wantedDistance, maxDistance);
++    wantedDistance = (std::min)(wantedDistance, maxDistance);
+ 
+     GetOrbitDirection(&direction);
+ 
 @@ -708,7 +709,7 @@ void CameraRig::ApplyPullInHit(const Math::Vector4f *hitPosition, float dt)
      if (fabs(wantedDistance - pullIn) > Math::EPSILON && pullIn < wantedDistance)
      {

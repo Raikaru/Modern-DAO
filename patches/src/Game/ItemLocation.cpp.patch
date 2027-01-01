@@ -1,5 +1,5 @@
 diff --git a/src/Game/ItemLocation.cpp b/src/Game/ItemLocation.cpp
-index bbd8721e42a77af30d541494191a76479f148ec7..f3d5e9285f6be399c5817f0d5a4364b445f13c5e 100644
+index bbd8721e42a77af30d541494191a76479f148ec7..3a63c23cdf11fd8f78bea8d8563d12eb7aedf80d 100644
 --- a/src/Game/ItemLocation.cpp
 +++ b/src/Game/ItemLocation.cpp
 @@ -1,6 +1,9 @@
@@ -18,7 +18,7 @@ index bbd8721e42a77af30d541494191a76479f148ec7..f3d5e9285f6be399c5817f0d5a4364b4
                      CCItem *item = g_clientExoApp->GetItemById(itemId);
 +#ifdef DAO_LINUX_ENGINE
 +                    if (item != 0)
-+                        fprintf(stderr, "Items: save id %08x already used by %ls\n", itemId, item->wsD.c_str());
++                        fprintf(stderr, "Items: save id %08x already used by %ls\n", itemId, item->sourceTemplate.c_str());
 +#endif
                      if (item == 0)
                      {
@@ -39,7 +39,7 @@ index bbd8721e42a77af30d541494191a76479f148ec7..f3d5e9285f6be399c5817f0d5a4364b4
                          ItemMove move = Add(item, key);
 +#ifdef DAO_LINUX_ENGINE
 +                        if (!move.success || !move.displaced.IsEmpty())
-+                            fprintf(stderr, "Items: %ls %s while loading\n", item->wsD.c_str(),
++                            fprintf(stderr, "Items: %ls %s while loading\n", item->sourceTemplate.c_str(),
 +                                    move.success ? "displaced another item" : "could not be added");
 +#endif
                          if (!move.displaced.IsEmpty())

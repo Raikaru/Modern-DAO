@@ -1,5 +1,5 @@
 diff --git a/src/GUI/GUIPaperdollScene.cpp b/src/GUI/GUIPaperdollScene.cpp
-index 62382092557f496e48c41549a11123b2836f295e..f416e948bea988fcedcf33a9eb98dd167be7dd7e 100644
+index 62382092557f496e48c41549a11123b2836f295e..d331492954bf038f6f7fe25acc228c0e2e60decc 100644
 --- a/src/GUI/GUIPaperdollScene.cpp
 +++ b/src/GUI/GUIPaperdollScene.cpp
 @@ -2,6 +2,8 @@
@@ -41,7 +41,19 @@ index 62382092557f496e48c41549a11123b2836f295e..f416e948bea988fcedcf33a9eb98dd16
              g_lodManager.Update(0.0f);
              animation = pendingCreature->GetAnimation();
          }
-@@ -2030,7 +2035,7 @@ void GUI::GUIPaperdoll::SetMode(int mode)
+@@ -1055,8 +1060,9 @@ void GUI::GUIPaperdoll::UpdateCamera(int preset)
+             paperCreature.Get()->GetAnimation()->modelLods->currentModel->GetWorldBoundingBoxCorners(
+                 &origin, &depthCorner, &widthCorner, &ignored, &ignored, &ignored, &ignored, &ignored);
+             height = AppearanceHeight(paperCreature.Get()->appearance) * 1.1f;
+-            depth = BoundsExtent(origin, depthCorner, Math::Vector4f(), Math::Vector4f());
+-            width = BoundsExtent(origin, widthCorner, Math::Vector4f(), Math::Vector4f());
++            Math::Vector4f difference, extent;
++            depth = BoundsExtent(origin, depthCorner, difference, extent);
++            width = BoundsExtent(origin, widthCorner, difference, extent);
+         }
+         const double halfHeight = height * 0.5;
+         float distance = fov * 0.01745328f * 0.5;
+@@ -2030,7 +2036,7 @@ void GUI::GUIPaperdoll::SetMode(int mode)
  }
  
  // FUNCTION: 0x007BC080
@@ -50,7 +62,7 @@ index 62382092557f496e48c41549a11123b2836f295e..f416e948bea988fcedcf33a9eb98dd16
  {
  }
  
-@@ -2186,6 +2191,16 @@ void GUI::GUIPaperdoll::Shutdown()
+@@ -2186,6 +2192,16 @@ void GUI::GUIPaperdoll::Shutdown()
      CharGen::ReleaseRims();
  }
  
@@ -67,7 +79,7 @@ index 62382092557f496e48c41549a11123b2836f295e..f416e948bea988fcedcf33a9eb98dd16
  // FUNCTION: 0x007BCAA0
  GUI::GUIPaperdoll::~GUIPaperdoll()
  {
-@@ -2511,7 +2526,7 @@ void GUI::GUIPaperdoll::WriteCharFile(const ECBase::ECString &path)
+@@ -2511,7 +2527,7 @@ void GUI::GUIPaperdoll::WriteCharFile(const ECBase::ECString &path)
      unsigned char *data;
      int size;
      file.BuildImage('  CP', &data, &size);
