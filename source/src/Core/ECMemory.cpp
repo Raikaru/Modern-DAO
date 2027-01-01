@@ -1,6 +1,9 @@
 // The original translation unit of the object 0x004B8AE0..0x004B93D0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#ifdef DAO_LINUX_ENGINE
+#include <cstdio>
+#endif
 #include "PCH/CorePCH.h"
 #include <cstddef>
 #include <stdlib.h>
@@ -201,7 +204,13 @@ bool __cdecl ECMemory::EnsureInitialized()
     table[2].granule = 0x80000;
 
     ::dao::port::memory::Reservation heap;
+#ifdef DAO_LINUX_ENGINE
+    // The 32-bit game's 850 MB runs out with large texture mods. The port is
+    // 64-bit; the pools' own 32-bit sizes still keep this under 2 GB.
+    std::size_t remaining = 0x60000000;
+#else
     std::size_t remaining = 0x35200000;
+#endif
     if (heap)
     {
         unsigned int i = 0;
@@ -402,6 +411,13 @@ void *__cdecl ECMemory::Allocate(unsigned int size, int alignShift)
             }
         }
     }
+#ifdef DAO_LINUX_ENGINE
+    if (result == 0)
+    {
+        std::fprintf(stderr, "ECMemory: no room for %u bytes in pool %u\n", size, id);
+        std::fflush(stderr);
+    }
+#endif
     return result;
 }
 
