@@ -1,0 +1,9 @@
+{
+    "name": "dao-speed",
+    "version-string": "0.1.0",
+    "dependencies": [
+        { "name": "directxtex", "default-features": false },
+        "detours",
+        "spdlog"
+    ]
+}
