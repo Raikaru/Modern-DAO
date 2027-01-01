@@ -8,3 +8,5 @@ if(NOT EXISTS "${DAOLIB_DIR}/CMakeLists.txt")
 endif()
 add_subdirectory("${DAOLIB_DIR}" daolib_build)
 add_daolib_plugin(daospeed SOURCES src/speed.cpp)
+# Keep the build machine's folders out of the shipped DLL.
+target_link_options(daospeed PRIVATE /PDBALTPATH:%_PDB%)

@@ -8,10 +8,10 @@ from the 64-bit port in the rest of this repository.
 |---|---|
 | Limit the resource sweep, mouse hit test and sound update | about 18%, measured |
 | Limit cursor locking in full screen | about 1%, from timing the function |
-| Remember where game objects are | about 2%, estimated, not measured |
+| Remember where game objects are (off by default) | about 2%, estimated, not measured |
 
-Measured on one PC with V-sync off. With V-sync on, the gain only shows where
-the game runs below the display's refresh rate.
+Measured on one PC with the Steam version and V-sync off. With V-sync on, the
+gain only shows where the game runs below the display's refresh rate.
 
 ## Build
 
@@ -30,11 +30,13 @@ Install DAOLib, then copy `build/daolib/plugins/daospeed/daospeed.dll` to
 
 ## Switches
 
-Create these empty files beside the DLL, also while the game runs:
+Empty files beside the DLL:
 
-- `off.flag` turns the changes off.
+- `off.flag` bypasses the changes, also while the game runs.
+- `lookup.flag`, present when the game starts, turns on the object lookup
+  shortcut. It is experimental: back up your saves.
 - `check.flag` compares every remembered object with the game's own search and
-  counts differences in `speed.log`.
+  writes the counts to `speed.log`, also while the game runs.
 
 ## Licence
 

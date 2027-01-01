@@ -5,10 +5,13 @@
 //   - finding what is under a still mouse pointer: 20 times a second
 //   - updating the sound system: 100 times a second
 //   - locking the cursor to the full screen window: 10 times a second
-// It also remembers where recently used game objects are, instead of searching
-// for them again. While check.flag exists, every remembered answer is compared
-// with the game's own and differences are counted.
-// While off.flag exists beside the plugin, the game runs as without it.
+//
+// Files read beside the plugin:
+//   off.flag     while it exists, the limits and the shortcut are bypassed
+//   lookup.flag  present at start: remember where game objects are, instead of
+//                searching for them again. Experimental, so off by default.
+//   check.flag   while it exists, compare every remembered object with the
+//                game's own search, and write the counts to speed.log
 #include "dao/Hook.h"
 #include "dao/Module.h"
 #include "dao/Plugin.h"
@@ -117,35 +120,6 @@ void __fastcall Sound(void *self, int edx, int mode, float dt)
     g_soundHook.Original()(self, edx, mode, dt);
 }
 
-// Time spent in a function, to size savings too small to see in the frame rate.
-struct Timed
-{
-    volatile LONG64 ticks, calls;
-};
-Timed g_clipTime, g_pumpTime;
-struct Timer
-{
-    Timed &into;
-    LARGE_INTEGER start;
-    explicit Timer(Timed &t) : into(t)
-    {
-        QueryPerformanceCounter(&start);
-    }
-    ~Timer()
-    {
-        LARGE_INTEGER end;
-        QueryPerformanceCounter(&end);
-        into.ticks += end.QuadPart - start.QuadPart;
-        ++into.calls;
-    }
-};
-double microseconds(const Timed &t)
-{
-    LARGE_INTEGER frequency;
-    QueryPerformanceFrequency(&frequency);
-    return t.calls ? 1e6 * t.ticks / frequency.QuadPart / t.calls : 0;
-}
-
 using ClipFn = void(__fastcall *)(void *, int);
 dao::Detour<ClipFn> g_clipHook;
 void __fastcall Clip(void *self, int edx)
@@ -163,16 +137,7 @@ void __fastcall Clip(void *self, int edx)
         last = now;
     }
     InterlockedIncrement(&g_clip.run);
-    Timer timer(g_clipTime);
     g_clipHook.Original()(self, edx);
-}
-
-using PumpFn = bool(__fastcall *)(void *, int, int *);
-dao::Detour<PumpFn> g_pumpHook;
-bool __fastcall Pump(void *self, int edx, int *exitCode)
-{
-    Timer timer(g_pumpTime);
-    return g_pumpHook.Original()(self, edx, exitCode);
 }
 
 // A game object is reached through a small wrapper the world database owns:
@@ -258,10 +223,16 @@ bool placeObjectCache()
     DWORD protection;
     if (!VirtualProtect(&table[5], sizeof(void *), PAGE_READWRITE, &protection))
         return false;
+    // The game is not running yet, so nothing is looked up between these two.
+    if (!g_getHook.Attach(dao::AddressId{33354}, &GetObject))
+    {
+        VirtualProtect(&table[5], sizeof(void *), protection, &protection);
+        return false;
+    }
     g_destroy = reinterpret_cast<DestroyFn>(table[5]);
     table[5] = reinterpret_cast<void *>(&Destroy);
     VirtualProtect(&table[5], sizeof(void *), protection, &protection);
-    return g_getHook.Attach(dao::AddressId{33354}, &GetObject);
+    return true;
 }
 
 DWORD WINAPI Watch(void *)
@@ -271,17 +242,15 @@ DWORD WINAPI Watch(void *)
         Sleep(100);
         g_off = GetFileAttributesW(g_flag) != INVALID_FILE_ATTRIBUTES;
         g_check = GetFileAttributesW(g_checkFlag) != INVALID_FILE_ATTRIBUTES;
-        if (tick % 50 != 49)
+        if (tick % 50 != 49 || !g_check)
             continue;
         FILE *log = nullptr;
-        if (_wfopen_s(&log, g_log, L"a") == 0)
+        if (_wfopen_s(&log, g_log, L"w") == 0)
         {
-            std::fprintf(log, "off=%d sweep %ld/%ld mouse %ld/%ld sound %ld/%ld (run/skipped)\n", g_off ? 1 : 0,
-                         g_sweep.run, g_sweep.skipped, g_mouse.run, g_mouse.skipped, g_sound.run, g_sound.skipped);
-            std::fprintf(log, "clip %ld/%ld; us per call: clip %.1f, message loop %.1f (%lld calls)\n", g_clip.run,
-                         g_clip.skipped, microseconds(g_clipTime), microseconds(g_pumpTime), g_pumpTime.calls);
-            std::fprintf(log, "objects: check=%d remembered %ld searched %ld destroyed %ld WRONG %ld\n", g_check ? 1 : 0,
-                         g_hits, g_misses, g_destroyed, g_wrong);
+            std::fprintf(log, "limits skipped: sweep %ld, mouse %ld, sound %ld, cursor %ld\n", g_sweep.skipped,
+                         g_mouse.skipped, g_sound.skipped, g_clip.skipped);
+            std::fprintf(log, "objects: remembered %ld, searched %ld, destroyed %ld, WRONG %ld\n", g_hits, g_misses,
+                         g_destroyed, g_wrong);
             std::fclose(log);
         }
     }
@@ -300,11 +269,14 @@ extern "C" __declspec(dllexport) bool DAOLib_Load(const dao::LoaderInfo *info)
     g_updateSound = dao::Module::Address(dao::AddressId{10500}); // CClientExoApp::UpdateSound
     g_pump = dao::Module::Address(dao::AddressId{442});          // PlatformWin32::PumpMessages
     const bool placed = g_clipHook.Attach(dao::AddressId{412}, &Clip) &&
-                        g_pumpHook.Attach(dao::AddressId{442}, &Pump) && g_sweepHook.Attach(dao::AddressId{4652}, &Sweep) &&
+                        g_sweepHook.Attach(dao::AddressId{4652}, &Sweep) &&
                         g_mouseHook.Attach(dao::AddressId{6689}, &MouseMoves) &&
                         g_soundHook.Attach(dao::AddressId{9940}, &Sound);
-    if (!placed || !placeObjectCache())
+    if (!placed)
         return false;
+    // A shortcut that cannot be placed leaves the limits working without it.
+    if (GetFileAttributesW((folder / L"lookup.flag").c_str()) != INVALID_FILE_ATTRIBUTES)
+        placeObjectCache();
     CloseHandle(CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr));
     return true;
 }
