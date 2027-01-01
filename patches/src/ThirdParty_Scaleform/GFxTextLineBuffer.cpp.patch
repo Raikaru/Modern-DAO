@@ -1,0 +1,17 @@
+diff --git a/src/ThirdParty_Scaleform/GFxTextLineBuffer.cpp b/src/ThirdParty_Scaleform/GFxTextLineBuffer.cpp
+index dd2f3e9f178d69f9b9e20ace34b2eee2b8e563b6..71f0fea0ee4432f0f82b75f0d78466cfa70843d3 100644
+--- a/src/ThirdParty_Scaleform/GFxTextLineBuffer.cpp
++++ b/src/ThirdParty_Scaleform/GFxTextLineBuffer.cpp
+@@ -66,9 +66,9 @@ UInt GFxTextLineBuffer::CalcLineSize(UInt glyphCount, UInt formatCount, LineType
+     else
+         size = 38;
+     size += sizeof(UInt);
+-    size += 8 * glyphCount;
+-    size = (size + 3) & ~3u;
+-    size += 4 * formatCount;
++    size += sizeof(GlyphEntry) * glyphCount;
++    // A format entry holds a pointer, so it is 8 bytes in the 64-bit build.
++    size = static_cast<UInt>(AlignFormatData(size)) + sizeof(GFxFormatDataEntry) * formatCount;
+     return size;
+ }
+ 
