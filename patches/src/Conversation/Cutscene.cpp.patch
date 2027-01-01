@@ -1,0 +1,226 @@
+diff --git a/src/Conversation/Cutscene.cpp b/src/Conversation/Cutscene.cpp
+index 8006cab6c328053b1fc10d30857f305c4a64c456..bd1b38a2a7d20eafd00abaf62643da5a61dec96d 100644
+--- a/src/Conversation/Cutscene.cpp
++++ b/src/Conversation/Cutscene.cpp
+@@ -1,7 +1,11 @@
++#include "PCH/GamePCH.h"
++#include "Port/Simd.h"
++#ifdef DAO_LINUX_ENGINE
++#include <cstdio>
++#endif
+ // The original translation unit of the object 0x007CCD70..0x007E45E0 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#include "PCH/GamePCH.h"
+ #include "Quaternion.h"
+ #include "EC/Cutscene/Actor/ClipRecord.h"
+ #include "Bezier.h"
+@@ -66,7 +70,7 @@
+ #include "Physics/IPhysicsScene.h"
+ #include "Pathfinding/World.h"
+ #include "Location.h"
+-#include "EclipsePrivate/CContent_FMOD.h"
++#include "EclipsePrivate/CContent.h"
+ #include "ECLog.h"
+ #include "EngineServices.h"
+ #include "FacialAnimation/FacialAnimationManager.h"
+@@ -226,12 +230,6 @@ char __cdecl ReadAreaTagAndLodPosition(ECBase::ECString *resourceName, ECBase::E
+ 
+ } // namespace EC
+ 
+-inline double TimeValue(const volatile float &x)
+-{
+-    double t = x;
+-    return t;
+-}
+-
+ static inline void AddClip(ECBase::ECDynArray<ClipRecord> &clips, const ClipRecord &record)
+ {
+     if (clips.IndexOf(record) == -1)
+@@ -1241,7 +1239,24 @@ void EC::Cutscene::Actor::ActionPlayMovie::Update(float dt, float tLocal)
+             if (tLocal < 0.001 && tLocal - dt <= 0.0)
+             {
+                 Graphics::IMoviePlayer *m = g_graphics->GetMoviePlayer();
++#ifdef DAO_LINUX_ENGINE
++                // With a partial installation the timeline still includes the
++                // unavailable film. Seek past it through the normal player so
++                // actions stop together and the next scene can start.
++                if (!m->Play(path, false))
++                {
++                    std::fprintf(stderr, "Skipping unavailable cutscene movie\n");
++                    // The open-ended stop sentinel (1e10 seconds) cannot
++                    // be converted to a signed frame number.
++                    CutscenePlayer *timeline = actor->player;
++                    const float end = stop < timeline->runTime ? stop : timeline->runTime;
++                    if (timeline->jumpTarget < end)
++                        timeline->jumpTarget = end;
++                    return;
++                }
++#else
+                 m->Play(path, false);
++#endif
+                 SoundManager::Get()->PlayOneShot(StringArgument(L"audio_categories/ducking/OnMovie"), 0, false, 0);
+                 movieStarted = 1;
+             }
+@@ -3089,11 +3104,12 @@ void EC::Cutscene::Actor::ActionMoveSpline::Update(float dt, float tLocal)
+     Curve *const &p1 = CurveAt(1);
+     Curve *const &p0 = CurveAt(0);
+ 
+-    float t0 = TimeValue(tLocal) + start;
++    const float &actionStart = start;
++    float t0 = tLocal + actionStart;
+     rot.x = p0->SlopeAt(t0);
+-    float t1 = TimeValue(tLocal) + start;
++    float t1 = tLocal + actionStart;
+     rot.y = p1->SlopeAt(t1);
+-    float t2 = TimeValue(tLocal) + start;
++    float t2 = tLocal + actionStart;
+     rot.z = p2->SlopeAt(t2);
+     this->actor->travelSlope = rot;
+ }
+@@ -5214,14 +5230,12 @@ void EC::Cutscene::Actor::ActionJumpToPlace::Update(float dt, float tLocal)
+     if (!resolved)
+     {
+         CutscenePlayer *player = actor->player;
+-        _ReadBarrier();
+-        Stage &stage = player->stage;
+-        if (stage.IsValid())
++        if (player->stage.IsValid())
+         {
+             Math::Vector4f &position = placedPosition;
+             Quaternion &orientation = placedOrientation;
+             __m128 targetPosition;
+-            if (stage.GetPlacePose(&placeTag, &position, &orientation) && !lookAtTag.empty())
++            if (player->stage.GetPlacePose(&placeTag, &position, &orientation) && !lookAtTag.empty())
+             {
+                 bool gotTarget = false;
+                 {
+@@ -5690,7 +5704,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+             const Math::Vector4f offset(p->stagePosition.simd);
+             _ReadBarrier();
+             p = actor->player;
+-            _mm_store_ps(targetWorld.v.m128_f32, _mm_add_ps(rotated.v, offset.v));
++            _mm_store_ps(::dao::port::lanes(targetWorld.v), _mm_add_ps(rotated.v, offset.v));
+         }
+         {
+             Math::Vector4f sourceWorld;
+@@ -5703,7 +5717,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+         float distance;
+         {
+             Math::Vector4f toTarget;
+-            toTarget.v = _mm_sub_ps(targetWorld.v, _mm_load_ps(position.v.m128_f32));
++            toTarget.v = _mm_sub_ps(targetWorld.v, _mm_load_ps(::dao::port::lanes(position.v)));
+             float ratio = sourceHeight / 1.75;
+             float product = dz * ratio;
+             float diff = product - dz;
+@@ -5720,7 +5734,7 @@ void EC::Cutscene::Actor::ActionJumpToCamera::ApplyLookAtPitch(ECBase::ECString
+         Quaternion pitch;
+         {
+             Math::Vector4f xAxis;
+-            pitch.FromAxisAngle(orientation.GetXAxis(&xAxis)->v.m128_f32, angle);
++            pitch.FromAxisAngle(::dao::port::lanes(orientation.GetXAxis(&xAxis)->v), angle);
+         }
+         position.z += dz;
+         {
+@@ -6123,60 +6137,55 @@ void CutscenePlayer::ApplyHenchmanActions()
+     }
+ }
+ 
+-static __forceinline void InitStageCamera(EC::Cutscene::Actor::ActionJumpToCamera *self)
++// FUNCTION: 0x007DF2F0
++void EC::Cutscene::Actor::ActionJumpToCamera::Update(float dt, float tLocal)
+ {
+-    EC::Cutscene::Actor *owner = self->actor;
+-    CutscenePlayer *player = owner->player;
+-    _ReadBarrier();
+-    const Gff4::FileHeader *header = player->stage.data;
+-    if (!header || player->stage.size <= sizeof(Gff4::FileHeader) || header->magic != 0x20464647)
+-        return;
+-    if (self->firstFrame)
+-    {
+-        if (header->version != 0x302e3456)
+-            return;
+-    }
+-    else if (header->version != 0x302e3456)
+-    {
+-        return;
+-    }
+-
+-    if (self->isHenchmanStageCamera)
++    if (!resolved)
+     {
+-        EC::Cutscene::Actor *henchman = player->henchmanActor;
+-        if (henchman)
++        const Gff4::FileHeader *header = actor->player->stage.data;
++        bool supported = false;
++        if (header && actor->player->stage.size > sizeof(Gff4::FileHeader) && header->magic == 0x20464647)
+         {
+-            ECBase::ECDynArray<EC::Cutscene::Actor::Action *> &actions = henchman->actions;
+-            for (unsigned index = 0; index < actions.size(); ++index)
++            if (firstFrame)
+             {
+-                if (actions[index]->type == 0x19)
+-                {
+-                    EC::Cutscene::Actor::Action *action = *actions.At(index);
+-                    const ECBase::ECString &place =
+-                        static_cast<EC::Cutscene::Actor::ActionJumpToPlace *>(action)->placeTag;
+-                    self->name = self->actor->player->stage.GetPlaceDefaultCamera(place);
+-                    break;
+-                }
++                if (header->version == 0x302e3456)
++                    supported = true;
++            }
++            else if (header->version == 0x302e3456)
++            {
++                supported = true;
+             }
+         }
+-        else
++        if (supported)
+         {
+-            self->name.Assign(L"");
++            if (isHenchmanStageCamera)
++            {
++                Actor *henchman = actor->player->henchmanActor;
++                if (henchman)
++                {
++                    ECBase::ECDynArray<Action *> &actions = henchman->actions;
++                    for (unsigned index = 0; index < actions.size(); ++index)
++                    {
++                        if (actions[index]->type == 0x19)
++                        {
++                            Action *action = *actions.At(index);
++                            const ECBase::ECString &place = static_cast<ActionJumpToPlace *>(action)->placeTag;
++                            name = actor->player->stage.GetPlaceDefaultCamera(place);
++                            break;
++                        }
++                    }
++                }
++                else
++                {
++                    name.Assign(L"");
++                }
++            }
++            else if (isDefaultStageCamera)
++            {
++                name = actor->player->stage.GetPlaceDefaultCamera(name);
++            }
++            PlaceStageCamera();
+         }
+-    }
+-    else if (self->isDefaultStageCamera)
+-    {
+-        self->name = owner->player->stage.GetPlaceDefaultCamera(self->name);
+-    }
+-    self->PlaceStageCamera();
+-}
+-
+-// FUNCTION: 0x007DF2F0
+-void EC::Cutscene::Actor::ActionJumpToCamera::Update(float dt, float tLocal)
+-{
+-    if (!resolved)
+-    {
+-        InitStageCamera(this);
+         resolved = true;
+     }
+ 

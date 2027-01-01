@@ -1,0 +1,355 @@
+diff --git a/src/Save/SaveGame.cpp b/src/Save/SaveGame.cpp
+index 088a99379256e9d4c68c8a907843891ca7919283..d34d098bcddd5817180bba629b5a82e0741bc000 100644
+--- a/src/Save/SaveGame.cpp
++++ b/src/Save/SaveGame.cpp
+@@ -2,6 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/DataPCH.h"
++#include "Port/FileProvider.h"
+ #include "Gff4/ReadAtOffset.h"
+ #include "Gff4/ZeroWordDefault.h"
+ #include "SaveGame.h"
+@@ -74,17 +75,6 @@ static __forceinline int StoryPropertyValue(CreatureProperties &properties, unsi
+     return static_cast<int>(value);
+ }
+ 
+-static __forceinline bool IsStoredItem(CCItem *item, ECBase::ECDynArray<unsigned> &storedIds)
+-{
+-    for (unsigned i = 0; i < storedIds.size(); ++i)
+-    {
+-        unsigned id = item->CGameObject_data.Get();
+-        if (id == storedIds[i])
+-            return true;
+-    }
+-    return false;
+-}
+-
+ namespace ECFileAccess
+ {
+ bool __cdecl CopyFile(const ECBase::ECString &source, const ECBase::ECString &destination, bool failIfExists);
+@@ -625,103 +615,113 @@ Gff4::BlockRef SaveGame::GetAreaStruct(const ECBase::ECString &areaName, bool cr
+         BlockRef root = saveFile->GetRootRef();
+         BlockRef resolved;
+ 
+-        if (!root.block)
+-            goto missing;
+-        root.GetGenericListField(&genericList, areaListField);
+-        root.GetStructListField(&structList, areaListField);
+-        if (!genericList.block && !structList.block)
+-            goto missing;
+-
+-        unsigned int count = 0;
+-        if (genericList.block)
+-            count = genericList.GetListCount();
+-        else if (structList.block)
+-            count = structList.GetListCount();
+-
+-        for (unsigned int i = 0; i < count; ++i)
++        bool hasList = false;
++        if (root.block)
+         {
+-            BlockRef area, result;
+-            BlockRef *handle;
++            root.GetGenericListField(&genericList, areaListField);
++            root.GetStructListField(&structList, areaListField);
++            hasList = genericList.block || structList.block;
++        }
++        if (hasList)
++        {
++            unsigned int count = 0;
+             if (genericList.block)
+-            {
+-                Gff4::GenericBlockRef element = genericList.GetGenericListElement(i);
+-                if (!element.block)
+-                    continue;
+-                handle = element.ResolveStruct(&resolved);
+-                area.offset = handle->offset;
+-            }
++                count = genericList.GetListCount();
+             else if (structList.block)
+-            {
+-                handle = structList.GetStructListElement(&result, i);
+-                area.offset = handle->offset;
+-            }
+-            else
+-                continue;
++                count = structList.GetListCount();
+ 
+-            Gff4::Block *block = handle->block;
+-            unsigned int blockOffset = handle->blockOffset;
+-            area.blockOffset = blockOffset;
+-            area.block = block;
+-            if (block)
++            for (unsigned int i = 0; i < count; ++i)
+             {
+-                const wchar_t *defaultName = 0;
+-                const wchar_t *savedName = area.GetWideStringPointer(areaNameField, defaultName);
+-                if (areaName == savedName)
++                BlockRef area, result;
++                BlockRef *handle;
++                if (genericList.block)
++                {
++                    Gff4::GenericBlockRef element = genericList.GetGenericListElement(i);
++                    if (!element.block)
++                        continue;
++                    handle = element.ResolveStruct(&resolved);
++                    area.offset = handle->offset;
++                }
++                else if (structList.block)
++                {
++                    handle = structList.GetStructListElement(&result, i);
++                    area.offset = handle->offset;
++                }
++                else
++                    continue;
++
++                Gff4::Block *block = handle->block;
++                unsigned int blockOffset = handle->blockOffset;
++                area.blockOffset = blockOffset;
++                area.block = block;
++                if (block)
+                 {
+-                    if (create)
++                    const wchar_t *defaultName = 0;
++                    const wchar_t *savedName = area.GetWideStringPointer(areaNameField, defaultName);
++                    if (areaName == savedName)
+                     {
+-                        if (genericList.block)
+-                            genericList.RemoveListElement(i);
+-                        else if (structList.block)
+-                            structList.RemoveListElement(i);
+-                        break;
++                        if (create)
++                        {
++                            if (genericList.block)
++                                genericList.RemoveListElement(i);
++                            else if (structList.block)
++                                structList.RemoveListElement(i);
++                            break;
++                        }
++                        out.block = block;
++                        out.blockOffset = blockOffset;
++                        out.offset = area.offset;
++                        return out;
+                     }
+-                    out.block = block;
+-                    out.blockOffset = blockOffset;
+-                    out.offset = area.offset;
+-                    return out;
+                 }
+             }
+-        }
+ 
+-        if (create)
+-        {
+-            BlockRef area;
+-            Gff4::Block *block;
+-            unsigned int blockOffset, typeWord;
+-            if (genericList.block)
++            if (create)
+             {
+-                unsigned int index = genericList.GetListCount();
+-                genericList.ResizeList(index + 1);
+-                Gff4::GenericBlockRef created = genericList.GetGenericListElement(index);
+-                if (!created.block)
+-                    goto missing;
+-                created.NewStructBlock(s_areaTemplate);
+-                BlockRef result;
+-                UnpackAreaRef(*created.ResolveStruct(&result), block, blockOffset, typeWord);
+-            }
+-            else if (structList.block)
+-            {
+-                UnpackAreaRef(structList.AppendStructListElement(), block, blockOffset, typeWord);
+-            }
+-            else
+-                goto missing;
++                BlockRef area;
++                Gff4::Block *block;
++                unsigned int blockOffset, typeWord;
++                bool added = true;
++                if (genericList.block)
++                {
++                    unsigned int index = genericList.GetListCount();
++                    genericList.ResizeList(index + 1);
++                    Gff4::GenericBlockRef created = genericList.GetGenericListElement(index);
++                    if (created.block)
++                    {
++                        created.NewStructBlock(s_areaTemplate);
++                        BlockRef result;
++                        UnpackAreaRef(*created.ResolveStruct(&result), block, blockOffset, typeWord);
++                    }
++                    else
++                        added = false;
++                }
++                else if (structList.block)
++                {
++                    UnpackAreaRef(structList.AppendStructListElement(), block, blockOffset, typeWord);
++                }
++                else
++                    added = false;
+ 
+-            area.offset = typeWord;
+-            area.blockOffset = blockOffset;
+-            area.block = block;
+-            if (block)
+-            {
+-                const wchar_t *name = areaName.c_str();
+-                area.SetWideString(areaNameField, &name);
+-                out.block = block;
+-                out.blockOffset = blockOffset;
+-                out.offset = typeWord;
+-                return out;
++                if (added)
++                {
++                    area.offset = typeWord;
++                    area.blockOffset = blockOffset;
++                    area.block = block;
++                    if (block)
++                    {
++                        const wchar_t *name = areaName.c_str();
++                        area.SetWideString(areaNameField, &name);
++                        out.block = block;
++                        out.blockOffset = blockOffset;
++                        out.offset = typeWord;
++                        return out;
++                    }
++                }
+             }
+         }
+     }
+-missing:
++
+     out.block = 0;
+     out.blockOffset = 0;
+     memset(&out.offset, 0, sizeof(out.offset));
+@@ -996,7 +996,7 @@ void SaveGame::ExportStorySoFar(int slot, int kind)
+             eventList->LinkEndChild(event);
+         }
+     }
+-    FILE *file = _wfopen(fullPath.c_str(), L"wb");
++    FILE *file = ::dao::port::files::openStream(fullPath.c_str(), ::dao::port::files::Mode::Write);
+     if (file == 0 || !doc.SaveFile(file))
+     {
+         ECBase::ECString message;
+@@ -1057,19 +1057,16 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
+     Gff4::ImageView image(data, size);
+     Gff4::StructReader root;
+ 
++    int saveVersion = -1;
+     int buildNumber = -1;
+-    bool result;
+ 
+     image.GetRootStructReader(&root);
+-    if (root.dataPtr == 0)
+-        goto fail;
++    if (root.dataPtr != 0)
+     {
+         Gff4::Field *versionField = FindField(root, Gff4::FieldId::SavegameVersion);
+         Gff4::StructReader section = root.GetStructField(versionField);
+-        if (section.dataPtr == 0)
+-            goto fail;
++        if (section.dataPtr != 0)
+         {
+-            int saveVersion;
+             {
+                 unsigned int defaultValue = buildNumber;
+                 Gff4::Field *buildField = FindField(section, Gff4::FieldId::SavegameBuildNumber);
+@@ -1085,15 +1082,10 @@ bool __stdcall SaveGame::IsSupportedVersion(void *data, unsigned int size)
+                 Gff4::Field *cheatField = FindField(section, Gff4::FieldId::SavegameCheatUsed);
+                 section.ReadByte(cheatField, &defaultValue);
+             }
+-            if (saveVersion == -1)
+-                goto fail;
+-            result = saveVersion >= 0;
+-            goto tail;
+         }
+     }
+-fail:
+-    result = false;
+-tail:
++
++    const bool result = saveVersion == -1 ? false : saveVersion >= 0;
+     if (!s_acceptOldBuilds && buildNumber < 0x1ff7)
+     {
+         return false;
+@@ -1119,7 +1111,7 @@ bool SaveGame::Read(const ECBase::ECString &path)
+     unsigned int size = 0;
+     {
+         ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
+-        if (file.handle != INVALID_HANDLE_VALUE)
++        if (file.isOpen())
+         {
+             size = file.Size();
+             buffer = new unsigned char[size];
+@@ -1324,14 +1316,14 @@ void SaveGame::Write(int slot, int kind, ECBase::ECString *saveName, ECBase::ECS
+     ECBase::ECString folder = SlotFolder(characterFolderName, slot, kind);
+     ECBase::ECString dasPath = folder + L"\\" + fileName + L".das";
+     ECFileAccess::FileAccess dasFile(dasPath, kFileAccessWrite, kFileCreateAlways, 2);
+-    if (dasFile.handle == INVALID_HANDLE_VALUE)
++    if (!dasFile.isOpen())
+     {
+         return;
+     }
+ 
+     ECBase::ECString metPath = dasPath + L".met";
+     ECFileAccess::FileAccess metFile(metPath, kFileAccessWrite, kFileCreateAlways, 2);
+-    if (metFile.handle == INVALID_HANDLE_VALUE)
++    if (!metFile.isOpen())
+     {
+         return;
+     }
+@@ -1491,10 +1483,22 @@ void SaveGame::RecordStorySoFarLevelUp()
+             continue;
+         CCItem *item = IteratorCurrent(it);
+         unsigned slot = it.GetLocation().slot;
+-        if ((slot == ScriptConst::INVENTORY_SLOT_MAIN || slot == ScriptConst::INVENTORY_SLOT_OFFHAND ||
+-             slot == ScriptConst::INVENTORY_SLOT_RANGEDAMMO) &&
+-            IsStoredItem(item, storedIds))
+-            continue;
++        if (slot == ScriptConst::INVENTORY_SLOT_MAIN || slot == ScriptConst::INVENTORY_SLOT_OFFHAND ||
++            slot == ScriptConst::INVENTORY_SLOT_RANGEDAMMO)
++        {
++            bool stored = false;
++            for (unsigned i = 0; i < storedIds.size(); ++i)
++            {
++                unsigned id = item->CGameObject_data.Get();
++                if (id == storedIds[i])
++                {
++                    stored = true;
++                    break;
++                }
++            }
++            if (stored)
++                continue;
++        }
+         BlockRef savedItem = AppendEntry(equipmentList);
+         savedItem.SetUInt32(Gff4::FieldId::SavegameStorySoFarEquipmentSlotID, it.GetLocation().slot);
+         SetText(savedItem, Gff4::FieldId::SavegameStorySoFarEquipmentResRef, item->tagText.ToNarrow().c_str());
+@@ -1706,7 +1710,7 @@ unsigned int SaveGame::BuildAddInTemplate(Gff4::RootedFile *file)
+ }
+ 
+ // FUNCTION: 0x00648050
+-void SaveGame::CreateMetaFile()
++void SaveGame::CreateSaveMetadata()
+ {
+     if (metaFile)
+     {
+@@ -1726,7 +1730,7 @@ void SaveGame::CreateMetaFile()
+ void SaveGame::WriteMetadata(ECBase::ECString *saveName)
+ {
+     Gff4::BlockRef root;
+-    CreateMetaFile();
++    CreateSaveMetadata();
+     GetMetaRootStruct(&root);
+     if (root.block != 0)
+     {
+@@ -1921,7 +1925,7 @@ bool SaveGame::ParseData()
+ }
+ 
+ // FUNCTION: 0x006489A0
+-void SaveGame::CreateFile()
++void SaveGame::CreateSaveFile()
+ {
+     if (saveFile != 0)
+     {

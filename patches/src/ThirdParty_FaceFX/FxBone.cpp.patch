@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_FaceFX/FxBone.cpp b/src/ThirdParty_FaceFX/FxBone.cpp
+index 69d8dc4c1a4585cb61e6f4857861b8efe7192a56..3042dff3f41ed55c5a92d5d0239dcf7a375e8d8c 100644
+--- a/src/ThirdParty_FaceFX/FxBone.cpp
++++ b/src/ThirdParty_FaceFX/FxBone.cpp
+@@ -16,7 +16,7 @@ extern FxClass *g_fxNamedObjectClass;
+ FxClass *g_fxBoneClass;
+ 
+ // FUNCTION: 0x00A148D0
+-inline FxBone::FxBone() : position(0.0f, 0.0f, 0.0f), scale(0.0f, 0.0f, 0.0f)
++FxBone::FxBone() : position(0.0f, 0.0f, 0.0f), scale(0.0f, 0.0f, 0.0f)
+ {
+ }
+ 

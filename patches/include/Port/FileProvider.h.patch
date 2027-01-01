@@ -1,0 +1,17 @@
+diff --git a/include/Port/FileProvider.h b/include/Port/FileProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..de49429362faa8de976c282c9c4e451db4bfb06b
+--- /dev/null
++++ b/include/Port/FileProvider.h
+@@ -0,0 +1,11 @@
++#pragma once
++#include "Port/Files.h"
++#if defined(DAO_FILE_PROVIDER_HEADER)
++#include DAO_FILE_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsFiles.h"
++#elif defined(__linux__)
++#include "Port/Providers/LinuxFiles.h"
++#else
++#error Define DAO_FILE_PROVIDER_HEADER for file handles, directory enumeration and change notification.
++#endif

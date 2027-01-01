@@ -1,0 +1,26 @@
+diff --git a/src/ThirdParty_Scaleform/GTimer.cpp b/src/ThirdParty_Scaleform/GTimer.cpp
+index e3d0f7bc726c8c17bd97c981185b748841ef0042..ef287587ed104963f6c329742cf7246bf6a577ec 100644
+--- a/src/ThirdParty_Scaleform/GTimer.cpp
++++ b/src/ThirdParty_Scaleform/GTimer.cpp
+@@ -1,12 +1,21 @@
+ // The Win32 timer: ticks are microseconds at the multimedia timer's resolution.
+ #include "gfx/GTimer.h"
+ #include <windows.h>
++#if defined(DAO_LINUX_ENGINE)
++
++
++// FUNCTION: 0x0041A9D0
++UInt64 GSTDCALL GTimer::GetTicks()
++{
++    UInt64 ticks = GetTickCount();
++#else
+ #include <mmsystem.h>
+ 
+ // FUNCTION: 0x0041A9D0
+ UInt64 GSTDCALL GTimer::GetTicks()
+ {
+     UInt64 ticks = timeGetTime();
++#endif
+     return ticks * 1000;
+ }
+ 

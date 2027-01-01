@@ -1,0 +1,383 @@
+diff --git a/src/Online/OnlineFeatures.cpp b/src/Online/OnlineFeatures.cpp
+index 072a755971870684bbb57eefea29d90461f4ecde..2251f7a3a031cfa23e7c2d2580050097332f9969 100644
+--- a/src/Online/OnlineFeatures.cpp
++++ b/src/Online/OnlineFeatures.cpp
+@@ -2,6 +2,9 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/OnlinePCH.h"
++#include "Port/Time.h"
++#include "Port/ApplicationProvider.h"
++#include "Port/MachineProvider.h"
+ #include "DateTimeLocalization.h"
+ #include "DirtySDK/LockerApi.h"
+ #include "FeslCore.h"
+@@ -59,12 +62,11 @@
+ #include "Messages/Private/MessageHandler.h"
+ #include "Messages/Private/MemberFunctionMessageHandler.h"
+ #include <new>
+-#include <psapi.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
+-#include <wininet.h>
++
+ #include "Game/ScriptConstants.h"
+ #include "Gff4/FieldIds.h"
+ #include "Gff4/FieldTypeCode.h"
+@@ -190,7 +192,7 @@ ECBase::ECString __cdecl StringTable::GetStringAtOffset(const Gff4::Block *block
+ {
+     const wchar_t *s;
+     if (offset != -1)
+-        s = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(block->data, offset);
++        s = Gff4::StructReader::ListPointer::StringAt(block->data, offset);
+     else
+         s = L"";
+     return ECBase::ECString(s);
+@@ -313,7 +315,11 @@ void __cdecl AtlThrowLastWin32(void)
+ {
+     int hr;
+ 
++#if defined(DAO_LINUX_ENGINE)
++    hr = errno;
++#else
+     hr = GetLastError();
++#endif
+     if (hr > 0)
+     {
+         hr = (hr & 0xffff) | 0x80070000;
+@@ -836,7 +842,7 @@ void OnlineFeatures::SaveTermsOfService(char *text)
+         new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(full), kFileAccessWrite, kFileCreateAlways, 2);
+     if (file != 0)
+     {
+-        if (file->handle != INVALID_HANDLE_VALUE)
++        if (file->isOpen())
+         {
+             ECBase::ECString data(text);
+             file->Write(text, data.size(), 1);
+@@ -1306,7 +1312,7 @@ void Gff4::BlockRef::SetListUInt8(unsigned int index, const unsigned char &value
+ // FUNCTION: 0x00478340 Gff4::BlockRef::SetUInt8
+ 
+ // FUNCTION: 0x004783B0
+-inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
++void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
+ {
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::Field *field = view.FindFieldById(fieldId);
+@@ -1320,7 +1326,7 @@ inline void Gff4::BlockRef::SetInt32(unsigned int fieldId, const int &value)
+ }
+ 
+ // FUNCTION: 0x00478420
+-inline void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
++void Gff4::BlockRef::SetUInt32(unsigned int fieldId, const unsigned int &value)
+ {
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::Field *field = view.FindFieldById(fieldId);
+@@ -1649,19 +1655,7 @@ void OnlineFeatures::ApplyOnlineOptions()
+ // FUNCTION: 0x004796B0
+ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
+ {
+-    if (url.Find(L"http", 0) >= 0)
+-    {
+-        const wchar_t *file = url.c_str();
+-        if ((unsigned)ShellExecuteW(0, L"open", file, 0, 0, 5) > 0x20)
+-        {
+-            return true;
+-        }
+-        else
+-        {
+-            return false;
+-        }
+-    }
+-    return false;
++    return ::dao::port::application().openWebPage(url.c_str());
+ }
+ 
+ // FUNCTION: 0x00479760 ATL::CW2AEX<128>::CW2AEX
+@@ -1673,7 +1667,7 @@ bool OnlineFeatures::OpenWebPage(ECBase::ECString url)
+ // FUNCTION: 0x00479960 Gff4::BlockRef::GetStringById
+ 
+ // FUNCTION: 0x004799E0
+-inline void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
++void Gff4::BlockRef::SetStringById(unsigned int id, const ECBase::ECString *value)
+ {
+     Gff4::TemplateView view = block->file->GetTemplateViewRef(offset);
+     Gff4::Field *field = view.FindFieldById(id);
+@@ -2818,13 +2812,15 @@ void OnlineFeatures::LoadAchievementDefinitions(Fesl::AchievementManagerParamete
+ unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length)
+ {
+     int version;
+-    if (buffer == 0 || length == 0 || (sscanf(buffer, "%d", &version), version < 2))
++    if (!buffer || length <= 0x80)
++        return 0;
++    buffer[length - 1] = 0;
++    if (sscanf(buffer, "%d", &version) != 1 || version < 2)
+     {
+         return 0;
+     }
+ 
+     char *entry = buffer + 0x80;
+-    buffer[length - 1] = 0;
+     unsigned int imported = 0;
+     char *end = strstr(entry, "@");
+     if (achievementsEnabled != 0 && GetServiceHub() != 0)
+@@ -2839,16 +2835,8 @@ unsigned int OnlineFeatures::ImportLocalAchievementData(char *buffer, int length
+     {
+         *end = 0;
+         int value = 0;
+-        char name[32], status[32];
+-        char *separator = strstr(entry, ";");
+-        *separator = 0;
+-        sscanf(entry, "%32s", name);
+-        entry = strstr(separator + 1, ";");
+-        *entry = 0;
+-        sscanf(separator + 1, "%32s", status);
+-        sscanf(entry + 1, "%d", &value);
+-
+-        if (value > 0)
++        char name[33], status[33];
++        if (sscanf(entry, "%32[^;];%32[^;];%d", name, status, &value) == 3 && value > 0)
+         {
+             unsigned int index = 0;
+             bool found = false;
+@@ -3063,37 +3051,17 @@ void OnlineFeatures::SendHardwareTelemetry()
+     ECBase::ECString version(static_cast<long>(EngineServices::GetBuildVersion()->GetBuildNumber()), 0);
+     {
+         SendOnlineTelemetry(TelemetryCategoryGame, TelemetryEventGameVersion, version, 0);
+-        HKEY key;
+-        DWORD size = 256;
+-        DWORD type = REG_SZ;
++        const auto machine = ::dao::port::machine::details();
++        if (machine.cpuMHz)
+         {
+-            wchar_t data[256];
+-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0,
+-                              KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
+-            {
+-                LONG result = RegQueryValueExW(key, L"~MHz", 0, &type, (LPBYTE)data, &size);
+-                RegCloseKey(key);
+-                if (result == ERROR_SUCCESS && size - 1 <= 255)
+-                {
+-                    DWORD mhz = *(DWORD *)data;
+-                    ECBase::ECString text;
+-                    ECBase::ECString::Format(&text, L"%u", mhz);
+-                    SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventCpuSpeed, text, 0);
+-                }
+-            }
+-            size = 256;
+-            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\DirectX", 0, KEY_QUERY_VALUE, &key) ==
+-                ERROR_SUCCESS)
+-            {
+-                type = REG_SZ;
+-                LONG result = RegQueryValueExW(key, L"Version", 0, &type, (LPBYTE)data, &size);
+-                RegCloseKey(key);
+-                if (result == ERROR_SUCCESS && size - 1 <= 255)
+-                {
+-                    ECBase::ECString text(data);
+-                    SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventDirectXVersion, text, 0);
+-                }
+-            }
++            ECBase::ECString text;
++            ECBase::ECString::Format(&text, L"%u", machine.cpuMHz);
++            SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventCpuSpeed, text, 0);
++        }
++        if (!machine.graphicsRuntime.empty())
++        {
++            ECBase::ECString text(machine.graphicsRuntime.c_str());
++            SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventDirectXVersion, text, 0);
+         }
+         unsigned long gpu = D3DDriver::D3DGraphicsDriverManager::Get()->GetVideoMemoryMiB();
+         if (gpu > 0)
+@@ -3110,9 +3078,7 @@ void OnlineFeatures::SendHardwareTelemetry()
+             ECBase::ECString::Format(&text, L"%ix%i", width, height);
+             SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventResolution, text, 0);
+         }
+-        PROCESS_MEMORY_COUNTERS counters;
+-        GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters));
+-        double total = static_cast<double>(counters.WorkingSetSize) + counters.PagefileUsage;
++        const double total = ::dao::port::machine::processBytes();
+         ECBase::ECString memory(total, 0);
+         memory = memory.Left(memory.find(L'.', 0));
+         SendOnlineTelemetry(TelemetryCategoryHardware, TelemetryEventProcessMemory, memory, 0);
+@@ -3184,7 +3150,7 @@ void OnlineFeatures::OnLoginFailed(int code, int count, const Fesl::FieldError *
+ // FUNCTION: 0x00481030
+ unsigned char OnlineFeatures::LoadProfileFile(ECFileAccess::FileAccess *file, const ECBase::ECString *)
+ {
+-    if (file->handle != INVALID_HANDLE_VALUE)
++    if (file->isOpen())
+     {
+         Gff4::RootedFile *old = profileFile;
+         if (old != 0)
+@@ -3258,7 +3224,7 @@ bool OnlineFeatures::LoadProfile()
+                 ECLog::Log(EngineServices::GetLog(), L".\\OnlineFeatures.cpp", 0x14d4, 0x2e,
+                            L"LoadProfile() : Failed to load profile save file: %ls", path.c_str());
+             }
+-            if (file.handle != INVALID_HANDLE_VALUE)
++            if (file.isOpen())
+             {
+                 if (file.Size() == 0)
+                 {
+@@ -3448,11 +3414,8 @@ template <> ECBase::ECList<IniSectionEntry>::~ECList()
+ 
+ // FUNCTION: 0x00482870 std::vector<OnlineRec24>::_Insert_n
+ 
+-// FUNCTION: 0x00483920 std::pair<ECBase::ECString,ECBase::ECList<IniSectionEntry> >::pair()
+-// The section owns a list whose fallback is passed to its constructor by value.
+-template <> inline ListDefault::pair() : first(), second(IniSectionEntry())
+-{
+-}
++// The default std::pair constructor already initializes the second
++// member with ECList's default IniSectionEntry argument.
+ 
+ // FUNCTION: 0x00483980 std::pair<ECBase::ECString,ECBase::ECList<IniSectionEntry> >::~pair
+ 
+@@ -3635,7 +3598,7 @@ void OnlineFeatures::Shutdown()
+                 while (isConnected != 0)
+                 {
+                     FUN_0042EBD0();
+-                    Sleep(100);
++                    ::dao::port::Time::delay(100);
+                 }
+                 eng->RemoveConnectionListener(this);
+             }
+@@ -4128,7 +4091,7 @@ ListWithDefault::~ListWithDefault()
+ }
+ 
+ // FUNCTION: 0x0048A970
+-inline IniFile::IniFile() : sections(ListDefault())
++IniFile::IniFile() : sections(ListDefault())
+ {
+ }
+ 
+@@ -4156,6 +4119,7 @@ bool OnlineFeatures::Initialize(const char *locale)
+     if (options && options->debugOptions.enablePlasmaLogging.Get())
+         g_enablePlasmaLogging = true;
+ 
++#if !defined(DAO_LINUX_ENGINE)
+     LoadSavedLogin();
+     if (httpManager)
+     {
+@@ -4174,12 +4138,26 @@ bool OnlineFeatures::Initialize(const char *locale)
+         request.parameters[ECString(L"platform")] = ECString(L"pc");
+         httpManager->QueueRequest(&request);
+     }
++#endif
+     offerMgr = new OfferManager;
+     contentManager = new ContentManager;
+     if (contentManager)
+         contentManager->Refresh(1, 1);
+     prcGuiShared = new PRCGUIShared;
+ 
++#if defined(DAO_LINUX_ENGINE)
++    // Keep local accounts, achievements and installed content. The retired
++    // online services have no network transport on the Linux host.
++    connectPending = 0;
++    statsEnabled = gameRecordsEnabled = telemetryEnabled = 0;
++    if (achievementsEnabled)
++    {
++        InitializeOfflineAchievements();
++        LoadProfile();
++    }
++    LoadOrCreateProfile();
++    return true;
++#else
+     ECString value;
+     IniFile ini;
+     for (unsigned i = 0; i < 9; ++i)
+@@ -4290,6 +4268,7 @@ bool OnlineFeatures::Initialize(const char *locale)
+     }
+     dadm.Initialize(autoDownload, true, downloadOld, true, installPrompt);
+     return result;
++#endif
+ }
+ 
+ static inline bool HasLoginCharacter(const ECBase::ECString &name, const wchar_t *character)
+@@ -4657,7 +4636,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
+ {
+     ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"Profile.dap";
+     ECFileAccess::FileAccess file(path, kFileAccessWrite, kFileOpenExisting, 2);
+-    if (file.handle == INVALID_HANDLE_VALUE)
++    if (!file.isOpen())
+     {
+         // Create the default profile and its achievement records.
+         if (!profileFile)
+@@ -4746,7 +4725,7 @@ bool OnlineFeatures::LoadOrCreateProfile()
+         if (!profileFile->Write(bytes))
+             return false;
+         ECFileAccess::FileAccess output(path, kFileAccessWrite, kFileCreateAlways, 2);
+-        if (output.handle == INVALID_HANDLE_VALUE)
++        if (!output.isOpen())
+             return false;
+         output.Write(bytes.DataOrNull(), bytes.size(), 1);
+     }
+@@ -4887,7 +4866,7 @@ void OnlineFeatures::ProcessHttpResponses()
+                 OnlineRec24 *response = responses->GetOrDefault(idx);
+                 if (response->id == HttpRequestServerStatus)
+                 {
+-                    if (response->status == HTTP_STATUS_OK)
++                    if (response->status == 200)
+                     {
+                         ECBase::ECString *sb = &response->payload;
+                         long result = sb->WideToLongSigned();
+@@ -4916,7 +4895,7 @@ void OnlineFeatures::ProcessHttpResponses()
+                     }
+                     else
+                     {
+-                        serverClosed = isConnected ? false : response->status != HTTP_STATUS_OK;
++                        serverClosed = isConnected ? false : response->status != 200;
+                     }
+                     responses->RemoveAt(idx);
+                 }
+@@ -5057,8 +5036,8 @@ ECBase::ECString OnlineFeatures::GetResultText(int key)
+ }
+ 
+ // The obfuscated built-in passwords of the DLC archives, one per content id (100..150). Their bytes are not in the
+-// repository: tools/extract_keys.py defines every `// KEYDATA` array from the user's own exe at build time
+-// (build/generated/keys.cpp).
++// repository: native/tools/extract_dlc_keys.py defines every `// KEYDATA` array from the user's own exe at build
++// time (the generated dlc_keys.cpp). Taken from DAODecomp src/Online/OnlineFeatures.cpp 0x00487840.
+ extern const char DAT_00AEB320[9]; // KEYDATA
+ 
+ extern const char DAT_00AEB314[9]; // KEYDATA
+@@ -5170,6 +5149,7 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
+ {
+     ECResMan::ErfSource *source = erfSource;
+     bool result = false;
++#ifdef DAO_LINUX_ENGINE
+     ECBase::ECString password;
+     int id = erfSource->id;
+     switch (id)
+@@ -5341,6 +5321,14 @@ bool OnlineFeatures::UnlockErfSource(ECResMan::ErfSource *erfSource)
+     }
+     if (!result && pendingErfSources.IndexOf(source) == -1)
+         pendingErfSources.push_back(source);
++    const char *trace = getenv("DAO_DLC_TRACE");
++    if (!result || (trace && *trace && *trace != '0'))
++        fprintf(stderr, "OnlineFeatures: archive %d %s\n", id, result ? "unlocked" : "locked");
++#else
++    // The MSVC build does not compile the extracted password table.
++    if (!result && pendingErfSources.IndexOf(source) == -1)
++        pendingErfSources.push_back(source);
++#endif
+     return result;
+ }
+ 
+@@ -5515,7 +5503,7 @@ void OnlineFeatures::vf34(Fesl::AchievementAwardList *, int, Fesl::AwardResultMa
+ // FUNCTION: 0x00ACE800 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec24>::s_default''
+ // FUNCTION: 0x00ACE820 `dynamic initializer for 'ECBase::ECDynArray<AddInItem>::s_default''
+ // FUNCTION: 0x00ACE840 `dynamic initializer for 'ECBase::ECDynArray<OnlineRec84>::s_default''
+-OnlineRec84 ECBase::ECDynArray<OnlineRec84>::s_default;
++template <> OnlineRec84 ECBase::ECDynArray<OnlineRec84>::s_default;
+ 
+ // FUNCTION: 0x00ACE860 `dynamic initializer for 'ECBase::ECDynArray<OnlineFeatures::Achievement>::s_default''
+ 
+@@ -5578,3 +5566,8 @@ OnlineFeatures::OnlineFeatures()
+ 
+ // VC8 emits the covariant return thunk for the MessageReceiver vftable.
+ // FUNCTION: 0x0048F710 OnlineFeatures::Clone
++
++#if defined(DAO_LINUX_ENGINE)
++template Messages::MessageFactoryEntry &
++stdext::hash_map<unsigned int, Messages::MessageFactoryEntry>::operator[](const unsigned int &);
++#endif

@@ -1,0 +1,23 @@
+diff --git a/include/Renderer/SOMaterialSort.h b/include/Renderer/SOMaterialSort.h
+index a03834d1b7edaf430989d2a7678e5fada8ec0a47..298ad94fa22d5bae9fc06e8c46f4aa81ece7e394 100644
+--- a/include/Renderer/SOMaterialSort.h
++++ b/include/Renderer/SOMaterialSort.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ #include "Renderer/ISubmissionOperation.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Port/MaterialOrder.h"
++#endif
+ 
+ #include "Graphics/MaterialSemantic.h"
+ 
+@@ -12,6 +15,9 @@ namespace Renderer
+ 
+ class SOMaterialSort : public ISubmissionOperation
+ {
++#ifdef DAO_LINUX_ENGINE
++    dao::port::MaterialOrder<Graphics::IRenderableNode> order;
++#endif
+   public:
+     struct Less
+     {

@@ -1,0 +1,85 @@
+diff --git a/src/App/ECLog.cpp b/src/App/ECLog.cpp
+index cc634de4be4ba4452e0101b12d1f853143e404da..0bee7a7b69b42499f599b00c5ca20e9b1bdee422 100644
+--- a/src/App/ECLog.cpp
++++ b/src/App/ECLog.cpp
+@@ -5,8 +5,7 @@
+ #include "ECLog.h"
+ #include "Multithreading/Mutex.h"
+ #include "ECFileAccess/FileAccess.h"
+-#include <windows.h>
+-#include <shlobj.h>
++#include "Port/LocationProvider.h"
+ #include <string.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -23,7 +22,7 @@
+ #include <sstream>
+ #include <vector>
+ #include "Diagnostics.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ extern ECBase::ECString g_emptyString;
+ 
+@@ -135,12 +134,12 @@ void ECLog::OpenLogFile()
+     logFileIndex = 1;
+     ECBase::ECString name = logFolder + logName + L'_' + (long)logFileIndex + L".log";
+     file = new ECFileAccess::FileAccess(name, kFileAccessWrite, kFileOpenAlways, 2);
+-    if (file != 0 && file->handle != INVALID_HANDLE_VALUE)
++    if (file != 0 && file->isOpen())
+     {
+         file->Seek(kFileSeekEnd, 0, 0);
+     }
+     wcsncpy(s_logFilePath, name.c_str(), name.length() > 0x104 ? 0x104 : name.length());
+-    if (file != 0 && file->handle != INVALID_HANDLE_VALUE)
++    if (file != 0 && file->isOpen())
+     {
+         {
+             ECBase::ECString ts = g_emptyString;
+@@ -249,6 +248,7 @@ void ECLog::Log(ECLog *log, const wchar_t *file, int line, unsigned short level,
+             va_list args;
+             va_start(args, fmt);
+             _vsnwprintf(buf, 0x400, fmt, args);
++            va_end(args);
+         }
+         log->WriteEntry(file, line, level, buf, true);
+         log->lock->Unlock();
+@@ -270,6 +270,7 @@ void ECLog::LogNoFlush(ECLog *log, const wchar_t *file, int line, int level, con
+             va_list args;
+             va_start(args, fmt);
+             _vsnwprintf(buf, 0x400, fmt, args);
++            va_end(args);
+         }
+         self->WriteEntry(file, line, level, buf, false);
+         self->lock->Unlock();
+@@ -302,7 +303,7 @@ void ECLog::LoadIni()
+ // FUNCTION: 0x004BFD00
+ ECLog::ECLog()
+ {
+-    tick = GetTickCount();
++    tick = ::dao::port::Time::ticks();
+     entryLimit = 0xfde8;
+     entryCount = 0;
+     logFileIndex = 0;
+@@ -334,18 +335,9 @@ ECLog::ECLog()
+         channelEnabled[0x2f] = 0;
+     }
+     channelEnabled[0x2b] = 1;
+-    wchar_t path[260];
+-    wchar_t buf[260];
+-    HRESULT hr = SHGetFolderPathW(0, 5, 0, 0, path);
+-    if (hr == 0)
+-    {
+-        swprintf(buf, L"%ls\\BioWare\\Dragon Age\\Logs\\", path);
+-    }
+-    else
+-    {
+-        swprintf(buf, L"..\\Logs\\");
+-    }
+-    SetLogFolder(buf);
++    const auto documents = ::dao::port::paths::documents();
++    const std::wstring folder = documents.empty() ? L"..\\Logs\\" : documents + L"\\BioWare\\Dragon Age\\Logs\\";
++    SetLogFolder(ECBase::ECString(folder.c_str()));
+     logName.Assign(L"DragonAge");
+     LoadIni();
+     lock = new Multithreading::Mutex(true, 0);

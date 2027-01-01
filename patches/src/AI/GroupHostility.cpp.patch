@@ -1,0 +1,49 @@
+diff --git a/src/AI/GroupHostility.cpp b/src/AI/GroupHostility.cpp
+index ea4355c9a66afc35e26a730f0ff53e532f61ba5e..83590311078f78ff47a5ffb643d6adc8a4f0b726 100644
+--- a/src/AI/GroupHostility.cpp
++++ b/src/AI/GroupHostility.cpp
+@@ -79,35 +79,6 @@ void HostilityRow::Save(Gff4::BlockRef *block)
+     }
+ }
+ 
+-namespace
+-{
+-struct CreatureIdIterator
+-{
+-    const ECBase::ECDynArray<unsigned int> *container;
+-    unsigned int *ptr;
+-    explicit CreatureIdIterator(const ECBase::ECDynArray<unsigned int> *v) : container(v), ptr(container->RawFirst())
+-    {
+-    }
+-    CreatureIdIterator &operator+=(unsigned int n)
+-    {
+-        ptr += n;
+-        return *this;
+-    }
+-};
+-
+-} // namespace
+-
+-static inline unsigned int &CreatureIdAt(ECBase::ECDynArray<unsigned int> *v, unsigned int i)
+-{
+-    if (i < v->InlineSize())
+-    {
+-        if (!(i < v->InlineSize()))
+-            _invalid_parameter_noinfo();
+-        return *ECBase::ECDynArrayAdvanceIterator(CreatureIdIterator(v), i).ptr;
+-    }
+-    return ECBase::ECDynArray<unsigned int>::s_default;
+-}
+-
+ // FUNCTION: 0x0064B750
+ void GroupHostility::RefreshPerceptionForGroupChange(unsigned int groupA, unsigned int groupB)
+ {
+@@ -119,7 +90,7 @@ void GroupHostility::RefreshPerceptionForGroupChange(unsigned int groupA, unsign
+             ECBase::ECDynArray<unsigned int> *v = &area->creatures;
+             for (unsigned int i = 0; i < v->size(); ++i)
+             {
+-                CCCreature *c = g_clientExoApp->GetCreatureById(CreatureIdAt(v, i));
++                CCCreature *c = g_clientExoApp->GetCreatureById((*v)[i]);
+                 if (c != 0)
+                 {
+                     if (c->groupId == groupA)

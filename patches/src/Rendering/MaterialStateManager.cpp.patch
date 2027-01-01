@@ -1,0 +1,17 @@
+diff --git a/src/Rendering/MaterialStateManager.cpp b/src/Rendering/MaterialStateManager.cpp
+index 7ddc70f7bf955c67bc46d3abe2c8c4d5ec5bad4e..4025c42cdf673965ebd153f2c68cd6592d082997 100644
+--- a/src/Rendering/MaterialStateManager.cpp
++++ b/src/Rendering/MaterialStateManager.cpp
+@@ -189,6 +189,12 @@ void Graphics::MaterialStateManager::ApplyState(Multithreading::SynchSafePointer
+ 
+     for (int stage = 0; stage < 16; ++stage)
+     {
++#ifdef DAO_LINUX_ENGINE
++        // Most passes only use a few samplers. No default needs restoring
++        // on a stage whose previous and current override flags agree.
++        if (memcmp(previousSamplerStateOverrides + stage * 12, samplerStateOverrides + stage * 12, 12) == 0)
++            continue;
++#endif
+         for (int type = 0; type < 12; ++type)
+         {
+             int idx = stage * 12 + type;

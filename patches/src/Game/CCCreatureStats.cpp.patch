@@ -1,0 +1,36 @@
+diff --git a/src/Game/CCCreatureStats.cpp b/src/Game/CCCreatureStats.cpp
+index fef9404c9286595b5027209de8571aaf6f91c453..8ad274ecfe00cb42a65b3b7848b89e12135845d8 100644
+--- a/src/Game/CCCreatureStats.cpp
++++ b/src/Game/CCCreatureStats.cpp
+@@ -36,8 +36,6 @@
+ #undef GetClassName
+ #endif
+ 
+-template ECBase::ECHashMap<ECBase::ECString, int>::Base::iterator ECBase::ECHashMap<
+-    ECBase::ECString, int>::Base::_Mybase::lower_bound(const ECBase::ECString &key);
+ 
+ extern CRules *g_rules;
+ 
+@@ -132,7 +130,6 @@ typedef std::list<CooldownEntry *>::iterator EntryIterator;
+ 
+ typedef ECBase::ECList<CooldownEntry *>::Cursor ListCursor;
+ 
+-template EntryIterator std::find(EntryIterator, EntryIterator, CooldownEntry *const &);
+ 
+ static inline CooldownEntry *&Current(Core::ListQueue<CooldownEntry *> &list, ListCursor &pos)
+ {
+@@ -1584,11 +1581,9 @@ void CCCreatureStats::UpdateQuickbarUsable()
+         }
+     }
+     RefreshQuickslotUsable(0);
+-    Map<int, QuickslotEntry *> &bar = ActiveQuickbar(*creatureAbilities);
+-    _ReadWriteBarrier();
+-    unsigned int last = bar.entries.size() - 1;
+-    _ReadWriteBarrier();
+-    if (quickbarCursor >= last)
++    Map<int, QuickslotEntry *> *const &bar = &ActiveQuickbar(*creatureAbilities);
++    const unsigned int &count = bar->entries.size();
++    if (quickbarCursor >= count - 1)
+     {
+         PublishQuickslotReasons();
+         quickbarCursor = 0;

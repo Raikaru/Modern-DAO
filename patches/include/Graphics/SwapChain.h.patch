@@ -1,0 +1,20 @@
+diff --git a/include/Graphics/SwapChain.h b/include/Graphics/SwapChain.h
+index 9804cf20cc4f3d38dea0ec5b091cdb367922cd1f..0908665b66a3cadb709897d03bc67519a2afee6c 100644
+--- a/include/Graphics/SwapChain.h
++++ b/include/Graphics/SwapChain.h
+@@ -1,5 +1,5 @@
+ #pragma once
+-#include <windows.h>
++#include "Port/Window.h"
+ #include "Graphics/Rect.h"
+ #include "ECFileAccess/ImageTextInfoFwd.h"
+ 
+@@ -11,7 +11,7 @@ class SwapChain
+     virtual ~SwapChain()
+     {
+     }
+-    virtual bool PresentSurfaceRect(int left, int right, int top, int bottom, HWND hwndOverride) = 0;
++    virtual bool PresentSurfaceRect(int left, int right, int top, int bottom, ::dao::port::window::Surface hwndOverride) = 0;
+     virtual bool Present() = 0;
+     virtual bool BindSwapSurface() = 0;
+     virtual void SaveToFile(const wchar_t *path, int format, int mode, Rect rect, ECFileAccess::ImageTextInfo *info,

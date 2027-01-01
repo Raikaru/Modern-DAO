@@ -1,0 +1,13 @@
+diff --git a/include/Port/SimulationProvider.h b/include/Port/SimulationProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..72a7482898699448a807f9cfc63a0ae00a9c2720
+--- /dev/null
++++ b/include/Port/SimulationProvider.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "Port/Simulation.h"
++#if defined(DAO_SIMULATION_PROVIDER_HEADER)
++#include DAO_SIMULATION_PROVIDER_HEADER
++#else
++#include "Port/Providers/PhysXSimulation.h"
++#endif

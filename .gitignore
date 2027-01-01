@@ -117,3 +117,8 @@ __pycache__/
 *.key
 *.pem
 *.pfx
+
+# Generated from external/DAODecomp and patches/ by scripts/prepare_source.py
+/source/src/
+/source/include/
+/source/.prepared

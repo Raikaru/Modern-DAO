@@ -1,0 +1,14 @@
+diff --git a/src/Resources/FlatFile.cpp b/src/Resources/FlatFile.cpp
+index 3246e04538a0f0c3e53935ee972f86733c544274..81d43fb26c26318e4db3bc60128dae2d4a9ed0d0 100644
+--- a/src/Resources/FlatFile.cpp
++++ b/src/Resources/FlatFile.cpp
+@@ -19,6 +19,9 @@
+ #include <utility>
+ #include <vector>
+ 
++// Defined in another unit: declared here so this one does not instantiate its own.
++template <> Gff4::Field ECBase::ECDynArray<Gff4::Field>::s_default;
++
+ namespace Gff4
+ {
+ static inline TypeWord ReadFieldTypeWord(const Field &field)

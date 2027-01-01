@@ -1,0 +1,32 @@
+diff --git a/src/Animation/LookAt.cpp b/src/Animation/LookAt.cpp
+index a86275c754ad664f9192cdb29f1afc213cb60fc1..75881fb36f43781ab050f9300c5d800a1abf3d7a 100644
+--- a/src/Animation/LookAt.cpp
++++ b/src/Animation/LookAt.cpp
+@@ -2,6 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/CorePCH.h"
++#include <algorithm>
+ #include "Quaternion.h"
+ #include "Math/MathEpsilon.h"
+ #include "CCParty.h"
+@@ -201,7 +202,7 @@ void LookAt::RecomputeTargetRotation()
+             float yaw2 = Quaternion::Yaw(&targetRotation);
+             float pitch2 = Quaternion::Pitch(&targetRotation);
+             targetRotation =
+-                Quaternion::FromYawPitchRoll(min(max(yaw2, -90.0f), 90.0f), min(max(pitch2, -90.0f), 90.0f), 0.0f);
++                Quaternion::FromYawPitchRoll((std::min)(90.0f, (std::max)(-90.0f, yaw2)), (std::min)(90.0f, (std::max)(-90.0f, pitch2)), 0.0f);
+             dirty = 0;
+             return;
+         }
+@@ -479,8 +480,8 @@ unsigned int LookAt::FillAttackTargetSlot(AimInfo *aimInfo)
+         aimInfo->position = position;
+         return targetSlots[0] = owner->CGameObject_data.Get();
+     }
+-    // The original falls through without a return value when no projectile is
+-    // found.
++    // No projectile overrides the combat target. Update only consumes the slot.
++    return targetSlots[0];
+ }
+ 
+ // FUNCTION: 0x006CAD80

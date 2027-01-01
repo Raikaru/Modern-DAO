@@ -1,0 +1,39 @@
+diff --git a/include/Resources.h b/include/Resources.h
+index c8130aa65db18231c96ceb6fd3563071972df0ff..7b11a32ea868559b51e8690011fedfd415e0fa29 100644
+--- a/include/Resources.h
++++ b/include/Resources.h
+@@ -1,13 +1,5 @@
+ #pragma once
+-#include "NoWinClassMacros.h"
+-
+-#include <windows.h>
+-#undef GetClassInfo // windows.h macros: they would rename the engine's
+-                    // GetClassInfo/RegisterClass virtuals (to ...A)
+-#undef RegisterClass
+ #include "ECBase/ECString.h"
+-#undef Yield
+-#undef FindResource
+ #ifndef DAO_ADOPT_AREA_LOAD_TYPES
+ #include "Resource.h"
+ #include "ECResMan/ResMan.h"
+@@ -15,7 +7,7 @@
+ 
+ namespace Multithreading
+ {
+-void Yield();
++void YieldCurrentThread();
+ unsigned int GetCurrentThreadId();
+ } // namespace Multithreading
+ extern const int kReadPriorityLow;
+@@ -28,6 +20,11 @@ extern CClientExoApp *g_clientExoApp;
+ class Resource;
+ #endif
+ 
++// ResMan can introduce Windows macros through its lock implementation.
++// Restore the game names after all dependencies, including on a PCH build.
++#include "NoWinClassMacros.h"
++#undef FindResource
++
+ class Resources
+ {
+   public:

@@ -1,0 +1,60 @@
+diff --git a/src/App/WinMain.cpp b/src/App/WinMain.cpp
+index 80564a98eaa38df002a075424701da7b3e9bccec..562229459ad167fee8d554f61658e5d199074c97 100644
+--- a/src/App/WinMain.cpp
++++ b/src/App/WinMain.cpp
+@@ -13,8 +13,9 @@
+ #include "Multithreading/ThreadManager.h"
+ #include "Gff4/FlatFile.h"
+ #include <windows.h>
+-#include <process.h>
+-#include <wchar.h>
++#include "Port/ApplicationProvider.h"
++#include "Port/FileProvider.h"
++#include "Port/LocationProvider.h"
+ 
+ // FUNCTION: 0x00416AD0
+ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nShowCmd)
+@@ -25,18 +26,12 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
+     restart = 0;
+     int hasUpdate = 0;
+     ECBase::ECString updateArgs(L"");
+-    wchar_t exePath[MAX_PATH] = {0};
+-    wchar_t exeDir[MAX_PATH] = {0};
+-    GetModuleFileNameW(0, exePath, sizeof(exePath) - 1);
+-    wcsncpy(exeDir, exePath, wcsrchr(exePath, L'\\') - exePath);
+-    exeDir[wcslen(exeDir)] = 0;
+-    SetCurrentDirectoryW(exeDir);
++    const auto directory = ::dao::port::paths::parentDirectory(::dao::port::paths::executable());
++    if (!directory.empty())
++        ::dao::port::files::setWorkingDirectory(directory.c_str());
+ 
+-    SECURITY_ATTRIBUTES security;
+-    memset(&security, 0, sizeof(security));
+-    security.nLength = sizeof(security);
+-    HANDLE mutex = CreateMutexW(&security, FALSE, L"dragonage");
+-    if (mutex != 0 && WaitForSingleObjectEx(mutex, 0, FALSE) == 0)
++    auto mutex = ::dao::port::openMutex(L"dragonage");
++    if (mutex && mutex->tryLock())
+     {
+         Eclipse::PlatformWin32 *platform =
+             new Eclipse::PlatformWin32(hInstance, LoadIconW(hInstance, MAKEINTRESOURCEW(106)), nShowCmd);
+@@ -58,15 +53,16 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
+             }
+             delete platform;
+         }
+-        CloseHandle(mutex);
++        mutex->unlock();
++        mutex.reset();
+         if (restart != 0)
+         {
+             if (hasUpdate != 0)
+             {
+-                _execl("DAUpdater.exe", "DAUpdater.exe", updateArgs.ToNarrow().c_str(), 0);
++                ::dao::port::replaceProcess("DAUpdater.exe", updateArgs.ToNarrow().c_str());
+             }
+             else
+-                _execl("DragonAge.exe", "DragonAge.exe", "-autoload", 0);
++                ::dao::port::replaceProcess("DragonAge.exe", "-autoload");
+         }
+         return result;
+     }

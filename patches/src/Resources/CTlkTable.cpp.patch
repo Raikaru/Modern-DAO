@@ -1,0 +1,20 @@
+diff --git a/src/Resources/CTlkTable.cpp b/src/Resources/CTlkTable.cpp
+index 5becf26afd06f7854fdc38746a50d19e06f93a25..e4101c6f8921f3e2ed15f80e13a38cef864b68e2 100644
+--- a/src/Resources/CTlkTable.cpp
++++ b/src/Resources/CTlkTable.cpp
+@@ -91,13 +91,13 @@ TlkFile *CTlkTable::Create(ECBase::ECString path)
+     return result;
+ }
+ 
+-static inline unsigned int ReadDwordInline(Gff4::StructReader &entry, unsigned int fieldId, unsigned int *fallback)
++static inline unsigned int ReadDwordInline(Gff4::StructReader entry, unsigned int fieldId, unsigned int *fallback)
+ {
+     Gff4::Field *keyField = entry.GetTemplateView().FindFieldById(fieldId);
+     return entry.ReadDword(keyField, fallback);
+ }
+ 
+-static inline const wchar_t *ReadStringPtrInline(Gff4::StructReader &entry, unsigned int fieldId,
++static inline const wchar_t *ReadStringPtrInline(Gff4::StructReader entry, unsigned int fieldId,
+                                                  const wchar_t **fallback)
+ {
+     Gff4::Field *stringField = entry.GetTemplateView().FindFieldById(fieldId);

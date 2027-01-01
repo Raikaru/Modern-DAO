@@ -1,0 +1,79 @@
+diff --git a/src/Rendering/Renderer.cpp b/src/Rendering/Renderer.cpp
+index d80eb612c702c2d91f925f67f9af5d625c5ffbc4..cf33f360b8ddee14621286520d3a73c15c4dabfb 100644
+--- a/src/Rendering/Renderer.cpp
++++ b/src/Rendering/Renderer.cpp
+@@ -1,11 +1,13 @@
+ // Original translation unit of Renderer.obj (0x00458E90..0x0045AFC0).
+ 
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Window.h"
+ #include "GraphicsStructures/SceneCamera.h"
+ #include "Graphics/Format.h"
+ #include "Graphics/RenderTargetDepth.h"
+ #include <limits>
+-#include <windows.h>
++#include "Port/WindowProvider.h"
++#include "Port/TexturePacks.h"
+ #include <vector>
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+@@ -222,6 +224,8 @@ void __cdecl Renderer::AutoDetectVideoSettings()
+             detail = 1;
+             level = 1;
+         }
++        if (const auto *game = EclipseGame::Get())
++            level = dao::port::recommendedTexturePack(level, game->installDirectory.c_str());
+         if (apply)
+         {
+             SetTextureQuality(level);
+@@ -337,7 +341,7 @@ void Renderer::Renderer::PresentSurface()
+ }
+ 
+ // FUNCTION: 0x00459460
+-void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, HWND__ *e)
++void Renderer::Renderer::PresentSurfaceRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
+ {
+     if (surface0C != 0)
+     {
+@@ -373,12 +377,12 @@ void Renderer::Renderer::ResetDisplay()
+ }
+ 
+ // FUNCTION: 0x00459570
+-bool Renderer::Renderer::AttachWindow(HWND__ *hwnd, int *width, int *height, bool flag)
++bool Renderer::Renderer::AttachWindow(::dao::port::window::Surface hwnd, int *width, int *height, bool flag)
+ {
+     Graphics::GetSubmitDriver()->DestroySwapChain(surface0C);
+     g_graphics->WaitForRenderThread();
+     surface0C = 0;
+-    ShowWindow(hwnd, 1);
++    ::dao::port::window::display().showNormal(hwnd);
+     if (ownSwapChain == 0)
+     {
+         device->SetDisplayMode(width, height, flag);
+@@ -621,7 +625,7 @@ void Renderer::SaveQueuedScreenshots()
+ } // namespace Renderer
+ 
+ // FUNCTION: 0x0045A7E0
+-Renderer::Renderer::Renderer(Graphics::GraphicsDriver *dev, HWND__ *window, int width, int height,
++Renderer::Renderer::Renderer(Graphics::GraphicsDriver *dev, ::dao::port::window::Surface window, int width, int height,
+                              unsigned char drawPhysicsDebug, unsigned char createSwapChain, unsigned char clearDepth,
+                              unsigned char clearStencil, bool copyBackBuffer)
+     : device(dev), synch14(0), synch20(0), physicsDebugMaterial(0), vec2C(0), consoleFont(0), flag41(1), flag44(1),
+@@ -748,7 +752,7 @@ inline Multithreading::SynchSafePointer<Graphics::Texture> Renderer::Renderer::G
+ namespace Renderer
+ {
+ // FUNCTION: 0x0045ADB0
+-Renderer *__cdecl CreateRenderer(Graphics::GraphicsDriver *driver, HWND__ *window, const ECBase::ECString &name,
++Renderer *__cdecl CreateRenderer(Graphics::GraphicsDriver *driver, ::dao::port::window::Surface window, const ECBase::ECString &name,
+                                  int width, int height, int unused1, int unused2, int depth, int stencil, int offscreen,
+                                  bool flags)
+ {
+@@ -821,6 +825,5 @@ Renderer::MoviePlayerInternal *Renderer::Renderer::GetMoviePlayer()
+ 
+ // MoviePlayerInternal expands the hash reset in ClearPreloaded. The preload
+ // table destructor and range erase use the normal out-of-line STL calls.
+-typedef ECBase::ECHashMap<ECBase::ECString, BINK *>::Base PreloadedMap;
+-template ECBase::ECHashMap<ECBase::ECString, BINK *>::~ECHashMap();
+-template PreloadedMap::iterator PreloadedMap::_Mybase::erase(PreloadedMap::iterator, PreloadedMap::iterator);
++typedef ECBase::ECHashMap<ECBase::ECString, ::dao::port::movie::Stream *>::Base PreloadedMap;
++template ECBase::ECHashMap<ECBase::ECString, ::dao::port::movie::Stream *>::~ECHashMap();

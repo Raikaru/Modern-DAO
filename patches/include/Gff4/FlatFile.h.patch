@@ -1,0 +1,25 @@
+diff --git a/include/Gff4/FlatFile.h b/include/Gff4/FlatFile.h
+index ac25200567da73ad33e5ddc8fd707a3ee77682b3..8fe2dba4967d465ebca8b3bde2bbd504a1c4998e 100644
+--- a/include/Gff4/FlatFile.h
++++ b/include/Gff4/FlatFile.h
+@@ -1,4 +1,7 @@
+ #pragma once
++#if defined(DAO_LINUX_ENGINE)
++#include "Port/Utf16.h"
++#endif
+ // Gff4::FlatFile: the flat GFF4 writer (the address library's Gff4::FlatFile),
+ // 0xAC bytes. Built by its constructor 0x00A2C3C0 and torn down by its
+ // destructor 0x0056CE50:
+@@ -105,7 +108,12 @@ class FlatFile : public File
+             return *v;
+         }
+         const wchar_t *data = *name;
++#if defined(DAO_LINUX_ENGINE)
++        const auto characters = ::dao::port::text::toUtf16(data, wcslen(data) + 1);
++        unsigned int r = AppendData(2, 2, characters.data(), true, static_cast<unsigned>(characters.size()));
++#else
+         unsigned int r = AppendData(2, 2, data, true, wcslen(data) + 1);
++#endif
+         unsigned int value = r;
+         refs.insert(RefMap::value_type(r, 0xE));
+         strings.Insert(key, value);

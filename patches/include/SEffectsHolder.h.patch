@@ -1,0 +1,19 @@
+diff --git a/include/SEffectsHolder.h b/include/SEffectsHolder.h
+index 8293c32a6e49343532f879306a25721eadbd652b..a146fec6b164c1523ffe44f6517d007384a796e7 100644
+--- a/include/SEffectsHolder.h
++++ b/include/SEffectsHolder.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <stdint.h>
+ #include "EffectsHolder.h"
+ #include "CGameEffect.h"
+ namespace Math
+@@ -19,7 +20,7 @@ class SEffectsHolder : public EffectsHolder
+     virtual void QueueEffectAnimation(CGameEffect *effect); /* new slot 7, not yet matched, named after
+                                                                 CCObject::QueueEffectAnimation */
+     virtual unsigned int Get() = 0;
+-    virtual unsigned int GetObjectType() = 0;
++    virtual uintptr_t GetObjectType() = 0;
+     virtual void RunEffectEventScript(CScriptEvent *event) = 0; // slot 10
+     virtual ObjectTimer *GetObjectTimer() = 0;
+     virtual void PlayAnimation(unsigned int animId); /* new slot 12, not yet matched, named

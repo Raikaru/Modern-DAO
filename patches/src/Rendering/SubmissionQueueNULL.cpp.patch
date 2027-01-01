@@ -1,0 +1,21 @@
+diff --git a/src/Rendering/SubmissionQueueNULL.cpp b/src/Rendering/SubmissionQueueNULL.cpp
+index 752aa860c03369b5372a81708896935d87af7eaf..4d7ca875bd3cfdde80dcf626fa6501287aaff6ae 100644
+--- a/src/Rendering/SubmissionQueueNULL.cpp
++++ b/src/Rendering/SubmissionQueueNULL.cpp
+@@ -13,10 +13,16 @@
+ #include <xmmintrin.h>
+ #include "Renderer/SubmissionQueue.h"
+ #include "Renderer/SubmissionQueueProgram.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Renderer/ThreadedGraphicsDriver.h"
++#endif
+ 
+ // FUNCTION: 0x00469530
+ void Renderer::SubmissionQueueNULL::Render(RenderContext *drawContext)
+ {
++#ifdef DAO_LINUX_ENGINE
++    GraphicsCommandRing::BindingScope bindings(ThreadedGraphicsDriver::CurrentCommandRing());
++#endif
+     for (unsigned int i = 0; i < items.size(); ++i)
+     {
+         Graphics::IRenderableNode *item = items[i];

@@ -1,0 +1,25 @@
+diff --git a/include/Physics/IPhysicsController.h b/include/Physics/IPhysicsController.h
+index 1543e734b30841e1c02676d291a0bd8db1c904d2..f5b8e3271ddc778245b95731e369444e9ef90d6f 100644
+--- a/include/Physics/IPhysicsController.h
++++ b/include/Physics/IPhysicsController.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "Graphics/IMemoryFootprint.h"
+ 
+-class NxController;
+ namespace Math
+ {
+ class Vector4f;
+@@ -48,6 +47,11 @@ class IPhysicsController : public Graphics::IMemoryFootprint
+     virtual void SetActorGroup(int group) = 0;
+     virtual void SetShapesGroup(int arg) = 0;
+     virtual void SetGroupsMask(unsigned int mask) = 0;
+-    virtual ::NxController *GetNxController() = 0; // slot 24, used by ProcessQueuedControllerReleases
++  private:
++    // Slot 24 in the original ABI is reserved for scene teardown.
++    // Only the owning scene may borrow this handle. Value-based providers
++    // manage their own release queues and do not export a native pointer.
++    friend class PhysicsScene;
++    virtual void *SceneControllerForRelease() { return 0; }
+ };
+ } // namespace Physics

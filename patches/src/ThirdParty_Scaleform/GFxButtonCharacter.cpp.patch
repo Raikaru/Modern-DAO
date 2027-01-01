@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp b/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
+index a33e43f7d5aafec09efb50c93cbeeaad147adfbb..29eb4cb1662df0dd8b44da5f9358218ca7e2598e 100644
+--- a/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
++++ b/src/ThirdParty_Scaleform/GFxButtonCharacter.cpp
+@@ -239,7 +239,7 @@ void GFxButtonCharacterDef::GFxSoundInfo::Read(GFxStream *stream)
+     stream->LogParse("  InPoint = %d\n", InPoint);
+     stream->LogParse("  OutPoint = %d\n", OutPoint);
+     stream->LogParse("  LoopCount = %d\n", LoopCount);
+-    stream->LogParse("  envelope size = %d\n", Envelopes.size());
++    stream->LogParse("  envelope size = %zu\n", static_cast<size_t>(Envelopes.size()));
+ }
+ 
+ // FUNCTION: 0x0096F7A0

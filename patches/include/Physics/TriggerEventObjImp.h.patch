@@ -1,0 +1,20 @@
+diff --git a/include/Physics/TriggerEventObjImp.h b/include/Physics/TriggerEventObjImp.h
+index a6d506be4d5159d36d44f9c716f944f4060d1d6f..18f955c98c03ee5188ca65a9899d7d6eec49dd40 100644
+--- a/include/Physics/TriggerEventObjImp.h
++++ b/include/Physics/TriggerEventObjImp.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "Physics/TriggerEventObj.h"
++#include "Physics/PhysicsUserRecord.h"
+ #include "Math/Vector3f.h"
+ 
+ class NxActor;
+@@ -12,6 +13,8 @@ struct TriggerEventObjImp : public Physics::TriggerEventObj
+   public:
+     virtual void ReadShape();         // override slot 1, matched, 0x00838CF0
+     virtual void *GetActorUserData(); // override slot 2, matched, 0x00838E80
++    unsigned int ObjectId() const { return GetActorObjectId(actor); }
++    CCObject *ControllerUser() const { return GetControllerUser(actor); }
+ 
+     int unk04;               // +0x04
+     int unk08;               // +0x08

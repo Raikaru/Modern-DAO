@@ -1,0 +1,15 @@
+diff --git a/src/Messaging/Message.cpp b/src/Messaging/Message.cpp
+index 911e37718c8b612d7240fc6f291a532ecde50f17..2f1608ac5df73cfa45392f60aa5d918ae9470f7e 100644
+--- a/src/Messaging/Message.cpp
++++ b/src/Messaging/Message.cpp
+@@ -12,10 +12,6 @@
+ namespace Messages { struct ClassInfo; }
+ 
+ // Preserve the calls made by the executable's VC8 hash_map subscript.
+-template MessageFactoryEntries::iterator MessageFactoryEntries::_Mybase::lower_bound(
+-    const unsigned int &);
+-template std::pair<MessageFactoryEntries::iterator, bool> MessageFactoryEntries::_Mybase::insert(
+-    const MessageFactoryEntries::value_type &);
+ 
+ namespace Messages
+ {

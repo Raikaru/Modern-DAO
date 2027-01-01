@@ -1,0 +1,14 @@
+diff --git a/include/Port/Threads.h b/include/Port/Threads.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6148aecd34f686e331192f4d2ccd341deb79022c
+--- /dev/null
++++ b/include/Port/Threads.h
+@@ -0,0 +1,8 @@
++#pragma once
++#if defined(DAO_THREAD_PROVIDER_HEADER)
++#include DAO_THREAD_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsThreads.h"
++#else
++#include "Port/Providers/StandardThreads.h"
++#endif

@@ -1,0 +1,20 @@
+diff --git a/include/Port/Settings.h b/include/Port/Settings.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..207987320ae35b91bd8318fcff22c7d9ac1d4f37
+--- /dev/null
++++ b/include/Port/Settings.h
+@@ -0,0 +1,14 @@
++#pragma once
++
++#include <cstddef>
++
++namespace dao { namespace port {
++class Settings
++{
++  public:
++    virtual ~Settings() = default;
++    virtual std::size_t read(const wchar_t *path, const wchar_t *section, const wchar_t *key, wchar_t *text,
++                             std::size_t capacity) = 0;
++    virtual bool write(const wchar_t *path, const wchar_t *section, const wchar_t *key, const wchar_t *text) = 0;
++};
++}} // namespace dao::port

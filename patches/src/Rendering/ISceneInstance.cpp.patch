@@ -1,0 +1,67 @@
+diff --git a/src/Rendering/ISceneInstance.cpp b/src/Rendering/ISceneInstance.cpp
+index 4cbc291be9072fe5e0cfcb46f09b6fc81ae08558..d448915b9a2b1a4e1f02f1648543045ebbbb2ab0 100644
+--- a/src/Rendering/ISceneInstance.cpp
++++ b/src/Rendering/ISceneInstance.cpp
+@@ -1,7 +1,8 @@
++#include "PCH/GraphicsPCH.h"
++#include "Port/Simd.h"
+ // The original translation unit of the object 0x00537C60..0x0053A7A0 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#include "PCH/GraphicsPCH.h"
+ #define NOMINMAX
+ #include "AtmosphereSky.h"
+ #include "ECBase/ECString.h"
+@@ -27,7 +28,6 @@
+ #include <new>
+ #include "dao_vc8_intrin.h"
+ #include "Graphics/MaterialStateEntry.h"
+-#include <windows.h>
+ #include <vector>
+ #include <string.h>
+ #include "Renderer/RenderContext.h"
+@@ -122,7 +122,11 @@ Physics::IPhysicsScene *Graphics::ISceneInstance::GetPhysicsScene(int unused)
+ // FUNCTION: 0x00537D70
+ ECBase::ECList<GraphicsStructures::Object *> *Graphics::ISceneInstance::GetObjects()
+ {
++#ifdef DAO_LINUX_ENGINE
++    return &objects.traversal();
++#else
+     return &objects;
++#endif
+ }
+ 
+ // FUNCTION: 0x00537D80
+@@ -411,11 +415,12 @@ void Graphics::SetFogOverride(const FogOverride *fog_or_null)
+ void Graphics::ISceneInstance::DetachAllObjects()
+ {
+     ECBase::ECList<GraphicsStructures::Object *>::Cursor cursor;
+-    GraphicsStructures::Object *object = *objects.GetFirst(&cursor);
++    ECBase::ECList<GraphicsStructures::Object *> *list = GetObjects();
++    GraphicsStructures::Object *object = *list->GetFirst(&cursor);
+     while (object)
+     {
+         object->SetScene(0);
+-        object = *objects.GetNext_0xC(&cursor);
++        object = *list->GetNext_0xC(&cursor);
+     }
+     this->objects.Clear();
+ }
+@@ -524,7 +529,7 @@ void Graphics::ISceneInstance::UpdateSky()
+         atmosphere->fogCap = g_fogOverrideCap;
+         atmosphere->fogIntensity = g_fogOverrideIntensity;
+         atmosphere->fogZenith = g_fogOverrideZenith;
+-        atmosphere->fogColor.Set(g_fogOverrideColor.m128_f32);
++        atmosphere->fogColor.Set(::dao::port::lanes(g_fogOverrideColor));
+         atmosphere->dirty = 1;
+         atmosphere->Recompute(owner, 0.0f, airRefractiveIndex, 2.545e+25f, 0.0035f);
+     }
+@@ -747,7 +752,7 @@ bool Graphics::ISceneInstance::SubmitOverlayRenderables(ICamera *target)
+     unsigned int count = pendingObjects.InlineSize();
+     if (count != 0)
+     {
+-        std::sort(std::_Checked_base(pendingObjects.begin()), std::_Checked_base(pendingObjects.end()),
++        std::sort(pendingObjects.begin(), pendingObjects.end(),
+                   CompareRenderablesByZDescending);
+ 
+         IRenderable *const *renderables = pendingObjects.GetData();

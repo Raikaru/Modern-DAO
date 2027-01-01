@@ -1,0 +1,88 @@
+diff --git a/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp b/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp
+index 12e025a9c01521881fd6760cef00b4882a7d00b0..27fd4c4d4a2e28e4b2e30bb276ecd06b7f6ce9b2 100644
+--- a/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp
++++ b/src/ThirdParty_Fesl/ConnectionManagerImpl.cpp
+@@ -3,6 +3,7 @@
+ 
+ // FLAGS: /O2 /Ob2 /Oy /GS- /Gy /GF /MT /GR- /DEASTL_USER_DEFINED_ALLOCATOR
+ #include <EASTL/fixed_vector.h>
++#include <stdint.h>
+ #include <EASTL/string.h>
+ #include <EASTL/vector.h>
+ #include "ServiceHubImpl.h"
+@@ -232,7 +233,11 @@ Fesl::AccountInfo::AccountInfo(const char *newName, const char *newPassword, con
+ }
+ 
+ // FUNCTION: 0x004314E0
++#if defined(DAO_LINUX_ENGINE)
++Fesl::AccountInfo::~AccountInfo()
++#else
+ inline Fesl::AccountInfo::~AccountInfo()
++#endif
+ {
+ }
+ 
+@@ -749,7 +754,17 @@ void Fesl::ConnectionState4::OnActivate(const void *arg)
+ void __cdecl Fesl::FUN_00431FA0(MemberCallback *volatile callback, int status, int value)
+ {
+     MemberCallback *data = callback;
++#if defined(_WIN64)
++    // MSVC stores a signed this-adjustment after the complete code pointer.
++    // The second DWORD on x64 is still part of that pointer. For a single
++    // inheritance callback the descriptor's zeroed tail supplies adjustment 0.
++    int adjustment;
++    memcpy(&adjustment, reinterpret_cast<const char *>(&data->storage) + sizeof(data->storage.method),
++           sizeof(adjustment));
++    data->storage.method(static_cast<char *>(data->receiver) + adjustment, status, value);
++#else
+     data->storage.method(static_cast<char *>(data->receiver) + data->storage.words[1], status, value);
++#endif
+ }
+ 
+ // FUNCTION: 0x004320C0
+@@ -858,7 +873,11 @@ Fesl::NameRequest::NameRequest(const char *name, bool flag, const char **strings
+ }
+ 
+ // FUNCTION: 0x004323B0
++#if defined(DAO_LINUX_ENGINE)
++Fesl::NameRequest::~NameRequest()
++#else
+ inline Fesl::NameRequest::~NameRequest()
++#endif
+ {
+     SetStrings(0, 0);
+ }
+@@ -1580,7 +1599,7 @@ void TransactorImpl::SendRequest(TxnPacket *request, AchievementManagerImpl *rec
+     words[3] = callback.storage.words[3];
+     callback.dispatch = FUN_00431FA0;
+     memcpy(callback.storage.words, words, sizeof(words));
+-    SendWithCallback(request, callback, (void *)flags, timeout);
++    SendWithCallback(request, callback, reinterpret_cast<void *>(static_cast<intptr_t>(flags)), timeout);
+ }
+ 
+ // Copies a record's text, flag and strings into a type-7 record.
+@@ -2095,7 +2114,12 @@ void Fesl::ConnectionState10::HandleNuGetTosResponse(TxnPacket *response, int un
+         CopyText(GetConnectionStateMachine()->tosVersion, version, sizeof(reply.version));
+         ConnectionStateMachine *owner = GetConnectionStateMachine();
+         const ConnectionSession *session = owner->session;
++#if defined(DAO_LINUX_ENGINE)
++        char empty[] = "";
++        char *terms = session->termsOfService ? session->termsOfService : empty;
++#else
+         char *terms = session->termsOfService ? session->termsOfService : "";
++#endif
+         owner->GetListeners()->Notify1(&Fesl::ConnectionListener::OnTermsOfServiceReceived, terms);
+     }
+     else
+@@ -2464,7 +2488,11 @@ namespace Fesl
+ // Request builders use the hub's service table directly. Dispatch uses the virtual getter in some states.
+ static inline AccountService *GetAccountService(ConnectionStateMachine *machine)
+ {
++#if defined(DAO_LINUX_ENGINE)
++    return dynamic_cast<AccountService *>(machine->hub->services[0]);
++#else
+     return static_cast<AccountService *>(machine->hub->services[0]);
++#endif
+ }
+ 
+ // FUNCTION: 0x00435360

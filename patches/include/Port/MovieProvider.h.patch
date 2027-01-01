@@ -1,0 +1,14 @@
+diff --git a/include/Port/MovieProvider.h b/include/Port/MovieProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..abc590a6af850ed6175415e84b00692d39c3bc0d
+--- /dev/null
++++ b/include/Port/MovieProvider.h
+@@ -0,0 +1,8 @@
++#pragma once
++#include "Port/Movie.h"
++
++#if defined(DAO_MOVIE_PROVIDER_HEADER)
++#include DAO_MOVIE_PROVIDER_HEADER
++#else
++#include "Port/Providers/BinkMovies.h"
++#endif

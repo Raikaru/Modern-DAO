@@ -1,0 +1,514 @@
+diff --git a/src/Resources/FileAccess.cpp b/src/Resources/FileAccess.cpp
+index f15c899f13211b82e20156656aff8eebdb9ae395..64368380c896adca6036fca31159f0772cc2bb7d 100644
+--- a/src/Resources/FileAccess.cpp
++++ b/src/Resources/FileAccess.cpp
+@@ -1,7 +1,10 @@
++#include "PCH/ResourcesPCH.h"
++#if defined(DAO_LINUX_ENGINE)
++#include "Port/Utf16.h"
++#endif
+ // The original translation unit of the object 0x004C89D0..0x004C9E30 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#include "PCH/ResourcesPCH.h"
+ #include "ECFileAccess/FileAccess.h"
+ #include "ECBase/ECString.h"
+ #include "Clock.h"
+@@ -26,154 +29,70 @@ unsigned __int64 g_FileWriteMicroseconds;
+ // FUNCTION: 0x004C89D0
+ unsigned int ECFileAccess::FileAccess::Tell()
+ {
+-    HANDLE h = handle;
+-    unsigned int r = INVALID_SET_FILE_POINTER;
+-    if (h != INVALID_HANDLE_VALUE)
+-    {
+-        r = SetFilePointer(h, 0, 0, FILE_CURRENT);
+-    }
+-    return r;
++    return seekFile(::dao::port::files::current, 0);
+ }
+ 
+ // FUNCTION: 0x004C89F0
+ unsigned long ECFileAccess::FileAccess::Seek(unsigned char origin, long distance, long distanceHigh)
+ {
+-    HANDLE hFile = handle;
+-    DWORD result = INVALID_SET_FILE_POINTER;
+-    if (hFile != INVALID_HANDLE_VALUE)
+-    {
+-        LARGE_INTEGER dist;
+-        dist.LowPart = distance;
+-        dist.HighPart = distanceHigh;
+-        result = SetFilePointer(hFile, dist.LowPart, &dist.HighPart, origin);
+-    }
+-    return result;
++    return seekFile(origin, ::dao::port::files::offset(distance, distanceHigh));
+ }
+ 
+ // FUNCTION: 0x004C8A30
+ unsigned int ECFileAccess::FileAccess::Size()
+ {
+-    HANDLE hFile = handle;
+-    unsigned int result = INVALID_FILE_SIZE;
+-    if (hFile != INVALID_HANDLE_VALUE)
+-    {
+-        result = GetFileSize(hFile, 0);
+-    }
+-    return result;
++    return fileSize();
+ }
+ 
+ // FUNCTION: 0x004C8A50
+ int ECFileAccess::FileAccess::Truncate()
+ {
+-    DWORD result = 0xffffffff;
+-    HANDLE hFile = handle;
+-    if (hFile != INVALID_HANDLE_VALUE)
+-    {
+-        result = SetEndOfFile(hFile);
+-    }
+-    return result;
++    return truncateFile();
+ }
+ 
+ // FUNCTION: 0x004C8A70
+-DWORD ECFileAccess::FileAccess::Read(void *buf, unsigned int size, unsigned int count)
++::dao::port::files::ByteCount ECFileAccess::FileAccess::Read(void *buf, unsigned int size, unsigned int count)
+ {
+-    DWORD result = 0;
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        unsigned __int64 start = 0;
+-        if (g_services != 0)
+-        {
+-            start = Clock::Microseconds();
+-        }
+-        DWORD bytesRead = 0;
+-        ReadFile(handle, buf, size * count, &bytesRead, 0);
+-        if (start != 0)
+-        {
+-            g_FileReadMicroseconds += Clock::Microseconds() - start;
+-        }
+-        g_FileReadBytes += bytesRead;
+-        result = bytesRead;
+-    }
+-    return result;
++    if (!isOpen())
++        return 0;
++    const auto start = g_services ? Clock::Microseconds() : 0;
++    const auto read = readBytes(buf, ::dao::port::files::bytes(size, count));
++    if (start)
++        g_FileReadMicroseconds += Clock::Microseconds() - start;
++    g_FileReadBytes += read;
++    return read;
+ }
+ 
+ // FUNCTION: 0x004C8AF0
+ unsigned int ECFileAccess::FileAccess::Write(const void *buffer, unsigned int elementSize, unsigned int count)
+ {
+-    unsigned int result = 0;
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        unsigned __int64 start = 0;
+-        if (g_services != 0)
+-        {
+-            start = Clock::Microseconds();
+-        }
+-        DWORD written = 0;
+-        WriteFile(handle, buffer, elementSize * count, &written, 0);
+-        if (start != 0)
+-        {
+-            g_FileWriteMicroseconds += Clock::Microseconds() - start;
+-        }
+-        g_FileWriteBytes += written;
+-        result = written;
+-    }
+-    return result;
++    if (!isOpen())
++        return 0;
++    const auto start = g_services ? Clock::Microseconds() : 0;
++    const auto written = writeBytes(buffer, ::dao::port::files::bytes(elementSize, count));
++    if (start)
++        g_FileWriteMicroseconds += Clock::Microseconds() - start;
++    g_FileWriteBytes += written;
++    return written;
+ }
+ 
+ // FUNCTION: 0x004C8B70
+ bool ECFileAccess::FileAccess::WriteUtf16Bom()
+ {
+-    const wchar_t bom = L'\xfeff';
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        if (Tell() == 0)
+-        {
+-            if (Write(&bom, sizeof(bom), 1) == sizeof(bom))
+-            {
+-                return true;
+-            }
+-        }
+-    }
+-    return false;
++    const unsigned char mark[] = {0xff, 0xfe};
++    return isOpen() && Tell() == 0 && Write(mark, 1, sizeof(mark)) == sizeof(mark);
+ }
+ 
+ // FUNCTION: 0x004C8BB0
+ bool ECFileAccess::FileAccess::Flush()
+ {
+-    bool result = false;
+-    HANDLE hFile = handle;
+-    if (hFile != INVALID_HANDLE_VALUE)
+-    {
+-        BOOL ok = FlushFileBuffers(hFile);
+-        if (ok != 0)
+-        {
+-            result = true;
+-        }
+-    }
+-    return result;
++    return flushFile();
+ }
+ 
+ // FUNCTION: 0x004C8BD0
+ bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int bufferSize)
+ {
+-    bool result = false;
+-    if (bufs[0] == 0)
+-    {
+-        this->bufferSize = bufferSize;
+-        bufs[0] = ::operator new(bufferSize);
+-    }
+-    if (bufs[1] == 0)
+-    {
+-        bufs[1] = ::operator new(this->bufferSize);
+-    }
+-    int idx = index;
+-    BOOL ok = ReadDirectoryChangesW(handle, bufs[idx], this->bufferSize, FALSE,
+-                                    FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+-                                        FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE,
+-                                    0, &ov[idx], 0);
+-    if (ok)
+-        result = true;
+-    return result;
++    return startWatch(bufferSize);
+ }
+ 
+ // From
+@@ -181,47 +100,13 @@ bool ECFileAccess::FileAccess::BeginDirectoryWatch(unsigned int bufferSize)
+ // FUNCTION: 0x004C8C40
+ void *ECFileAccess::FileAccess::PollDirectoryChanges(unsigned int *sizeInOut)
+ {
+-    int idx = index;
+-    void *result = 0;
+-    DWORD n = 0;
+-    if (WaitForSingleObject(events[idx], 0) == WAIT_OBJECT_0)
+-    {
+-        index = (index == 0);
+-        if (BeginDirectoryWatch(*sizeInOut))
+-        {
+-            if (GetOverlappedResult(handle, &ov[idx], &n, 0) != 0)
+-            {
+-                *sizeInOut = n;
+-                result = bufs[idx];
+-            }
+-        }
+-        ResetEvent(events[idx]);
+-    }
+-    return result;
++    return pollWatch(sizeInOut);
+ }
+ 
+ // FUNCTION: 0x004C8CC0
+ void ECFileAccess::FileAccess::EndDirectoryWatch()
+ {
+-    if (events[index] != INVALID_HANDLE_VALUE)
+-    {
+-        DWORD transferred = 0;
+-        if (WaitForSingleObject(events[index], 0) == WAIT_OBJECT_0)
+-        {
+-            GetOverlappedResult(handle, &ov[index], &transferred, 0);
+-        }
+-        CancelIo(handle);
+-    }
+-    HANDLE *p = events;
+-    for (int i = 2; i != 0; --i)
+-    {
+-        if (*p != INVALID_HANDLE_VALUE)
+-        {
+-            CloseHandle(*p);
+-            *p = INVALID_HANDLE_VALUE;
+-        }
+-        ++p;
+-    }
++    stopWatch();
+ }
+ 
+ // FUNCTION: 0x004C8D40 std::_Construct<ECFileAccess::DirectoryEntry,ECFileAccess::DirectoryEntry>
+@@ -229,21 +114,7 @@ void ECFileAccess::FileAccess::EndDirectoryWatch()
+ // FUNCTION: 0x004C8DC0
+ ECFileAccess::FileAccess::~FileAccess()
+ {
+-    EndDirectoryWatch();
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        FlushFileBuffers(handle);
+-        CloseHandle(handle);
+-        handle = INVALID_HANDLE_VALUE;
+-    }
+-    if (bufs[0] != 0)
+-    {
+-        ::operator delete(bufs[0]);
+-    }
+-    if (bufs[1] != 0)
+-    {
+-        ::operator delete(bufs[1]);
+-    }
++    closeFile();
+ }
+ 
+ // FUNCTION: 0x004C8E10 ECFileAccess::FileAccess::`scalar deleting destructor'
+@@ -275,34 +146,19 @@ namespace ECFileAccess
+ // FUNCTION: 0x004C8F60
+ bool DeleteFile(const ECBase::ECString &path)
+ {
+-    if (DeleteFileW(path.c_str()))
+-    {
+-        return true;
+-    }
+-    return false;
++    return ::dao::port::files::removeFile(path.c_str());
+ }
+ 
+ // FUNCTION: 0x004C8F90
+ bool RemoveDirectory(const ECBase::ECString *path)
+ {
+-    if (RemoveDirectoryW(path->c_str()))
+-    {
+-        return true;
+-    }
+-    return false;
++    return ::dao::port::files::removeFolder(path->c_str());
+ }
+ 
+ // FUNCTION: 0x004C8FC0
+ bool CopyFile(const ECBase::ECString &source, const ECBase::ECString &destination, bool failIfExists)
+ {
+-    const wchar_t *destinationPath = destination.c_str();
+-    const wchar_t *sourcePath = source.c_str();
+-    BOOL result = CopyFileW(sourcePath, destinationPath, failIfExists);
+-    if (result > 0)
+-    {
+-        return true;
+-    }
+-    return false;
++    return ::dao::port::files::copyFile(source.c_str(), destination.c_str(), failIfExists);
+ }
+ 
+ // FUNCTION: 0x004C9010
+@@ -315,12 +171,7 @@ bool __cdecl CreateDirectory(const ECBase::ECString &path, bool recursive)
+     bool success = true;
+     if (!recursive)
+     {
+-        const wchar_t *p = path.c_str();
+-        BOOL ok = CreateDirectoryW(p, 0);
+-        if (ok == 0 && GetLastError() != ERROR_ALREADY_EXISTS)
+-        {
+-            success = false;
+-        }
++        success = ::dao::port::files::createFolder(path.c_str());
+     }
+     else
+     {
+@@ -350,85 +201,25 @@ bool __cdecl CreateDirectory(const ECBase::ECString &path, bool recursive)
+ ECFileAccess::FileAccess::FileAccess(const ECBase::ECString &path, unsigned int access, unsigned int disposition,
+                                      int accessHint)
+ {
+-    unsigned int flags;
+-    switch (accessHint)
+-    {
+-    case 0:
+-        flags = FILE_FLAG_SEQUENTIAL_SCAN;
+-        break;
+-    case 1:
+-        flags = FILE_FLAG_RANDOM_ACCESS;
+-        break;
+-    default:
+-        flags = 0;
+-        break;
+-    }
+-    bufferSize = 0;
+-    index = 0;
+-    bufs[0] = 0;
+-    bufs[1] = 0;
+-    if (path.size() <= 0)
++    const ::dao::port::files::Open request{access, disposition, accessHint};
++    if (request.writing())
+     {
+-        events[0] = INVALID_HANDLE_VALUE;
+-        events[1] = INVALID_HANDLE_VALUE;
+-        handle = INVALID_HANDLE_VALUE;
+-        return;
++        const auto pos = path.rfind(L"\\");
++        if (pos < path.size())
++            ECFileAccess::CreateDirectory(path.CheckedSubstring(0, pos + 1), true);
+     }
+-    events[0] = INVALID_HANDLE_VALUE;
+-    events[1] = INVALID_HANDLE_VALUE;
+-    if (access == FILE_LIST_DIRECTORY)
+-    {
+-        const wchar_t *name = path.c_str();
+-        handle = CreateFileW(name, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0,
+-                             OPEN_EXISTING, FILE_FLAG_OVERLAPPED | FILE_FLAG_BACKUP_SEMANTICS, 0);
+-        events[0] = CreateEventW(0, TRUE, FALSE, 0);
+-        events[1] = CreateEventW(0, TRUE, FALSE, 0);
+-        if (events[0] != INVALID_HANDLE_VALUE && events[1] != INVALID_HANDLE_VALUE)
+-        {
+-            ov[0].hEvent = events[0];
+-            ov[1].hEvent = events[1];
+-            return;
+-        }
+-        handle = INVALID_HANDLE_VALUE;
+-        return;
+-    }
+-    if (access == GENERIC_READ)
+-    {
+-        const wchar_t *name = path.c_str();
+-        handle = CreateFileW(name, GENERIC_READ, FILE_SHARE_READ, 0, disposition, flags | FILE_ATTRIBUTE_NORMAL, 0);
+-        return;
+-    }
+-    int pos = path.rfind(L"\\");
+-    if (pos != -1)
+-    {
+-        ECFileAccess::CreateDirectory(path.CheckedSubstring(0, pos + 1), true);
+-    }
+-    const wchar_t *name = path.c_str();
+-    handle = CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0);
++    openFile(path.c_str(), request);
+ }
+ 
+ // FUNCTION: 0x004C9300
+ unsigned int ECFileAccess::FileAccess::WriteWString(const ECBase::ECString &s, unsigned int count)
+ {
+-    unsigned int result = 0;
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        unsigned __int64 start = 0;
+-        if (g_services != 0)
+-        {
+-            start = Clock::Microseconds();
+-        }
+-        DWORD written = 0;
+-        const wchar_t *p = s.c_str();
+-        WriteFile(handle, p, count * sizeof(wchar_t), &written, 0);
+-        if (start != 0)
+-        {
+-            g_FileWriteMicroseconds += Clock::Microseconds() - start;
+-        }
+-        g_FileWriteBytes += written;
+-        result = written / sizeof(wchar_t);
+-    }
+-    return result;
++#if defined(DAO_LINUX_ENGINE)
++    const auto encoded = dao::port::text::toUtf16(s.c_str(), std::min(count, unsigned(s.size())));
++    return Write(encoded.data(), sizeof(char16_t), unsigned(encoded.size())) / sizeof(char16_t);
++#else
++    return Write(s.c_str(), sizeof(wchar_t), count) / sizeof(wchar_t);
++#endif
+ }
+ 
+ // FUNCTION: 0x004C9390 std::list<ECFileAccess::DirectoryEntry>::_Splice
+@@ -445,8 +236,6 @@ namespace ECFileAccess
+ bool FindFiles(const ECBase::ECString &path, const ECBase::ECString &pattern, ECBase::ECList<DirectoryEntry> &files,
+                bool sort)
+ {
+-    bool result = false;
+-    bool done = false;
+     ECBase::ECString search(path);
+     DirectoryEntry entry;
+     const unsigned int length = search.size();
+@@ -459,45 +248,17 @@ bool FindFiles(const ECBase::ECString &path, const ECBase::ECString &pattern, EC
+     }
+     search.append(pattern);
+ 
+-    WIN32_FIND_DATAW data;
+-    HANDLE handle = FindFirstFileW(search.c_str(), &data);
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        result = true;
+-        do
+-        {
+-            ECBase::ECString name;
+-            if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0)
+-            {
+-                entry.isDirectory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+-                name.Assign(data.cFileName);
+-                entry.name = name;
+-                entry.fileSize = data.nFileSizeLow;
+-                // Convert 100-nanosecond FILETIME ticks since 1601 to Unix seconds.
+-                ULONGLONG ticks = data.ftLastWriteTime.dwHighDateTime;
+-                ticks = (ticks << 32) | data.ftLastWriteTime.dwLowDateTime;
+-                entry.lastWriteTime = (ticks - 116444736000000000ULL) / 10000000;
+-                files.push_back(entry);
+-            }
+-            if (!FindNextFileW(handle, &data))
+-            {
+-                if (GetLastError() != ERROR_NO_MORE_FILES)
+-                {
+-                    done = true;
+-                    result = false;
+-                }
+-                else
+-                {
+-                    done = true;
+-                }
+-            }
+-        } while (!done);
+-        if (sort)
+-        {
+-            files.sort();
+-        }
+-        FindClose(handle);
+-    }
++    bool found = false;
++    const bool result = ::dao::port::files::find(search.c_str(), [&](const ::dao::port::files::Entry &item) {
++        found = true;
++        entry.name.Assign(item.name);
++        entry.fileSize = item.size;
++        entry.lastWriteTime = item.modified;
++        entry.isDirectory = item.directory;
++        files.push_back(entry);
++    });
++    if (sort && (result || found))
++        files.sort();
+     return result;
+ }
+ 
+@@ -543,17 +304,17 @@ bool __cdecl DeleteTree(const ECBase::ECString &path, bool deleteFiles, bool rem
+ 
+ // File access modes, open dispositions, seek origins and resource read priorities (0x00AF0440..0x00AF046C, immediately
+ // before ECFileAccess::FileAccess::vftable at 0x00AF0474).
+-extern const unsigned int kFileAccessWrite = GENERIC_WRITE;
+-extern const unsigned int kFileAccessRead = GENERIC_READ;
+-extern const unsigned int kFileAccessReadWrite = GENERIC_READ | GENERIC_WRITE;
+-extern const unsigned int kFileAccessListDirectory = FILE_LIST_DIRECTORY;
+-extern const unsigned int kFileCreateNew = CREATE_NEW;
+-extern const int kFileCreateAlways = CREATE_ALWAYS;
+-extern const unsigned int kFileOpenExisting = OPEN_EXISTING;
+-extern const unsigned int kFileOpenAlways = OPEN_ALWAYS;
+-extern const unsigned char kFileSeekBegin = FILE_BEGIN;
+-extern const unsigned char kFileSeekCurrent = FILE_CURRENT;
+-extern const unsigned char kFileSeekEnd = FILE_END;
++extern const unsigned int kFileAccessWrite = ::dao::port::files::writeAccess;
++extern const unsigned int kFileAccessRead = ::dao::port::files::readAccess;
++extern const unsigned int kFileAccessReadWrite = ::dao::port::files::readAccess | ::dao::port::files::writeAccess;
++extern const unsigned int kFileAccessListDirectory = ::dao::port::files::watchAccess;
++extern const unsigned int kFileCreateNew = ::dao::port::files::createNew;
++extern const int kFileCreateAlways = ::dao::port::files::createAlways;
++extern const unsigned int kFileOpenExisting = ::dao::port::files::openExisting;
++extern const unsigned int kFileOpenAlways = ::dao::port::files::openAlways;
++extern const unsigned char kFileSeekBegin = ::dao::port::files::begin;
++extern const unsigned char kFileSeekCurrent = ::dao::port::files::current;
++extern const unsigned char kFileSeekEnd = ::dao::port::files::end;
+ // The read request's task queue priority (Resources::Find / FindNoWait -> ResMan::FindResource -> Resource::StartLoad
+ // -> RequestRead -> ReadRequestTask::queuePriority); the task queues run the highest key first (std::greater).
+ extern const int kReadPriorityLow = 1;

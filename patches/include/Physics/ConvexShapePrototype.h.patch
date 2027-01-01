@@ -1,0 +1,11 @@
+diff --git a/include/Physics/ConvexShapePrototype.h b/include/Physics/ConvexShapePrototype.h
+index 629d196f0c0d28617fcae915634839a93a476527..a736b276c6ed974f6ec207e2d6667e618ee1a6f0 100644
+--- a/include/Physics/ConvexShapePrototype.h
++++ b/include/Physics/ConvexShapePrototype.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Physics/ShapePrototype.h"
+-#include <windows.h>
+ 
+ namespace Physics
+ {

@@ -1,0 +1,80 @@
+diff --git a/src/Rendering/D3DSwapChain.cpp b/src/Rendering/D3DSwapChain.cpp
+index ae38a8a3b744a7870fb046c2705b8d0de8d1984d..ef0c3f4ba326c4796a701bdf1b3bbeeb689d7667 100644
+--- a/src/Rendering/D3DSwapChain.cpp
++++ b/src/Rendering/D3DSwapChain.cpp
+@@ -2,6 +2,7 @@
+ 
+ // FLAGS: /O2 /Ob1 /Oy /GS /EHsc /Gy /GF /MT /GR /IC:/toolchains/dxsdk-nov2007/x/Include
+ #include "PCH/GraphicsPCH.h"
++#include "Port/WindowProvider.h"
+ #include "D3DDriver/D3DSaveSurfaceTask.h"
+ #include "ECFileAccess/FileAccess.h"
+ #include "ECFileAccess/PNGFileAccess.h"
+@@ -46,7 +47,7 @@ bool D3DDriver::D3DSwapChain::Present()
+ }
+ 
+ // FUNCTION: 0x008791A0
+-bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, int bottom, HWND hwndOverride)
++bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, int bottom, ::dao::port::window::Surface hwndOverride)
+ {
+     RECT src;
+     RECT dst;
+@@ -58,7 +59,7 @@ bool D3DDriver::D3DSwapChain::PresentSurfaceRect(int left, int right, int top, i
+     src.top = 0;
+     src.left = 0;
+     src.right = right - left;
+-    HRESULT hr = this->d3dSwapChain->Present(&src, &dst, hwndOverride, 0, 0);
++    HRESULT hr = this->d3dSwapChain->Present(&src, &dst, static_cast<HWND>(hwndOverride), 0, 0);
+     if (hr == D3DERR_DEVICELOST)
+         return false;
+     return true;
+@@ -92,10 +93,11 @@ void D3DDriver::D3DSwapChain::OnDeviceReset(IDirect3DDevice9 *target)
+         return;
+     }
+     {
+-        RECT rc;
+-        GetWindowRect(hwnd, &rc);
+-        int w = rc.right - rc.left;
+-        int h = rc.bottom - rc.top;
++        ::dao::port::window::Bounds bounds{};
++        if (!::dao::port::window::display().bounds(hwnd, ::dao::port::window::Area::Outer, bounds))
++            return;
++        int w = bounds.width();
++        int h = bounds.height();
+ 
+         D3DPRESENT_PARAMETERS pp;
+         memset(&pp, 0, sizeof(pp));
+@@ -205,7 +207,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
+     {
+     case 3: {
+         ECFileAccess::PNGFileAccess png(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
+-        if (png.handle != INVALID_HANDLE_VALUE)
++        if (png.isOpen())
+         {
+             png.WriteDescriptionAndEndChunks();
+         }
+@@ -213,7 +215,7 @@ int D3DDriver::D3DSaveSurfaceTask::Execute(float unused)
+     }
+     case 4: {
+         ECFileAccess::JPGFileAccess jpg(fileName, kFileAccessReadWrite, kFileOpenExisting, 2);
+-        if (jpg.handle != INVALID_HANDLE_VALUE)
++        if (jpg.isOpen())
+         {
+             jpg.WriteExifIfAny(imageTextInfo);
+             jpg.PostScreenshotToOnlineFeatures(imageTextInfo);
+@@ -421,13 +423,13 @@ void D3DDriver::D3DSwapChain::SaveToFile(const wchar_t *path, int format, int mo
+         {
+         case 3: {
+             ECFileAccess::PNGFileAccess file(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+-            if (file.handle != INVALID_HANDLE_VALUE)
++            if (file.isOpen())
+                 file.WriteDescriptionAndEndChunks();
+             break;
+         }
+         case 4: {
+             ECFileAccess::JPGFileAccess file(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+-            if (file.handle != INVALID_HANDLE_VALUE)
++            if (file.isOpen())
+             {
+                 file.WriteExifIfAny(info);
+                 file.PostScreenshotToOnlineFeatures(info);

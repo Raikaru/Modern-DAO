@@ -1,0 +1,17 @@
+diff --git a/include/Port/Time.h b/include/Port/Time.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0386e6df3293ea6d71b2689c16d0764b9890d230
+--- /dev/null
++++ b/include/Port/Time.h
+@@ -0,0 +1,11 @@
++#pragma once
++#include "Port/Timing.h"
++
++#if defined(DAO_TIME_PROVIDER_HEADER)
++#include DAO_TIME_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsTime.h"
++namespace dao { namespace port { using Time = WindowsTime; }}
++#else
++#include "Port/Providers/StandardTime.h"
++#endif

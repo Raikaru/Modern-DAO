@@ -1,0 +1,12 @@
+diff --git a/include/Fesl/FeslAlloc.h b/include/Fesl/FeslAlloc.h
+index 28cedc54d74bd5e603e326118375b049c3e88b31..2993cd7093c3d387dcc1e08c5e691c6b10f83b97 100644
+--- a/include/Fesl/FeslAlloc.h
++++ b/include/Fesl/FeslAlloc.h
+@@ -17,6 +17,6 @@ namespace FESL
+ {
+ 
+ void *__cdecl Alloc(unsigned int size, int tag, int group); // 0x0041CDF0
+-void __cdecl Free(void *p, unsigned int size, ...); // 0x0041CE30; callers pass (p, size) or (p, tag, group)
++void __cdecl Free(void *p, size_t size, ...); // 0x0041CE30; callers pass (p, size) or (p, tag, group)
+ 
+ } // namespace FESL

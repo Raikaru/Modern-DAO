@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_Scaleform/GFxTextFormat.cpp b/src/ThirdParty_Scaleform/GFxTextFormat.cpp
+index 584bde5b99378a4a4330b983cfebd9e7b79457ba..e466ad42f2c02b8551835a9ba15c5b9434c67ce9 100644
+--- a/src/ThirdParty_Scaleform/GFxTextFormat.cpp
++++ b/src/ThirdParty_Scaleform/GFxTextFormat.cpp
+@@ -89,7 +89,7 @@ bool GFxTextParagraphFormat::TabStopsEqual(const UInt *other) const
+ // FUNCTION: 0x009A0420
+ size_t GFxTextHTMLImageTagDesc::GetHash() const
+ {
+-    UInt words[4] = {VSpace, HSpace, ParaId, Alignment};
++    UInt words[4] = {static_cast<UInt>(VSpace), static_cast<UInt>(HSpace), ParaId, Alignment};
+     UInt hash = GTL::gfixed_size_hash<UInt>::sdbm_hash(words, sizeof(words));
+     hash ^= GFxString::BernsteinHashFunctionCIS(Url.ToCStr(), Url.GetSize());
+     return GFxString::BernsteinHashFunctionCIS(Id.ToCStr(), Id.GetSize()) ^ hash;

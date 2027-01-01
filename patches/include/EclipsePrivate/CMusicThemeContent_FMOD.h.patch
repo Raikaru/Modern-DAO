@@ -1,0 +1,13 @@
+diff --git a/include/EclipsePrivate/CMusicThemeContent_FMOD.h b/include/EclipsePrivate/CMusicThemeContent_FMOD.h
+index 2aaee9d0f2655a49496171ec1600ff79dcaad58d..a0b685a48252b6b69beaac1e6012e1847f1dfd82 100644
+--- a/include/EclipsePrivate/CMusicThemeContent_FMOD.h
++++ b/include/EclipsePrivate/CMusicThemeContent_FMOD.h
+@@ -3,7 +3,7 @@
+ #include "CMusicThemeContent.h"
+ #include <vector>
+ #include <windows.h>
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <fmod_event.hpp>

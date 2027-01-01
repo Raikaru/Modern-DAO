@@ -1,0 +1,13 @@
+diff --git a/include/OC3Ent/Face/FxMasterBoneList.h b/include/OC3Ent/Face/FxMasterBoneList.h
+index 6ce0ec75ffae1d0d423d125679e7ef59982429a5..181c476b102cfe7ab67935eff3788eacabc9c1d1 100644
+--- a/include/OC3Ent/Face/FxMasterBoneList.h
++++ b/include/OC3Ent/Face/FxMasterBoneList.h
+@@ -12,7 +12,7 @@ class FxFaceGraph;
+ class FxMasterBoneList
+ {
+   public:
+-    virtual inline ~FxMasterBoneList(); // slot 0, 0x00A198D0
++    virtual ~FxMasterBoneList(); // slot 0, 0x00A198D0
+     FxMasterBoneList();
+     void LinkToFaceGraph(FxFaceGraph *graph,
+                          FxCompiledFaceGraph *compiled); // 0x00A19360

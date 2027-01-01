@@ -1,0 +1,137 @@
+diff --git a/src/World/ChunkTile.cpp b/src/World/ChunkTile.cpp
+index d91e6fb8a9eeb5961b234d58a3a473ff4882c960..fa18aea28da7fdcdd6ce65ae992ffdcb92ca54a2 100644
+--- a/src/World/ChunkTile.cpp
++++ b/src/World/ChunkTile.cpp
+@@ -8,7 +8,6 @@
+ 
+ #include "dao_vc8_intrin.h"
+ #include "IntLimits.h"
+-#include <windows.h>
+ #include <xmmintrin.h>
+ #include <ctype.h>
+ #include <math.h>
+@@ -43,7 +42,6 @@
+ #include "Graphics/IBaseObject.h"
+ #include "TreeInstance.h"
+ #include "GraphicsStructures/SpeedTreeLibrary.h"
+-#include "GraphicsStructures/SpeedTreeModel.h"
+ #include "GraphicsStructures/SpeedTreeInstance.h"
+ #include "GraphicsStructures/SpeedTreeForest.h"
+ #include "EC/ModelPlacement.h"
+@@ -243,10 +241,8 @@ void EC::CExteriorChunk::BuildTreeForests(ChunkManager *mgr)
+                 for (unsigned i = 0; i < count; ++i)
+                 {
+                     TreeInstance *rec = &records[i];
+-                    GraphicsStructures::SpeedTreeModel *modelPtr = tree->GetModel(rec->id);
+-                    if (modelPtr != 0)
++                    if (auto *inst = tree->CreateInstance(rec->id))
+                     {
+-                        GraphicsStructures::SpeedTreeInstance *inst = modelPtr->CreateInstance();
+                         Vector3f rotated(Vector3f::Uninitialized);
+                         Vector3f *rv = Quaternion::RotateVector(&rotated, &rotation, &rec->position);
+                         placed.v = _mm_add_ps(position.simd, rv->simd);
+@@ -263,8 +259,7 @@ void EC::CExteriorChunk::BuildTreeForests(ChunkManager *mgr)
+                             Physics::IPhysicsScene *scene = mgr->scene->GetPhysicsScene(0);
+                             inst->AttachToPhysicsScene(scene);
+                         }
+-                        int ncol = modelPtr->GetNumCollisionObjects();
+-                        if (ncol > 0)
++                        if (inst->HasCollisionObjects())
+                             collisionTreeForest->AddInstance(inst);
+                         else
+                             plainTreeForest->AddInstance(inst);
+@@ -337,13 +332,13 @@ bool EC::CExteriorChunk::LoadDetailRim(int detail, bool blocking)
+             do
+             {
+                 state = manager->GetRimLoadState(rim);
+-                Multithreading::Yield();
++                Multithreading::YieldCurrentThread();
+             } while (state == 3);
+             if (gpuRegistered)
+                 while (gpuState == 3)
+                 {
+                     gpuState = manager->GetRimLoadState(gpu);
+-                    Multithreading::Yield();
++                    Multithreading::YieldCurrentThread();
+                 }
+             // Fall through to request the RIM with its assigned pools.
+         default:
+@@ -600,6 +595,11 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
+     {
+         return;
+     }
++    // Never leave an unqueued request for Update or the destructor to wait on.
++    if (!block && !records[d].objectParams.name.empty() && Multithreading::ThreadManager::Get()->IsShuttingDown())
++    {
++        return;
++    }
+     if (!records[d].objectParams.name.empty() && d != 1)
+     {
+         if (!ownerChunk->LoadDetailRim(d, block))
+@@ -610,7 +610,7 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
+     previousDetail = currentDetail;
+     currentDetail = d;
+     int old = previousDetail;
+-    Graphics::IBaseObject *oldModel = detail[old];
++    Graphics::IBaseObject *oldModel = old == -1 ? 0 : detail[old];
+     if (records[d].objectParams.name.empty())
+     {
+         detail[d] = 0;
+@@ -639,9 +639,6 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
+         }
+         task = new GraphicsStructures::ConstructLightmapForExistingModelTask(&waitEvent, &records[d].objectParams,
+                                                                              oldModel, GetMaxInt(), PoolIdTop());
+-        if (!(Multithreading::ThreadManager::Get())->IsShuttingDown())
+-            (Multithreading::ThreadManager::Get())->QueueTask(task, 0);
+-        return;
+     }
+     else
+     {
+@@ -655,11 +652,7 @@ void ChunkTile::SetDetail(int d, ChunkManager *layout, bool block)
+         task =
+             new GraphicsStructures::ConstructObjectTask(&waitEvent, &records[d].objectParams, GetMaxInt(), PoolIdTop());
+     }
+-    if ((Multithreading::ThreadManager::Get())->IsShuttingDown())
+-    {
+-        return;
+-    }
+-    (Multithreading::ThreadManager::Get())->QueueTask(task, 0);
++    Multithreading::ThreadManager::Get()->QueueTask(task, 0);
+ }
+ 
+ // FUNCTION: 0x005CCE80
+@@ -820,19 +813,14 @@ namespace EC
+ // FUNCTION: 0x005CD690
+ ChunkTile::~ChunkTile()
+ {
+-    if (pendingModelJob != 0)
++    if (task != 0)
+     {
+         waitEvent.Wait(0xffffffff);
+-        Job *child = pendingModelJob->child;
+-        if (child != 0)
+-        {
+-            child->Release(1);
+-        }
+-        if (pendingModelJob != 0)
+-        {
+-            pendingModelJob->Release(1);
+-        }
+-        pendingModelJob = 0;
++        // Unloading before Update consumes the result transfers ownership here.
++        // Its offset in ConstructTask differs between 32-bit and 64-bit builds.
++        ReleaseModel(task->constructedObject);
++        delete task;
++        task = 0;
+     }
+ }
+ 
+@@ -1138,7 +1126,7 @@ EC::ModelPlacement::ModelPlacement() : orientation(0.0f, 0.0f, 0.0f, 1.0f), scal
+ EC::ChunkTile::ChunkTile(EC::CExteriorChunk *owner)
+     : ownerChunk(owner), boundsRadius(1.0f), radiusSq(1.0f), detailSwitchDistance(0.0f), blockingDetailDistanceSq(0.0f),
+       detailSwitchHysteresis(0.0f), unk2B4(0.0f), previousDetail(-1), currentDetail(-1), unk2E8(false),
+-      pendingModelJob(0), waitEvent(0, 0)
++      task(0), waitEvent(0, 0)
+ {
+     fineDetailModel = 0;
+     coarseDetailModel = 0;

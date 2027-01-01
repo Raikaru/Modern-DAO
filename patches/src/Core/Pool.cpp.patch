@@ -1,0 +1,141 @@
+diff --git a/src/Core/Pool.cpp b/src/Core/Pool.cpp
+index d299a26c199acd005b41774905e421e6b32b18e9..66bb4e74719541fff2c503e56c0778c69ecba324 100644
+--- a/src/Core/Pool.cpp
++++ b/src/Core/Pool.cpp
+@@ -2,13 +2,13 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/CorePCH.h"
++#include "Port/Time.h"
+ #include "ECPrivate/MemoryManager.h"
+ #include "Multithreading/ScopedLock.h"
+ #include "ECPrivate/Block.h"
+ #include <new>
+ #include <string.h>
+ #include <wchar.h>
+-#include <windows.h>
+ #include "ECMemory/PoolScope.h"
+ #include "ECMemory/Pools.h"
+ 
+@@ -128,6 +128,12 @@ ECPrivate::Block *ECPrivate::Pool::FindFit(Block *block, unsigned int size, unsi
+         pad += sizeof(Block) + sizeof(Block::Footer);
+         if (avail >= pad + size)
+         {
++#ifdef DAO_LINUX_ENGINE
++            // A small list already isolates a single rounded block size.
++            // Still check alignment for every candidate before taking it.
++            if (avail < kSmallLimit)
++                return p;
++#endif
+             unsigned int rem = avail - pad;
+             if (rem == size)
+             {
+@@ -202,7 +208,12 @@ unsigned int ECPrivate::Pool::GetBlockSize(void *ptr)
+ ECPrivate::Block *ECPrivate::Pool::FindFreeBlock(int size, unsigned int align)
+ {
+     Block *result = 0;
+-    int i = FreeListIndex(size);
++    // Lists are indexed by the entire block. Even with zero alignment
++    // padding, smaller classes cannot contain both the payload and its tags.
++    const unsigned int overhead = sizeof(Block) + sizeof(Block::Footer);
++    if (size < 0 || static_cast<unsigned int>(size) > usableSize || usableSize - size < overhead)
++        return 0;
++    int i = FreeListIndex(static_cast<unsigned int>(size) + overhead);
+     while (!result && i < kFreeListCount)
+     {
+         Block *head = freeLists[i];
+@@ -220,8 +231,7 @@ ECPrivate::Block *ECPrivate::Pool::TakeFreeBlock(int size)
+ {
+     Block *block = 0;
+     int idx = FreeListIndex(size);
+-    // The original reads the list before checking the upper bound.
+-    while (!freeLists[idx] && idx < kFreeListCount)
++    while (idx < kFreeListCount && !freeLists[idx])
+         ++idx;
+     if (idx < kFreeListCount)
+     {
+@@ -570,6 +580,9 @@ bool ECPrivate::Pool::FormatArena()
+     if (offset < arenaSize)
+     {
+         unsigned int size = base + arenaSize - start;
++#ifdef DAO_LINUX_ENGINE
++        size &= ~(alignof(Block) - 1);
++#endif
+         usableSize = size;
+         if (size >= granule)
+         {
+@@ -586,16 +599,6 @@ bool ECPrivate::Pool::FormatArena()
+     return result;
+ }
+ 
+-static __forceinline void PrintUnmarkedBlocks(ECPrivate::Pool &pool)
+-{
+-    for (ECPrivate::Block *block = pool.GetNextBlock(0); block; block = pool.GetNextBlock(block))
+-    {
+-        unsigned int flags = block->flags;
+-        if (flags && !(flags & ECPrivate::Block::Marked))
+-            pool.PrintBlock(block, L"BLOCK");
+-    }
+-}
+-
+ // FUNCTION: 0x004BA270
+ void ECPrivate::Pool::DebugReport(unsigned int command, unsigned int size, unsigned int tagA, unsigned int tagB)
+ {
+@@ -612,7 +615,7 @@ void ECPrivate::Pool::DebugReport(unsigned int command, unsigned int size, unsig
+                 (tagB == 0x7fffffff || block->tagB == tagB))
+             {
+                 PrintBlock(block, L"Block");
+-                Sleep(0);
++                ::dao::port::Time::delay(0);
+             }
+         }
+         break;
+@@ -715,14 +718,14 @@ void ECPrivate::Pool::DebugReport(unsigned int command, unsigned int size, unsig
+         int total = 0;
+         for (int i = 0; i < kFreeListCount; ++i)
+         {
+-            LogPrintf(L"%d : %d\n", 1 << i, freeCount[i]);
++            LogPrintf(L"%d : %d\n", FreeListLimit(i), freeCount[i]);
+             total += freeCount[i];
+         }
+         LogPrintf(L"\n\n%d free blocks. \n\nAllocated Blocks:\n", total);
+         total = 0;
+         for (int j = 0; j < kFreeListCount; ++j)
+         {
+-            LogPrintf(L"%d : %d\n", 1 << j, used[j]);
++            LogPrintf(L"%d : %d\n", FreeListLimit(j), used[j]);
+             total += used[j];
+         }
+         LogPrintf(L"\n\n%d allocated blocks. \n\n", total);
+@@ -747,10 +750,20 @@ void ECPrivate::Pool::DebugReport(unsigned int command, unsigned int size, unsig
+         }
+         break;
+     case 8:
+-        PrintUnmarkedBlocks(*this);
++        for (Block *block = GetNextBlock(0); block; block = GetNextBlock(block))
++        {
++            unsigned int flags = block->flags;
++            if (flags && !(flags & Block::Marked))
++                PrintBlock(block, L"BLOCK");
++        }
+         break;
+     case 10:
+-        PrintUnmarkedBlocks(*this);
++        for (Block *block = GetNextBlock(0); block; block = GetNextBlock(block))
++        {
++            unsigned int flags = block->flags;
++            if (flags && !(flags & Block::Marked))
++                PrintBlock(block, L"BLOCK");
++        }
+         break;
+     }
+ }
+@@ -795,6 +808,8 @@ void *ECPrivate::Pool::Allocate(unsigned int size, unsigned int tagB, unsigned i
+ {
+     Multithreading::ScopedLock lock(&mutex, false);
+     lock.Lock(-1);
++    if (size > usableSize)
++        return 0;
+     if (alignShift == -1)
+     {
+         alignShift = this->alignShift;

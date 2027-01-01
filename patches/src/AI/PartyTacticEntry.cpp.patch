@@ -1,0 +1,18 @@
+diff --git a/src/AI/PartyTacticEntry.cpp b/src/AI/PartyTacticEntry.cpp
+index 23eb72228a704c463eacfc71ee65d93e95eb0a7e..d81ec2e01f632ce666010b7a1d131118c08f3a44 100644
+--- a/src/AI/PartyTacticEntry.cpp
++++ b/src/AI/PartyTacticEntry.cpp
+@@ -44,12 +44,7 @@ typedef ECBase::ECDynArray<PartyTacticEntry *> TacticArray;
+ 
+ static inline IntAttr &PresetIdAt(PresetIds &ids, unsigned int i)
+ {
+-    IntAttr *const &first = ids.RawFirstRef();
+-    IntAttr *const &last = ids.RawLastRef();
+-    const PresetIds::size_type count = first ? last - first : 0;
+-    if (i < count)
+-        return first[i];
+-    return PresetIds::s_default;
++    return ids[i];
+ }
+ 
+ extern CRules *g_rules;

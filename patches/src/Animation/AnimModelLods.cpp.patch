@@ -1,0 +1,69 @@
+diff --git a/src/Animation/AnimModelLods.cpp b/src/Animation/AnimModelLods.cpp
+index d3b77e0bddec360c1e8be8ab08d38da3e397a00a..374958c713586c8d2798277f96083b14ad365942 100644
+--- a/src/Animation/AnimModelLods.cpp
++++ b/src/Animation/AnimModelLods.cpp
+@@ -2,6 +2,9 @@
+ // AnimModelLods::ReloadModel ends where AnimTbi::BlendKey::operator< begins.
+ 
+ #include "PCH/AnimationPCH.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
+ #include <limits>
+ #include "AnimModelLods.h"
+ #include "AnimModelLod.h"
+@@ -30,17 +33,6 @@ extern Eclipse::IGraphicsInternal *g_graphics;
+ typedef AnimModelLods::ModelMap ModelCollection;
+ typedef ModelCollection::Tree LodModelMap;
+ 
+-static __forceinline void ClearLodMap(AnimModelLods *self, AnimModelLods::ModelMap &mapField)
+-{
+-    LodModelMap &models = mapField.entries;
+-    const int count = models.size();
+-    for (int i = 0; i < count; ++i)
+-    {
+-        self->Queue(models[i]);
+-    }
+-    models.clear();
+-}
+-
+ // FUNCTION: 0x00A67920
+ void AnimModelLods::DeleteAllLodSlots()
+ {
+@@ -295,8 +287,24 @@ void AnimModelLods::Reset()
+ {
+     DeleteAllLodSlots();
+     ReleaseCurrentModel(false);
+-    ClearLodMap(this, mapA);
+-    ClearLodMap(this, mapB);
++    {
++        LodModelMap &models = mapA.entries;
++        const int count = models.size();
++        for (int i = 0; i < count; ++i)
++        {
++            Queue(models[i]);
++        }
++        models.clear();
++    }
++    {
++        LodModelMap &models = mapB.entries;
++        const int count = models.size();
++        for (int i = 0; i < count; ++i)
++        {
++            Queue(models[i]);
++        }
++        models.clear();
++    }
+     for (int level = 0; level < 4; ++level)
+     {
+         lodNames[level].Clear(false);
+@@ -560,6 +568,9 @@ bool AnimModelLods::ActivatePendingModel(int mode, int level)
+             bool big = level > 1;
+             pendingObj->SetMorph(sourceObject->GetMorphSafePointer(), big);
+         }
++#ifdef DAO_CAMPAIGN_TRACE
++        dao::bench::UpdateTrace::swap();
++#endif
+         pendingObj->TakeOverFrom(sourceObject, transferMorph, transferMorph);
+         VfxManager::Get()->MoveAttachedEffects(sourceObject, pendingObj);
+     }

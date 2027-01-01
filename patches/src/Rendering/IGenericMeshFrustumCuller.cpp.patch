@@ -1,0 +1,23 @@
+diff --git a/src/Rendering/IGenericMeshFrustumCuller.cpp b/src/Rendering/IGenericMeshFrustumCuller.cpp
+index 60f95893d51e09f8c2dc95c29417855042fb9fcf..c029e4070454b4871d731ae741c31bbfc4f62575 100644
+--- a/src/Rendering/IGenericMeshFrustumCuller.cpp
++++ b/src/Rendering/IGenericMeshFrustumCuller.cpp
+@@ -521,12 +521,13 @@ bool Renderer::CShadowCasterCuller::TestNode(Graphics::IRenderableNode *node)
+     else
+     {
+         result = true;
+-        goto done;
+     }
+-    result = IsSphereReachable(&center, radius);
+-    if (merge && result)
+-        volume.Merge(&minv, &maxv);
+-done:
++    if (kind == 1 || kind == 11)
++    {
++        result = IsSphereReachable(&center, radius);
++        if (merge && result)
++            volume.Merge(&minv, &maxv);
++    }
+     return result;
+ }
+ 

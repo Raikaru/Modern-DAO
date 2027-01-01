@@ -1,0 +1,45 @@
+diff --git a/include/D3DDriver/D3DGraphicsDriver.h b/include/D3DDriver/D3DGraphicsDriver.h
+index 17df218f59466e5f5c5997b9f3e8e8e3ab5fa8cb..2ffcc64d17ea30546c6c542c8d6b6a93293d3545 100644
+--- a/include/D3DDriver/D3DGraphicsDriver.h
++++ b/include/D3DDriver/D3DGraphicsDriver.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Window.h"
+ // D3DDriver::D3DGraphicsDriver: the Direct3D 9 implementation of
+ // Graphics::GraphicsDriver. vftable 0x00B2E174 (109 slots: the base's 98 and 11
+ // of its own, 98..108), constructor 0x0086BA80, deleting destructor 0x0086B540.
+@@ -33,12 +34,12 @@ class D3DGraphicsDriver : public Graphics::GraphicsDriver
+     virtual bool ToggleFullscreen(); // 0x00869A90
+     virtual bool SetDisplayMode(int *width, int *height,
+                                 bool windowed); // 0x0086ADF0
+-    virtual Graphics::SwapChain *CreateSwapChain(HWND__ *hwnd, int p2, int p3, bool p4, int p5,
++    virtual Graphics::SwapChain *CreateSwapChain(::dao::port::window::Surface hwnd, int p2, int p3, bool p4, int p5,
+                                                  bool p6);          // 0x00869F30
+     virtual Graphics::SwapChain *CreateDefaultSwapChain(bool p);    // 0x0086A0C0
+     virtual void DestroySwapChain(Graphics::SwapChain *swapChain);  // 0x00869960 (folded DeleteObject)
+     virtual DisplaySettings GetDisplaySettings();                   // 0x00868420
+-    virtual HWND__ *GetWindowHandle();                              // 0x0086B4D0 (folded GetDword_0x168)
++    virtual ::dao::port::window::Surface GetWindowHandle();                              // 0x0086B4D0 (folded GetDword_0x168)
+     virtual bool Present();                                         // 0x00868400
+     virtual void Clear(unsigned int flags);                         // 0x008685F0
+     virtual void SetClearColor(float r, float g, float b, float a); // 0x00868490
+@@ -46,7 +47,7 @@ class D3DGraphicsDriver : public Graphics::GraphicsDriver
+     virtual void SetClearStencil(unsigned int stencil);             // 0x008685C0
+     virtual Graphics::IViewport *CreateViewport();                  // 0x008686C0
+     virtual void DestroyViewport(Graphics::IViewport *viewport);    // 0x00869960 (folded DeleteObject)
+-    virtual void SetScissorRect(const tagRECT *rect);               // 0x008685D0
++    virtual void SetScissorRect(const ::dao::port::window::Bounds *rect);               // 0x008685D0
+     virtual void BeginScene();                                      // 0x00868730
+     virtual void EndScene();                                        // 0x00868760
+     virtual bool IsInScene();                                       // 0x008687A0
+@@ -120,8 +121,8 @@ class D3DGraphicsDriver : public Graphics::GraphicsDriver
+                                                               int formatIndex); // 0x008696E0
+     virtual void DestroyRenderTarget(Graphics::RenderTarget *target);           // 0x00869960 (folded DeleteObject)
+     virtual void UnbindRenderTarget(unsigned int index);                        // 0x00869980
+-    virtual void StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst, const tagRECT *srcRect,
+-                             const tagRECT *dstRect, int filter);               // 0x00869840
++    virtual void StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst, const ::dao::port::window::Bounds *srcRect,
++                             const ::dao::port::window::Bounds *dstRect, int filter);               // 0x00869840
+     virtual unsigned int PackColor(const float *color); // 0x008699F0
+     virtual void GetClearColor(float *r, float *g, float *b,
+                                float *a); // 0x00868550

@@ -1,0 +1,110 @@
+diff --git a/src/Physics/PhysicsManager.cpp b/src/Physics/PhysicsManager.cpp
+index 2afe184c58c2d1a8a9076fd32b8e9e635587c3ae..dc2975de7ba3b868a3be6ef2eba866a07654a798 100644
+--- a/src/Physics/PhysicsManager.cpp
++++ b/src/Physics/PhysicsManager.cpp
+@@ -2,7 +2,9 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/PhysicsPCH.h"
+-#ifndef WIN32
++#include "Port/PhysicsSettings.h"
++
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include "Physics/PhysicsManager.h"
+@@ -10,6 +12,9 @@
+ #include <NxPhysics.h>
+ #include <PhysXLoader.h>
+ #include <NxCooking.h>
++#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
++#include "Physics/LegacyCloth.h"
++#endif
+ #include <NxRemoteDebugger.h>
+ #include "Physics/MemoryStreamAdapters.h"
+ #include "Physics/MemoryStream.h"
+@@ -99,19 +104,19 @@ void Physics::PhysicsManager::GetMemoryFootprint(int *total, int *other)
+ }
+ 
+ // Folded with GUI::ScaleformMemoryAllocator::Alloc (0x00510F10).
+-void *Physics::PhysicsAllocator::malloc(NxU32 size)
++void *Physics::PhysicsAllocator::malloc(size_t size)
+ {
+     return ::operator new(size);
+ }
+ 
+ // Folded with FMODMemoryAllocCallback (0x0052D6C0).
+-void *Physics::PhysicsAllocator::malloc(NxU32 size, NxMemoryType type)
++void *Physics::PhysicsAllocator::malloc(size_t size, NxMemoryType type)
+ {
+     return ::operator new(size);
+ }
+ 
+ // Folded with GUI::ScaleformDebugMemoryAllocator::Alloc (0x00510F50).
+-void *Physics::PhysicsAllocator::mallocDEBUG(NxU32 size, const char *fileName, int line, const char *className,
++void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *fileName, int line, const char *className,
+                                              NxMemoryType type)
+ {
+     return ::operator new(size);
+@@ -257,8 +262,15 @@ NxConvexMesh *Physics::PhysicsManager::CreateConvexMesh(MemoryStream *stream)
+ // FUNCTION: 0x00818E20
+ NxClothMesh *Physics::PhysicsManager::CreateClothMesh(MemoryStream *streamHolder)
+ {
++#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
++    if (!streamHolder || !streamHolder->buffer)
++        return nullptr;
++    MemoryReadStream input = streamHolder->MakeReadStream();
++    return LegacyCloth::Load(*sdk, input);
++#else
+     NxStream *s = streamHolder->buffer;
+     return sdk->createClothMesh(*s);
++#endif
+ }
+ 
+ // FUNCTION: 0x00818E40
+@@ -380,7 +392,7 @@ void *Physics::PhysicsAllocator::mallocDEBUG(size_t size, const char *file, int
+ }
+ 
+ // FUNCTION: 0x008192C0
+-void *Physics::PhysicsAllocator::realloc(void *memory, unsigned int size)
++void *Physics::PhysicsAllocator::realloc(void *memory, size_t size)
+ {
+     return ECMemory::ReallocateOrAllocate(memory, size);
+ }
+@@ -409,7 +421,7 @@ bool Physics::PhysicsManager::Initialize(bool connectRemoteDebugger, bool buildG
+     sdk = NxCreatePhysicsSDK(NX_PHYSICS_SDK_VERSION, PhysicsAllocator::Get(), &errorStream, desc, &result);
+     if (sdk != 0)
+     {
+-        sdk->setParameter(NX_SKIN_WIDTH, 0.05f);
++        sdk->setParameter(NX_SKIN_WIDTH, ::dao::port::physics::collisionSkin);
+         sdk->setParameter(NX_VISUALIZE_COLLISION_SHAPES, 1.0f);
+         sdk->setParameter(NX_VISUALIZE_CLOTH_SLEEP, 1.0f);
+         foundationSdk = NxGetFoundationSDK();
+@@ -501,3 +513,27 @@ EC::ITimer *Physics::PhysicsManager::GetTimer()
+ {
+     return timer;
+ }
++
++void Physics::PhysicsManager::CheckCookedMesh(MemoryStream &stream, bool convex)
++{
++    if (convex)
++    {
++        if (auto *mesh = sdk->createConvexMesh(stream.MakeReadStream()))
++            ReleaseConvexMesh(mesh);
++    }
++    else if (auto *mesh = sdk->createTriangleMesh(stream.MakeReadStream()))
++        ReleaseTriangleMesh(mesh);
++}
++
++void Physics::ClothMeshPrototype::SetTearable(bool enabled)
++{
++    if (enabled)
++        flags |= NX_CLOTH_MESH_TEARABLE;
++    else
++        flags &= ~NX_CLOTH_MESH_TEARABLE;
++}
++
++float Physics::PhysicsManager::DefaultWakeUpCounter()
++{
++    return NX_SLEEP_INTERVAL;
++}

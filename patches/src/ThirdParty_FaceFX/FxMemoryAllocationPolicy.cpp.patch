@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_FaceFX/FxMemoryAllocationPolicy.cpp b/src/ThirdParty_FaceFX/FxMemoryAllocationPolicy.cpp
+index d547fc530969781a088ee3a3aad09064956c35df..1cb9b430d5a81d9328b4bf0f5345f6d458d64a41 100644
+--- a/src/ThirdParty_FaceFX/FxMemoryAllocationPolicy.cpp
++++ b/src/ThirdParty_FaceFX/FxMemoryAllocationPolicy.cpp
+@@ -101,7 +101,7 @@ void *__cdecl AllocateWithNew(size_t size)
+ }
+ 
+ // FUNCTION: 0x00A084C0
+-void *__cdecl AllocateDebugWithNew(unsigned int size, const char *)
++void *__cdecl AllocateDebugWithNew(size_t size, const char *)
+ {
+     return ::operator new(size);
+ }

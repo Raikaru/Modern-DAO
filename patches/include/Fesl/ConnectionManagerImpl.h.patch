@@ -1,0 +1,13 @@
+diff --git a/include/Fesl/ConnectionManagerImpl.h b/include/Fesl/ConnectionManagerImpl.h
+index 8b4ab660cea4e70c8ac68c0d169fb32c0a0ff496..e954ef906fe6ebf1f12a40b619c9defec49af274 100644
+--- a/include/Fesl/ConnectionManagerImpl.h
++++ b/include/Fesl/ConnectionManagerImpl.h
+@@ -94,7 +94,7 @@ class ConnectionManagerImpl : public ConnectionManager
+     {
+         return FUN_0041E210(size);
+     }
+-    static void operator delete(void *p, unsigned int size)
++    static void operator delete(void *p, size_t size)
+     {
+         FESL::Free(p, size);
+     }

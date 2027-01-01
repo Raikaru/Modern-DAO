@@ -1,0 +1,22 @@
+diff --git a/include/Renderer/RenderCommandProcessorTask.h b/include/Renderer/RenderCommandProcessorTask.h
+index f8decc420638cd2fb3140ff4ee2d930d45628cbe..a05356b16dd766438c7e90661a057acc96b3fec5 100644
+--- a/include/Renderer/RenderCommandProcessorTask.h
++++ b/include/Renderer/RenderCommandProcessorTask.h
+@@ -1,8 +1,6 @@
+ #pragma once
+ 
+ #include <stddef.h>
+-#include <windows.h>
+-#undef Yield
+ #include <string.h>
+ #include "Multithreading/ThreadManager.h"
+ #include "Multithreading/Task.h"
+@@ -34,7 +32,7 @@ struct __declspec(align(16)) CommandVector
+ 
+ namespace Multithreading
+ {
+-void Yield();
++void YieldCurrentThread();
+ }
+ 
+ namespace Renderer

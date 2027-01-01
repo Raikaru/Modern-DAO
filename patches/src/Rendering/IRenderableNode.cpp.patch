@@ -1,0 +1,78 @@
+diff --git a/src/Rendering/IRenderableNode.cpp b/src/Rendering/IRenderableNode.cpp
+index 89b1d3c5b2594c7211d0159a4d7817200604b815..1a331de5428ef7073913723f06a851f344f7af6b 100644
+--- a/src/Rendering/IRenderableNode.cpp
++++ b/src/Rendering/IRenderableNode.cpp
+@@ -2,7 +2,9 @@
+ #include "Graphics/IRenderableNode.h"
+ #include "GraphicsStructures/ObjectNode.h"
+ #include "Renderer/UmbraBinding.h"
+-#include "Umbra/OBBModel.h"
++#include "Port/Visibility.h"
++
++namespace visibility = ::dao::port::visibility;
+ 
+ bool __cdecl MaskedFlagsDiffer(unsigned int mask, unsigned int a, unsigned int b);
+ 
+@@ -20,8 +22,8 @@ void IRenderableNode::SyncUmbraProperties(unsigned int oldFlags)
+     Renderer::UmbraBinding *binding = umbraBlock;
+     if (binding != 0)
+     {
+-        Umbra::Object *object = binding->object;
+-        Umbra::Object *secondary = binding->shadowObject;
++        visibility::Proxy object = binding->object;
++        visibility::Proxy secondary = binding->shadowObject;
+         unsigned int newFlags = flags;
+         if (MaskedFlagsDiffer(0x400, oldFlags, newFlags) || MaskedFlagsDiffer(0x100, oldFlags, newFlags) ||
+             MaskedFlagsDiffer(0x200, oldFlags, newFlags))
+@@ -31,10 +33,10 @@ void IRenderableNode::SyncUmbraProperties(unsigned int oldFlags)
+             {
+                 visible = false;
+             }
+-            object->set(Umbra::Object::Enabled, visible);
++            visibility::objects().enabled(object, visible);
+             if (secondary != 0)
+             {
+-                secondary->set(Umbra::Object::Enabled, visible);
++                visibility::objects().enabled(secondary, visible);
+             }
+         }
+         if (binding->enabled)
+@@ -42,7 +44,7 @@ void IRenderableNode::SyncUmbraProperties(unsigned int oldFlags)
+             newFlags = flags;
+             if (MaskedFlagsDiffer(0x10, oldFlags, newFlags))
+             {
+-                object->set(Umbra::Object::Occluder, (newFlags & 0x10) == 0);
++                visibility::objects().occluder(object, (newFlags & 0x10) == 0);
+             }
+         }
+     }
+@@ -53,28 +55,6 @@ void IRenderableNode::SyncUmbraProperties(unsigned int oldFlags)
+ // FUNCTION: 0x0053AE30
+ Graphics::IRenderableNode::~IRenderableNode()
+ {
+-    Renderer::UmbraBinding *binding = umbraBlock;
+-    if (binding != 0)
+-    {
+-        Umbra::ReferenceCount *object = binding->object;
+-        if (object != 0)
+-        {
+-            void *userPointer = object->getUserPointer();
+-            operator delete(userPointer);
+-            object->setUserPointer(0);
+-            object->release();
+-        }
+-        if (binding->shadowObject != 0)
+-        {
+-            void *userPointer = binding->shadowObject->getUserPointer();
+-            if (userPointer != 0)
+-                operator delete(userPointer);
+-            binding->shadowObject->release();
+-            binding->shadowObject = 0;
+-        }
+-        if (binding->model != 0)
+-            binding->model->release();
+-        delete binding;
+-    }
++    delete umbraBlock;
+     umbraBlock = 0;
+ }

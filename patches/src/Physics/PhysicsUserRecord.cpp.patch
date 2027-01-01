@@ -1,0 +1,13 @@
+diff --git a/src/Physics/PhysicsUserRecord.cpp b/src/Physics/PhysicsUserRecord.cpp
+index 95e4c554d1fe3e9c399c32e89f51b97c9f558303..a8bb7e8553f651e0d0123c8da56f11d16eca12e1 100644
+--- a/src/Physics/PhysicsUserRecord.cpp
++++ b/src/Physics/PhysicsUserRecord.cpp
+@@ -2,7 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/PhysicsPCH.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include "Quaternion.h"

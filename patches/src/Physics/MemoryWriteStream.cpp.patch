@@ -1,0 +1,10 @@
+diff --git a/src/Physics/MemoryWriteStream.cpp b/src/Physics/MemoryWriteStream.cpp
+index 1905387d6375ab712bf6b12bbb9eeee1ad9d255f..1b73e740577b507996b38540938f301893f7f23f 100644
+--- a/src/Physics/MemoryWriteStream.cpp
++++ b/src/Physics/MemoryWriteStream.cpp
+@@ -1,4 +1,4 @@
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include "Physics/MemoryStreamAdapters.h"

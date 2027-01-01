@@ -1,0 +1,98 @@
+diff --git a/include/CNetLayerInternal.h b/include/CNetLayerInternal.h
+index e4258e62d0d965f2f7145b407f410a7c55bfa769..bc37d0dd905939b18e238cd0dee3042c2c5179b8 100644
+--- a/include/CNetLayerInternal.h
++++ b/include/CNetLayerInternal.h
+@@ -1,5 +1,6 @@
+ #pragma once
+-#include <winsock2.h>
++#include "Port/Network.h"
++class AddressTranslationTask;
+ #include <string.h>
+ #include <stdio.h>
+ #include "Multithreading/Mutex.h"
+@@ -9,11 +10,13 @@ namespace ECBase
+ class ECString;
+ }
+ class CClientExoApp;
++// Layout comments refer to the Win32 executable. Address records in the port
++// contain only the fields used by the engine, not a host socket structure.
+ class CNetLayerInternal
+ {
+   public:
+     CNetLayerInternal(CClientExoApp *owner);
+-    void StartWinSock();
++    void StartNetwork();
+     int IsSocketOpen(int kind);
+     unsigned int GetBoundPort(int kind);
+     int SendDatagram(int endpointId, const void *data, unsigned int size, int kind, unsigned short port);
+@@ -28,7 +31,7 @@ class CNetLayerInternal
+     int GetEndpointAddress(unsigned int endpointId, int *outKind, unsigned int **outAddress, int unused,
+                            unsigned int *outPort);
+     int FillLocalAddressList(int kind);
+-    int IsLocalAddress(int kind, const in_addr &address, int unused);
++    int IsLocalAddress(int kind, const ::dao::port::network::Address &address, int unused);
+     int GetLocalAddressCount(int kind);
+     int TouchEndpoint(unsigned int endpointId);
+     void ClearEndpointPins();
+@@ -39,7 +42,7 @@ class CNetLayerInternal
+     int IsEndpointAddressLocal(unsigned int endpointId);
+     ~CNetLayerInternal();
+     int CloseUdpSockets(int kind);
+-    int ReceiveDatagram(int kind, SOCKET socket, int unused, int consume);
++    int ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused, int consume);
+     int PollResolveHost();
+     void GetResolvedAddress(unsigned int *outAddress);
+     void EndResolveHost();
+@@ -52,39 +55,39 @@ class CNetLayerInternal
+     ECBase::ECString *GetLocalAddressString(int kind, unsigned int index);
+     void BeginResolveHost(const ECBase::ECString &host);
+     int ConnectTcpSocket(unsigned int index, const ECBase::ECString *host, int port);
+-    void SetResolvedHost(hostent *hostent);
+-    SOCKET GetUdpSocket();               // folded getter of +0x10 (0x0041F050)
+-    int winsockStarted;                  // +0x0
+-    SOCKET sockets[8];                   // +0x4
++    void SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved);
++    ::dao::port::network::Socket GetUdpSocket();               // folded getter of +0x10 (0x0041F050)
++    int networkStarted;                  // +0x0
++    ::dao::port::network::Socket sockets[8];                   // +0x4
+     unsigned int udpPort;                // +0x24
+     unsigned int udpSecondPort;          // +0x28
+     unsigned int endpointHighWater;      // +0x2C
+     unsigned int endpointCapacity;       // +0x30
+     unsigned char *endpointKinds;        // +0x34
+     unsigned int *endpointLastSeenTicks; // +0x38
+-    sockaddr_in *endpointRecords;        // +0x3C
++    ::dao::port::network::Endpoint *endpointRecords;        // +0x3C
+     unsigned int *endpointPins;          // +0x40
+     int localAddressesFilled;            // +0x44
+     int localAddressCount;               // +0x48
+-    sockaddr_in localAddresses[128];     // +0x4C
++    ::dao::port::network::Endpoint localAddresses[128];     // +0x4C
+     Multithreading::Mutex endpointMutex; // +0x84C
+     CNetLayerBufferPool *bufferPool;     // +0x86C
+     int reading;                         // +0x870
+     unsigned short readCurrentId;        // +0x874
+     unsigned short readNextId;           // +0x876
+     Multithreading::Mutex resolveMutex;  // +0x878
+-    HANDLE resolveRequest;               // +0x898
++    const AddressTranslationTask *resolveRequest = nullptr; // +0x898, borrowed while the task is pending
+     char pad_089C[0x400];                // +0x89C unproven
+-    int resolving;                       // +0xC9C
+-    int resolveFinished;                 // +0xCA0
+-    int resolveSucceeded;                // +0xCA4
+-    sockaddr_in resolvedRecord;          // +0xCA8
++    int resolving = 0;                       // +0xC9C
++    int resolveFinished = 0;                 // +0xCA0
++    int resolveSucceeded = 0;                // +0xCA4
++    ::dao::port::network::Endpoint resolvedRecord;          // +0xCA8
+     char pad_0CB8[0x4];                  // +0xCB8 unproven
+-    in_addr listingHostIpv4Address;      // +0xCBC
++    ::dao::port::network::Address listingHostIpv4Address;      // +0xCBC
+     char pad_0CC0[0x8];                  // +0xCC0 unproven
+     unsigned short listingHostPort;      // +0xCC8
+     CClientExoApp *owner;                // +0xCCC
+-    SOCKET tcpSockets[8];                // +0xCD0
++    ::dao::port::network::Socket tcpSockets[8];                // +0xCD0
+     int tcpStates[8];                    // +0xCF0
+     int openUdpFlag;                     // +0xD10
+ };

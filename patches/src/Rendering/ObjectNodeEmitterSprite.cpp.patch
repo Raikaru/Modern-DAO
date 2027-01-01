@@ -1,0 +1,89 @@
+diff --git a/src/Rendering/ObjectNodeEmitterSprite.cpp b/src/Rendering/ObjectNodeEmitterSprite.cpp
+index 139bff1ce65c9adebdcc14cbedba9631e8d9b65f..6978ada16fba98d7e1b008c065c583f9a2cedfa0 100644
+--- a/src/Rendering/ObjectNodeEmitterSprite.cpp
++++ b/src/Rendering/ObjectNodeEmitterSprite.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Simd.h"
+ #include "Graphics/PrimitiveType.h"
+ #include "Physics/PhysicsScene.h"
+ #include "GraphicsStructures/ParticleRandom.h"
+@@ -35,7 +36,6 @@
+ #include "Graphics/MaterialTechnique.h"
+ #include "Graphics/MaterialObjectManager.h"
+ #include "Physics/MaterialPrototype.h"
+-#include "Physics/PhysicsUserRecord.h"
+ #include <fvec.h>
+ #include "GraphicsStructures/ParticleVertexStandard.h"
+ #include "GraphicsStructures/ParticleVertexTangent.h"
+@@ -353,7 +353,7 @@ using namespace GraphicsStructures;
+ 
+ static inline Vector3f ScaledAxis(const float &scale, const __m128 &axis)
+ {
+-    return Vector3f(axis.m128_f32[0] * scale, axis.m128_f32[1] * scale, axis.m128_f32[2] * scale);
++    return Vector3f(::dao::port::lanes(axis)[0] * scale, ::dao::port::lanes(axis)[1] * scale, ::dao::port::lanes(axis)[2] * scale);
+ }
+ 
+ static __forceinline unsigned PackParticleColor(const Math::PointUA4f &color)
+@@ -386,27 +386,20 @@ static inline void SetStandardVertex(ParticleVertexStandard *v, const Vector3f &
+ // A particle's age as a fraction of its life: 0 for one that never dies, 1 for a dead one.
+ static inline float PercentLifeElapsed(const SpriteParticle &particle)
+ {
+-    const float zero = 0.0f;
+-    float r;
++    double fraction;
+     if (particle.inverseLife == -1.0f)
+-        r = zero;
+-    else
++        return 0.0f;
++
++    bool expired = particle.age < 0.0f;
++    if (!expired)
+     {
+-        float elapsed;
+-        double fraction;
+-        if (particle.age < zero)
+-            goto dead;
+-        elapsed = particle.age;
++        float elapsed = particle.age;
+         fraction = elapsed * particle.inverseLife;
+-        if (fraction >= 1.0f)
+-        {
+-        dead:
+-            r = 1.0f;
+-        }
+-        else
+-            r = static_cast<float>(fraction);
++        expired = fraction >= 1.0f;
+     }
+-    return r;
++    if (expired)
++        return 1.0f;
++    return fraction;
+ }
+ 
+ // What a particle that has hit the world puts in its vertices' fourth texture coordinate (the physics particles only).
+@@ -1104,8 +1097,7 @@ template <class T> void GraphicsStructures::ObjectNodeEmitterSprite<T>::Update(b
+                             shapeCount != 0 ? actor->shapes.GetOrDefault(abs(rand()) % shapeCount) : 0;
+                         if (shape == 0)
+                             continue;
+-                        NxShape *nx = shape->Get();
+-                        float volume = Physics::GetShapeVolume(nx);
++                        const float volume = shape->Volume();
+                         float accumulated = count * (volume / attachmentTotalVolume) + it->spawnAccumulator;
+                         it->spawnAccumulator = accumulated;
+                         if (accumulated > 1.0f)
+@@ -1177,3 +1169,13 @@ namespace GraphicsStructures
+ template ObjectNodeEmitterSprite<PhysicsSpriteParticle>::ObjectNodeEmitterSprite(Object *, ObjectNodeBlueprint *);
+ template ObjectNodeEmitterSprite<SpriteParticle>::ObjectNodeEmitterSprite(Object *, ObjectNodeBlueprint *);
+ } // namespace GraphicsStructures
++
++#if defined(DAO_LINUX_ENGINE)
++namespace GraphicsStructures
++{
++template int ObjectNodeEmitterSprite<PhysicsSpriteParticle>::GetVertexStride();
++template int ObjectNodeEmitterSprite<SpriteParticle>::GetVertexStride();
++}
++template GraphicsStructures::ObjectBlueprint *
++Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint>::Get() const;
++#endif

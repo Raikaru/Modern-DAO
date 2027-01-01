@@ -1,0 +1,12 @@
+diff --git a/include/Physics/RaycastReportAll.h b/include/Physics/RaycastReportAll.h
+index fad1cfe79b52ed29b79d8bf7708ec524c327df38..b5f43f84177d6f29c6fe670fe5799b0069841364 100644
+--- a/include/Physics/RaycastReportAll.h
++++ b/include/Physics/RaycastReportAll.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ // sizeof 0x34; 0 virtual slots of its own, 0 overrides.
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxUserRaycastReport.h>

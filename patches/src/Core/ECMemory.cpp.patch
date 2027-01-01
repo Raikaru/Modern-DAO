@@ -1,0 +1,181 @@
+diff --git a/src/Core/ECMemory.cpp b/src/Core/ECMemory.cpp
+index c43b0450545169d80c27d3da910fb05012f66b4f..62d36a28a2d15c559be6072bda06d1a37fc74f26 100644
+--- a/src/Core/ECMemory.cpp
++++ b/src/Core/ECMemory.cpp
+@@ -1,9 +1,16 @@
+ // The original translation unit of the object 0x004B8AE0..0x004B93D0 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
++#ifdef DAO_LINUX_ENGINE
++#include <cstdio>
++#endif
+ #include "PCH/CorePCH.h"
++#ifdef DAO_LINUX_ENGINE
++#include "ECPrivate/Overflow.h"
++#endif
++#include <cstddef>
+ #include <stdlib.h>
+-#include <windows.h>
++#include "Port/PoolProvider.h"
+ #include <new>
+ #include "ECMemory/ECMemory.h"
+ #include "ECMemory/Pools.h"
+@@ -29,7 +36,7 @@ namespace
+ {
+ struct PoolInitEntry
+ {
+-    SIZE_T size;
++    std::size_t size;
+     int id;
+     const wchar_t *name;
+     unsigned int alignShift;
+@@ -52,6 +59,11 @@ __declspec(thread) bool g_poolTlsFlag;
+ 
+ } // namespace
+ extern ECPrivate::MemoryManager *g_memoryManager;
++#ifdef DAO_LINUX_ENGINE
++// The 32-bit game's arena runs out with large texture mods. The port is
++// 64-bit, so the main pool grows instead, a quarter gigabyte at a time.
++static ECPrivate::Overflow g_overflow(0x10000000);
++#endif
+ 
+ namespace ECMemory
+ {
+@@ -112,7 +124,11 @@ ECPrivate::Pool *ECPrivate::MemoryManager::FindPoolContaining(void *ptr)
+         }
+         i = i + 1;
+     } while (i < 4);
++#ifdef DAO_LINUX_ENGINE
++    return g_overflow.FindContaining(ptr);
++#else
+     return 0;
++#endif
+ }
+ 
+ // FUNCTION: 0x004B8BE0
+@@ -141,7 +157,7 @@ void LogPrintf(const wchar_t *fmt, ...)
+             fflush(s_file);
+             return;
+         }
+-        OutputDebugStringW(buf);
++        ::dao::port::memory::debug(buf);
+     }
+ }
+ 
+@@ -199,11 +215,10 @@ bool __cdecl ECMemory::EnsureInitialized()
+     table[2].alignShift = 1;
+     table[2].granule = 0x80000;
+ 
+-    HANDLE heap = GetProcessHeap();
+-    SIZE_T remaining = 0x35200000;
+-    if (heap != 0)
++    ::dao::port::memory::Reservation heap;
++    std::size_t remaining = 0x35200000;
++    if (heap)
+     {
+-        HeapLock(heap);
+         unsigned int i = 0;
+         do
+         {
+@@ -213,7 +228,7 @@ bool __cdecl ECMemory::EnsureInitialized()
+             }
+             if (table[i].size != 0)
+             {
+-                LPVOID p = HeapAlloc(heap, 0, table[i].size);
++                void *p = heap.reserve(table[i].size);
+                 if (p != 0)
+                 {
+                     ECPrivate::Pool *pool = g_memoryManager->poolSlots[g_memoryManager->currentPoolIndex];
+@@ -224,7 +239,7 @@ bool __cdecl ECMemory::EnsureInitialized()
+                     }
+                     if (!pool->Initialize(table[i].id, table[i].name, p, table[i].size, table[i].alignShift, 0))
+                     {
+-                        HeapUnlock(heap);
++                        heap.unlock();
+                         result = false;
+                     }
+                 }
+@@ -238,20 +253,20 @@ bool __cdecl ECMemory::EnsureInitialized()
+ 
+         if (result)
+         {
+-            LPVOID big = 0;
++            void *big = nullptr;
+             do
+             {
+                 if (remaining <= 0x100000)
+                 {
+                     break;
+                 }
+-                big = HeapAlloc(heap, 0, remaining);
++                big = heap.reserve(remaining);
+                 if (big == 0)
+                 {
+                     remaining -= 0x100000;
+                 }
+             } while (big == 0);
+-            HeapUnlock(heap);
++            heap.unlock();
+             if (big == 0 || !g_memoryManager->poolSlots[0]->Initialize(0, L"Main Pool", big, remaining, 4, 0))
+             {
+                 result = false;
+@@ -339,6 +354,13 @@ bool __cdecl ECMemory::Statistics(unsigned int *used, unsigned int *size, const
+                 result = true;
+             }
+         }
++#ifdef DAO_LINUX_ENGINE
++        for (unsigned i = 0; i < g_overflow.Count(); ++i)
++        {
++            *size += g_overflow.At(i).arenaSize;
++            *used += g_overflow.At(i).GetUsedBytes();
++        }
++#endif
+         return result;
+     }
+     if ((unsigned)poolId < 4)
+@@ -352,6 +374,13 @@ bool __cdecl ECMemory::Statistics(unsigned int *used, unsigned int *size, const
+                 *name = g_memoryManager->poolSlots[poolId]->name;
+             }
+             result = true;
++#ifdef DAO_LINUX_ENGINE
++            for (unsigned i = 0; poolId == 0 && i < g_overflow.Count(); ++i)
++            {
++                *size += g_overflow.At(i).arenaSize;
++                *used += g_overflow.At(i).GetUsedBytes();
++            }
++#endif
+         }
+     }
+     return result;
+@@ -402,6 +431,17 @@ void *__cdecl ECMemory::Allocate(unsigned int size, int alignShift)
+             }
+         }
+     }
++#ifdef DAO_LINUX_ENGINE
++    if (result == 0 && pool != 0 && pool->id == 0)
++    {
++        result = g_overflow.Allocate(size, alignShift);
++    }
++    if (result == 0)
++    {
++        std::fprintf(stderr, "ECMemory: no room for %u bytes in pool %u\n", size, id);
++        std::fflush(stderr);
++    }
++#endif
+     return result;
+ }
+ 
+@@ -423,6 +463,13 @@ void *__cdecl ECMemory::Reallocate(void *ptr, unsigned int size)
+     ECPrivate::Pool *pool = g_memoryManager->FindPoolContaining(ptr);
+     if (pool != 0)
+     {
++#ifdef DAO_LINUX_ENGINE
++        if (pool->id == 0)
++        {
++            std::lock_guard<std::mutex> lock(g_overflow.moving);
++            return pool->Reallocate(ptr, size);
++        }
++#endif
+         result = pool->Reallocate(ptr, size);
+     }
+     return result;

@@ -1,0 +1,19 @@
+diff --git a/include/AddInsManager.h b/include/AddInsManager.h
+index 4c6ac19c0dc139155038f175257ac816692c10d0..8351e50eb5cec22428a46363b1d77f4de052802a 100644
+--- a/include/AddInsManager.h
++++ b/include/AddInsManager.h
+@@ -2,6 +2,7 @@
+ #include "ECBase/ECDynArray.h"
+ #include "AddInRecord.h"
+ #include "AddInXmlEntry.h"
++#include "Port/Application.h"
+ 
+ class TiXmlElement;
+ class TiXmlNode;
+@@ -93,5 +94,5 @@ class AddInsManager : public ECBase::ECDynArray<AddInRecord>
+     bool hasCompletedAddInLoad;                  // +0x2F4
+     bool isAddInsXmlDirty;                       // +0x2F5
+     char pad2F6[2];
+-    void *addInsXmlMutex; // +0x2F8
++    ::dao::port::ProcessLock addInsXmlMutex; // +0x2F8
+ };

@@ -1,0 +1,92 @@
+diff --git a/src/GUI/GUIPaperdollScene.cpp b/src/GUI/GUIPaperdollScene.cpp
+index 9917807417f72080fc829feeed3ae2082be551d9..f037377953a9f6ce3612079ca332ea58c85efec3 100644
+--- a/src/GUI/GUIPaperdollScene.cpp
++++ b/src/GUI/GUIPaperdollScene.cpp
+@@ -2,13 +2,14 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GamePCH.h"
++#include "Port/FileProvider.h"
++#include "Port/Time.h"
+ #include "GUIPaperdollScene.h"
+ #include "GraphicsStructures/SceneCamera.h"
+ #include "GUI/ComposeMorphTask.h"
+ #include "GUI/GUIPaperdoll.h"
+ #include <new>
+ #include <tinyxml.h>
+-#include <windows.h>
+ 
+ #include "AnimBase/ModelObject.h"
+ #include "AnimBaseWield.h"
+@@ -482,7 +483,11 @@ static __forceinline void WriteHeroStats(ECBase::ECString &filePath)
+         }
+     }
+ 
+-    doc.SaveFile(filePath.ToNarrow().c_str());
++    if (FILE *output = ::dao::port::files::openStream(filePath.c_str(), ::dao::port::files::Mode::Write))
++    {
++        doc.SaveFile(output);
++        fclose(output);
++    }
+ }
+ 
+ using namespace GUI;
+@@ -501,7 +506,7 @@ void GUI::GUIPaperdoll::CommandCreateCreature::Finish()
+         {
+             do
+             {
+-                Sleep(10);
++                ::dao::port::Time::delay(10);
+                 g_lodManager.Update(0.0f);
+                 a = pendingCreature->GetAnimation();
+             } while (a->HasAnyLodSlot());
+@@ -847,12 +852,12 @@ static inline float AppearanceHeight(const CAppearance *appearance)
+     return appearance->height;
+ }
+ 
+-static inline void *__cdecl operator new(size_t, Quaternion *p) throw()
++inline void *__cdecl operator new(size_t, Quaternion *p) throw()
+ {
+     return p;
+ }
+ 
+-static inline void *__cdecl operator new(size_t, Math::Float4 *p) throw()
++inline void *__cdecl operator new(size_t, Math::Float4 *p) throw()
+ {
+     return p;
+ }
+@@ -2079,7 +2084,7 @@ void GUI::GUIPaperdoll::SetMode(int mode)
+ }
+ 
+ // FUNCTION: 0x007BC080
+-inline GUI::HeadPreset::~HeadPreset()
++GUI::HeadPreset::~HeadPreset()
+ {
+ }
+ 
+@@ -2235,6 +2240,16 @@ void GUI::GUIPaperdoll::Shutdown()
+     CharGen::ReleaseRims();
+ }
+ 
++#ifdef DAO_LINUX_ENGINE
++void CharGen::ReleasePreloadedCharacters()
++{
++    // New Game preloads the preview models before entering character
++    // creation. Quitting in the intro bypasses GameModeCharGen::Leave.
++    if (g_paperdollCreatures.size())
++        GUI::GUIPaperdoll::Shutdown();
++}
++#endif
++
+ // FUNCTION: 0x007BCAA0
+ GUI::GUIPaperdoll::~GUIPaperdoll()
+ {
+@@ -2559,7 +2574,7 @@ void GUI::GUIPaperdoll::WriteCharFile(const ECBase::ECString &path)
+     unsigned char *data;
+     int size;
+     file.BuildImage('  CP', &data, &size);
+-    FILE *output = _wfopen(path.c_str(), L"wb");
++    FILE *output = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
+     if (output)
+     {
+         fwrite(data, 1, size, output);

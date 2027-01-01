@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_Scaleform/GASLoadVarsObject.cpp b/src/ThirdParty_Scaleform/GASLoadVarsObject.cpp
+index 7fa2cf02ff5b8253e3ddea8023b01799c46fd33f..267e6b736cfe1485d88cb5c171273ea33e434166 100644
+--- a/src/ThirdParty_Scaleform/GASLoadVarsObject.cpp
++++ b/src/ThirdParty_Scaleform/GASLoadVarsObject.cpp
+@@ -116,7 +116,7 @@ GASLoadVarsLoaderCtorFunction::GASLoadVarsLoaderCtorFunction(GASStringContext *)
+ static inline void LogUnsupportedMethod(const GASFnCall &fn, const char *message)
+ {
+     if (GFxLog *log = fn.GetLog())
+-        log->LogScriptError(message);
++        log->LogScriptError("%s", message);
+ }
+ 
+ // FUNCTION: 0x009BC8E0

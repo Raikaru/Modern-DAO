@@ -1,0 +1,10 @@
+diff --git a/include/CClientVirtualMachineCommands.h b/include/CClientVirtualMachineCommands.h
+index ca0d7ee34cadfba4e093c99ac3b188db7832cfaa..88e4b4ac565b4728dbffa88785dd19144f9241ce 100644
+--- a/include/CClientVirtualMachineCommands.h
++++ b/include/CClientVirtualMachineCommands.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <windows.h>
+ 
+ #include "ECBase/ECString.h"
+ 

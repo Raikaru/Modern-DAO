@@ -1,0 +1,43 @@
+diff --git a/src/World/CRoom.cpp b/src/World/CRoom.cpp
+index 328bb41565c1064b77adc6d9089f48ed85b9f750..4677fc9ebd0d70b54a20241d627f6d5ab63a2d89 100644
+--- a/src/World/CRoom.cpp
++++ b/src/World/CRoom.cpp
+@@ -63,20 +63,6 @@ extern CClientExoApp *g_clientExoApp;
+ 
+ extern const unsigned int kReadPriorityHigh;
+ 
+-static __forceinline bool TakeObject(CRoom *room, unsigned int i, Graphics::IBaseObject **scene)
+-{
+-    bool available = room->pendingObjects[i] != 0;
+-    if (available == true)
+-    {
+-        delete scene[i];
+-        scene[i] = room->pendingObjects[i];
+-        scene[i]->SetRoom(room);
+-        scene[i]->SetFlagBits(0x8000);
+-        room->pendingObjects[i] = 0;
+-    }
+-    return available;
+-}
+-
+ static inline void ResetDarkness(Math::SineFade &fade)
+ {
+     fade.from = 1.0f;
+@@ -292,7 +278,16 @@ void CRoom::TakeInObjects(EC::ChunkManager *layout)
+     int placed = 0;
+     for (unsigned int i = 0; i < count; ++i)
+     {
+-        if (TakeObject(this, i, scene))
++        bool available = pendingObjects[i] != 0;
++        if (available == true)
++        {
++            delete scene[i];
++            scene[i] = pendingObjects[i];
++            scene[i]->SetRoom(this);
++            scene[i]->SetFlagBits(0x8000);
++            pendingObjects[i] = 0;
++        }
++        if (available)
+         {
+             ++placed;
+             layout->scene->PlaceModelObject(scene[i], this, &placements[i]);

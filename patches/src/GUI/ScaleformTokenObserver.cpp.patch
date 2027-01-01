@@ -1,0 +1,15 @@
+diff --git a/src/GUI/ScaleformTokenObserver.cpp b/src/GUI/ScaleformTokenObserver.cpp
+index fe600fe3c4fc5780f39cd52c0f21c52ddf615d89..bc9a772c2b172a7a706e694649604e7ebf532af7 100644
+--- a/src/GUI/ScaleformTokenObserver.cpp
++++ b/src/GUI/ScaleformTokenObserver.cpp
+@@ -23,10 +23,7 @@
+ #include <deque>
+ 
+ // Preserve the calls made by the executable's VC8 hash_map subscript.
+-template MessageFactoryEntries::iterator MessageFactoryEntries::_Mybase::lower_bound(const unsigned int &);
+ 
+-template std::pair<MessageFactoryEntries::iterator, bool> MessageFactoryEntries::_Mybase::insert(
+-    const MessageFactoryEntries::value_type &);
+ 
+ // FUNCTION: 0x00524A80
+ GUI::ScaleformTokenObserver::ScaleformTokenObserver(GuiMovie *movieArg, ECBase::ECString *labelArg, unsigned int idArg,

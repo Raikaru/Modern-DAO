@@ -1,0 +1,42 @@
+diff --git a/src/Game/CCParty.cpp b/src/Game/CCParty.cpp
+index 12f52092c0a3e61c08a2d0ff8b36ca9a48fbc63d..0544d5fadaa7754e2bb8adf83c9ec435c62d5d33 100644
+--- a/src/Game/CCParty.cpp
++++ b/src/Game/CCParty.cpp
+@@ -2,6 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/CorePCH.h"
++#include <algorithm>
+ #include <new>
+ #include "InventoryFlagsGuard.h"
+ #include "Math/MathEpsilon.h"
+@@ -297,7 +298,7 @@ LocString TlkString::ReadFromStruct(Gff4::Block *reader, unsigned int offset)
+     if (constReader->FindChild(pos + 4, &child))
+     {
+         const char *childData = child->data;
+-        const wchar_t *text = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(childData, 0);
++        const wchar_t *text = Gff4::StructReader::ListPointer::StringAt(childData, 0);
+         result.SetText(text);
+     }
+     return result;
+@@ -1052,7 +1053,7 @@ void CCParty::ModifyFollowerApproval(unsigned int id, int delta)
+         PartyMemberApproval *m = (*arr)[i];
+         if (m != 0 && m->objectId.Get() == id)
+         {
+-            m->approval.Set(min(max(m->approval.Get() + delta, -100), 100));
++            m->approval.Set((std::min)(100, (std::max)(-100, m->approval.Get() + delta)));
+             break;
+         }
+     }
+@@ -3805,3 +3806,11 @@ const float CCParty::s_replanSeconds = 0.5f;
+ // FUNCTION: 0x00AD6B80 `ObjectIDArrayMemberLookup<ECBase::ECDynArray<unsigned int> >::GetMemberName'::`2'::`dynamic atexit destructor for 's_name''
+ // FUNCTION: 0x00AD6B90 `HideAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+ // FUNCTION: 0x00AD6BA0 `HideUberAlertMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
++
++#if defined(DAO_LINUX_ENGINE)
++template ECBase::ECString *ObjectIDArrayMemberLookup<ECBase::ECDynArray<unsigned int>>::GetMemberName(
++    ECBase::ECDynArray<unsigned int> *, unsigned int);
++template Backpack **SmartData::Attribute<Backpack *, SmartData::IndexedPointerMemberLookup>::GetValueAddress();
++template ItemRepository **SmartData::Attribute<ItemRepository *, SmartData::IndexedPointerMemberLookup>::GetValueAddress();
++template ECBase::ECString *SmartData::Attribute<ECBase::ECString>::GetValueAddress();
++#endif

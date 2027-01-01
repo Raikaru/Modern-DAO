@@ -1,0 +1,35 @@
+diff --git a/src/GameModes/GameModeController.cpp b/src/GameModes/GameModeController.cpp
+index 8dc9c0998f94e95ca0325edd32a56f906e7c446e..bde7b203830f6d275f364a0ee8f95d9a60e4fc64 100644
+--- a/src/GameModes/GameModeController.cpp
++++ b/src/GameModes/GameModeController.cpp
+@@ -1,11 +1,8 @@
+ // The original translation unit of the object 0x0063FE70..0x00642BA0 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#define FADE_MAX(x) ((x) > 0.0f ? (x) : 0.0f)
+-#define FADE_MIN(x) ((x) < 1.0f ? (x) : 1.0f)
+-
+ #include "PCH/GamePCH.h"
+-#include <windows.h>
++#include "Port/CalendarProvider.h"
+ #include "KeyTexts.h"
+ #undef CreateDirectory
+ #include <time.h>
+@@ -843,14 +840,13 @@ bool GameModeController::HandleMessage(const TakeScreenshotMessage &msg)
+             }
+         }
+     }
+-    SYSTEMTIME t;
+-    GetLocalTime(&t);
++    const auto t = ::dao::port::calendar::local();
+     ECBase::ECString full, filename;
+     if (event > 0)
+         ECBase::ECString::Format(&filename, L"%ls_%d%ls", prefix.c_str(), event, g_screenshotJpgExtension.c_str());
+     else
+-        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.wYear, t.wMonth,
+-                                 t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
++        ECBase::ECString::Format(&filename, L"%ls%04d%02d%02d%02d%02d%02d%03d%ls", prefix.c_str(), t.year, t.month,
++                                 t.day, t.hour, t.minute, t.second, t.millisecond,
+                                  g_screenshotJpgExtension.c_str());
+     ECBase::ECString::Format(&full, L"%ls%ls", path.c_str(), filename.c_str());
+     ECBase::ECString date;

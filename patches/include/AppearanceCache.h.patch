@@ -1,0 +1,12 @@
+diff --git a/include/AppearanceCache.h b/include/AppearanceCache.h
+index 35761d423daf2c8811e2c278ccbd2bd31842d5c2..ebce1288f415313b3dc953a5f7be6523849d5b7f 100644
+--- a/include/AppearanceCache.h
++++ b/include/AppearanceCache.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ // slot 0 CreateEntry 0x0074A320; the entries it makes are
+ // AppearanceCache::AppearanceEntry
+-#include <windows.h>
+ 
+ #include "TwoDimArrayCache.h"
+ #include <xstring>

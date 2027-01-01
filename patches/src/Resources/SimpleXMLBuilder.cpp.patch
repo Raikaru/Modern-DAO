@@ -1,0 +1,13 @@
+diff --git a/src/Resources/SimpleXMLBuilder.cpp b/src/Resources/SimpleXMLBuilder.cpp
+index 104bb6218bb85baa1af490a703b78229c410c703..872c29a5916521965db033e394c23900cbbd087f 100644
+--- a/src/Resources/SimpleXMLBuilder.cpp
++++ b/src/Resources/SimpleXMLBuilder.cpp
+@@ -50,7 +50,7 @@ XMLParser2::SimpleXMLBuilderHelper::SimpleXMLBuilderHelper(const ECBase::ECStrin
+     else
+     {
+         ECFileAccess::FileAccess f(name, kFileAccessRead, kFileOpenExisting, 2);
+-        if (f.handle != INVALID_HANDLE_VALUE)
++        if (f.isOpen())
+         {
+             unsigned int sz = f.Size();
+             xmlFileBuffer = ::operator new(sz);

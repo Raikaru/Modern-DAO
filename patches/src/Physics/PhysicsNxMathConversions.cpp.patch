@@ -1,0 +1,12 @@
+diff --git a/src/Physics/PhysicsNxMathConversions.cpp b/src/Physics/PhysicsNxMathConversions.cpp
+index 91b794a778ba5fce90a5f1583934c11f8400238c..d36fff1790d525c9156f71389ecff7b7a8077472 100644
+--- a/src/Physics/PhysicsNxMathConversions.cpp
++++ b/src/Physics/PhysicsNxMathConversions.cpp
+@@ -1,6 +1,6 @@
+ // The original translation unit of the object 0x00837A00..0x00837BF0.
+ 
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxPhysics.h>

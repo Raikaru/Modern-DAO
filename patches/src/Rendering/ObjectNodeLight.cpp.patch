@@ -1,0 +1,13 @@
+diff --git a/src/Rendering/ObjectNodeLight.cpp b/src/Rendering/ObjectNodeLight.cpp
+index b217ed87661507d2133c1dd3c3f6dd19c86db7fa..caa6a91d20763966939abf413181d3ff3de0f730 100644
+--- a/src/Rendering/ObjectNodeLight.cpp
++++ b/src/Rendering/ObjectNodeLight.cpp
+@@ -169,7 +169,7 @@ void GraphicsStructures::ObjectNodeAmbientLight::GetMemoryFootprint(int *nodeByt
+ }
+ 
+ // FUNCTION: 0x0053CA20
+-inline float __cdecl Math::FastSqrtNoRefine(float x)
++float __cdecl Math::FastSqrtNoRefine(float x)
+ {
+     float zero = 0.0f;
+     float result = (x <= zero) ? 0.0f : x * RsqrtEstimate(x);

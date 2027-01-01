@@ -1,0 +1,13 @@
+diff --git a/src/Rendering/MaterialObjectBuilderXML2.cpp b/src/Rendering/MaterialObjectBuilderXML2.cpp
+index 323c4dca4ab31d46512eabe820e6673ddaa80fba..d64b7c3012bb6fb5cb0417ef84c90a0a0ed27c72 100644
+--- a/src/Rendering/MaterialObjectBuilderXML2.cpp
++++ b/src/Rendering/MaterialObjectBuilderXML2.cpp
+@@ -9,7 +9,7 @@
+ #include "XMLParser2/ExpatApi.h"
+ 
+ // FUNCTION: 0x005076E0
+-void XMLCALL XMLParser2::XMLBuilderBase::EndElementCallback(void *userData, const XML_Char *name)
++void XMLCALL XMLParser2::XMLBuilderBase::EndElementCallback(void *userData, const wchar_t *name)
+ {
+     static_cast<IBuilder *>(userData)->EndElement(name);
+ }

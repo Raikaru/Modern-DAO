@@ -1,0 +1,13 @@
+diff --git a/src/Physics/PhysicsTrigger.cpp b/src/Physics/PhysicsTrigger.cpp
+index fb6d63667e6eee0d2bd3c4f5b026a51d53f6a420..68aecbb72e4e588210497c4f1037748d3a651ebf 100644
+--- a/src/Physics/PhysicsTrigger.cpp
++++ b/src/Physics/PhysicsTrigger.cpp
+@@ -4,7 +4,7 @@
+ // order (tools/tu_restore.py).
+ 
+ #include "PCH/PhysicsPCH.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <new>

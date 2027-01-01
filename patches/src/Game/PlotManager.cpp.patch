@@ -1,0 +1,13 @@
+diff --git a/src/Game/PlotManager.cpp b/src/Game/PlotManager.cpp
+index 0bea92f0350e72ee78ff6e67c85f3b48d2dfeaf2..176339c4bfba2ba22c804efe1b6487e472829fe6 100644
+--- a/src/Game/PlotManager.cpp
++++ b/src/Game/PlotManager.cpp
+@@ -116,7 +116,7 @@ LocString __cdecl ReadGFF4(const void *base, int offset)
+             break;
+         default:
+             // The UTF-16 text follows a four-byte length.
+-            chars = Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(data, textOffset);
++            chars = Gff4::StructReader::ListPointer::StringAt(data, textOffset);
+             break;
+         }
+         result.SetText(chars);

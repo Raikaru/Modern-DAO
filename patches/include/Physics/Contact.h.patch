@@ -1,0 +1,27 @@
+diff --git a/include/Physics/Contact.h b/include/Physics/Contact.h
+index f232f5fb750ff997cc5cef8d4cf254f60547695b..bbf3ed5aa11934498df65c06edc861b6dcc4276e 100644
+--- a/include/Physics/Contact.h
++++ b/include/Physics/Contact.h
+@@ -4,10 +4,7 @@
+ // PhysicsContactReport::onContactNotify 0x0083A170 fills one per contact pair
+ // and push_backs it; PhysicsScene::GetContacts 0x00826CD0 copies the list out.
+ // s_empty is the ECDynArray<Contact> default element.
+-#ifndef WIN32
+-#define WIN32
+-#endif
+-#include <NxVec3.h>
++#include "Port/Simulation.h"
+ 
+ namespace Physics
+ {
+@@ -18,8 +15,8 @@ class Contact
+   public:
+     IPhysicsActor *ownerA; // +0x00
+     IPhysicsActor *ownerB; // +0x04
+-    NxVec3 point;          // +0x08
+-    NxVec3 normal;         // +0x14
++    ::dao::port::simulation::Vector point;          // +0x08
++    ::dao::port::simulation::Vector normal;         // +0x14
+     static Contact s_empty;
+ };
+ } // namespace Physics

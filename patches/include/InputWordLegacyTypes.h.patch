@@ -1,0 +1,10 @@
+diff --git a/include/InputWordLegacyTypes.h b/include/InputWordLegacyTypes.h
+index 0916ada9c31b1539b88679bd7d0aa473188c89d7..a5a4bcde39ea7d511b8de2628a7239d10f3c5b58 100644
+--- a/include/InputWordLegacyTypes.h
++++ b/include/InputWordLegacyTypes.h
+@@ -1,5 +1,4 @@
+ #pragma once
+ 
+-#include <windows.h>
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"

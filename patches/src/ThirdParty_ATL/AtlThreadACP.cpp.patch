@@ -1,0 +1,14 @@
+diff --git a/src/ThirdParty_ATL/AtlThreadACP.cpp b/src/ThirdParty_ATL/AtlThreadACP.cpp
+index e48d2c5551cf61bd4dfbaadc93519311564f440d..17f532224b9b00badd16d012bb3303b93928b65a 100644
+--- a/src/ThirdParty_ATL/AtlThreadACP.cpp
++++ b/src/ThirdParty_ATL/AtlThreadACP.cpp
+@@ -44,7 +44,8 @@ UINT WINAPI _AtlGetThreadACPThunk()
+     GetVersionExA(&info);
+     ACPFunction fn = info.dwPlatformId == VER_PLATFORM_WIN32_NT && info.dwMajorVersion >= 5 ? _AtlGetThreadACPReal
+                                                                                             : _AtlGetThreadACPFake;
+-    InterlockedExchange((LONG *)&g_pfnGetConversionACP, (LONG)fn);
++    InterlockedExchangePointer(reinterpret_cast<PVOID volatile *>(&g_pfnGetConversionACP),
++                               reinterpret_cast<PVOID>(fn));
+     return g_pfnGetConversionACP();
+ }
+ 

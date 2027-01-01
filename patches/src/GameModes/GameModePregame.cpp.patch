@@ -1,0 +1,13 @@
+diff --git a/src/GameModes/GameModePregame.cpp b/src/GameModes/GameModePregame.cpp
+index f340d0e81afeccfe93936d3cbfe486e150f8ec35..d54773956591d253aaadeaafdb7865a5ee983cf0 100644
+--- a/src/GameModes/GameModePregame.cpp
++++ b/src/GameModes/GameModePregame.cpp
+@@ -240,7 +240,7 @@ inline unsigned short GameMode::GetLoadKind()
+ }
+ 
+ // FUNCTION: 0x0064D260
+-inline GameMode::GameMode(const GameMode &other)
++GameMode::GameMode(const GameMode &other)
+     : SmartObject(other), cameraRig(other.cameraRig), modeNumber(other.modeNumber), field_0x60(other.field_0x60),
+       positionBlendFlag(other.positionBlendFlag), disablesSaving(other.disablesSaving),
+       enablesSaving(other.enablesSaving), field_0x6C(other.field_0x6C), enterTime(other.enterTime),

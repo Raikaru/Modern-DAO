@@ -1,0 +1,12 @@
+diff --git a/include/GUI/GoToItemMessage.h b/include/GUI/GoToItemMessage.h
+index f862fdd8c9673e191f40444e168e7ccae0c17cb8..235f9e015a1493a672ff155644c381c7dad748e0 100644
+--- a/include/GUI/GoToItemMessage.h
++++ b/include/GUI/GoToItemMessage.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "Messages/Message.h"
+ #include "ECBase/ECString.h"
+-#include <windows.h>
+ namespace Messages { struct ClassInfo; }
+ namespace GUI
+ {

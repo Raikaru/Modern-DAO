@@ -1,0 +1,50 @@
+diff --git a/include/Multithreading/Thread.h b/include/Multithreading/Thread.h
+index 8f1c42aa770ba9110006b6e50276ee9cdbcf4c41..67597046d93fab464b4cec0d4b858a3e6e7fec5a 100644
+--- a/include/Multithreading/Thread.h
++++ b/include/Multithreading/Thread.h
+@@ -1,6 +1,9 @@
+ #pragma once
++#ifdef DAO_LINUX_ENGINE
++#include <atomic>
++#endif
+ 
+-#include <windows.h>
++#include "Port/Threads.h"
+ #include <ECBase/ECString.h>
+ #include <Multithreading/Mutex.h>
+ 
+@@ -11,13 +14,13 @@ class Thread
+   public:
+     virtual ~Thread(); // slot 0, 0x004E6380
+     virtual int Run(); // new slot 1, matched, 0x004E63A0
+-    static DWORD WINAPI ThreadProc(LPVOID param);
++    static int ThreadProc(void *param);
+     Thread(unsigned int index, const ECBase::ECString &n, bool firstThread, bool b, bool suspended);
+     bool Resume();
+     bool Finish();
+     bool WaitForExit();
+-    HANDLE threadHandle;      // +0x4
+-    DWORD threadId;           // +0x8
++    ::dao::port::threads::Handle threadHandle;      // +0x4
++    ::dao::port::threads::Id threadId;           // +0x8
+     ECBase::ECString name;    // +0xC
+     Mutex mutex;              // +0x28
+     Thread *self;             // +0x48
+@@ -26,12 +29,16 @@ class Thread
+     bool finishSignaled;      // +0x51
+     bool isFirstThread;       // +0x52
+     bool unk53;               // +0x53
++#ifdef DAO_LINUX_ENGINE
++    std::atomic<bool> waitingForFinalTask{false};
++#else
+     bool waitingForFinalTask; // +0x54
++#endif
+ };
+ } // namespace Multithreading
+ 
+ // Free functions defined in Thread.cpp, declared here once for all users.
+ namespace Multithreading
+ {
+-void Yield();
++void YieldCurrentThread();
+ } // namespace Multithreading

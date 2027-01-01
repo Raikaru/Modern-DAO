@@ -1,0 +1,19 @@
+diff --git a/src/Camera/GameModeFlyCam.cpp b/src/Camera/GameModeFlyCam.cpp
+index 40398d1d66b04fbc62129a8139f893c798ca906a..61c182d933b47ea00e69d7ad571fa138ddade50d 100644
+--- a/src/Camera/GameModeFlyCam.cpp
++++ b/src/Camera/GameModeFlyCam.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/GamePCH.h"
++#include <algorithm>
+ #include "Rect.h"
+ #include "GameModeFlyCam.h"
+ #include "CClientExoApp.h"
+@@ -90,7 +91,7 @@ int GameModeFlyCam::UpdateMouseLook()
+         yaw = Quaternion::Yaw(&yawOrientation) + yaw;
+         Quaternion &pitchOrientation = cameraRig->orientation;
+         pitch = Quaternion::Pitch(&pitchOrientation) + pitch;
+-        pitch = min(90.0f, max(g_minPitchDegrees, pitch));
++        pitch = (std::min)((std::max)(pitch, g_minPitchDegrees), 90.0f);
+         Quaternion orientation = Quaternion::FromYawPitchRoll(yaw, pitch, 0.0f);
+         cameraRig->SetOrientation(&orientation, 0.0f, false);
+         GetPlatform(EclipseGame::Get())->HoldCursor();

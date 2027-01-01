@@ -1,0 +1,27 @@
+diff --git a/include/Graphics/MaterialPass.h b/include/Graphics/MaterialPass.h
+index 211ac45b969d93124ecc41d7461196612a291246..3f99b811319c7818c292b332915745fcc00cbe0e 100644
+--- a/include/Graphics/MaterialPass.h
++++ b/include/Graphics/MaterialPass.h
+@@ -1,7 +1,9 @@
+ #pragma once
+ #include "Graphics/VertexStreamMask.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Graphics/MaterialParameterBlock.h"
++#endif
+ #include "Graphics/IMemoryFootprint.h"
+-#include <windows.h>
+ #include <xutility>
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+@@ -129,5 +131,11 @@ class MaterialPass : public IMemoryFootprint
+     unsigned int registers;
+     ECBase::ECDynArray<ParamRange> vertexRanges; // +0xF4
+     ECBase::ECDynArray<ParamRange> pixelRanges;  // +0x104
++#ifdef DAO_LINUX_ENGINE
++    // Range descriptors are immutable between shader resolutions. Per-draw
++    // state, including the offset into the parameter pool, stays separate.
++    MaterialParameterBlock uploadLayout;
++    unsigned long long parameterLayout = 0;
++#endif
+ };
+ } // namespace Graphics

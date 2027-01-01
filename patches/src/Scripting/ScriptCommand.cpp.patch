@@ -1,0 +1,178 @@
+diff --git a/src/Scripting/ScriptCommand.cpp b/src/Scripting/ScriptCommand.cpp
+index 2dfa5495560527e30ff4e8640db3301ed45f3b54..f28df592efc8564559f77f641ddad789d19c1cd2 100644
+--- a/src/Scripting/ScriptCommand.cpp
++++ b/src/Scripting/ScriptCommand.cpp
+@@ -1,7 +1,9 @@
++#include "PCH/ScriptingPCH.h"
++#include "Port/Simd.h"
+ // The original translation unit of the object 0x0064DBA0..0x00679670 (tools/tu_map.py cuts it at 0x0064DC00,
+ // 0x0064DC30 and 0x00653650), functions in exe order.
+ 
+-#include "PCH/ScriptingPCH.h"
++#include <stdint.h>
+ #include "Diagnostics.h"
+ #include "InventoryFlagsGuard.h"
+ #include "Math/MathEpsilon.h"
+@@ -41,7 +43,6 @@
+ #include "GUI/TournamentScoreboardEntry.h"
+ #include <string>
+ #include "CVirtualMachine.h"
+-#include <windows.h>
+ #include "RandomGenerator.h"
+ #include <stdlib.h>
+ #include <math.h>
+@@ -259,7 +260,7 @@
+ #include "EffectsManager.h"
+ #include "KDCreatureNode.h"
+ #include "Core/ListQueue.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ // KeyTexts.h: this unit's copies of the four key text maps
+ // FUNCTION: 0x00AD0CF0 `dynamic initializer for 'g_keyboardKeyTexts''
+@@ -1160,6 +1161,18 @@ enum Enum
+ };
+ } // namespace StructureKind
+ 
++// Player is a 32-bit script value carried in an opaque VM slot. GFF uses
++// DWORDs for these IDs on both architectures, including the 0xffffffff ID.
++static void *PlayerSlot(unsigned int playerId)
++{
++    return reinterpret_cast<void *>(static_cast<uintptr_t>(playerId));
++}
++
++static unsigned int PlayerIdFromSlot(const void *slot)
++{
++    return static_cast<unsigned int>(reinterpret_cast<uintptr_t>(slot));
++}
++
+ static inline ScriptVariableTable *GetVariables(CCArea *object)
+ {
+     return &object->variableTable;
+@@ -1588,7 +1601,7 @@ int CVirtualMachineCommands::PROBE(int, int)
+ // FUNCTION: 0x0064E960
+ int CVirtualMachineCommands::GETLOWRESTIMER(int, int)
+ {
+-    DWORD t = GetTickCount();
++    const auto t = ::dao::port::Time::ticks();
+     int r = g_pVirtualMachine->StackPushInteger(t);
+     return (r != 0) ? 0 : VMError::StackOverflow;
+ }
+@@ -3113,7 +3126,7 @@ int CVirtualMachineCommands::SaveGameDefinedStructure(int type, void *structure,
+     }
+     if (type == StructureKind::Player)
+     {
+-        gff->WriteFieldDWORD(gffStruct, reinterpret_cast<int>(structure), "PlayerID");
++        gff->WriteFieldDWORD(gffStruct, PlayerIdFromSlot(structure), "PlayerID");
+         return 1;
+     }
+     return 0;
+@@ -3168,7 +3181,7 @@ int CVirtualMachineCommands::LoadGameDefinedStructure(int type, void **out, CRes
+     }
+     else if (type == StructureKind::Player)
+     {
+-        *out = reinterpret_cast<void *>(gff->ReadFieldDWORD(gffStruct, "PlayerID", &result, 0));
++        *out = PlayerSlot(gff->ReadFieldDWORD(gffStruct, "PlayerID", &result, 0));
+         return 1;
+     }
+     return 0;
+@@ -4881,7 +4894,7 @@ int CVirtualMachineCommands::GETLOCALPLAYER(int, int)
+     // Exe quirk: pushes the player ID value cast to void *, whereas SETLOCALPLAYER pops an
+     // int * and dereferences *structure; consistent only because CopyGameDefinedStructure
+     // (0x00674AF0) returns source unchanged for type 5 (Player).
+-    if (g_pVirtualMachine->StackPushEngineStructure(StructureKind::Player, reinterpret_cast<void *>(result)) == 0)
++    if (g_pVirtualMachine->StackPushEngineStructure(StructureKind::Player, PlayerSlot(result)) == 0)
+         return Scripting::VMError::StackOverflow;
+     return 0;
+ }
+@@ -9351,7 +9364,7 @@ int CVirtualMachineCommands::ISHERO(int, int)
+ // FUNCTION: 0x00660AA0
+ int CVirtualMachineCommands::GETHERO(int, int)
+ {
+-    DWORD id = 0xffffffff;
++    unsigned id = 0xffffffffu;
+     CCParty *party = g_clientExoApp->GetParty();
+     if (party != 0)
+         id = party->GetHero();
+@@ -9747,7 +9760,7 @@ int CVirtualMachineCommands::SETTACTICENTRY(int, int)
+ // FUNCTION: 0x00661870
+ int CVirtualMachineCommands::GETPCSPEAKER(int, int)
+ {
+-    DWORD id = 0xffffffff;
++    unsigned id = 0xffffffffu;
+     if (selfValid == 1)
+         id = g_clientExoApp->GetControlledCreatureId();
+     int r = g_pVirtualMachine->StackPushObject(id);
+@@ -10709,8 +10722,8 @@ int CVirtualMachineCommands::GETPLOTSUMMARY(int commandId, int argumentCount)
+     static ECBase::ECString g_plotSummaryOpenTag(L"<summary>");
+     static ECBase::ECString g_plotSummaryCloseTag(L"</summary>");
+ 
+-    unsigned int open = result.find(g_plotSummaryOpenTag, 0);
+-    unsigned int close = result.find(g_plotSummaryCloseTag, 0);
++    ECBase::ECString::size_type open = result.find(g_plotSummaryOpenTag, 0);
++    ECBase::ECString::size_type close = result.find(g_plotSummaryCloseTag, 0);
+     if (open == ECBase::ECString::npos || close == ECBase::ECString::npos)
+     {
+         if (!StackPushString(L""))
+@@ -12055,7 +12068,7 @@ static __forceinline void DescribeName(ECString *out, CGameObject *object)
+ 
+ static inline const float &Component(const Vector3f &position, unsigned index)
+ {
+-    return position.simd.m128_f32[index];
++    return ::dao::port::lanes(position.simd)[index];
+ }
+ 
+ static inline int EventType(const CScriptEvent &source)
+@@ -12359,7 +12372,7 @@ void CVirtualMachineCommands::DescribeGameDefinedStructure(int type, void *struc
+         label = new ECString;
+         value = new ECString;
+         ECString::Format(label, L"Player Number");
+-        ECString::Format(value, L"%d", reinterpret_cast<int>(structure));
++        ECString::Format(value, L"%d", static_cast<int>(PlayerIdFromSlot(structure)));
+         *outLabel = label;
+         *outValue = value;
+     }
+@@ -13158,6 +13171,7 @@ int CVirtualMachineCommands::GetWeaponCombatStat(int commandId, int)
+     int targetId = -1;
+     int hand = 1;
+     int pushed;
++    bool pushFloat = true;
+     if (g_pVirtualMachine->StackPopObject(&creatureId) == 0)
+         return Scripting::VMError::StackUnderflow;
+     CCCreature *self = g_clientExoApp->GetCreatureById(creatureId);
+@@ -13175,12 +13189,14 @@ int CVirtualMachineCommands::GetWeaponCombatStat(int commandId, int)
+         if (self != 0)
+             intValue = self->GetWeaponBaseDamage(hand);
+         pushed = g_pVirtualMachine->StackPushInteger(intValue);
+-        goto check;
++        pushFloat = false;
++        break;
+     case COMMAND_GETCREATURESTRENGTHMODIFIER:
+         if (self != 0 && self->stats.Get() != 0)
+             intValue = 0;
+         pushed = g_pVirtualMachine->StackPushInteger(intValue);
+-        goto check;
++        pushFloat = false;
++        break;
+     case COMMAND_GETWEAPONSTRENGTHMODIFIER: {
+         if (g_pVirtualMachine->StackPopInteger(&hand) == 0)
+             return Scripting::VMError::StackUnderflow;
+@@ -13203,13 +13219,14 @@ int CVirtualMachineCommands::GetWeaponCombatStat(int commandId, int)
+         }
+         break;
+     default:
+-        goto end;
++        pushed = 1;
++        pushFloat = false;
++        break;
+     }
+-    pushed = g_pVirtualMachine->StackPushFloat(floatValue);
+-check:
++    if (pushFloat)
++        pushed = g_pVirtualMachine->StackPushFloat(floatValue);
+     if (pushed == 0)
+         return Scripting::VMError::StackOverflow;
+-end:
+     return 0;
+ }
+ 

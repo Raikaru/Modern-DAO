@@ -1,0 +1,30 @@
+diff --git a/include/EC/ChunkTile.h b/include/EC/ChunkTile.h
+index a6afda609cf13dd8fd1c490a298ad2194ed9bfbb..df5185ddf351b7029c6fff06faabc3842a383524 100644
+--- a/include/EC/ChunkTile.h
++++ b/include/EC/ChunkTile.h
+@@ -19,13 +19,6 @@ namespace EC
+ {
+ class CExteriorChunk;
+ class ChunkManager;
+-class Job
+-{
+-  public:
+-    virtual void Release(int);
+-    int unk4[5];
+-    Job *child;
+-};
+ class TileFade
+ {
+   public:
+@@ -63,10 +56,7 @@ class ChunkTile
+     Math::SineFade sine;
+     float distSq;
+     bool unk2E8;
+-    union {
+-        GraphicsStructures::ConstructTask *task; // +0x2EC, read by Update at 0x005CD262
+-        Job *pendingModelJob;
+-    };
++    GraphicsStructures::ConstructTask *task; // +0x2EC, read by Update at 0x005CD262
+     Multithreading::Event waitEvent;
+     void SetBounds(const Math::Vector4f *, float);
+     static void __cdecl ReplaceModelResource(Graphics::IBaseObject *, ModelPlacement *);

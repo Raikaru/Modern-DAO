@@ -1,0 +1,12 @@
+diff --git a/include/EffectMatcherVector.h b/include/EffectMatcherVector.h
+index 31464b3ba3b7d92526dadd01fffbb716d9a7c8f4..74761eb85b44c27a39db45ba419ecf0defde112b 100644
+--- a/include/EffectMatcherVector.h
++++ b/include/EffectMatcherVector.h
+@@ -35,7 +35,6 @@ class EffectMatcherVector : public ECBase::ECDynArray<EffectMatcher>
+     bool TypeIs(CGameEffect *, int);          // 0x00651810
+     bool AbilityIs(CGameEffect *, int);       // 0x006517F0
+     bool VfxIs(CGameEffect *, int);           // 0x00742D10
+-    using std::vector<EffectMatcher>::_Tidy;
+     EffectMatcherVector(unsigned int count) : ECBase::ECDynArray<EffectMatcher>(count)
+     {
+     }

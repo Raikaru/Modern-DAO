@@ -1,0 +1,106 @@
+diff --git a/src/Physics/PhysicsControllerBox.cpp b/src/Physics/PhysicsControllerBox.cpp
+index 3c8333377eefb4e590fd5aeb9171b20e6e985eec..a7d5c86d6eb2581371e8646b3089d311c0313d53 100644
+--- a/src/Physics/PhysicsControllerBox.cpp
++++ b/src/Physics/PhysicsControllerBox.cpp
+@@ -2,6 +2,9 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/PhysicsPCH.h"
++#ifdef DAO_CONTROLLER_RECORD
++#include "controller_record.h"
++#endif
+ #include <NxPhysics.h>
+ #include "ECBase/ECString.h"
+ #include "GraphicsStructures/Object.h"
+@@ -30,6 +33,9 @@ Physics::IControllerHitHandler *Physics::PhysicsControllerHitReport::GetUserObje
+ // FUNCTION: 0x00837C00
+ NxControllerAction Physics::PhysicsControllerHitReport::onShapeHit(const NxControllerShapeHit &hit)
+ {
++#ifdef DAO_CONTROLLER_RECORD
++    if (hit.shape && hit.shape->getActor().isDynamic()) dao::bench::moves::Capture::dynamicHit();
++#endif
+     if (handler == 0)
+         return NX_ACTION_NONE;
+     ControllerShapeHit converted = FromNxControllerShapeHit(&hit);
+@@ -40,6 +46,9 @@ NxControllerAction Physics::PhysicsControllerHitReport::onShapeHit(const NxContr
+ // FUNCTION: 0x00837C60
+ NxControllerAction Physics::PhysicsControllerHitReport::onControllerHit(const NxControllersHit &hit)
+ {
++#ifdef DAO_CONTROLLER_RECORD
++    dao::bench::moves::Capture::controllerHit();
++#endif
+     if (handler == 0)
+         return NX_ACTION_NONE;
+     ControllersHit converted = FromNxControllersHit(&hit);
+@@ -91,6 +100,9 @@ int Physics::PhysicsControllerCapsule::GetType()
+ 
+ Physics::PhysicsControllerCapsule::~PhysicsControllerCapsule()
+ {
++#ifdef DAO_CONTROLLER_RECORD
++    dao::bench::moves::removed(shape);
++#endif
+ }
+ 
+ static inline Physics::ControllerHitReportBlock &GetHitReportBlock(const NxController *controller)
+@@ -116,6 +128,9 @@ void Physics::PhysicsControllerCapsule::SetStepOffset(float offset)
+     PhysicsManager *m = PhysicsManager::Get();
+     m->Lock(1);
+     shape->setStepOffset(offset);
++#ifdef DAO_CONTROLLER_RECORD
++    dao::bench::moves::stepOffset(shape, offset);
++#endif
+     PhysicsScene *s = scene;
+     m = PhysicsManager::Get();
+     m->Unlock();
+@@ -322,7 +337,15 @@ void Physics::PhysicsControllerCapsule::Move(const Math::Vector4f &displacement,
+         f.bits3 = 0;
+         scene->PushFilter(true, f, f);
+         scene->PushFilterOps(0, 0, 0);
++#ifdef DAO_CONTROLLER_RECORD
++        dao::bench::moves::Capture capture(shape, scene->IsStaticPhysicsLoaded(), displacement, activeGroups,
++                                          minDistance, sharpness, groupsMask);
++        if (capture) capture.capsule(shape->getDebugPosition(), shape->getRadius(), shape->getHeight());
++#endif
+         shape->move(ToNxVec3(&displacement.x), activeGroups, minDistance, collisionFlags, sharpness, &f);
++#ifdef DAO_CONTROLLER_RECORD
++        if (capture) capture.finish(shape->getDebugPosition(), collisionFlags);
++#endif
+         collidingDown = HasControllerFlag(collisionFlags, NXCC_COLLISION_DOWN);
+         collidingSides = HasControllerFlag(collisionFlags, NXCC_COLLISION_SIDES);
+         collidingUp = HasControllerFlag(collisionFlags, NXCC_COLLISION_UP);
+@@ -489,6 +512,9 @@ int Physics::PhysicsControllerBox::GetType()
+ 
+ Physics::PhysicsControllerBox::~PhysicsControllerBox()
+ {
++#ifdef DAO_CONTROLLER_RECORD
++    dao::bench::moves::removed(shape);
++#endif
+ }
+ 
+ // The remaining virtuals are identical to PhysicsControllerCapsule and folded by /OPT:ICF.
+@@ -524,6 +550,9 @@ void Physics::PhysicsControllerBox::SetStepOffset(float offset)
+     PhysicsManager *m = PhysicsManager::Get();
+     m->Lock(1);
+     shape->setStepOffset(offset);
++#ifdef DAO_CONTROLLER_RECORD
++    dao::bench::moves::stepOffset(shape, offset);
++#endif
+     PhysicsScene *s = scene;
+     m = PhysicsManager::Get();
+     m->Unlock();
+@@ -639,7 +668,15 @@ void Physics::PhysicsControllerBox::Move(const Math::Vector4f &displacement, uns
+         f.bits3 = 0;
+         scene->PushFilter(true, f, f);
+         scene->PushFilterOps(0, 0, 0);
++#ifdef DAO_CONTROLLER_RECORD
++        dao::bench::moves::Capture capture(shape, scene->IsStaticPhysicsLoaded(), displacement, activeGroups,
++                                          minDistance, sharpness, groupsMask);
++        if (capture) capture.box(shape->getDebugPosition(), shape->getExtents());
++#endif
+         shape->move(ToNxVec3(&displacement.x), activeGroups, minDistance, collisionFlags, sharpness, &f);
++#ifdef DAO_CONTROLLER_RECORD
++        if (capture) capture.finish(shape->getDebugPosition(), collisionFlags);
++#endif
+         collidingDown = HasControllerFlag(collisionFlags, NXCC_COLLISION_DOWN);
+         collidingSides = HasControllerFlag(collisionFlags, NXCC_COLLISION_SIDES);
+         collidingUp = HasControllerFlag(collisionFlags, NXCC_COLLISION_UP);

@@ -1,0 +1,33 @@
+diff --git a/include/Port/CampaignLookups.h b/include/Port/CampaignLookups.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8800fa03bad26ac33d09b29af83370680859d9aa
+--- /dev/null
++++ b/include/Port/CampaignLookups.h
+@@ -0,0 +1,27 @@
++#pragma once
++#include <cstdlib>
++
++namespace dao::port
++{
++// Read these options once. The hot paths also run in the standalone
++// campaign checks, which need the same settings as the full game.
++struct CampaignLookups
++{
++    bool objects;
++    bool archives;
++    bool materials;
++};
++
++inline const CampaignLookups &campaignLookups()
++{
++    static const auto settings = [] {
++        const auto enabled = [](const char *name) {
++            const char *value = std::getenv(name);
++            return !value || value[0] != '0';
++        };
++        return CampaignLookups{enabled("DAO_OBJECT_LOOKUP"), enabled("DAO_ARCHIVE_SWEEP"),
++                               enabled("DAO_MATERIAL_PLAN")};
++    }();
++    return settings;
++}
++} // namespace dao::port

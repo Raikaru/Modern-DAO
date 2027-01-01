@@ -1,0 +1,71 @@
+diff --git a/src/Rendering/ObjectNodeEmitterMesh.cpp b/src/Rendering/ObjectNodeEmitterMesh.cpp
+index 0b9790944241407f299a5077bbddf7ae3268b454..f4a3976b091e9759a5bc4a2662075e8401e3dd1c 100644
+--- a/src/Rendering/ObjectNodeEmitterMesh.cpp
++++ b/src/Rendering/ObjectNodeEmitterMesh.cpp
+@@ -18,7 +18,6 @@
+ #include "Graphics/ISceneInstance.h"
+ #include "Graphics/ICamera.h"
+ #include "GraphicsStructures/ParticleUpdate.h"
+-#include "Physics/PhysicsUserRecord.h"
+ #include "Math/Vector3f.h"
+ #include "Math/Vector3Scale.h"
+ #include "GraphicsStructures/SplatObject.h"
+@@ -110,18 +109,16 @@ template <class T> void GraphicsStructures::ObjectNodeEmitterMesh<T>::Render(Ren
+             for (unsigned int i = 0; i < particles.size; ++i)
+             {
+                 particle = particles[i];
+-                double elapsed;
+                 if (particle.inverseLife == -1.0f)
+                     percent = 0.0f;
+-                else if (particle.age < 0.0f)
+-                    goto one;
+-                else if ((elapsed = particle.age * particle.inverseLife) >= 1.0f)
++                else
+                 {
+-                one:
+-                    percent = 1.0f;
++                    const bool dead = particle.age < 0.0f || particle.age * particle.inverseLife >= 1.0f;
++                    if (dead)
++                        percent = 1.0f;
++                    else
++                        percent = particle.age * particle.inverseLife;
+                 }
+-                else
+-                    percent = static_cast<float>(elapsed);
+                 emitterBlueprint->EvaluateAgeMap(colour, &scaleX, &scaleY, &emitterBlueprint->ageMap, percent,
+                                                  params.ageMapColorMultiplier, params.ageMapScaleXMultiplier,
+                                                  params.ageMapScaleYMultiplier, particle.scale);
+@@ -169,18 +166,16 @@ void GraphicsStructures::ObjectNodeEmitterMesh<T>::RenderPasses(Renderer::Render
+             for (unsigned int i = 0; i < particles.size; ++i)
+             {
+                 particle = particles[i];
+-                double elapsed;
+                 if (particle.inverseLife == -1.0f)
+                     percent = 0.0f;
+-                else if (particle.age < 0.0f)
+-                    goto one;
+-                else if ((elapsed = particle.age * particle.inverseLife) >= 1.0f)
++                else
+                 {
+-                one:
+-                    percent = 1.0f;
++                    const bool dead = particle.age < 0.0f || particle.age * particle.inverseLife >= 1.0f;
++                    if (dead)
++                        percent = 1.0f;
++                    else
++                        percent = particle.age * particle.inverseLife;
+                 }
+-                else
+-                    percent = static_cast<float>(elapsed);
+                 emitterBlueprint->EvaluateAgeMap(colour, &scaleX, &scaleY, &emitterBlueprint->ageMap, percent,
+                                                  params.ageMapColorMultiplier, params.ageMapScaleXMultiplier,
+                                                  params.ageMapScaleYMultiplier, particle.scale);
+@@ -384,7 +379,7 @@ template <class T> void GraphicsStructures::ObjectNodeEmitterMesh<T>::Update(boo
+                     const Physics::ShapeRef *shape = actorShapes.size() != 0 ? &actorShapes[0] : 0;
+                     if (shape == 0)
+                         continue;
+-                    float volume = Physics::GetShapeVolume(shape->Get());
++                    float volume = shape->Volume();
+                     it->spawnAccumulator += spawnCount * (volume / attachmentTotalVolume);
+                     if (it->spawnAccumulator > 1.0f)
+                     {

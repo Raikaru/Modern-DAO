@@ -1,0 +1,36 @@
+diff --git a/include/Physics/UserDataEncoder.h b/include/Physics/UserDataEncoder.h
+index b292c6683760ccb15e61abb32871ea74dc116fa0..3b9b5c1af18a951d72b0051c8fd037bffc1526c6 100644
+--- a/include/Physics/UserDataEncoder.h
++++ b/include/Physics/UserDataEncoder.h
+@@ -7,13 +7,19 @@
+ // its own, the other slots NXU's inline defaults. Fields from the constructor
+ // 0x0082A2B0 (ECDynArray count constructors <ActorUserRecord> 0x00827B70,
+ // <ShapeUserRecord> 0x00827BE0, <unsigned int> 0x0040D610) and NXU_notifyActor.
+-#ifndef WIN32
++
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
++#if defined(_MSC_VER)
+ #pragma include_alias(                                                                                                 \
+     "NXU_helper.h",                                                                                                    \
+     "C:/toolchains/physx281/PFiles/NVIDIA Corporation/NVIDIA PhysX SDK/v2.8.1/Tools/NxuStream2/NXU_helper.h")
++#endif
+ #include "NXU_helper.h"
++#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
++#include "Physics/StaticPhysicsStream.h"
++#endif
+ #include "ECBase/ECDynArray.h"
+ #include "Physics/ActorUserRecord.h"
+ #include "Physics/ShapeUserRecord.h"
+@@ -60,5 +66,8 @@ class UserDataEncoder : public NXU_userNotify
+                                                         // new, grown to fit)
+     int propertiesCapacity;                             // +0x40
+     PhysicsScene *scene;                                // +0x44: NXU_notifyActor does nothing without it
++#if defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284)
++    StaticStream::Bindings bindings;
++#endif
+ };
+-} // namespace Physics
+\ No newline at end of file
++} // namespace Physics

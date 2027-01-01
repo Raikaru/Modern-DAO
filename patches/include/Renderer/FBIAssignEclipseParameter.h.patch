@@ -1,0 +1,12 @@
+diff --git a/include/Renderer/FBIAssignEclipseParameter.h b/include/Renderer/FBIAssignEclipseParameter.h
+index 8e0b6fdef8aaaf395615137d6714597a1ae40753..2ee6d11635783fed212a8b71a9c43db33c0f2608 100644
+--- a/include/Renderer/FBIAssignEclipseParameter.h
++++ b/include/Renderer/FBIAssignEclipseParameter.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "Renderer/FrameBufferInstruction.h"
+ #include "Renderer/FBEclipseResource.h"
+-#include <windows.h>
+ namespace Renderer
+ {
+ 

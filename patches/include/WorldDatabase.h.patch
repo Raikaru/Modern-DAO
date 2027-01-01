@@ -1,0 +1,27 @@
+diff --git a/include/WorldDatabase.h b/include/WorldDatabase.h
+index cb85ad53a4167c068c669158221a7204492647c6..05bf803fbd47c479b81ef86b551b7a1ec96e0839 100644
+--- a/include/WorldDatabase.h
++++ b/include/WorldDatabase.h
+@@ -6,6 +6,9 @@
+ #include "Gff4/RootedFile.h"
+ #include "Gff4/Template.h"
+ #include <vector>
++#if defined(DAO_LINUX_ENGINE)
++#include "Port/ObjectIndex.h"
++#endif
+ class CGameObject;
+ 
+ // The id-to-object table of the world: a hash map (0x28 bytes) plus ECHashMap's
+@@ -55,4 +58,12 @@ class WorldDatabase : public ECBase::ECHashMap<unsigned int, EC::WDObject *>
+     void ReleaseObjectPtr(EC::WDObject **slot);           // 0x004D68B0
+ 
+     IdPool *idPools[3]; // +0x30
++#if defined(DAO_LINUX_ENGINE)
++    // A borrowed game object has the same lifetime as GetGameObject's
++    // result. A miss still needs the normal map and reference path.
++    CGameObject *CachedGameObject(unsigned id) const;
++
++  private:
++    dao::port::ObjectIndex<EC::GameObjectProxy> activeIds;
++#endif
+ };

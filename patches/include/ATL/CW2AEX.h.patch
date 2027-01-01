@@ -1,0 +1,17 @@
+diff --git a/include/ATL/CW2AEX.h b/include/ATL/CW2AEX.h
+index 3b0aec310e490260f64d7c33644669a7e57759c3..fb87b90ad667a5745e332cadae04ddb801bfc944 100644
+--- a/include/ATL/CW2AEX.h
++++ b/include/ATL/CW2AEX.h
+@@ -1,4 +1,7 @@
+ #pragma once
++#if defined(DAO_LINUX_ENGINE)
++#include "utf8buffer.h"
++#else
+ #include <stdlib.h>
+ #include <windows.h>
+ 
+@@ -104,3 +107,4 @@ template <int N> void CW2AEX<N>::Init(const wchar_t *text, unsigned int codePage
+     }
+ }
+ } // namespace ATL
++#endif

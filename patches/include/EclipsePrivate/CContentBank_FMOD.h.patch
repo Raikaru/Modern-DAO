@@ -1,0 +1,25 @@
+diff --git a/include/EclipsePrivate/CContentBank_FMOD.h b/include/EclipsePrivate/CContentBank_FMOD.h
+index 5541493018d72b226621bca06b1c91ad47433bba..8e30602efbb649e26b8a81142787ce74d6e022ef 100644
+--- a/include/EclipsePrivate/CContentBank_FMOD.h
++++ b/include/EclipsePrivate/CContentBank_FMOD.h
+@@ -2,6 +2,11 @@
+ 
+ #include "CContentBank.h"
+ 
++namespace FMOD
++{
++class EventProject;
++}
++
+ namespace EclipsePrivate
+ {
+ class CContentBank_FMOD : public CContentBank
+@@ -18,5 +23,8 @@ class CContentBank_FMOD : public CContentBank
+     virtual unsigned GetMemoryUsedKB();
+     virtual bool GetGroupProperty(ECBase::ECString *group, ECBase::ECString *property, int *value);
+     void Unload();
++
++  private:
++    FMOD::EventProject *handle; // +0x4C in the Win32 bank
+ };
+ } // namespace EclipsePrivate

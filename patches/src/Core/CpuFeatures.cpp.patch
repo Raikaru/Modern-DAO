@@ -1,0 +1,48 @@
+diff --git a/src/Core/CpuFeatures.cpp b/src/Core/CpuFeatures.cpp
+index c224fe917c26b5ab51430b0324e0f03869cbdda5..7c2a1ca2784931c2c0a39635d379199a162b98c6 100644
+--- a/src/Core/CpuFeatures.cpp
++++ b/src/Core/CpuFeatures.cpp
+@@ -9,12 +9,18 @@
+ // 0x004D258D/0x004D259D, come with their functions). tools/tu_extent.py
+ // 0x004D2600.
+ #include "PCH/CorePCH.h"
++#if !defined(DAO_LINUX_ENGINE)
+ #include <excpt.h>
++#endif
+ #include "CpuFeatures.h"
+ 
+ // FUNCTION: 0x004D2480
+ bool CpuFeatures::DetectSSE()
+ {
++#if defined(_M_X64)
++    // SSE and SSE2 are required by the AMD64 ABI.
++    return true;
++#else
+     __asm {
+         mov eax, 1
+         cpuid
+@@ -33,11 +39,16 @@ has:
+             return false;
+     }
+     return true;
++#endif
+ }
+ 
+ // FUNCTION: 0x004D2530
+ bool CpuFeatures::DetectSSE2()
+ {
++#if defined(_M_X64)
++    // SSE and SSE2 are required by the AMD64 ABI.
++    return true;
++#else
+     __asm {
+         mov eax, 1
+         cpuid
+@@ -56,6 +67,7 @@ has:
+             return false;
+     }
+     return true;
++#endif
+ }
+ 
+ // FUNCTION: 0x004D25E0

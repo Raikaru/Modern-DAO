@@ -1,0 +1,63 @@
+diff --git a/src/Rendering/D3DRenderTarget.cpp b/src/Rendering/D3DRenderTarget.cpp
+index b5fc0729c2803b13d54f5a5fb1739ab0a73826cc..5545128a25526b6ed463bae522d97150accbfd46 100644
+--- a/src/Rendering/D3DRenderTarget.cpp
++++ b/src/Rendering/D3DRenderTarget.cpp
+@@ -10,6 +10,7 @@
+ #include "D3DDriver/D3DTexture2D.h"
+ #include "D3DDriver/D3DTextureCubeMap.h"
+ #include "D3DDriver/D3DViewport.h"
++#include "D3DDriver/TextureDepth.h"
+ #include "ECFileAccess/JPGFileAccess.h"
+ #include "ECFileAccess/PNGFileAccess.h"
+ #include "Renderer/FrameBufferEffects.h"
+@@ -203,23 +204,22 @@ void D3DDriver::D3DRenderTarget::CreateTexture2DTarget(IDirect3DDevice9 *dev)
+     }
+     if (depthMode == Graphics::RenderTargetDepthDevice)
+     {
+-        IDirect3DSurface9 *ds = 0;
+-        dev->GetDepthStencilSurface(&ds);
+-        D3DSURFACE_DESC desc;
+-        ds->GetDesc(&desc);
+-        if (desc.MultiSampleType != D3DMULTISAMPLE_NONE)
++        const TextureDepth selected = AcquireTextureDepth(dev, w, h, D3DFMT_D24S8);
++        depthSurface = selected.surface;
++        if (selected.owned)
+         {
+-            ds->Release();
+-            ds = 0;
++            depthMode = Graphics::RenderTargetDepthOwn;
++            depthSurfaceNotOwned = false;
++            depthFormat = D3DFMT_D24S8;
++            flags |= 1;
+         }
+-        depthSurface = ds;
+-        if (ds)
++        if (depthSurface)
+         {
+             flags |= 2;
+         }
+         else
+         {
+-            flags &= ~2u;
++            flags &= ~3u;
+         }
+     }
+     else
+@@ -421,7 +421,7 @@ void D3DDriver::D3DRenderTarget::SaveToFile(const wchar_t *path, int format, Gra
+     {
+     case 3: {
+         ECFileAccess::PNGFileAccess png(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+-        if (png.handle != INVALID_HANDLE_VALUE)
++        if (png.isOpen())
+         {
+             png.WriteDescriptionAndEndChunks();
+         }
+@@ -429,7 +429,7 @@ void D3DDriver::D3DRenderTarget::SaveToFile(const wchar_t *path, int format, Gra
+     }
+     case 4: {
+         ECFileAccess::JPGFileAccess jpg(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+-        if (jpg.handle != INVALID_HANDLE_VALUE)
++        if (jpg.isOpen())
+         {
+             jpg.WriteExifIfAny(info);
+             jpg.PostScreenshotToOnlineFeatures(info);

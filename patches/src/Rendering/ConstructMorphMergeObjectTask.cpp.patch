@@ -1,0 +1,123 @@
+diff --git a/src/Rendering/ConstructMorphMergeObjectTask.cpp b/src/Rendering/ConstructMorphMergeObjectTask.cpp
+index 5a68cfa0ce680f6d3758046f9594f1bae932f64f..5cfbbd9ea28d7984ea096fac10439a60d278889d 100644
+--- a/src/Rendering/ConstructMorphMergeObjectTask.cpp
++++ b/src/Rendering/ConstructMorphMergeObjectTask.cpp
+@@ -1144,6 +1144,17 @@ Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::G
+     Multithreading::ScopedLock lock(&mutex, false);
+     lock.Lock(-1);
+     unsigned int count = meshes.InlineSize();
++#ifdef DAO_LINUX_ENGINE
++    const unsigned i = meshNames.first(*name, count, [&](unsigned slot) {
++        return meshes[slot].target && meshes[slot].Get()->GetName()->EqualsNoCase(*name);
++    });
++    if (i < count)
++    {
++        Multithreading::SynchSafePointer<Mesh> local(meshes[i]);
++        local.MakeStrong();
++        return local;
++    }
++#else
+     unsigned int i = 0;
+     if (i < count)
+     {
+@@ -1164,6 +1175,7 @@ Multithreading::SynchSafePointer<GraphicsStructures::Mesh> GraphicsStructures::G
+             ++i;
+         } while (i < count);
+     }
++#endif
+     return Multithreading::SynchSafePointer<Mesh>(0);
+ }
+ 
+@@ -1231,6 +1243,17 @@ Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsSt
+     Multithreading::ScopedLock lock(&mutex, false);
+     lock.Lock(-1);
+     unsigned int count = objectBlueprints.InlineSize();
++#ifdef DAO_LINUX_ENGINE
++    const unsigned i = blueprintNames.first(*name, count, [&](unsigned slot) {
++        return objectBlueprints[slot].target && objectBlueprints[slot].Get()->name.EqualsNoCase(*name);
++    });
++    if (i < count)
++    {
++        Multithreading::SynchSafePointer<ObjectBlueprint> local(objectBlueprints[i]);
++        local.MakeStrong();
++        return local;
++    }
++#else
+     unsigned int i = 0;
+     if (i < count)
+     {
+@@ -1252,6 +1275,7 @@ Multithreading::SynchSafePointer<GraphicsStructures::ObjectBlueprint> GraphicsSt
+             ++i;
+         } while (i < count);
+     }
++#endif
+     return Multithreading::SynchSafePointer<ObjectBlueprint>(0);
+ }
+ 
+@@ -1267,7 +1291,7 @@ Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateCrus
+         if (object.GetCrustMap() != 0)
+         {
+             ECBase::ECString lowered = name->ToLowerAscii();
+-            unsigned int pos = lowered.find(g_mmhExtension, 0);
++            const ECBase::ECString::size_type pos = lowered.find(g_mmhExtension, 0);
+             if (pos != ECBase::ECString::npos)
+                 lowered = lowered.CheckedSubstring(0, pos);
+             Multithreading::SynchSafePointer<ObjectBlueprint> handle = FindObjectBlueprint(&lowered);
+@@ -1335,7 +1359,7 @@ Multithreading::SynchSafePointer<Morph> LoadMorph(const ECBase::ECString *name,
+ {
+     Multithreading::SynchSafePointer<Morph> result(0);
+     ECBase::ECString lower = name->ToLowerAscii();
+-    unsigned int extension = lower.find(g_morExtension, 0);
++    const ECBase::ECString::size_type extension = lower.find(g_morExtension, 0);
+     const ECBase::ECString &suffix = extension != ECBase::ECString::npos ? g_emptyString : g_morExtension;
+     ECBase::ECString morphName = lower + suffix;
+     ECBase::ECString xmlName = morphName + g_xmlExtension;
+@@ -1458,6 +1482,9 @@ void GraphicsStructures::GraphicsStructuresManager::PurgeExpired()
+         else
+         {
+             meshes.VectorEraseAt(i);
++#ifdef DAO_LINUX_ENGINE
++            meshNames.erase(i);
++#endif
+         }
+     }
+ 
+@@ -1471,6 +1498,9 @@ void GraphicsStructures::GraphicsStructuresManager::PurgeExpired()
+         else
+         {
+             objectBlueprints.VectorEraseAt(i);
++#ifdef DAO_LINUX_ENGINE
++            blueprintNames.erase(i);
++#endif
+         }
+     }
+ 
+@@ -1496,6 +1526,9 @@ void GraphicsStructures::GraphicsStructuresManager::AddMesh(Multithreading::Sync
+     Multithreading::ScopedLock lock(&mutex, false);
+     lock.Lock(-1);
+     meshes.push_back(*handle);
++#ifdef DAO_LINUX_ENGINE
++    meshNames.append(handle->target ? handle->Get()->GetName() : nullptr);
++#endif
+     meshes.Back().MakeWeak();
+ }
+ 
+@@ -1599,6 +1632,9 @@ void GraphicsStructures::GraphicsStructuresManager::AddObjectBlueprint(
+         Multithreading::ScopedLock lock(&mutex, false);
+         lock.Lock(-1);
+         objectBlueprints.push_back(*handle);
++#ifdef DAO_LINUX_ENGINE
++        blueprintNames.append(&handle->Get()->name);
++#endif
+         objectBlueprints.Back().MakeWeak();
+     }
+ }
+@@ -1611,7 +1647,7 @@ Graphics::IBaseObject *GraphicsStructures::GraphicsStructuresManager::CreateObje
+ {
+     ECMemory::PoolScope scope(pool);
+     ECBase::ECString lowered = name->ToLowerAscii();
+-    unsigned int idx = lowered.find(g_mmhExtension, 0);
++    const ECBase::ECString::size_type idx = lowered.find(g_mmhExtension, 0);
+     if (idx != ECBase::ECString::npos)
+         lowered = lowered.CheckedSubstring(0, idx);
+ 

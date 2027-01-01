@@ -1,0 +1,51 @@
+diff --git a/include/Physics/PhysicsCloth.h b/include/Physics/PhysicsCloth.h
+index b2f91759ddf9cba01e2f82b283477dcd7b02aafc..79902be4448ed1db096d444505d1720ebdbce7b6 100644
+--- a/include/Physics/PhysicsCloth.h
++++ b/include/Physics/PhysicsCloth.h
+@@ -3,8 +3,10 @@
+ #include "Graphics/IMemoryFootprint.h"
+ #include "Physics/ISimulatableNode.h"
+ 
++#ifndef DAO_ENGINE_BOX3D
+ class NxCloth;
+ class NxClothMesh;
++#endif
+ 
+ namespace GraphicsStructures
+ {
+@@ -22,6 +24,9 @@ class IPhysicsCloth : public Graphics::IMemoryFootprint
+ {
+ };
+ struct MeshFootprint;
++#ifdef DAO_ENGINE_BOX3D
++struct ClothBinding;
++#endif
+ class PhysicsObject;
+ class PhysicsScene;
+ class PhysicsCloth : public IPhysicsCloth
+@@ -36,18 +41,25 @@ class PhysicsCloth : public IPhysicsCloth
+     void SetStatic();
+     void ClearStatic();
+     void WakeUp();
++    void ApplyWind(float x, float y, float z, bool wake);
+     bool CreateClothMesh();
+     void AttachToShapes();
+     void GetBoundingSphere(Math::Sphere *);
++#ifndef DAO_ENGINE_BOX3D
+     bool CreateNxCloth();
++#endif
+     bool Create(int);
+     GraphicsStructures::ClothDescription *description;
+     MeshFootprint *meshData; // +0x08, passed to CopyNamedDesc and released by FreeMeshData
+     PhysicsObject *physicsObject;
+     PhysicsScene *scene;
+     ISimulatableNode *simulatableNode;
++#ifdef DAO_ENGINE_BOX3D
++    ClothBinding *binding;
++#else
+     NxCloth *nxCloth;
+     NxClothMesh *nxClothMesh;
++#endif
+     int collisionGroup;
+ };
+ } // namespace Physics

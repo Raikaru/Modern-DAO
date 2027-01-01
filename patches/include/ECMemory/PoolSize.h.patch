@@ -1,0 +1,19 @@
+diff --git a/include/ECMemory/PoolSize.h b/include/ECMemory/PoolSize.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1e0449488f04f781e2ce0fe5f6eddf32d8fc39a
+--- /dev/null
++++ b/include/ECMemory/PoolSize.h
+@@ -0,0 +1,13 @@
++#pragma once
++#include <stddef.h>
++
++namespace ECMemory
++{
++// The pools keep 32-bit block lengths and compute rounded sizes and headers
++// in that type. Reject an oversized individual request before any arithmetic.
++inline bool PoolSizeFits(size_t size, size_t extra = 0)
++{
++    const size_t maxPayload = 0x7fffffffu;
++    return size <= maxPayload && extra <= maxPayload - size;
++}
++} // namespace ECMemory

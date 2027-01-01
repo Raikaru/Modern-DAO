@@ -1,0 +1,27 @@
+diff --git a/include/Multithreading/TaskQueue.h b/include/Multithreading/TaskQueue.h
+index ecb3ae2cd04ea23ae15464677f4891bfaa8c0ff2..61cde970fec59b7edea969d6fb4b912f7856f599 100644
+--- a/include/Multithreading/TaskQueue.h
++++ b/include/Multithreading/TaskQueue.h
+@@ -3,21 +3,12 @@
+ #include "Multithreading/TaskDeque.h"
+ #include <map>
+ #include "Multithreading/Mutex.h"
++#include "Multithreading/Semaphore.h"
+ 
+ namespace Multithreading
+ {
+ class Task;
+ 
+-class Semaphore
+-{
+-  public:
+-    Semaphore(int initial, int maximum); // 0x004E64D0
+-    bool Wait(unsigned int timeout);
+-    bool Release(long count);
+-    ~Semaphore();
+-    HANDLE handle;
+-};
+-
+ typedef std::map<unsigned int, TaskDeque, std::greater<unsigned int> > PriorityQueues;
+ 
+ class TaskPriorityMap : public PriorityQueues

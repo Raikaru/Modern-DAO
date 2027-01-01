@@ -1,0 +1,14 @@
+diff --git a/include/Port/PoolProvider.h b/include/Port/PoolProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1618fe11c303895c38fa3e2ff01d6de62af22e1
+--- /dev/null
++++ b/include/Port/PoolProvider.h
+@@ -0,0 +1,8 @@
++#pragma once
++#if defined(DAO_POOL_PROVIDER_HEADER)
++#include DAO_POOL_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsPool.h"
++#else
++#include "Port/Providers/StandardPool.h"
++#endif

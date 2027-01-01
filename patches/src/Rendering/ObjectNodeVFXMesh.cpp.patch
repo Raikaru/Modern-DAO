@@ -1,0 +1,110 @@
+diff --git a/src/Rendering/ObjectNodeVFXMesh.cpp b/src/Rendering/ObjectNodeVFXMesh.cpp
+index 3f2b3d7c7a593cc40f08fae8897fabdbc4709544..53157f7b451bac2db453917da31c3d1adbe052af 100644
+--- a/src/Rendering/ObjectNodeVFXMesh.cpp
++++ b/src/Rendering/ObjectNodeVFXMesh.cpp
+@@ -6,7 +6,9 @@
+ #define NOMINMAX
+ #endif
+ #include "GraphicsStructures/ObjectNodeMesh.h"
+-#include "Umbra/Matrix4x4.h"
++#include "Port/Visibility.h"
++#include "Renderer/UmbraBinding.h"
++#include "Math/Matrix4x4f.h"
+ #include "GraphicsStructures/ObjectNodeMeshBlueprint.h"
+ #include "GraphicsStructures/Morph.h"
+ #include "GraphicsStructures/Mesh.h"
+@@ -40,6 +42,8 @@
+ #include <string.h>
+ #include <d3d9.h>
+ 
++namespace visibility = ::dao::port::visibility;
++
+ extern Eclipse::IGraphicsInternal *g_graphics;
+ extern ECBase::ECString g_emptyString;
+ 
+@@ -319,14 +323,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateWorldTransform(Math::Matrix4x4f *
+     {
+         boundSphere = new Math::Sphere(center, GetRadius(sphere));
+     }
+-    Umbra::Object *obj;
++    visibility::Proxy obj;
+     if (umbraBlock && GetMeshChunkFlag_0x1D0() && (obj = umbraBlock->object))
+     {
+         Math::Matrix4x4f m;
+         Math::Matrix4x4f transposed;
+         m = *GetWorldMatrix();
+-        Umbra::Matrix4x4 values = Renderer::ToUmbraMatrix(*m.Transpose(&transposed));
+-        obj->setObjectToCellMatrix(values);
++        const auto values = visibility::fromRows(*m.Transpose(&transposed));
++        visibility::objects().pose(obj, values);
+     }
+ }
+ 
+@@ -654,9 +658,14 @@ void GraphicsStructures::ObjectNodeMesh::UpdateBonePalette()
+                 }
+                 if (node != 0)
+                 {
++#ifdef DAO_LINUX_ENGINE
++                    auto *bone = static_cast<ObjectNodeBone *>(node);
++                    memcpy(palette, bone->GetSkinRows(), 3 * sizeof(*palette));
++#else
+                     const Math::Matrix4x4f &skinMatrix = static_cast<const ObjectNodeBone *>(node)->skinMatrix;
+                     // The palette holds three Float4 rows per bone.
+                     memcpy(palette, skinMatrix.row, 3 * sizeof(*palette));
++#endif
+                 }
+                 palette += 3;
+             }
+@@ -741,17 +750,6 @@ static inline Graphics::Batch *BuildBatch(Graphics::GraphicsDriver *driver,
+     return driver->CreateBatch(&streams, vertices, primitiveType, startIndex, elements, 1);
+ }
+ 
+-static __forceinline Graphics::Batch *BuildIndexedBatch(Graphics::GraphicsDriver *driver,
+-                                                        GraphicsStructures::ObjectNodeMeshBlueprint *bp,
+-                                                        ECBase::ECDynArray<Renderer::VertexStreamEntry> &streams,
+-                                                        unsigned count, unsigned primitiveType, unsigned baseVertex,
+-                                                        unsigned startIndex,
+-                                                        GraphicsStructures::VertexElement *elements, unsigned vertices)
+-{
+-    return driver->CreateIndexedBatch(bp->indexBuffer, &streams, count, primitiveType, baseVertex, startIndex, 0,
+-                                      elements, vertices, 1, false);
+-}
+-
+ // FUNCTION: 0x0055B450
+ unsigned char GraphicsStructures::ObjectNodeMesh::GetCastRuntimeShadow()
+ {
+@@ -841,11 +839,16 @@ bool ObjectNodeMesh::RebuildRenderMesh(unsigned count, void *vertexData, VertexE
+     }
+     if (drawBatch)
+         Graphics::GetSubmitDriver()->DestroyBatch(drawBatch);
+-    drawBatch = BuildIndexedBatch(driver, mesh, streams, chunk->indexCount, chunk->primitiveType, chunk->baseVertex,
+-                                  chunk->startIndex, declaration, mesh->vertexCount);
++    const unsigned vertices = mesh->vertexCount;
++    const unsigned startIndex = chunk->startIndex;
++    const unsigned baseVertex = chunk->baseVertex;
++    const unsigned primitiveType = chunk->primitiveType;
++    const unsigned indexCount = chunk->indexCount;
++    drawBatch = driver->CreateIndexedBatch(mesh->indexBuffer, &streams, indexCount, primitiveType, baseVertex,
++                                           startIndex, 0, declaration, vertices, 1, false);
+     instanceCount = count;
+     if (umbraBlock)
+-        umbraBlock->object->set(Umbra::Object::Unbounded, true);
++        visibility::objects().unbounded(umbraBlock->object, true);
+     return true;
+ }
+ 
+@@ -975,8 +978,12 @@ void GraphicsStructures::ObjectNodeMesh::ReplaceMesh(ECBase::ECString *resourceN
+             int indexCount = base->indexCount;
+             if (indexCount > 0)
+             {
+-                drawBatch = BuildIndexedBatch(driver, meshBlueprint, streams, indexCount, base->primitiveType,
+-                                              base->baseVertex, base->startIndex, elements, meshBlueprint->vertexCount);
++                const unsigned vertices = meshBlueprint->vertexCount;
++                const unsigned startIndex = base->startIndex;
++                const unsigned baseVertex = base->baseVertex;
++                const unsigned primitiveType = base->primitiveType;
++                drawBatch = driver->CreateIndexedBatch(meshBlueprint->indexBuffer, &streams, indexCount, primitiveType,
++                                                       baseVertex, startIndex, 0, elements, vertices, 1, false);
+             }
+             else
+             {

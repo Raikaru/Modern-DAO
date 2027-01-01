@@ -1,0 +1,51 @@
+diff --git a/src/Rendering/LodManager.cpp b/src/Rendering/LodManager.cpp
+index 028b4ec0b32774cbef1cd02899ab40663dc5248c..dd5c70cc68ee7d4f4ea7956129c0b9ff81a3df31 100644
+--- a/src/Rendering/LodManager.cpp
++++ b/src/Rendering/LodManager.cpp
+@@ -2,6 +2,9 @@
+ // (tools/tu_restore.py).
+ 
+ #include "CCCombatData.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
+ #include "CCParty.h"
+ #include "CClientOptions.h"
+ #include "CreatureAbilities.h"
+@@ -25,7 +28,7 @@
+ #include "Renderer/LodConstants.h"
+ #include "Math/MathEpsilon.h"
+ #include "Math/Vector3f.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ const int g_modelLodOrder[4][4] = {
+     {0, 1, 2, 3},
+@@ -509,7 +512,7 @@ void LodManager::RebuildBands()
+ // FUNCTION: 0x00618F80
+ void LodManager::ClassifyDistancesTimed()
+ {
+-    unsigned long startTick = GetTickCount();
++    unsigned long startTick = ::dao::port::Time::ticks();
+     bool timedOut = false;
+     int band = 0;
+     do
+@@ -532,7 +535,7 @@ void LodManager::ClassifyDistancesTimed()
+                 ++count;
+                 if (classifyTimeLimit != 0)
+                 {
+-                    unsigned long now = GetTickCount();
++                    unsigned long now = ::dao::port::Time::ticks();
+                     timedOut = now - startTick > classifyTimeLimit;
+                 }
+             } while (count < listSize);
+@@ -548,6 +551,9 @@ void LodManager::ClassifyDistancesTimed()
+ // FUNCTION: 0x00619060
+ void LodManager::Update(float deltaTime)
+ {
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::Phase detail(dao::bench::Stage::Detail);
++#endif
+     updatePending = false;
+     deltaTime = bandPassTimer - deltaTime;
+     bandPassTimer = deltaTime;

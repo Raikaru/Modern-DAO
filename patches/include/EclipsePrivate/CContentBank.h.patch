@@ -1,0 +1,23 @@
+diff --git a/include/EclipsePrivate/CContentBank.h b/include/EclipsePrivate/CContentBank.h
+index 496c0550b8858a5db39f582c493e56fc5d7e8a0d..e33803fe361917b8ce06c1ebebb25542db648294 100644
+--- a/include/EclipsePrivate/CContentBank.h
++++ b/include/EclipsePrivate/CContentBank.h
+@@ -26,11 +26,6 @@
+ #include "ECBase/ECDynArray.h"
+ #include "Map.h"
+ 
+-namespace FMOD
+-{
+-class EventProject;
+-}
+-
+ namespace EclipsePrivate
+ {
+ class CContentBank
+@@ -48,6 +43,5 @@ class CContentBank
+     int users;                                     // +0x20
+     Map<int, ECBase::ECDynArray<int> *> soundSets; // +0x24
+     Map<int, int> lastPlayed;                      // +0x38
+-    FMOD::EventProject *handle;                    // +0x4C
+ };
+ } // namespace EclipsePrivate

@@ -1,0 +1,18 @@
+diff --git a/include/Geometry.h b/include/Geometry.h
+index 56952f5629e57c73fd2ee8d2aa90774514d67491..5e82ef50ecacff4b0f41d1bb42aa22d4c94be21d 100644
+--- a/include/Geometry.h
++++ b/include/Geometry.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Simd.h"
+ // Geometry: free functions (no this, no vftable, no RTTI) the library files as
+ // Geometry::*; signatures and calling conventions from the matched definitions
+ // (src/Core/0x004EAE80..0x004EED50, 0x0074BBC0, 0x008220D0). The vector
+@@ -44,6 +45,6 @@ bool SegmentIntersection2D(const float *p0, const float *p1, const float *q0, co
+ 
+ inline float Dot3(const Math::Vector4f &offset, const __m128 &direction, float offsetZ)
+ {
+-    return offset.y * direction.m128_f32[1] + offset.x * direction.m128_f32[0] + offsetZ * direction.m128_f32[2];
++    return offset.y * ::dao::port::lanes(direction)[1] + offset.x * ::dao::port::lanes(direction)[0] + offsetZ * ::dao::port::lanes(direction)[2];
+ }
+ } // namespace Geometry

@@ -1,0 +1,27 @@
+diff --git a/src/ThirdParty_Scaleform/GASDate.cpp b/src/ThirdParty_Scaleform/GASDate.cpp
+index 5c5963defacf1b5d697528631b7cfc4e10a9994a..4df1ff40cc0b752a953e3a592edbda16a55d2eeb 100644
+--- a/src/ThirdParty_Scaleform/GASDate.cpp
++++ b/src/ThirdParty_Scaleform/GASDate.cpp
+@@ -879,6 +879,14 @@ void GASDateCtorFunction::GlobalCtor(const GASFnCall &fnArg)
+     }
+     else
+     {
++#if defined(DAO_LINUX_ENGINE) && !defined(_WIN32)
++        const auto now = std::chrono::system_clock::now();
++        const std::time_t seconds = std::chrono::system_clock::to_time_t(now);
++        std::tm zone{};
++        localtime_r(&seconds, &zone);
++        dateObj->LocalOffset = zone.tm_gmtoff * 1000;
++        dateObj->SetDate(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
++#else
+         struct __timeb64 now;
+         _ftime64(&now);
+         TIME_ZONE_INFORMATION zone;
+@@ -890,6 +898,7 @@ void GASDateCtorFunction::GlobalCtor(const GASFnCall &fnArg)
+             bias += zone.DaylightBias;
+         dateObj->LocalOffset = bias * -MsPerMinute;
+         dateObj->SetDate(now.time * MsPerSecond + now.millitm);
++#endif
+     }
+ 
+     // Called as a function, Date() answers the string form of the date.

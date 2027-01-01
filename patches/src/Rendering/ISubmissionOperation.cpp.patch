@@ -1,0 +1,73 @@
+diff --git a/src/Rendering/ISubmissionOperation.cpp b/src/Rendering/ISubmissionOperation.cpp
+index be01f74ea4368eb6179da244a8c6ce907fd58985..d6f23a35c77385d2dc57eccb239f8941b1b11fdd 100644
+--- a/src/Rendering/ISubmissionOperation.cpp
++++ b/src/Rendering/ISubmissionOperation.cpp
+@@ -2,6 +2,11 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#include <functional>
++#ifdef DAO_LINUX_ENGINE
++#include "Renderer/ThreadedGraphicsDriver.h"
++#include <utility>
++#endif
+ #include "Renderer/SOSemanticOverride.h"
+ #include "Renderer/SOMaterialSort.h"
+ #include "Renderer/SOSMStartPartition.h"
+@@ -410,19 +415,15 @@ bool Renderer::SOMaterialSort::Less::operator()(Graphics::IRenderableNode *a, Gr
+     Graphics::MaterialObjectInstance *y = b->GetMaterialInstance();
+     Graphics::MaterialTechnique *first = GetTechnique(x);
+     Graphics::MaterialTechnique *second = GetTechnique(y);
+-    int techniqueOrder = (int)first - (int)second;
+-    if (techniqueOrder == 0)
+-    {
+-        int firstHandle = (int)x->GetMaterialObjectHandle()->Get();
+-        int secondHandle = (int)y->GetMaterialObjectHandle()->Get();
+-        int materialOrder = firstHandle - secondHandle;
+-        if (materialOrder == 0)
+-        {
+-            return (int)a < (int)b;
+-        }
+-        return materialOrder < 0;
+-    }
+-    return techniqueOrder < 0;
++    // Compare full pointer identities in a strict total order.
++    const std::less<const void *> less;
++    if (first != second)
++        return less(first, second);
++    const auto *firstHandle = x->GetMaterialObjectHandle()->Get();
++    const auto *secondHandle = y->GetMaterialObjectHandle()->Get();
++    if (firstHandle != secondHandle)
++        return less(firstHandle, secondHandle);
++    return less(a, b);
+ }
+ 
+ // FUNCTION: 0x00470920
+@@ -846,6 +847,9 @@ void Renderer::SubmissionStage::Submit(RenderContext *ctx)
+ {
+     if (submissionSwitch == 0 || submissionSwitch->IsEnabled())
+     {
++#ifdef DAO_LINUX_ENGINE
++        GraphicsCommandRing::BindingScope bindings(ThreadedGraphicsDriver::CurrentCommandRing());
++#endif
+         switch (renderMode)
+         {
+         case 0:
+@@ -919,6 +923,17 @@ void Renderer::SODistanceSort::Execute(ECBase::ECDynArray<Graphics::IRenderableN
+ // FUNCTION: 0x00472230
+ void Renderer::SOMaterialSort::Execute(ECBase::ECDynArray<Graphics::IRenderableNode *> *nodes)
+ {
++#ifdef DAO_LINUX_ENGINE
++    // Small groups need few comparisons. Keep their original in-place sort.
++    if (nodes->InlineSize() >= 64 && dao::port::useSubmissionOrder())
++    {
++        order.sort(nodes->Begin(), nodes->InlineSize(), [](Graphics::IRenderableNode *node) {
++            auto *instance = node->GetMaterialInstance();
++            return std::make_pair(GetTechnique(instance), instance->GetMaterialObjectHandle()->Get());
++        });
++        return;
++    }
++#endif
+     nodes->Sort(Less());
+ }
+ 

@@ -1,0 +1,159 @@
+diff --git a/src/Core/ThreadManager.cpp b/src/Core/ThreadManager.cpp
+index e7534043d5599cea330def609ea0619d6ee67145..28cf30cc8b3651d2226a273db595c69dc6320a39 100644
+--- a/src/Core/ThreadManager.cpp
++++ b/src/Core/ThreadManager.cpp
+@@ -2,33 +2,26 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/CorePCH.h"
++#include <stdint.h>
+ #include "Multithreading/ThreadManager.h"
+ #include "Multithreading/Task.h"
+ #include "ECResMan/ReadRequest.h"
+ #include "Eclipse/DAThreadManager.h"
+ #include "Multithreading/Thread.h"
++#include "Port/Threads.h"
+ #include "Multithreading/TaskQueue.h"
+-#undef Yield
+ #include "Multithreading/TaskDeque.h"
+ #include <algorithm>
+ 
+ namespace Multithreading
+ {
+-void Yield();
++void YieldCurrentThread();
+ 
+ } // namespace Multithreading
+ unsigned int g_renderThreadId;
+ 
+ Multithreading::ThreadManager *g_threadManager;
+ 
+-struct ThreadNameInfo
+-{
+-    unsigned int dwType;
+-    char *szName;
+-    unsigned int dwThreadID;
+-    unsigned int dwFlags;
+-};
+-
+ namespace Multithreading
+ {
+ unsigned int GetCurrentThreadId();
+@@ -37,7 +30,7 @@ unsigned int GetCurrentThreadId();
+ // FUNCTION: 0x004BBD40
+ unsigned int Multithreading::GetCurrentThreadId()
+ {
+-    return ::GetCurrentThreadId();
++    return ::dao::port::threads::current();
+ }
+ 
+ // FUNCTION: 0x004BBD50
+@@ -55,19 +48,7 @@ bool Multithreading::ThreadManager::WaitEvent()
+ // FUNCTION: 0x004BBD70
+ void Multithreading::ThreadManager::SetThreadName(unsigned int threadId, const char *name)
+ {
+-    ThreadNameInfo info;
+-    info.dwType = 0x1000;
+-    info.szName = _strdup(name);
+-    info.dwThreadID = threadId;
+-    info.dwFlags = 0;
+-    __try
+-    {
+-        RaiseException(0x406d1388, 0, 4, (ULONG_PTR *)&info);
+-    }
+-    // VC8 emits the filter funclet at 0x004BBDDB.
+-    __except (EXCEPTION_CONTINUE_EXECUTION)
+-    {
+-    }
++    ::dao::port::threads::describe(threadId, name);
+ }
+ 
+ // FUNCTION: 0x004BBE00
+@@ -131,7 +112,7 @@ Multithreading::Task *Multithreading::TaskDeque::PopFront()
+     {
+         return s_nullTask;
+     }
+-    Task *&task = front();
++    Task *task = front();
+     pop_front();
+     return task;
+ }
+@@ -281,6 +262,12 @@ Multithreading::ThreadManager::ThreadManager() : threads(0), taskQueues(0), work
+ // FUNCTION: 0x004BE1A0
+ void *Multithreading::ThreadManager::CreateThread(const wchar_t *name, int pooled, int kind, bool unknown)
+ {
++    // Pooled workers use -1 as the sentinel for no dedicated queue.
++    const bool sharedWorker = pooled && kind == -1;
++    const unsigned int kindCount = sizeof(queueByKind) / sizeof(queueByKind[0]);
++    if (!sharedWorker && static_cast<unsigned int>(kind) >= kindCount)
++        return 0;
++
+     bool firstThread = threads.empty();
+     Thread *thread = new Thread(threads.size(), name, firstThread, unknown, true);
+     threads.push_back(thread);
+@@ -290,11 +277,12 @@ void *Multithreading::ThreadManager::CreateThread(const wchar_t *name, int poole
+         taskQueues.push_back(queue);
+         workerQueues.push_back(taskQueues.Back());
+         queueByKind[kind] = taskQueues.Back();
+-        return (void *)kind;
++        return reinterpret_cast<void *>(static_cast<intptr_t>(kind));
+     }
+-    workerQueues.push_back(taskQueues[0]);
+     TaskQueue *&queue = taskQueues[0];
+-    queueByKind[kind] = queue;
++    workerQueues.push_back(queue);
++    if (!sharedWorker)
++        queueByKind[kind] = queue;
+     return &queue;
+ }
+ 
+@@ -329,13 +317,24 @@ bool Multithreading::ThreadManager::QueueTask(Task *waiter, ECResMan::ReadReques
+         return true;
+     }
+     slot->mutex.Lock(-1);
++#ifdef DAO_LINUX_ENGINE
++    // A submitter can reach this lock after shutdown has drained the queue.
++    // The update queue stays alive to receive the final shutdown task.
++    if (slot != queueByKind[1] && draining.load(std::memory_order_acquire))
++    {
++        slot->mutex.Unlock();
++        arg->RunInline();
++        return true;
++    }
++#endif
+     TaskKeyOf keyExtractor;
+     memset(&keyExtractor, 0, sizeof(keyExtractor));
+     unsigned int key = keyExtractor(arg);
+     std::deque<Task *> *q = &slot->queues[key];
++    // A worker may run and delete the task as soon as the lock is released.
++    const int count = arg->GetStageCount();
+     q->push_back(waiter);
+     slot->mutex.Unlock();
+-    int count = arg->GetStageCount();
+     slot->sem.Release(count);
+     return true;
+ }
+@@ -344,9 +343,14 @@ bool Multithreading::ThreadManager::QueueTask(Task *waiter, ECResMan::ReadReques
+ bool Multithreading::ThreadManager::DrainWorkerQueues()
+ {
+     TaskQueue *saved = queueByKind[1];
++#ifdef DAO_LINUX_ENGINE
++    // Keep queue destinations immutable while workers can still submit.
++    draining.store(true, std::memory_order_release);
++#else
+     for (unsigned i = 0; i < 11; ++i)
+         if (i != 1)
+             queueByKind[i] = 0;
++#endif
+     unsigned count = taskQueues.InlineSize();
+     for (unsigned i = 0; i < count; ++i)
+     {
+@@ -373,7 +377,7 @@ bool Multithreading::ThreadManager::DrainWorkerQueues()
+         Thread *thread = threads[0];
+         if (thread->isFirstThread && thread->waitingForFinalTask)
+             break;
+-        Yield();
++        YieldCurrentThread();
+     }
+     return true;
+ }

@@ -1,0 +1,13 @@
+diff --git a/include/EclipsePrivate/ReverbChannelGroup.h b/include/EclipsePrivate/ReverbChannelGroup.h
+index 64f4fe3f08ce90a59f56228984b425ae807bd420..1c012df9d9837668751ae82ba30e479f883d5c76 100644
+--- a/include/EclipsePrivate/ReverbChannelGroup.h
++++ b/include/EclipsePrivate/ReverbChannelGroup.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ #include <stddef.h>
+ 
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <fmod.hpp>

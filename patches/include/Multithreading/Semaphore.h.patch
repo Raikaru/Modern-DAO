@@ -1,0 +1,22 @@
+diff --git a/include/Multithreading/Semaphore.h b/include/Multithreading/Semaphore.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..69123464d3521a5f3a8a4fe1f52b7b8cfd151032
+--- /dev/null
++++ b/include/Multithreading/Semaphore.h
+@@ -0,0 +1,16 @@
++#pragma once
++
++#include "Port/Sync.h"
++
++namespace Multithreading
++{
++class Semaphore
++{
++  public:
++    Semaphore(int initial, int maximum); // 0x004E64D0
++    bool Wait(unsigned int timeout);
++    bool Release(long count);
++    ~Semaphore();
++    ::dao::port::sync::Semaphore handle;
++};
++} // namespace Multithreading

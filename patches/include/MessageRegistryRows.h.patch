@@ -1,0 +1,13 @@
+diff --git a/include/MessageRegistryRows.h b/include/MessageRegistryRows.h
+index 9ae24c51d281cdda81c650eb608b428de13edfbf..45af503c73cbbf16a56dc60f876fcd51564a96d5 100644
+--- a/include/MessageRegistryRows.h
++++ b/include/MessageRegistryRows.h
+@@ -15,7 +15,7 @@ class MessageRegistry::Row : public RegistrySlots
+     {
+     }
+     static RegistryHandler **__thiscall GetSlot(RegistrySlots &slots, unsigned int index);
+-    static RegistryHandler **first(const RegistrySlots &slots)
++    static RegistryHandler *const *first(const RegistrySlots &slots)
+     {
+         return slots.RawFirst();
+     }

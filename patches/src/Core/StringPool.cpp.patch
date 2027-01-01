@@ -1,0 +1,30 @@
+diff --git a/src/Core/StringPool.cpp b/src/Core/StringPool.cpp
+index fd81110294af3e1bbf1665dab64a692b60bbc254..1a0e875cc92860369dbc47577f1e5eb7f4a9c1de 100644
+--- a/src/Core/StringPool.cpp
++++ b/src/Core/StringPool.cpp
+@@ -3,7 +3,6 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <wchar.h>
+-#include <windows.h>
+ #include "ECMemory/Pools.h"
+ #include "ECPrivate/MemoryManager.h"
+ #include "ECPrivate/Block.h"
+@@ -171,7 +170,7 @@ void ECPrivate::StringPool::DebugReport(unsigned int command, unsigned int size,
+                     if (command != 4)
+                     {
+                         wchar_t *contents = static_cast<wchar_t *>(block->AlignedPayload(block->shift));
+-                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (S) : %ls, %ls\n", contents, contents, 0);
++                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (S) : %ls, %ls\n", contents, contents, static_cast<const wchar_t *>(nullptr));
+                         LogPrintf(buffer);
+                     }
+                     ++count;
+@@ -192,7 +191,7 @@ void ECPrivate::StringPool::DebugReport(unsigned int command, unsigned int size,
+                     if (command != 4)
+                     {
+                         wchar_t *contents = static_cast<wchar_t *>(block->AlignedPayload(block->shift));
+-                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (L) : %ls, %ls\n", contents, contents, 0);
++                        _snwprintf(buffer, _countof(buffer) - 1, L"%p (L) : %ls, %ls\n", contents, contents, static_cast<const wchar_t *>(nullptr));
+                         LogPrintf(buffer);
+                     }
+                     ++count;

@@ -1,0 +1,13 @@
+diff --git a/include/GJPEGImpl_jpeglib.h b/include/GJPEGImpl_jpeglib.h
+index 27d5e16b32895b632dc32481e55bf0cc535c40db..1f8f392bb949bc29c2ec02c9f103acd1df0f315b 100644
+--- a/include/GJPEGImpl_jpeglib.h
++++ b/include/GJPEGImpl_jpeglib.h
+@@ -61,7 +61,7 @@ class GJPEGOutputImpl_jpeglib : public GJPEGOutput
+     GJPEGOutputImpl_jpeglib(GFile *pout, int width, int height, int quality); // 0x0090AEE0
+     GJPEGOutputImpl_jpeglib(GFile *pout);                                     // 0x0090B000
+ 
+-    void *operator new(unsigned int size)
++    void *operator new(size_t size)
+     {
+         return GMemory::Alloc(size);
+     }

@@ -1,0 +1,57 @@
+diff --git a/src/Game/CCPlaceable.cpp b/src/Game/CCPlaceable.cpp
+index f27448f2b0449cccf14b56c9f263b196ad7c1f34..bd81e28d17ae3b30d044224b15387b19d728de7d 100644
+--- a/src/Game/CCPlaceable.cpp
++++ b/src/Game/CCPlaceable.cpp
+@@ -1,6 +1,7 @@
++#include "PCH/GamePCH.h"
++#include "Port/Simd.h"
+ // 0x0074BB10..0x00752B10. CCPlaceable::FinishLoad is the last method before CCItem::SetBaseItem.
+ 
+-#include "PCH/GamePCH.h"
+ #include "InventoryFlagsGuard.h"
+ #include <set>
+ #include "SmartData/Attribute.h"
+@@ -12,7 +13,6 @@
+ #include "SaveSchema.h"
+ #define NOMINMAX
+ #include "dao_vc8_intrin.h"
+-#include <windows.h>
+ #include <float.h>
+ #include <math.h>
+ #include <xmmintrin.h>
+@@ -162,6 +162,9 @@
+ #include "KeyTexts.h"
+ #include "SmartData/IndexedPointerArrayTraits.h"
+ 
++// Defined in another unit: declared here so this one does not instantiate its own.
++template <> Math::Vector4f FixedArray<Math::Vector4f>::s_default;
++
+ // KeyTexts.h: this unit's copies of the four key text maps
+ // FUNCTION: 0x00AD2230 `dynamic initializer for 'g_keyboardKeyTexts''
+ // FUNCTION: 0x00AD2260 `dynamic initializer for 'g_mouseKeyTexts''
+@@ -215,8 +218,8 @@ struct PositionReference
+ 
+ inline float Length3(__m128 delta)
+ {
+-    const float squared = (delta.m128_f32[1] * delta.m128_f32[1] + delta.m128_f32[0] * delta.m128_f32[0]) +
+-                          delta.m128_f32[2] * delta.m128_f32[2];
++    const float squared = (::dao::port::lanes(delta)[1] * ::dao::port::lanes(delta)[1] + ::dao::port::lanes(delta)[0] * ::dao::port::lanes(delta)[0]) +
++                          ::dao::port::lanes(delta)[2] * ::dao::port::lanes(delta)[2];
+     return sqrtf(squared);
+ }
+ 
+@@ -877,6 +880,14 @@ bool CCPlaceable::SetCollisionBlocking(bool blocking)
+ // FUNCTION: 0x0074D3B0 SmartData::Attribute<ItemRepository *,SmartData::IndexedPointerMemberLookup,SmartData::InternalStorage,SmartData::ObserverNotification>::Attribute
+ 
+ // FUNCTION: 0x0074D3F0 SmartData::IndexedPointerMemberLookup<ItemRepository *>::GetMemberName
++template <>
++ECBase::ECString *SmartData::IndexedPointerMemberLookup<ItemRepository *>::GetMemberName(ItemRepository *,
++                                                                                         unsigned int index)
++{
++    static ECBase::ECString s_name;
++    s_name.IntToWide(index);
++    return &s_name;
++}
+ 
+ // FUNCTION: 0x0074D470
+ template <> void FixedArray<Pathfinding::AreaGridEntry *>::DeleteElements()

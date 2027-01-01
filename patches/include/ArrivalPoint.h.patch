@@ -1,0 +1,26 @@
+diff --git a/include/ArrivalPoint.h b/include/ArrivalPoint.h
+index 50572c82f739c757a2c236133084b52fd45d7a6f..26307d8a6f02c3c4cedab00ebffd59e738174e34 100644
+--- a/include/ArrivalPoint.h
++++ b/include/ArrivalPoint.h
+@@ -11,7 +11,9 @@
+ #include <xmmintrin.h>
+ #include "ECBase/ECString.h"
+ // Loading records embed the 0xa0-byte arrival point at +0x30.
++#if !defined(DAO_LINUX_ENGINE)
+ #pragma pack(push, 4)
++#endif
+ class ArrivalPoint
+ {
+   public:
+@@ -25,6 +27,11 @@ class ArrivalPoint
+     ArrivalPoint();
+     ArrivalPoint &operator=(const ArrivalPoint &src);
+ };
++#if defined(DAO_LINUX_ENGINE)
++static_assert(alignof(ArrivalPoint) >= alignof(Math::VectorXYZ4f), "SIMD alignment");
++static_assert(offsetof(ArrivalPoint, position) % 16 == 0 && offsetof(ArrivalPoint, facing) % 16 == 0, "SIMD members");
++#else
+ #pragma pack(pop)
++#endif
+ #pragma pop_macro("wstring")
+ #pragma pop_macro("std")

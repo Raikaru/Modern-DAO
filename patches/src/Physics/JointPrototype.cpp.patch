@@ -1,0 +1,71 @@
+diff --git a/src/Physics/JointPrototype.cpp b/src/Physics/JointPrototype.cpp
+index 19e596b5aa7413a4a6c5a98461a067744e9912c5..87109fc91c022876b494e3dca1f5c0547bf6a33d 100644
+--- a/src/Physics/JointPrototype.cpp
++++ b/src/Physics/JointPrototype.cpp
+@@ -1,12 +1,13 @@
+ // The original translation unit of the object 0x00830CF0..0x00837090 (tools/tu_map.py), functions in exe order.
+ 
+ #include "PCH/PhysicsPCH.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <string.h>
+-#include <NxPhysics.h>
+ #include "VC8StringOperations.h"
++#ifndef DAO_ENGINE_BOX3D
++#include <NxPhysics.h>
+ #include "Physics/CylindricalJoint.h"
+ #include "Physics/D6Joint.h"
+ #include "Physics/DistanceJoint.h"
+@@ -17,6 +18,7 @@
+ #include "Physics/PulleyJoint.h"
+ #include "Physics/RevoluteJoint.h"
+ #include "Physics/SphericalJoint.h"
++#endif
+ #include "Physics/JointPrototype.h"
+ #include "Physics/D6JointPrototype.h"
+ #include "Physics/FixedJointPrototype.h"
+@@ -36,8 +38,10 @@
+ #include <xmmintrin.h>
+ #include "dao_vc8_intrin.h"
+ #include <limits>
++#ifndef DAO_ENGINE_BOX3D
+ #include "Physics/NxConversions.h"
+ class NxQuat;
++#endif
+ 
+ inline Physics::PrismaticJointPrototype::PrismaticJointPrototype(const ECBase::ECString &name) : JointPrototype(name)
+ {
+@@ -46,6 +50,7 @@ inline Physics::PrismaticJointPrototype::PrismaticJointPrototype(const ECBase::E
+ namespace Physics
+ {
+ 
++#ifndef DAO_ENGINE_BOX3D
+ NxJointLimitDesc ToNxJointLimitDesc(const float *value);
+ 
+ NxJointLimitSoftDesc ToNxJointLimitSoftDesc(const D6JointPrototype::SoftLimit *value);
+@@ -60,6 +65,7 @@ NxJointProjectionMode __cdecl ToNxJointProjectionMode(int *mode);
+ 
+ // 0x00837A40: folded with ToNxVec3 (the same three float copies; the result is a plain 12-byte NxSpringDesc).
+ NxSpringDesc ToNxSpringDesc(const float *value);
++#endif
+ 
+ static const float s_infinity = std::numeric_limits<float>::infinity();
+ 
+@@ -427,6 +433,7 @@ JointPrototype *SphericalJointPrototype::Clone()
+ // FUNCTION: 0x00833670 NxJointDesc::`scalar deleting destructor'
+ 
+ // FUNCTION: 0x00833690
++#ifndef DAO_ENGINE_BOX3D
+ Joint *FixedJointPrototype::CreateJoint(PhysicsActor *p1, PhysicsActor *p2)
+ {
+     NxFixedJointDesc desc;
+@@ -754,6 +761,7 @@ Joint *D6JointPrototype::CreateJoint(PhysicsActor *a, PhysicsActor *b)
+     NxJoint *joint = scene->createJoint(desc);
+     return new D6Joint(joint);
+ }
++#endif
+ 
+ // FUNCTION: 0x00836DD0
+ JointPrototype *FixedJointPrototype::Clone()

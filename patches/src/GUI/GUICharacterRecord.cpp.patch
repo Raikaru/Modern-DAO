@@ -1,0 +1,19 @@
+diff --git a/src/GUI/GUICharacterRecord.cpp b/src/GUI/GUICharacterRecord.cpp
+index d49cf4f29f095460ba5eb982d66f46129a584f58..e2c204cc0ea860dcd862472586e3fdee54e9d4f1 100644
+--- a/src/GUI/GUICharacterRecord.cpp
++++ b/src/GUI/GUICharacterRecord.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/GUIPCH.h"
++#include <algorithm>
+ #include "GUI/GUICharacterRecord.h"
+ #include "GUI/GUIPaperdoll.h"
+ #include "GUI/DragonAgeGUISystem.h"
+@@ -40,7 +41,7 @@ void GUI::GUICharacterRecord::UpdatePaperdoll(float dt)
+ // FUNCTION: 0x0073BF80
+ void GUI::GUICharacterRecord::ForScript_SetGameCompletionPercentage(float percentage)
+ {
+-    attr.Set(min(max(percentage, 0.0f), 100.0f));
++    attr.Set((std::min)(100.0f, (std::max)(0.0f, percentage)));
+ }
+ 
+ // FUNCTION: 0x0073BFF0

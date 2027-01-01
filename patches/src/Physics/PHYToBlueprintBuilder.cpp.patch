@@ -1,0 +1,23 @@
+diff --git a/src/Physics/PHYToBlueprintBuilder.cpp b/src/Physics/PHYToBlueprintBuilder.cpp
+index 46e88ce6fdc9dc27e709ce2af637fc6f5b7556d6..516343acea7b1548766d8234e43ea2a003431bf5 100644
+--- a/src/Physics/PHYToBlueprintBuilder.cpp
++++ b/src/Physics/PHYToBlueprintBuilder.cpp
+@@ -1,7 +1,8 @@
++#include "Port/Simd.h"
+ // The original translation unit of the object 0x005AED20..0x005B0580 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <new>
+@@ -492,7 +493,7 @@ Physics::BoxShapePrototype::BoxShapePrototype()
+ // FUNCTION: 0x005AF440
+ Physics::CapsuleShapePrototype::CapsuleShapePrototype()
+     : ShapePrototype(GraphicsStructures::kCapsuleShape, Math::Vector4f(0.0f, 0.0f, 1.5f, 1.0f),
+-                     *Quaternion().FromAxisAngle(Vector3f(1.0f, 0.0f, 0.0f).simd.m128_f32, s_capsuleAxisRotation))
++                     *Quaternion().FromAxisAngle(::dao::port::lanes(Vector3f(1.0f, 0.0f, 0.0f).simd), s_capsuleAxisRotation))
+ {
+     radius = 1.0f;
+     height = 1.0f;

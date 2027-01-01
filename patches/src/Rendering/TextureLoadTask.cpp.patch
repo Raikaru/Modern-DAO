@@ -1,0 +1,13 @@
+diff --git a/src/Rendering/TextureLoadTask.cpp b/src/Rendering/TextureLoadTask.cpp
+index 8e1ee150a797c83f0c04c893b16c460d2068f0a1..02fed08c3c90da3be73bd8ef29558307d5afaac8 100644
+--- a/src/Rendering/TextureLoadTask.cpp
++++ b/src/Rendering/TextureLoadTask.cpp
+@@ -107,7 +107,7 @@ void TexManager::PendingLoads::WaitAndClear()
+         TextureLoadTask *task = GetValue(cursor);
+         while (!task->done)
+         {
+-            Multithreading::Yield();
++            Multithreading::YieldCurrentThread();
+         }
+         pool.Release(&task);
+         Next(cursor);

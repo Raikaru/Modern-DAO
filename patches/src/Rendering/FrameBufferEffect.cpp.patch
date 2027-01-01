@@ -1,0 +1,18 @@
+diff --git a/src/Rendering/FrameBufferEffect.cpp b/src/Rendering/FrameBufferEffect.cpp
+index 6bad6b7f4db3c13831083b1585f161996b11397c..024cef2eb28bcacf72af8186c6158d0bf7e8eb1f 100644
+--- a/src/Rendering/FrameBufferEffect.cpp
++++ b/src/Rendering/FrameBufferEffect.cpp
+@@ -1217,12 +1217,7 @@ void Renderer::FBFloat32Resource::OnEvent(int event)
+ // FUNCTION: 0x0045F4E0
+ int Renderer::FrameBufferEffect::GetStageCount() const
+ {
+-    FrameBufferStage **first = stages.RawFirst();
+-    if (first == 0)
+-    {
+-        return 0;
+-    }
+-    return (stages.RawLast() - first);
++    return static_cast<int>(stages.size());
+ }
+ 
+ // FUNCTION: 0x0045F500

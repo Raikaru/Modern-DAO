@@ -1,0 +1,13 @@
+diff --git a/include/Physics/PhysicsControllerHitReport.h b/include/Physics/PhysicsControllerHitReport.h
+index 4f8912f474e31b8f34fcd487048b29584478ce2a..e86d6ef6cd007a3e73c662bf1dbb51256db0dcb7 100644
+--- a/include/Physics/PhysicsControllerHitReport.h
++++ b/include/Physics/PhysicsControllerHitReport.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ #include "Math/Vector3f.h"
+ #include "Physics/IPhysicsController.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ // PhysX's NxExtended.h declares min/max members, and units such as PhysicsControllerBox.cpp

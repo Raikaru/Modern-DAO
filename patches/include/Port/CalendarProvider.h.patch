@@ -1,0 +1,15 @@
+diff --git a/include/Port/CalendarProvider.h b/include/Port/CalendarProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9df089ac7183091114b337df71686e166d26704f
+--- /dev/null
++++ b/include/Port/CalendarProvider.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include "Port/Calendar.h"
++#if defined(DAO_CALENDAR_PROVIDER_HEADER)
++#include DAO_CALENDAR_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsCalendar.h"
++#else
++#include "Port/Providers/StandardCalendar.h"
++#endif

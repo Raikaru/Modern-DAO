@@ -1,0 +1,3 @@
+[submodule "external/DAODecomp"]
+	path = external/DAODecomp
+	url = https://github.com/Whocares66-Dev/DAODecomp

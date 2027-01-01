@@ -1,0 +1,19 @@
+diff --git a/include/CPhysicsTriggerReport.h b/include/CPhysicsTriggerReport.h
+index a4013dc841c62f76d34eddfa62f339d0d24fc799..e905f6330911b37c83201d3ffa0b092309c26449 100644
+--- a/include/CPhysicsTriggerReport.h
++++ b/include/CPhysicsTriggerReport.h
+@@ -1,12 +1,10 @@
+ #pragma once
+ #include "Physics/IPhysicsTriggerReport.h"
+-#include "Physics/TriggerEventObjImp.h"
+-#include <windows.h>
+-
+-class NxActor;
+ 
+ class CPhysicsTriggerReport : public Physics::IPhysicsTriggerReport
+ {
+   public:
+     virtual void OnTrigger(Physics::TriggerEventObjImp *a, unsigned int flags, Physics::TriggerEventObjImp *b, unsigned int c, unsigned int d);
++    // All branches require a creature controller and a distinct placeable.
++    virtual bool NeedsSelfOverlaps() const { return false; }
+ };

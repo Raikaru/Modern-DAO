@@ -1,0 +1,20 @@
+diff --git a/include/XMLParser2/XMLBuilderBase.h b/include/XMLParser2/XMLBuilderBase.h
+index e11df154d644a343205f8e4d9a7720ae30607b04..0f63c45ccffdaba8948adbccfb184c4864199705 100644
+--- a/include/XMLParser2/XMLBuilderBase.h
++++ b/include/XMLParser2/XMLBuilderBase.h
+@@ -41,11 +41,11 @@ class XMLBuilderBase : public IBuilder
+     {
+     }
+ 
+-    static void XMLCALL StartElementCallback(void *userData, const XML_Char *name,
+-                                             const XML_Char **attrs); // 0x008523F0
++    static void XMLCALL StartElementCallback(void *userData, const wchar_t *name,
++                                             const wchar_t **attrs); // 0x008523F0
+     static void XMLCALL EndElementCallback(void *userData,
+-                                           const XML_Char *name); // 0x005076E0
+-    static void XMLCALL CharacterDataCallback(void *userData, const XML_Char *text,
++                                           const wchar_t *name); // 0x005076E0
++    static void XMLCALL CharacterDataCallback(void *userData, const wchar_t *text,
+                                               int count); // 0x00472490
+ 
+   protected:

@@ -1,0 +1,49 @@
+diff --git a/include/BINK.h b/include/BINK.h
+index 2b5a4decb8e8e38e98363d2cf1c3742f7eae16f6..8ca44ed950a57ceee8e25f5c6a91881fa4834bac 100644
+--- a/include/BINK.h
++++ b/include/BINK.h
+@@ -82,21 +82,29 @@ typedef int(__stdcall *BINKSNDOPEN)(BINKSND *sound, unsigned frequency, int bits
+                                     BINK *bink);
+ typedef BINKSNDOPEN(__stdcall *BINKSNDSYSOPEN)(unsigned int param);
+ 
++// The engine build supplies these itself (movie.cpp). Imported from a DLL, they
++// would lose their code to the PE linker's section removal.
++#ifdef DAO_LINUX_ENGINE
++#define BINK_IMPORT
++#else
++#define BINK_IMPORT __declspec(dllimport)
++#endif
++
+ extern "C"
+ {
+-    __declspec(dllimport) BINK *__stdcall BinkOpen(const char *name, unsigned flags);
+-    __declspec(dllimport) void __stdcall BinkClose(BINK *bink);
+-    __declspec(dllimport) BINKSNDOPEN __stdcall BinkOpenDirectSound(unsigned int param);
+-    __declspec(dllimport) int __stdcall BinkSetSoundSystem(BINKSNDSYSOPEN open, void *param);
+-    __declspec(dllimport) void __stdcall BinkSetVolume(BINK *bink, unsigned track, int volume);
+-    __declspec(dllimport) void __stdcall BinkGetFrameBuffersInfo(BINK *bink, BINKFRAMEBUFFERS *info);
+-    __declspec(dllimport) void __stdcall BinkRegisterFrameBuffers(BINK *bink, BINKFRAMEBUFFERS *buffers);
+-    __declspec(dllimport) void __stdcall BinkGetSummary(BINK *bink, BINKSUMMARY *summary);
+-    __declspec(dllimport) unsigned __stdcall BinkGetKeyFrame(BINK *bink, unsigned frame, int flags);
+-    __declspec(dllimport) void __stdcall BinkGoto(BINK *bink, unsigned frame, int flags);
+-    __declspec(dllimport) int __stdcall BinkPause(BINK *bink, int pause);
+-    __declspec(dllimport) int __stdcall BinkWait(BINK *bink);
+-    __declspec(dllimport) int __stdcall BinkDoFrame(BINK *bink);
+-    __declspec(dllimport) int __stdcall BinkShouldSkip(BINK *bink);
+-    __declspec(dllimport) void __stdcall BinkNextFrame(BINK *bink);
++    BINK_IMPORT BINK *__stdcall BinkOpen(const char *name, unsigned flags);
++    BINK_IMPORT void __stdcall BinkClose(BINK *bink);
++    BINK_IMPORT BINKSNDOPEN __stdcall BinkOpenDirectSound(unsigned int param);
++    BINK_IMPORT int __stdcall BinkSetSoundSystem(BINKSNDSYSOPEN open, void *param);
++    BINK_IMPORT void __stdcall BinkSetVolume(BINK *bink, unsigned track, int volume);
++    BINK_IMPORT void __stdcall BinkGetFrameBuffersInfo(BINK *bink, BINKFRAMEBUFFERS *info);
++    BINK_IMPORT void __stdcall BinkRegisterFrameBuffers(BINK *bink, BINKFRAMEBUFFERS *buffers);
++    BINK_IMPORT void __stdcall BinkGetSummary(BINK *bink, BINKSUMMARY *summary);
++    BINK_IMPORT unsigned __stdcall BinkGetKeyFrame(BINK *bink, unsigned frame, int flags);
++    BINK_IMPORT void __stdcall BinkGoto(BINK *bink, unsigned frame, int flags);
++    BINK_IMPORT int __stdcall BinkPause(BINK *bink, int pause);
++    BINK_IMPORT int __stdcall BinkWait(BINK *bink);
++    BINK_IMPORT int __stdcall BinkDoFrame(BINK *bink);
++    BINK_IMPORT int __stdcall BinkShouldSkip(BINK *bink);
++    BINK_IMPORT void __stdcall BinkNextFrame(BINK *bink);
+ }

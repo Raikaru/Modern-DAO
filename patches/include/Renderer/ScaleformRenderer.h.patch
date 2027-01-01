@@ -1,0 +1,11 @@
+diff --git a/include/Renderer/ScaleformRenderer.h b/include/Renderer/ScaleformRenderer.h
+index 3a84771c3e282db4b9695bf9eb9fac366841d457..a7f05328f712ce6d1052ecebcdb57812b6c0be73 100644
+--- a/include/Renderer/ScaleformRenderer.h
++++ b/include/Renderer/ScaleformRenderer.h
+@@ -197,5 +197,5 @@ class ScaleformRenderer : public GRenderer
+ // Free functions defined in ScaleformRenderer.cpp, declared here once for all users.
+ namespace Renderer
+ {
+-void MipDownsample2xA8(long *, long *, unsigned char *);
++void MipDownsample2xA8(int *, int *, unsigned char *);
+ } // namespace Renderer

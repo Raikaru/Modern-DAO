@@ -1,0 +1,12 @@
+diff --git a/include/CharGenSelectAppearanceAndSoundSetMessage.h b/include/CharGenSelectAppearanceAndSoundSetMessage.h
+index 578113ceb8296e7dfaaf543c88900f13715b839c..84e6b3476043583de9256c165c48680d83f36e67 100644
+--- a/include/CharGenSelectAppearanceAndSoundSetMessage.h
++++ b/include/CharGenSelectAppearanceAndSoundSetMessage.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "ECBase/ECString.h"
+ #include "Messages/GameMessage.h"
+-#include <windows.h>
+ 
+ #include "VC8StringOperations.h"
+ namespace Messages { struct ClassInfo; }

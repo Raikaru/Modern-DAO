@@ -1,0 +1,45 @@
+diff --git a/include/EclipsePrivate/CContentRenderer.h b/include/EclipsePrivate/CContentRenderer.h
+index 62790423c8a053723ce51aefa9c77de1da9e9f90..9f279349e5b66a09ac84b608d3173197f5ec156b 100644
+--- a/include/EclipsePrivate/CContentRenderer.h
++++ b/include/EclipsePrivate/CContentRenderer.h
+@@ -9,10 +9,7 @@ namespace EclipsePrivate
+ {
+ class CContent;
+ }
+-namespace FMOD
+-{
+-class Event;
+-}
++#include "Port/Audio.h"
+ namespace ECBase
+ {
+ template <class T> class ECDynArray;
+@@ -27,7 +24,9 @@ struct SoundSettings;
+ namespace EclipsePrivate
+ {
+ class CContentBank;
+-class CMusicThemeContent_FMOD;
++class CMusicThemeContent;
++class CContentRenderer;
++CContentRenderer *CreateContentRenderer();
+ class CContentRenderer
+ {
+   public:
+@@ -64,7 +63,7 @@ class CContentRenderer
+                                                         */
+     virtual EclipsePrivate::CContent *CreateContent(); /* new slot 10, not yet matched, named after
+                                       EclipsePrivate::CContentRenderer_FMOD::CreateContent */
+-    virtual EclipsePrivate::CMusicThemeContent_FMOD *
++    virtual EclipsePrivate::CMusicThemeContent *
+     CreateMusicThemeContent(); /* new slot 11, not yet matched, named after
+                                   EclipsePrivate::CContentRenderer_FMOD::CreateMusicThemeContent
+                                 */
+@@ -99,7 +98,7 @@ class CContentRenderer
+     virtual void GetCategoryDebugText(ECBase::ECString *out); /* new slot 22, not yet matched, named after
+                                                      EclipsePrivate::CContentRenderer_FMOD::GetCategoryDebugText
+                                                    */
+-    virtual bool StopEvent(FMOD::Event *event);               /* new slot 23, not yet matched, named after
++    virtual bool StopEvent(::dao::port::audio::EventHandle event);               /* new slot 23, not yet matched, named after
+                                                           EclipsePrivate::CContentRenderer_FMOD::StopEvent */
+     virtual void *GetOutputHandle();                          /* new slot 24, not yet matched, named after
+                                                                  EclipsePrivate::CContentRenderer_FMOD::GetOutputHandle

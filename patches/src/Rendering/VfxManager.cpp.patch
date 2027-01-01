@@ -1,0 +1,22 @@
+diff --git a/src/Rendering/VfxManager.cpp b/src/Rendering/VfxManager.cpp
+index 6f2ee1b55d3af18beb4ff88f3b1dc5154ca7adfc..12be4e78d4ff4bf9b3ea5e95f5cb86a9d1c2c187 100644
+--- a/src/Rendering/VfxManager.cpp
++++ b/src/Rendering/VfxManager.cpp
+@@ -16,7 +16,7 @@
+ #include "GraphicsStructures/Object.h"
+ #include "GraphicsStructures/CrustHookMap.h"
+ #include "LoadVFXTask.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ // The temporary effect lists use the same destructor shape and call At out of
+ // line.
+@@ -358,7 +358,7 @@ void VfxManager::DestroyEffect(CCVisualEffect *effect)
+     {
+         destroyed->ResetVisualState();
+         unsigned int row = destroyed->row;
+-        unsigned int tick = GetTickCount();
++        unsigned int tick = ::dao::port::Time::ticks();
+         ECBase::ECDynArray<KeptEffect> *cache = &kept;
+         unsigned int oldestTick = 0xffffffff;
+         unsigned int oldestIndex = 0;

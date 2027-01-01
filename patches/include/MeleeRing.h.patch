@@ -1,0 +1,13 @@
+diff --git a/include/MeleeRing.h b/include/MeleeRing.h
+index 1515c877d797c75725db1736401637585da03bbd..97f0d2bb6bc7c816b55c3fd0d975c6d7faed5bf9 100644
+--- a/include/MeleeRing.h
++++ b/include/MeleeRing.h
+@@ -17,7 +17,7 @@
+ class MeleeRing
+ {
+   public:
+-    static void *operator new(unsigned int size)
++    static void *operator new(size_t size)
+     {
+         return ::operator new(size);
+     }

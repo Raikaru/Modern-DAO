@@ -1,0 +1,19 @@
+diff --git a/src/Rendering/ObjectNodeEmitterSpriteLinked.cpp b/src/Rendering/ObjectNodeEmitterSpriteLinked.cpp
+index 4a9f00b4849a9bdfd0b2a1a91a159a73f8d9e162..3b8ba2dfc9112e6d3ee38e8879a1adb03547ec3d 100644
+--- a/src/Rendering/ObjectNodeEmitterSpriteLinked.cpp
++++ b/src/Rendering/ObjectNodeEmitterSpriteLinked.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Simd.h"
+ #include "Graphics/PrimitiveType.h"
+ #include "Physics/PhysicsScene.h"
+ #include "GraphicsStructures/ObjectNodeEmitterSpriteLinked.h"
+@@ -303,7 +304,7 @@ namespace GraphicsStructures
+ 
+ static __forceinline __m128 ScaleAxis(const __m128 &axis, float scale)
+ {
+-    const float *components = axis.m128_f32;
++    const float *components = ::dao::port::lanes(axis);
+     return Vector3f(components[0] * scale, components[1] * scale, components[2] * scale).simd;
+ }
+ 

@@ -1,0 +1,730 @@
+diff --git a/src/Rendering/ThreadedGraphicsDriver.cpp b/src/Rendering/ThreadedGraphicsDriver.cpp
+index c4f96d1a1025099d28c00e4e55c191b4f9c1a003..669bccab8ffe09cd675d9902b47f5eba0c7b679f 100644
+--- a/src/Rendering/ThreadedGraphicsDriver.cpp
++++ b/src/Rendering/ThreadedGraphicsDriver.cpp
+@@ -2,24 +2,41 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
++#include "Port/Window.h"
+ #include "Renderer/ThreadedGraphicsDriver.h"
+ #include "Graphics/LockFlags.h"
+ #include "Graphics/RenderStream.h"
+ #include "ECBase/ECString.h"
+ #include "Graphics/RenderTarget.h"
++#include "Graphics/MaterialParameterBlock.h"
+ #include "Graphics/Texture2D.h"
+-#include <windows.h>
+ #include "Renderer/GraphicsCommandRing.h"
+ #include "Eclipse/IGraphicsInternal.h"
+ #include "Graphics/Batch.h"
+ #include "Graphics/GraphicsDriver.h"
+ #include "CSCommandHandler.h"
+ #include <string.h>
++#ifdef DAO_LINUX_ENGINE
++#include <cstdlib>
++#endif
+ #include "Resources.h"
+ Eclipse::IGraphicsInternal *g_graphics;
+ 
+-inline void Renderer::GraphicsCommandRing::Reserve(int bytes)
++#ifdef DAO_LINUX_ENGINE
++Renderer::GraphicsCommandRing *Renderer::ThreadedGraphicsDriver::CurrentCommandRing()
+ {
++    auto *driver = g_graphics->threadedDriver;
++    return driver && Graphics::GetCurrentDriver() == driver ? driver->commandRing : nullptr;
++}
++#endif
++
++inline void Renderer::GraphicsCommandRing::Reserve(unsigned int words, unsigned int pointers,
++                                                     unsigned int payload)
++{
++    const int bytes = static_cast<int>(CommandBytes(words, pointers, payload));
+     freeBytes -= bytes;
+     if (freeBytes <= 0)
+     {
+@@ -29,7 +46,7 @@ inline void Renderer::GraphicsCommandRing::Reserve(int bytes)
+ }
+ 
+ // FUNCTION: 0x00A21F10
+-Graphics::SwapChain * ::Renderer::ThreadedGraphicsDriver::CreateSwapChain(HWND__ *hwnd, int p2, int p3, bool p4, int p5,
++Graphics::SwapChain * ::Renderer::ThreadedGraphicsDriver::CreateSwapChain(::dao::port::window::Surface hwnd, int p2, int p3, bool p4, int p5,
+                                                                           bool p6)
+ {
+     return wrappedDriver->CreateSwapChain(hwnd, p2, p3, p4, p5, p6);
+@@ -171,7 +188,7 @@ DisplaySettings Renderer::ThreadedGraphicsDriver::GetDisplaySettings()
+ }
+ 
+ // FUNCTION: 0x00A22060
+-HWND__ * ::Renderer::ThreadedGraphicsDriver::GetWindowHandle()
++::dao::port::window::Surface Renderer::ThreadedGraphicsDriver::GetWindowHandle()
+ {
+     return wrappedDriver->GetWindowHandle();
+ }
+@@ -198,7 +215,10 @@ void ::Renderer::ThreadedGraphicsDriver::GetClearColor(float *r, float *g, float
+ // FUNCTION: 0x00A220A0
+ bool ::Renderer::ThreadedGraphicsDriver::IsInScene()
+ {
+-    int n = commandRing->pendingCommands;
++#ifdef DAO_LINUX_ENGINE
++    commandRing->FlushState();
++#endif
++    int n = commandRing->Pending();
+     return (n > 0) ? (n > 0) : false;
+ }
+ 
+@@ -270,7 +290,7 @@ D3DDriver::ShaderParameter * ::Renderer::ThreadedGraphicsDriver::vfunction70(
+ }
+ 
+ // FUNCTION: 0x00A22170
+-void ::Renderer::ThreadedGraphicsDriver::LockTexture(Graphics::Texture2D *texture, int level, const tagRECT *rect,
++void ::Renderer::ThreadedGraphicsDriver::LockTexture(Graphics::Texture2D *texture, int level, const ::dao::port::window::Bounds *rect,
+                                                      Graphics::LockedRect *locked, int)
+ {
+     texture->LockMutex();
+@@ -303,11 +323,15 @@ int ::Renderer::ThreadedGraphicsDriver::GetMaxAnisotropy()
+     GraphicsCommandRing *ring = new GraphicsCommandRing;
+     if (ring != 0)
+     {
++#ifdef DAO_LINUX_ENGINE
++        // Read once at startup so comparisons use the same executable.
++        const char *option = std::getenv("DAO_QUEUE_BINDINGS");
++        ring->reuseBindings = !option || strcmp(option, "0") != 0;
++#endif
+         ring->writeCursor = ring->commandBuffer;
+         ring->readCursor = ring->commandBuffer;
+         ring->bufferEnd = ring->commandBuffer + sizeof(ring->commandBuffer) / sizeof(unsigned int);
+         ring->freeBytes = sizeof(ring->commandBuffer);
+-        ring->pendingCommands = 0;
+     }
+     else
+     {
+@@ -364,10 +388,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroySwapChain(Graphics::SwapChain *s
+         wrappedDriver->DestroySwapChain(swapChain);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroySwapChain);
+     commandRing->PushPtr(swapChain);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A223A0
+@@ -378,10 +402,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyViewport(Graphics::IViewport *vi
+         wrappedDriver->DestroyViewport(viewport);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyViewport);
+     commandRing->PushPtr(viewport);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22430
+@@ -392,10 +416,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyStream(Graphics::RenderStream *s
+         wrappedDriver->DestroyStream(stream);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyStream);
+     commandRing->PushPtr(stream);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A224C0
+@@ -406,10 +430,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyBatch(Graphics::Batch *batch)
+         wrappedDriver->DestroyBatch(batch);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyBatch);
+     commandRing->PushPtr(batch);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22550
+@@ -420,10 +444,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyShader(Graphics::Shader *shader)
+         wrappedDriver->DestroyShader(shader);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyShader);
+     commandRing->PushPtr(shader);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A225E0
+@@ -434,10 +458,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyTexture(Graphics::TextureInterna
+         wrappedDriver->DestroyTexture(texture);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyTexture);
+     commandRing->PushPtr(texture);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22670
+@@ -448,10 +472,10 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyRenderTarget(Graphics::RenderTar
+         wrappedDriver->DestroyRenderTarget(renderTarget);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyRenderTarget);
+     commandRing->PushPtr(renderTarget);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22700
+@@ -462,43 +486,43 @@ void ::Renderer::ThreadedGraphicsDriver::DestroyFontGlyphBatch(GraphicsStructure
+         wrappedDriver->DestroyFontGlyphBatch(batch);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdDestroyFontGlyphBatch);
+     commandRing->PushPtr(batch);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22790
+ void ::Renderer::ThreadedGraphicsDriver::Clear(unsigned int flags)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(2);
+     commandRing->PushInt(CmdClear);
+     commandRing->PushInt(flags);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22800
+ void ::Renderer::ThreadedGraphicsDriver::BeginScene()
+ {
+-    commandRing->Reserve(4);
++    commandRing->Reserve(1);
+     commandRing->PushInt(CmdBeginScene);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22860
+ void ::Renderer::ThreadedGraphicsDriver::EndScene()
+ {
+-    commandRing->Reserve(4);
++    commandRing->Reserve(1);
+     commandRing->PushInt(CmdEndScene);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A228C0
+ bool ::Renderer::ThreadedGraphicsDriver::Present()
+ {
+-    commandRing->Reserve(4);
++    commandRing->Reserve(1);
+     commandRing->PushInt(CmdPresent);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+     return true;
+ }
+ 
+@@ -510,13 +534,13 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearColor(float r, float g, float b
+         wrappedDriver->SetClearColor(r, g, b, a);
+         return;
+     }
+-    commandRing->Reserve(0x14);
++    commandRing->Reserve(5);
+     commandRing->PushInt(CmdSetClearColor);
+     commandRing->PushFloat(r);
+     commandRing->PushFloat(g);
+     commandRing->PushFloat(b);
+     commandRing->PushFloat(a);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22A20
+@@ -527,10 +551,10 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearDepth(float z)
+         wrappedDriver->SetClearDepth(z);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(2);
+     commandRing->PushInt(CmdSetClearDepth);
+     commandRing->PushFloat(z);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22AB0
+@@ -541,22 +565,22 @@ void ::Renderer::ThreadedGraphicsDriver::SetClearStencil(unsigned int stencil)
+         wrappedDriver->SetClearStencil(stencil);
+         return;
+     }
+-    commandRing->Reserve(8);
++    commandRing->Reserve(2);
+     commandRing->PushInt(CmdSetClearStencil);
+     commandRing->PushInt(stencil);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22B40
+-void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const tagRECT *rect)
++void ::Renderer::ThreadedGraphicsDriver::SetScissorRect(const ::dao::port::window::Bounds *rect)
+ {
+-    commandRing->Reserve(0x14);
++    commandRing->Reserve(5);
+     commandRing->PushInt(CmdSetScissorRect);
+     commandRing->PushInt(rect->left);
+     commandRing->PushInt(rect->top);
+     commandRing->PushInt(rect->right);
+     commandRing->PushInt(rect->bottom);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22BF0
+@@ -568,41 +592,22 @@ void ::Renderer::ThreadedGraphicsDriver::DrawBatch(Graphics::Batch *batch, int i
+     {
+         if (batch->indexed)
+         {
+-            commandRing->Reserve(0x2c);
+-            commandRing->PushInt(CmdDrawBatchIndexedRange);
+-            commandRing->PushPtr(batch);
+-            commandRing->PushPtr(streamBinding);
+-            commandRing->PushPtr(indexStream);
+-            commandRing->PushInt(batch->GetParam());
+-            commandRing->PushInt(batch->GetResourceContext());
+-            commandRing->PushInt(batch->GetVertexCount());
+-            commandRing->PushInt(batch->GetStartIndex());
+-            commandRing->PushInt(batch->GetPrimitiveCount());
+-            commandRing->PushInt(instances);
+-            commandRing->PushInt(offset);
+-            InterlockedIncrement(&commandRing->pendingCommands);
++            commandRing->Reserve(8, 3);
++            commandRing->PushFields(CmdDrawBatchIndexedRange, batch, streamBinding, indexStream, batch->GetParam(),
++                                    batch->GetResourceContext(), batch->GetVertexCount(), batch->GetStartIndex(),
++                                    batch->GetPrimitiveCount(), instances, offset);
++            commandRing->PublishDraw();
+             return;
+         }
+-        commandRing->Reserve(0x20);
+-        commandRing->PushInt(CmdDrawBatchRange);
+-        commandRing->PushPtr(batch);
+-        commandRing->PushPtr(streamBinding);
+-        commandRing->PushPtr(indexStream);
+-        commandRing->PushInt(batch->GetParam());
+-        commandRing->PushInt(batch->GetPrimitiveCount());
+-        commandRing->PushInt(instances);
+-        commandRing->PushInt(offset);
+-        InterlockedIncrement(&commandRing->pendingCommands);
++        commandRing->Reserve(5, 3);
++        commandRing->PushFields(CmdDrawBatchRange, batch, streamBinding, indexStream, batch->GetParam(),
++                                batch->GetPrimitiveCount(), instances, offset);
++        commandRing->PublishDraw();
+         return;
+     }
+-    commandRing->Reserve(0x18);
+-    commandRing->PushInt(CmdDrawBatch);
+-    commandRing->PushPtr(batch);
+-    commandRing->PushPtr(streamBinding);
+-    commandRing->PushPtr(indexStream);
+-    commandRing->PushInt(instances);
+-    commandRing->PushInt(offset);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(3, 3);
++    commandRing->PushFields(CmdDrawBatch, batch, streamBinding, indexStream, instances, offset);
++    commandRing->PublishDraw();
+ }
+ 
+ // FUNCTION: 0x00A22E60
+@@ -642,109 +647,112 @@ void ::Renderer::ThreadedGraphicsDriver::UnlockBuffer(Graphics::RenderStream *st
+     {
+         size = stream->GetSizeInBytes();
+     }
+-    commandRing->Reserve(0x14);
+-    commandRing->PushInt(CmdUnlockBuffer);
+-    commandRing->PushPtr(stream);
+-    commandRing->PushInt(stream->lockState.offset);
+-    commandRing->PushInt(size);
+-    commandRing->PushInt(stream->lockState.flags);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(4, 1);
++    commandRing->PushFields(CmdUnlockBuffer, stream, stream->lockState.offset, size, stream->lockState.flags);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A22F80
+ void ::Renderer::ThreadedGraphicsDriver::SetPixelShader(Graphics::Shader *shader)
+ {
+-    commandRing->Reserve(8);
+-    commandRing->PushInt(CmdSetPixelShader);
+-    commandRing->PushPtr(shader);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++#ifdef DAO_LINUX_ENGINE
++    if (commandRing->bindings.pixel(shader))
++        return;
++#endif
++    commandRing->Reserve(1, 1);
++    commandRing->PushFields(CmdSetPixelShader, shader);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A22FF0
+ void ::Renderer::ThreadedGraphicsDriver::SetVertexShader(Graphics::Shader *shader)
+ {
+-    commandRing->Reserve(8);
+-    commandRing->PushInt(CmdSetVertexShader);
+-    commandRing->PushPtr(shader);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++#ifdef DAO_LINUX_ENGINE
++    if (commandRing->bindings.vertex(shader))
++        return;
++#endif
++    commandRing->Reserve(1, 1);
++    commandRing->PushFields(CmdSetVertexShader, shader);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A23060
+ void ::Renderer::ThreadedGraphicsDriver::SetRenderState(int state, unsigned int value)
+ {
+-    commandRing->Reserve(8);
+-    commandRing->PushInt(CmdSetRenderState);
++    commandRing->Reserve(2);
+     unsigned int packed = static_cast<unsigned char>(state) | (static_cast<unsigned char>(value) << 8);
+-    commandRing->PushInt(packed);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->PushFields(CmdSetRenderState, packed);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A230E0
+ void ::Renderer::ThreadedGraphicsDriver::SetSamplerState(int sampler, int state, int value)
+ {
+-    commandRing->Reserve(12);
+-    commandRing->PushInt(CmdSetSamplerState);
+-    commandRing->PushInt(static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8));
+-    commandRing->PushInt(value);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(3);
++    commandRing->PushFields(CmdSetSamplerState,
++                            static_cast<unsigned char>(sampler) | (static_cast<unsigned char>(state) << 8), value);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A23170
+ void ::Renderer::ThreadedGraphicsDriver::CopyBackBufferToSurface(Graphics::RenderTarget *target, int backBufferIndex)
+ {
+-    commandRing->Reserve(12);
++    commandRing->Reserve(2, 1);
+     commandRing->PushInt(CmdCopyBackBufferToSurface);
+     commandRing->PushPtr(target);
+     commandRing->PushInt(backBufferIndex);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23200
+ void ::Renderer::ThreadedGraphicsDriver::UnbindRenderTarget(unsigned int index)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(2);
+     commandRing->PushInt(CmdUnbindRenderTarget);
+     commandRing->PushInt(index);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23270
+ void ::Renderer::ThreadedGraphicsDriver::StretchRect(Graphics::RenderTarget *src, Graphics::RenderTarget *dst,
+-                                                     const tagRECT *srcRect, const tagRECT *dstRect, int filter)
++                                                     const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int filter)
+ {
+-    commandRing->Reserve(0x18);
++    commandRing->Reserve(2, 4);
+     commandRing->PushInt(CmdStretchRect);
+     commandRing->PushPtr(src);
+     commandRing->PushPtr(dst);
+     commandRing->PushPtr(srcRect);
+     commandRing->PushPtr(dstRect);
+     commandRing->PushInt(filter);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23330
+ void ::Renderer::ThreadedGraphicsDriver::BindSwapSurface(Graphics::SwapChain *surface)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdBindSwapSurface);
+     commandRing->PushPtr(surface);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A233A0
+ void ::Renderer::ThreadedGraphicsDriver::PresentSurface(Graphics::SwapChain *surface)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdPresentSurface);
+     commandRing->PushPtr(surface);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enqueue(commandRing->published.load(std::memory_order_relaxed) + commandRing->staged + 1);
++#endif
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23410
+ void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain *surface, int a, int b, int c, int d,
+-                                                            HWND__ *e)
++                                                            ::dao::port::window::Surface e)
+ {
+-    commandRing->Reserve(0x1c);
++    commandRing->Reserve(5, 2);
+     commandRing->PushInt(CmdPresentSurfaceRect);
+ 
+     commandRing->PushPtr(surface);
+@@ -759,40 +767,42 @@ void ::Renderer::ThreadedGraphicsDriver::PresentSurfaceRect(Graphics::SwapChain
+ 
+     commandRing->PushPtr(e);
+ 
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A234F0
+ void ::Renderer::ThreadedGraphicsDriver::SetRenderTargetTexture(Graphics::RenderTarget *texture, int index, bool a,
+                                                                 bool b)
+ {
+-    commandRing->Reserve(20);
++    commandRing->Reserve(4, 1);
+     commandRing->PushInt(CmdSetRenderTargetTexture);
+     commandRing->PushPtr(texture);
+     commandRing->PushInt(index);
+     commandRing->PushInt(a ? 1 : 0);
+     commandRing->PushInt(b ? 1 : 0);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+     texture->flags |= 0x100;
+ }
+ 
+ // FUNCTION: 0x00A235C0
+ void ::Renderer::ThreadedGraphicsDriver::ApplyViewport(Graphics::IViewport *viewport)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdApplyViewport);
+     commandRing->PushPtr(viewport);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23630
+ void ::Renderer::ThreadedGraphicsDriver::SetTexture(Graphics::TextureInternal *texture, int stage)
+ {
+-    commandRing->Reserve(12);
+-    commandRing->PushInt(CmdSetTexture);
+-    commandRing->PushPtr(texture);
+-    commandRing->PushInt(stage);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++#ifdef DAO_LINUX_ENGINE
++    if (commandRing->bindings.texture(stage, texture))
++        return;
++#endif
++    commandRing->Reserve(2, 1);
++    commandRing->PushFields(CmdSetTexture, texture, stage);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A236C0
+@@ -800,27 +810,34 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterData(Graphics::Shader
+                                                                 D3DDriver::ShaderParameter *parameter, const void *data,
+                                                                 int size)
+ {
+-    commandRing->Reserve(size + 0x10);
+-    commandRing->PushInt(CmdSetShaderParameterData);
+-    commandRing->PushPtr(shader);
+-    commandRing->PushPtr(parameter);
+-    commandRing->PushInt(size);
++    commandRing->Reserve(2, 2, size);
++    commandRing->PushFields(CmdSetShaderParameterData, shader, parameter, size);
+     commandRing->PushBytes(data, size);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->StageState();
++}
++
++#ifdef DAO_LINUX_ENGINE
++// Copy the range descriptions before the pass block can be rebound. As
++// with CmdSetShaderConstants the frame pool keeps the values alive until
++// the producer drains the queue and resets the pool.
++void Renderer::ThreadedGraphicsDriver::SetShaderConstantRanges(Graphics::MaterialParameterBlock &block, char *data)
++{
++    const unsigned count = block.ranges.InlineSize();
++    const unsigned bytes = count * sizeof(Graphics::MaterialParameterBlock::Range);
++    commandRing->Reserve(2, 1, bytes);
++    commandRing->PushFields(CmdSetShaderConstantRanges, count, data);
++    commandRing->PushBytes(block.ranges.Begin(), bytes);
++    commandRing->StageState();
+ }
++#endif
+ 
+ // FUNCTION: 0x00A23780
+ void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, const void *data, int count, bool vertex,
+                                                             bool isFloat)
+ {
+-    commandRing->Reserve(0x18);
+-    commandRing->PushInt(CmdSetShaderConstants);
+-    commandRing->PushInt(startRegister);
+-    commandRing->PushPtr(data);
+-    commandRing->PushInt(count);
+-    commandRing->PushInt(vertex ? 1 : 0);
+-    commandRing->PushInt(isFloat ? 1 : 0);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(5, 1);
++    commandRing->PushFields(CmdSetShaderConstants, startRegister, data, count, vertex ? 1 : 0, isFloat ? 1 : 0);
++    commandRing->StageState();
+ }
+ 
+ // FUNCTION: 0x00A23850
+@@ -835,15 +852,9 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterScalar(Graphics::Shad
+ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterFloat4(Graphics::Shader *shader,
+                                                                   D3DDriver::ShaderParameter *parameter, float *data)
+ {
+-    commandRing->Reserve(0x1c);
+-    commandRing->PushInt(CmdSetShaderParameterFloat4);
+-    commandRing->PushPtr(shader);
+-    commandRing->PushPtr(parameter);
+-    commandRing->PushFloat(data[0]);
+-    commandRing->PushFloat(data[1]);
+-    commandRing->PushFloat(data[2]);
+-    commandRing->PushFloat(data[3]);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(5, 2);
++    commandRing->PushFields(CmdSetShaderParameterFloat4, shader, parameter, data[0], data[1], data[2], data[3]);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23960
+@@ -866,12 +877,9 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterMatrix(Graphics::Shad
+ void ::Renderer::ThreadedGraphicsDriver::SetShaderParameterBool(Graphics::Shader *shader,
+                                                                 D3DDriver::ShaderParameter *parameter, bool value)
+ {
+-    commandRing->Reserve(16);
+-    commandRing->PushInt(CmdSetShaderParameterBool);
+-    commandRing->PushPtr(shader);
+-    commandRing->PushPtr(parameter);
+-    commandRing->PushInt(value ? 1 : 0);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Reserve(2, 2);
++    commandRing->PushFields(CmdSetShaderParameterBool, shader, parameter, value ? 1 : 0);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23A40
+@@ -916,12 +924,12 @@ void ::Renderer::ThreadedGraphicsDriver::SetShaderConstants(int startRegister, v
+ 
+ // FUNCTION: 0x00A23AE0
+ void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D *texture, int level,
+-                                                            const tagRECT *rect, Graphics::LockedRect *source,
++                                                            const ::dao::port::window::Bounds *rect, Graphics::LockedRect *source,
+                                                             unsigned int flags)
+ {
+     texture->UnlockMutex();
+     const int lockedSpan = texture->lockedSpan;
+-    commandRing->Reserve(0x24);
++    commandRing->Reserve(8, 1);
+     commandRing->PushInt(CmdUploadTextureLevel);
+     commandRing->PushPtr(texture);
+     commandRing->PushInt(level);
+@@ -931,14 +939,14 @@ void ::Renderer::ThreadedGraphicsDriver::UploadTextureLevel(Graphics::Texture2D
+     commandRing->PushInt(rect->top);
+     commandRing->PushInt(flags);
+     commandRing->PushInt(lockedSpan);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23BF0
+ void ::Renderer::ThreadedGraphicsDriver::SetGammaRamp(const unsigned short *red, const unsigned short *green,
+                                                       const unsigned short *blue)
+ {
+-    commandRing->Reserve(8);
++    commandRing->Reserve(1, 1);
+     commandRing->PushInt(CmdSetGammaRamp);
+     // The threaded path copies the red ramp into all three channels.
+     unsigned short *buf = static_cast<unsigned short *>(::operator new(3 * 256 * sizeof(unsigned short)));
+@@ -946,7 +954,7 @@ void ::Renderer::ThreadedGraphicsDriver::SetGammaRamp(const unsigned short *red,
+     memcpy(buf + 256, red, 256 * sizeof(*buf));
+     memcpy(buf + 512, red, 256 * sizeof(*buf));
+     commandRing->PushPtr(buf);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23CC0
+@@ -954,11 +962,11 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFile(Graphics::SwapChain *swapCha
+                                                     int format, int mode, Graphics::Rect rect,
+                                                     ECFileAccess::ImageTextInfo *info, bool asynchronous)
+ {
+-    commandRing->Reserve(0x428);
++    commandRing->Reserve(8, 2, sizeof(GraphicsCommandRing::CapturePath));
+     commandRing->PushInt(CmdSaveToFile);
+     commandRing->PushPtr(swapChain);
+ 
+-    commandRing->PushBytes(path.c_str(), 0x400);
++    commandRing->PushPath(path.c_str());
+ 
+     commandRing->PushInt(format);
+     commandRing->PushInt(mode);
+@@ -968,7 +976,7 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFile(Graphics::SwapChain *swapCha
+     commandRing->PushInt(rect.height);
+     commandRing->PushPtr(info);
+     commandRing->PushInt(asynchronous ? 1 : 0);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }
+ 
+ // FUNCTION: 0x00A23E20
+@@ -976,15 +984,15 @@ void ::Renderer::ThreadedGraphicsDriver::SaveToFileOther(Graphics::RenderTarget
+                                                          int format, Graphics::Rect rect,
+                                                          ECFileAccess::ImageTextInfo *info)
+ {
+-    commandRing->Reserve(0x420);
++    commandRing->Reserve(6, 2, sizeof(GraphicsCommandRing::CapturePath));
+     commandRing->PushInt(CmdSaveToFileOther);
+     commandRing->PushPtr(target);
+-    commandRing->PushBytes(path.c_str(), 0x400);
++    commandRing->PushPath(path.c_str());
+     commandRing->PushInt(format);
+     commandRing->PushInt(rect.x);
+     commandRing->PushInt(rect.y);
+     commandRing->PushInt(rect.width);
+     commandRing->PushInt(rect.height);
+     commandRing->PushPtr(info);
+-    InterlockedIncrement(&commandRing->pendingCommands);
++    commandRing->Publish();
+ }

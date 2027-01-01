@@ -1,0 +1,10 @@
+diff --git a/include/CSAreaList.h b/include/CSAreaList.h
+index d94b6ec3d47fee23a4d66c6a9c0adaddf651ae96..c371c045b67424c7a92b1e083e4d7b037eedac20 100644
+--- a/include/CSAreaList.h
++++ b/include/CSAreaList.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <windows.h>
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+ #include "CResRef.h"

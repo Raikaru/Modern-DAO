@@ -1,0 +1,157 @@
+diff --git a/src/Network/CNetLayer.cpp b/src/Network/CNetLayer.cpp
+index a92a95c6355b60400374d7f3865b25e8ecc6a5a3..ea871ce73eef2d937cf38b78caf8ec7b00b4d46c 100644
+--- a/src/Network/CNetLayer.cpp
++++ b/src/Network/CNetLayer.cpp
+@@ -2,15 +2,13 @@
+ 
+ #include "PCH/CorePCH.h"
+ #include "CNetLayer.h"
+-#include <winsock2.h>
+-#include <windows.h>
++#include "CNetLayerInternal.h"
+ #ifdef SendMessage
+ #undef SendMessage
+ #endif
+ #include <string.h>
+ #include "CClientExoApp.h"
+ #include "CNetLayerBufferPool.h"
+-#include "CNetLayerInternal.h"
+ #include "CNetLayerPlayerInfo.h"
+ #include "CNetLayerSessionInfo.h"
+ #include "CNetLayerSessionListEntry.h"
+@@ -20,8 +18,7 @@
+ #include "INetLayer.h"
+ #include <zlib.h>
+ #include "VC8StringOperations.h"
+-#include "TickCount.h"
+-struct hostent;
++#include "Port/Time.h"
+ 
+ extern const unsigned int kNetInvalidEndpointId;
+ 
+@@ -274,7 +271,7 @@ int CNetLayer::Initialize(CClientExoApp *owner)
+ }
+ 
+ // FUNCTION: 0x00A330A0
+-int CNetLayer::ReceiveDatagram(int kind, unsigned int socket, int unused, int consume)
++int CNetLayer::ReceiveDatagram(int kind, ::dao::port::network::Socket socket, int unused, int consume)
+ {
+     if (initialized == 1)
+         return internal->ReceiveDatagram(kind, socket, unused, consume);
+@@ -282,9 +279,9 @@ int CNetLayer::ReceiveDatagram(int kind, unsigned int socket, int unused, int co
+ }
+ 
+ // FUNCTION: 0x00A330C0
+-void CNetLayer::SetResolvedHost(hostent *hostent)
++void CNetLayer::SetResolvedHost(const AddressTranslationTask *task, const ::dao::port::network::Address *resolved)
+ {
+-    internal->SetResolvedHost(hostent);
++    internal->SetResolvedHost(task, resolved);
+ }
+ 
+ // FUNCTION: 0x00A330D0
+@@ -741,7 +738,7 @@ int CNetLayer::vfunction50(unsigned int code)
+ int CNetLayer::KeepHostEndpointAlive()
+ {
+     char address[16];
+-    if (GetTickCount() - lastKeepAliveTick >= 3000)
++    if (::dao::port::Time::ticks() - lastKeepAliveTick >= 3000)
+     {
+         if (joinInProgress == 0)
+         {
+@@ -756,7 +753,7 @@ int CNetLayer::KeepHostEndpointAlive()
+                 internal->IsSocketOpen(kNetProtocolUdp);
+             }
+         }
+-        lastKeepAliveTick = GetTickCount();
++        lastKeepAliveTick = ::dao::port::Time::ticks();
+     }
+     return 1;
+ }
+@@ -779,7 +776,7 @@ int CNetLayer::UpdateSessionEntryPing(unsigned int index)
+         sessionEntries[index].pingDeadlineTick = 0xffffffff;
+         return 1;
+     }
+-    DWORD now = GetTickCount();
++    ::dao::port::Tick now = ::dao::port::Time::ticks();
+     for (unsigned int k = 0; k < 4; k++)
+     {
+         if (now > sessionEntries[index].pingDeadlineTick)
+@@ -953,7 +950,7 @@ int CNetLayer::JoinSession(unsigned int index, int, int, int, ECBase::ECString *
+             joinStatus = 0;
+             field431e8 = 0;
+             joinEndpointId = sessionEntries[index].endpointId;
+-            joinDeadlineTick = GetTickCount() + seconds * 1000;
++            joinDeadlineTick = ::dao::port::Time::ticks() + seconds * 1000;
+             if (joinedSession == 0)
+             {
+                 joinedSession = new CNetLayerSessionInfo();
+@@ -997,7 +994,7 @@ int CNetLayer::PollJoin()
+         {
+             return joinResult;
+         }
+-        DWORD now = GetTickCount();
++        ::dao::port::Tick now = ::dao::port::Time::ticks();
+         if (joinDeadlineTick <= now)
+         {
+             joinResultReady = 0;
+@@ -1075,7 +1072,7 @@ int CNetLayer::BeginResolveHost(ECBase::ECString *host, int seconds)
+     resolvingHost = 1;
+     resolveFinished = 0;
+     resolveResult = 0;
+-    resolveDeadlineTick = GetTickCount() + seconds * 1000;
++    resolveDeadlineTick = ::dao::port::Time::ticks() + seconds * 1000;
+     unsigned int pos = host->find(L':', 0);
+     if (pos != 0xffffffff)
+     {
+@@ -1093,7 +1090,7 @@ int CNetLayer::PollResolveHost(unsigned int *outAddress)
+ {
+     if (resolvingHost == 0)
+         return 0;
+-    unsigned int now = GetTickCount();
++    unsigned int now = ::dao::port::Time::ticks();
+     if (resolveDeadlineTick <= now)
+     {
+         resolveFinished = 1;
+@@ -1134,9 +1131,9 @@ int CNetLayer::Update(unsigned int mask)
+         if (sessionListingActive == one)
+         {
+             KeepHostEndpointAlive();
+-            if (GetTickCount() - lastListingPollTick >= 10000)
++            if (::dao::port::Time::ticks() - lastListingPollTick >= 10000)
+             {
+-                lastListingPollTick = GetTickCount();
++                lastListingPollTick = ::dao::port::Time::ticks();
+                 if (historyHostCount > 0 && historyHosts != 0)
+                     RegisterListedHostEndpoints(1);
+                 if (favoriteHostCount > 0 && favoriteHosts != 0)
+@@ -1153,9 +1150,9 @@ int CNetLayer::Update(unsigned int mask)
+     }
+     else if (mask == 0x800000)
+     {
+-        if (GetTickCount() - lastEndpointPurgeTick >= 30000)
++        if (::dao::port::Time::ticks() - lastEndpointPurgeTick >= 30000)
+         {
+-            lastEndpointPurgeTick = GetTickCount();
++            lastEndpointPurgeTick = ::dao::port::Time::ticks();
+             PurgeStaleEndpoints();
+         }
+     }
+@@ -1198,7 +1195,7 @@ ECBase::ECString *CNetLayer::GetLocalHostAddressString()
+ }
+ 
+ // FUNCTION: 0x00A345E0
+-unsigned int CNetLayer::GetUdpSocket()
++::dao::port::network::Socket CNetLayer::GetUdpSocket()
+ {
+     return internal->GetUdpSocket();
+ }
+@@ -1693,7 +1690,7 @@ int CNetLayer::StartSessionListing(int pageSize, int kind, int *hostAddress, uns
+         if (hostAddress == 0)
+             return 0;
+         CNetLayerInternal *p = internal;
+-        p->listingHostIpv4Address.s_addr = *hostAddress;
++        p->listingHostIpv4Address = *hostAddress;
+         p->listingHostPort = hostPort;
+     }
+     listingValue = value;

@@ -1,0 +1,13 @@
+diff --git a/include/Physics/IPhysicsTriggerReport.h b/include/Physics/IPhysicsTriggerReport.h
+index 7d114abcfd46dbfe047216adc0f2e21981032232..b67bb3d65f6d36bd4c99ea6f643bc6b8d756e328 100644
+--- a/include/Physics/IPhysicsTriggerReport.h
++++ b/include/Physics/IPhysicsTriggerReport.h
+@@ -10,5 +10,8 @@ class IPhysicsTriggerReport
+     {
+     }
+     virtual void OnTrigger(TriggerEventObjImp *a, unsigned int flags, TriggerEventObjImp *b, unsigned int c, unsigned int d) = 0;
++    // General listeners can observe overlaps between shapes on the same
++    // game object. A listener with a narrower contract can opt out.
++    virtual bool NeedsSelfOverlaps() const { return true; }
+ };
+ } // namespace Physics

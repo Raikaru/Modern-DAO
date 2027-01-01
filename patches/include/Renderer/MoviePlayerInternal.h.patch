@@ -1,0 +1,62 @@
+diff --git a/include/Renderer/MoviePlayerInternal.h b/include/Renderer/MoviePlayerInternal.h
+index 371ed454a8a5db1ae86f7d29919cd4938e5cd5f6..35ac288dbd06f78655ec3e5f5479466ee6691400 100644
+--- a/include/Renderer/MoviePlayerInternal.h
++++ b/include/Renderer/MoviePlayerInternal.h
+@@ -1,11 +1,12 @@
+ #pragma once
+-// Renderer::MoviePlayerInternal: the Bink movie player behind
++// Renderer::MoviePlayerInternal: the movie player behind
+ // Renderer::Renderer+0x78. 0xA0 bytes (operator new 0xA0 at 0x0045A972),
+ // constructor 0x00468D00, destructor 0x00469070 (deleting 0x00469370). vftable:
+ // IMoviePlayer's 15 slots (0 to 14, the destructor last), then ApplyVolume at
+ // slot 15.
+ #include <stddef.h>
+ #include "Graphics/IMoviePlayer.h"
++#include "Port/Movie.h"
+ #include "Multithreading/Mutex.h"
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECStringHashParams.h"
+@@ -15,11 +16,6 @@ namespace Graphics
+ {
+ class GraphicsDriver;
+ }
+-struct BINK;
+-namespace BinkVideo
+-{
+-struct FrameBuffers;
+-}
+ 
+ namespace Renderer
+ {
+@@ -49,9 +45,7 @@ class MoviePlayerInternal : public Graphics::IMoviePlayer
+     void CreateFrameBuffers();  // 0x00468300
+     void DestroyFrameBuffers(); // 0x004683C0
+     void Draw();                // 0x004687A0
+-    BINK *OpenBink(const ECBase::ECString &path,
+-                   unsigned flags); // 0x00468A90: GetDuration passes the
+-                                    // Aliases::Path result
++    void UpdatePlacement();
+     void OpenMovie(const ECBase::ECString &path,
+                    bool loop); // 0x00469120: Play passes the Aliases::Path result
+     bool Update(bool noWait);  // 0x004685A0
+@@ -60,8 +54,8 @@ class MoviePlayerInternal : public Graphics::IMoviePlayer
+                                            // GetDisplaySettings (vftable +0x18)
+     Multithreading::Mutex mutex;           // +0x8 (ScopedLock'ed by CreateFrameBuffers,
+                                            // OnDeviceReset, GetDuration, Play)
+-    BINK *binkHandle;                      // +0x28 (binkw32 handle)
+-    BinkVideo::FrameBuffers *frameBuffers; // +0x2C: the plane set allocated by CreateFrameBuffers
++    ::dao::port::movie::Stream *stream;
++    ::dao::port::movie::Movies *movies;
+     float scaleX;                          // +0x30
+     float scaleY;                          // +0x34
+     float offsetX;                         // +0x38
+@@ -77,8 +71,6 @@ class MoviePlayerInternal : public Graphics::IMoviePlayer
+     int volume;                            // +0x50
+     bool hasVolume;                        // +0x54
+     char pad_0055[0x3];                    // +0x55
+-    ECBase::ECHashMap<ECBase::ECString, BINK *> preloaded; // +0x58: name -> BINK* (constructor 0x00468D00 passes
+-                                                           // 0; Preload 0x00468E20 inserts, ClearPreloaded
+-                                                           // 0x00468F20 closes and clears)
++    ECBase::ECHashMap<ECBase::ECString, ::dao::port::movie::Stream *> preloaded;
+ };
+ } // namespace Renderer

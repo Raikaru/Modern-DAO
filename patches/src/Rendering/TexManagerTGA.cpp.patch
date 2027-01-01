@@ -1,0 +1,19 @@
+diff --git a/src/Rendering/TexManagerTGA.cpp b/src/Rendering/TexManagerTGA.cpp
+index e1854625f13a1eca33d9ddad059c441dede5572a..6fe6b1643dd5257031205470bc209c4cac00be95 100644
+--- a/src/Rendering/TexManagerTGA.cpp
++++ b/src/Rendering/TexManagerTGA.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Window.h"
+ #include "Graphics/Format.h"
+ #include "Graphics/ResourcePool.h"
+ #include "TexManager.h"
+@@ -191,7 +192,7 @@ bool TexManager::FillTGADataOp::Execute()
+         return false;
+     }
+     Graphics::LockedRect locked;
+-    RECT rect;
++    ::dao::port::window::Bounds rect;
+     rect.bottom = header->height;
+     rect.top = 0;
+     rect.left = 0;

@@ -1,0 +1,42 @@
+diff --git a/src/ThirdParty_Fesl/AchievementManagerImpl.cpp b/src/ThirdParty_Fesl/AchievementManagerImpl.cpp
+index 4e9a94e22c73da0bd6f1b4478a511f1db1bb1961..49d4167bde3db48cfdff5e4bfc05fdadd50b3d60 100644
+--- a/src/ThirdParty_Fesl/AchievementManagerImpl.cpp
++++ b/src/ThirdParty_Fesl/AchievementManagerImpl.cpp
+@@ -2,6 +2,9 @@
+ // order (dev/translation-units.md section 6: one of the library's own objects, after the TagArchive object).
+ 
+ // FLAGS: /O2 /Ob2 /Oy /GS- /Gy /GF /MT /GR- /DEASTL_USER_DEFINED_ALLOCATOR
++// Tell this EASTL release to use the standard initializer_list implementation.
++#define EA_HAVE_CPP11_INITIALIZER_LIST 1
++#include <string>
+ #include "Fesl/AchievementManagerImpl.h"
+ #include "Fesl/AchievementGroupDefinition.h"
+ #include "Fesl/AchievementManagerListener.h"
+@@ -68,7 +71,9 @@ template <> GroupMap::iterator GroupMap::insert(const_iterator, const value_type
+ 
+ typedef eastl::vector<eastl::string> StringVector;
+ 
++#ifndef DAO_PUBLIC_EASTL
+ extern template void StringVector::DoDestroyValues(StringVector::pointer, StringVector::pointer);
++#endif
+ 
+ // CollectOfflineGroupNames inlines both the allocation and the copy. The vector's growth path
+ // and the other string copies in this unit call RangeInitialize (0x00433270) out of line.
+@@ -633,7 +638,7 @@ void Fesl::AchievementManagerImpl::WriteLocalAchievementData(unsigned char *buff
+             }
+         }
+         __int64 checksum = FUN_00420BC0(out + 0x80, strlen(out + 0x80));
+-        sprintf(out, "%d;%I64d", 3, checksum);
++        sprintf(out, "%d;%lld", 3, checksum);
+     }
+ }
+ 
+@@ -2493,7 +2498,7 @@ int Fesl::AchievementManagerImpl::ReadLocalAchievementData(char *data, int size)
+         return 0;
+     int type;
+     __int64 hash;
+-    sscanf(data, "%d;%I64d", &type, &hash);
++    sscanf(data, "%d;%lld", &type, &hash);
+     if (type == 3)
+     {
+         char *s = data + 0x80;

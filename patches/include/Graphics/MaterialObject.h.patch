@@ -1,0 +1,13 @@
+diff --git a/include/Graphics/MaterialObject.h b/include/Graphics/MaterialObject.h
+index 1a1b2756cccdb55326c1614e8261fd799112568b..1798f8f3e10d8eebfb4f860b3e35d0c8bb5537e0 100644
+--- a/include/Graphics/MaterialObject.h
++++ b/include/Graphics/MaterialObject.h
+@@ -111,5 +111,8 @@ class MaterialObject : public Multithreading::SynchSafePointerList<MaterialObjec
+     Map<unsigned int, Math::Matrix4x4f *> matrixDefaults;                          // +0xF8
+     ECBase::ECDynArray<MaterialTextureDeclaration> declaredTextures;               // +0x10C
+     unsigned int serial;                                                           // +0x11C
++#ifdef DAO_LINUX_ENGINE
++    unsigned long long parameterRevision = 0;
++#endif
+ };
+ } // namespace Graphics

@@ -1,0 +1,13 @@
+diff --git a/src/Game/CRules.cpp b/src/Game/CRules.cpp
+index 935c2f38e6563fb4d373bf2040f6f30cbfb56bdc..78a90076429308e5c0a71289e43f24c42381aca5 100644
+--- a/src/Game/CRules.cpp
++++ b/src/Game/CRules.cpp
+@@ -8,8 +8,6 @@
+ 
+ // GdaStore expands one level of _Erase in DeleteIndexedTables. Preserve normal inlining for range erase.
+ typedef Map<unsigned int, M2DA *>::Tree IndexedTableTree;
+-template IndexedTableTree::iterator IndexedTableTree::_Mybase::erase(IndexedTableTree::iterator,
+-                                                                     IndexedTableTree::iterator);
+ 
+ extern CRules *g_rules;
+ 

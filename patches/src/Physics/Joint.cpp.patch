@@ -1,0 +1,20 @@
+diff --git a/src/Physics/Joint.cpp b/src/Physics/Joint.cpp
+index 024cde3f76dff65fae4150c95414fa1297120949..cf22085db6c7db77b11f5ab804f275844c433605 100644
+--- a/src/Physics/Joint.cpp
++++ b/src/Physics/Joint.cpp
+@@ -1,5 +1,5 @@
+ #include "PCH/PhysicsPCH.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <string.h>
+@@ -8,7 +8,7 @@
+ #include "Physics/PhysicsUserRecord.h"
+ #include "WideStringStream.h"
+ 
+-void *__cdecl operator new(unsigned int);
++#include <new>
+ 
+ namespace Physics
+ {

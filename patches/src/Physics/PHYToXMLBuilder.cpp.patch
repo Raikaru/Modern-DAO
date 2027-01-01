@@ -1,0 +1,13 @@
+diff --git a/src/Physics/PHYToXMLBuilder.cpp b/src/Physics/PHYToXMLBuilder.cpp
+index 3a02eea75a0c8d1202a5767fc33e576a929e8f6e..c56037e4824370d295404b0317a08eabeaf0e762 100644
+--- a/src/Physics/PHYToXMLBuilder.cpp
++++ b/src/Physics/PHYToXMLBuilder.cpp
+@@ -3,7 +3,7 @@
+ #include "GraphicsStructures/PHYToXMLBuilder.h"
+ #include "Physics/PhysicsManager.h"
+ #include "Physics/MemoryStream.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxConvexMesh.h>

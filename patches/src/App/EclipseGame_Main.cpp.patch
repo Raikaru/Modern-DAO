@@ -1,0 +1,348 @@
+diff --git a/src/App/EclipseGame_Main.cpp b/src/App/EclipseGame_Main.cpp
+index 65b495e63b69f8f046125add3898b2ecebfe1032..395bd5e16039244134b2f47caf4f02fdcd3a6fb0 100644
+--- a/src/App/EclipseGame_Main.cpp
++++ b/src/App/EclipseGame_Main.cpp
+@@ -4,6 +4,12 @@
+ // 0x004EAC33 and 0x0073B0A0): COMDATs are emitted with the first object that uses them.
+ 
+ #include <new>
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
++#include "Port/Time.h"
++#include "Port/ApplicationProvider.h"
++#include "Port/MachineProvider.h"
+ #include "Diagnostics.h"
+ #include "Math/MathEpsilon.h"
+ #include "Math/MathPi.h"
+@@ -18,6 +24,10 @@
+ #include <hash_map>
+ #include <xstring>
+ #include <limits>
++#ifdef DAO_LINUX_ENGINE
++#include <chrono>
++#include <thread>
++#endif
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+ #include "ECBase/ECList.h"
+@@ -47,8 +57,13 @@
+ #include "D3DDriver/D3DGraphicsDriverManager.h"
+ #include "TexManager/TextureManager.h"
+ #include "GUI/DragonAgeGUISystem.h"
++#if defined(DAO_LINUX_ENGINE)
++#include "Eclipse/IPlatform.h"
++#else
+ #include "Eclipse/PlatformWin32.h"
++#endif
+ #include "ECFileAccess/FileAccess.h"
++#include "Port/FileProvider.h"
+ #include "Graphics/IMoviePlayer.h"
+ #include "MusicController.h"
+ #include "AddInsManager.h"
+@@ -82,10 +97,8 @@
+ #include <math.h>
+ #include "ECResMan.h"
+ #include "MessageRegistry.h"
+-#include <direct.h>
+-#include <shlobj.h>
++#include "Port/LocationProvider.h"
+ #include <wctype.h>
+-#include <windows.h>
+ #include <string.h>
+ #include "Multithreading/Mutex.h"
+ #include "ECResMan/ResourceSource.h"
+@@ -105,7 +118,9 @@
+ #include "Renderer/ClearColor.h"
+ #include <sstream>
+ 
++#if !defined(DAO_LINUX_ENGINE)
+ static bool g_splashScreenActive = true;
++#endif
+ 
+ unsigned char g_removeQueuedSceneObjectsEnabled = 1;
+ 
+@@ -189,7 +204,7 @@ void *__cdecl CreateGraphics();
+ 
+ } // namespace Eclipse
+ 
+-static inline wchar_t CommandLineCharAt(const ECBase::ECString &s, unsigned p)
++static inline wchar_t CommandLineCharAt(const ECBase::ECString &s, ECBase::ECString::size_type p)
+ {
+     if (p <= s.GetLength())
+         return s[p];
+@@ -344,6 +359,7 @@ static inline void AddNamedSource(const ECBase::ECString &name, unsigned key, in
+ 
+ // FUNCTION: 0x00401E90 LocString::operator=
+ 
++#if !defined(DAO_LINUX_ENGINE)
+ // The splash task InitializeGraphics starts (0x0040E8CE).
+ // FUNCTION: 0x00401ED0
+ int UpdateSplashScreenTask::Execute(float dt)
+@@ -362,6 +378,7 @@ int UpdateSplashScreenTask::Execute(float dt)
+     delete this;
+     return 3;
+ }
++#endif
+ 
+ // Placed before Pass 1 bodies so VC8 emits 0x00402C30..0x00403220 in Pass 2
+ // and 0x00403DD0..0x00403E30 in Pass 3, matching GOG COFF order.
+@@ -395,7 +412,7 @@ void EclipseGame::LoadAddInsXml(bool skipRescan)
+     ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
+     ECFileAccess::FileAccess fa(path, kFileAccessRead, kFileOpenExisting, 2);
+ 
+-    if (fa.handle == INVALID_HANDLE_VALUE)
++    if (!fa.isOpen())
+     {
+         GetAddInManager()->CreateDefaultAddInsXml();
+     }
+@@ -658,19 +675,9 @@ bool EclipseGame::AreCoreRimFilesLoaded()
+ ECBase::ECString EclipseGame::ReadInstalledCode()
+ {
+     ECBase::ECString result;
+-    HKEY key;
+-    DWORD len = 0x100;
+-    DWORD type = REG_SZ;
+-    wchar_t value[256];
+-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\BioWare\\Dragon Age", 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
+-    {
+-        LONG status = RegQueryValueExW(key, L"Language", 0, &type, (LPBYTE)value, &len);
+-        RegCloseKey(key);
+-        if (status == ERROR_SUCCESS && len - 1 <= 0xff)
+-        {
+-            result.Assign(value);
+-        }
+-    }
++    const auto language = ::dao::port::machine::language();
++    if (!language.empty())
++        result.Assign(language.c_str());
+     return result;
+ }
+ 
+@@ -900,7 +907,7 @@ bool EclipseGame::InitializeSound()
+ {
+     if (!g_ClientOptions->soundDisabled.Get())
+     {
+-        HWND window = platform->GetMainWindow();
++        auto window = platform->GetMainWindow();
+         bool stereo = g_ClientOptions->useStereoSound.Get();
+         if (SoundManager::Get()->Initialize(false, stereo, window))
+         {
+@@ -1059,7 +1066,7 @@ void EclipseGame::ProcessCommandLineOption(ECBase::ECString *key, ECBase::ECStri
+     if (key->EqualsNoCase(L"cwd") == 1)
+     {
+         if (applyDirs)
+-            SetCurrentDirectoryW(value->c_str());
++            ::dao::port::files::setWorkingDirectory(value->c_str());
+     }
+     else if (key->EqualsNoCase(L"writedir") == 1)
+     {
+@@ -1313,7 +1320,7 @@ static inline int ResetTimers(EclipseGame &game, double gameTime, double renderT
+ // Placed before ~EclipseGame so Destroyer::~Destroyer is instantiated first,
+ // allowing ~EclipseGame (0x00406E10) and Destroy (0x00407E00) to emit in GOG order.
+ // FUNCTION: 0x0040DCB0
+-EclipseGame::EclipseGame(Eclipse::PlatformWin32 *platform)
++EclipseGame::EclipseGame(Eclipse::IPlatform *platform)
+     : level(-1), textureQualityName(), installDirectory(), scenes(0), vec54(true), unk70(0.0f), unk74(4.0f),
+       unk78(1.0f), unk7C(1.0f), unk80(0.0f), unk84(0.0f), unk88(0.0f), unk8C(1.0f), exitMutex(true, 0), unkB0(60.0f),
+       exitCodeField(ResetTimers(*this, s_infinity, s_infinity)), platform(platform), exitRequested(0),
+@@ -1327,7 +1334,7 @@ EclipseGame::EclipseGame(Eclipse::PlatformWin32 *platform)
+ {
+     EngineServices::CreateServices(this);
+     InitDebugHooks();
+-    tickCount = GetTickCount();
++    tickCount = ::dao::port::Time::ticks();
+     Eclipse::CreateGraphics();
+     CClientExoApp::CreateInstance();
+ }
+@@ -1427,8 +1434,8 @@ void __cdecl EclipseGame::Destroy(void)
+ // FUNCTION: 0x00407E30
+ void EclipseGame::ProcessCommandLine(const ECBase::ECString &commandLine, bool applyDirs)
+ {
+-    const unsigned end = commandLine.size();
+-    unsigned p = 0;
++    const ECString::size_type end = commandLine.size();
++    ECString::size_type p = 0;
+     do
+     {
+         p = commandLine.find(L'-', p);
+@@ -1555,7 +1562,7 @@ Graphics::ISceneInstance *EclipseGame::CreateScene(bool createCamera, bool creat
+ }
+ 
+ // FUNCTION: 0x0040DF70
+-EclipseGame *EclipseGame::Create(Eclipse::PlatformWin32 *platform)
++EclipseGame *EclipseGame::Create(Eclipse::IPlatform *platform)
+ {
+     EclipseGame *p = new EclipseGame(platform);
+     g_eclipseGame = p;
+@@ -1635,7 +1642,7 @@ bool EclipseGame::InitializeGraphics()
+         ECBase::ECString submissionQueue(*opts->debugOptions.defaultSubmissionQueue.GetValueAddress());
+         g_graphics->SetDefaultSubmissionQueue(submissionQueue);
+         Eclipse::IGraphicsInternal *gfx = g_graphics;
+-        HWND window = platform->GetMainWindow();
++        auto window = platform->GetMainWindow();
+         bool started = gfx->StartRenderer(window, width, height, fullscreen, useHAL, 0);
+         Renderer::ClearColor clearColor;
+         if (blueScreen != 0)
+@@ -1698,11 +1705,15 @@ bool EclipseGame::Initialize()
+     if (unk1EC == 1)
+         return false;
+ 
++#if !defined(DAO_LINUX_ENGINE)
++    // The SDL platform inherits empty splash callbacks. Queuing this
++    // worker there would spin on the shutdown event throughout startup.
+     UpdateSplashScreenTask *task = new UpdateSplashScreenTask(platform);
+     Multithreading::ThreadManager::Get()->QueueTask(task, 0);
+     int show = !IsInputSuspended();
+     Eclipse::PlatformWin32 *pw = static_cast<Eclipse::PlatformWin32 *>(platform);
+     pw->showCommand = show;
++#endif
+ 
+     ECWINAPP_LOG(1589, 0x16, L"Initialize - Verify Platform capabilities");
+     if (!platform->IsSSESupported())
+@@ -1732,7 +1743,7 @@ bool EclipseGame::Initialize()
+         CTlkTable::CreateGlobal(g_clientExoApp);
+         LocString message(408344u);
+         LocString caption(0x295d2u);
+-        MessageBoxW(0, message.GetText()->c_str(), caption.GetText()->c_str(), MB_SYSTEMMODAL | MB_ICONWARNING);
++        ::dao::port::application().warning(message.GetText()->c_str(), caption.GetText()->c_str());
+         return false;
+     }
+ 
+@@ -1750,7 +1761,7 @@ bool EclipseGame::Initialize()
+         CTlkTable::CreateGlobal(g_clientExoApp);
+         LocString message(399578u);
+         LocString caption(0x295d2u);
+-        MessageBoxW(0, message.GetText()->c_str(), caption.GetText()->c_str(), MB_SYSTEMMODAL | MB_ICONWARNING);
++        ::dao::port::application().warning(message.GetText()->c_str(), caption.GetText()->c_str());
+         return false;
+     }
+ 
+@@ -1803,7 +1814,9 @@ bool EclipseGame::Initialize()
+     }
+ 
+     LoadCoreRimFiles();
++#if !defined(DAO_LINUX_ENGINE)
+     g_splashScreenActive = false;
++#endif
+     platform->SetForegroundWindow();
+     return true;
+ }
+@@ -1818,10 +1831,10 @@ void EclipseGame::SetUpFileAliases()
+     userDir.Assign(L".\\");
+     if (writeDirectory.size() == 0)
+     {
+-        wchar_t folderPath[MAX_PATH];
+-        if (SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, folderPath) == S_OK)
++        const auto documents = ::dao::port::paths::documents();
++        if (!documents.empty())
+         {
+-            userDir.Assign(folderPath);
++            userDir.Assign(documents.c_str());
+             if (CharAtClamped(userDir, userDir.size() - 1) != L'\\')
+             {
+                 userDir.append(L"\\");
+@@ -1841,15 +1854,17 @@ void EclipseGame::SetUpFileAliases()
+     }
+ 
+     installDirectory.Assign(L".\\");
+-    wchar_t cwdBuf[MAX_PATH];
+-    if (_wgetcwd(cwdBuf, MAX_PATH) != 0)
++    const auto working = ::dao::port::paths::absolute(L".");
++    if (!working.empty())
+     {
+-        ECBase::ECString cwdStr(cwdBuf);
++        ECBase::ECString cwdStr(working.c_str());
+         ECBase::ECString modPath = cwdStr + L"\\modules";
+         ECBase::ECList<ECFileAccess::DirectoryEntry> files((ECFileAccess::DirectoryEntry()));
+         if (!ECFileAccess::FindAllFiles(&modPath, &files, false))
+         {
+             int lastSeparator = cwdStr.rfind(L'\\');
++            if (lastSeparator < 0)
++                lastSeparator = cwdStr.rfind(L'/');
+             if (lastSeparator >= 0)
+             {
+                 cwdStr = cwdStr.Left(lastSeparator + 1);
+@@ -2072,6 +2087,9 @@ bool EclipseGame::Update()
+     {
+         return false;
+     }
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace trace;
++#endif
+     OnlineFeatures *onlineFeatures = GetOnlineFeatures();
+     onlineFeatures->Update();
+     GetAddInManager()->WriteAddInsXmlIfDirty();
+@@ -2082,6 +2100,18 @@ bool EclipseGame::Update()
+         applyGammaPending = 0;
+     }
+     bool pumped = platform->PumpMessages(&exitCodeField);
++#ifdef DAO_LINUX_ENGINE
++    if (pumped)
++    {
++        // SDL asked to close. Finish the last submission before waking the
++        // shutdown path, and never submit another frame to a retired worker.
++        if (g_graphics)
++            g_graphics->WaitForRenderThread();
++        exitRequested = 1;
++        Multithreading::ThreadManager::Get()->RequestShutdown();
++        return false;
++    }
++#endif
+     if (!IsInputSuspended())
+     {
+         DispatchInput();
+@@ -2100,6 +2130,9 @@ bool EclipseGame::Update()
+     }
+     if (renderTimerAdvanced)
+     {
++#ifdef DAO_CAMPAIGN_TRACE
++        dao::bench::Phase gameplay(dao::bench::Stage::Game);
++#endif
+         if (g_clientExoApp->FrameUpdate() || Multithreading::ThreadManager::Get()->IsShuttingDown())
+         {
+             exitRequested = 1;
+@@ -2112,11 +2145,33 @@ bool EclipseGame::Update()
+     {
+         g_graphics->UpdateFrame(true);
+     }
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enter(dao::bench::Stage::Streaming);
++#endif
+     PauseWhileChunksPending();
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enter(dao::bench::Stage::Render);
++#endif
++#ifdef DAO_LINUX_ENGINE
++    // The port's fullscreen is a borderless window, so keep drawing while
++    // another window has focus, but at a modest rate.
++    if (!IsInputSuspended())
++    {
++        g_graphics->RenderFrame(true);
++    }
++    if (!platform->IsWindowActive())
++    {
++        std::this_thread::sleep_for(std::chrono::milliseconds(33));
++    }
++#else
+     if ((platform->IsWindowActive() || !g_graphics->IsFullScreen()) && !IsInputSuspended())
+     {
+         g_graphics->RenderFrame(true);
+     }
++#endif
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enter(dao::bench::Stage::Other);
++#endif
+     Multithreading::SynchSafeDeleteQueue::Get()->DeleteUnreferenced(false);
+     if (pendingStartupAction == 1)
+     {
+@@ -2142,6 +2197,9 @@ bool EclipseGame::Update()
+     }
+     pending.helpers.ExecuteAndDeleteAll();
+     frameCount = frameCount + 1;
++#ifdef DAO_CAMPAIGN_TRACE
++    trace.finish();
++#endif
+     return pumped == false;
+ }
+ 

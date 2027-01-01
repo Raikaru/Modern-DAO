@@ -1,0 +1,56 @@
+diff --git a/src/Game/CCObject.cpp b/src/Game/CCObject.cpp
+index a5de3459434496a371aa8f029388b8e44a01634c..26cdda53b41823e445613f81dcfbea73feb56854 100644
+--- a/src/Game/CCObject.cpp
++++ b/src/Game/CCObject.cpp
+@@ -103,7 +103,11 @@ extern unsigned char g_objectGlowEnabled;
+ // no unwinding state for the string temporary around the call.
+ template <>
+ SmartData::Attribute<ECBase::ECString, SmartData::NoMemberLookup, SmartData::ExternalStorage,
++#if defined(DAO_LINUX_ENGINE)
++                     SmartData::ObserverNotification>::Attribute(const ECBase::ECString &value);
++#else
+                      SmartData::ObserverNotification>::Attribute(const ECBase::ECString &value) throw();
++#endif
+ 
+ template <class T> inline void DeleteAndClear(T *&ptr)
+ {
+@@ -832,7 +836,13 @@ void CCObject::UpdateFade()
+     float alpha = GetAppliedFade();
+     EclipseGame *game = EclipseGame::Get();
+     EC::ITimer *t = game->renderTimer;
++#ifdef DAO_LINUX_ENGINE
++    // At 400 FPS a frame lasts 2.5 ms. Rounding every step down to 2 ms
++    // stretches a half-second fade to 625 ms. Keep the fractional part.
++    const float dt = t->GetDeltaSeconds() * 1000.0f;
++#else
+     unsigned int dt = t->GetDeltaMilliseconds();
++#endif
+     if (visibilityTarget == 1)
+     {
+         if (alpha >= GetFadeTargetAlpha())
+@@ -1376,13 +1386,10 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
+         return 1;
+     }
+     AnimBase *ab = animBase;
+-    if (ab->GetAnimationState(animId) == 1)
++    const bool finished = ab->GetAnimationState(animId) == 1 || ab->GetAnimationState(animId) == 2;
++    if (finished)
+     {
+-        goto fade;
+-    }
+-    if (ab->GetAnimationState(animId) == 2)
+-    {
+-        goto fade;
++        return FadeOutFinishedAnimation(rec);
+     }
+     if (animId == GetPlayingAnimation())
+     {
+@@ -1401,8 +1408,6 @@ bool CCObject::OnAnimEventAnimationDone(AnimationEvent *eventRecord)
+         rm->runWithoutClip = 0;
+     }
+     return 1;
+-fade:
+-    return FadeOutFinishedAnimation(rec);
+ }
+ 
+ // FUNCTION: 0x00696D20

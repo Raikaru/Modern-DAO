@@ -1,0 +1,21 @@
+diff --git a/include/CCArea.h b/include/CCArea.h
+index 851a0bf7d03520b3024ab0b9bec9b8a48c364317..352747b7dd43c5203126620d913b8b6983b5bb4a 100644
+--- a/include/CCArea.h
++++ b/include/CCArea.h
+@@ -111,6 +111,7 @@ class ChunkManager;
+ // GetTeam's result to ScriptArray's object-array constructor.
+ typedef Map<int, ECBase::ECDynArray<unsigned int> *> TeamMap;
+ 
++#include "NoWinClassMacros.h"
+ class CCArea : public CGameObject, public CResARE, public SEffectsHolder, public SmartData::SmartObject
+ {
+     // bases at offsets: CGameObject +0x0, CResARE +0x18, SEffectsHolder +0xCC,
+@@ -223,7 +224,7 @@ class CCArea : public CGameObject, public CResARE, public SEffectsHolder, public
+     ECBase::ECDynArray<unsigned int> *GetTeam(int teamId, int teamType); // 0x0066E3D0
+     // SEffectsHolder overrides (CCArea::vftable_at_cc 0x00B0DE7C: slot 9
+     // 0x006898D0, slot 15 0x0067AB40, slot 16 0x0067C070, slot 17 0x00695360)
+-    unsigned int GetObjectType(); // 0x006898D0
++    uintptr_t GetObjectType(); // 0x006898D0
+     int CreateVisualForEffect(CGameEffect *effect);
+     int CreateVisual(VisualEffectParams *params, int id, int mode, const Math::Vector4f *position,
+                      const Math::Vector4f *direction);

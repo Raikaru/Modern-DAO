@@ -1,0 +1,12 @@
+diff --git a/src/Rendering/SelectionBox.cpp b/src/Rendering/SelectionBox.cpp
+index 5a9003142b27bab833bf0ac28ea4ab1a9de5c839..ade1be2f2be6603e71e4cd0d35ba0bf1e485e1f3 100644
+--- a/src/Rendering/SelectionBox.cpp
++++ b/src/Rendering/SelectionBox.cpp
+@@ -19,7 +19,6 @@ extern Eclipse::IGraphicsInternal *g_graphics;
+ 
+ // The stream-list append (0x0087EBD0) stays opaque here: with its body visible, CreateGraphics packs the stream
+ // entry into the material name temporary's slot (frame 0x30); the exe keeps them apart (frame 0x40).
+-extern template void std::vector<Renderer::VertexStreamEntry>::push_back(const Renderer::VertexStreamEntry &);
+ 
+ // FUNCTION: 0x00554D70 IGameRenderOperation::~IGameRenderOperation
+ // FUNCTION: 0x00554D80

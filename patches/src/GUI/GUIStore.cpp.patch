@@ -1,0 +1,13 @@
+diff --git a/src/GUI/GUIStore.cpp b/src/GUI/GUIStore.cpp
+index c66c6c67e4661f70f1e33e298a823b3420e65aa6..de5f92aceabe8daf34f2add6ea4524642645469c 100644
+--- a/src/GUI/GUIStore.cpp
++++ b/src/GUI/GUIStore.cpp
+@@ -302,3 +302,8 @@ SmartData::SmartObject *GUI::GUIStore::Clone()
+ // FUNCTION: 0x00AD77D0 `PartyBackpackChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+ // FUNCTION: 0x00AD77E0 `StoreChangedMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
+ // FUNCTION: 0x00AD77F0 `CloseStoreMessage::GetName'::`2'::`dynamic atexit destructor for 's_name''
++
++#if defined(DAO_LINUX_ENGINE)
++template ECBase::ECString *SmartData::IndexedPointerMemberLookup<FilteredGroupedItemView *>::GetMemberName(
++    FilteredGroupedItemView *, unsigned int);
++#endif

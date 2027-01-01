@@ -1,0 +1,13 @@
+diff --git a/src/Physics/PhysicsParticleActor.cpp b/src/Physics/PhysicsParticleActor.cpp
+index a70b2a2520153632001e58222bb6cb58a9c709e9..64bc2469589c86e97363d198f256d02ed6aa1837 100644
+--- a/src/Physics/PhysicsParticleActor.cpp
++++ b/src/Physics/PhysicsParticleActor.cpp
+@@ -1,7 +1,7 @@
+ #include "PCH/PhysicsPCH.h"
+ #include "Math/MathEpsilon.h"
+ #include "Physics/PhysicsParticleActor.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxPhysics.h>

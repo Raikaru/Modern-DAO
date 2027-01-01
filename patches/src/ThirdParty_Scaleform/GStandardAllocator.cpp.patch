@@ -1,0 +1,39 @@
+diff --git a/src/ThirdParty_Scaleform/GStandardAllocator.cpp b/src/ThirdParty_Scaleform/GStandardAllocator.cpp
+index 0341996d283782f334b61f231c5c5f55be8a4226..82c28dee0346abbb3666097395ce2378566c76ba 100644
+--- a/src/ThirdParty_Scaleform/GStandardAllocator.cpp
++++ b/src/ThirdParty_Scaleform/GStandardAllocator.cpp
+@@ -1,6 +1,6 @@
+ // FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR /DWIN32 /DNDEBUG /D_WINDOWS
+ #include "gfx/GTypes.h"
+-#ifdef GFC_OS_WIN32
++#if defined(_WIN32)
+ #include <windows.h>
+ #endif
+ #ifdef GFC_OS_XBOX360
+@@ -65,7 +65,7 @@ GStandardBlockAllocator::GStandardBlockAllocator()
+ // FUNCTION: 0x0041AA50
+ void GStandardBlockAllocator::Free(void *memArg)
+ {
+-#ifdef GFC_OS_WIN32
++#if defined(_WIN32)
+     ::VirtualFree(memArg, 0, MEM_RELEASE);
+ #else
+     ::free(memArg);
+@@ -75,7 +75,7 @@ void GStandardBlockAllocator::Free(void *memArg)
+ // FUNCTION: 0x0041AA70
+ void *GStandardBlockAllocator::Alloc(UPInt sizeArg)
+ {
+-#ifdef GFC_OS_WIN32
++#if defined(_WIN32)
+     return ::VirtualAlloc(0, sizeArg, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+ #else
+     return ::malloc(sizeArg);
+@@ -85,7 +85,7 @@ void *GStandardBlockAllocator::Alloc(UPInt sizeArg)
+ // FUNCTION: 0x0041AA90
+ void *GStandardBlockAllocator::Realloc(void *memArg, UPInt sizeArg)
+ {
+-#ifdef GFC_OS_WIN32
++#if defined(_WIN32)
+     return ::VirtualAlloc(memArg, sizeArg, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+ #else
+     return ::realloc(memArg, sizeArg);

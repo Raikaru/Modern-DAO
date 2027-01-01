@@ -1,0 +1,10 @@
+diff --git a/include/EC/Cutscene/Actor/ActionSetGore.h b/include/EC/Cutscene/Actor/ActionSetGore.h
+index df871baf75b4d2d8fef588d1187fd661b0187180..3cd6fa8aa619f9650fc4cf778c65908706fa4779 100644
+--- a/include/EC/Cutscene/Actor/ActionSetGore.h
++++ b/include/EC/Cutscene/Actor/ActionSetGore.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <windows.h>
+ 
+ #include "EC/Cutscene/Actor/Action.h"
+ 

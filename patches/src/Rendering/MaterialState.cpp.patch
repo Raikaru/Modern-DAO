@@ -1,0 +1,12 @@
+diff --git a/src/Rendering/MaterialState.cpp b/src/Rendering/MaterialState.cpp
+index 2c113857a8108f0abf979ef9d2143784c15b0656..989645001163a5cf65cdc59c0af68d2d248124b9 100644
+--- a/src/Rendering/MaterialState.cpp
++++ b/src/Rendering/MaterialState.cpp
+@@ -342,7 +342,6 @@ unsigned int Graphics::MaterialState::ParseSamplerStateValue(const ECBase::ECStr
+ }
+ 
+ // FUNCTION: 0x004FA060 std::vector<Graphics::MaterialStateEntry>::size
+-template std::vector<Graphics::MaterialStateEntry>::size_type std::vector<Graphics::MaterialStateEntry>::size() const;
+ 
+ // FUNCTION: 0x004FA0E0 Multithreading::SynchSafePointer<GraphicsStructures::Morph>::MakeWeak
+ template void Multithreading::SynchSafePointer<GraphicsStructures::Morph>::MakeWeak();

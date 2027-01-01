@@ -1,0 +1,13 @@
+diff --git a/include/Physics/PhysicsContactReport.h b/include/Physics/PhysicsContactReport.h
+index bcfbacdaf800b3a3768d6f5f470cb007672e96a7..3f63bcab9b5eb74b06408a2a943849c40a43ce5c 100644
+--- a/include/Physics/PhysicsContactReport.h
++++ b/include/Physics/PhysicsContactReport.h
+@@ -6,7 +6,7 @@
+ //   constructor 0x0046DB60 (count 0);
+ // - destructor 0x0083A0D0 (deleting 0x0083A0F0): the list's destructor only;
+ // - onContactNotify 0x0083A170: one Contact per pair, push_back.
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ // PhysX's NxMath.h refuses windows.h's min/max macros (Multithreading/Mutex.h

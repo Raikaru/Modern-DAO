@@ -1,0 +1,12 @@
+diff --git a/include/CSCommandHandler.h b/include/CSCommandHandler.h
+index 2649670010a8181e174b10bc0bdc66969fe05ecc..e6582cc233bd1783df466235efea5328d477347a 100644
+--- a/include/CSCommandHandler.h
++++ b/include/CSCommandHandler.h
+@@ -4,7 +4,6 @@
+ #include "ChunkPool.h"
+ #include "Command.h"
+ #include "ECBase/ECDynArray.h"
+-#include <windows.h>
+ #undef GetObject // CDataArrays::GetObject, not wingdi.h's GetObjectA
+ #include <C2DASource.h>
+ #include "CombatAnimTable.h"

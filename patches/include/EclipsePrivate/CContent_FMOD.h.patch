@@ -1,0 +1,22 @@
+diff --git a/include/EclipsePrivate/CContent_FMOD.h b/include/EclipsePrivate/CContent_FMOD.h
+index 627b8fb86077e47ec2a9a3b0233887d9442c78a8..1651390280e0e50a6ff937b66140edd7fddc1ab1 100644
+--- a/include/EclipsePrivate/CContent_FMOD.h
++++ b/include/EclipsePrivate/CContent_FMOD.h
+@@ -4,7 +4,7 @@
+ #include <math.h>
+ #include <string.h>
+ #include <new>
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <fmod_event.hpp>
+@@ -67,7 +67,7 @@ class CContent_FMOD : public EclipsePrivate::CContent
+     virtual void GetSoundDefIndex(int *index,
+                                   ECBase::ECString &name);  // override slot 42, matched, 0x005BEFC0
+     virtual bool IsAmbientVO(const ECBase::ECString *path); // override slot 43, matched, 0x005C32D0
+-    virtual FMOD::Event *GetEvent();                        // override slot 44, matched, 0x005BEFF0
++    virtual ::dao::port::audio::EventHandle GetEvent();                        // override slot 44, matched, 0x005BEFF0
+     virtual bool SetEventProperties(EventProperties *a);
+     CContent_FMOD();
+     bool SetCallback(bool enable);

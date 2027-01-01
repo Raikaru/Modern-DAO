@@ -1,0 +1,12 @@
+diff --git a/src/Resources/AnimTbi.cpp b/src/Resources/AnimTbi.cpp
+index 9262f3480f20d55a893868415bea8fc8db53d88c..a91043e4ee31ce68580d64a86348bd8edd94de9e 100644
+--- a/src/Resources/AnimTbi.cpp
++++ b/src/Resources/AnimTbi.cpp
+@@ -21,7 +21,6 @@ bool AnimTbi::BlendKey::operator<(const BlendKey &other) const
+ // FUNCTION: 0x00A691A0 std::_Tree<std::_Tmap_traits<AnimTbi::BlendKey,float *> >::_Buynode
+ // FUNCTION: 0x00A691F0 std::_Tree<std::_Tmap_traits<AnimTbi::BlendKey,float *> >::_Buynode
+ // FUNCTION: 0x00A69230 std::_Tree<std::_Tmap_traits<AnimTbi::BlendKey,float *> >::find
+-template AnimTbi::BlendCurves::Tree::iterator AnimTbi::BlendCurves::Tree::_Mybase::find(const AnimTbi::BlendKey &);
+ 
+ // FUNCTION: 0x00A692A0 Map<AnimTbi::BlendKey,float *>::FindValue
+ 

@@ -1,0 +1,26 @@
+diff --git a/src/Resources/RIMTree.cpp b/src/Resources/RIMTree.cpp
+index be9c3c7d763f97e3cb84ab5b7ea7579b8a01e069..f12cb642d1e4be1a4225243c5b077b9e00d4846d 100644
+--- a/src/Resources/RIMTree.cpp
++++ b/src/Resources/RIMTree.cpp
+@@ -65,7 +65,8 @@ ECBase::ECString RIMTree::GetRimPath(const ECBase::ECString &name)
+     if (addinFolder.empty())
+     {
+         ECBase::ECString path = name + L".arl";
+-        const unsigned pos = ECResMan::Manager()->ResolveFilePath(&path) ? path.rfind(L".arl") : ECBase::ECString::npos;
++        const ECBase::ECString::size_type pos =
++            ECResMan::Manager()->ResolveFilePath(&path) ? path.rfind(L".arl") : ECBase::ECString::npos;
+         if (pos != ECBase::ECString::npos)
+             result = path.Left(pos) + L"\\";
+         else
+@@ -163,9 +164,8 @@ bool RIMTree::UpdateUnload()
+ // FUNCTION: 0x00A58D40
+ bool RIMTree::HasNoChildren() const
+ {
+-    unsigned n = children.map.size();
+-    _ReadWriteBarrier();
+-    return n == 0;
++    const unsigned &count = children.map.size();
++    return count == 0;
+ }
+ 
+ // FUNCTION: 0x00A58D50

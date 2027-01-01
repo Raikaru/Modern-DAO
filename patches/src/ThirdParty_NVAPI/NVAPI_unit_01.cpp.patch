@@ -1,0 +1,16 @@
+diff --git a/src/ThirdParty_NVAPI/NVAPI_unit_01.cpp b/src/ThirdParty_NVAPI/NVAPI_unit_01.cpp
+index af3e857808d8a3319e916d055e8c03019b0f68e3..a689dbd3a8881d61a1a2269c7492e5af2eed49cc 100644
+--- a/src/ThirdParty_NVAPI/NVAPI_unit_01.cpp
++++ b/src/ThirdParty_NVAPI/NVAPI_unit_01.cpp
+@@ -36,7 +36,11 @@ int __cdecl NvAPI_Initialize()
+ {
+     if (g_nvapiState.initialized)
+         return 0;
++#if defined(_WIN64)
++    HMODULE module = LoadLibraryA("nvapi64.dll");
++#else
+     HMODULE module = LoadLibraryA("nvapi.dll");
++#endif
+     int initStatus = 0;
+     g_nvapiState.status = -2;
+     if (module)

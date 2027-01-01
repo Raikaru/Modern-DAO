@@ -1,0 +1,19 @@
+diff --git a/src/ThirdParty_FaceFX/FxObject.cpp b/src/ThirdParty_FaceFX/FxObject.cpp
+index 52e8770f1472569713432e6d204ce154d0aabff9..97a158995f5daffbd7449e264403958cefe2ded7 100644
+--- a/src/ThirdParty_FaceFX/FxObject.cpp
++++ b/src/ThirdParty_FaceFX/FxObject.cpp
+@@ -24,12 +24,12 @@ FxClass *FxObject::ConstructClassDesc()
+ }
+ 
+ // FUNCTION: 0x00A12A00
+-inline FxObject::FxObject()
++FxObject::FxObject()
+ {
+ }
+ 
+ // FUNCTION: 0x00A12A10
+-inline FxObject::~FxObject()
++FxObject::~FxObject()
+ {
+ }
+ 

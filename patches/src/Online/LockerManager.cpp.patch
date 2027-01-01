@@ -1,0 +1,90 @@
+diff --git a/src/Online/LockerManager.cpp b/src/Online/LockerManager.cpp
+index cba5db08403c46b2ef5991ed261c1d9f5b53d672..fb811748456f914e19d4d55e0f34b5dc30ccffd1 100644
+--- a/src/Online/LockerManager.cpp
++++ b/src/Online/LockerManager.cpp
+@@ -4,6 +4,7 @@
+ // 0x00ACE920).
+ 
+ #include "PCH/OnlinePCH.h"
++#include "Port/Time.h"
+ #include "Math/MathEpsilon.h"
+ #include "Math/MathPi.h"
+ #include <limits>
+@@ -38,7 +39,6 @@
+ #include "Multithreading/ScopedLock.h"
+ #include "LocString.h"
+ #include <stddef.h>
+-#include <windows.h>
+ #include "ECBase/ECDynArray.h"
+ #include "ATL/CW2AEX.h"
+ #include "Fesl/ConnectionManagerImpl.h"
+@@ -68,13 +68,13 @@ extern const int kFileCreateAlways;
+ 
+ extern const unsigned int kFileOpenExisting;
+ 
+-static inline void SetInfoEntry(ECFileAccess::ImageTextInfo &info, const ECBase::ECString &key, LocString &val)
++static inline void SetInfoEntry(ECFileAccess::ImageTextInfo &info, const ECBase::ECString &key, LocString val)
+ {
+     ECBase::ECString &slot = info.map[key];
+     slot = *val.GetText();
+ }
+ 
+-static inline bool NotEqualString(ECBase::ECString &lhs, const ECBase::ECString &rhs)
++static inline bool NotEqualString(ECBase::ECString lhs, const ECBase::ECString &rhs)
+ {
+     return lhs != &rhs;
+ }
+@@ -261,7 +261,7 @@ int LockerManager::ReadChunk(LockerTransfer *transfer, int count)
+ bool LockerManager::WriteChunk(LockerTransfer *transfer, int count)
+ {
+     ECFileAccess::FileAccess *fa = transferFile;
+-    if (fa != 0 && fa->handle != INVALID_HANDLE_VALUE)
++    if (fa != 0 && fa->isOpen())
+     {
+         unsigned int n = fa->Write(transfer->buffers[transfer->bufferIndex], count, 1);
+         if (n != count)
+@@ -402,7 +402,7 @@ bool LockerManager::StartDownload()
+ 
+     transferFile =
+         new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(path), kFileAccessWrite, disposition, 2);
+-    if (transferFile == 0 || transferFile->handle == INVALID_HANDLE_VALUE)
++    if (transferFile == 0 || !transferFile->isOpen())
+     {
+         ECBase::ECString error(*LocString(0x5b699).GetText());
+         OnlineDebugOutput(0, error.ToNarrow().c_str());
+@@ -418,7 +418,7 @@ bool LockerManager::StartDownload()
+ 
+     currentOperation = 3;
+     transfer.total = directory->files[request.state].info.fileSize;
+-    transfer.startTime = GetTickCount();
++    transfer.startTime = ::dao::port::Time::ticks();
+     DirtySDK::LockerApiStartDownload(transfer.api, request.state);
+     ECBase::ECString message, name;
+     name.AssignUtf8(directory->files[request.state].info.fileName);
+@@ -686,7 +686,7 @@ bool LockerManager::StartUpload()
+ 
+         transferFile = new ECFileAccess::FileAccess(ECFileAccess::Aliases::Get()->Path(fullPath), kFileAccessRead,
+                                                     kFileOpenExisting, 2);
+-        if (transferFile != 0 && transferFile->handle != INVALID_HANDLE_VALUE && transferFile->Size() > 0)
++        if (transferFile != 0 && transferFile->isOpen() && transferFile->Size() > 0)
+         {
+             unsigned int sz = transferFile->Size();
+             transfer.total = sz;
+@@ -767,7 +767,7 @@ bool LockerManager::StartUpload()
+     {
+         features->pendingUploadFileName = req.fileName;
+     }
+-    transfer.startTime = GetTickCount();
++    transfer.startTime = ::dao::port::Time::ticks();
+     DirtySDK::LockerApiStartUpload(transfer.api, &entry, transfer.userName, overwrite, 0);
+     return true;
+ }
+@@ -955,7 +955,7 @@ void LockerManager::FinishUpload(LockerTransfer *locker, int result)
+                 if (path.size() != 0 && kind >= 5 && kind <= 7)
+                 {
+                     ECFileAccess::JPGFileAccess jpg(path, kFileAccessReadWrite, kFileOpenExisting, 2);
+-                    if (jpg.handle != INVALID_HANDLE_VALUE)
++                    if (jpg.isOpen())
+                     {
+                         ECFileAccess::ImageTextInfo info(jpg.imageText);
+                         SetInfoEntry(info, L"Status", LocString(0x5c000));

@@ -1,0 +1,11 @@
+diff --git a/include/RequestTargetMessage.h b/include/RequestTargetMessage.h
+index be1b644d0f3866388c8f35c50e460204e17c996e..7eb65e1eec43d8b963a4e6ed0628f70598ade1fa 100644
+--- a/include/RequestTargetMessage.h
++++ b/include/RequestTargetMessage.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Messages/GameMessage.h"
+-#include <windows.h>
+ #include <new>
+ namespace Messages { struct ClassInfo; }
+ 

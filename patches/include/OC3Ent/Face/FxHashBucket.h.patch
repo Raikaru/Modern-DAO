@@ -1,0 +1,21 @@
+diff --git a/include/OC3Ent/Face/FxHashBucket.h b/include/OC3Ent/Face/FxHashBucket.h
+index 1e1baf76f4be05816eb4326d020578a8e5615a80..95f391ee68ed671e616d34955c423e08fb3bec12 100644
+--- a/include/OC3Ent/Face/FxHashBucket.h
++++ b/include/OC3Ent/Face/FxHashBucket.h
+@@ -16,13 +16,13 @@ template <class T> struct FxHashBucketStorage : FxArrayFields<T>
+ {
+     explicit FxHashBucketStorage(unsigned length)
+     {
+-        Initialize(length);
++        this->Initialize(length);
+     }
+ 
+     ~FxHashBucketStorage()
+     {
+-        FxArray<T>::DestroyRange(data, data + count);
+-        ReleaseStorage();
++        FxArray<T>::DestroyRange(this->data, this->data + this->count);
++        this->ReleaseStorage();
+     }
+ };
+ 

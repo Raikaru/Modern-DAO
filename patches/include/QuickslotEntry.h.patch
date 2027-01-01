@@ -1,0 +1,11 @@
+diff --git a/include/QuickslotEntry.h b/include/QuickslotEntry.h
+index c5ecf54a7ff3f1f7fc77ba94d49973d0f68e15e6..3fffce35e1fe8bd67aeb2c0a42c5f6437ae338a3 100644
+--- a/include/QuickslotEntry.h
++++ b/include/QuickslotEntry.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ 
+-#include <windows.h>
+ #include "ECBase/ECString.h"
+ #include "CResRef.h"
+ #include "ResRef.h"

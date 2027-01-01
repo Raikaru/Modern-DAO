@@ -1,0 +1,18 @@
+diff --git a/include/D3DDriver/ShaderMetadata.h b/include/D3DDriver/ShaderMetadata.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f786fa78a8a5b11b4d80f62abaaec0bf1d1f0c18
+--- /dev/null
++++ b/include/D3DDriver/ShaderMetadata.h
+@@ -0,0 +1,12 @@
++#pragma once
++#include <d3dx9shader.h>
++
++#if defined(DAO_LINUX_ENGINE)
++// The native reader bounds every CTAB offset by the shader size from D3D9.
++HRESULT readShaderMetadata(const DWORD *tokens, unsigned bytes, ID3DXConstantTable **out);
++#else
++inline HRESULT readShaderMetadata(const DWORD *tokens, unsigned, ID3DXConstantTable **out)
++{
++    return D3DXGetShaderConstantTable(tokens, out);
++}
++#endif

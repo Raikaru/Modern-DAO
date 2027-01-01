@@ -1,0 +1,59 @@
+diff --git a/src/App/CClientOptions.cpp b/src/App/CClientOptions.cpp
+index 7369f0c8b038ec0cdbb472159f8f32d9c4a56dd6..430692aeb63805efe8843feeb48bee757eda715a 100644
+--- a/src/App/CClientOptions.cpp
++++ b/src/App/CClientOptions.cpp
+@@ -38,7 +38,7 @@
+ #include "Diagnostics.h"
+ #include "Renderer/Renderer.h"
+ #include "KeyTexts.h"
+-#include <shlobj.h>
++#include "Port/LocationProvider.h"
+ #include "SmartData/AttributeFormatters.h"
+ #include "String/String.h"
+ 
+@@ -383,13 +383,6 @@ void CClientOptions::ApplyVideoSelections()
+ 
+ typedef std::pair<int, int> Resolution;
+ 
+-template <> inline void std::pair<int, int>::swap(std::pair<int, int> &right)
+-{
+-    std::pair<int, int> tmp = *this;
+-    *this = right;
+-    right = tmp;
+-}
+-
+ typedef SmartData::Attribute<int> IntAttribute;
+ 
+ typedef SmartData::Attribute<ECBase::ECString> StringAttribute;
+@@ -1192,14 +1185,26 @@ CClientOptions::CClientOptions()
+     Observe(&swapMouseButtons);
+ 
+     settingsDirectory.Assign(L".\\");
+-    wchar_t pathBuf[MAX_PATH];
+-    HRESULT result = SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, pathBuf);
+-    if (result == S_OK)
++    // Both architectures honor -writedir. Keep LastPlayedGame and the
++    // settings in the same isolated profile as the save slots.
++    EclipseGame *game = GetEclipseGame();
++    if (game && game->writeDirectory.size())
+     {
+-        settingsDirectory.Assign(pathBuf);
++        const auto absolute = ::dao::port::paths::absolute(game->writeDirectory.c_str());
++        settingsDirectory = absolute.empty() ? game->writeDirectory : ECBase::ECString(absolute.c_str());
+         if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
+-        {
+             settingsDirectory.append(L"\\");
++    }
++    else
++    {
++        const auto documents = ::dao::port::paths::documents();
++        if (!documents.empty())
++        {
++            settingsDirectory.Assign(documents.c_str());
++            if (PathCharacter(settingsDirectory, settingsDirectory.size() - 1) != L'\\')
++            {
++                settingsDirectory.append(L"\\");
++            }
+         }
+     }
+     settingsDirectory = settingsDirectory + L"BioWare\\Dragon Age\\Settings\\";

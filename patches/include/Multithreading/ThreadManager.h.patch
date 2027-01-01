@@ -1,0 +1,21 @@
+diff --git a/include/Multithreading/ThreadManager.h b/include/Multithreading/ThreadManager.h
+index c5b3780f273b57648be324bf85514b7ccfff41c3..f1d2fe16e14939f5f240fb6e14c64e2059326faa 100644
+--- a/include/Multithreading/ThreadManager.h
++++ b/include/Multithreading/ThreadManager.h
+@@ -1,4 +1,7 @@
+ #pragma once
++#ifdef DAO_LINUX_ENGINE
++#include <atomic>
++#endif
+ 
+ #include "ECBase/ECDynArray.h"
+ #include "Multithreading/Event.h"
+@@ -46,5 +49,8 @@ class ThreadManager
+     Event event;                                  // +0x60
+     bool shuttingDown;                            // +0x64
+     bool started;                                 // +0x65
++#ifdef DAO_LINUX_ENGINE
++    std::atomic<bool> draining{false};
++#endif
+ };
+ } // namespace Multithreading

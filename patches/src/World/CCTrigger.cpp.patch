@@ -1,0 +1,12 @@
+diff --git a/src/World/CCTrigger.cpp b/src/World/CCTrigger.cpp
+index a667330facfb8865a3eb549badfdcd3a9416a662..05c2d34ac60bc8f9d9c130f548f6e916c7896769 100644
+--- a/src/World/CCTrigger.cpp
++++ b/src/World/CCTrigger.cpp
+@@ -34,7 +34,6 @@
+ #include "CExoGFF.h"
+ #include "Gff4/Template.h"
+ #include "SoundManager.h"
+-#include <windows.h>
+ #include "CGameObject.h"
+ #include "dao_vc8_intrin.h"
+ #include "Gff4/TypeWord.h"

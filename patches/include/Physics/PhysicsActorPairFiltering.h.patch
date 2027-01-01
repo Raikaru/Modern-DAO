@@ -1,0 +1,12 @@
+diff --git a/include/Physics/PhysicsActorPairFiltering.h b/include/Physics/PhysicsActorPairFiltering.h
+index 447825e8e5fa2fb7a7db928813e16fc3d0742cd8..2a540ca290dbf5d6abd3f2800a3eae6285608b85 100644
+--- a/include/Physics/PhysicsActorPairFiltering.h
++++ b/include/Physics/PhysicsActorPairFiltering.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ 
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxPhysics.h>

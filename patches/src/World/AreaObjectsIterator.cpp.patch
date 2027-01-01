@@ -1,0 +1,12 @@
+diff --git a/src/World/AreaObjectsIterator.cpp b/src/World/AreaObjectsIterator.cpp
+index bda629284aac92af10a5bcf1631ed4d08ea81833..b70cdbb9a9aaa2bb7bf04250d40d0438f4dc451f 100644
+--- a/src/World/AreaObjectsIterator.cpp
++++ b/src/World/AreaObjectsIterator.cpp
+@@ -14,7 +14,6 @@
+ #include "SmartData/Attribute.h"
+ #include "CGameObject.h"
+ #include "Graphics/ISceneInstance.h"
+-#include <windows.h>
+ #include <xmmintrin.h>
+ #include "EclipseGame.h"
+ #include "Eclipse/IGraphicsInternal.h"

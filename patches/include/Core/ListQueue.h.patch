@@ -1,0 +1,20 @@
+diff --git a/include/Core/ListQueue.h b/include/Core/ListQueue.h
+index b7f9c0bd2622cedfbc12e133e9f3fc0a657b6634..dfded10517d8e88fbb34f1bd576d769c76c67f11 100644
+--- a/include/Core/ListQueue.h
++++ b/include/Core/ListQueue.h
+@@ -78,13 +78,13 @@ template <class T> ListQueue<T> &ListQueue<T>::operator=(const ListQueue &other)
+ 
+ template <class T> void ListQueue<T>::DeleteAll()
+ {
+-    for (iterator it = begin(); it != end(); ++it)
++    for (auto it = this->begin(); it != this->end(); ++it)
+     {
+         T value = *it;
+         if (value)
+             delete value;
+     }
+-    clear();
++    this->clear();
+ }
+ 
+ template <class T> T ListQueue<T>::PopFront()

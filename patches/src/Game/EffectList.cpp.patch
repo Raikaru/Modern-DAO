@@ -1,0 +1,13 @@
+diff --git a/src/Game/EffectList.cpp b/src/Game/EffectList.cpp
+index 09206046ca5bbde58b5bc16e2e2f6766b3d7f115..a1f4518ae8ab939e7c6fdde77e7876995bf16017 100644
+--- a/src/Game/EffectList.cpp
++++ b/src/Game/EffectList.cpp
+@@ -15,7 +15,7 @@
+ #include <stddef.h>
+ #include "Gff4/FieldIds.h"
+ 
+-inline const ECBase::ECDynArray<CGameEffect *> &EffectList::GetEffects()
++const ECBase::ECDynArray<CGameEffect *> &EffectList::GetEffects()
+ {
+     return effects;
+ }

@@ -1,0 +1,52 @@
+diff --git a/src/Animation/ModelAnimation.cpp b/src/Animation/ModelAnimation.cpp
+index f8428d0ed8bcdccdc832e7163d0b59dc526b26f1..82dd14b6664c47ca86a151969c9a1189683974ab 100644
+--- a/src/Animation/ModelAnimation.cpp
++++ b/src/Animation/ModelAnimation.cpp
+@@ -94,7 +94,7 @@ struct EventOutSlot
+ 
+ } // namespace
+ 
+-static inline void *operator new(size_t, EventOutSlot slot) throw()
++inline void *operator new(size_t, EventOutSlot slot) throw()
+ {
+     return slot.ptr;
+ }
+@@ -130,12 +130,6 @@ struct SampledEvent
+         Gff4::Field *field = key.GetTemplateView(&lookup.view)->GetFieldByIndex(0);
+         time = key.ReadDouble(field, &time);
+     }
+-
+-    __forceinline void Emit(unsigned owner, const wchar_t *nodeName)
+-    {
+-        AnimationEvent *event = new AnimationEvent(owner, nodeName, time, key.GetString(), key.GetId());
+-        Animation::AnimationManager::Get()->AddEvent(event, key.GetTarget());
+-    }
+ };
+ 
+ } // namespace
+@@ -186,7 +180,11 @@ int Animation::ModelAnimation::SweepEvents(unsigned int owner, const wchar_t *no
+                 if (!(elapsed <= distance))
+                     break;
+                 if (emit)
+-                    sample.Emit(owner, nodeName);
++                {
++                    AnimationEvent *event =
++                        new AnimationEvent(owner, nodeName, sample.time, sample.key.GetString(), sample.key.GetId());
++                    AnimationManager::Get()->AddEvent(event, sample.key.GetTarget());
++                }
+                 lastIndex = index;
+                 index += direction;
+             }
+@@ -209,7 +207,11 @@ int Animation::ModelAnimation::SweepEvents(unsigned int owner, const wchar_t *no
+                 if (!(elapsed <= distance))
+                     break;
+                 if (emit)
+-                    sample.Emit(owner, nodeName);
++                {
++                    AnimationEvent *event =
++                        new AnimationEvent(owner, nodeName, sample.time, sample.key.GetString(), sample.key.GetId());
++                    AnimationManager::Get()->AddEvent(event, sample.key.GetTarget());
++                }
+                 lastIndex = index;
+                 index += direction;
+             }

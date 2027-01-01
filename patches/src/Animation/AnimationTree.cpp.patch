@@ -1,0 +1,80 @@
+diff --git a/src/Animation/AnimationTree.cpp b/src/Animation/AnimationTree.cpp
+index 5e54aafc43e21eb591e7639d99a383b8a55a786c..282deb2361f503b8835898796474c66cae023183 100644
+--- a/src/Animation/AnimationTree.cpp
++++ b/src/Animation/AnimationTree.cpp
+@@ -128,12 +128,16 @@ ModelAnimationTree::Entry::Entry(const Entry &other) : Multithreading::SynchSafe
+ // FUNCTION: 0x00811F70
+ const wchar_t *Animation::AnimationTree::GetNodeName(unsigned int index)
+ {
++#if defined(DAO_LINUX_ENGINE)
++    return nodeNames[index];
++#else
+     const int offset = nodes[index].nameOffset;
+     if (offset == -1)
+     {
+         return 0;
+     }
+-    return Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(nameBase, offset);
++    return Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
++#endif
+ }
+ 
+ // FUNCTION: 0x00811FA0
+@@ -144,7 +148,7 @@ const wchar_t *Animation::AnimationTree::GetNodeClipName(unsigned int index)
+     {
+         return 0;
+     }
+-    return Gff4::StructReader::ListPointer::EntriesAt<wchar_t>(nameBase, offset);
++    return Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
+ }
+ 
+ // FUNCTION: 0x00811FD0 std::_Allocate<Animation::ModelAnimationTree::Entry>
+@@ -156,6 +160,9 @@ void Animation::AnimationTree::GetMemoryFootprint(int *bytes, int *other)
+     *other = 0;
+     *bytes += sizeof(*this);
+     *bytes += nodeCount * sizeof(*clips);
++#if defined(DAO_LINUX_ENGINE)
++    *bytes += nodeNames.capacity() * sizeof(nodeNames[0]);
++#endif
+     if (source.resource != 0)
+     {
+         *bytes += source.Size();
+@@ -272,6 +279,14 @@ void Animation::AnimationTree::Load(Gff4::StructReader *gff)
+     nodeCount = Gff4::ListCount(list);
+ 
+     clips = new Multithreading::SynchSafePointer<ModelAnimation>[nodeCount];
++#if defined(DAO_LINUX_ENGINE)
++    nodeNames.resize(nodeCount);
++    for (unsigned int i = 0; i < nodeCount; ++i)
++    {
++        const int offset = nodes[i].nameOffset;
++        nodeNames[i] = offset == -1 ? nullptr : Gff4::StructReader::ListPointer::StringAt(nameBase, offset);
++    }
++#endif
+ 
+     AnimationManager *manager = AnimationManager::Get();
+     for (unsigned int i = 0; i < nodeCount; ++i)
+@@ -307,6 +322,9 @@ Animation::ModelAnimationTree *Animation::AnimationTree::CreateInstance()
+ {
+     ModelAnimationTree *tree = new ModelAnimationTree();
+     tree->entries.Resize(nodeCount);
++#ifdef DAO_LINUX_ENGINE
++    tree->scheduledNodes.reserve(nodeCount);
++#endif
+     for (unsigned int i = 0; i < nodeCount; ++i)
+     {
+         ModelAnimationTree::Entry &entry = tree->entries[i];
+@@ -315,9 +333,13 @@ Animation::ModelAnimationTree *Animation::AnimationTree::CreateInstance()
+         entry.alive = nodes[i].childCount > 0;
+         if (entry.alive)
+         {
++            tree->ScheduleNode(i);
+             entry.tween.SetImmediate(1.0f);
+         }
+     }
+     tree->treeDefinition = this;
+     return tree;
+ }
++
++#include "Multithreading/SynchSafePointerBodies.h"
++template Multithreading::SynchSafePointer<Animation::AnimationTree>::~SynchSafePointer();

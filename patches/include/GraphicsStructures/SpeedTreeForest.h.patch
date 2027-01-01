@@ -1,0 +1,32 @@
+diff --git a/include/GraphicsStructures/SpeedTreeForest.h b/include/GraphicsStructures/SpeedTreeForest.h
+index 7408ad939b6596914e4c9e92b506b73064c9a5e9..cb5ebb1de69a91e4b5fa823455f98a8ad073c128 100644
+--- a/include/GraphicsStructures/SpeedTreeForest.h
++++ b/include/GraphicsStructures/SpeedTreeForest.h
+@@ -1,4 +1,8 @@
+ #pragma once
++#ifdef DAO_SPEEDTREE_BATCH
++#include "Port/Vegetation.h"
++#include <vector>
++#endif
+ // GraphicsStructures::SpeedTreeForest: one forest of SpeedTree models, drawn as
+ // a renderable node (vftable 0x00AF740C, 0x600 bytes, built by BuildTreeForests
+ // 0x005CBE40 through the constructor 0x00535BB0).
+@@ -78,7 +82,11 @@ class SpeedTreeForest : public Graphics::IRenderableNode
+     bool TryDrawStaticBillboards(Renderer::RenderContext *context);                // 0x00533360
+     void UpdateCameraMoved();                                                      // 0x0052E520
+     void UpdateLightProbe();                                                       // 0x00531FA0
++#ifdef DAO_SPEEDTREE_BATCH
++    void UpdateGroupLods(ModelGroup *group, std::vector<::dao::port::vegetation::DetailRequest<SpeedTreeInstance>> &queries);
++#else
+     void UpdateGroupLods(ModelGroup *group);                                       // 0x00536010
++#endif
+     void UpdateLods();                                                             // 0x00536390
+     void UpdateVisibility();                                                       // 0x00536430
+ 
+@@ -122,6 +130,3 @@ class SpeedTreeForest : public Graphics::IRenderableNode
+     }
+ };
+ } // namespace GraphicsStructures
+-
+-// Free functions defined in SpeedTreeForest.cpp, declared here once for all users.
+-void *__stdcall FMODMemoryAllocCallback(unsigned int, unsigned int);

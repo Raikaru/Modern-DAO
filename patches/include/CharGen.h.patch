@@ -1,0 +1,12 @@
+diff --git a/include/CharGen.h b/include/CharGen.h
+index ce15f9cd066865a89339e8cc9951399cc2e3c583..ff3bd24d68f327c505992bac7bc1835127ce4364 100644
+--- a/include/CharGen.h
++++ b/include/CharGen.h
+@@ -9,4 +9,7 @@ namespace CharGen
+ void PreloadRims(); // 0x007B1740
+ void WaitForRims(); // 0x007B17E0
+ void ReleaseRims(); // 0x007B1880
++#ifdef DAO_LINUX_ENGINE
++void ReleasePreloadedCharacters();
++#endif
+ } // namespace CharGen

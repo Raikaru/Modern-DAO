@@ -1,0 +1,14 @@
+diff --git a/src/ThirdParty_FaceFX/FxArchiveStoreMemoryNoCopy.cpp b/src/ThirdParty_FaceFX/FxArchiveStoreMemoryNoCopy.cpp
+index b4ae377429c510d3b362ab6ad2bd1ac66f930f0e..867e53fae8f093220edfdfa2f4203fb1e075e341 100644
+--- a/src/ThirdParty_FaceFX/FxArchiveStoreMemoryNoCopy.cpp
++++ b/src/ThirdParty_FaceFX/FxArchiveStoreMemoryNoCopy.cpp
+@@ -59,7 +59,8 @@ int OC3Ent::Face::FxArchiveStoreMemoryNoCopy::vf20()
+ 
+ unsigned OC3Ent::Face::FxArchiveStoreMemoryNoCopy::GetKind()
+ {
+-    return 0x14;
++    // FxArchive uses this value to return the store to the correct size class.
++    return sizeof(*this);
+ }
+ 
+ // FUNCTION: 0x00A1C480

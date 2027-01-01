@@ -1,0 +1,40 @@
+diff --git a/src/ThirdParty_FaceFX/FxFaceGraph.cpp b/src/ThirdParty_FaceFX/FxFaceGraph.cpp
+index 9c7bbaf8769749652e25612c40fda7889f3f419d..2ced88b326b360e33399e0af1d6b3dc4429b5733 100644
+--- a/src/ThirdParty_FaceFX/FxFaceGraph.cpp
++++ b/src/ThirdParty_FaceFX/FxFaceGraph.cpp
+@@ -76,7 +76,7 @@ void CopyGraphNodeGroup(FxFaceGraphNodeGroup *destination, const FxFaceGraphNode
+ template <class T> inline void FxArray<T>::Clear()
+ {
+     FxArray empty;
+-    Swap(empty);
++    this->Swap(empty);
+ }
+ 
+ // FUNCTION: 0x00A15860
+@@ -136,7 +136,7 @@ template <> FxArchive &FxArray<FxFaceGraphNode *>::Serialize(FxArchive &archive)
+         for (unsigned i = 0; i < length; ++i)
+             archive << pending.data[i];
+         pending.count = length;
+-        Swap(pending);
++        this->Swap(pending);
+     }
+     return archive;
+ }
+@@ -149,7 +149,7 @@ template <> void FxArray<FxFaceGraphNodeGroup>::Reserve(unsigned length)
+         FxArray pending(length);
+         while (pending.count < count)
+             AppendCopy(pending, data[pending.count]);
+-        Swap(pending);
++        this->Swap(pending);
+     }
+ }
+ 
+@@ -164,7 +164,7 @@ template <> void FxArray<FxFaceGraphNodeGroup>::PushBack(const FxFaceGraphNodeGr
+             AppendCopy(replacement, data[replacement.count]);
+         CopyGraphNodeGroup(replacement.data + replacement.count, item);
+         ++replacement.count;
+-        Swap(replacement);
++        this->Swap(replacement);
+     }
+     else
+     {

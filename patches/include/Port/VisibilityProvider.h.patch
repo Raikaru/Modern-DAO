@@ -1,0 +1,13 @@
+diff --git a/include/Port/VisibilityProvider.h b/include/Port/VisibilityProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fd000110f0783e29abe4d45afd7bf3b6ca8a878
+--- /dev/null
++++ b/include/Port/VisibilityProvider.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "Port/Visibility.h"
++#if defined(DAO_VISIBILITY_PROVIDER_HEADER)
++#include DAO_VISIBILITY_PROVIDER_HEADER
++#else
++#include "Port/Providers/UmbraView.h"
++#endif

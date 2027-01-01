@@ -1,0 +1,48 @@
+diff --git a/src/Rendering/D3DVertexShader.cpp b/src/Rendering/D3DVertexShader.cpp
+index 5f6f48047f515a383d3e7852a0e384b524484ac4..91a9c3855e38154ba3cad45e78f2fc7031f6b91c 100644
+--- a/src/Rendering/D3DVertexShader.cpp
++++ b/src/Rendering/D3DVertexShader.cpp
+@@ -4,6 +4,7 @@
+ // FLAGS: /O2 /Ob1 /Oy /GS /EHsc /Gy /GF /MT /GR /IC:/toolchains/dxsdk-nov2007/x/Include
+ #include "PCH/GraphicsPCH.h"
+ #include <d3dx9shader.h>
++#include "D3DDriver/ShaderMetadata.h"
+ #include "D3DDriver/D3DGraphicsDriver.h"
+ #include "D3DDriver/D3DVertexShader.h"
+ #include "D3DDriver/ShaderConstantTable.h"
+@@ -168,6 +169,7 @@ D3DDriver::D3DVertexShader::D3DVertexShader(const ECBase::ECString &file, const
+                                &compiledBytecode, &errors, &table);
+     if (errors)
+         errors->Release();
++    if (!table || !compiledBytecode) return;
+     params.ReadParameters(table);
+     table->Release();
+     dev->CreateVertexShader(static_cast<const DWORD *>(compiledBytecode->GetBufferPointer()), &shader);
+@@ -182,14 +184,19 @@ D3DDriver::D3DVertexShader::D3DVertexShader(const DWORD *bytecode, IDirect3DDevi
+     shader = 0;
+     compiledBytecode = 0;
+     unk1C = false;
+-    dev->CreateVertexShader(bytecode, &shader);
+-    ID3DXConstantTable *table;
+-    D3DXGetShaderConstantTable(bytecode, &table);
+-    ShaderConstantTable::ReadConstants(table, &constants);
+-    params.ReadParameters(table);
+-    table->Release();
+-    unsigned int size;
+-    shader->GetFunction(0, &size);
++    bytecodeCopy = nullptr;
++    if (FAILED(dev->CreateVertexShader(bytecode, &shader)) || !shader) return;
++    unsigned size = 0;
++    if (FAILED(shader->GetFunction(nullptr, &size)) || !size) return;
++    ID3DXConstantTable *table = nullptr;
++    if (SUCCEEDED(readShaderMetadata(bytecode, size, &table)))
++    {
++        ShaderConstantTable::ReadConstants(table, &constants);
++        params.ReadParameters(table);
++        table->Release();
++    }
++    else
++        fprintf(stderr, "Invalid Vertex shader metadata (%u bytes)\n", size);
+     DWORD *dst = static_cast<DWORD *>(::operator new(size));
+     memcpy(dst, bytecode, size);
+     bytecodeCopy = dst;

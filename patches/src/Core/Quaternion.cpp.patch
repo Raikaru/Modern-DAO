@@ -1,0 +1,70 @@
+diff --git a/src/Core/Quaternion.cpp b/src/Core/Quaternion.cpp
+index 317b241bdd0fcf0ae374fd0fb7ed533ca83579fb..d57f2835f3ca536fca3d9a7ec843293abee8749e 100644
+--- a/src/Core/Quaternion.cpp
++++ b/src/Core/Quaternion.cpp
+@@ -119,8 +119,10 @@ Quaternion *Quaternion::Multiply(Quaternion *out, const Quaternion &a, const Qua
+     return out;
+ }
+ 
+-template <class R, class V> static __forceinline void RotateXYZ(R &r, const Quaternion *q, const V *v)
++// FUNCTION: 0x004CB6D0
++template <class V> V *Quaternion::RotateVector(V *out, const Quaternion *q, const V *v)
+ {
++    Vector3 r;
+     float xx = q->x * q->x;
+     float yy = q->y * q->y;
+     float zz = q->z * q->z;
+@@ -133,13 +135,6 @@ template <class R, class V> static __forceinline void RotateXYZ(R &r, const Quat
+     r.x = v->x * (1.0 - (zz + yy) * 2.0) + (yx - zw) * 2.0 * v->y + (wy + zx) * 2.0 * v->z;
+     r.y = (1.0 - (zz + xx) * 2.0) * v->y + (yx + zw) * 2.0 * v->x + (zy - wx) * 2.0 * v->z;
+     r.z = v->x * ((zx - wy) * 2.0) + (wx + zy) * 2.0 * v->y + (1.0 - (xx + yy) * 2.0) * v->z;
+-}
+-
+-// FUNCTION: 0x004CB6D0
+-template <class V> V *Quaternion::RotateVector(V *out, const Quaternion *q, const V *v)
+-{
+-    Vector3 r;
+-    RotateXYZ(r, q, v);
+     memcpy(out, &r, sizeof(r));
+     return out;
+ }
+@@ -151,7 +146,18 @@ template Math::Vector4f *Quaternion::RotateVector(Math::Vector4f *, const Quater
+ Math::Vector4f *Quaternion::RotateVector(Math::Vector4f *out, const Quaternion *q, const Vector3 *v)
+ {
+     Vector3 r;
+-    RotateXYZ(r, q, v);
++    float xx = q->x * q->x;
++    float yy = q->y * q->y;
++    float zz = q->z * q->z;
++    float yx = q->y * q->x;
++    float zx = q->z * q->x;
++    float wx = q->w * q->x;
++    float zy = q->z * q->y;
++    float wy = q->w * q->y;
++    float zw = q->z * q->w;
++    r.x = v->x * (1.0 - (zz + yy) * 2.0) + (yx - zw) * 2.0 * v->y + (wy + zx) * 2.0 * v->z;
++    r.y = (1.0 - (zz + xx) * 2.0) * v->y + (yx + zw) * 2.0 * v->x + (zy - wx) * 2.0 * v->z;
++    r.z = v->x * ((zx - wy) * 2.0) + (wx + zy) * 2.0 * v->y + (1.0 - (xx + yy) * 2.0) * v->z;
+     memcpy(out, &r, sizeof(r));
+     return out;
+ }
+@@ -160,7 +166,18 @@ Math::Vector4f *Quaternion::RotateVector(Math::Vector4f *out, const Quaternion *
+ Math::Float4 *Quaternion::RotateVector4(Math::Float4 *out, const Quaternion *q, const Math::Float4 *v)
+ {
+     Math::Float4 r;
+-    RotateXYZ(r, q, v);
++    float xx = q->x * q->x;
++    float yy = q->y * q->y;
++    float zz = q->z * q->z;
++    float yx = q->y * q->x;
++    float zx = q->z * q->x;
++    float wx = q->w * q->x;
++    float zy = q->z * q->y;
++    float wy = q->w * q->y;
++    float zw = q->z * q->w;
++    r.x = v->x * (1.0 - (zz + yy) * 2.0) + (yx - zw) * 2.0 * v->y + (wy + zx) * 2.0 * v->z;
++    r.y = (1.0 - (zz + xx) * 2.0) * v->y + (yx + zw) * 2.0 * v->x + (zy - wx) * 2.0 * v->z;
++    r.z = v->x * ((zx - wy) * 2.0) + (wx + zy) * 2.0 * v->y + (1.0 - (xx + yy) * 2.0) * v->z;
+     r.w = v->w;
+     memcpy(out, &r, sizeof(r));
+     return out;

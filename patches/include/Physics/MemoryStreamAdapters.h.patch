@@ -1,0 +1,12 @@
+diff --git a/include/Physics/MemoryStreamAdapters.h b/include/Physics/MemoryStreamAdapters.h
+index 7e75b82567e1ad5bd963bee34f5bd9909973f3d8..da1ab568d309588d95c16b0692c277bc3af8ef33 100644
+--- a/include/Physics/MemoryStreamAdapters.h
++++ b/include/Physics/MemoryStreamAdapters.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ #include "Graphics/IMemoryFootprint.h"
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <Nx.h>

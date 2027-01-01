@@ -1,0 +1,64 @@
+diff --git a/src/ThirdParty_LogitechLCD/CEzLcdPage.cpp b/src/ThirdParty_LogitechLCD/CEzLcdPage.cpp
+index 96283e25f202655321a77a20d813ae2df7e0658b..827fc852fdc255e5f07920a4b29649c048111cc9 100644
+--- a/src/ThirdParty_LogitechLCD/CEzLcdPage.cpp
++++ b/src/ThirdParty_LogitechLCD/CEzLcdPage.cpp
+@@ -136,12 +136,12 @@ CEzLcdPage::~CEzLcdPage()
+ }
+ 
+ // FUNCTION: 0x00898360
+-CLCDBase *CEzLcdPage::GetObjectW(int handle)
++CLCDBase *CEzLcdPage::GetObjectW(CLCDBase *handle)
+ {
+     for (std::list<CLCDBase *>::iterator it = m_Objects.begin(); it != m_Objects.end(); ++it)
+     {
+         CLCDBase *object = *it;
+-        if ((int)object == handle)
++        if (object == handle)
+             return object;
+     }
+     return 0;
+@@ -149,7 +149,7 @@ CLCDBase *CEzLcdPage::GetObjectW(int handle)
+ 
+ // Sets the text of a page object when its type supports text.
+ // FUNCTION: 0x008983D0
+-int CEzLcdPage::SetText(int id, const wchar_t *text, int reset)
++int CEzLcdPage::SetText(CLCDBase *id, const wchar_t *text, int reset)
+ {
+     CLCDBase *obj = GetObjectW(id);
+     if (obj && (obj->GetObjectType() == LG_STATIC_TEXT || obj->GetObjectType() == LG_SCROLLING_TEXT))
+@@ -171,7 +171,7 @@ int CEzLcdPage::SetText(int id, const wchar_t *text, int reset)
+ }
+ 
+ // FUNCTION: 0x00898460
+-int CEzLcdPage::SetBitmap(int id, HBITMAP bitmap)
++int CEzLcdPage::SetBitmap(CLCDBase *id, HBITMAP bitmap)
+ {
+     if (bitmap != 0)
+     {
+@@ -187,7 +187,7 @@ int CEzLcdPage::SetBitmap(int id, HBITMAP bitmap)
+ 
+ // Checks an LCD object's position and sets it.
+ // FUNCTION: 0x00898490
+-int CEzLcdPage::SetOrigin(int id, int x, int y)
++int CEzLcdPage::SetOrigin(CLCDBase *id, int x, int y)
+ {
+     CLCDBase *object = GetObjectW(id);
+     SIZE size = object->GetSize();
+@@ -199,7 +199,7 @@ int CEzLcdPage::SetOrigin(int id, int x, int y)
+ }
+ 
+ // FUNCTION: 0x00898520
+-int CEzLcdPage::SetVisible(int handle, int visible)
++int CEzLcdPage::SetVisible(CLCDBase *handle, int visible)
+ {
+     CLCDBase *object = GetObjectW(handle);
+     if (object)
+@@ -211,7 +211,7 @@ int CEzLcdPage::SetVisible(int handle, int visible)
+ }
+ 
+ // FUNCTION: 0x00898550
+-int CEzLcdPage::SetText(int handle, const wchar_t *text)
++int CEzLcdPage::SetText(CLCDBase *handle, const wchar_t *text)
+ {
+     return SetText(handle, text, 0);
+ }

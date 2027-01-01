@@ -1,0 +1,10 @@
+diff --git a/include/Renderer/ADSemanticNameAffinity.h b/include/Renderer/ADSemanticNameAffinity.h
+index 8886fd8795fa7a365e2dd64a89f20cb153401c73..641345d736f6fff660e58e8a26605424cbc9c146 100644
+--- a/include/Renderer/ADSemanticNameAffinity.h
++++ b/include/Renderer/ADSemanticNameAffinity.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <windows.h>
+ 
+ #include "Renderer/IAffinityDirective.h"
+ 

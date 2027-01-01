@@ -1,0 +1,43 @@
+diff --git a/include/Multithreading/TaskGroup.h b/include/Multithreading/TaskGroup.h
+index 6ade255ba8f658b98030cb0e2a7d7ec5c197b38e..7b3e3bfc9e183c90ab02a5d0fbad8d7477fca581 100644
+--- a/include/Multithreading/TaskGroup.h
++++ b/include/Multithreading/TaskGroup.h
+@@ -1,6 +1,10 @@
+ #pragma once
+ #include "Multithreading/Task.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Port/SceneBatch.h"
++#else
+ #include "Multithreading/AtomicInt.h"
++#endif
+ #include "ECBase/ECDynArray.h"
+ 
+ namespace Multithreading
+@@ -15,18 +19,25 @@ class TaskGroup : public Task
+     virtual ~TaskGroup();                       // slot 0, 0x004D7E40 (scalar deleting)
+     virtual void RunInline();                   // slot 1, 0x004D7CA0
+     virtual int Execute(float dt);              // slot 2, 0x004D7D40
++#ifndef DAO_LINUX_ENGINE
+     virtual Task *RemoveFromQueue(TaskQueue *queue); // slot 3, 0x004D7E60
+     virtual int GetStageCount();                // slot 4, 0x0045F4E0: tasks.size() (folded)
++#endif
+     virtual const wchar_t *GetName();           // slot 5, 0x004D7E30: L"TaskGroup"
+ 
+-    void RunNextTask(); // 0x004D7C40
+     void Wait();        // 0x004D7CD0
+-    void Begin();       // 0x004D7D60
++    void Submit();
+ 
++#ifdef DAO_LINUX_ENGINE
++    ::dao::port::SceneBatch batch;
++#else
++    void RunNextTask(); // 0x004D7C40
++    void Begin();       // 0x004D7D60
+     bool queueRemovalAcknowledged;    // +0x18
+     bool removedFromQueue;            // +0x19
+     AtomicInt nextTaskIndex;          // +0x1C
+     AtomicInt outstandingTaskCount;   // +0x20
++#endif
+     ECBase::ECDynArray<Task *> tasks; // +0x24
+ };
+ } // namespace Multithreading

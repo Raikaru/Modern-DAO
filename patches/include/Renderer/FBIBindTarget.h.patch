@@ -1,0 +1,11 @@
+diff --git a/include/Renderer/FBIBindTarget.h b/include/Renderer/FBIBindTarget.h
+index d1a0cdd618fd25a121b03bc903456ada7145398a..4ebd3378a61db05ef28b24db4cda043160025523 100644
+--- a/include/Renderer/FBIBindTarget.h
++++ b/include/Renderer/FBIBindTarget.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Renderer/FrameBufferInstruction.h"
+-#include <windows.h>
+ 
+ namespace Graphics
+ {

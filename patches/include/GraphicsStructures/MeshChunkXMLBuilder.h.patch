@@ -1,0 +1,10 @@
+diff --git a/include/GraphicsStructures/MeshChunkXMLBuilder.h b/include/GraphicsStructures/MeshChunkXMLBuilder.h
+index 4e488a11c6b69813ea417285700b1d37589ddbdc..b4fd303c7aa23bfedc6f18178b97655710dd34ac 100644
+--- a/include/GraphicsStructures/MeshChunkXMLBuilder.h
++++ b/include/GraphicsStructures/MeshChunkXMLBuilder.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <windows.h>
+ #include <vector>
+ #include "ECBase/ECString.h"
+ #include "Gff4/TemplateView.h"

@@ -1,0 +1,24 @@
+diff --git a/include/Graphics/MaterialObjectInstance.h b/include/Graphics/MaterialObjectInstance.h
+index 27a7ccf15e2c9442ab74127e3e6774448ecd50fd..367f89041aad883a4136bfbb77967db34328c326 100644
+--- a/include/Graphics/MaterialObjectInstance.h
++++ b/include/Graphics/MaterialObjectInstance.h
+@@ -10,6 +10,9 @@
+ #include "ECBase/ECDynArray.h"
+ #include "Map.h"
+ #include <utility>
++#ifdef DAO_LINUX_ENGINE
++#include "Port/MaterialBindings.h"
++#endif
+ 
+ namespace ECBase
+ {
+@@ -211,6 +214,9 @@ class MaterialObjectInstance : public IMemoryFootprint
+     Map<unsigned int, FloatProvider *> floatProviders;                               // +0x8C
+     Map<unsigned int, MatrixProvider *> matrixProviders;                             // +0xA0
+     MaterialStateOverride stateOverride;                                             // +0xB4 (0x004F51B8)
++#ifdef DAO_LINUX_ENGINE
++    dao::port::MaterialBindings bindings;
++#endif
+ };
+ 
+ } // namespace Graphics

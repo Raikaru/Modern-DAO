@@ -1,0 +1,15 @@
+diff --git a/src/Animation/AnimationManager.cpp b/src/Animation/AnimationManager.cpp
+index fa652911f5338e3789dd566421895764fd3699ed..391942e41576a7fa8019c4c55aeb9f70b6ada6b0 100644
+--- a/src/Animation/AnimationManager.cpp
++++ b/src/Animation/AnimationManager.cpp
+@@ -249,8 +249,8 @@ bool Animation::AnimationManager::ListTreeClips(const ECBase::ECString &treeName
+             const AnimationTree::Node &node = treeNodes[i];
+             if (node.clipOffset != -1)
+             {
+-                clipNames->push_back(ListPointer::EntriesAt<wchar_t>(strings, node.clipOffset));
+-                nodeNames->push_back(ListPointer::EntriesAt<wchar_t>(strings, node.nameOffset));
++                clipNames->push_back(ListPointer::StringAt(strings, node.clipOffset));
++                nodeNames->push_back(ListPointer::StringAt(strings, node.nameOffset));
+             }
+         }
+         result = true;

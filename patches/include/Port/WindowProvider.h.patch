@@ -1,0 +1,15 @@
+diff --git a/include/Port/WindowProvider.h b/include/Port/WindowProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b96f961f978413a3561a5d8d57576f5444148aab
+--- /dev/null
++++ b/include/Port/WindowProvider.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include "Port/Window.h"
++#if defined(DAO_WINDOW_PROVIDER_HEADER)
++#include DAO_WINDOW_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsDisplay.h"
++#else
++#error Define DAO_WINDOW_PROVIDER_HEADER to select a window backend.
++#endif

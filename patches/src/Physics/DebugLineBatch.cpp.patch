@@ -1,0 +1,12 @@
+diff --git a/src/Physics/DebugLineBatch.cpp b/src/Physics/DebugLineBatch.cpp
+index e1c47d4cde92f36f7b466ecf41d763063f208b91..70f149aec417096a474221bdcb58b8a00944e9ba 100644
+--- a/src/Physics/DebugLineBatch.cpp
++++ b/src/Physics/DebugLineBatch.cpp
+@@ -15,7 +15,6 @@
+ #include "GraphicsStructures/VertexElement.h"
+ #include "Renderer/VertexStreamList.h"
+ #include "D3DDriver/D3DGraphicsDriverManager.h"
+-#include <windows.h>
+ #include "Math/Vector4f.h"
+ #include "Math/Vector3f.h"
+ #include "dao_x87.h"

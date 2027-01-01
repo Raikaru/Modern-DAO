@@ -1,0 +1,15 @@
+diff --git a/include/ECBase/ECString.h b/include/ECBase/ECString.h
+index 463ccb2bf8b22fbee970a55b194400ab177b5f9d..a7951d8e518542d4246f9e6b498e79a10fcc64b6 100644
+--- a/include/ECBase/ECString.h
++++ b/include/ECBase/ECString.h
+@@ -50,8 +50,8 @@ class ECString : public PoolString
+     size_type find(wchar_t ch, size_type offset) const;            // 0x004C1000
+     BaseString &replace(size_type offset, size_type count,
+                         const ECString &value); // 0x004C2F70
+-    unsigned rfind(const wchar_t *text) const;  // 0x004C1030
+-    unsigned rfind(wchar_t ch) const;           // 0x004C1070
++    size_type rfind(const wchar_t *text) const;  // 0x004C1030
++    size_type rfind(wchar_t ch) const;           // 0x004C1070
+     // The two-argument find_*_of: ECString's own, out of line in its object right after rfind (callers keep the
+     // string's address escaped across them; the stock in-class members would inline).
+     using BaseString::find_first_not_of;

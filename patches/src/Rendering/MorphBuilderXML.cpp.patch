@@ -1,0 +1,37 @@
+diff --git a/src/Rendering/MorphBuilderXML.cpp b/src/Rendering/MorphBuilderXML.cpp
+index c55bad0300e3d1736c108256da0ff2f3cc0aaa87..bef68814fab64c072321d78dcc4f8813ea82d691 100644
+--- a/src/Rendering/MorphBuilderXML.cpp
++++ b/src/Rendering/MorphBuilderXML.cpp
+@@ -1,7 +1,8 @@
++#include "PCH/GraphicsPCH.h"
++#include "Port/Simd.h"
+ // MorphBuilderXML.cpp: the original translation unit 0x00587D50..0x00589CAF (tools/tu_map.py),
+ // functions in exe order (tools/tu_restore.py).
+ 
+-#include "PCH/GraphicsPCH.h"
+ #include "GraphicsStructures/DeclUsage.h"
+ #include "GraphicsStructures/MorphBuilderXML.h"
+ 
+@@ -153,7 +154,7 @@ void GraphicsStructures::TransformBuilder::ApplyToMatrix(Math::Matrix4x4f &matri
+         Math::Vector4f values;
+         unsigned n = size();
+         for (unsigned i = 0; i < n; ++i)
+-            values.v.m128_f32[i] = TransformBuilder_data[i];
++            ::dao::port::lanes(values.v)[i] = TransformBuilder_data[i];
+         Math::VectorUA4f q(&values.x);
+         rotation.x = q.x;
+         rotation.y = q.y;
+@@ -207,12 +208,7 @@ XMLParser3000::XMLNodeBuilder *GraphicsStructures::MaterialObjectInstancePropert
+         list[attributeMap->size() * 2] = 0;
+         if (!attributeMap->empty())
+         {
+-            // The end iterator points to the VC8 list sentinel. Its successor is the first attribute.
+-            Online::NameValueMap::iterator end = attributeMap->end();
+-            const Online::NameValueMap::_Mylist *listOwner =
+-                static_cast<const Online::NameValueMap::_Mylist *>(end._Mycont);
+-            Online::NameValueMap::iterator first(end._Mynode()->_Next, listOwner);
+-            Online::NameValueMap::Cursor cursor(first, true);
++            Online::NameValueMap::Cursor cursor(attributeMap->begin(), true);
+             const wchar_t **output = list;
+             do
+             {

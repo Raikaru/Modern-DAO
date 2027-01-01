@@ -1,0 +1,11 @@
+diff --git a/include/CharGenSelectClassMessage.h b/include/CharGenSelectClassMessage.h
+index 5ec6e83c16cf75e77654de50ac6feff97ec1fcf8..08e38d225e602a6660896dfedbd264e3c4e5cf46 100644
+--- a/include/CharGenSelectClassMessage.h
++++ b/include/CharGenSelectClassMessage.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Messages/GameMessage.h"
+-#include <windows.h>
+ namespace Messages { struct ClassInfo; }
+ class CharGenSelectClassMessage : public Messages::GameMessage
+ {

@@ -1,0 +1,48 @@
+diff --git a/include/Port/Providers/WindowsPool.h b/include/Port/Providers/WindowsPool.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7548785c414ab7f42e1dbf4ed0f520715c6cc9ea
+--- /dev/null
++++ b/include/Port/Providers/WindowsPool.h
+@@ -0,0 +1,42 @@
++#pragma once
++#include <cstddef>
++#include <windows.h>
++
++namespace dao { namespace port { namespace memory {
++// The legacy pool owns the region. The temporary reservation owns just
++// the heap lock and must work before the game's allocator has started.
++class Reservation
++{
++    HANDLE heap = nullptr;
++
++  public:
++    Reservation() noexcept
++    {
++        const auto process = ::GetProcessHeap();
++        if (process && ::HeapLock(process))
++            heap = process;
++    }
++    Reservation(const Reservation &) = delete;
++    Reservation &operator=(const Reservation &) = delete;
++    ~Reservation() { unlock(); }
++    explicit operator bool() const noexcept { return heap != nullptr; }
++    void *reserve(std::size_t bytes) noexcept
++    {
++        return heap && bytes ? ::HeapAlloc(heap, 0, bytes) : nullptr;
++    }
++    void unlock() noexcept
++    {
++        if (heap)
++        {
++            ::HeapUnlock(heap);
++            heap = nullptr;
++        }
++    }
++};
++inline void release(void *address) noexcept
++{
++    if (address)
++        ::HeapFree(::GetProcessHeap(), 0, address);
++}
++inline void debug(const wchar_t *message) noexcept { ::OutputDebugStringW(message); }
++}}} // namespace dao::port::memory

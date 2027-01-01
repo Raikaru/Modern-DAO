@@ -1,0 +1,11 @@
+diff --git a/src/Rendering/ObjectNodeCrustBlueprint.cpp b/src/Rendering/ObjectNodeCrustBlueprint.cpp
+index 484bc2efc89e522315490d731e6cb88025dfad32..42665d0ad0287bb57ede8af4a544cf7d020fcd1e 100644
+--- a/src/Rendering/ObjectNodeCrustBlueprint.cpp
++++ b/src/Rendering/ObjectNodeCrustBlueprint.cpp
+@@ -109,5 +109,5 @@ GraphicsStructures::ObjectNode *GraphicsStructures::ObjectNodeCrustBlueprint::In
+ // the exe folds this trivial body with bytes b890010000c3 (0x005B0A90)
+ unsigned int GraphicsStructures::ObjectNodeCrustBlueprint::GetNodeSize()
+ {
+-    return 400;
++    return sizeof(ObjectNodeCrust);
+ }

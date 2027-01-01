@@ -1,0 +1,13 @@
+diff --git a/src/GUI/GUIScene.cpp b/src/GUI/GUIScene.cpp
+index 64298245c0dd94e64a1365a427f054b65bd58ac5..4511cb3171c547ac864a7a6725da4998e44b98df 100644
+--- a/src/GUI/GUIScene.cpp
++++ b/src/GUI/GUIScene.cpp
+@@ -80,7 +80,7 @@ GUI::GUIScene::~GUIScene()
+ }
+ 
+ // FUNCTION: 0x00A55A70
+-inline void GUI::GUIScene::OnNotify(void *message)
++void GUI::GUIScene::OnNotify(void *message)
+ {
+     if (message == &cached)
+     {

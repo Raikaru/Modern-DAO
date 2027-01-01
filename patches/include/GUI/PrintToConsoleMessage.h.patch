@@ -1,0 +1,12 @@
+diff --git a/include/GUI/PrintToConsoleMessage.h b/include/GUI/PrintToConsoleMessage.h
+index 9a707caedc1c15ca971c329a86f0d48cb4b60307..c6ec8c4acd2221a6400a92266d64c761bbc04400 100644
+--- a/include/GUI/PrintToConsoleMessage.h
++++ b/include/GUI/PrintToConsoleMessage.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "GUI/GUIMessage.h"
+ #include "ECBase/ECString.h"
+-#include <windows.h>
+ namespace Messages
+ {
+ struct ClassInfo;

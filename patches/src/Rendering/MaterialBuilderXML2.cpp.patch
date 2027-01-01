@@ -1,0 +1,227 @@
+diff --git a/src/Rendering/MaterialBuilderXML2.cpp b/src/Rendering/MaterialBuilderXML2.cpp
+index d57569453a7f1c13f8e6b23b8cb333b01a86067b..a4b05347bef23f8d74cf8aea797d5b1388ceb5b0 100644
+--- a/src/Rendering/MaterialBuilderXML2.cpp
++++ b/src/Rendering/MaterialBuilderXML2.cpp
+@@ -585,6 +585,8 @@ void Graphics::MaterialEffectParamTemp::Build()
+         Renderer::ProcessFBEffectRequests();
+         fb = Renderer::FindFrameBufferEffect(effectID);
+     }
++    if (!fb)
++        return;
+     Renderer::FrameBufferResource *res = fb->FindResource(resourceID);
+     fb->SetEnabled(true);
+     if (res != 0)
+@@ -1316,6 +1318,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+     }
+     MaterialBuilderTemp *child = stack[stack.size() - 1];
+     MaterialTemp *materialNode;
++    MaterialSemanticTemp *semantic;
++    MaterialLogicTemp *logic;
++    MaterialLogicTestTemp *logicTest;
++    MaterialTechniqueTemp *technique;
++    MaterialPassTemp *pass;
++    MaterialParamTemp *artParam;
++    MaterialInternalParamTemp *internalParam;
++    MaterialEffectParamTemp *effect;
++    MaterialRequiredStreamTemp *stream;
++    MaterialEffectStageTemp *stage;
++    MaterialParamSetRef *setRef;
+     if (TryGetElement(child, MaterialElement, materialNode))
+     {
+         materialNode->Build();
+@@ -1325,21 +1338,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+         }
+         delete child;
+         built = true;
+-        goto finish;
+     }
+-    MaterialSemanticTemp *semantic;
+-    if (TryGetElement(child, SemanticElement, semantic))
++    else if (TryGetElement(child, SemanticElement, semantic))
+     {
+         semantic->Build();
+         MaterialTemp *materialParent;
+         if (TryGetElement(*stack.At(stack.size() - 2), MaterialElement, materialParent))
+             materialParent->AddSemantic(semantic);
+         else
+-            goto discard;
+-        goto finish;
++            delete child;
+     }
+-    MaterialLogicTemp *logic;
+-    if (TryGetElement(child, LogicElement, logic))
++    else if (TryGetElement(child, LogicElement, logic))
+     {
+         logic->Build();
+         MaterialBuilderTemp *parent = *stack.At(stack.size() - 2);
+@@ -1350,21 +1359,17 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+         else if (TryGetElement(parent, LogicElement, logicParent))
+             logicParent->AddPass(logic);
+         else
+-            goto discard;
+-        goto finish;
++            delete child;
+     }
+-    MaterialLogicTestTemp *logicTest;
+-    if (TryGetElement(child, LogicTestElement, logicTest))
++    else if (TryGetElement(child, LogicTestElement, logicTest))
+     {
+         logicTest->Build();
+         MaterialLogicTemp *logicParent;
+         if (TryGetElement(*stack.At(stack.size() - 2), LogicElement, logicParent))
+             logicParent->AddTestFlags(logicTest->GetTestFlags());
+         delete child;
+-        goto finish;
+     }
+-    MaterialTechniqueTemp *technique;
+-    if (TryGetElement(child, TechniqueElement, technique))
++    else if (TryGetElement(child, TechniqueElement, technique))
+     {
+         technique->Build();
+         MaterialLogicTemp *logicParent;
+@@ -1372,10 +1377,8 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+             logicParent->SetTechnique(technique);
+         else
+             delete child;
+-        goto finish;
+     }
+-    MaterialPassTemp *pass;
+-    if (TryGetElement(child, PassElement, pass))
++    else if (TryGetElement(child, PassElement, pass))
+     {
+         pass->Build();
+         MaterialTechniqueTemp *techniqueParent;
+@@ -1383,15 +1386,14 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+             techniqueParent->AddPass(pass);
+         else
+             delete child;
+-        goto finish;
+     }
+-    MaterialParamTemp *artParam;
+-    if (TryGetElement(child, ArtParameterElement, artParam))
++    else if (TryGetElement(child, ArtParameterElement, artParam))
+     {
+         artParam->Build();
+         MaterialBuilderTemp *parent = *stack.At(stack.size() - 2);
+         MaterialParamSetTemp *parameterSetParent;
+         MaterialPassTemp *passParent;
++        bool rejected = false;
+         if (TryGetElement(parent, PassElement, passParent))
+         {
+             if (artParam->GetParam())
+@@ -1400,21 +1402,22 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+                 delete child;
+             }
+             else
+-                goto discard;
++                rejected = true;
+         }
+         else if (TryGetElement(parent, ParameterSetElement, parameterSetParent))
+             parameterSetParent->AddParam(artParam);
+         else
+-            goto discard;
+-        goto finish;
++            rejected = true;
++        if (rejected)
++            delete child;
+     }
+-    MaterialInternalParamTemp *internalParam;
+-    if (TryGetElement(child, InternalParameterElement, internalParam))
++    else if (TryGetElement(child, InternalParameterElement, internalParam))
+     {
+         internalParam->Build();
+         MaterialBuilderTemp *parent = *stack.At(stack.size() - 2);
+         MaterialParamSetTemp *parameterSetParent;
+         MaterialPassTemp *passParent;
++        bool rejected = false;
+         if (TryGetElement(parent, PassElement, passParent))
+         {
+             if (internalParam->GetParam())
+@@ -1423,16 +1426,16 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+                 delete child;
+             }
+             else
+-                goto discard;
++                rejected = true;
+         }
+         else if (TryGetElement(parent, ParameterSetElement, parameterSetParent))
+             parameterSetParent->AddInternalParam(internalParam);
+         else
+-            goto discard;
+-        goto finish;
++            rejected = true;
++        if (rejected)
++            delete child;
+     }
+-    MaterialEffectParamTemp *effect;
+-    if (TryGetElement(child, EffectParameterElement, effect))
++    else if (TryGetElement(child, EffectParameterElement, effect))
+     {
+         effect->Build();
+         MaterialPassTemp *passParent;
+@@ -1446,38 +1449,31 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+                 passParent->AddParam(art, false);
+             delete child;
+         }
+-        goto finish;
+     }
+-    MaterialRequiredStreamTemp *stream;
+-    if (TryGetElement(child, RequiredStreamElement, stream))
++    else if (TryGetElement(child, RequiredStreamElement, stream))
+     {
+         stream->Build();
+         MaterialPassTemp *passParent;
+         if (TryGetElement(*stack.At(stack.size() - 2), PassElement, passParent))
+             passParent->AddRequiredStream(*stream->GetName());
+         delete child;
+-        goto finish;
+     }
+-    MaterialEffectStageTemp *stage;
+-    if (TryGetElement(child, EffectStageElement, stage))
++    else if (TryGetElement(child, EffectStageElement, stage))
+     {
+         stage->Build();
+         MaterialPassTemp *passParent;
+         if (TryGetElement(*stack.At(stack.size() - 2), PassElement, passParent))
+             passParent->AddEffectStage(stage->name);
+         delete child;
+-        goto finish;
+     }
+-    if (child->GetKind() & ParameterSetElement)
++    else if (child->GetKind() & ParameterSetElement)
+     {
+         child->Build();
+         MaterialBuilderTemp *parent = *stack.At(stack.size() - 2);
+         if (parent->GetKind() & MaterialElement)
+             paramSets.push_back(static_cast<MaterialParamSetTemp *>(child));
+-        goto finish;
+     }
+-    MaterialParamSetRef *setRef;
+-    if (TryGetElement(child, ParameterSetRefElement, setRef))
++    else if (TryGetElement(child, ParameterSetRefElement, setRef))
+     {
+         setRef->Build();
+         MaterialPassTemp *passParent;
+@@ -1501,21 +1497,15 @@ void Graphics::MaterialBuilderXML2::EndElement(const wchar_t *name)
+             }
+         }
+         delete child;
+-        goto finish;
+     }
++    else
+     {
+         child = *stack.At(stack.size() - 1);
+         child->Build();
+         delete child;
+     }
+ 
+-finish:
+     stack.RemoveAt(stack.size() - 1);
+-    return;
+-
+-discard:
+-    delete child;
+-    goto finish;
+ }
+ 
+ // FUNCTION: 0x0050CF00

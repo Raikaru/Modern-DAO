@@ -1,0 +1,147 @@
+diff --git a/src/World/CCArea.cpp b/src/World/CCArea.cpp
+index 5496e9763a843ec936f75e59ba6954a9b739b84c..2220a9299add11b17be41723af3c0e7117fe7022 100644
+--- a/src/World/CCArea.cpp
++++ b/src/World/CCArea.cpp
+@@ -11,6 +11,9 @@
+ #include "ECBase/ECStringHashParams.h"
+ #include "ECBase/ECHashMap.h"
+ #include "CCArea.h"
++#ifdef _WIN64
++#include "Physics/StaticPhysicsStream.h"
++#endif
+ #include "CAIEvent.h"
+ #include "ObjectTimer.h"
+ #include "SoundManager.h"
+@@ -18,7 +21,6 @@
+ #include "CClientExoApp.h"
+ #include "CGameObjectArray.h"
+ #include "CGameObject.h"
+-#include <windows.h>
+ #include "ECFileAccess/FileAccess.h"
+ #include "Graphics/ISceneInstance.h"
+ #include "Physics/IPhysicsScene.h"
+@@ -344,18 +346,6 @@ void __cdecl AddObjectNameField(Gff4::Template *builder, Gff4::RootedFile *regis
+ 
+ extern const unsigned char kObjectTypeTrigger;
+ 
+-static __forceinline Math::Vector4f *MakeSideVector(Math::Vector4f &dir, Math::Vector4f &fwd)
+-{
+-    // The forward vector goes in the storage reserved for the normalized side vector.
+-    Vector3::Normalized(&fwd, &dir);
+-    const Vector3f &(*const unitZ)() = &Vector3f::UnitZ; // called out of line here, as in CProjectileCollision
+-    const Vector3f &up = unitZ();
+-    dir.x = fwd.y * up.z - fwd.z * up.y;
+-    dir.y = fwd.z * up.x - fwd.x * up.z;
+-    dir.z = fwd.x * up.y - fwd.y * up.x;
+-    return &dir;
+-}
+-
+ template <> MinimapLink *ECBase::ECDynArray<MinimapLink>::At(unsigned int index);
+ 
+ typedef WStringMap<float> PresetWeights;
+@@ -806,7 +796,7 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
+                 ECBase::ECString path = layout->layoutName + L".bin";
+                 unsigned int size = 0;
+                 ECFileAccess::FileAccess file(path, kFileAccessRead, kFileOpenExisting, 2);
+-                if (file.handle != INVALID_HANDLE_VALUE)
++                if (file.isOpen())
+                 {
+                     file.Read(&size, 4, 1);
+                     if (size != 0)
+@@ -814,8 +804,14 @@ void CCArea::LoadStaticPhysicsFile(const Math::Vector4f *position)
+                         void *buf = ::operator new(size);
+                         if (buf != 0)
+                         {
++#ifdef _WIN64
++                            if (size >= 16 && file.Read(buf, 1, size) == size &&
++                                Physics::StaticStream::Read(buf) == size)
++                                physics->LoadStaticPhysics(buf, false);
++#else
+                             file.Read(buf, 1, size);
+                             physics->LoadStaticPhysics(buf, 0);
++#endif
+                             ::operator delete(buf);
+                         }
+                     }
+@@ -1452,7 +1448,14 @@ bool Combat::LineOfSight(CCObject *source, CCObject *target, unsigned int ignore
+             {
+                 dir.v = _mm_sub_ps(target->position.v, source->position.v);
+                 Math::Vector4f n;
+-                Vector3::Normalized(&n, MakeSideVector(dir, n));
++                // The forward vector goes in the storage reserved for the normalized side vector.
++                Math::Vector4f &forward = n;
++                Vector3::Normalized(&forward, &dir);
++                const Vector3f &up = Vector3f::UnitZ();
++                dir.x = forward.y * up.z - forward.z * up.y;
++                dir.y = forward.z * up.x - forward.x * up.z;
++                dir.z = forward.x * up.y - forward.y * up.x;
++                Vector3::Normalized(&n, &dir);
+                 CCCombatData *data = creature->combatData;
+                 float off = data->RangedSightOffset(&creature->equipment);
+                 dir.x = n.x * off;
+@@ -1838,7 +1841,14 @@ bool CCArea::LoadLevelPhysics(Resources *resource)
+         Resources physics = Resources::Find(file, kReadPriorityHigh);
+         if (physics.resource)
+         {
++#ifdef _WIN64
++            void *bytes = physics.Data();
++            const int size = physics.Size();
++            if (bytes && size >= 16 && Physics::StaticStream::Read(bytes) == unsigned(size))
++                scene->GetPhysicsScene(0)->LoadStaticPhysics(bytes, true);
++#else
+             scene->GetPhysicsScene(0)->LoadStaticPhysics(physics.Data(), true);
++#endif
+         }
+     }
+     return true;
+@@ -4235,8 +4245,8 @@ void CCArea::RebuildCreatureTree()
+             treeLeavesByX.push_back(n);
+         }
+     }
+-    std::sort(std::_Checked_base(treeLeavesByX.begin()), std::_Checked_base(treeLeavesByX.end()), CompareByX());
+-    std::sort(std::_Checked_base(treeLeavesByY.begin()), std::_Checked_base(treeLeavesByY.end()), CompareByY());
++    std::sort(treeLeavesByX.begin(), treeLeavesByX.end(), CompareByX());
++    std::sort(treeLeavesByY.begin(), treeLeavesByY.end(), CompareByY());
+     if (treeLeavesByY.InlineSize())
+     {
+         IKDNode **px = treeLeavesByX.Begin();
+@@ -4912,7 +4922,7 @@ inline Messages::ClassInfo *CCArea::GetClassInfo()
+ }
+ 
+ // FUNCTION: 0x006898D0
+-inline unsigned int CCArea::GetObjectType()
++inline uintptr_t CCArea::GetObjectType()
+ {
+     return objectType;
+ }
+@@ -4959,7 +4969,11 @@ inline EffectList *CCArea::GetEffectList()
+ }
+ 
+ // FUNCTION: 0x00689AA0
++#if defined(DAO_LINUX_ENGINE)
++int SEffectsHolder::CreateVisual(VisualEffectParams *, int, int, const Math::Vector4f *, const Math::Vector4f *)
++#else
+ inline int SEffectsHolder::CreateVisual(VisualEffectParams *, int, int, const Math::Vector4f *, const Math::Vector4f *)
++#endif
+ {
+     return -1;
+ }
+@@ -5224,8 +5238,8 @@ int CCArea::RemoveObject(unsigned int objectId)
+ // FUNCTION: 0x0068B1B0
+ int CCArea::Load()
+ {
+-    const char *areaResRef = GetResRef().ToCString();
+-    ECBase::ECString areaName(areaResRef);
++    // Copy the name before the temporary resource reference expires.
++    ECBase::ECString areaName(GetResRef().ToCString());
+     vf68();
+ 
+     ECBase::ECString display;
+@@ -5536,3 +5550,7 @@ void CCArea::RemoveVfx(int handle, bool immediate)
+ // FUNCTION: 0x00AD0E70 `dynamic initializer for 'CCArea::s_noEntry''
+ 
+ // FUNCTION: 0x00AD6E60 `dynamic atexit destructor for 'CCArea::s_noEntry''
++#if defined(DAO_LINUX_ENGINE)
++
++template bool WStringMap<unsigned int>::Contains(const ECBase::ECString &);
++#endif

@@ -1,0 +1,65 @@
+diff --git a/src/Resources/GdaStore.cpp b/src/Resources/GdaStore.cpp
+index d527bfcfe962a942b51de5d51d644a07591e48b2..e19f90fdab08cab1929ee1bb765957a64742a42d 100644
+--- a/src/Resources/GdaStore.cpp
++++ b/src/Resources/GdaStore.cpp
+@@ -2,7 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/CorePCH.h"
+-#include <windows.h>
++#include "Port/Time.h"
+ #include "GdaStore.h"
+ #include "ECBase/ECString.h"
+ #include "ECResMan/NameList.h"
+@@ -101,33 +101,6 @@ ECResMan::NameList::~NameList()
+ 
+ // FUNCTION: 0x004DFE00 std::list<ECBase::ECString>::push_front
+ 
+-// FUNCTION: 0x004DFEC0
+-template <> inline void std::list<ECBase::ECString>::merge(std::list<ECBase::ECString> &_Right)
+-{
+-    if (&_Right != this)
+-    {
+-        iterator _First1 = begin(), _Last1 = end();
+-        iterator _First2 = _Right.begin(), _Last2 = _Right.end();
+-        while (_First1 != _Last1 && _First2 != _Last2)
+-        {
+-            if (std::less<ECBase::ECString>()(*_First2, *_First1))
+-            {
+-                iterator _Mid2 = _First2;
+-                _Splice(_First1, _Right, _First2, ++_Mid2, 1);
+-                _First2 = _Mid2;
+-            }
+-            else
+-            {
+-                ++_First1;
+-            }
+-        }
+-        if (_First2 != _Last2)
+-        {
+-            _Splice(_Last1, _Right, _First2, _Last2, _Right._Mysize);
+-        }
+-    }
+-}
+-
+ // FUNCTION: 0x004E0050 stdext::_Hash<ECHashParams,int>::insert
+ // FUNCTION: 0x004E04D0 stdext::_Hash<stdext::_Hmap_traits<int,TwoDimArrayCache::Entry*> >::erase(std::list<std::pair<int const, TwoDimArrayCache::Entry *>, std::allocator<std::pair<int const, TwoDimArrayCache::Entry *> > >::_Iterator<1>, std::list<std::pair<int const, TwoDimArrayCache::Entry *>, std::allocator<std::pair<int const, TwoDimArrayCache::Entry *> > >::_Iterator<1>)
+ 
+@@ -182,7 +155,7 @@ GdaStore::~GdaStore()
+ // FUNCTION: 0x004E0BF0
+ void GdaStore::Load()
+ {
+-    Sleep(100);
++    ::dao::port::Time::delay(100);
+     DeleteIndexedTables();
+     ECResMan::NameList names((ECBase::ECString()));
+     ECResMan::Manager()->ListNames(&names, L"", L"GDA", 0, g_emptyString);
+@@ -222,7 +195,7 @@ void GdaStore::Load()
+ // FUNCTION: 0x004E0EA0
+ int GdaStore::LoadEnvironmentTables()
+ {
+-    Sleep(100);
++    ::dao::port::Time::delay(100);
+     ECResMan::NameList names((ECBase::ECString()));
+     ECResMan::Manager()->ListNames(&names, L"", L"GDA", 0, L"ENV:");
+     names.sort();

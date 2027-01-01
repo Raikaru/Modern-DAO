@@ -1,0 +1,13 @@
+diff --git a/src/Animation/Animation.cpp b/src/Animation/Animation.cpp
+index e4d1f03bfc51f3bfb547be7e6f272423e808ff31..aaebf5e3edde2a68592e39eb722898fb622a05a3 100644
+--- a/src/Animation/Animation.cpp
++++ b/src/Animation/Animation.cpp
+@@ -44,7 +44,7 @@ float *GraphicsStructures::ExportValue::GetNeutralFloat()
+ }
+ 
+ // FUNCTION: 0x00810EA0
+-inline Math::PointUA4f Math::PointUA4f::Add(const PointUA4f &other) const
++Math::PointUA4f Math::PointUA4f::Add(const PointUA4f &other) const
+ {
+     PointUA4f result;
+     result.x = other.x + x;

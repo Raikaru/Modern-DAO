@@ -1,0 +1,16 @@
+diff --git a/include/Port/ApplicationProvider.h b/include/Port/ApplicationProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3152b7962682eb82f9c57bdb78c278125e7aaf0f
+--- /dev/null
++++ b/include/Port/ApplicationProvider.h
+@@ -0,0 +1,10 @@
++#pragma once
++#include "Port/Application.h"
++
++#if defined(DAO_APPLICATION_PROVIDER_HEADER)
++#include DAO_APPLICATION_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsApplication.h"
++#else
++#error Define DAO_APPLICATION_PROVIDER_HEADER to provide dao::port::application() for this host.
++#endif

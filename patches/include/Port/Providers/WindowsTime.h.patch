@@ -1,0 +1,27 @@
+diff --git a/include/Port/Providers/WindowsTime.h b/include/Port/Providers/WindowsTime.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7beaeb2562cd7e83fc55a9835a849e4e82c98769
+--- /dev/null
++++ b/include/Port/Providers/WindowsTime.h
+@@ -0,0 +1,21 @@
++#pragma once
++#include "Port/Timing.h"
++#include <windows.h>
++
++namespace dao { namespace port {
++// Maintain the same epoch as the Windows middleware and the same scheduling
++// distinction between Sleep(0) and SwitchToThread. MSVC steady_clock uses QPC.
++struct WindowsTime : SteadyTime
++{
++    static bool counter(std::uint64_t &value) noexcept
++    {
++        LARGE_INTEGER sample{};
++        const bool ok = ::QueryPerformanceCounter(&sample) != FALSE;
++        value = static_cast<std::uint64_t>(sample.QuadPart);
++        return ok;
++    }
++    static Tick ticks() noexcept { return ::GetTickCount(); }
++    static void yield() noexcept { ::SwitchToThread(); }
++    static void delay(Tick ms) noexcept { ::Sleep(ms); }
++};
++}} // namespace dao::port

@@ -1,0 +1,25 @@
+diff --git a/include/Physics/MemoryStream.h b/include/Physics/MemoryStream.h
+index 3e2d3430699ab145c8e8c879f94f96cac7182859..e67baf37dbd25da06c10bf7c9dfa6979211c71c9 100644
+--- a/include/Physics/MemoryStream.h
++++ b/include/Physics/MemoryStream.h
+@@ -1,10 +1,9 @@
+ #pragma once
+ #include "Graphics/IMemoryFootprint.h"
+ 
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+-#include <Nx.h>
+ 
+ namespace Physics
+ {
+@@ -19,7 +18,7 @@ class MemoryStream : public Graphics::IMemoryFootprint
+     virtual ~MemoryStream();                                       // 0x00830100
+     virtual void GetMemoryFootprint(int *, int *);                 // 0x00830030
+     virtual MemoryStream *storeByte(unsigned char);                // 0x0082FF70
+-    virtual MemoryStream *storeWord(NxU16);                        // 0x0082FF90
++    virtual MemoryStream *storeWord(unsigned short);               // 0x0082FF90
+     virtual MemoryStream *storeDword(int);                         // 0x0082FFB0
+     virtual MemoryStream *storeFloat(float);                       // 0x0082FFD0
+     virtual MemoryStream *storeDouble(double);                     // 0x0082FFF0

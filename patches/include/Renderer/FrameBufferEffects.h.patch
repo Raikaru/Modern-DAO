@@ -1,0 +1,12 @@
+diff --git a/include/Renderer/FrameBufferEffects.h b/include/Renderer/FrameBufferEffects.h
+index 8532a144632acb18643c53887ea7fd7c41d13a62..94100db24dfc71d30fe35e823c956e9e1c1ee53b 100644
+--- a/include/Renderer/FrameBufferEffects.h
++++ b/include/Renderer/FrameBufferEffects.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "ECBase/ECString.h"
+ #include "Renderer/ClearColor.h"
+-#include <windows.h>
+ #include "Multithreading/ScopedLock.h"
+ #include "Graphics/IMemoryFootprint.h"
+ #include <xutility>

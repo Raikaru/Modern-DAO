@@ -1,0 +1,27 @@
+diff --git a/src/Rendering/RenderContext.cpp b/src/Rendering/RenderContext.cpp
+index d71d2deb3bc6ba5001ea6a0ad8b05c7c9884574d..a3092b7336c6dc2e12eb4bbaa3aea1994dc545cc 100644
+--- a/src/Rendering/RenderContext.cpp
++++ b/src/Rendering/RenderContext.cpp
+@@ -64,6 +64,10 @@ void Renderer::RenderContext::SetViewMatrix(const Math::Matrix4x4f &matrix)
+ {
+     cameraPositionValid = false;
+     viewMatrix = matrix;
++#ifdef DAO_LINUX_ENGINE
++    Math::Matrix4x4f::Multiply(&projectionView, &projection, &viewMatrix);
++    viewMatrix.InverseRigid(&inverseView);
++#endif
+ }
+ 
+ // ApplyCamera passes the context to 0x004656C0. GetCameraPosition preserves this component.
+@@ -92,7 +96,11 @@ Renderer::RenderContext::RenderContext()
+     currentNode = 0;
+     speedTreeInstance = 0;
+ 
++#ifdef DAO_LINUX_ENGINE
++    SetViewMatrix(*Math::Matrix4x4f::GetIdentity());
++#else
+     viewMatrix = *Math::Matrix4x4f::GetIdentity();
++#endif
+ 
+     Math::Vector4f &camera = cameraPos;
+     SetXYZ(camera, 0.0f, 0.0f, 0.0f);

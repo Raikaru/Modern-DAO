@@ -1,0 +1,104 @@
+diff --git a/src/World/WorldDatabase.cpp b/src/World/WorldDatabase.cpp
+index 4bcba33bf351dc2b031b5decccd12dba6c75cce9..1991a8cc661b47a8c531342a28f14f5b4177d067 100644
+--- a/src/World/WorldDatabase.cpp
++++ b/src/World/WorldDatabase.cpp
+@@ -5,6 +5,9 @@
+ #include "WorldDatabase.h"
+ #include "CClientExoApp.h"
+ #include "EC/GameObjectProxy.h"
++#ifdef DAO_LINUX_ENGINE
++#include <typeinfo>
++#endif
+ #include "ECResMan/ResourceSource.h"
+ #include "Resources.h"
+ #include "Gff4/FieldTypeCode.h"
+@@ -198,7 +201,7 @@ bool Resources::WaitLoaded(Resources *self)
+     {
+         do
+         {
+-            Multithreading::Yield();
++            Multithreading::YieldCurrentThread();
+             s = self->State();
+         } while (s == 1);
+     }
+@@ -396,6 +399,21 @@ bool WorldDatabase::TakeId(unsigned int id, int group)
+     return result;
+ }
+ 
++#ifdef DAO_LINUX_ENGINE
++CGameObject *WorldDatabase::CachedGameObject(unsigned id) const
++{
++    if (id == 0xffffffff)
++        return nullptr;
++    auto *proxy = activeIds.find(id);
++    // GetGameObject increments the proxy's reference count, reads its
++    // object and immediately releases it. For an ordinary live proxy
++    // those operations cancel. Preserve the release path at both limits.
++    if (!proxy || proxy->refCount == 0 || proxy->refCount == ~0u)
++        return nullptr;
++    return proxy->GetObject();
++}
++#endif
++
+ // FUNCTION: 0x004D5EB0
+ EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
+ {
+@@ -403,7 +421,13 @@ EC::WDObject *WorldDatabase::FindObject(unsigned int id, bool take)
+     {
+         return 0;
+     }
++#if defined(DAO_LINUX_ENGINE)
++    EC::WDObject *object = activeIds.find(id);
++    if (!object)
++        object = *Find(id);
++#else
+     EC::WDObject *object = *Find(id);
++#endif
+     if (object != 0)
+     {
+         bool ok;
+@@ -506,7 +530,14 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
+             id = TakeNextId(0);
+         }
+         proxy->SetId(id);
++#if defined(DAO_LINUX_ENGINE)
++        // Only exact proxies have the side-effect-free reference methods
++        // assumed by CachedGameObject. Custom subclasses use the map.
++        if (insert(std::make_pair(id, proxy)).second && typeid(*proxy) == typeid(EC::GameObjectProxy))
++            activeIds.insert(id, static_cast<EC::GameObjectProxy *>(proxy));
++#else
+         insert(std::make_pair(id, proxy));
++#endif
+         result = id;
+     }
+     return result;
+@@ -515,6 +546,9 @@ unsigned int WorldDatabase::AddObjectWithId(EC::WDObject *proxy, unsigned int as
+ // FUNCTION: 0x004D66A0
+ void WorldDatabase::DeleteAllObjects()
+ {
++#if defined(DAO_LINUX_ENGINE)
++    activeIds.clear();
++#endif
+     for (const_iterator it = begin(); it != end(); ++it)
+     {
+         delete (*it).second;
+@@ -568,6 +602,9 @@ void WorldDatabase::ReleaseObjectById(unsigned int id)
+                 object->DecrementRefCount();
+                 return;
+             }
++#if defined(DAO_LINUX_ENGINE)
++            activeIds.erase(id);
++#endif
+             erase(id);
+             delete object;
+         }
+@@ -586,6 +623,9 @@ void WorldDatabase::ReleaseObjectRef(EC::WDObject **slot)
+             return;
+         }
+         unsigned int id = (*slot)->GetId();
++#if defined(DAO_LINUX_ENGINE)
++        activeIds.erase(id);
++#endif
+         this->erase(id);
+         if (*slot != 0)
+         {

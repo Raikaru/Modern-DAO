@@ -1,0 +1,11 @@
+diff --git a/include/ProjectileCache.h b/include/ProjectileCache.h
+index c26ef9300c828b7431b4066339b2fa153f1ee1e6..ef8e6df707392c49ebc9a3cef8d5cd275d9f167e 100644
+--- a/include/ProjectileCache.h
++++ b/include/ProjectileCache.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "ECBase/ECString.h"
+-#include <windows.h>
+ 
+ #include "TwoDimArrayCache.h"
+ #include "VC8StringOperations.h"

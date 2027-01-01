@@ -1,0 +1,15 @@
+diff --git a/src/Resources/XMLBuilderBase.cpp b/src/Resources/XMLBuilderBase.cpp
+index 71cca21cd023f101a4a2222b0b4ca1c278e78f02..63d490064fcf8afdae90a64cf9d864b2d8b6691d 100644
+--- a/src/Resources/XMLBuilderBase.cpp
++++ b/src/Resources/XMLBuilderBase.cpp
+@@ -7,8 +7,8 @@
+ #include "XMLParser2/ExpatApi.h"
+ 
+ // FUNCTION: 0x008523F0
+-void XMLCALL XMLParser2::XMLBuilderBase::StartElementCallback(void *userData, const XML_Char *name,
+-                                                              const XML_Char **attrs)
++void XMLCALL XMLParser2::XMLBuilderBase::StartElementCallback(void *userData, const wchar_t *name,
++                                                              const wchar_t **attrs)
+ {
+     static_cast<IBuilder *>(userData)->StartElement(name, attrs);
+ }

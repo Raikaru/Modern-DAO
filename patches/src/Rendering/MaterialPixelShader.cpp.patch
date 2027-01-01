@@ -1,0 +1,25 @@
+diff --git a/src/Rendering/MaterialPixelShader.cpp b/src/Rendering/MaterialPixelShader.cpp
+index 0b7550b4d08094b2819081d025b6c0f88d69250b..70f59d94ecb33d5025d3351b703e1fc27cec3c72 100644
+--- a/src/Rendering/MaterialPixelShader.cpp
++++ b/src/Rendering/MaterialPixelShader.cpp
+@@ -124,3 +124,20 @@ Graphics::MaterialPixelShader::MaterialPixelShader(const ECBase::ECString *name)
+ {
+     deviceShader = 0;
+ }
++#if defined(DAO_LINUX_ENGINE)
++
++#include "Multithreading/SynchSafePointerBodies.h"
++template Multithreading::SynchSafePointer<Graphics::MaterialPixelShader>::SynchSafePointer(Graphics::MaterialPixelShader *);
++template Multithreading::SynchSafePointer<Graphics::MaterialPixelShader>::~SynchSafePointer();
++#endif
++
++#if defined(DAO_LINUX_ENGINE)
++#include "Multithreading/SynchSafePointerAssign.h"
++namespace Multithreading
++{
++template SynchSafePointer<Graphics::MaterialPixelShader> &
++SynchSafePointer<Graphics::MaterialPixelShader>::operator=(Graphics::MaterialPixelShader *);
++template SynchSafePointer<Graphics::MaterialPixelShader> &
++SynchSafePointer<Graphics::MaterialPixelShader>::operator=(const SynchSafePointer &);
++}
++#endif

@@ -1,0 +1,25 @@
+diff --git a/include/CCObject.h b/include/CCObject.h
+index af345410680a0caaa68f82ca6e2baf531c25a168..8b046ffe1b6bd823f3d2faf583a778d1eb236fb7 100644
+--- a/include/CCObject.h
++++ b/include/CCObject.h
+@@ -76,7 +76,7 @@ class CCObject : public CGameObject, public SmartData::SmartObject, public SEffe
+     virtual EffectList *GetEffectList();                        // slot 2, 0x0069A0D0
+     virtual void QueueEffectAnimation(CGameEffect *effect);     // 0x006977C0
+     virtual unsigned int Get();                                 // slot 8, 0x00639DA0 (folded: CCParty::GetOwnerId)
+-    virtual unsigned int GetObjectType();                       // 0x00699F20
++    virtual uintptr_t GetObjectType();                       // 0x00699F20
+     void GetOffscreenIndicatorPosition(long *outX, long *outY); // 0x006960C0
+     virtual void RunEffectEventScript(CScriptEvent *event);     // slot 10, 0x0069A130 (through an adjustor{112} thunk)
+     virtual ObjectTimer *GetObjectTimer();                      // 0x0069A0C0
+@@ -476,9 +476,9 @@ inline void CCObject::SetFacingAngle(float angle)
+     SetOrientation(&v);
+ }
+ 
+-inline unsigned int CCObject::GetObjectType()
++inline uintptr_t CCObject::GetObjectType()
+ {
+-    return (unsigned int)(int)GetTypeTag();
++    return reinterpret_cast<uintptr_t>(GetTypeTag());
+ }
+ 
+ inline void CCObject::PlayAnimation(unsigned int animId)

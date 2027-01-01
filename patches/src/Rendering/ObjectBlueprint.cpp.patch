@@ -1,0 +1,22 @@
+diff --git a/src/Rendering/ObjectBlueprint.cpp b/src/Rendering/ObjectBlueprint.cpp
+index b00395dff11d828f6c1dd6c3238a9c119098e74a..e29112af7f8150f841f3aff244f4e184d01a6dc0 100644
+--- a/src/Rendering/ObjectBlueprint.cpp
++++ b/src/Rendering/ObjectBlueprint.cpp
+@@ -200,7 +200,7 @@ static __forceinline void SetDefaultObjectName(GraphicsStructures::ObjectBluepri
+     {
+         ++blueprint.instanceCount;
+         name = blueprint.name;
+-        const unsigned int dot = name.find_first_of(L".", 0);
++        const ECBase::ECString::size_type dot = name.find_first_of(L".", 0);
+         if (dot != ECBase::ECString::npos)
+             name = name.CheckedSubstring(0, dot);
+         if (blueprint.instanceCount > 1)
+@@ -322,7 +322,7 @@ GraphicsStructures::Object *GraphicsStructures::ObjectBlueprint::Instantiate(con
+     ObjectNode *root = object->rootNode;
+     root->UpdateBindPose(Math::Matrix4x4f::GetIdentity());
+     if (sortExportValues)
+-        std::sort(std::_Checked_base(object->exportValues.begin()), std::_Checked_base(object->exportValues.end()),
++        std::sort(object->exportValues.begin(), object->exportValues.end(),
+                   std::less<ExportValue>());
+     return object;
+ }

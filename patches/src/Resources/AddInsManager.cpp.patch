@@ -1,0 +1,223 @@
+diff --git a/src/Resources/AddInsManager.cpp b/src/Resources/AddInsManager.cpp
+index 43c9d60aef950cece7e8b244d337c3f505da5c2e..1b492581b4ea58ece22fef42ac1170db2a1d66c3 100644
+--- a/src/Resources/AddInsManager.cpp
++++ b/src/Resources/AddInsManager.cpp
+@@ -1,6 +1,10 @@
+ // The original translation unit of the object 0x005ECA90..0x005FB800 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
++#ifdef DAO_LINUX_ENGINE
++#include <cstdio>
++#include "ECFileAccess/Aliases.h"
++#endif
+ #include "PCH/GamePCH.h"
+ #include "AddInsManager.h"
+ #include "CClientExoApp.h"
+@@ -25,7 +29,8 @@
+ #include "ECFileAccess/Aliases.h"
+ #include <tinyxml.h>
+ #include "ECResMan/ResMan.h"
+-#include <windows.h>
++#include "Port/ApplicationProvider.h"
++#include "Port/FileProvider.h"
+ #include "AddInRecord.h"
+ #include "AddInXmlEntry.h"
+ #include "CClientOptions.h"
+@@ -114,6 +119,15 @@ bool AddInsManager::AddFolderSource(const ECBase::ECString &addInName, const ECB
+             }
+         }
+     }
++#ifdef DAO_LINUX_ENGINE
++    if (flag && addInName.size())
++    {
++        const ECBase::ECString local = ECBase::ECString(L"ADDINS:") + addInName + L"\\" + subfolder;
++        const ECBase::ECString shipped = ECBase::ECString(L"BUILD_ADDINS:") + addInName + L"\\" + subfolder;
++        fprintf(stderr, "AddIns: %ls %s; local %ls; shipped %ls\n", shipped.c_str(), result ? "added" : "NOT added",
++                ECFileAccess::Aliases::Get()->Path(local).c_str(), ECFileAccess::Aliases::Get()->Path(shipped).c_str());
++    }
++#endif
+     return result;
+ }
+ 
+@@ -189,21 +203,14 @@ bool AddInsManager::MarkAddInsXmlDirty()
+ // FUNCTION: 0x005EDB20
+ bool AddInsManager::TryLock()
+ {
+-    if (addInsXmlMutex != 0)
+-    {
+-        if (WaitForSingleObject(addInsXmlMutex, 0) == 0)
+-        {
+-            return true;
+-        }
+-    }
+-    return false;
++    return addInsXmlMutex && addInsXmlMutex->tryLock();
+ }
+ 
+ // FUNCTION: 0x005EDB40
+ void AddInsManager::Unlock()
+ {
+-    if (addInsXmlMutex != 0)
+-        ReleaseMutex(addInsXmlMutex);
++    if (addInsXmlMutex)
++        addInsXmlMutex->unlock();
+ }
+ 
+ // FUNCTION: 0x005EDB60 std::vector<AddInXmlEntry>::size
+@@ -537,84 +544,25 @@ void AddInsManager::FindAddInFolder(const ECBase::ECString &name, bool *found, b
+ {
+     *found = false;
+     *hasFiles = false;
+-    ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(L"ADDINS") + name;
+     *isBuildAddIn = false;
+-
+-    WIN32_FIND_DATAW data;
+-    HANDLE handle = FindFirstFileW(path.c_str(), &data);
+-    if (handle != INVALID_HANDLE_VALUE)
+-    {
+-        DWORD error = 0;
+-        while (error != ERROR_NO_MORE_FILES)
+-        {
+-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name.EqualsNoCase(data.cFileName))
+-            {
+-                *found = true;
+-                FindClose(handle);
+-                path = ECFileAccess::Aliases::Get()->Find(L"ADDINS") + name + L"\\" + "*";
+-                handle = FindFirstFileW(path.c_str(), &data);
+-                error = 0;
+-                do
+-                {
+-                    if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0)
+-                    {
+-                        *hasFiles = true;
+-                        FindClose(handle);
+-                        return;
+-                    }
+-                    if (!FindNextFileW(handle, &data))
+-                    {
+-                        error = GetLastError();
+-                    }
+-                } while (error != ERROR_NO_MORE_FILES);
+-                FindClose(handle);
+-                break;
+-            }
+-            if (!FindNextFileW(handle, &data))
+-            {
+-                error = GetLastError();
+-            }
+-        }
+-        FindClose(handle);
+-    }
+-
+-    path = ECFileAccess::Aliases::Get()->Find(L"BUILD_ADDINS") + name;
+-    handle = FindFirstFileW(path.c_str(), &data);
+-    if (handle != INVALID_HANDLE_VALUE)
++    // An empty user directory does not mask populated build content.
++    const wchar_t *aliases[] = {L"ADDINS", L"BUILD_ADDINS"};
++    for (unsigned i = 0; i < 2; ++i)
+     {
+-        DWORD error = 0;
+-        while (error != ERROR_NO_MORE_FILES)
+-        {
+-            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name.EqualsNoCase(data.cFileName))
+-            {
+-                *found = true;
+-                *isBuildAddIn = true;
+-                FindClose(handle);
+-                path = ECFileAccess::Aliases::Get()->Find(L"BUILD_ADDINS") + name + L"\\" + "*";
+-                handle = FindFirstFileW(path.c_str(), &data);
+-                error = 0;
+-                do
+-                {
+-                    if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0)
+-                    {
+-                        *hasFiles = true;
+-                        FindClose(handle);
+-                        return;
+-                    }
+-                    if (!FindNextFileW(handle, &data))
+-                    {
+-                        error = GetLastError();
+-                    }
+-                } while (error != ERROR_NO_MORE_FILES);
+-                FindClose(handle);
+-                break;
+-            }
+-            if (!FindNextFileW(handle, &data))
+-            {
+-                error = GetLastError();
+-            }
+-        }
+-        FindClose(handle);
++        ECBase::ECString path = ECFileAccess::Aliases::Get()->Find(aliases[i]) + name;
++        bool exists = false;
++        ::dao::port::files::find(path.c_str(), [&](const ::dao::port::files::Entry &entry) {
++            if (entry.directory && name.EqualsNoCase(entry.name))
++                exists = true;
++        });
++        if (!exists)
++            continue;
++        *found = true;
++        *isBuildAddIn = i == 1;
++        path.append(L"\\*");
++        ::dao::port::files::find(path.c_str(), [&](const ::dao::port::files::Entry &) { *hasFiles = true; });
++        if (*hasFiles)
++            return;
+     }
+ }
+ 
+@@ -738,7 +686,7 @@ bool AddInsManager::CreateDefaultAddInsXml()
+     doc.Parse("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<!--   AddIn "
+               "information -->\n<AddInsList>\n</AddInsList>",
+               0, TIXML_ENCODING_UNKNOWN);
+-    FILE *fp = _wfopen(path.c_str(), L"wb");
++    FILE *fp = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
+     if (!fp || !doc.SaveFile(fp))
+     {
+         ECBase::ECString msg(L"SaveAddIns() : Failed to create new default AddIns.xml file.");
+@@ -1591,8 +1539,7 @@ AddInsManager::AddInsManager() : ECBase::ECDynArray<AddInRecord>(0), records10(0
+ {
+     hasCompletedAddInLoad = 0;
+     isAddInsXmlDirty = 0;
+-    addInsXmlMutex = 0;
+-    addInsXmlMutex = CreateMutexW(0, 0, L"DragonAgeAddInsXML");
++    addInsXmlMutex = ::dao::port::openMutex(L"DragonAgeAddInsXML");
+ }
+ 
+ // FUNCTION: 0x005F9070
+@@ -1657,7 +1604,7 @@ void AddInsManager::ReleaseAllResources()
+     }
+ 
+     entries20.Clear(false);
+-    CloseHandle(addInsXmlMutex);
++    addInsXmlMutex.reset();
+ }
+ 
+ // FUNCTION: 0x005FA090
+@@ -1667,7 +1614,7 @@ bool AddInsManager::SaveAddIns()
+     bool result = false;
+     ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
+     TiXmlDocument doc;
+-    FILE *file = _wfopen(path.c_str(), L"rb");
++    FILE *file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Read);
+     if (file)
+     {
+         result = doc.LoadFile(file, TIXML_ENCODING_UNKNOWN);
+@@ -1718,7 +1665,7 @@ bool AddInsManager::SaveAddIns()
+                     }
+                 }
+             }
+-            file = _wfopen(path.c_str(), L"wb");
++            file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Write);
+             if (!file || !doc.SaveFile(file))
+             {
+                 ECString diagnostic(L"SaveAddIns() : Failed to save AddIns.xml file.");
+@@ -1826,7 +1773,7 @@ bool AddInsManager::LoadAddIns()
+ 
+     ECString path = ECFileAccess::Aliases::Get()->Find(L"OPTIONS") + L"AddIns.xml";
+     TiXmlDocument document;
+-    FILE *file = _wfopen(path.c_str(), L"rb");
++    FILE *file = ::dao::port::files::openStream(path.c_str(), ::dao::port::files::Mode::Read);
+     if (file)
+     {
+         result = document.LoadFile(file, TIXML_ENCODING_UNKNOWN);

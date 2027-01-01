@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_Scaleform/GFxShape.cpp b/src/ThirdParty_Scaleform/GFxShape.cpp
+index 0e2f69f33bf10b91a6a34d6bd40563a34bd87d45..9b065dd5fd109c630edcea9faefd19b873d38696 100644
+--- a/src/ThirdParty_Scaleform/GFxShape.cpp
++++ b/src/ThirdParty_Scaleform/GFxShape.cpp
+@@ -3132,7 +3132,7 @@ GFxPathPacker::GFxPathPacker()
+ }
+ 
+ // FUNCTION: 0x0094CA80
+-inline bool GFxConstShapeNoStyles::DefPointTestLocal(const GPointF &pt, bool testShape, const GFxCharacter *pinst) const
++bool GFxConstShapeNoStyles::DefPointTestLocal(const GPointF &pt, bool testShape, const GFxCharacter *pinst) const
+ {
+     return PointTestLocal(pt, testShape, pinst);
+ }

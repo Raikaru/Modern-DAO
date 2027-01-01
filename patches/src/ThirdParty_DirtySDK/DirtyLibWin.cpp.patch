@@ -1,0 +1,12 @@
+diff --git a/src/ThirdParty_DirtySDK/DirtyLibWin.cpp b/src/ThirdParty_DirtySDK/DirtyLibWin.cpp
+index 4ce582bff02f901ced9a967d36952836bd65eca0..e7672e8d54b861d2017f7b3e1f5a79531d5c1351 100644
+--- a/src/ThirdParty_DirtySDK/DirtyLibWin.cpp
++++ b/src/ThirdParty_DirtySDK/DirtyLibWin.cpp
+@@ -2,7 +2,6 @@
+ #include "DirtySDK/NetCrit.h"
+ #include "DirtySDK/Net.h"
+ #include <windows.h>
+-#include "TickCount.h"
+ 
+ namespace DirtySDK
+ {

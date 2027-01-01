@@ -1,0 +1,13 @@
+diff --git a/include/Renderer/FBEclipseResource.h b/include/Renderer/FBEclipseResource.h
+index e5e6d00a35799430b3069e0ba67c8ed06212aafc..e09893a56efe71e1dc168e99064d29b495901e79 100644
+--- a/include/Renderer/FBEclipseResource.h
++++ b/include/Renderer/FBEclipseResource.h
+@@ -15,7 +15,7 @@ class FBEclipseResource : public FrameBufferResource
+     static bool IsRegistered(ECBase::ECString *key);
+     int engineValue;
+     float value;
+-    int range[2];
++    float range[2];
+     unsigned char held;
+ };
+ } // namespace Renderer

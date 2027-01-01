@@ -1,0 +1,129 @@
+diff --git a/src/Physics/PhysicsWorld.cpp b/src/Physics/PhysicsWorld.cpp
+index 329163db476c9109896db939a76ea9c3a948e96f..add5b385d3a4cc4484ac06d6f9f2765dd2f89177 100644
+--- a/src/Physics/PhysicsWorld.cpp
++++ b/src/Physics/PhysicsWorld.cpp
+@@ -1,14 +1,22 @@
+ // The original translation unit of the object 0x00837090..0x00837640 (tools/tu_map.py), functions in exe order.
+ 
+ #include "PCH/PhysicsPCH.h"
++#include "Port/PhysicsSettings.h"
+ #include "Physics/IPhysicsWorld.h"
+ #define NOMINMAX
+-#include <windows.h>
+ #ifndef WIN32
+ #define WIN32
+ #endif
++#ifndef DAO_ENGINE_BOX3D
+ #include <NxPhysics.h>
++#endif
+ #include "Physics/PhysicsWorld.h"
++#include "CClientOptions.h"
++#include "Gff4/StructReader.h"
++#include "Gff4/FieldIds.h"
++#if defined(DAO_ENGINE_BOX3D) || defined(_WIN64)
++#include "Physics/StaticPhysicsStream.h"
++#endif
+ #include "Physics/PhysicsScene.h"
+ #include "Physics/PhysicsManager.h"
+ #include "Physics/PhysicsObject.h"
+@@ -18,6 +26,35 @@
+ #include "ECBase/ECDynArray.h"
+ #include <limits>
+ 
++extern CClientOptions *g_ClientOptions;
++
++// FUNCTION: 0x00822B10
++void Physics::PhysicsScene::LoadEnvStatPhys(Gff4::StructReader *in)
++{
++    if (g_ClientOptions->debugOptions.useOptimizedPhysics.Get())
++    {
++        Gff4::Field *gridField = FindField(*in, Gff4::FieldId::AreaGridArea);
++        if (!gridField)
++            return;
++        Gff4::StructReader gridArea = in->GetStructField(gridField);
++        Gff4::Field *physicsField = FindField(gridArea, Gff4::FieldId::EnvStatPhys);
++        if (!physicsField)
++            return;
++        Gff4::StructReader staticPhysics = gridArea.GetStructField(physicsField);
++        Gff4::StructReader::ListPointer list;
++        void *data = 0;
++        staticPhysics.GetListReaderById(&list, Gff4::FieldId::EnvStatPhysData);
++        unsigned int offset = list.offset;
++        if (list.data != 0 && offset != 0xffffffffu)
++            data = Gff4::StructReader::ListPointer::EntriesAt<unsigned char>(list.data, offset);
++#if defined(DAO_ENGINE_BOX3D) || (defined(_WIN64) && (NX_SDK_VERSION_NUMBER == 283 || NX_SDK_VERSION_NUMBER == 284))
++        if (!data || list.Count() < 16 || StaticStream::Read(data) != list.Count())
++            return;
++#endif
++        this->LoadStaticPhysics(data, false);
++    }
++}
++
+ // FUNCTION: 0x00837090 Physics::IPhysicsWorld::~IPhysicsWorld
+ 
+ // FUNCTION: 0x008370A0 Physics::IPhysicsWorld::`scalar deleting destructor'
+@@ -85,8 +122,8 @@ void Physics::PhysicsWorld::UpdateDebugLines(IPhysicsScene *scene)
+             mgr->GetDebugRenderable(idx, &cnt, &a, &b);
+             if (cnt > 0)
+                 batch->AddLines(cnt, a, b);
+-            mgr->Unlock();
+         }
++        mgr->Unlock();
+     }
+ }
+ 
+@@ -113,6 +150,7 @@ void Physics::PhysicsWorld::ReleaseScene(IPhysicsScene *scene)
+ }
+ 
+ // FUNCTION: 0x00837330
++#ifndef DAO_ENGINE_BOX3D
+ Physics::PhysicsWorld::PhysicsWorld(NxPhysicsSDK *arg) : scenes(0)
+ {
+     physicsSdk = arg;
+@@ -120,6 +158,7 @@ Physics::PhysicsWorld::PhysicsWorld(NxPhysicsSDK *arg) : scenes(0)
+     unk18 = 0;
+     updatePending = false;
+ }
++#endif
+ 
+ // FUNCTION: 0x008373A0
+ Physics::PhysicsWorld::~PhysicsWorld()
+@@ -130,15 +169,18 @@ Physics::PhysicsWorld::~PhysicsWorld()
+ // FUNCTION: 0x00837410
+ Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
+ {
+-    static const float s_maxTimestepSeconds = 1.0f / 30.0f;
++#ifdef DAO_ENGINE_BOX3D
++    auto *scene = new PhysicsScene(this, flag);
++#else
++    static const float s_maxTimestepSeconds = ::dao::port::physics::maxStep;
+     NxScene *sdkScene;
+     {
+         NxSceneDesc desc;
+         desc.gravity.x = 0.0f;
+         desc.gravity.y = 0.0f;
+-        desc.gravity.z = -9.8f;
++        desc.gravity.z = ::dao::port::physics::gravity;
+         desc.maxTimestep = s_maxTimestepSeconds;
+-        desc.maxIter = 1;
++        desc.maxIter = ::dao::port::physics::maxIterations;
+         desc.flags = 0x40;
+ 
+         PhysicsManager *mgr = PhysicsManager::Get();
+@@ -148,12 +190,13 @@ Physics::PhysicsScene *Physics::PhysicsWorld::CreateScene(bool flag)
+         mgr->Unlock();
+     }
+     NxMaterial *h = sdkScene->getMaterialFromIndex(0);
+-    h->setRestitution(0.5f);
+-    h->setStaticFriction(0.5f);
+-    h->setDynamicFriction(0.5f);
++    h->setRestitution(::dao::port::physics::restitution);
++    h->setStaticFriction(::dao::port::physics::friction);
++    h->setDynamicFriction(::dao::port::physics::friction);
+ 
+     PhysicsScene *scene = new PhysicsScene(sdkScene, this, flag);
+     sdkScene->userData = scene;
++#endif
+     scenes.push_back(scene);
+     return scene;
+ }

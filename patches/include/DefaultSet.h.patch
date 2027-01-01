@@ -1,0 +1,64 @@
+diff --git a/include/DefaultSet.h b/include/DefaultSet.h
+index 2e319f55dbcca886beff107e05ad76a08abb7599..31f57405720c55651c531d88b862e0904e72f285 100644
+--- a/include/DefaultSet.h
++++ b/include/DefaultSet.h
+@@ -21,7 +21,8 @@ template <class T, class Pr = std::less<T> > class DefaultSet
+   public:
+     typedef std::multiset<T, Pr> Set;
+     typedef std::pair<typename Set::const_iterator, bool> Iterator;
+-    typedef std::pair<typename Set::iterator, bool> MutableIterator;
++    // MSVC 2022 exposes one iterator type for both views of a multiset.
++    typedef Iterator MutableIterator;
+     // The set's cursor: its constructor is defined below the class, so every
+     // user calls it (0x005389F0, one body with the engine list's cursor).
+     struct Cursor : public MutableIterator
+@@ -41,9 +42,7 @@ template <class T, class Pr = std::less<T> > class DefaultSet
+     ~DefaultSet();
+     DefaultSet &operator=(const DefaultSet &other);
+     const T &Begin(Iterator &i);
+-    const T &Begin(MutableIterator &i);
+     const T &Next(Iterator &i);
+-    const T &Next(MutableIterator &i);
+     // thiscall, out of line (the library names them for <unsigned int>; they were
+     // filed under a second name, ECSet, until 2026-11-25): Insert passes the
+     // value to the tree's insert 0x00870710 and drops the returned pair (ret 4);
+@@ -98,18 +97,6 @@ template <class T, class Pr> const T &DefaultSet<T, Pr>::Begin(Iterator &i)
+     return *i.first;
+ }
+ 
+-template <class T, class Pr> const T &DefaultSet<T, Pr>::Begin(MutableIterator &i)
+-{
+-    if (set.empty())
+-    {
+-        i.second = false;
+-        return *defaultValue;
+-    }
+-    i.first = set.begin();
+-    i.second = true;
+-    return *i.first;
+-}
+-
+ template <class T, class Pr> const T &DefaultSet<T, Pr>::Next(Iterator &i)
+ {
+     if (i.second)
+@@ -126,20 +113,3 @@ template <class T, class Pr> const T &DefaultSet<T, Pr>::Next(Iterator &i)
+     }
+     return *defaultValue;
+ }
+-
+-template <class T, class Pr> const T &DefaultSet<T, Pr>::Next(MutableIterator &i)
+-{
+-    if (i.second)
+-    {
+-        ++i.first;
+-        if (i.first == set.end())
+-        {
+-            i.second = false;
+-        }
+-        else
+-        {
+-            return *i.first;
+-        }
+-    }
+-    return *defaultValue;
+-}

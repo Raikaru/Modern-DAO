@@ -1,0 +1,15 @@
+diff --git a/include/SaveGame.h b/include/SaveGame.h
+index 1c0416196913b9f0faa196923d21fc1b1bb372ff..20cde05feef8cb3f3244e72dfe2ec276b438a2a7 100644
+--- a/include/SaveGame.h
++++ b/include/SaveGame.h
+@@ -47,8 +47,8 @@ class SaveGame
+                       int kind);                                 // 0x006461B0
+     bool Read(const ECBase::ECString &path);                     // 0x00645650
+     bool LoadAddInNames(ECBase::ECDynArray<AddInNames> *addIns); // 0x00647280
+-    void CreateFile();                                           // 0x006489A0
+-    void CreateMetaFile();                                       // 0x00648050
++    void CreateSaveFile();                                           // 0x006489A0
++    void CreateSaveMetadata();                                       // 0x00648050
+     void WriteMetadata(ECBase::ECString *saveName);              // 0x00648110
+     void Write(int slot, int kind, ECBase::ECString *saveName,
+                ECBase::ECString *copyToPath);                                // 0x00646280

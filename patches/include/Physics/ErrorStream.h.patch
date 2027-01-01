@@ -1,0 +1,13 @@
+diff --git a/include/Physics/ErrorStream.h b/include/Physics/ErrorStream.h
+index bdbb03604f9167554ad516bbdb9f8310f06d8273..c5a860c510420962cc9737cc2075bac65deb0081 100644
+--- a/include/Physics/ErrorStream.h
++++ b/include/Physics/ErrorStream.h
+@@ -4,7 +4,7 @@
+ // Size 0x4: the vftable pointer only. Slot targets: 0x00818870 reportError,
+ // 0x00818AE0 reportAssertViolation, 0x00455850 print (a no-op), 0x00818850 the
+ // scalar deleting destructor.
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxUserOutputStream.h>

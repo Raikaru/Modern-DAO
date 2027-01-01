@@ -1,0 +1,18 @@
+diff --git a/src/Rendering/D3DVertexStreamDriver_Lock.cpp b/src/Rendering/D3DVertexStreamDriver_Lock.cpp
+index 3172178b5adddca3853d3f3ffb6298ed82ea9ea4..885c79291e41ca585437fd56f16558455b9af279 100644
+--- a/src/Rendering/D3DVertexStreamDriver_Lock.cpp
++++ b/src/Rendering/D3DVertexStreamDriver_Lock.cpp
+@@ -242,11 +242,10 @@ void Graphics::MemoryFootprintTally::Add(const void *resource, int bytes)
+         else if (flags & 1)
+             idx = 0;
+     }
+-    unsigned int k = reinterpret_cast<unsigned int>(resource);
+-    if (!seen.Contains(&k))
++    if (!seen.Contains(&resource))
+     {
+         counts[idx] += bytes;
+-        seen.Insert(k);
++        seen.Insert(resource);
+     }
+ }
+ 

@@ -1,0 +1,51 @@
+diff --git a/src/Game/CProjectile.cpp b/src/Game/CProjectile.cpp
+index 1eee33a41d60763a5e90bcfeaebad82a5bddc4d4..1f199ff2d0dacfa437cce91e43ef4ad403d4f5be 100644
+--- a/src/Game/CProjectile.cpp
++++ b/src/Game/CProjectile.cpp
+@@ -2,6 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GamePCH.h"
++#include <algorithm>
+ #include "CProjectile.h"
+ #include "CCArea.h"
+ #include "CClientExoApp.h"
+@@ -545,10 +546,10 @@ void CProjectile::ScatterMissAim()
+     Quaternion::RotateVector(&radialDirection.xyzw, &axisRotation, &perpendicular);
+ 
+     delta = targetPosition - Vector3f(position.v);
+-    const float &limit = min(1.0f, Length(delta.simd) / kProjectileScatterDistance);
++    const float limit = (std::min)(Length(delta.simd) / kProjectileScatterDistance, 1.0f);
+     const double sample = rand();
+     const float scale = static_cast<float>(sample / RAND_MAX) * limit;
+-    const float scatterScale = max(kProjectileMinScatterScale, scale);
++    const float scatterScale = (std::max)(scale, kProjectileMinScatterScale);
+ 
+     delta = scatterScale * radialDirection + targetPosition - Vector3f(position.v);
+     Vector3f missDirection(Vector3f::Uninitialized);
+@@ -1038,13 +1039,6 @@ void CProjectile::Arrive(Math::Vector4f *position)
+     state = 3;
+ }
+ 
+-static __forceinline float RemainingDistance(__m128 destination, const Math::Vector4f &position)
+-{
+-    Vector4f d;
+-    d.v = _mm_sub_ps(destination, position.v);
+-    return sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);
+-}
+-
+ // FUNCTION: 0x007E9170
+ void CProjectile::UpdateFlying(float step)
+ {
+@@ -1173,7 +1167,10 @@ void CProjectile::UpdateFlying(float step)
+     }
+     bool stopped = travelled < Math::EPSILON;
+     ProjectileCache::ProjectileEntry *row = GetProjectileEntry(projectileRow);
+-    bool arrived = !row->simulation && RemainingDistance(destV, *pos) < kProjectileArrivalDistance;
++    Vector4f remaining;
++    bool arrived = !row->simulation && (remaining.v = _mm_sub_ps(destV, pos->v),
++                                        sqrtf(remaining.x * remaining.x + remaining.y * remaining.y +
++                                              remaining.z * remaining.z) < kProjectileArrivalDistance);
+     if (!stopped && !hit && !arrived)
+     {
+         Vector4f dirV;

@@ -1,0 +1,19 @@
+diff --git a/src/ThirdParty_FaceFX/FxRefObject.cpp b/src/ThirdParty_FaceFX/FxRefObject.cpp
+index 63e2c2fc51cbd0d409f865e2a7db8bfd7514a480..c810fbe196f73bc28341e2c8f0757dddbbd4a878 100644
+--- a/src/ThirdParty_FaceFX/FxRefObject.cpp
++++ b/src/ThirdParty_FaceFX/FxRefObject.cpp
+@@ -26,12 +26,12 @@ FxClass *FxRefObject::ConstructClassDesc()
+ }
+ 
+ // FUNCTION: 0x00A17C00
+-inline FxRefObject::FxRefObject() : referenceCount(0)
++FxRefObject::FxRefObject() : referenceCount(0)
+ {
+ }
+ 
+ // FUNCTION: 0x00A17C20
+-inline FxRefObject::~FxRefObject()
++FxRefObject::~FxRefObject()
+ {
+ }
+ 

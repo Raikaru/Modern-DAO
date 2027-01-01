@@ -1,0 +1,22 @@
+diff --git a/src/Animation/AnimSceneManagerDefault.cpp b/src/Animation/AnimSceneManagerDefault.cpp
+index 3a305d09f9a27960ae9751e7a5a79ee3d7f0730a..ce2722af201ce22283d4acbd4e0694c15805ab35 100644
+--- a/src/Animation/AnimSceneManagerDefault.cpp
++++ b/src/Animation/AnimSceneManagerDefault.cpp
+@@ -22,16 +22,7 @@ void Animation::AnimSceneManagerDefault::OnObjectEvent(Graphics::IBaseObject *ob
+ // FUNCTION: 0x00810D60
+ void Animation::AnimSceneManagerDefault::BeginUpdate(Graphics::ISceneInstance *, Renderer::ICameraInternal *)
+ {
+-    Multithreading::TaskGroup *g = &taskGroup;
+-    g->Begin();
+-    unsigned int count = g->GetStageCount();
+-    if (count > 0)
+-    {
+-        g->removedFromQueue = false;
+-        g->queueRemovalAcknowledged = false;
+-        Multithreading::ThreadManager *tm = Multithreading::ThreadManager::Get();
+-        tm->QueueTask(g, 0);
+-    }
++    taskGroup.Submit();
+ }
+ 
+ // FUNCTION: 0x00810DA0

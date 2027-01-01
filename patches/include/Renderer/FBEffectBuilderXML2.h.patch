@@ -1,0 +1,28 @@
+diff --git a/include/Renderer/FBEffectBuilderXML2.h b/include/Renderer/FBEffectBuilderXML2.h
+index e60ea26a9ef9aca2b84683df7de0612591f7d1b0..3148211921de2a95a8b2a186c09e2e257bc02002 100644
+--- a/include/Renderer/FBEffectBuilderXML2.h
++++ b/include/Renderer/FBEffectBuilderXML2.h
+@@ -22,10 +22,10 @@ class FBEffectBuilderXML2
+ {
+   public:
+     virtual ~FBEffectBuilderXML2(); // new slot 0, 0x00469940
+-    static void XMLCALL CharacterDataHandler(void *userData, const XML_Char *text,
++    static void XMLCALL CharacterDataHandler(void *userData, const wchar_t *text,
+                                              int length); // 0x00469CA0
+     static void XMLCALL EndElementHandler(void *userData,
+-                                          const XML_Char *name); // 0x0046A1B0
++                                          const wchar_t *name); // 0x0046A1B0
+     FBEffectBuilderXML2(XMLParser2::IXMLParser *parser,
+                         std::vector<FrameBufferEffect *> *out);               // 0x0046A360
+     void OnCharacterData(const wchar_t *text, int length);                    // 0x00469BA0
+@@ -36,8 +36,8 @@ class FBEffectBuilderXML2
+     void ReadElementAttributes(const wchar_t **attrs);                        // 0x00469E60
+     void StartResourceElement(const wchar_t *element, const wchar_t **attrs); // 0x00469980
+     bool StripHashComment(wchar_t *text);                                     // folded with 0x00472580
+-    static void XMLCALL StartElementHandler(void *userData, const XML_Char *name,
+-                                            const XML_Char **attrs); // 0x0046A340
++    static void XMLCALL StartElementHandler(void *userData, const wchar_t *name,
++                                            const wchar_t **attrs); // 0x0046A340
+ 
+     XML_Parser expat;                         // +0x4
+     int parseState;                           // +0x8

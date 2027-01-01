@@ -1,0 +1,13 @@
+diff --git a/include/Fesl/ConnectionStateMachine.h b/include/Fesl/ConnectionStateMachine.h
+index e57e91d601c62f1a024ba96fbf5ad51276aa8b18..af875cd27c94d52422ed0068ddcf59efa5648bdc 100644
+--- a/include/Fesl/ConnectionStateMachine.h
++++ b/include/Fesl/ConnectionStateMachine.h
+@@ -42,7 +42,7 @@ class ConnectionStateMachine : public StateMachine, public ConnectionStateListen
+         return FUN_0041E210(size);
+     }
+     // The scalar deleting destructor 0x00435C30 frees 0x1B8 bytes through FESL::Free.
+-    static void operator delete(void *p, unsigned int size)
++    static void operator delete(void *p, size_t size)
+     {
+         FESL::Free(p, size);
+     }

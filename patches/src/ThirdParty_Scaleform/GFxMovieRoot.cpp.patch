@@ -1,0 +1,79 @@
+diff --git a/src/ThirdParty_Scaleform/GFxMovieRoot.cpp b/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
+index 7dad11885a475c88438de1fa112f4e75df84c118..36935c833ca907d282f8ad3abc710fd9601a1109 100644
+--- a/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
++++ b/src/ThirdParty_Scaleform/GFxMovieRoot.cpp
+@@ -1339,45 +1339,27 @@ UInt GFxMovieRoot::HandleEvent(const GFxEvent &event)
+         return HE_Handled;
+     }
+ 
+-    const GFxMouseEvent &mouse = static_cast<const GFxMouseEvent &>(event);
+-    GPointF pos;
+-    pos.x = PixelsToTwips(ViewScaleX * mouse.x + ViewOffsetX);
+-    pos.y = PixelsToTwips(ViewScaleY * mouse.y + ViewOffsetY);
+-
+     switch (type)
+     {
+-    case GFxEvent::MouseMove: {
+-        if (mouse.MouseIndex < MouseCursorCount)
+-        {
+-            InputEventsQueue.PushMouseMove(mouse.MouseIndex, pos);
+-            return HE_Completed;
+-        }
+-        break;
+-    }
+-    case GFxEvent::MouseUp: {
+-        if (mouse.MouseIndex < MouseCursorCount)
+-        {
+-            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button,
+-                                              GFxInputEventsQueue::Entry::MouseButtonUp);
+-            return HE_Completed;
+-        }
+-        break;
+-    }
+-    case GFxEvent::MouseDown: {
+-        if (mouse.MouseIndex < MouseCursorCount)
+-        {
+-            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button, 0);
+-            return HE_Completed;
+-        }
+-        break;
+-    }
++    case GFxEvent::MouseMove:
++    case GFxEvent::MouseUp:
++    case GFxEvent::MouseDown:
+     case GFxEvent::MouseWheel: {
+-        if (mouse.MouseIndex < MouseCursorCount)
+-        {
++        const GFxMouseEvent &mouse = static_cast<const GFxMouseEvent &>(event);
++        if (mouse.MouseIndex >= MouseCursorCount)
++            break;
++
++        GPointF pos;
++        pos.x = PixelsToTwips(ViewScaleX * mouse.x + ViewOffsetX);
++        pos.y = PixelsToTwips(ViewScaleY * mouse.y + ViewOffsetY);
++        if (type == GFxEvent::MouseMove)
++            InputEventsQueue.PushMouseMove(mouse.MouseIndex, pos);
++        else if (type == GFxEvent::MouseWheel)
+             InputEventsQueue.PushMouseWheel(mouse.MouseIndex, pos, SInt(mouse.ScrollDelta));
+-            return HE_Completed;
+-        }
+-        break;
++        else
++            InputEventsQueue.PushMouseButtons(mouse.MouseIndex, pos, 1 << mouse.Button,
++                                              type == GFxEvent::MouseUp ? GFxInputEventsQueue::Entry::MouseButtonUp : 0);
++        return HE_Completed;
+     }
+     case GFxEvent::KeyDown: {
+         const GFxKeyEvent &key = UpdateKeyboardState(event, pKeyboardState, true);
+@@ -1399,7 +1381,11 @@ UInt GFxMovieRoot::HandleEvent(const GFxEvent &event)
+         GPtr<GFxIMEManager> pime = GetIMEManager();
+         if (pime)
+             return pime->HandleIMEEvent(this, ime);
++#if defined(DAO_LINUX_ENGINE)
++        return HE_NotHandled;
++#else
+         return HandleKoreanIME(ime);
++#endif
+     }
+     case GFxEvent::KillFocus:
+         OnMovieFocus(false);

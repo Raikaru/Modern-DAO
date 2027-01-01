@@ -1,0 +1,25 @@
+diff --git a/include/Port/Providers/OfflineUpdater.h b/include/Port/Providers/OfflineUpdater.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d858f6802d7eb7448996e88e550721058e26efce
+--- /dev/null
++++ b/include/Port/Providers/OfflineUpdater.h
+@@ -0,0 +1,19 @@
++#pragma once
++#include "Port/UpdateService.h"
++#include "Port/UpdaterChannel.h"
++
++namespace dao { namespace port { namespace updater {
++// Hosts with no DAUpdaterSvc can still read installed content and use
++// the local profile. There is no network or service-manager dependency.
++class Backend final : public Service
++{
++  public:
++    bool installed() const { return false; }
++    Connection createChannel(unsigned &) { return {}; }
++    bool manager() override { return false; }
++    bool open() override { return false; }
++    bool query(Status &) override { return false; }
++    bool start() override { return false; }
++    unsigned error() const override { return 0; }
++};
++}}} // namespace dao::port::updater

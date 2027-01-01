@@ -1,0 +1,17 @@
+diff --git a/include/AddInItem.h b/include/AddInItem.h
+index 9601787682f216b9a94297f2f2067a461382de07..9871a6ef5eb74e8b9406eee004b79643f7f6de1a 100644
+--- a/include/AddInItem.h
++++ b/include/AddInItem.h
+@@ -5,6 +5,12 @@
+ #include "ECBase/ECDynArray.h"
+ #include "PrereqItem.h"
+ 
++#if defined(DAO_LINUX_ENGINE)
++// OfferManager.cpp defines this specialization. Declare it before other
++// translation units can instantiate a second default item from the template.
++template <> PRCItem ECBase::ECDynArray<PRCItem>::s_default;
++#endif
++
+ class TiXmlAttribute;
+ class TiXmlElement;
+ 

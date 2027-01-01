@@ -1,0 +1,13 @@
+diff --git a/src/Rendering/D3DRenderFX.cpp b/src/Rendering/D3DRenderFX.cpp
+index 1890bb36e3f5294e5eb88cacd42dc7cbac1f3d56..aa5f6c9b0a9fa7f0f4271c87d652ea66881559bb 100644
+--- a/src/Rendering/D3DRenderFX.cpp
++++ b/src/Rendering/D3DRenderFX.cpp
+@@ -16,7 +16,7 @@ D3DDriver::D3DRenderFX::D3DRenderFX(const void *data, IDirect3DDevice9 *device,
+ // FUNCTION: 0x00874020
+ D3DDriver::D3DRenderFX::~D3DRenderFX()
+ {
+-    effect->Release();
++    if (effect) effect->Release();
+ }
+ 
+ // FUNCTION: 0x00874080 D3DDriver::D3DRenderFX::`scalar deleting destructor'

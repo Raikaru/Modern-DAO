@@ -1,0 +1,13 @@
+diff --git a/include/Physics/PhysicsTriggerReport.h b/include/Physics/PhysicsTriggerReport.h
+index 80464220ae2d30201d1d8ad8c235d7193f3ee678..894f8e6015970c78d5a00c157537cf2b53d0a6a0 100644
+--- a/include/Physics/PhysicsTriggerReport.h
++++ b/include/Physics/PhysicsTriggerReport.h
+@@ -4,7 +4,7 @@
+ // 0x00838EB0 (it forwards to the handler at +4 when set).
+ // PhysicsScene::SetTriggerReport 0x008224F0 stores the handler (through the
+ // folded dword setter at +4).
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxUserContactReport.h>

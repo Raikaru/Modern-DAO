@@ -1,0 +1,21 @@
+diff --git a/src/ThirdParty_DirtySDK/NetConnCommon.cpp b/src/ThirdParty_DirtySDK/NetConnCommon.cpp
+index 1a9ad1a4eee075affd141a7d81d28f65e9a745ca..30678d70e744d1a7c9d59dd9c5cba961c5a69578 100644
+--- a/src/ThirdParty_DirtySDK/NetConnCommon.cpp
++++ b/src/ThirdParty_DirtySDK/NetConnCommon.cpp
+@@ -94,7 +94,7 @@ void NetConnIdle()
+         if ((int)(NetTick() - g_netConnStatusFlags) >= 5)
+         {
+             g_netConnStatusFlags = tick;
+-            for (NetConnIdleHook *hook = g_netConnIdleHooks; (int)hook < (int)(g_netConnIdleHooks + 32); ++hook)
++            for (NetConnIdleHook *hook = g_netConnIdleHooks; hook < g_netConnIdleHooks + 32; ++hook)
+             {
+                 if (hook->proc)
+                     hook->proc(hook->ref, tick);
+@@ -115,6 +115,6 @@ void NetConnIdleReset()
+             p->ref = 0;
+         }
+         ++p;
+-    } while ((int)p < (int)(g_netConnIdleHooks + 32));
++    } while (p < g_netConnIdleHooks + 32);
+ }
+ } // namespace DirtySDK

@@ -1,0 +1,28 @@
+diff --git a/include/Port/Providers/WindowsCalendar.h b/include/Port/Providers/WindowsCalendar.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2032b86adbec3176e96b194a0f15429db6cf2625
+--- /dev/null
++++ b/include/Port/Providers/WindowsCalendar.h
+@@ -0,0 +1,22 @@
++#pragma once
++#include "Port/Calendar.h"
++#include <windows.h>
++
++namespace dao { namespace port { namespace calendar {
++inline Date fields(const SYSTEMTIME &t)
++{
++    return {t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds};
++}
++inline Date utc()
++{
++    SYSTEMTIME now{};
++    ::GetSystemTime(&now);
++    return fields(now);
++}
++inline Date local()
++{
++    SYSTEMTIME now{};
++    ::GetLocalTime(&now);
++    return fields(now);
++}
++}}} // namespace dao::port::calendar

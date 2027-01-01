@@ -1,0 +1,12 @@
+diff --git a/src/World/WorldMap.cpp b/src/World/WorldMap.cpp
+index 289452df12be47fe604873e09bc3760e384b560c..49ef5ffa336feefb2e21f12f79a11cb045000d6b 100644
+--- a/src/World/WorldMap.cpp
++++ b/src/World/WorldMap.cpp
+@@ -5,7 +5,6 @@
+ #include "SmartData/Attribute.h"
+ 
+ #include "dao_vc8_intrin.h"
+-#include <windows.h>
+ #undef GetObject
+ #include <string.h>
+ #include <xmmintrin.h>

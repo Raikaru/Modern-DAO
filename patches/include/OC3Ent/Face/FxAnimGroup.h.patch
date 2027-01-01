@@ -1,0 +1,14 @@
+diff --git a/include/OC3Ent/Face/FxAnimGroup.h b/include/OC3Ent/Face/FxAnimGroup.h
+index fa8a45b499103bb5b3cc3a3159a3f99c82d0ffe6..8ab8bd6a3e14134eb2d39ca58b68820c2973b438 100644
+--- a/include/OC3Ent/Face/FxAnimGroup.h
++++ b/include/OC3Ent/Face/FxAnimGroup.h
+@@ -34,6 +34,9 @@ class FxAnimGroup : public FxNamedObject
+     static FxName Default;
+ };
+ 
++#if defined(DAO_LINUX_ENGINE)
++template <> void FxArray<FxAnimGroup>::Clear();
++#endif
+ template <> inline FxArray<FxAnimGroup>::~FxArray()
+ {
+     Clear();

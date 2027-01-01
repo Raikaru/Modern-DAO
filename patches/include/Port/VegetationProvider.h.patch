@@ -1,0 +1,13 @@
+diff --git a/include/Port/VegetationProvider.h b/include/Port/VegetationProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef7a0bd390c9b0b285e8360abc4ff7d84bb0a5aa
+--- /dev/null
++++ b/include/Port/VegetationProvider.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "Port/Vegetation.h"
++#if defined(DAO_VEGETATION_PROVIDER_HEADER)
++#include DAO_VEGETATION_PROVIDER_HEADER
++#else
++#include "Port/Providers/SpeedTreeView.h"
++#endif

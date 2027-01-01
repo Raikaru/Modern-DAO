@@ -1,0 +1,19 @@
+diff --git a/include/ECResMan/TypeList.h b/include/ECResMan/TypeList.h
+index 58ebcf63cdae9915afd033125bebebfa9fd0ad9e..ac629abeda0ce774447277f58e7f977d51cd16ea 100644
+--- a/include/ECResMan/TypeList.h
++++ b/include/ECResMan/TypeList.h
+@@ -1,11 +1,10 @@
+ #pragma once
+-// The extension array uses a separate specialization from the mutable child names.
+-// The const qualifier is inferred from distinct push_back bodies (0x004CF5E0 and
+-// 0x0040AB40) and a separate fallback at 0x00C2BE34.
++// Extension strings are stored by value. Modern std::vector requires a
++// non-const value type. Readers can still take a const view of the list.
+ #include "ECBase/ECDynArray.h"
+ #include "ECBase/ECString.h"
+ 
+ namespace ECResMan
+ {
+-typedef ECBase::ECDynArray<const ECBase::ECString> TypeList;
++typedef ECBase::ECDynArray<ECBase::ECString> TypeList;
+ } // namespace ECResMan

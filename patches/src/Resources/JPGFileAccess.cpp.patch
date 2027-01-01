@@ -1,0 +1,72 @@
+diff --git a/src/Resources/JPGFileAccess.cpp b/src/Resources/JPGFileAccess.cpp
+index 67e3a3735c85c8aa8c3abc3c17d7c356fb34dc1c..c3ebd30eba1a1bdd977f78b836bc9c0213031971 100644
+--- a/src/Resources/JPGFileAccess.cpp
++++ b/src/Resources/JPGFileAccess.cpp
+@@ -1,9 +1,9 @@
++#include "PCH/CorePCH.h"
++#include "Port/Utf16.h"
+ // The original translation unit of the object 0x004E29C0..0x004E37B0 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#include "PCH/CorePCH.h"
+ #include "ECFileAccess/JPGFileAccess.h"
+-#include <windows.h>
+ #include "ECFileAccess/FileAccess.h"
+ #include "ECFileAccess/ImageTextInfo.h"
+ #include <string.h>
+@@ -83,13 +83,14 @@ void ECFileAccess::JPGFileAccess::SerializeScreenshotInfo(const ImageTextInfo *i
+ // FUNCTION: 0x004E2D30
+ bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *arg)
+ {
+-    if (handle == INVALID_HANDLE_VALUE)
++    if (!isOpen())
+     {
+         return false;
+     }
+     ECBase::ECString info;
+     SerializeScreenshotInfo(arg, &info);
+-    unsigned int sz = info.size() * 2;
++    const auto encoded = dao::port::text::toUtf16(info.c_str(), info.size());
++    unsigned int sz = static_cast<unsigned>(encoded.size() * sizeof(char16_t));
+     PatchExifTemplate(sz);
+     unsigned int fileSize = Size();
+     unsigned int writeLen = fileSize;
+@@ -118,7 +119,7 @@ bool ECFileAccess::JPGFileAccess::WriteExif(const ImageTextInfo *arg)
+     memcpy(buffer + 0x32, "Dragon Age: Origins", 20);
+     memcpy(buffer + 0x46, &s_exifTemplate.exifEntryCount, 0x1a);
+ 
+-    memcpy(buffer + 0x60, info.c_str(), sz);
++    memcpy(buffer + 0x60, encoded.data(), sz);
+     Seek(kFileSeekBegin, 0, 0);
+     Write(buffer, writeLen + 0x5e + sz, 1);
+     ::operator delete(buffer);
+@@ -136,10 +137,8 @@ void ECFileAccess::JPGFileAccess::WriteExifIfAny(ImageTextInfo *arg)
+ 
+ typedef WStringMap<ECBase::ECString> ImageTextMap;
+ 
+-typedef ImageTextMap::Map::_Mybase ImageTextTree;
+ 
+ // FUNCTION: 0x004E2F50 std::_Tree<ECBase::ECString>::find
+-template ImageTextTree::iterator ImageTextTree::find(const key_type &key);
+ 
+ // The image-text lookup adds a found flag to the checked tree iterator.
+ // FUNCTION: 0x004E2FD0 WStringMap<ECBase::ECString>::Find
+@@ -218,14 +217,10 @@ void ECFileAccess::JPGFileAccess::ParseScreenshotInfo(ECBase::ECString *text)
+ bool ECFileAccess::JPGFileAccess::ReadExifMakerNote(char *p, unsigned int a, unsigned int b)
+ {
+     const char *src = p + a;
+-    if (strcmp(src, "UNICODE") != 0)
+-        return false;
+-    unsigned int offset = a + b;
+-    unsigned short saved;
+-    memcpy(&saved, p + offset, sizeof(saved));
+-    memset(p + offset, 0, sizeof(saved));
+-    ECBase::ECString s(reinterpret_cast<const wchar_t *>(src + sizeof(s_exifTemplate.userCommentCharset)));
+-    memcpy(p + offset, &saved, sizeof(saved));
++    constexpr unsigned tag = sizeof(s_exifTemplate.userCommentCharset);
++    if (b < tag || memcmp(src, "UNICODE", tag) != 0) return false;
++    const auto text = dao::port::text::fromUtf16(src + tag, (b - tag) / 2);
++    ECBase::ECString s(text.c_str());
+     ParseScreenshotInfo(&s);
+     return true;
+ }

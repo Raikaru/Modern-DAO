@@ -1,0 +1,24 @@
+diff --git a/include/Port/Machine.h b/include/Port/Machine.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..11a54cb1fb2f51b63b6937c891d070fe69538b82
+--- /dev/null
++++ b/include/Port/Machine.h
+@@ -0,0 +1,18 @@
++#pragma once
++#include <cstdint>
++#include <string>
++
++namespace dao { namespace port {
++// Inputs used by the original install language, updater and diagnostics.
++// Empty fields mean the host has no known value. The caller chooses defaults.
++struct UpdatePorts
++{
++    std::uint32_t tcp = 0, udp = 0;
++    bool hasTcp = false, hasUdp = false;
++};
++struct MachineDetails
++{
++    std::uint32_t cpuMHz = 0;
++    std::wstring graphicsRuntime;
++};
++}} // namespace dao::port

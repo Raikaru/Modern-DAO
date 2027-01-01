@@ -1,0 +1,11 @@
+diff --git a/include/Physics/SphereShapePrototype.h b/include/Physics/SphereShapePrototype.h
+index 105e87cf0daf40c4a0bcc060660289c108ae1a17..61c9d7e6f6131c33de4d90dcd3ad8f3c3c83fa31 100644
+--- a/include/Physics/SphereShapePrototype.h
++++ b/include/Physics/SphereShapePrototype.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Physics/ShapePrototype.h"
+-#include <windows.h>
+ 
+ namespace Physics
+ {

@@ -1,0 +1,19 @@
+diff --git a/include/D3DDriver/D3DGraphicsDriverManager.h b/include/D3DDriver/D3DGraphicsDriverManager.h
+index 7a9366206a8c66fa91e2caa2c400870db622f16f..2be91c810f597d6207f4abaeac9a3d6eb2f11e6f 100644
+--- a/include/D3DDriver/D3DGraphicsDriverManager.h
++++ b/include/D3DDriver/D3DGraphicsDriverManager.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Window.h"
+ // D3DDriver::D3DGraphicsDriverManager: the one Direct3D 9 driver manager
+ // (function-static instance behind Get(), size 0x90; vftable 0x00B2DB7C: the
+ // base's slots 0 to 9, then 10 to 17 of its own). The members at +4..+0x33
+@@ -24,7 +25,7 @@ class D3DGraphicsDriverManager : public Graphics::GraphicsDriverManager
+     D3DGraphicsDriverManager();          // 0x008678A0
+     virtual ~D3DGraphicsDriverManager(); // slot 0, 0x00866CB0 (deleting), body
+                                          // 0x00866C30
+-    virtual D3DGraphicsDriver *AcquireGraphicsDriver(HWND hwnd, unsigned int *width, unsigned int *height,
++    virtual D3DGraphicsDriver *AcquireGraphicsDriver(::dao::port::window::Surface surface, unsigned int *width, unsigned int *height,
+                                                      unsigned char samples, bool windowed, bool depth,
+                                                      unsigned char stencil, bool useHAL, int p9,
+                                                      int p10);                     // slot 1, 0x00865860

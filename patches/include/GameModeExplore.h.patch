@@ -1,0 +1,12 @@
+diff --git a/include/GameModeExplore.h b/include/GameModeExplore.h
+index a5a1a74aae7934778d9c0a9d0a0b6aef37d0c2db..48ade025ec9574769a3830dc59b08d1f58d879aa 100644
+--- a/include/GameModeExplore.h
++++ b/include/GameModeExplore.h
+@@ -195,6 +195,7 @@ class GameModeExplore : public GameMode
+     // sources use the library-named HandleMessage_<Message> members.
+   public:
+     using GameMode::HandleMessage;
++    bool HandleMessage(const ::ShowPartyPickerMessage &m) { return GameMode::HandleMessage(m); }
+     bool HandleMessage(const ::ActivateAnalogTargetModeMessage &message);
+     bool HandleMessage(const ::ActivateLinearTargetModeMessage &message);
+     bool HandleMessage(const ::CameraZoomInMessage &message);

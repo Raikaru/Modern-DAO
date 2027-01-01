@@ -1,0 +1,13 @@
+diff --git a/src/Resources/Aliases.cpp b/src/Resources/Aliases.cpp
+index ed7d790ffc17b1140fdeb7454b50299aa2e89e40..12a9a5545308681f644e367de971d5a69198a966 100644
+--- a/src/Resources/Aliases.cpp
++++ b/src/Resources/Aliases.cpp
+@@ -484,7 +484,7 @@ void ECFileAccess::Aliases::Clear()
+     for (AliasNode *node = head; node != 0; node = head)
+     {
+         head = node->next;
+-        std::auto_ptr<ECFileAccess::AliasNode> guard(node);
++        std::unique_ptr<ECFileAccess::AliasNode> guard(node);
+     }
+     head = 0;
+ }

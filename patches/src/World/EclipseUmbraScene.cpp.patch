@@ -1,0 +1,289 @@
+diff --git a/src/World/EclipseUmbraScene.cpp b/src/World/EclipseUmbraScene.cpp
+index 50ccb1b44574357bd0decab983db46c05a817f6a..e619b8af0f168d3c136aab5c666912f0f2f4b7e1 100644
+--- a/src/World/EclipseUmbraScene.cpp
++++ b/src/World/EclipseUmbraScene.cpp
+@@ -1,4 +1,7 @@
+ #include "PCH/GraphicsPCH.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
+ #include "Renderer/EclipseUmbraScene.h"
+ #include "Umbra/Camera.h"
+ #include "Umbra/Cell.h"
+@@ -23,13 +26,23 @@
+ #include "Math/Vector3.h"
+ #include "Math/Vector3f.h"
+ #include "Renderer/EclipseUmbraCommander.h"
++#include "Port/VisibilityProvider.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Port/MaterialOrder.h"
++#endif
+ #include "Renderer/IPartitionUmbraCommander.h"
+ #include "Renderer/OrthogonalCamera.h"
+ #include "Renderer/ShadowMaps.h"
+ #include "SpeedTree.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ #include "Eclipse/IGraphicsInternal.h"
+ 
++namespace dao { namespace port { namespace visibility {
++Objects &objects() { return selectedObjects(); }
++}}} // namespace dao::port::visibility
++
++namespace visibility = ::dao::port::visibility;
++
+ typedef ECBase::ECList<GraphicsStructures::Object *> SceneObjectList;
+ 
+ typedef ECBase::ECDynArray<Graphics::IRenderableNode *> RenderableNodes;
+@@ -59,7 +72,7 @@ unsigned __int64 EclipseUmbraScene::s_nonOpaquePassMask;
+ } // namespace Renderer
+ 
+ // FUNCTION: 0x004662D0
+-void Renderer::EclipseUmbraScene::Inverse(Umbra::Matrix4x4 &out, const Math::Matrix4x4f &in)
++void Renderer::EclipseUmbraScene::Inverse(::dao::port::visibility::Transform &out, const Math::Matrix4x4f &in)
+ {
+     const float m30 = in.m[12];
+     const float m31 = in.m[13];
+@@ -166,23 +179,12 @@ void EclipseUmbraScene::ClearObjectVisibleFlag(Graphics::IBaseObject *object)
+     object->ClearFlagBits(0x20);
+ }
+ 
+-// FUNCTION: 0x00466840
+-void EclipseUmbraScene::ReleaseUmbraBinding(UmbraBinding *binding)
++// The old release paths at 0x00466840, 0x004675D0 and 0x0053AE30
++// owned the same resources. Destruction also covers nodes removed early.
++UmbraBinding::~UmbraBinding()
+ {
+-    if (binding != 0)
+-    {
+-        Umbra::ReferenceCount *ref = binding->shadowObject;
+-        if (ref != 0)
+-        {
+-            UserPointer *user = static_cast<UserPointer *>(ref->getUserPointer());
+-            if (user != 0)
+-            {
+-                delete user;
+-            }
+-            ref->release();
+-            binding->shadowObject = 0;
+-        }
+-    }
++    visibility::release(visibility::objects(), object, shadowObject, model,
++                        [](void *metadata) { delete static_cast<UserPointer *>(metadata); });
+ }
+ 
+ // FUNCTION: 0x00466880
+@@ -197,8 +199,9 @@ void EclipseUmbraScene::BuildSceneDatabase()
+     } commander;
+ 
+     Eclipse::IGraphicsInternal *graphics = g_graphics;
+-    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), 3, 1.0f, 1.0f);
+-    camera->resolveVisibility(&commander, 1, 0.0f);
++    auto view = ::dao::port::visibility::bind(*camera, commander);
++    view.viewport(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), true);
++    view.resolve();
+ }
+ 
+ // FUNCTION: 0x00466930
+@@ -249,7 +252,8 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
+     Vector3f f = Vector3::Normalized(forward);
+     Vector3f r = Vector3::Normalized(up.Cross(f));
+     Vector3f u = f.Cross(r);
+-    Umbra::Matrix4x4 inverse;
++    auto view = ::dao::port::visibility::bind(*camera, *umbraCommander);
++    ::dao::port::visibility::Transform inverse;
+     Math::Matrix4x4f matrix;
+     matrix.SetRow(0, Math::Vector4f(r.x, u.x, f.x, 0));
+     matrix.SetRow(1, Math::Vector4f(r.y, u.y, f.y, 0));
+@@ -259,40 +263,21 @@ void EclipseUmbraScene::UpdateUmbraCamera(ICameraInternal *cam)
+     {
+         Math::Matrix4x4f copy = matrix;
+         Inverse(inverse, copy);
+-        camera->setCameraToCellMatrix(inverse);
++        view.pose(inverse);
+     }
+     float nearPlane = cam->GetNear() < 0.0001f ? 0.0001f : cam->GetNear();
+     float farPlane = 10.0 > cam->GetFar() ? 10.0f : cam->GetFar();
+     float width = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m00);
+     float height = ProjectionSpan(cam->GetProjectionMatrix(), nearPlane, &Math::Matrix4x4f::m11);
+-    Umbra::Frustum frustum;
+     if (cam->IsOrthogonal())
+     {
+-        OrthogonalCamera *orthogonal = cam->AsOrthogonalCamera();
+-        frustum.ortho = 1;
+-        frustum.left = orthogonal->left;
+-        frustum.right = orthogonal->right;
+-        frustum.top = orthogonal->bottom;
+-        frustum.bottom = orthogonal->top;
+-        frustum.farPlane = fabs(orthogonal->farDistance);
+-        frustum.nearPlane = fabs(orthogonal->nearDistance);
++        auto *ortho = cam->AsOrthogonalCamera();
++        view.projection(::dao::port::visibility::orthographic(ortho->left, ortho->right, ortho->top, ortho->bottom,
++                                                             fabs(ortho->nearDistance), fabs(ortho->farDistance)));
+     }
+     else
+-    {
+-        frustum.ortho = 0;
+-        frustum.left = -width * 0.5f;
+-        frustum.right = width * 0.5f;
+-        frustum.top = height * 0.5f;
+-        frustum.bottom = -height * 0.5f;
+-        frustum.nearPlane = nearPlane;
+-        frustum.farPlane = farPlane;
+-    }
+-    camera->setFrustum(frustum);
+-    int flags = 0;
+-    if (g_rendererSceneEnabled)
+-        flags = 3;
+-    Eclipse::IGraphicsInternal *graphics = g_graphics;
+-    camera->setParameters(graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), flags, 1.0f, 1.0f);
++        view.projection(::dao::port::visibility::perspective(width, height, nearPlane, farPlane));
++    view.viewport(g_graphics->GetWindowWidth(), g_graphics->GetWindowHeight(), g_rendererSceneEnabled != 0);
+ }
+ 
+ // FUNCTION: 0x00466EB0
+@@ -352,17 +337,32 @@ bool EclipseUmbraScene::ApplyCutoffToNode(Graphics::IRenderableNode *node)
+ // FUNCTION: 0x00467000
+ void EclipseUmbraScene::ClearObjectsVisibleFlag()
+ {
++#ifdef DAO_LINUX_ENGINE
++    if (!dao::port::useSubmissionOrder())
++    {
++        scene->objects.each([this](GraphicsStructures::Object *object) { ClearObjectVisibleFlag(object); });
++        return;
++    }
++    // These are concrete Object instances. OnFlagsChanged only watches
++    // masks 1, 2 and 0x4000. Clearing the per-camera bit needs neither
++    // a virtual call nor a render-node or scene-membership update.
++    scene->objects.each([](GraphicsStructures::Object *object) { object->flags &= ~0x20u; });
++#else
+     SceneObjectList *list = scene->GetObjects();
+     SceneObjectList::Cursor cursor;
+     for (GraphicsStructures::Object *object = *list->GetFirst(&cursor); object; object = *list->GetNext_0xC(&cursor))
+     {
+         ClearObjectVisibleFlag(object);
+     }
++#endif
+ }
+ 
+ // FUNCTION: 0x00467050
+ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
+ {
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::Phase visibilityTime(dao::bench::Stage::Visibility);
++#endif
+     if (renderingSuspended != 1)
+     {
+         viewCamera = view;
+@@ -370,9 +370,9 @@ void EclipseUmbraScene::ResolveVisibilityAndDraw(ICameraInternal *view)
+         view->GetPosition(&viewPosition.x);
+         ClearObjectsVisibleFlag();
+         UpdateUmbraCamera(view);
+-        camera->resolveVisibility(umbraCommander, 1, 0.0f);
++        ::dao::port::visibility::bind(*camera, *umbraCommander).resolve();
+         if (ShadowMaps::IsEnabled())
+-            ShadowMaps::UpdatePartitionCells(shadowCell);
++            ShadowMaps::UpdatePartitionCells(visibility::borrow(shadowCell));
+         umbraCommander->DrawVisibleOnDirectDriver();
+     }
+ }
+@@ -412,7 +412,7 @@ void EclipseUmbraScene::SetCutoff(float value, bool force)
+                 UmbraBinding *binding = node->umbraBlock;
+                 if (binding != 0 && binding->enabled)
+                 {
+-                    binding->object->set(Umbra::Object::Occluder, !(node->flags & 1) && !(node->flags & 0x10));
++                    visibility::objects().occluder(binding->object, !(node->flags & 1) && !(node->flags & 0x10));
+                 }
+             }
+         }
+@@ -440,7 +440,7 @@ void EclipseUmbraScene::SetMeshObjectsUmbraProperty0(bool value)
+                     UmbraBinding *binding = (*begin)->umbraBlock;
+                     if (binding != 0 && binding->enabled)
+                     {
+-                        binding->object->set(Umbra::Object::Enabled, value);
++                        visibility::objects().enabled(binding->object, value);
+                     }
+                 }
+             }
+@@ -473,7 +473,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+ {
+     GraphicsStructures::ObjectNodeEmitter **begin;
+     GraphicsStructures::ObjectNodeEmitter **end;
+-    unsigned long now = GetTickCount();
++    unsigned long now = ::dao::port::Time::ticks();
+     const unsigned long &ticks = now - lastEmitterUpdate;
+     const float milliseconds = ticks;
+     const double secondsPerTick = 0.001f;
+@@ -489,7 +489,7 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+         if (node->flags & 0x200)
+             continue;
+         UmbraBinding *binding = node->umbraBlock;
+-        Umbra::Object *object = binding->object;
++        Umbra::Object *object = visibility::native(binding->object);
+         if (!object)
+             continue;
+         node->UpdateDistanceFade(fadeStep);
+@@ -558,16 +558,6 @@ void Renderer::EclipseUmbraScene::UpdateEmitters()
+ 
+ namespace Renderer
+ {
+-static inline void ReleasePrimaryObject(Umbra::ReferenceCount *ref)
+-{
+-    if (ref)
+-    {
+-        delete static_cast<UserPointer *>(ref->getUserPointer());
+-        ref->setUserPointer(0);
+-        ref->release();
+-    }
+-}
+-
+ // FUNCTION: 0x004675D0
+ void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
+ {
+@@ -582,13 +572,6 @@ void EclipseUmbraScene::RemoveNode(Graphics::IRenderableNode *node)
+     UmbraBinding *binding = node->umbraBlock;
+     if (binding != 0)
+     {
+-        ReleasePrimaryObject(binding->object);
+-        ReleaseUmbraBinding(node->umbraBlock);
+-        Umbra::OBBModel *model = node->umbraBlock->model;
+-        if (model != 0)
+-        {
+-            model->release();
+-        }
+         delete node->umbraBlock;
+         node->umbraBlock = 0;
+     }
+@@ -601,8 +584,6 @@ void EclipseUmbraScene::RemoveObject(Graphics::IBaseObject *objectInterface)
+     unsigned int flags = object->GetFlags();
+     if ((flags & 0x100) != 0 && object->umbraProxy != 0)
+     {
+-        ReleasePrimaryObject(object->umbraProxy->object);
+-        ReleaseUmbraBinding(object->umbraProxy);
+         delete object->umbraProxy;
+         object->umbraProxy = 0;
+         return;
+@@ -819,9 +800,9 @@ void EclipseUmbraScene::AddNode(Graphics::IRenderableNode *node)
+         RemoveNode(node);
+     }
+     UmbraBinding *binding = new UmbraBinding();
+-    binding->shadowObject = secondary;
+-    binding->object = object;
+-    binding->model = model;
++    binding->shadowObject = visibility::adopt(secondary);
++    binding->object = visibility::adopt(object);
++    binding->model = visibility::adopt(model);
+     binding->enabled = enabled;
+     node->umbraBlock = binding;
+ }
+@@ -844,8 +825,8 @@ void EclipseUmbraScene::AddObject(Graphics::IBaseObject *objectInterface)
+         BindUser(first, 0, objectInterface);
+         BindUser(second, 0, objectInterface);
+         UmbraBinding *binding = new UmbraBinding();
+-        binding->object = first;
+-        binding->shadowObject = second;
++        binding->object = visibility::adopt(first);
++        binding->shadowObject = visibility::adopt(second);
+         binding->model = 0;
+         first->set(Umbra::Object::Occluder, true);
+         second->set(Umbra::Object::Occluder, false);

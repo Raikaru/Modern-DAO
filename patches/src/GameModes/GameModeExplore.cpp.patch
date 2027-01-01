@@ -1,0 +1,84 @@
+diff --git a/src/GameModes/GameModeExplore.cpp b/src/GameModes/GameModeExplore.cpp
+index d1ceb616126284ad433d632a5db905fd529ba31b..57e2be56f9088ee76574449fe6e70fd9ed8d2ba4 100644
+--- a/src/GameModes/GameModeExplore.cpp
++++ b/src/GameModes/GameModeExplore.cpp
+@@ -130,7 +130,6 @@
+ #include "GameModeData.h"
+ #include "Messages/Private/MessageHandler.h"
+ #include "LodManager.h"
+-#include <windows.h>
+ #include "SmartData/ObserverNotification.h"
+ #include "ECBase/ECHashParams.h"
+ #include "ECBase/ECHashMap.h"
+@@ -1901,45 +1900,43 @@ World::RaycastHit *GameModeExplore::PickUnderCursor()
+             if (!g_clientExoApp->GetParty())
+                 return 0;
+             CCParty *party = g_clientExoApp->GetParty();
+-            if (hit->type != 2)
+-                goto found;
+-            CCObject *object = g_clientExoApp->GetObjectById(hit->objectId);
+-            if (!object)
+-                goto found;
+-            if ((!cameraRig || !cameraRig->IsFadedObject(hit->objectId)) && object->shownInRoom && object->IsPickable())
++            CCObject *object = hit->type == 2 ? g_clientExoApp->GetObjectById(hit->objectId) : 0;
++            if (object)
+             {
++                if ((cameraRig && cameraRig->IsFadedObject(hit->objectId)) || !object->shownInRoom ||
++                    !object->IsPickable())
++                    continue;
+                 CCCreature *creature = object->GetCreature();
+-                if (!creature)
+-                    goto interactive;
+-                if (party->selectedIds.size() == 1)
++                if (creature)
+                 {
+-                    ObjectId id = creature->CGameObject_data.Get();
+-                    if (*party->selectedIds.At(0) == id &&
+-                        !g_clientExoApp->gameModeController->cameraController->vf3C() && !g_abilityTargeting.attr.Get())
++                    if (party->selectedIds.size() == 1)
++                    {
++                        ObjectId id = creature->CGameObject_data.Get();
++                        if (*party->selectedIds.At(0) == id &&
++                            !g_clientExoApp->gameModeController->cameraController->vf3C() &&
++                            !g_abilityTargeting.attr.Get())
++                            continue;
++                    }
++                    if (creature->IsDead() == 1 && !creature->HasLootableBodyBag())
+                         continue;
+-                }
+-                if (creature->IsDead() != 1 || creature->HasLootableBodyBag())
+-                {
+                     int flags = g_abilityTargeting.GetAimTargetType();
+-                    if (!(flags & 0x20) || ValidTarget(creature, flags))
++                    if ((flags & 0x20) && !ValidTarget(creature, flags))
++                        continue;
++                    if (hit->collisionFlags & 0x20000)
+                     {
+-                        if (!(hit->collisionFlags & 0x20000))
+-                        {
+-                        interactive:
+-                            if (!object->IsUsableNow())
+-                            {
+-                                lastPickedObject = -1;
+-                                return 0;
+-                            }
+-                        found:
+-                            lastPickedObject = hit->objectId;
+-                            return hit;
+-                        }
+                         if (!creature->IsDead() && (selected == -1 || hit->objectId == lastPickedObject))
+                             selected = i;
++                        continue;
+                     }
+                 }
++                if (!object->IsUsableNow())
++                {
++                    lastPickedObject = -1;
++                    return 0;
++                }
+             }
++            lastPickedObject = hit->objectId;
++            return hit;
+         }
+     }
+     if (selected != -1)

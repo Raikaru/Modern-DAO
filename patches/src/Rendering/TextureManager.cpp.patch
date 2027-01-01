@@ -1,0 +1,84 @@
+diff --git a/src/Rendering/TextureManager.cpp b/src/Rendering/TextureManager.cpp
+index e4be0518d7042b55adc07126d5d003a45cceb196..3f419a849964e7e6fb5d222039239c83f7887d93 100644
+--- a/src/Rendering/TextureManager.cpp
++++ b/src/Rendering/TextureManager.cpp
+@@ -2,6 +2,8 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Window.h"
++#include "Port/Threads.h"
+ #include "Graphics/Format.h"
+ #include "Graphics/ResourcePool.h"
+ #include "Graphics/RenderTargetDepth.h"
+@@ -12,7 +14,6 @@
+ #include "Math/PointUA4f.h"
+ #include "Math/Vector4f.h"
+ #include "Math/VectorUA4f.h"
+-#include <windows.h>
+ #include "TexManager.h"
+ #include "TexManager/DDS.h"
+ #include "TexManager/DDSResourceHelper.h"
+@@ -302,7 +303,7 @@ void TexManager::TextureManager::ColorizeMipLevels(TexturePtr &texture)
+     for (int i = 0; i < levels; ++i)
+     {
+         Graphics::LockedRect lr;
+-        RECT r;
++        ::dao::port::window::Bounds r;
+         r.bottom = mipHeight;
+         r.top = 0;
+         r.left = 0;
+@@ -590,7 +591,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
+         return cached;
+     }
+ 
+-    unsigned int threadId = ::GetCurrentThreadId();
++    unsigned int threadId = ::dao::port::threads::current();
+     if (!lowerName.empty())
+     {
+         for (int i = 0; i < 2; ++i)
+@@ -601,7 +602,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
+                 do
+                 {
+                     lock.Unlock();
+-                    Multithreading::Yield();
++                    Multithreading::YieldCurrentThread();
+                     lock.Lock(-1);
+                 } while (g_threadLoadingNames[i].EqualsNoCase(lowerName));
+                 TexturePtr found = FindCachedTexture(lowerName);
+@@ -648,7 +649,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
+             bool canAsync = false;
+             if (allowAsync != 0)
+             {
+-                bool isGraphicsThread = (::GetCurrentThreadId() == g_graphicsThreadId);
++                bool isGraphicsThread = (::dao::port::threads::current() == g_graphicsThreadId);
+                 bool loadingScreen = g_graphics->IsLoadingScreenOn();
+                 bool inMenu =
+                     g_clientExoApp != 0 && (g_clientExoApp->GetGameMode() == 0 || g_clientExoApp->GetGameMode() == 1);
+@@ -786,7 +787,7 @@ Multithreading::SynchSafePointer<Graphics::Texture> TexManager::TextureManager::
+ {
+     Multithreading::SynchSafePointer<Graphics::Texture> result(0);
+     ECFileAccess::FileAccess file(*path, kFileAccessRead, kFileOpenExisting, 2);
+-    if (file.handle != INVALID_HANDLE_VALUE)
++    if (file.isOpen())
+     {
+         unsigned int size = file.Size();
+         unsigned int size2 = file.Size();
+@@ -949,7 +950,7 @@ TexManager::TextureManager::TextureManager()
+ 
+     Graphics::GraphicsDriver *driver = Graphics::GetDirectDriver();
+     submitResource = driver->CreateTexture2D(1, 1, 1, 0, Graphics::FormatA8R8G8B8, Graphics::PoolManaged);
+-    RECT rect = {0, 0, 1, 1};
++    ::dao::port::window::Bounds rect = {0, 0, 1, 1};
+     Graphics::LockedRect locked;
+     submitResource->LockLevel(0, &rect, &locked, 0);
+     memset(locked.pBits, 0, sizeof(D3DCOLOR));
+@@ -989,7 +990,7 @@ SSP TexManager::TextureManager::CreateRenderTarget(const ECBase::ECString &name,
+     }
+     if (flagB)
+     {
+-        RECT rect;
++        ::dao::port::window::Bounds rect;
+         rect.left = 0;
+         rect.top = 0;
+         rect.bottom = height;

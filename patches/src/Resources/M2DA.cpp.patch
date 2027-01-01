@@ -1,0 +1,49 @@
+diff --git a/src/Resources/M2DA.cpp b/src/Resources/M2DA.cpp
+index fc17b4478117ee8c77571709b24025aeef891d3d..21f248e6f99d2b818ec5610e2bbf0882c27d4300 100644
+--- a/src/Resources/M2DA.cpp
++++ b/src/Resources/M2DA.cpp
+@@ -105,7 +105,7 @@ ECBase::ECString __cdecl ReadStringAt(const char *base, unsigned int offset)
+     const wchar_t *text;
+     if (offset != 0xffffffff)
+     {
+-        text = StructReader::ListPointer::EntriesAt<wchar_t>(base, offset);
++        text = StructReader::ListPointer::StringAt(base, offset);
+     }
+     else
+     {
+@@ -291,7 +291,7 @@ int M2DA::FindRow(int rowId)
+ // FUNCTION: 0x004EC250
+ bool M2DA::GetStringByIndices(int rowIndex, int columnIndex, ECBase::ECString *outWString)
+ {
+-    if (!rowReaders.empty() && rowIndex < static_cast<int>(rowReaders.size()) &&
++    if (rowIndex >= 0 && columnIndex >= 0 && rowIndex < static_cast<int>(rowReaders.size()) &&
+         columnIndex < rowReaders[rowIndex].GetTemplateView().GetFieldCount())
+     {
+         *outWString =
+@@ -304,7 +304,7 @@ bool M2DA::GetStringByIndices(int rowIndex, int columnIndex, ECBase::ECString *o
+ // FUNCTION: 0x004EC370
+ bool M2DA::GetFloatByIndices(int rowIndex, int columnIndex, float *out)
+ {
+-    if (!rowReaders.empty() && rowIndex < static_cast<int>(rowReaders.size()) &&
++    if (rowIndex >= 0 && columnIndex >= 0 && rowIndex < static_cast<int>(rowReaders.size()) &&
+         columnIndex < rowReaders[rowIndex].GetTemplateView().GetFieldCount())
+     {
+         float defaultValue = 0.0f;
+@@ -317,7 +317,7 @@ bool M2DA::GetFloatByIndices(int rowIndex, int columnIndex, float *out)
+ // FUNCTION: 0x004EC420
+ bool M2DA::GetIntByIndices(int rowIndex, int columnIndex, int *out)
+ {
+-    if (!rowReaders.empty() && rowIndex < static_cast<int>(rowReaders.size()) &&
++    if (rowIndex >= 0 && columnIndex >= 0 && rowIndex < static_cast<int>(rowReaders.size()) &&
+         columnIndex < rowReaders[rowIndex].GetTemplateView().GetFieldCount())
+     {
+         unsigned int defaultValue = 0;
+@@ -330,7 +330,7 @@ bool M2DA::GetIntByIndices(int rowIndex, int columnIndex, int *out)
+ // FUNCTION: 0x004EC4D0
+ bool M2DA::GetBoolByIndices(int rowIndex, int columnIndex, bool *out)
+ {
+-    if (!rowReaders.empty() && rowIndex < static_cast<int>(rowReaders.size()) &&
++    if (rowIndex >= 0 && columnIndex >= 0 && rowIndex < static_cast<int>(rowReaders.size()) &&
+         columnIndex < rowReaders[rowIndex].GetTemplateView().GetFieldCount())
+     {
+         unsigned char defaultValue = 0;

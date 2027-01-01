@@ -1,0 +1,16 @@
+diff --git a/include/Port/InputProvider.h b/include/Port/InputProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7421ba5a90cd45fce49eaf3b504dd1a6b736c260
+--- /dev/null
++++ b/include/Port/InputProvider.h
+@@ -0,0 +1,10 @@
++#pragma once
++#include "Port/Input.h"
++#include "Port/Window.h"
++#if defined(DAO_INPUT_PROVIDER_HEADER)
++#include DAO_INPUT_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsInput.h"
++#else
++#error Define DAO_INPUT_PROVIDER_HEADER to select a keyboard and mouse backend.
++#endif

@@ -1,0 +1,15 @@
+diff --git a/include/Port/NetworkProvider.h b/include/Port/NetworkProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c191d4db6cb06085b262973d77bedf79cf64124
+--- /dev/null
++++ b/include/Port/NetworkProvider.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include "Port/Network.h"
++#if defined(DAO_NETWORK_PROVIDER_HEADER)
++#include DAO_NETWORK_PROVIDER_HEADER
++#elif defined(_WIN32) || defined(__linux__)
++#include "Port/Providers/Ipv4Sockets.h"
++#else
++#error Define DAO_NETWORK_PROVIDER_HEADER for game TCP and UDP transport.
++#endif

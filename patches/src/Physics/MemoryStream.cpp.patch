@@ -1,0 +1,19 @@
+diff --git a/src/Physics/MemoryStream.cpp b/src/Physics/MemoryStream.cpp
+index 4f40106dbdbb36814caa12bbf2fb2542e4f91f9f..efb083685dc106de94a484ab4a132ce88962ee9e 100644
+--- a/src/Physics/MemoryStream.cpp
++++ b/src/Physics/MemoryStream.cpp
+@@ -1,4 +1,4 @@
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include "Physics/MemoryStreamAdapters.h"
+@@ -12,7 +12,7 @@ Physics::MemoryStream *Physics::MemoryStream::storeByte(unsigned char value)
+ }
+ 
+ // FUNCTION: 0x0082FF90
+-Physics::MemoryStream *Physics::MemoryStream::storeWord(NxU16 value)
++Physics::MemoryStream *Physics::MemoryStream::storeWord(unsigned short value)
+ {
+     buffer->storeWord(value);
+     return this;

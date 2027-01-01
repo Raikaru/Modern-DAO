@@ -1,0 +1,21 @@
+diff --git a/include/Multithreading/Mutex.h b/include/Multithreading/Mutex.h
+index 43392edcd9fe025f290d4c45073ffe96458cb253..d3c8eae29b3ab75cbc1368bf3679dc6ac1dbd182 100644
+--- a/include/Multithreading/Mutex.h
++++ b/include/Multithreading/Mutex.h
+@@ -1,6 +1,6 @@
+ #pragma once
+ 
+-#include <windows.h>
++#include "Port/Sync.h"
+ 
+ namespace Multithreading
+ {
+@@ -12,7 +12,7 @@ class Mutex
+     bool Unlock();
+     void SetLockLevel(int level); // 0x00455850 (folded Stub::NoOp_4)
+     ~Mutex();
+-    CRITICAL_SECTION criticalSection; // +0x0
++    ::dao::port::sync::Section criticalSection; // +0x0
+     unsigned int lockCount;           // +0x18
+     unsigned char recursive;          // +0x1C
+ };

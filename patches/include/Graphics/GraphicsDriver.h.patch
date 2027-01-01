@@ -1,0 +1,73 @@
+diff --git a/include/Graphics/GraphicsDriver.h b/include/Graphics/GraphicsDriver.h
+index 578723222212849ad5dfaf683ce9a38db92392df..5ec5856a6add4af9f18e55b4734c10641bbe0fcc 100644
+--- a/include/Graphics/GraphicsDriver.h
++++ b/include/Graphics/GraphicsDriver.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Window.h"
+ 
+ #include "Graphics/DisplaySettings.h"
+ #include "Graphics/Rect.h"
+@@ -7,8 +8,7 @@
+ struct IDirect3DTexture9;
+ struct IDirect3DDevice9;
+ 
+-struct HWND__;
+-struct tagRECT;
++
+ namespace D3DDriver
+ {
+ class ShaderParameter;
+@@ -79,11 +79,11 @@ class GraphicsDriver
+     virtual bool ToggleFullscreen(); // 0x04 (base: ReturnFalse)
+     virtual bool SetDisplayMode(int *width, int *height,
+                                 bool windowed); // 0x08 (base: ReturnFalse_12)
+-    virtual SwapChain *CreateSwapChain(HWND__ *hwnd, int p2, int p3, bool p4, int p5, bool p6) = 0; // 0x0C
++    virtual SwapChain *CreateSwapChain(::dao::port::window::Surface hwnd, int p2, int p3, bool p4, int p5, bool p6) = 0; // 0x0C
+     virtual SwapChain *CreateDefaultSwapChain(bool p) = 0;                                          // 0x10
+     virtual void DestroySwapChain(SwapChain *swapChain) = 0;                                        // 0x14
+     virtual DisplaySettings GetDisplaySettings() = 0;                                               // 0x18
+-    virtual HWND__ *GetWindowHandle() = 0;                                                          // 0x1C
++    virtual ::dao::port::window::Surface GetWindowHandle() = 0;                                                          // 0x1C
+     virtual void vfunction8();                                                                      // 0x20 (base: NoOp)
+     virtual void vfunction9();                                                                      // 0x24 (base: NoOp)
+     virtual bool Present() = 0;                                                                     // 0x28
+@@ -93,7 +93,7 @@ class GraphicsDriver
+     virtual void SetClearStencil(unsigned int stencil) = 0;                                         // 0x38
+     virtual IViewport *CreateViewport() = 0;                                                        // 0x3C
+     virtual void DestroyViewport(IViewport *viewport) = 0;                                          // 0x40
+-    virtual void SetScissorRect(const tagRECT *rect) = 0;                                           // 0x44
++    virtual void SetScissorRect(const ::dao::port::window::Bounds *rect) = 0;                                           // 0x44
+     virtual void BeginScene() = 0;                                                                  // 0x48
+     virtual void EndScene() = 0;                                                                    // 0x4C
+     virtual bool IsInScene() = 0;                                                                   // 0x50
+@@ -162,7 +162,7 @@ class GraphicsDriver
+                                                     int formatIndex) = 0; // 0xD4
+     virtual void DestroyRenderTarget(RenderTarget *target) = 0;           // 0xD8
+     virtual void UnbindRenderTarget(unsigned int index) = 0;              // 0xDC
+-    virtual void StretchRect(RenderTarget *src, RenderTarget *dst, const tagRECT *srcRect, const tagRECT *dstRect,
++    virtual void StretchRect(RenderTarget *src, RenderTarget *dst, const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect,
+                              int filter) = 0; // 0xE0
+     virtual GraphicsStructures::FontGlyphBatch *CreateFontGlyphBatch(const ECBase::ECString *name, int height,
+                                                                      int width,
+@@ -185,7 +185,7 @@ class GraphicsDriver
+     virtual GraphicsDriver *GetWrappedDriver();         // 0xFC
+     virtual void BindSwapSurface(SwapChain *swapChain); // 0x100 (0x0053A7A0)
+     virtual void PresentSurfaceRect(SwapChain *swapChain, int left, int right, int top, int bottom,
+-                                    HWND__ *window);   // 0x104 (0x0053A7E0)
++                                    ::dao::port::window::Surface window);   // 0x104 (0x0053A7E0)
+     virtual void PresentSurface(SwapChain *swapChain); // 0x108 (0x0053A7B0)
+     virtual void SetRenderTargetTexture(RenderTarget *target, int index, bool a,
+                                         bool b);     // 0x10C (0x0053AA80)
+@@ -237,9 +237,9 @@ class GraphicsDriver
+     virtual bool ResetDevice();                                            // 0x160 (base: ReturnTrue)
+     virtual Renderer::IUmbraRenderer *GetUmbraRenderer();                  // 0x164 (base: ReturnZero)
+     virtual void DestroyUmbraRenderer(Renderer::IUmbraRenderer *renderer); // 0x168 (base: NoOp_4)
+-    virtual void LockTexture(Texture2D *texture, int level, const tagRECT *rect, LockedRect *locked,
++    virtual void LockTexture(Texture2D *texture, int level, const ::dao::port::window::Bounds *rect, LockedRect *locked,
+                              int unused); // 0x16C (0x0053A950)
+-    virtual void UploadTextureLevel(Texture2D *texture, int level, const tagRECT *rect, LockedRect *source,
++    virtual void UploadTextureLevel(Texture2D *texture, int level, const ::dao::port::window::Bounds *rect, LockedRect *source,
+                                     unsigned int flags); // 0x170 (0x0053AAB0)
+     virtual void SetGammaRamp(const unsigned short *red, const unsigned short *green,
+                               const unsigned short *blue); // 0x174 (base: NoOp_12)

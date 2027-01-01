@@ -1,0 +1,15 @@
+diff --git a/include/CameraControllerBase.h b/include/CameraControllerBase.h
+index e846439709fad791e0c00b35c7817dcbd3eee3fc..51ce1364d69228c02784629472a2fcc1f0b67742 100644
+--- a/include/CameraControllerBase.h
++++ b/include/CameraControllerBase.h
+@@ -59,10 +59,6 @@ class CameraControllerBase
+     static float s_inputCurveGainB; // 0x00C11C2C
+     static const float s_noTargetHeight;
+ 
+-  private:
+-    bool ReadCreatureHeight(unsigned int target, float &height);
+-
+-  public:
+     CameraRig *rig;                                // +0x4
+     ObjectId targetId;                             // +0x8
+     float farRadius;                               // +0xC

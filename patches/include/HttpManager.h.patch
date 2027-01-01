@@ -1,0 +1,20 @@
+diff --git a/include/HttpManager.h b/include/HttpManager.h
+index 9a5a19f6c89327c6997c3a8146d2c47b52feb5fa..7d263b08fad276c8b95a0b4b9b913ac5b795b23f 100644
+--- a/include/HttpManager.h
++++ b/include/HttpManager.h
+@@ -1,5 +1,5 @@
+ #pragma once
+-#include <windows.h>
++#include "Port/Timing.h"
+ #include <string.h>
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+@@ -44,7 +44,7 @@ class HttpManager
+     DirtySDK::ProtoHttpRef *proto;  // +0x00
+     int unk4;                       // +0x04
+     int downloadedBytes;            // +0x08
+-    DWORD tick;                     // +0x0C
++    ::dao::port::Tick tick;                     // +0x0C
+     char *data;                     // +0x10: upload buffer
+     int total;                      // +0x14: total upload bytes
+     int sent;                       // +0x18: bytes uploaded

@@ -1,0 +1,184 @@
+diff --git a/src/Rendering/RenderCommandProcessorTask.cpp b/src/Rendering/RenderCommandProcessorTask.cpp
+index 0ee7c4552178326a2254e0b1d31d2dd7004653f6..843973af1d0f22eee373b5d99f56e7f4da2fad80 100644
+--- a/src/Rendering/RenderCommandProcessorTask.cpp
++++ b/src/Rendering/RenderCommandProcessorTask.cpp
+@@ -2,16 +2,20 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
++#include "Port/Window.h"
+ #include "Renderer/GraphicsCommandRing.h"
++#include "Port/Threads.h"
+ #include "Renderer/RenderCommandProcessorTask.h"
+ #include "Graphics/Shader.h"
++#include "Graphics/MaterialParameterBlock.h"
+ #include "Graphics/RenderStream.h"
+ 
+ template <class T> __forceinline T Read(Renderer::GraphicsCommandRing *r)
+ {
+-    T value = *(T *)r->readCursor;
+-    r->readCursor += sizeof(T) / 4;
+-    return value;
++    return r->ReadValue<T>();
+ }
+ 
+ extern unsigned int g_renderThreadId;
+@@ -19,25 +23,26 @@ extern unsigned int g_renderThreadId;
+ // FUNCTION: 0x00A1ECB0
+ void Renderer::GraphicsCommandRing::SkipBytes(unsigned int byteCount)
+ {
+-    unsigned int rem = byteCount & 3;
+-    int pad = 0;
+-    if (rem > 0)
+-    {
+-        pad = 4 - rem;
+-    }
+-    this->readCursor = (unsigned int *)((char *)this->readCursor + pad + byteCount);
++    readCursor += Padded(byteCount) / 4;
+ }
+ 
+ // FUNCTION: 0x00A1ECE0
+ void Renderer::RenderCommandProcessorTask::DrainAndReset()
+ {
+     Renderer::GraphicsCommandRing *ring = this->threadedDriver->commandRing;
+-    while (ring->pendingCommands > 0)
++#ifdef DAO_LINUX_ENGINE
++    ring->FlushState();
++#endif
++    while (ring->Pending() > 0)
+     {
+         Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
+         if (threadManager->IsShuttingDown())
+             return;
+-        Multithreading::Yield();
++        Multithreading::YieldCurrentThread();
++#ifdef DAO_LINUX_ENGINE
++        if (ring->Pending() > 0)
++            ring->WaitForDrain();
++#endif
+     }
+     ring->readCursor = ring->commandBuffer;
+     ring->writeCursor = ring->commandBuffer;
+@@ -55,7 +60,7 @@ Renderer::RenderCommandProcessorTask::RenderCommandProcessorTask(Renderer::Threa
+ // FUNCTION: 0x00A1EDA0
+ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring)
+ {
+-    RECT rect;
++    ::dao::port::window::Bounds rect;
+     unsigned command = Read<unsigned>(ring);
+     switch (command)
+     {
+@@ -105,7 +110,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+         int right = Read<int>(ring);
+         int top = Read<int>(ring);
+         int bottom = Read<int>(ring);
+-        HWND window = Read<HWND>(ring);
++        ::dao::port::window::Surface window = Read<::dao::port::window::Surface>(ring);
+         wrappedDriver->PresentSurfaceRect(swapChain, left, right, top, bottom, window);
+         break;
+     }
+@@ -194,8 +199,8 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+     case CmdStretchRect: {
+         Graphics::RenderTarget *source = Read<Graphics::RenderTarget *>(ring);
+         Graphics::RenderTarget *destination = Read<Graphics::RenderTarget *>(ring);
+-        const RECT *sourceRect = Read<const RECT *>(ring);
+-        const RECT *destinationRect = Read<const RECT *>(ring);
++        const ::dao::port::window::Bounds *sourceRect = Read<const ::dao::port::window::Bounds *>(ring);
++        const ::dao::port::window::Bounds *destinationRect = Read<const ::dao::port::window::Bounds *>(ring);
+         int filter = Read<int>(ring);
+         wrappedDriver->StretchRect(source, destination, sourceRect, destinationRect, filter);
+         break;
+@@ -244,6 +249,19 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+         ring->SkipBytes(size);
+         break;
+     }
++#ifdef DAO_LINUX_ENGINE
++    case CmdSetShaderConstantRanges: {
++        const unsigned count = Read<unsigned>(ring);
++        auto *data = Read<char *>(ring);
++        for (unsigned i = 0; i < count; ++i)
++        {
++            const auto range = Read<Graphics::MaterialParameterBlock::Range>(ring);
++            wrappedDriver->SetShaderConstants(range.startRegister, data + 16 * range.slotOffset, range.count,
++                                              range.vertexStage, range.floatFlag);
++        }
++        break;
++    }
++#endif
+     case CmdSetShaderConstants: {
+         int startRegister = Read<int>(ring);
+         void *data = Read<void *>(ring);
+@@ -345,7 +363,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+     }
+     case CmdSaveToFile: {
+         Graphics::SwapChain *swapChain = Read<Graphics::SwapChain *>(ring);
+-        wchar_t path[512];
++        GraphicsCommandRing::CapturePath path;
+         memcpy(path, ring->readCursor, sizeof(path));
+         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
+         int format = Read<int>(ring);
+@@ -362,7 +380,7 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+     }
+     case CmdSaveToFileOther: {
+         Graphics::RenderTarget *target = Read<Graphics::RenderTarget *>(ring);
+-        wchar_t path[512];
++        GraphicsCommandRing::CapturePath path;
+         memcpy(path, ring->readCursor, sizeof(path));
+         ring->readCursor += sizeof(path) / sizeof(*ring->readCursor);
+         int format = Read<int>(ring);
+@@ -376,21 +394,46 @@ void Renderer::RenderCommandProcessorTask::PlayCommand(GraphicsCommandRing *ring
+         break;
+     }
+     }
+-    InterlockedDecrement(&ring->pendingCommands);
++#ifndef DAO_LINUX_ENGINE
++    ring->Retire();
++#endif
+ }
+ 
+ // FUNCTION: 0x00A1F980
+ int Renderer::RenderCommandProcessorTask::Execute(float unused)
+ {
+-    if (GetCurrentThreadId() != g_renderThreadId)
++    if (::dao::port::threads::current() != g_renderThreadId)
+         return 3;
+     GraphicsCommandRing *ring = this->threadedDriver->commandRing;
+-    if (ring->pendingCommands <= 0)
+-        Multithreading::Yield();
+-    while (ring->pendingCommands > 0)
++    if (ring->Pending() <= 0)
++        Multithreading::YieldCurrentThread();
++#ifdef DAO_LINUX_ENGINE
++    if (ring->Pending() <= 0)
++        ring->WaitForWork();
++#endif
++    // Read the producer's progress once per batch. Every packet counted
++    // by this acquire has already been published in full.
++    for (int pending = ring->Pending(); pending > 0; pending = ring->Pending())
+     {
+-        this->PlayCommand(ring);
++        for (int i = 0; i < pending; ++i)
++        {
++#ifdef DAO_CAMPAIGN_TRACE
++            if (*ring->readCursor == CmdPresentSurface)
++            {
++                const auto sequence = ring->retired.load(std::memory_order_relaxed) + i + 1;
++                dao::bench::UpdateTrace::present(sequence, g_renderThreadId, [&] { this->PlayCommand(ring); });
++                continue;
++            }
++#endif
++            this->PlayCommand(ring);
++        }
++#ifdef DAO_LINUX_ENGINE
++        ring->Retire(pending);
++#endif
+     }
++#ifdef DAO_LINUX_ENGINE
++    ring->NotifyDrained();
++#endif
+     int result = 2;
+     Multithreading::ThreadManager *threadManager = Multithreading::ThreadManager::Get();
+     if (threadManager->IsShuttingDown())

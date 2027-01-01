@@ -1,0 +1,16 @@
+diff --git a/include/Fesl/HubService.h b/include/Fesl/HubService.h
+index 7eb60e81295da09552fa75e9c980c9ea48b29893..9300f6f7014098d74c5805e75a69d8e70bbcf40c 100644
+--- a/include/Fesl/HubService.h
++++ b/include/Fesl/HubService.h
+@@ -12,7 +12,11 @@ namespace Fesl
+ 
+ // Secondary interface at 0x00AE282C. The factory 0x0042B8B0 stores
+ // the service hub at +4 relative to this subobject.
++#if defined(DAO_LINUX_ENGINE)
++class HubService
++#else
+ class HubService : public TxnService
++#endif
+ {
+   public:
+     explicit HubService(::ServiceHubImpl *owner);

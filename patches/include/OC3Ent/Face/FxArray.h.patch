@@ -1,0 +1,23 @@
+diff --git a/include/OC3Ent/Face/FxArray.h b/include/OC3Ent/Face/FxArray.h
+index dae88ca81d2574904561f69285e5ee1b8f7dc80e..678bb97a0206e135168b852a17e8d66106151bbb 100644
+--- a/include/OC3Ent/Face/FxArray.h
++++ b/include/OC3Ent/Face/FxArray.h
+@@ -104,6 +104,10 @@ template <> struct FxArrayStorage<FxString> : public FxArrayFields<FxString>
+ template <class T> class FxArray : public FxArrayStorage<T>
+ {
+   public:
++    using FxArrayStorage<T>::data;
++    using FxArrayStorage<T>::capacity;
++    using FxArrayStorage<T>::count;
++    using FxArrayStorage<T>::Initialize;
+     static void DestroyRange(T *first, T *last);
+     enum DefaultConstruct
+     {
+@@ -159,6 +163,7 @@ template <class T> void FxArray<T>::DestroyRange(T *first, T *last)
+ }
+ 
+ // Link copies inline this constructor and initialize the parameter storage out of line.
++template <> FxArray<float> *FxArray<float>::InitializeCopy(const FxArray &other);
+ template <> inline FxArray<float>::FxArray(const FxArray &other)
+ {
+     InitializeCopy(other);

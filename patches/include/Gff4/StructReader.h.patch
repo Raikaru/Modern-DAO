@@ -1,0 +1,30 @@
+diff --git a/include/Gff4/StructReader.h b/include/Gff4/StructReader.h
+index fea156c2428279aecdae608130d56f9c7628d32f..8928720794bfd4416dc765bc1b569e08ae468b92 100644
+--- a/include/Gff4/StructReader.h
++++ b/include/Gff4/StructReader.h
+@@ -1,4 +1,7 @@
+ #pragma once
++#if defined(DAO_LINUX_ENGINE)
++#include "Port/Utf16.h"
++#endif
+ #include "Gff4/Field.h"
+ #include "Gff4/ImageView.h"
+ #include "Gff4/TemplateView.h"
+@@ -124,6 +127,17 @@ class StructReader
+         {
+             return data && offset != ~0u ? ReadCount(data, offset) : 0;
+         }
++        static const wchar_t *StringAt(const char *data, unsigned offset)
++        {
++#if defined(DAO_LINUX_ENGINE)
++            if (!data || offset == ~0u) return L"";
++            const unsigned units = ReadCount(data, offset);
++            if (!units || units > 0x100000u) return L"";
++            return ::dao::port::text::archiveString(data + offset + 4, units);
++#else
++            return EntriesAt<wchar_t>(data, offset);
++#endif
++        }
+         template <class T> static T *EntriesAt(char *data, unsigned int offset)
+         {
+             return reinterpret_cast<T *>(data + offset + sizeof(unsigned int));

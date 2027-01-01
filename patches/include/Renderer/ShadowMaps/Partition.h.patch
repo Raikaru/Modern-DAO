@@ -1,0 +1,54 @@
+diff --git a/include/Renderer/ShadowMaps/Partition.h b/include/Renderer/ShadowMaps/Partition.h
+index 451cb85aa99e8efd733a962cd448bd0c0285a16c..49ed4614f5b3e3c60799b56d72ffafcea6fb168c 100644
+--- a/include/Renderer/ShadowMaps/Partition.h
++++ b/include/Renderer/ShadowMaps/Partition.h
+@@ -13,18 +13,13 @@
+ #include "Math/Plane.h"
+ #include "Math/AABB.h"
+ #include "ECBase/ECDynArray.h"
+-namespace Umbra { class Cell; }
++#include "Port/Visibility.h"
+ 
+ namespace Graphics
+ {
+ class IRenderableNode;
+ }
+ 
+-namespace Umbra
+-{
+-class Camera;
+-}
+-
+ namespace Renderer
+ {
+ class FBRenderTargetResource;
+@@ -42,9 +37,9 @@ class Partition
+     Partition();                                               // 0x00453B40
+     ~Partition();                                              // 0x00453870
+     void Reset();                                              // 0x00451D00
+-    void SetUmbraCameraParameters(float *settings, PartitionDescription *desc); // 0x00451790
++    void SetShadowCameraParameters(float *settings, PartitionDescription *desc); // 0x00451790
+     bool HasCasters() const;                                   // 0x004517D0
+-    void SetCell(Umbra::Cell *cell);                                  // 0x004517E0
++    void SetCell(::dao::port::visibility::Cell cell);                                  // 0x004517E0
+     void Invalidate();                                         // 0x004517F0
+     void BuildFrustum(ICameraInternal *camera, float *value);  // 0x00451DB0
+     void BuildShadowMatrices();                                // 0x004523B0
+@@ -54,7 +49,7 @@ class Partition
+     void ComputeLightSpaceBounds();                            // 0x004534A0
+     void BuildLightSpaceHull();                                // 0x00453680
+     void BeginFrame(ICameraInternal *camera);                           // 0x00453710
+-    bool SetCellAndCamera(float *settings, Umbra::Cell *cell);         // 0x00453E20
++    bool SetCellAndCamera(float *settings, ::dao::port::visibility::Cell cell);         // 0x00453E20
+ 
+     static float s_boundsSmoothing; // 0x00BF2088
+ 
+@@ -73,7 +68,7 @@ class Partition
+     int partitionIndex;                   // +0x674
+     bool previousBoundsValid;             // +0x678
+     unsigned int casterCount;             // +0x67C
+-    Umbra::Camera *umbraCamera;           // +0x680
++    std::unique_ptr<::dao::port::visibility::ShadowCamera> shadowCamera;           // +0x680
+     Math::Vector4f sliceCenter;           // +0x690
+     FBRenderTargetResource *shadowTarget; // +0x6A0
+     FrameBufferFilter *clearFilter;       // +0x6A4

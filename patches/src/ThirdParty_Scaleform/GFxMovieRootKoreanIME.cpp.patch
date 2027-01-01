@@ -1,0 +1,20 @@
+diff --git a/src/ThirdParty_Scaleform/GFxMovieRootKoreanIME.cpp b/src/ThirdParty_Scaleform/GFxMovieRootKoreanIME.cpp
+index 2c7f12284c5c8cbf9649057d5c6e1cf66b0120e4..c0e6cacff2936cba57ab72630877a23f15d4caa4 100644
+--- a/src/ThirdParty_Scaleform/GFxMovieRootKoreanIME.cpp
++++ b/src/ThirdParty_Scaleform/GFxMovieRootKoreanIME.cpp
+@@ -1,5 +1,6 @@
+ // FLAGS: /O2 /Ob1 /Oy /GS /Gy /GF /MT /GR /DWIN32 /DNDEBUG /D_WINDOWS
+ #include "gfx/GFxPlayerImpl.h"
++#include <stdint.h>
+ #include "gfx/GFxEditTextCharacter.h"
+ #include "gfx/GFxIMEManager.h"
+ 
+@@ -24,7 +25,7 @@ UInt GFxMovieRoot::HandleKoreanIME(const GFxIMEEvent &imeEvent)
+         const GFxIMEWin32Event &winEvt = static_cast<const GFxIMEWin32Event &>(imeEvent);
+         HWND hWND = (HWND)winEvt.hWND;
+ 
+-        if (((UInt)GetKeyboardLayout(0) & 0xFFFF) == MAKELANGID(LANG_KOREAN, SUBLANG_KOREAN))
++        if ((reinterpret_cast<uintptr_t>(GetKeyboardLayout(0)) & 0xFFFF) == MAKELANGID(LANG_KOREAN, SUBLANG_KOREAN))
+         {
+             switch (winEvt.Message)
+             {

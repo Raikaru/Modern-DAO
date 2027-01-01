@@ -1,0 +1,23 @@
+diff --git a/include/GraphicsStructures/PhysicsSpriteParticle.h b/include/GraphicsStructures/PhysicsSpriteParticle.h
+index b511bba8818deeaf917d4cfec5cabb9c264a7b61..cb2a7ea7c2b7d066fe273251925910db41dc6875 100644
+--- a/include/GraphicsStructures/PhysicsSpriteParticle.h
++++ b/include/GraphicsStructures/PhysicsSpriteParticle.h
+@@ -9,7 +9,7 @@
+ // ObjectNodeEmitterSpriteLinked.h.
+ #include "GraphicsStructures/SpriteParticle.h"
+ 
+-class NxVec3;
++#include "Port/Simulation.h"
+ 
+ namespace Physics
+ {
+@@ -35,7 +35,8 @@ class PhysicsSpriteParticle : public SpriteParticle
+                             ObjectNodeEmitter *emitter); // 0x00554080
+     void UpdateFromPhysics(EmitterUpdateContext *updateContext, EmitterParameters *params,
+                            float dt);                        // 0x00554220
+-    void OnContact(const NxVec3 &contactPoint, const NxVec3 &contactNormal); // 0x00554280
++    void OnContact(const ::dao::port::simulation::Vector &contactPoint,
++                   const ::dao::port::simulation::Vector &contactNormal); // 0x00554280
+ 
+     Physics::PhysicsParticleActor *actor; // +0x80
+     Physics::PhysicsScene *physicsScene;  // +0x84

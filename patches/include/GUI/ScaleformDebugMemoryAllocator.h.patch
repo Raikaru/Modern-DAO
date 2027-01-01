@@ -1,0 +1,28 @@
+diff --git a/include/GUI/ScaleformDebugMemoryAllocator.h b/include/GUI/ScaleformDebugMemoryAllocator.h
+index 2b953f29ee042eb2e3af350551e48a68598f4816..6f3b6ff5e53aa7b6bb1ae47e074411e7d2fd2214 100644
+--- a/include/GUI/ScaleformDebugMemoryAllocator.h
++++ b/include/GUI/ScaleformDebugMemoryAllocator.h
+@@ -8,15 +8,15 @@ class ScaleformDebugMemoryAllocator : public GDebugAllocator
+ {
+   public:
+     virtual void Free(char *p, int blocktype, const char *pfilename, int line,
+-                      const char *pclassname); // override slot 1, matched, 0x00510F40
+-    virtual void *Alloc(unsigned int size, int blocktype, const char *pfilename, int line,
+-                        const char *pclassname); // override slot 2, matched, 0x00510F50
+-    virtual void *Realloc(void *p, unsigned int size, int blocktype, const char *pfilename, int line,
+-                          const char *pclassname); // override slot 3, matched, 0x00510F60
++                      const char *pclassname) override; // override slot 1, matched, 0x00510F40
++    virtual void *Alloc(UPInt size, int blocktype, const char *pfilename, int line,
++                        const char *pclassname) override; // override slot 2, matched, 0x00510F50
++    virtual void *Realloc(void *p, UPInt size, int blocktype, const char *pfilename, int line,
++                          const char *pclassname) override; // override slot 3, matched, 0x00510F60
+     virtual void FreeAligned(char *p, int blocktype, const char *pfilename, int line,
+-                             const char *pclassname); // override slot 4, 0x00510F40 (folded with Free)
+-    virtual void *AllocAligned(unsigned int size, unsigned int align, unsigned int extra, int blocktype,
++                             const char *pclassname) override; // override slot 4, 0x00510F40 (folded with Free)
++    virtual void *AllocAligned(UPInt size, UPInt align, UPInt extra, int blocktype,
+                                const char *pfilename, int line,
+-                               const char *pclassname); // override slot 5, matched, 0x00510F80
++                               const char *pclassname) override; // override slot 5, matched, 0x00510F80
+ };
+ } // namespace GUI

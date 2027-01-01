@@ -1,0 +1,11 @@
+diff --git a/include/EC/ModelPlacement.h b/include/EC/ModelPlacement.h
+index fbe557d58e048ea3b14636d004d6a55b9eac2a64..73cb7d102986baed962289600e705ba6e37e5f45 100644
+--- a/include/EC/ModelPlacement.h
++++ b/include/EC/ModelPlacement.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include <stddef.h>
+-#include <windows.h>
+ #include <xmmintrin.h>
+ #include <vector>
+ #include "ECBase/ECString.h"

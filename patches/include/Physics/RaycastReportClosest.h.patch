@@ -1,0 +1,13 @@
+diff --git a/include/Physics/RaycastReportClosest.h b/include/Physics/RaycastReportClosest.h
+index ffdf076995b21e7d427c17ded6c5106cdecd5a4b..5de06ded771468a0ad1cb737a5ed6d01e0d9df2d 100644
+--- a/include/Physics/RaycastReportClosest.h
++++ b/include/Physics/RaycastReportClosest.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ // Physics::RaycastReportClosest: an NxUserRaycastReport that keeps the closest
+ // hit (onHit 0x00821F10).
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxUserRaycastReport.h>

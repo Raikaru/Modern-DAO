@@ -1,0 +1,12 @@
+diff --git a/include/GameModeGUI.h b/include/GameModeGUI.h
+index 00adad0de18f5bddc062b2aa026cb3004e1151bf..6f8a50c6d5c0fddfe0d0f5fd446a844afcdc21eb 100644
+--- a/include/GameModeGUI.h
++++ b/include/GameModeGUI.h
+@@ -47,6 +47,7 @@ class GameModeGUI : public GameMode
+     // sources use the library-named HandleMessage_<Message> members.
+   public:
+     using GameMode::HandleMessage;
++    bool HandleMessage(const ::ShowPartyPickerMessage &m) { return GameMode::HandleMessage(m); }
+     bool HandleMessage(const ::AreaTransitionMessage &message);
+     bool HandleMessage(const ::ExitToStartMenuMessage &message);
+     bool HandleMessage(const ::FindAbilityChainsMessage &message);

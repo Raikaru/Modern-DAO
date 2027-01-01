@@ -1,0 +1,24 @@
+diff --git a/src/Rendering/GDynamicVertexStream.cpp b/src/Rendering/GDynamicVertexStream.cpp
+index 0f731404fdbcc250db2ab0598c52bf8886ef1ab9..f60adece732c8610679891b54c434448fb789dee 100644
+--- a/src/Rendering/GDynamicVertexStream.cpp
++++ b/src/Rendering/GDynamicVertexStream.cpp
+@@ -343,7 +343,8 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
+     drawNumVertices = params[2];
+     drawStartIndex = params[3];
+     drawTriangleCount = params[4];
+-    if (g_scaleformVertexCacheEnabled != 0 && cachedVertexData != 0 && cachedIndexStream != 0)
++    const bool cached = g_scaleformVertexCacheEnabled != 0 && cachedVertexData != 0 && cachedIndexStream != 0;
++    if (cached)
+     {
+         return true;
+     }
+@@ -367,8 +368,7 @@ bool Renderer::GDynamicVertexStream::PrepareIndexedPrimitive(int *params)
+         void *vertices = LockVertices(vertexCount, stride);
+         if (vertices)
+         {
+-            const int *__restrict count = &vertexCount;
+-            memcpy(vertices, sourceVertices, *count * vertexStride);
++            memcpy(vertices, sourceVertices, vertexCount * vertexStride);
+             UnlockVertices();
+             verticesUploaded = 1;
+         }

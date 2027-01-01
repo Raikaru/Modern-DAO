@@ -1,0 +1,116 @@
+diff --git a/src/Physics/PhysicsActor.cpp b/src/Physics/PhysicsActor.cpp
+index 964ef2f37b7a34f6655f953b330386626b99d198..5fc0f566a97bc3c7e7fcc026aed7531672a43cac 100644
+--- a/src/Physics/PhysicsActor.cpp
++++ b/src/Physics/PhysicsActor.cpp
+@@ -71,20 +71,6 @@ static inline PhysicsScene *SceneOwner(PhysicsScene *scene)
+ 
+ } // namespace Physics
+ 
+-// FUNCTION: 0x0081CCE0
+-int Physics::MaterialPrototype::IsAnisotropic()
+-{
+-    return materialFlags & 1;
+-}
+-
+-// FUNCTION: 0x0081CCF0
+-Physics::MaterialPrototype::MaterialPrototype()
+-    : dynamicFriction(0.0f), staticFriction(0.0f), restitution(0.0f), dynamicFrictionV(0.0f), staticFrictionV(0.0f),
+-      anisotropyDirection(1.0f, 0.0f, 0.0f), restitutionCombineMode(InitInts())
+-{
+-    name.Assign(L"BADNAME");
+-}
+-
+ // FUNCTION: 0x0081CD70
+ void Physics::PhysicsActor::ReleaseOwner()
+ {
+@@ -636,6 +622,16 @@ void Physics::PhysicsActor::SetGlobalPose(const float *pose)
+     }
+ }
+ 
++void Physics::PhysicsActor::DisableCollisionWith(PhysicsActor &other)
++{
++    if (!scene || !scene->nxScene || other.scene != scene || this == &other)
++        return;
++    NxActor *a = GetNxActor(0);
++    NxActor *b = other.GetNxActor(0);
++    if (a && b)
++        scene->nxScene->setActorPairFlags(*a, *b, NX_IGNORE_PAIR);
++}
++
+ // FUNCTION: 0x0081E920
+ NxActor *Physics::PhysicsActor::GetNxActor(unsigned int index)
+ {
+@@ -758,12 +754,6 @@ inline int Physics::PhysicsActor::GetActorGroup()
+     return actorGroup;
+ }
+ 
+-// Folded with Physics::PhysicsActor::GetActorGroup (0x0081F0F0).
+-int D3DDriver::D3DTexture2D::GetHeight()
+-{
+-    return height;
+-}
+-
+ // FUNCTION: 0x0081F100
+ Physics::PhysicsActor::~PhysicsActor()
+ {
+@@ -1106,7 +1096,6 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+         bodies.push_back(proto);
+     }
+ 
+-    bool failed = false;
+     for (unsigned int i = 0; i < bodies.size(); ++i)
+     {
+         RigidBodyPrototype *body = bodies[i];
+@@ -1137,7 +1126,7 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+             }
+             AddDescShape(desc, shape);
+         }
+-        if (!shapesOK)
++        if (!shapesOK && ownerNode && ownerNode->GetOwnerSimulatable())
+         {
+             ownerNode->GetOwnerSimulatable()->GetAnimatable();
+         }
+@@ -1187,7 +1176,10 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+         NxActor *actor = scene->nxScene->createActor(desc);
+         if (!actor)
+         {
+-            failed = true;
++            delete[] desc.name;
++            shapeDescs.DeleteAll(true);
++            PhysicsManager::Get()->Unlock();
++            lockScene->mutex.Unlock();
+             continue;
+         }
+         actor->resetUserActorPairFiltering();
+@@ -1235,5 +1227,30 @@ bool Physics::PhysicsActor::Create(RigidBodyPrototype *proto, ISimulatableNode *
+     {
+         scene->AddDynamicActor(this);
+     }
+-    return failed;
++    // A compound static may have valid children even when another shape
++    // was rejected. Publish an actor only if it owns a usable body.
++    return !nxActors.empty();
++}
++
++float Physics::ShapeRef::Volume() const
++{
++    return ptr ? GetShapeVolume(ptr) : 0.0f;
++}
++
++bool Physics::ShapeRef::AllowsEmitterSpawn() const
++{
++    return ptr && GetShapeAllowEmitterSpawn(ptr);
++}
++
++void Physics::PhysicsActor::ConfigureSelection(unsigned int id, unsigned int mask)
++{
++    // Preserve the original order of the owner and room callbacks. The game
++    // requests a coarse selection actor without borrowing an SDK actor.
++    SetActorObjectId(GetNxActor(0), id);
++    SetGroupsMask(mask);
++    auto *owner = GetActorOwner(GetNxActor(0));
++    auto *simulatable = owner ? owner->GetOwnerSimulatable() : nullptr;
++    GetActorRoomId(GetNxActor(0));
++    if (simulatable)
++        simulatable->GetAnimatable();
+ }

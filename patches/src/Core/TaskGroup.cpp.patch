@@ -1,0 +1,121 @@
+diff --git a/src/Core/TaskGroup.cpp b/src/Core/TaskGroup.cpp
+index 218a7f50fcf3b9dfda7b06f44fd6148740bd4d21..2f34a89c2d5fb79fa9952f2c2b6aabdcffbec662 100644
+--- a/src/Core/TaskGroup.cpp
++++ b/src/Core/TaskGroup.cpp
+@@ -1,12 +1,59 @@
+ #include "PCH/CorePCH.h"
+ #include "Multithreading/TaskGroup.h"
+-#include <windows.h>
+-#undef Yield
+ #include "Multithreading/ThreadManager.h"
+ #include "Multithreading/TaskQueue.h"
+ #include "Multithreading/Thread.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
++#include "Port/Threads.h"
+ 
++// FUNCTION: 0x004D7E30
++inline const wchar_t *Multithreading::TaskGroup::GetName()
++{
++    return L"TaskGroup";
++}
++
++#ifdef DAO_LINUX_ENGINE
++// Animation and emitter groups are joined by the submitting scene thread.
++// Each queued copy uses the normal one-stage Task::RemoveFromQueue. Helpers
++// claim work from the batch, without a queue round trip for each object.
++Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
++{
++}
++
++Multithreading::TaskGroup::~TaskGroup()
++{
++    Wait();
++}
++
++void Multithreading::TaskGroup::Submit()
++{
++    auto *manager = ThreadManager::Get();
++    if (manager->IsShuttingDown())
++        return;
++    static const unsigned processors = ::dao::port::threads::availableProcessors();
++    batch.submit(tasks.size(), processors, [this](unsigned i) { tasks[i]->Execute(1.0f); },
++                 [this, manager] { manager->QueueTask(this, nullptr); });
++}
++
++void Multithreading::TaskGroup::Wait()
++{
++    batch.join([this](unsigned i) { tasks[i]->Execute(1.0f); }, [this] {
++        auto *manager = ThreadManager::Get();
++        return manager && manager->RemoveTask(this);
++    });
++}
++
++int Multithreading::TaskGroup::Execute(float)
++{
++    batch.help([this](unsigned i) { tasks[i]->Execute(1.0f); });
++    return 3;
++}
++
++void Multithreading::TaskGroup::RunInline()
++{
++    Execute(0.0f);
++}
++#else
+ extern Multithreading::ThreadManager *g_threadManager;
+ 
+ // FUNCTION: 0x004D7C40
+@@ -47,14 +94,14 @@ void Multithreading::TaskGroup::Wait()
+     {
+         do
+         {
+-            Multithreading::Yield();
++            Multithreading::YieldCurrentThread();
+         } while (this->queueRemovalAcknowledged == 0);
+     }
+-    DWORD start = GetTickCount();
++    ::dao::port::Tick start = ::dao::port::Time::ticks();
+     int v = outstandingTaskCount.Get();
+-    while (v > 0 && GetTickCount() - start <= 0x3e8)
++    while (v > 0 && ::dao::port::Time::ticks() - start <= 0x3e8)
+     {
+-        Multithreading::Yield();
++        Multithreading::YieldCurrentThread();
+         v = outstandingTaskCount.Get();
+     }
+ }
+@@ -80,6 +127,16 @@ void Multithreading::TaskGroup::Begin()
+     }
+ }
+ 
++void Multithreading::TaskGroup::Submit()
++{
++    Begin();
++    if (GetStageCount() <= 0)
++        return;
++    removedFromQueue = false;
++    queueRemovalAcknowledged = false;
++    ThreadManager::Get()->QueueTask(this, 0);
++}
++
+ // FUNCTION: 0x004D7DC0
+ Multithreading::TaskGroup::~TaskGroup()
+ {
+@@ -87,12 +144,6 @@ Multithreading::TaskGroup::~TaskGroup()
+         ThreadManager::Get()->RemoveTask(this);
+ }
+ 
+-// FUNCTION: 0x004D7E30
+-inline const wchar_t *Multithreading::TaskGroup::GetName()
+-{
+-    return L"TaskGroup";
+-}
+-
+ // Folded with Renderer::FrameBufferEffect::GetStageCount (0x0045F4E0).
+ int Multithreading::TaskGroup::GetStageCount()
+ {
+@@ -125,3 +176,4 @@ Multithreading::TaskGroup::TaskGroup() : Task(0), tasks(0)
+     removedFromQueue = true;
+     queueRemovalAcknowledged = true;
+ }
++#endif

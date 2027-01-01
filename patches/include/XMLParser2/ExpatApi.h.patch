@@ -1,0 +1,16 @@
+diff --git a/include/XMLParser2/ExpatApi.h b/include/XMLParser2/ExpatApi.h
+index 5e53af6bde64443ae908eb105ead93b1e2abeb45..d36be22896b757dab4214b0f60886042b6af3b1a 100644
+--- a/include/XMLParser2/ExpatApi.h
++++ b/include/XMLParser2/ExpatApi.h
+@@ -1,7 +1,11 @@
+ #pragma once
++#if defined(DAO_LINUX_ENGINE)
++#include "expat_wide.h"
++#else
+ 
+ // The engine links Expat statically and receives UTF-16 text in its callbacks.
+ #define XML_STATIC
+ #define XML_UNICODE
+ #define XML_UNICODE_WCHAR_T
+ #include <expat.h>
++#endif

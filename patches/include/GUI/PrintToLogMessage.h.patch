@@ -1,0 +1,12 @@
+diff --git a/include/GUI/PrintToLogMessage.h b/include/GUI/PrintToLogMessage.h
+index 86da428e2c6570b2f5aac1630a9ec24e904badfb..e52ee46ec2d2794f847b403b64c5f9a23cf45e97 100644
+--- a/include/GUI/PrintToLogMessage.h
++++ b/include/GUI/PrintToLogMessage.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ #include "ECBase/ECString.h"
+ #include "GUI/GUIMessage.h"
+-#include <windows.h>
+ #include "VC8StringOperations.h"
+ namespace Messages
+ {

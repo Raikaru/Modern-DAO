@@ -84,6 +84,9 @@ add_library(dao_tinyxml STATIC "${xml}/tinyxml.cpp" "${xml}/tinyxmlerror.cpp"
 target_compile_features(dao_tinyxml PRIVATE cxx_std_17)
 
 set(root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+if(NOT EXISTS "${root}/source/.prepared")
+    message(FATAL_ERROR "source/ is not prepared. Run: git submodule update --init && python scripts/prepare_source.py")
+endif()
 set(sdk "${DAO_ENGINE_SDK}/fmod")
 # Built-in DLC archive passwords live in the original 32-bit DAOrigins.exe.
 # Read them from the user's own copy at build time; never store them here.

@@ -1,0 +1,22 @@
+diff --git a/src/World/ChunkManager.cpp b/src/World/ChunkManager.cpp
+index 9442954acf844b065c37095dda3f2e782684f350..ef96b89ac8cc1bbd9d11dbec45242050a28ea13c 100644
+--- a/src/World/ChunkManager.cpp
++++ b/src/World/ChunkManager.cpp
+@@ -51,7 +51,7 @@
+ #include <new>
+ #include "EC/RoomBoundsMap.h"
+ #include "Diagnostics.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ #include "Game/ScriptConstants.h"
+ 
+ extern ECBase::ECString g_emptyString;
+@@ -766,7 +766,7 @@ template <> inline EC::ChunkViewer **ECBase::ECDynArray<EC::ChunkViewer *>::Begi
+ void EC::ChunkManager::Update()
+ {
+     s_instance = this;
+-    const unsigned int now = GetTickCount();
++    const unsigned int now = ::dao::port::Time::ticks();
+     const unsigned int elapsedMs = now - lastUpdateTicks;
+     const float dt = (elapsedMs * 0.001f) > 0.1f ? 0.1f : (elapsedMs * 0.001f);
+     lastUpdateTicks = now;

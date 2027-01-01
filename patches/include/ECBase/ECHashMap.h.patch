@@ -1,0 +1,34 @@
+diff --git a/include/ECBase/ECHashMap.h b/include/ECBase/ECHashMap.h
+index fb574ee92610cc24cf31cc89286ea2926ad27948..55c3d54f3fb16d3da04d0d4b8e60c56d0d76e47e 100644
+--- a/include/ECBase/ECHashMap.h
++++ b/include/ECBase/ECHashMap.h
+@@ -37,6 +37,11 @@ template <class K, class V, class P = ECHashParams<K> > class ECHashMap : public
+     ~ECHashMap()
+     {
+     }
++    // VC8 used lower_bound for an exact lookup inside a hash bucket.
++    // Unlike an ordered map, a missing key always returns end().
++    typename Base::iterator lower_bound(const K &key) { return Base::find(key); }
++    typename Base::const_iterator lower_bound(const K &key) const { return Base::find(key); }
++
+     using Base::erase;
+     typedef typename Base::iterator Iterator;
+     typedef std::pair<Iterator, bool> Cursor;
+@@ -130,7 +135,7 @@ template <class K, class V, class P = ECHashParams<K> > class ECHashMap : public
+         if (cursor.second)
+         {
+             ++cursor.first;
+-            if (cursor.first == end())
++            if (cursor.first == this->end())
+                 cursor.second = false;
+         }
+     }
+@@ -188,7 +193,7 @@ template <class K, class V, class P> void ECHashMap<K, V, P>::Advance(Cursor *cu
+     if (cursor->second)
+     {
+         ++cursor->first;
+-        if (cursor->first == end())
++        if (cursor->first == this->end())
+             cursor->second = false;
+     }
+ }

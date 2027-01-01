@@ -1,0 +1,11 @@
+diff --git a/include/Renderer/FBTextureResource.h b/include/Renderer/FBTextureResource.h
+index f6eb3ef3722d9a4c797d883318820bb30ac845b5..1e3be7a9a3bf1bc6269153c3fa0cda6af5b95814 100644
+--- a/include/Renderer/FBTextureResource.h
++++ b/include/Renderer/FBTextureResource.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ #include "Renderer/FrameBufferResource.h"
+-#include <windows.h>
+ #include "Multithreading/SynchSafePointer.h"
+ namespace Graphics
+ {

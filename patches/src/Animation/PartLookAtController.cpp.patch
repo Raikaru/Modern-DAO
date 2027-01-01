@@ -1,0 +1,39 @@
+diff --git a/src/Animation/PartLookAtController.cpp b/src/Animation/PartLookAtController.cpp
+index a6f19f5cd2006d51d7e4dd2f6f9dc6e69df825db..984c409359e5a5bc3b394220fbe5b0943f976dae 100644
+--- a/src/Animation/PartLookAtController.cpp
++++ b/src/Animation/PartLookAtController.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/AnimationPCH.h"
++#include <algorithm>
+ #include "Quaternion.h"
+ #include "AnimBase.h"
+ #include "LookAt.h"
+@@ -45,12 +46,12 @@ void PartLookAtController::Update(float dt, Quaternion q, bool forceApply)
+     {
+         Quaternion &tmp = *new (&identityNormal) Quaternion;
+         q = *tmp.FromAxisAngle(&limitAxis.x, limit);
+-        q = tmp.Quaternion::Quaternion(Quaternion::FromYawPitchRoll(Quaternion::Yaw(&q), Quaternion::Pitch(&q), 0.0f));
++        q = (tmp = Quaternion::FromYawPitchRoll(Quaternion::Yaw(&q), Quaternion::Pitch(&q), 0.0f));
+     }
+     float dot = fabs(Math::VectorUA4f::Dot4(&rotation.x, &q.x));
+     const LookAt::PartConfig *speedConfig = static_cast<const LookAt::PartConfig *>(settings);
+     float frac = 1.0f - (dot - speedConfig->fastCos) / (speedConfig->slowCos - speedConfig->fastCos);
+-    frac = min(max(frac, 0.0f), 1.0f);
++    frac = (std::min)(1.0f, (std::max)(0.0f, frac));
+     float newSpeed = (maxSpeed - minSpeed) * frac + minSpeed;
+     if (speed > newSpeed)
+         newSpeed = speed;
+@@ -81,10 +82,10 @@ void PartLookAtController::Update(float dt, Quaternion q, bool forceApply)
+     float yaw = Quaternion::Yaw(&rotation) * kRadiansPerDegree;
+     float pitch = Quaternion::Pitch(&rotation) * kRadiansPerDegree;
+     const LookAt::PartConfig *limits = static_cast<const LookAt::PartConfig *>(settings);
+-    yaw = min(max(yaw, limits->minAnimYaw), limits->maxAnimYaw);
+-    pitch = min(max(pitch, limits->minAnimPitch), limits->maxAnimPitch);
++    yaw = (std::min)(limits->maxAnimYaw, (std::max)(limits->minAnimYaw, yaw));
++    pitch = (std::min)(limits->maxAnimPitch, (std::max)(limits->minAnimPitch, pitch));
+     Quaternion &result = *new (&stepAxis) Quaternion;
+-    rotation = result.Quaternion::Quaternion(
++    rotation = (result =
+         Quaternion::FromYawPitchRoll(yaw * kDegreesPerRadian, pitch * kDegreesPerRadian, 0.0f));
+     const LookAt::PartConfig *config = static_cast<const LookAt::PartConfig *>(settings);
+     float up = 0;

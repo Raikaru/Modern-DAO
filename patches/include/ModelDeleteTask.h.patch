@@ -1,0 +1,12 @@
+diff --git a/include/ModelDeleteTask.h b/include/ModelDeleteTask.h
+index 0f0244e3a5965a4ce1b6e13d0d866955bd6e2292..5316ef02c72aa18d84984cdffc6685e2d9e8e766 100644
+--- a/include/ModelDeleteTask.h
++++ b/include/ModelDeleteTask.h
+@@ -2,7 +2,6 @@
+ #include "Multithreading/Task.h"
+ #include "Graphics/IBaseObject.h"
+ 
+-#include <windows.h>
+ 
+ class ModelDeleteTask : public Multithreading::Task
+ {

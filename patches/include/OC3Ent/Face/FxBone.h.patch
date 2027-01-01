@@ -1,0 +1,13 @@
+diff --git a/include/OC3Ent/Face/FxBone.h b/include/OC3Ent/Face/FxBone.h
+index c0d8be7abfd70495f39c8098204d5efaa5e8fd13..9fa9f01641d05fb78e7c1ea3284aabf309229829 100644
+--- a/include/OC3Ent/Face/FxBone.h
++++ b/include/OC3Ent/Face/FxBone.h
+@@ -34,7 +34,7 @@ class FxBone : public FxNamedObject
+     virtual void vf04();                    // 0x00A14B30
+     FxBone(const FxBone &other);            // 0x00A14B50
+     FxBone();                               // 0x00A148D0
+-    virtual inline ~FxBone();               // body 0x00A14970, deleting 0x00A14AE0
++    virtual ~FxBone();               // body 0x00A14970, deleting 0x00A14AE0
+ 
+     FxVec3 position; // +0x8
+     FxQuat rotation; // +0x14

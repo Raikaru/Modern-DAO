@@ -1,0 +1,20 @@
+diff --git a/include/Renderer/VisibilityUser.h b/include/Renderer/VisibilityUser.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..406aa49058ac322194b349ef873909940790a391
+--- /dev/null
++++ b/include/Renderer/VisibilityUser.h
+@@ -0,0 +1,14 @@
++#pragma once
++
++namespace Graphics
++{
++class IRenderableNode;
++class IBaseObject;
++}
++
++// Scene metadata is owned by the binding. A query only borrows this pair.
++struct UserPointer
++{
++    Graphics::IRenderableNode *node;
++    Graphics::IBaseObject *object;
++};

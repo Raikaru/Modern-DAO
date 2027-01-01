@@ -1,0 +1,25 @@
+diff --git a/include/SoundEventInstance.h b/include/SoundEventInstance.h
+index 7af17d2d9c925a723ed8293b7dae073266027899..707faa72a7336258d883a11f411e7689bd1f20a7 100644
+--- a/include/SoundEventInstance.h
++++ b/include/SoundEventInstance.h
+@@ -9,10 +9,7 @@ namespace EclipsePrivate
+ class CContent;
+ struct ParamInfo;
+ } // namespace EclipsePrivate
+-namespace FMOD
+-{
+-class Event;
+-}
++#include "Port/Audio.h"
+ class SoundDuck;
+ struct Vector3;
+ class Quaternion;
+@@ -54,7 +51,7 @@ class SoundEventInstance
+     bool ApplyReverbInstance();                                                                    // 0x005B69D0
+     void GetOcclusion(float *direct, float *reverb);                                               // 0x005B69F0
+     void SetOcclusion(float direct, float reverb);                                                 // 0x005B6A10
+-    FMOD::Event *GetEvent();                                                                       // 0x005B6A40
++    ::dao::port::audio::EventHandle GetEvent();                                                                       // 0x005B6A40
+     bool GetEventProperties(EventProperties *out, bool fromEvent);                                 // 0x005B6A60
+     bool SetEventProperties(const EventProperties *block);                                         // 0x005B6AB0
+     bool ApplyMaxDistanceScale();                                                                  // 0x005B6AF0

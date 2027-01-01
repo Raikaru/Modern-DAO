@@ -1,0 +1,14 @@
+diff --git a/src/Rendering/ObjectNodeBlueprint.cpp b/src/Rendering/ObjectNodeBlueprint.cpp
+index caef40ce7848cad6c84440323241f14b3e586ae2..e5f2bee430028d7d1dc817e80783461494252cd1 100644
+--- a/src/Rendering/ObjectNodeBlueprint.cpp
++++ b/src/Rendering/ObjectNodeBlueprint.cpp
+@@ -106,8 +106,7 @@ bool GraphicsStructures::ObjectNodeBlueprint::UpdateNodeTree(ObjectNode *node, c
+         bpCount = 0;
+     else
+     {
+-        ObjectNodeBlueprint **last = children.RawLast();
+-        __assume(first <= last);
++        ObjectNodeBlueprint **const &last = children.RawLast();
+         bpCount = unsigned(last - first);
+     }
+     if (physicsDescription)

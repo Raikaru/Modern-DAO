@@ -1,0 +1,14 @@
+diff --git a/include/Gff4/ReadFloatVector3.h b/include/Gff4/ReadFloatVector3.h
+index 6ac07f6065c92023ea154f2caa027cb5a05f4d82..7f532d9d8b6d6b715866d7b9f4a3fad7824d0329 100644
+--- a/include/Gff4/ReadFloatVector3.h
++++ b/include/Gff4/ReadFloatVector3.h
+@@ -3,6 +3,9 @@
+ #include "Gff4/FileHeader.h"
+ #include "Math/Vector4f.h"
+ 
++#if defined(DAO_LINUX_ENGINE)
++[[gnu::used]]
++#endif
+ inline Math::Vector4f *Gff4::StructReader::ReadFloatVector3(Math::Vector4f *out, const Gff4::Field *field,
+                                                             const float *fallback)
+ {

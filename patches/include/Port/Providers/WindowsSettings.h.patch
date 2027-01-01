@@ -1,0 +1,32 @@
+diff --git a/include/Port/Providers/WindowsSettings.h b/include/Port/Providers/WindowsSettings.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b18e6fd6583a6765538922f4df27f2da0ad4cef7
+--- /dev/null
++++ b/include/Port/Providers/WindowsSettings.h
+@@ -0,0 +1,26 @@
++#pragma once
++#include "Port/Settings.h"
++#include <windows.h>
++
++namespace dao { namespace port {
++class WindowsSettings final : public Settings
++{
++  public:
++    std::size_t read(const wchar_t *path, const wchar_t *section, const wchar_t *key, wchar_t *text,
++                     std::size_t capacity) override
++    {
++        if (!text || !capacity || capacity > 0xffffffffu)
++            return 0;
++        return ::GetPrivateProfileStringW(section, key, L"", text, static_cast<DWORD>(capacity), path);
++    }
++    bool write(const wchar_t *path, const wchar_t *section, const wchar_t *key, const wchar_t *text) override
++    {
++        return ::WritePrivateProfileStringW(section, key, text, path) != FALSE;
++    }
++};
++inline Settings &settings()
++{
++    static WindowsSettings ini;
++    return ini;
++}
++}} // namespace dao::port

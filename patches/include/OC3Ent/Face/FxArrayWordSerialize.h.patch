@@ -1,0 +1,13 @@
+diff --git a/include/OC3Ent/Face/FxArrayWordSerialize.h b/include/OC3Ent/Face/FxArrayWordSerialize.h
+index 552307dbbe9a674ba171383299ca63842f9e07cd..b86ba956d7ce362170a83dc955728c54948559a8 100644
+--- a/include/OC3Ent/Face/FxArrayWordSerialize.h
++++ b/include/OC3Ent/Face/FxArrayWordSerialize.h
+@@ -20,7 +20,7 @@ template <class T> FxArchive &FxArray<T>::Serialize(FxArchive &archive)
+         FxArray pending(length);
+         archive.SerializePODArray(pending.data, length);
+         pending.count = length;
+-        Swap(pending);
++        this->Swap(pending);
+     }
+     return archive;
+ }

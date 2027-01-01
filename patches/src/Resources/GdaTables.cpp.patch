@@ -1,0 +1,20 @@
+diff --git a/src/Resources/GdaTables.cpp b/src/Resources/GdaTables.cpp
+index 4f16ff8c37d58f76a50770e9fba7c6f6a19b3e57..d353703cb5f1fc8c21dc3adf67a62dbc81770ffe 100644
+--- a/src/Resources/GdaTables.cpp
++++ b/src/Resources/GdaTables.cpp
+@@ -15,7 +15,6 @@
+ 
+ typedef ECBase::ECDynArray<unsigned int> AreaIdList;
+ typedef ECBase::ECHashMap<ECBase::ECString, AreaIdList *> PoolStringMap;
+-typedef PoolStringMap::Base::_Mybase PoolHash;
+ extern CRules *g_rules;
+ 
+ unsigned char g_animNamesLoaded;
+@@ -200,7 +199,6 @@ unsigned char GdaTables::HasAnimName(int animId)
+ }
+ 
+ // FUNCTION: 0x005CADD0 stdext::_Hash<stdext::_Hmap_traits<ECBase::ECString, ECBase::ECDynArray<unsigned int> *> >::_Hash
+-template PoolHash::_Hash(const key_compare &, const allocator_type &);
+ 
+ // FUNCTION: 0x005CB2D0 ECBase::ECHashMap<int, ECBase::ECString>::ECHashMap
+ // FUNCTION: 0x005CB360 ECBase::ECHashMap<int, ECBase::ECString>::Insert

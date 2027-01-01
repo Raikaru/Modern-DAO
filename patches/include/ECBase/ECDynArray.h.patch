@@ -1,0 +1,106 @@
+diff --git a/include/ECBase/ECDynArray.h b/include/ECBase/ECDynArray.h
+index 538d51974e18011cf24405a32a403ac25ee50320..664cea7fa5114c02d6273bafb9802bdfb2d37233 100644
+--- a/include/ECBase/ECDynArray.h
++++ b/include/ECBase/ECDynArray.h
+@@ -30,52 +30,17 @@ template <class T> class ECDynArray : public std::vector<T>
+     // 0x00634DB0 (<unsigned int>): __cdecl, the first argument unused, the array second; the address library
+     // names it ClearAndFree (Reset 0x004ACAC0 has the same shape for <int>).
+     static void __cdecl ClearAndFree(int unused, ECDynArray *self);
+-    // the vector's first and last words as engine code reads them (e.g.
+-    // GameModeCutscene::Update 0x00692C60 copies the start before adding the
+-    // index, which no vector member does): a derived class can read the protected
+-    // words
+-    __forceinline T *RawFirst() const
+-    {
+-        return this->_Myfirst;
+-    }
+-    __forceinline T *RawLast() const
+-    {
+-        return this->_Mylast;
+-    }
+-    __forceinline T *&RawFirstRef()
+-    {
+-        return this->_Myfirst;
+-    }
+-    __forceinline T *&RawLastRef()
+-    {
+-        return this->_Mylast;
+-    }
++    // Empty arrays may still have reserved storage. Keep data() for that case.
++    T *RawFirst() { return this->data(); }
++    const T *RawFirst() const { return this->data(); }
++    T *RawLast() { return this->empty() ? this->data() : this->data() + this->size(); }
++    const T *RawLast() const { return this->empty() ? this->data() : this->data() + this->size(); }
+     __forceinline T &ElementAt(unsigned int n)
+     {
+         return std::vector<T>::operator[](n);
+     }
+-    // The element count as engine code computes it inline: the start is tested,
+-    // then the end is read into the result (`first ? last - first : 0`; e.g.
+-    // CCArea::RaycastAllSegmentWalk 0x006851D0). VC8's own size()
+-    // (`_Myfirst == 0 ? 0 : _Mylast - _Myfirst`) allocates the registers the
+-    // other way round. The name is INFERRED; the out-of-line copies with this
+-    // body are GetCount (e.g. <unsigned char> 0x00474F20).
+-    __forceinline unsigned int Count() const
+-    {
+-        return this->_Myfirst ? (unsigned int)(this->_Mylast - this->_Myfirst) : 0;
+-    }
+-    // checked as the exe has it (e.g.
+-    // GraphicsStructures::SetNodeTreeFloatParameter 0x00555D30): the element by
+-    // pointer arithmetic when the index is in range (size() tests the null
+-    // start), else the static default vector::size()'s body, written out: the
+-    // exe's inline element access stays inline in functions that call the
+-    // out-of-line std::vector<T>::size (e.g. ChunkPool<160>::~ChunkPool
+-    // 0x006C3A30 calls size out of line in its loop condition and tests the index
+-    // inline in the same iteration)
+-    __forceinline unsigned int InlineSize() const
+-    {
+-        return this->_Myfirst == 0 ? 0 : (unsigned int)(this->_Mylast - this->_Myfirst);
+-    }
++    unsigned int Count() const { return static_cast<unsigned int>(this->size()); }
++    unsigned int InlineSize() const { return Count(); }
+     __forceinline T &operator[](unsigned int n)
+     {
+         if (n < InlineSize())
+@@ -86,12 +51,12 @@ template <class T> class ECDynArray : public std::vector<T>
+     {
+         if (!(n < InlineSize()))
+             _invalid_parameter_noinfo();
+-        return *(this->_Myfirst + n);
++        return *(this->data() + n);
+     }
+ 
+     __forceinline const T &operator[](unsigned int n) const
+     {
+-        if (n < size())
++        if (n < this->size())
+             return std::vector<T>::operator[](n);
+         return s_default;
+     }
+@@ -105,7 +70,7 @@ template <class T> class ECDynArray : public std::vector<T>
+     // ReadRimTreesFromCifs 0x005FF100, ...) match with this, not with At.
+     __forceinline T *GetOrDefault(unsigned int n)
+     {
+-        if (this->_Myfirst != 0 && n < this->size())
++        if (n < this->size())
+             return &ElementAt(n); // the null test is in the exe (0x0060FDA0)
+         return &s_default;
+     }
+@@ -262,7 +227,7 @@ template <class T> ECDynArray<T>::~ECDynArray()
+ // proven 0x0050BA70 one); the exe emits it out of line.
+ template <class T> void ECDynArray<T>::RemoveAtSwap(unsigned int index)
+ {
+-    if (this->_Myfirst == 0)
++    if (this->empty())
+     {
+         return;
+     }
+@@ -447,7 +412,7 @@ template <class T> const T *ECDynArray<T>::At(unsigned int n) const
+     {
+         if (!(n < this->InlineSize()))
+             _invalid_parameter_noinfo();
+-        return this->_Myfirst + n;
++        return this->data() + n;
+     }
+     return &s_default;
+ }

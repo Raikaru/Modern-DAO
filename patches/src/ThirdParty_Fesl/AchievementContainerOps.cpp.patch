@@ -1,0 +1,11 @@
+diff --git a/src/ThirdParty_Fesl/AchievementContainerOps.cpp b/src/ThirdParty_Fesl/AchievementContainerOps.cpp
+index 137e4e0e1880f9f09d29e1cc04b1e41ec936e2d1..3ab213ec83c16d0dc367ffcb3ca1269c3cbce7f5 100644
+--- a/src/ThirdParty_Fesl/AchievementContainerOps.cpp
++++ b/src/ThirdParty_Fesl/AchievementContainerOps.cpp
+@@ -6,4 +6,6 @@ typedef eastl::vector<eastl::string> StringVector;
+ 
+ // Kept out of AchievementManagerImpl.cpp so CollectOfflineGroupNames (0x0043C480) does not inline it.
+ // FUNCTION: 0x00438650 eastl::vector<eastl::basic_string<char>>::DoDestroyValues
++#ifndef DAO_PUBLIC_EASTL
+ template void StringVector::DoDestroyValues(StringVector::pointer, StringVector::pointer);
++#endif

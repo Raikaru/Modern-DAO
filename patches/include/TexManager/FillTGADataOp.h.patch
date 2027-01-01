@@ -1,0 +1,11 @@
+diff --git a/include/TexManager/FillTGADataOp.h b/include/TexManager/FillTGADataOp.h
+index ad958643ab82b544291443e5f146ed142ce4ac55..e154729c299bc36d3417aea7f389b346d1d3c45a 100644
+--- a/include/TexManager/FillTGADataOp.h
++++ b/include/TexManager/FillTGADataOp.h
+@@ -1,6 +1,5 @@
+ #pragma once
+ 
+-#include <windows.h>
+ #include <string.h>
+ #include <Graphics/Texture2D.h>
+ 

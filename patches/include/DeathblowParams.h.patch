@@ -1,0 +1,16 @@
+diff --git a/include/DeathblowParams.h b/include/DeathblowParams.h
+index 8e38976a273cd20a966b3ad45b6fd995c17ca6f4..a0f475cc89a7ba0e9e21b9f68790a2d4f805ec2f 100644
+--- a/include/DeathblowParams.h
++++ b/include/DeathblowParams.h
+@@ -13,7 +13,11 @@
+ class DeathblowParams
+ {
+   public:
++#if defined(DAO_LINUX_ENGINE)
++    DeathblowParams(); // 0x00742D60
++#else
+     __declspec(nothrow) DeathblowParams(); // 0x00742D60
++#endif
+ 
+     // The inline clip setup in PlayClipOnce and SyncEffectPlacement.
+     DeathblowParams(int partner, unsigned char initiator)

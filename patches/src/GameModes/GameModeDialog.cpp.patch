@@ -1,0 +1,77 @@
+diff --git a/src/GameModes/GameModeDialog.cpp b/src/GameModes/GameModeDialog.cpp
+index e6ad605d7a2558d91bd8e9613591f16e4a3f2b75..f384178bbce4ac89c79724bff33e0106f44918d6 100644
+--- a/src/GameModes/GameModeDialog.cpp
++++ b/src/GameModes/GameModeDialog.cpp
+@@ -623,21 +623,6 @@ static inline Vector3f PositionXYZ(const Math::Vector4f &p)
+     return position;
+ }
+ 
+-static __forceinline bool IsSpeakerVoiceFinished(GameModeDialog *d)
+-{
+-    CGameObject *gameObject = g_clientExoApp->GetGameObjectById(d->speakerId);
+-    if (gameObject)
+-    {
+-        CCObject *speaker = gameObject->AsObject();
+-        if (speaker)
+-        {
+-            AnimBase *anim = speaker->GetAnimation();
+-            return anim->HasVoice() && anim->IsVoiceFinished();
+-        }
+-    }
+-    return false;
+-}
+-
+ // FUNCTION: 0x0068DDD0
+ void GameModeDialog::Update(float dt)
+ {
+@@ -684,16 +669,36 @@ void GameModeDialog::Update(float dt)
+                           conversation->GetLineLocString(*offeredReplies.At(0)).GetText()->size() == 0);
+             if (empty)
+             {
+-                if (IsSpeakerVoiceFinished(this))
++                CGameObject *gameObject = g_clientExoApp->GetGameObjectById(speakerId);
++                if (gameObject)
+                 {
+-                    QueueReply(0);
+-                    inputLockout = 1.0f;
++                    CCObject *speaker = gameObject->AsObject();
++                    if (speaker)
++                    {
++                        AnimBase *anim = speaker->GetAnimation();
++                        if (anim->HasVoice() && anim->IsVoiceFinished())
++                        {
++                            QueueReply(0);
++                            inputLockout = 1.0f;
++                        }
++                    }
+                 }
+             }
+             else
+             {
+-                if (IsSpeakerVoiceFinished(this))
+-                    InvokeConversationOnNPCLineFinished();
++                CGameObject *gameObject = g_clientExoApp->GetGameObjectById(speakerId);
++                if (gameObject)
++                {
++                    CCObject *speaker = gameObject->AsObject();
++                    if (speaker)
++                    {
++                        AnimBase *anim = speaker->GetAnimation();
++                        if (anim->HasVoice() && anim->IsVoiceFinished())
++                        {
++                            InvokeConversationOnNPCLineFinished();
++                        }
++                    }
++                }
+             }
+             if (partner)
+                 partner->SetFade(0.0f, false);
+@@ -1586,7 +1591,7 @@ bool GameModeDialog::BeginConversation()
+ 
+     g_clientExoApp->gameModeController->ShowRoofsForScene(false);
+     soundProjectName = conversationName;
+-    unsigned int dot2 = conversationName.rfind(L'.');
++    ECBase::ECString::size_type dot2 = conversationName.rfind(L'.');
+     if (dot2 != ECBase::ECString::npos)
+     {
+         soundProjectName = soundProjectName.CheckedSubstring(0, dot2);

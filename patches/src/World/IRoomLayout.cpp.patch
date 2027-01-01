@@ -1,0 +1,19 @@
+diff --git a/src/World/IRoomLayout.cpp b/src/World/IRoomLayout.cpp
+index d66df9c4a416a65699e0c169738fa195e85811c1..6bbea6ed2fa3c85df10ce1a99aad79da6c51a3c5 100644
+--- a/src/World/IRoomLayout.cpp
++++ b/src/World/IRoomLayout.cpp
+@@ -1,4 +1,5 @@
+ #include "PCH/WorldPCH.h"
++#include "Port/Simd.h"
+ 
+ #include "IRoomLayout.h"
+ #include "Gff4/ReadFloatVector4.h"
+@@ -214,7 +215,7 @@ void IRoomLayout::ReadTreeInstances(Gff4::StructReader *reader)
+                 tree.id = elem.ReadDword(idField, &idDefault);
+ 
+                 Math::Vector4f position;
+-                elem.ReadFloatVector3(&position, FindField(elem, Gff4::FieldId::Position), Vector3f().simd.m128_f32);
++                elem.ReadFloatVector3(&position, FindField(elem, Gff4::FieldId::Position), ::dao::port::lanes(Vector3f().simd));
+                 tree.position = position.v;
+ 
+                 tree.orientation = elem.ReadFloatVector4ById(Gff4::FieldId::Orientation, rotationDefault);

@@ -1,0 +1,13 @@
+diff --git a/src/ThirdParty_FaceFX/FxName.cpp b/src/ThirdParty_FaceFX/FxName.cpp
+index 2db81354489739186891871c1a6bfdbd5da88bec..5502483f494f2b8d2ad5840339f1368f93b7be1a 100644
+--- a/src/ThirdParty_FaceFX/FxName.cpp
++++ b/src/ThirdParty_FaceFX/FxName.cpp
+@@ -7,7 +7,7 @@
+ #include "OC3Ent/Face/FxUnknown_00A09060.h"
+ #include "OC3Ent/Face/FxHashBucket.h"
+ #include "OC3Ent/Face/FxArrayBaseCopy.h"
+-#include <iosfwd>
++#include <string>
+ #include <new>
+ #include <string.h>
+ 

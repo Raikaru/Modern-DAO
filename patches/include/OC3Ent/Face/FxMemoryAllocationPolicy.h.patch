@@ -1,0 +1,15 @@
+diff --git a/include/OC3Ent/Face/FxMemoryAllocationPolicy.h b/include/OC3Ent/Face/FxMemoryAllocationPolicy.h
+index 04bdb3a7d3f766bc4bbaac3d7197190855664aba..7cf776cef72032e6a82dc8049f2567935ae4f0e0 100644
+--- a/include/OC3Ent/Face/FxMemoryAllocationPolicy.h
++++ b/include/OC3Ent/Face/FxMemoryAllocationPolicy.h
+@@ -43,8 +43,8 @@ class FxMemoryAllocationPolicy
+     Free userFree;                   // +0x10
+ };
+ 
+-void *AllocateDebugWithNew(unsigned int size, const char *system);
+-void FreeWithDelete(void *, unsigned int);
++void *AllocateDebugWithNew(size_t size, const char *system);
++void FreeWithDelete(void *, size_t);
+ void FxClearMemoryPools();
+ void FxSetMemoryAllocationPolicy(const FxMemoryAllocationPolicy *);
+ 

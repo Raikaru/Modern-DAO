@@ -1,0 +1,18 @@
+diff --git a/include/Port/Providers/StandardMachine.h b/include/Port/Providers/StandardMachine.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..da0859fd2163e60b095d2d8fefdab4f44154084f
+--- /dev/null
++++ b/include/Port/Providers/StandardMachine.h
+@@ -0,0 +1,12 @@
++#pragma once
++#include "Port/Machine.h"
++#include <thread>
++
++namespace dao { namespace port { namespace machine {
++// No Windows installer or update service on this host.
++inline std::wstring language() { return {}; }
++inline UpdatePorts ports() { return {}; }
++inline MachineDetails details() { return {}; }
++inline double processBytes() { return 0; }
++inline unsigned processorInfo() { return std::thread::hardware_concurrency(); }
++}}} // namespace dao::port::machine

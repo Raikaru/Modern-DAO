@@ -1,0 +1,31 @@
+diff --git a/include/PCH/PhysicsPCH.h b/include/PCH/PhysicsPCH.h
+index dd08c82e84c3cdf58c2aaa4c37df09e0d64b3d9b..e7994a3aa28a7fcc93e0734f6181752a76f72265 100644
+--- a/include/PCH/PhysicsPCH.h
++++ b/include/PCH/PhysicsPCH.h
+@@ -2,7 +2,10 @@
+ // src/Physics/PhysicsPCH.cpp and tools/pch_build.py).
+ #pragma once
+ 
+-#ifndef WIN32
++// /Yu resumes compilation after the include. Keep the conditional in the
++// header so MSVC never sees an unmatched #endif in MemoryReadStream.cpp.
++#if !defined(DAO_PHYSICS_STREAMS_ONLY)
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ 
+@@ -18,7 +21,9 @@
+ #include <list>
+ #include <hash_map>
+ 
++#ifndef DAO_ENGINE_BOX3D
+ #include <NxPhysics.h>
++#endif
+ 
+ #include "ECBase/ECString.h"
+ #include "ECBase/ECDynArray.h"
+@@ -32,3 +37,4 @@
+ #include "Math/VectorUA4f.h"
+ #include "Graphics/IMemoryFootprint.h"
+ #include "Physics/Contact.h"
++#endif

@@ -1,0 +1,30 @@
+diff --git a/src/Game/SlotItemLocation.cpp b/src/Game/SlotItemLocation.cpp
+index 4ec19087fc55225e93dfea276901b71f0ecea55a..4b9db7495fa8f7e1f2ad469ea8434d623fa51e38 100644
+--- a/src/Game/SlotItemLocation.cpp
++++ b/src/Game/SlotItemLocation.cpp
+@@ -6,14 +6,12 @@
+ #include "CCItem.h"
+ #include "Math/Vector3.h"
+ #include "SlotItemIteratorImpl.h"
+-#include "dao_vc8_intrin.h"
+ #include "Game/ScriptConstants.h"
+ 
+ typedef Map<unsigned int, CCItem *> SlotMap;
+ 
+ typedef SlotMap::Tree SlotEntries;
+ 
+-typedef SlotEntries::_Mybase SlotTree;
+ 
+ // FUNCTION: 0x007F4DA0
+ SlotItemIteratorImpl::SlotItemIteratorImpl(ItemMap *map) : MapItemIteratorImpl(map)
+@@ -106,9 +104,7 @@ CCItem *SlotItemLocation::GetItemAtLocation(const ItemLocationKey &location)
+ {
+     const unsigned int &slot = location.slot;
+     SlotMap &map = slots;
+-    const unsigned int count = map.entries.size();
+-    // Read the map size before reading the requested slot.
+-    _ReadBarrier();
++    const unsigned int &count = map.entries.size();
+     return slot < count ? map.FindValue(slot) : 0;
+ }
+ 

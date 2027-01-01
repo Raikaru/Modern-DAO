@@ -1,0 +1,47 @@
+diff --git a/include/GraphicsStructures/SpeedTreeInstance.h b/include/GraphicsStructures/SpeedTreeInstance.h
+index d5088d1541d43fc0be9ff069d532307cb3d1769b..cd69e3c6d722d5a539445f7dd58284eac7983f32 100644
+--- a/include/GraphicsStructures/SpeedTreeInstance.h
++++ b/include/GraphicsStructures/SpeedTreeInstance.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Vegetation.h"
+ #include "Math/Vector4f.h"
+ #include "Physics/ISimulatable.h"
+ #include "Physics/ISimulatableNode.h"
+@@ -18,7 +19,6 @@ class PhysicsObject;
+ class PhysicsActor;
+ class IPhysicsScene;
+ } // namespace Physics
+-class CSpeedWind;
+ namespace ECBase
+ {
+ template <class T> class ECDynArray;
+@@ -53,7 +53,11 @@ class SpeedTreeInstance : public Physics::ISimulatable
+         ECBase::ECDynArray<ECBase::ECString> *outNames); /* override slot 12, not yet matched, named after
+                             GraphicsStructures::Object::GetPhysicsDescriptionNames
+                           */
++#ifdef DAO_SPEEDTREE_BATCH
++    void SetLod(float lod, const ::dao::port::vegetation::Detail *calculated = nullptr);
++#else
+     void SetLod(float lod);
++#endif
+     void WriteBillboardLod(BillboardVertex *quad);
+     void GetKindLod(int kind, int *level, float *alpha, int slot);
+     bool IsActive();
+@@ -66,6 +70,7 @@ class SpeedTreeInstance : public Physics::ISimulatable
+     void UpdateBoundingSphere();
+     void UpdateYawVector();
+     void SetDrawDistance(int step);
++    bool HasCollisionObjects() const;
+     void CreatePhysicsActor();
+     void UpdateRenderTransform();
+     void SetPosition(float *position);
+@@ -74,7 +79,7 @@ class SpeedTreeInstance : public Physics::ISimulatable
+     void BuildBillboardData(BillboardVertex *out, unsigned short id);
+     SpeedTreeInstance(SpeedTreeModel *model, int id);
+     static unsigned int s_windCounter;
+-    CSpeedWind *ownedBuffer; // +0x4
++    ::dao::port::vegetation::WindOwner customWind; // +0x4
+     union {
+         unsigned int flags;
+         struct

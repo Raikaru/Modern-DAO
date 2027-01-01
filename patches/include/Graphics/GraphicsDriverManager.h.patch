@@ -1,0 +1,24 @@
+diff --git a/include/Graphics/GraphicsDriverManager.h b/include/Graphics/GraphicsDriverManager.h
+index 67ed47153241291498b170321f91596774e94100..28228fcbd505954f999890893aa6db20d7368a88 100644
+--- a/include/Graphics/GraphicsDriverManager.h
++++ b/include/Graphics/GraphicsDriverManager.h
+@@ -1,9 +1,8 @@
+ #pragma once
++#include "Port/Window.h"
+ #include "ExternalDeviceCaps.h"
+ struct IDirect3D9;
+ 
+-struct HWND__;
+-
+ // Keep the interface cleanup visible when destroying the embedded caps.
+ inline IExternalDeviceCaps::~IExternalDeviceCaps()
+ {
+@@ -19,7 +18,7 @@ class GraphicsDriverManager
+ {
+   public:
+     virtual ~GraphicsDriverManager();
+-    virtual GraphicsDriver *AcquireGraphicsDriver(HWND__ *hwnd, unsigned int *width, unsigned int *height,
++    virtual GraphicsDriver *AcquireGraphicsDriver(::dao::port::window::Surface hwnd, unsigned int *width, unsigned int *height,
+                                                   unsigned char samples, bool windowed, bool depth,
+                                                   unsigned char stencil, bool useHAL, int p9, int p10) = 0;
+     virtual void ReleaseDriver() = 0;

@@ -1,0 +1,37 @@
+diff --git a/src/AI/AreaGridMap.cpp b/src/AI/AreaGridMap.cpp
+index b14c7e58adaca3eebc4923b0d10dfce9a20b6250..f13f9a8b4dac0843fbec1623c81af052a100ba56 100644
+--- a/src/AI/AreaGridMap.cpp
++++ b/src/AI/AreaGridMap.cpp
+@@ -1,7 +1,8 @@
++#include "PCH/AIPCH.h"
++#include "Port/Simd.h"
+ // The original translation unit of the object 0x00A48570..0x00A48E30 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#include "PCH/AIPCH.h"
+ #include "Pathfinding/AreaGridMap.h"
+ #include "Pathfinding/MapAbstraction.h"
+ #include "Pathfinding/MapAbstractionBuilder.h"
+@@ -46,7 +47,7 @@ Pathfinding::AreaGridEntry::~AreaGridEntry()
+ }
+ 
+ // FUNCTION: 0x00A485A0
+-inline Gff4::StructReader::ListPointer *Gff4::StructReader::MakeListReader(ListPointer *out, Field *field) const
++Gff4::StructReader::ListPointer *Gff4::StructReader::MakeListReader(ListPointer *out, Field *field) const
+ {
+     if (field)
+     {
+@@ -161,11 +162,11 @@ void Pathfinding::AreaGridEntry::Load(Gff4::StructReader root, bool loadAbstract
+     {
+         Math::Vector4f value;
+         reader.ReadFloatVector3(&value, reader.GetTemplateView().FindFieldById(Gff4::FieldId::AreaGridBasePos),
+-                                Math::Vector4f(0.0f, 0.0f, 0.0f).v.m128_f32);
++                                ::dao::port::lanes(Math::Vector4f(0.0f, 0.0f, 0.0f).v));
+         Grid *originGrid = grid;
+         originGrid->origin = value;
+         reader.ReadFloatVector3(&value, reader.GetTemplateView().FindFieldById(Gff4::FieldId::AreaGridNormal),
+-                                Math::Vector4f(0.0f, 0.0f, 0.0f).v.m128_f32);
++                                ::dao::port::lanes(Math::Vector4f(0.0f, 0.0f, 0.0f).v));
+         grid->SetNormal(&value);
+     }
+ 

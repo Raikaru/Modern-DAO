@@ -1,0 +1,98 @@
+diff --git a/src/Rendering/TextureInternal.cpp b/src/Rendering/TextureInternal.cpp
+index 4a61dc58ed40e5e48e6f00b39a1d9ec79b857737..f71a08c25e5777eeff2812eac9df19be323da7d9 100644
+--- a/src/Rendering/TextureInternal.cpp
++++ b/src/Rendering/TextureInternal.cpp
+@@ -2,6 +2,7 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#include "Port/Window.h"
+ #include "Graphics/TextureInternal.h"
+ #include "Graphics/LockFlags.h"
+ #include "Graphics/Texture2D.h"
+@@ -44,14 +45,14 @@ void Graphics::TextureInternal::UnlockMutex()
+ }
+ 
+ // FUNCTION: 0x00554500
+-bool Graphics::TextureInternal::CopyRectFrom(Texture2D *source, const tagRECT *sourceRect,
+-                                             const tagRECT *destinationRect, int level, int unused)
++bool Graphics::TextureInternal::CopyRectFrom(Texture2D *source, const ::dao::port::window::Bounds *sourceRect,
++                                             const ::dao::port::window::Bounds *destinationRect, int level, int unused)
+ {
+     return false;
+ }
+ 
+ // FUNCTION: 0x00554510
+-void Graphics::Texture2D::GetDynamicData(int level, const tagRECT *rect, LockedRect *locked)
++void Graphics::Texture2D::GetDynamicData(int level, const ::dao::port::window::Bounds *rect, LockedRect *locked)
+ {
+     int size = GetBytesPerPixel() * GetHeight() * GetWidth();
+     if (systemCopy == 0)
+@@ -145,7 +146,7 @@ bool Graphics::Texture2D::WriteLevel(void *src, int level, int unused)
+     int height = GetHeight() >> level;
+     int scene = GetBytesPerPixel();
+     LockedRect lr;
+-    RECT rect;
++    ::dao::port::window::Bounds rect;
+     rect.top = 0;
+     rect.left = 0;
+     rect.bottom = height;
+@@ -162,10 +163,10 @@ bool Graphics::Texture2D::WriteLevel(void *src, int level, int unused)
+ }
+ 
+ // FUNCTION: 0x005548C0
+-bool Graphics::Texture2D::ReadRect(const tagRECT *rect, char *buffer, int level, int unused)
++bool Graphics::Texture2D::ReadRect(const ::dao::port::window::Bounds *rect, char *buffer, int level, int unused)
+ {
+     Graphics::LockedRect lr;
+-    RECT lockRect;
++    ::dao::port::window::Bounds lockRect;
+     lockRect.top = 0;
+     lockRect.left = 0;
+     lockRect.bottom = GetHeight();
+@@ -191,9 +192,9 @@ bool Graphics::Texture2D::ReadRect(const tagRECT *rect, char *buffer, int level,
+ }
+ 
+ // FUNCTION: 0x00554A10
+-bool Graphics::Texture2D::WriteRect(const tagRECT *rect, char *buffer, int level, int unused)
++bool Graphics::Texture2D::WriteRect(const ::dao::port::window::Bounds *rect, char *buffer, int level, int unused)
+ {
+-    RECT area;
++    ::dao::port::window::Bounds area;
+     LockedRect lr;
+     area.top = 0;
+     area.left = 0;
+@@ -222,7 +223,7 @@ bool Graphics::Texture2D::WriteRect(const tagRECT *rect, char *buffer, int level
+ }
+ 
+ // FUNCTION: 0x00554B10
+-bool Graphics::Texture2D::CopyRectFrom(Texture2D *srcTexture, const tagRECT *srcRect, const tagRECT *dstRect, int level,
++bool Graphics::Texture2D::CopyRectFrom(Texture2D *srcTexture, const ::dao::port::window::Bounds *srcRect, const ::dao::port::window::Bounds *dstRect, int level,
+                                        int unused)
+ {
+     LockedRect source;
+@@ -266,7 +267,7 @@ bool Graphics::Texture2D::CopyRectFrom(Texture2D *srcTexture, const tagRECT *src
+ bool Graphics::Texture2D::LockTopLevel(int *width, int *height, int *pitch, void **bits)
+ {
+     Graphics::LockedRect lr;
+-    RECT rect;
++    ::dao::port::window::Bounds rect;
+     rect.top = 0;
+     rect.left = 0;
+     rect.bottom = GetHeight();
+@@ -312,13 +313,13 @@ bool Graphics::TextureInternal::LockTopLevel(int *, int *, int *, void **)
+ }
+ 
+ // the exe folds this trivial body with Stub::ReturnFalse_16 (0x00554620)
+-bool Graphics::TextureInternal::ReadRect(const tagRECT *, char *, int, int)
++bool Graphics::TextureInternal::ReadRect(const ::dao::port::window::Bounds *, char *, int, int)
+ {
+     return 0;
+ }
+ 
+ // the exe folds this trivial body with Stub::ReturnFalse_16 (0x00554620)
+-bool Graphics::TextureInternal::WriteRect(const tagRECT *, char *, int, int)
++bool Graphics::TextureInternal::WriteRect(const ::dao::port::window::Bounds *, char *, int, int)
+ {
+     return 0;
+ }

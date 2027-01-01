@@ -1,0 +1,34 @@
+diff --git a/include/AnimBase.h b/include/AnimBase.h
+index 4125dc92fc6e7214843961d29826c906e1c4a119..913cc812a0d440dc83a82e8fe1e7b6117a29118b 100644
+--- a/include/AnimBase.h
++++ b/include/AnimBase.h
+@@ -19,10 +19,7 @@ namespace Animation
+ {
+ class AnimationTree;
+ }
+-namespace FMOD
+-{
+-class Event;
+-}
++#include "Port/Audio.h"
+ namespace Graphics
+ {
+ class IBaseObject;
+@@ -135,7 +132,7 @@ class AnimBase
+     bool IsVoiceFinished();                                   // 0x00A5D440
+     bool IsVoicePlaying();                                    // 0x00A5C9E0
+     void KeepClipEventHandle(const ECBase::ECString &clipName,
+-                             FMOD::Event *handle); // 0x00A60260
++                             ::dao::port::audio::EventHandle handle); // 0x00A60260
+     static bool LoadAppearanceModels(AnimBase *animBase, const NameList *nameList, int mask, bool async,
+                                      CAppearance *appearance); // 0x006A1180
+     static bool __cdecl LoadAppearanceTree(AnimBase *animBase, int oldRow, int newRow, unsigned int columnHash,
+@@ -246,7 +243,7 @@ class AnimBase
+                                              // RootMotion::RootMotion 0x00A65B70)
+     AnimTbi *transitionMap;                  // +0xF0
+     Multithreading::Mutex mutex;             // +0xF4
+-    std::multimap<ECBase::ECString, FMOD::Event *> clipSoundHandles; // +0x114
++    std::multimap<ECBase::ECString, ::dao::port::audio::EventHandle> clipSoundHandles; // +0x114
+     ECBase::ECString currentAnimName;                                // +0x120
+     int currentAnimId;                                               // +0x13C
+     int nextAnimId;                                                  // +0x140

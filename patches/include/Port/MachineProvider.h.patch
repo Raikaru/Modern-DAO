@@ -1,0 +1,15 @@
+diff --git a/include/Port/MachineProvider.h b/include/Port/MachineProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c26cdab1f87492f0a33a9c86790c2956d486a195
+--- /dev/null
++++ b/include/Port/MachineProvider.h
+@@ -0,0 +1,9 @@
++#pragma once
++#include "Port/Machine.h"
++#if defined(DAO_MACHINE_PROVIDER_HEADER)
++#include DAO_MACHINE_PROVIDER_HEADER
++#elif defined(_WIN32)
++#include "Port/Providers/WindowsMachine.h"
++#else
++#include "Port/Providers/StandardMachine.h"
++#endif

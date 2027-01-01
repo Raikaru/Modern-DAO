@@ -1,0 +1,76 @@
+diff --git a/src/GameModes/GameModeLoading.cpp b/src/GameModes/GameModeLoading.cpp
+index 97bbc1bb7fd86794ddc7c7ac3ab8c3db79a16909..ea913f0ead999d13fac8b7d0d2dfcc91433fc07d 100644
+--- a/src/GameModes/GameModeLoading.cpp
++++ b/src/GameModes/GameModeLoading.cpp
+@@ -103,7 +103,7 @@
+ #include "Graphics/Batch.h"
+ #include "CRoom.h"
+ #include "GUIPaperdollScene.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ // KeyTexts.h: this unit's copies of the four key text maps
+ // FUNCTION: 0x00AD14B0 `dynamic initializer for 'g_keyboardKeyTexts''
+@@ -685,7 +685,7 @@ void GameModeLoading::SendLoadFrameRateTelemetry()
+     EclipseGame *g = GetEclipseGame();
+     const int frames = g->frameCount;
+     g->frameCount = 0;
+-    const DWORD elapsed = GetTickCount() - loadStartTick;
++    const ::dao::port::Tick elapsed = ::dao::port::Time::ticks() - loadStartTick;
+     const float rate = (float)frames / SecondsFromMilliseconds(elapsed);
+     if (EclipseGame::Get() != 0)
+     {
+@@ -1330,7 +1330,7 @@ void GameModeLoading::UpdateGameLoad()
+         }
+         ReleaseGraphicsCaches();
+         loadPhase = 2;
+-        phaseStartTick = GetTickCount();
++        phaseStartTick = ::dao::port::Time::ticks();
+         g_clientExoApp->SetPaused(true, false);
+         saveFailed = 0;
+         GetEclipseGame()->startMenuEnabled = 1;
+@@ -1722,7 +1722,7 @@ void GameModeLoading::UpdateLightLoading()
+                            L"Area Transition - Start");
+             }
+             loadPhase = 5;
+-            phaseStartTick = GetTickCount();
++            phaseStartTick = ::dao::port::Time::ticks();
+             SendLoadFrameRateTelemetry();
+             g_clientExoApp->SetPaused(1, 0);
+             ResetWorldForLoad();
+@@ -1822,7 +1822,7 @@ void GameModeLoading::UpdateAreaListSwap()
+             ECLog::Log(EngineServices::GetLog(), L".\\GameModeLoading.cpp", 0x5af, 0x16, L"Area List Swap - Start");
+         }
+         loadPhase = 4;
+-        phaseStartTick = GetTickCount();
++        phaseStartTick = ::dao::port::Time::ticks();
+         if (!g_clientExoApp->saveGame)
+         {
+             break;
+@@ -1830,7 +1830,7 @@ void GameModeLoading::UpdateAreaListSwap()
+         EclipseGame *game = GetEclipseGame();
+         int frames = game->frameCount;
+         game->frameCount = 0;
+-        const DWORD elapsed = GetTickCount() - loadStartTick;
++        const ::dao::port::Tick elapsed = ::dao::port::Time::ticks() - loadStartTick;
+         const float fps = frames / SecondsFromMilliseconds(elapsed);
+         if (EclipseGame::Get())
+         {
+@@ -2034,7 +2034,7 @@ void GameModeLoading::AreaLoadSteps()
+     case AreaLoadIdle:
+         return;
+     case AreaLoadEnterExploreMode:
+-        loadEndTick = GetTickCount();
++        loadEndTick = ::dao::port::Time::ticks();
+         g_clientExoApp->GetWorldMap()->RefreshPlayerPins();
+         RegisterAreaToken();
+         g_clientExoApp->gameModeController->SetGameMode(ScriptConst::GM_EXPLORE, 1, 0);
+@@ -2178,7 +2178,7 @@ void GameModeLoading::AreaLoadSteps()
+                 EclipseGame::Get()->GetOnlineFeatures()->SendOnlineTelemetry(0x47414d45, 0x4d415242, right, 0);
+         }
+         GetEclipseGame()->frameCount = 0;
+-        loadStartTick = GetTickCount();
++        loadStartTick = ::dao::port::Time::ticks();
+         break;
+     }
+     }

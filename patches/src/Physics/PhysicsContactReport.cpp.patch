@@ -1,0 +1,30 @@
+diff --git a/src/Physics/PhysicsContactReport.cpp b/src/Physics/PhysicsContactReport.cpp
+index 6d4aadd5992c401ec63749b61a9221ca2c931a14..ccfa99dd8f7b1034dab73cd52650f001de5773f9 100644
+--- a/src/Physics/PhysicsContactReport.cpp
++++ b/src/Physics/PhysicsContactReport.cpp
+@@ -2,7 +2,7 @@
+ #include "Math/MathEpsilon.h"
+ #include "Physics/PhysicsContactReport.h"
+ #include <vector>
+-#ifndef WIN32
++#if defined(_WIN32) && !defined(WIN32)
+ #define WIN32
+ #endif
+ #include <NxPhysics.h>
+@@ -37,12 +37,14 @@ void Physics::PhysicsContactReport::onContactNotify(NxContactPair &pair, NxU32 e
+         while (it.goNextPatch())
+         {
+             Contact rec;
+-            rec.normal = ToNxVec3(&it.getPatchNormal().x);
++            const auto &normal = it.getPatchNormal();
++            rec.normal = {normal.x, normal.y, normal.z};
+             while (it.goNextPoint())
+             {
+                 rec.ownerA = GetActorOwner(pair.actors[0]);
+                 rec.ownerB = GetActorOwner(pair.actors[1]);
+-                rec.point = ToNxVec3(&it.getPoint().x);
++                const auto &point = it.getPoint();
++                rec.point = {point.x, point.y, point.z};
+                 contacts.push_back(rec);
+             }
+         }

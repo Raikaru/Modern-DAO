@@ -1,0 +1,19 @@
+diff --git a/include/D3DDriver/D3DSwapChain.h b/include/D3DDriver/D3DSwapChain.h
+index 73c3f12be1936db7838389570ab7f6ebaa4890e3..69030c271994174b2b7407247b89570a0333463f 100644
+--- a/include/D3DDriver/D3DSwapChain.h
++++ b/include/D3DDriver/D3DSwapChain.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Window.h"
+ // D3DDriver::D3DSwapChain: a swap chain of the D3D driver (CreateSwapChain
+ // 0x00869F30, CreateDefaultSwapChain 0x0086A0C0: `new` of 0x28 bytes). Bases:
+ // Graphics::SwapChain at +0 (vptr only) and D3DResetable at +4 (0xC bytes).
+@@ -20,7 +21,7 @@ class D3DSwapChain : public Graphics::SwapChain, private D3DResetable
+     virtual ~D3DSwapChain(); // 0x00869E60
+ 
+     virtual bool PresentSurfaceRect(int left, int right, int top, int bottom,
+-                                    HWND hwndOverride); // 0x008791A0
++                                    ::dao::port::window::Surface hwndOverride); // 0x008791A0
+     virtual bool Present();                             // 0x00879180
+     virtual bool BindSwapSurface();                     // 0x00879210
+     virtual void SaveToFile(const wchar_t *path, int format, int mode, Graphics::Rect rect,

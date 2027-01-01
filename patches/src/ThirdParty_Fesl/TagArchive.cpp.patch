@@ -1,0 +1,118 @@
+diff --git a/src/ThirdParty_Fesl/TagArchive.cpp b/src/ThirdParty_Fesl/TagArchive.cpp
+index 2eb28fe0f2d383bce92d7c9fa7db68f7e7c3623a..e905849e18785262e7749c13b5ef2566b780cf84 100644
+--- a/src/ThirdParty_Fesl/TagArchive.cpp
++++ b/src/ThirdParty_Fesl/TagArchive.cpp
+@@ -2,40 +2,6 @@
+ #include "Fesl/TagArchive.h"
+ #include <string.h>
+ 
+-static __forceinline void ReadBigEndian16(Fesl::ByteStream *stream, __int64 &value)
+-{
+-    const unsigned &start = stream->position;
+-    if (start + 2 > stream->capacity)
+-    {
+-        stream->error = -1004;
+-        return;
+-    }
+-    const unsigned char *data = stream->data;
+-    if (stream->error == 0)
+-    {
+-        value = static_cast<__int64>(data[stream->position++]) << 8;
+-        value |= data[stream->position++];
+-    }
+-}
+-
+-static __forceinline void ReadBigEndian32(Fesl::ByteStream *stream, __int64 &value)
+-{
+-    const unsigned &start = stream->position;
+-    if (start + 4 > stream->capacity)
+-    {
+-        stream->error = -1004;
+-        return;
+-    }
+-    const unsigned char *data = stream->data;
+-    if (stream->error == 0)
+-    {
+-        value = static_cast<__int64>(data[stream->position++]) << 24;
+-        value |= static_cast<__int64>(data[stream->position++]) << 16;
+-        value |= static_cast<__int64>(data[stream->position++]) << 8;
+-        value |= data[stream->position++];
+-    }
+-}
+-
+ // FUNCTION: 0x00436A50
+ void Fesl::ByteStream::ReadBytes(void *out, unsigned size)
+ {
+@@ -67,7 +33,21 @@ void Fesl::TagArchive::WriteUInt32(unsigned value)
+ void Fesl::TagArchive::ReadUInt16(unsigned short *out)
+ {
+     __int64 value = 0;
+-    ReadBigEndian16(stream, value);
++    Fesl::ByteStream *reader = stream;
++    const unsigned &start = reader->position;
++    if (start + 2 > reader->capacity)
++    {
++        reader->error = -1004;
++    }
++    else
++    {
++        const unsigned char *data = reader->data;
++        if (reader->error == 0)
++        {
++            value = static_cast<__int64>(data[reader->position++]) << 8;
++            value |= data[reader->position++];
++        }
++    }
+     *out = static_cast<unsigned short>(value);
+ }
+ 
+@@ -75,7 +55,23 @@ void Fesl::TagArchive::ReadUInt16(unsigned short *out)
+ void Fesl::TagArchive::ReadUInt32(unsigned *out)
+ {
+     __int64 value = 0;
+-    ReadBigEndian32(stream, value);
++    Fesl::ByteStream *reader = stream;
++    const unsigned &start = reader->position;
++    if (start + 4 > reader->capacity)
++    {
++        reader->error = -1004;
++    }
++    else
++    {
++        const unsigned char *data = reader->data;
++        if (reader->error == 0)
++        {
++            value = static_cast<__int64>(data[reader->position++]) << 24;
++            value |= static_cast<__int64>(data[reader->position++]) << 16;
++            value |= static_cast<__int64>(data[reader->position++]) << 8;
++            value |= data[reader->position++];
++        }
++    }
+     *out = static_cast<unsigned>(value);
+ }
+ 
+@@ -84,7 +80,23 @@ void Fesl::TagArchive::ReadUInt32(unsigned *out)
+ void Fesl::TagArchive::ReadTaggedInt32(int *out)
+ {
+     __int64 value = 0;
+-    ReadBigEndian32(stream, value);
++    Fesl::ByteStream *reader = stream;
++    const unsigned &start = reader->position;
++    if (start + 4 > reader->capacity)
++    {
++        reader->error = -1004;
++    }
++    else
++    {
++        const unsigned char *data = reader->data;
++        if (reader->error == 0)
++        {
++            value = static_cast<__int64>(data[reader->position++]) << 24;
++            value |= static_cast<__int64>(data[reader->position++]) << 16;
++            value |= static_cast<__int64>(data[reader->position++]) << 8;
++            value |= data[reader->position++];
++        }
++    }
+     if (value >= 0x80000000ui64)
+     {
+         *out = static_cast<int>(value - 0x80000000ui64);

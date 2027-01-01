@@ -1,0 +1,12 @@
+diff --git a/include/Physics/ClothMeshPrototype.h b/include/Physics/ClothMeshPrototype.h
+index b9185b710c95313e550133d54eb43b3b3783382b..8cb500d6471ce1ee1b9f385849393949b9497f2e 100644
+--- a/include/Physics/ClothMeshPrototype.h
++++ b/include/Physics/ClothMeshPrototype.h
+@@ -26,6 +26,7 @@ class ClothMeshPrototype : public Graphics::IMemoryFootprint
+     unsigned int triangleStrideBytes;   // +0x10, the index width (x3 in CookClothMesh)
+     const void *points;                 // +0x14
+     const void *triangles;              // +0x18
++    void SetTearable(bool enabled);
+     unsigned int flags;                 // +0x1C
+     unsigned int vertexMassStrideBytes; // +0x20
+     unsigned int vertexFlagStrideBytes; // +0x24

@@ -1,0 +1,16 @@
+diff --git a/include/Renderer/RenderContext.h b/include/Renderer/RenderContext.h
+index c0d426cc91906f2ade0e823b87c1493d8742fce6..18c153a0e3fb36f04175d99680ea8886d1295ab3 100644
+--- a/include/Renderer/RenderContext.h
++++ b/include/Renderer/RenderContext.h
+@@ -45,5 +45,11 @@ class RenderContext
+     Math::Vector4f cameraPos;                                 // +0x130
+     bool cameraPositionValid;                                 // +0x140
+     void *currentShaderParam;                                 // +0x144
++#ifdef DAO_LINUX_ENGINE
++    // ApplyCamera installs the projection before calling SetViewMatrix.
++    // These camera-only products are shared by every part in that view.
++    Math::Matrix4x4f projectionView;
++    Math::Matrix4x4f inverseView;
++#endif
+ };
+ } // namespace Renderer

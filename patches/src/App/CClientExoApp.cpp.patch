@@ -1,0 +1,110 @@
+diff --git a/src/App/CClientExoApp.cpp b/src/App/CClientExoApp.cpp
+index ca6d9aff9e1a4426c9f5b1a235b76dcc092ce492..3381ffcf70e52719bdaf8c47c1e15fa4604c8d19 100644
+--- a/src/App/CClientExoApp.cpp
++++ b/src/App/CClientExoApp.cpp
+@@ -1,4 +1,7 @@
+ #include "PCH/AppPCH.h"
++#ifdef DAO_LINUX_ENGINE
++#include "CharGen.h"
++#endif
+ #include "Math/MathEpsilon.h"
+ #include "CClientOptions.h"
+ #include "CameraRig.h"
+@@ -79,7 +82,8 @@
+ #include "GraphicsDriver.h"
+ #include "Diagnostics.h"
+ #include <time.h>
+-#include "TickCount.h"
++#include "Port/Time.h"
++#include "Port/WindowProvider.h"
+ 
+ // File-scope constants in .rdata (0x00B00080..0x00B00093) immediately preceding SaveGameMessage's vftable.
+ // External linkage keeps the non-COMDAT .rdata block intact as in DAOrigins.exe.
+@@ -283,7 +287,7 @@ void CClientExoApp::NewSaveGame()
+         saveGame = 0;
+     }
+     saveGame = new SaveGame();
+-    saveGame->CreateFile();
++    saveGame->CreateSaveFile();
+ }
+ 
+ // FUNCTION: 0x005D4810
+@@ -1017,7 +1021,7 @@ void __fastcall CTlkTable::CreateGlobal(CClientExoApp *)
+             if (s.EnsureResolved() != 0)
+             {
+                 const wchar_t *lp = s.GetText()->c_str();
+-                SetWindowTextW(obj->GetMainWindow(), lp);
++                ::dao::port::window::display().title(obj->GetMainWindow(), lp);
+             }
+         }
+     }
+@@ -1121,11 +1125,11 @@ void CClientExoApp::SetPaused(bool paused, bool userInitiated)
+     if (paused)
+     {
+         if (userInitiated)
+-            pausedSince = GetTickCount();
++            pausedSince = ::dao::port::Time::ticks();
+     }
+     else if (pausedSince != 0)
+     {
+-        pausedTotal += GetTickCount() - pausedSince;
++        pausedTotal += ::dao::port::Time::ticks() - pausedSince;
+     }
+ }
+ 
+@@ -1308,6 +1312,10 @@ void CClientExoApp::ShutdownGame()
+     {
+         gameModeController->Shutdown();
+     }
++#ifdef DAO_LINUX_ENGINE
++    // Preview morphs still need the live graphics driver to free their buffers.
++    CharGen::ReleasePreloadedCharacters();
++#endif
+     UnloadModule();
+     RemoveTokenRoot(L"Objects");
+     ClearTokenObject(L"Player");
+@@ -1486,7 +1494,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+ 
+     ECFileAccess::FileAccess *file =
+         new ECFileAccess::FileAccess(path + L"\\" + name + L"\\" + filename, kFileAccessRead, kFileOpenExisting, 2);
+-    if (!file || file->handle == INVALID_HANDLE_VALUE)
++    if (!file || !file->isOpen())
+     {
+         filename.Assign(L"campaign.cif");
+         delete file;
+@@ -1496,7 +1504,7 @@ ModuleInfo *CClientExoApp::LoadModuleInfoFromCif(const ECBase::ECString &path, E
+ 
+     if (file != 0)
+     {
+-        if (file->handle != INVALID_HANDLE_VALUE)
++        if (file->isOpen())
+         {
+             unsigned int size = file->Size();
+             void *data = ::operator new(size);
+@@ -1862,7 +1870,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+         path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 1) + L"\\" + filename);
+     }
+     ECFileAccess::FileAccess *file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
+-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
++    if (file == 0 || !file->isOpen())
+     {
+         if (file != 0)
+         {
+@@ -1871,7 +1879,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+         path = ECFileAccess::Aliases::Get()->Path(BuildModulePath(name, 0) + L"\\" + filename);
+         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
+     }
+-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
++    if (file == 0 || !file->isOpen())
+     {
+         if (file != 0)
+         {
+@@ -1882,7 +1890,7 @@ int CClientExoApp::LoadModule(ECBase::ECString name, bool fromSave)
+         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, 2);
+     }
+ 
+-    if (file == 0 || file->handle == INVALID_HANDLE_VALUE)
++    if (file == 0 || !file->isOpen())
+     {
+         if (fromSave)
+         {

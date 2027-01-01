@@ -1,0 +1,13 @@
+diff --git a/src/Rendering/ObjectNodeClothBlueprint.cpp b/src/Rendering/ObjectNodeClothBlueprint.cpp
+index 0905ca2f4e8c389bf908a4b5dc83f140b88ec830..f66b9006af1579a037592eb1ac4751ee9bbe8ecf 100644
+--- a/src/Rendering/ObjectNodeClothBlueprint.cpp
++++ b/src/Rendering/ObjectNodeClothBlueprint.cpp
+@@ -27,7 +27,7 @@ GraphicsStructures::ObjectNodeCloth *__cdecl CreateObjectNodeCloth(
+ // FUNCTION: 0x005B36B0
+ unsigned GraphicsStructures::ObjectNodeClothBlueprint::GetNodeSize()
+ {
+-    return 1472;
++    return sizeof(ObjectNodeCloth);
+ }
+ 
+ // FUNCTION: 0x005B36C0

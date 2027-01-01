@@ -1,0 +1,12 @@
+diff --git a/src/GUI/DragonAgeGUISystem.cpp b/src/GUI/DragonAgeGUISystem.cpp
+index 1eea0f06f6033a731377e237f074099a11f18240..dcde05654825bae8a35f2f3007d95d9b48ce6507 100644
+--- a/src/GUI/DragonAgeGUISystem.cpp
++++ b/src/GUI/DragonAgeGUISystem.cpp
+@@ -159,7 +159,6 @@
+ #include <math.h>
+ #include <string.h>
+ #include <vector>
+-#include <windows.h>
+ #include <xmmintrin.h>
+ // KeyTexts.h: this unit's copies of the four key text maps
+ // FUNCTION: 0x00AD04A0 `dynamic initializer for 'g_keyboardKeyTexts''

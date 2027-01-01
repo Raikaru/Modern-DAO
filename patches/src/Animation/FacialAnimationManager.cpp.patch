@@ -1,0 +1,62 @@
+diff --git a/src/Animation/FacialAnimationManager.cpp b/src/Animation/FacialAnimationManager.cpp
+index c4a378bc7597607f5352727e98788bfadcd79cfe..1e2c7e9ec2c8930ec702ff79fe577251e3d94847 100644
+--- a/src/Animation/FacialAnimationManager.cpp
++++ b/src/Animation/FacialAnimationManager.cpp
+@@ -28,10 +28,12 @@ typedef ECBase::ECHashMap<ECBase::ECString, OC3Ent::Face::FxAnimSet *> FacialAni
+ 
+ typedef ECBase::ECHashMap<ECBase::ECString, FacialAnimation::FacialAnimationBlueprint *> FacialBlueprintMap;
+ 
+-unsigned int FacialAnimation::FacialAnimationManager::s_allocatedBytes;
++#include <climits>
++
++size_t FacialAnimation::FacialAnimationManager::s_allocatedBytes;
+ 
+ // FUNCTION: 0x0084C600
+-void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(unsigned int size)
++void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(size_t size)
+ {
+     void *p = ::operator new(size);
+     if (p != 0)
+@@ -42,13 +44,13 @@ void *__cdecl FacialAnimation::FacialAnimationManager::Allocate(unsigned int siz
+ }
+ 
+ // FUNCTION: 0x0084C620
+-void *__cdecl FacialAnimation::FacialAnimationManager::AllocateDebug(unsigned int size, const char *)
++void *__cdecl FacialAnimation::FacialAnimationManager::AllocateDebug(size_t size, const char *)
+ {
+     return Allocate(size);
+ }
+ 
+ // FUNCTION: 0x0084C630
+-void __cdecl FacialAnimation::FacialAnimationManager::Free(void *p, unsigned int size)
++void __cdecl FacialAnimation::FacialAnimationManager::Free(void *p, size_t size)
+ {
+     ::operator delete(p);
+     s_allocatedBytes = s_allocatedBytes - size;
+@@ -72,7 +74,7 @@ wchar_t *__cdecl OC3Ent::Face::FxWString::WidenChars(wchar_t *dst, const char *s
+ OC3Ent::Face::FxWString::FxWString(const char *ansi)
+ {
+     unsigned int n = strlen(ansi);
+-    allocatedBytes = (n + 1) * 2;
++    allocatedBytes = (n + 1) * sizeof(wchar_t);
+     data = static_cast<wchar_t *>(FxAlloc(allocatedBytes));
+     WidenChars(data, ansi, n);
+     data[n] = 0;
+@@ -222,11 +224,12 @@ void FacialAnimation::FacialAnimationManager::GetMemoryFootprint(int *bytes, int
+     Multithreading::ScopedLock lock(&mutexA8, false);
+     lock.Lock(-1);
+     *bytes += sizeof(*this);
+-    unsigned int allocated = s_allocatedBytes;
+-    if (static_cast<int>(allocated) > 0)
+-    {
+-        *bytes = allocated + *bytes;
+-    }
++    // The allocator counts native bytes. The legacy reporting API still takes int.
++    const size_t allocated = s_allocatedBytes;
++    if (allocated <= static_cast<size_t>(INT_MAX) && *bytes <= INT_MAX - static_cast<int>(allocated))
++        *bytes += static_cast<int>(allocated);
++    else
++        *bytes = INT_MAX;
+ 
+     {
+         FacialBlueprintMap::Cursor it = blueprints.First();

@@ -1,0 +1,13 @@
+diff --git a/include/Fesl/UserManagerImpl.h b/include/Fesl/UserManagerImpl.h
+index 4b31495298c04a86d119549ff5f8fdbe9c42beec..5add31f132f6e14eaeb4b4378337a7b193261e26 100644
+--- a/include/Fesl/UserManagerImpl.h
++++ b/include/Fesl/UserManagerImpl.h
+@@ -88,7 +88,7 @@ class UserManagerImpl : public UserManager
+         return FUN_0041E210(size);
+     }
+ 
+-    static void operator delete(void *p, unsigned int size)
++    static void operator delete(void *p, size_t size)
+     {
+         FESL::Free(p, size);
+     }

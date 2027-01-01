@@ -1,0 +1,124 @@
+diff --git a/src/Rendering/IGraphicsInternal.cpp b/src/Rendering/IGraphicsInternal.cpp
+index 5fbecf8910e82b316b9c7b1c67d07341449ef4bc..18c1da195436a802acde3e444fca85af8624eb87 100644
+--- a/src/Rendering/IGraphicsInternal.cpp
++++ b/src/Rendering/IGraphicsInternal.cpp
+@@ -2,6 +2,10 @@
+ // (tools/tu_restore.py).
+ 
+ #include "PCH/GraphicsPCH.h"
++#ifdef DAO_CAMPAIGN_TRACE
++#include "campaign_trace.h"
++#endif
++#include "Port/Window.h"
+ #include "Graphics/Format.h"
+ #include "Graphics/PrimitiveType.h"
+ #include "IntLimits.h"
+@@ -54,10 +58,12 @@
+ #include "Renderer/EclipseUmbraCommander.h"
+ #include "TexManager.h"
+ #include "Graphics/GraphicsDriver.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Renderer/ThreadedGraphicsDriver.h"
++#endif
+ #include "IGUISystem.h"
+ #include "GRenderer.h"
+ #include "Graphics/MaterialStateEntry.h"
+-#include <windows.h>
+ #include "ECBase/ECString.h"
+ #include <vector>
+ #include "Math/Matrix4x4f.h"
+@@ -112,7 +118,6 @@ namespace Multithreading
+ void __cdecl Sleep(unsigned int ms);
+ 
+ } // namespace Multithreading
+-#undef Yield
+ 
+ namespace Eclipse
+ {
+@@ -144,7 +149,7 @@ void Eclipse::UpdateAndRenderLoadingGUITask::WaitUntilFinished()
+ {
+     while (!finished)
+     {
+-        Multithreading::Yield();
++        Multithreading::YieldCurrentThread();
+     }
+ }
+ 
+@@ -436,6 +441,10 @@ void Graphics::SetMultiProcessorMode(bool multiProcessor)
+ void __cdecl Graphics::SelectRenderThreadDriver(bool threaded)
+ {
+     Eclipse::IGraphicsInternal *g = g_graphics;
++#ifdef DAO_LINUX_ENGINE
++    if (g->threadedDriver && g->renderThreadDriver == g->threadedDriver)
++        g->threadedDriver->commandRing->bindings.end();
++#endif
+     if (threaded && g_multiProcessorMode)
+     {
+         g->renderThreadDriver = g->threadedDriver;
+@@ -501,7 +510,7 @@ void Eclipse::IGraphicsInternal::EnableGameRendering()
+ }
+ 
+ // FUNCTION: 0x00527B30
+-bool Eclipse::IGraphicsInternal::ChangeDisplayMode(HWND__ *hwnd, int height, int width, bool fullscreen)
++bool Eclipse::IGraphicsInternal::ChangeDisplayMode(::dao::port::window::Surface hwnd, int height, int width, bool fullscreen)
+ {
+     WaitForRenderThread();
+     int curW = windowWidth;
+@@ -638,7 +647,7 @@ void Eclipse::IGraphicsInternal::RenderScene(Graphics::ISceneInstance *scene)
+ }
+ 
+ // FUNCTION: 0x00527E90
+-void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, HWND__ *e)
++void Eclipse::IGraphicsInternal::PresentRect(int a, int b, int c, int d, ::dao::port::window::Surface e)
+ {
+     renderer->PresentSurfaceRect(a, b, c, d, e);
+ }
+@@ -1249,7 +1258,7 @@ void Eclipse::IGraphicsInternal::FlushDeferredDeletes()
+ // FUNCTION: 0x00529C30 ECBase::ECDynArray<GuiMovieEntry>::~ECDynArray
+ 
+ // FUNCTION: 0x00529C70
+-bool Eclipse::IGraphicsInternal::StartRenderer(HWND__ *window, unsigned width, unsigned height, bool fullscreen,
++bool Eclipse::IGraphicsInternal::StartRenderer(::dao::port::window::Surface window, unsigned width, unsigned height, bool fullscreen,
+                                                bool useHAL, int a6)
+ {
+     GraphicsStructures::CreateManager();
+@@ -1343,6 +1352,9 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
+     Graphics::MaterialPass::ResetFrameStat();
+     GraphicsStructures::AdvanceFrameStamp();
+     s->PrepareFrame();
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::Phase tick(dao::bench::Stage::Animation);
++#endif
+     s->BeginAnimationUpdate(camera->innerCamera);
+     s->WaitAnimationUpdate();
+     if (tickFaces)
+@@ -1350,17 +1362,29 @@ void Eclipse::IGraphicsInternal::TickScene(Graphics::ISceneInstance *scene, bool
+         FacialAnimation::FacialAnimationManager::Get()->Update(sceneTime);
+         FacialAnimation::FacialAnimationManager::Get()->vf38();
+     }
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enter(dao::bench::Stage::Transforms);
++#endif
+     s->UpdateObjects();
+     if (stepWorld)
+     {
++#ifdef DAO_CAMPAIGN_TRACE
++        dao::bench::Phase physics(dao::bench::Stage::Physics);
++#endif
+         s->UpdatePhysics();
+     }
+     if (frameFirst)
+     {
++#ifdef DAO_CAMPAIGN_TRACE
++        dao::bench::Phase sync(dao::bench::Stage::RenderWait);
++#endif
+         WaitForRenderThread();
+         FlushDeferredDeletes();
+         Graphics::MaterialPass::ResetParameterPool();
+     }
++#ifdef DAO_CAMPAIGN_TRACE
++    dao::bench::UpdateTrace::enter(dao::bench::Stage::Other);
++#endif
+     s->BeginEmitterUpdate(camera->innerCamera);
+     s->WaitEmitterUpdate();
+     currentScene = saved;

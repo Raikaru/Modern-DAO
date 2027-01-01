@@ -1,0 +1,13 @@
+diff --git a/include/Graphics/MemoryFootprintTally.h b/include/Graphics/MemoryFootprintTally.h
+index 86ed8dfa7bd192e7596292938d5c6faabcda1123..3afe21441427134b966301bcd559caeb20831a6f 100644
+--- a/include/Graphics/MemoryFootprintTally.h
++++ b/include/Graphics/MemoryFootprintTally.h
+@@ -8,7 +8,7 @@ class MemoryFootprintTally
+   public:
+     void Add(const void *resource, int bytes); // 0x008707A0
+     int counts[5];
+-    DefaultSet<unsigned int> seen; // +0x14 (the set at +0x14, its default value pointer at +0x20)
++    DefaultSet<const void *> seen; // +0x14 (the set at +0x14, its default value pointer at +0x20)
+     unsigned int flags;            // +0x24
+ };
+ } // namespace Graphics

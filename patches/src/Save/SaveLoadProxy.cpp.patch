@@ -1,0 +1,80 @@
+diff --git a/src/Save/SaveLoadProxy.cpp b/src/Save/SaveLoadProxy.cpp
+index cab61703e4a11679c62bbc28713685a41f2f7002..64dd96f0dbeb0ee852b519dbd67df5fb7b486046 100644
+--- a/src/Save/SaveLoadProxy.cpp
++++ b/src/Save/SaveLoadProxy.cpp
+@@ -186,7 +186,7 @@ ECBase::ECString SaveLoadProxy::ScreenshotPath(const ECBase::ECString &character
+     if (checkExists)
+     {
+         ECFileAccess::FileAccess fa(result, kFileAccessRead, kFileOpenExisting, 2);
+-        if (fa.handle == INVALID_HANDLE_VALUE)
++        if (!fa.isOpen())
+         {
+             result.Assign(L"");
+         }
+@@ -210,7 +210,7 @@ void SaveLoadProxy::SetLastPlayedGame(const ECBase::ECString &path)
+ bool SaveLoadProxy::CanOpenForRead(ECBase::ECString *path)
+ {
+     ECFileAccess::FileAccess local(*path, kFileAccessRead, kFileOpenExisting, 2);
+-    return local.handle != INVALID_HANDLE_VALUE;
++    return local.isOpen();
+ }
+ 
+ // FUNCTION: 0x006CB950 ECBase::ECDynArray<SaveFileInfo*>::At
+@@ -726,17 +726,18 @@ static inline C2DASource *FindNamedTable(const ECBase::ECString &name)
+     return store->FindTableByName(name);
+ }
+ 
+-template <class T> static __forceinline T &ElementOrDefault(ECBase::ECDynArray<T> &values, unsigned index)
++static inline SaveLoadProxy::SaveEntry &FolderEntryOrDefault(ECBase::ECDynArray<SaveLoadProxy::SaveEntry> &values,
++                                                             const unsigned &index)
+ {
+-    const T *first = values.RawFirst();
++    const SaveLoadProxy::SaveEntry *first = values.RawFirst();
+     const unsigned count = first == 0 ? 0 : values.RawLast() - first;
+-    return index < count ? values.CheckedAt(index) : ECBase::ECDynArray<T>::s_default;
++    return index < count ? values.CheckedAt(index) : ECBase::ECDynArray<SaveLoadProxy::SaveEntry>::s_default;
+ }
+ 
+ // The caller supplies an empty buffer and keeps it alive while the GFF reader uses its data.
+ static inline void ReadSaveMetadata(ECFileAccess::FileAccess &file, unsigned char *&data, unsigned &size)
+ {
+-    if (file.handle != INVALID_HANDLE_VALUE)
++    if (file.isOpen())
+     {
+         size = file.Size();
+         data = new unsigned char[size];
+@@ -760,7 +761,7 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+     {
+         unsigned size = 0;
+         unsigned char *data = 0;
+-        ECFileAccess::FileAccess file(ElementOrDefault(folders, i).savePath + L".met", kFileAccessRead,
++        ECFileAccess::FileAccess file(FolderEntryOrDefault(folders, i).savePath + L".met", kFileAccessRead,
+                                       kFileOpenExisting, 2);
+         ReadSaveMetadata(file, data, size);
+         Gff4::ImageView image(data, size);
+@@ -799,12 +800,12 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+                 }
+ 
+                 for (unsigned j = 0; j < allowed.size(); ++j)
+-                    ElementOrDefault(allowed, j) = ElementOrDefault(allowed, j).Trim(L" \t");
++                    allowed[j] = allowed[j].Trim(L" \t");
+                 if (foundModule)
+                 {
+                     for (unsigned j = 0; j < required.size(); ++j)
+                     {
+-                        if (!allowed.Contains(ElementOrDefault(required, j).Trim(L" \t")))
++                        if (!allowed.Contains(required[j].Trim(L" \t")))
+                         {
+                             skipHero = true;
+                             break;
+@@ -823,8 +824,8 @@ void SaveLoadProxy::RefreshHeroes(bool importing)
+ 
+         if (!skipHero)
+         {
+-            AddHero(ElementOrDefault(folders, i).characterFolder, ElementOrDefault(folders, i).timestamp, reader,
+-                    ElementOrDefault(folders, i).slot, ElementOrDefault(folders, i).kind);
++            AddHero(FolderEntryOrDefault(folders, i).characterFolder, FolderEntryOrDefault(folders, i).timestamp,
++                    reader, FolderEntryOrDefault(folders, i).slot, FolderEntryOrDefault(folders, i).kind);
+         }
+         delete[] data;
+     }

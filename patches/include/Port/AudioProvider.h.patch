@@ -1,0 +1,13 @@
+diff --git a/include/Port/AudioProvider.h b/include/Port/AudioProvider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e200f16c5a81758c6a103a4196483349dc6527f
+--- /dev/null
++++ b/include/Port/AudioProvider.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "Port/Audio.h"
++#if defined(DAO_AUDIO_PROVIDER_HEADER)
++#include DAO_AUDIO_PROVIDER_HEADER
++#else
++#include "Port/Providers/FmodAudio.h"
++#endif

@@ -1,0 +1,37 @@
+diff --git a/src/Rendering/ObjectNodeBone.cpp b/src/Rendering/ObjectNodeBone.cpp
+index 747436def2eba3b826c9ef899663051ae22b66ff..9b3bf4837746f48b79bffe307babff0d8f213ad1 100644
+--- a/src/Rendering/ObjectNodeBone.cpp
++++ b/src/Rendering/ObjectNodeBone.cpp
+@@ -35,10 +35,22 @@ void GraphicsStructures::ObjectNodeBone::GetMemoryFootprint(int *size, int *shar
+ void GraphicsStructures::ObjectNodeBone::UpdateWorldTransform(Math::Matrix4x4f *a, Math::Matrix4x4f *b, Math::Matrix4x4f *c)
+ {
+     ObjectNode::UpdateWorldTransform(a, b, c);
++#ifdef DAO_LINUX_ENGINE
++    skin.invalidate();
++#else
+     Math::Matrix4x4f tmp;
+     skinMatrix = *Math::Matrix4x4f::Multiply(&tmp, &modelSpaceMatrix, &bindInverse);
++#endif
+ }
+ 
++#ifdef DAO_LINUX_ENGINE
++void GraphicsStructures::ObjectNodeBone::CopyLocalTransformFrom(const ObjectNode *source)
++{
++    GetSkinRows();
++    ObjectNode::CopyLocalTransformFrom(source);
++}
++#endif
++
+ // FUNCTION: 0x005B5DB0
+ void GraphicsStructures::ObjectNodeBone::UpdateBindPose(Math::Matrix4x4f *parentBind)
+ {
+@@ -47,6 +59,9 @@ void GraphicsStructures::ObjectNodeBone::UpdateBindPose(Math::Matrix4x4f *parent
+     Math::Matrix4x4f inv;
+     Math::Matrix4x4f::FromQuaternionTranslation(localBind.m, &localRotation.x, &restTranslation.x);
+     Math::Matrix4x4f::Multiply(&worldBind, parentBind, &localBind);
++#ifdef DAO_LINUX_ENGINE
++    GetSkinRows();
++#endif
+     bindInverse = *worldBind.InverseRigid(&inv);
+     ObjectNode **p;
+     ObjectNode **e;

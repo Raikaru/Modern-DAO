@@ -1,0 +1,60 @@
+diff --git a/src/Scripting/ClientScriptCommand.cpp b/src/Scripting/ClientScriptCommand.cpp
+index 4523a576bdfa17546b8194704ea0db69917a8085..bf09255fe4ab456884b7f0b395c2f405f506ed1b 100644
+--- a/src/Scripting/ClientScriptCommand.cpp
++++ b/src/Scripting/ClientScriptCommand.cpp
+@@ -9,7 +9,6 @@
+ #include <vector>
+ #include "CVirtualMachine.h"
+ #include "CVirtualMachineStack.h"
+-#include <windows.h>
+ #include "ECBase/ECString.h"
+ #include "Animation/AnimationManager.h"
+ #include <stdlib.h>
+@@ -116,7 +115,7 @@
+ #include "VfxManager.h"
+ #include "CVirtualMachineCommands.h"
+ #include "CVirtualMachineCmdImplementer.h"
+-#include "TickCount.h"
++#include "Port/Time.h"
+ 
+ namespace ScriptType = Scripting::ScriptType;
+ 
+@@ -1638,9 +1637,9 @@ int CClientVirtualMachineCommands::GETOBJECTTAG(int commandId, int argumentCount
+ // FUNCTION: 0x006D5CB0
+ int CClientVirtualMachineCommands::GETTIME(int commandId, int argumentCount)
+ {
+-    DWORD ticks = 0;
++    ::dao::port::Tick ticks = 0;
+     if (g_clientExoApp != 0 && g_clientExoApp->worldTimer != 0)
+-        ticks = GetTickCount();
++        ticks = ::dao::port::Time::ticks();
+     return g_VirtualMachine->StackPushInteger(ticks) ? 0 : VMError::StackOverflow;
+ }
+ 
+@@ -2677,7 +2676,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
+     {
+         ECBase::ECString cmd(commandLine);
+         ECBase::ECString script;
+-        unsigned firstSeparator = cmd.find_first_of(L" \t\n", 0);
++        ECBase::ECString::size_type firstSeparator = cmd.find_first_of(L" \t\n", 0);
+         if (firstSeparator != ECBase::ECString::npos)
+         {
+             script = cmd.CheckedSubstring(0, firstSeparator);
+@@ -2692,7 +2691,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
+         }
+         ECBase::ECString args;
+         ECBase::ECString spare;
+-        unsigned pos = cmd.find_first_of(L" \t\n", firstSeparator);
++        ECBase::ECString::size_type pos = cmd.find_first_of(L" \t\n", firstSeparator);
+         if (pos != ECBase::ECString::npos)
+         {
+             script = cmd.CheckedSubstring(0, pos);
+@@ -2702,7 +2701,7 @@ const wchar_t *__cdecl Command_RunScript(const wchar_t *commandLine)
+             pos = 0;
+             script = cmd;
+         }
+-        unsigned argumentStart;
++        ECBase::ECString::size_type argumentStart;
+         if (pos < cmd.size() && (argumentStart = cmd.find_first_not_of(L" \t\n", pos)) != ECBase::ECString::npos)
+         {
+             args = cmd.CheckedSubstring(argumentStart, cmd.size() - argumentStart);

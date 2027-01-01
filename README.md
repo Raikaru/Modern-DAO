@@ -1,5 +1,16 @@
 # Modern DAO
 
+## Game source
+
+`source/src` and `source/include` are not stored here. They are built from the [upstream decompilation](https://github.com/Whocares66-Dev/DAODecomp), a submodule at `external/DAODecomp`, plus the port's changes in `patches/` (one patch per changed file). Before building:
+
+```
+git submodule update --init
+python scripts/prepare_source.py
+```
+
+Edit the files in `source/` as usual, then run `python scripts/prepare_source.py save` and commit `patches/`. To move to a newer upstream, check out the wanted commit in `external/DAODecomp` and run the script again. It lists any patches that no longer apply.
+
 ## PlayStation Vita
 
 * **[DAO Trail progress](native/vita/PROGRESS.md)** covers native GXM rendering, animated exploration and Box3D collision in three areas. [Physical results](evidence/vita/trail-101.md) include frame pacing and memory. This is an area explorer. The full campaign still requires a desktop.

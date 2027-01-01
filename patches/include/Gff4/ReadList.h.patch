@@ -1,0 +1,14 @@
+diff --git a/include/Gff4/ReadList.h b/include/Gff4/ReadList.h
+index 2a770a90629b3e78019cb9c76bbc21d29fffc1a6..5ba37fd2426be420f569a1fff5a21d938bdc4e3f 100644
+--- a/include/Gff4/ReadList.h
++++ b/include/Gff4/ReadList.h
+@@ -54,6 +54,9 @@ __forceinline void ReadListField(ListReader &list, const StructReader &reader, c
+     list.elementType = ~0u;
+ }
+ 
++#if defined(DAO_LINUX_ENGINE)
++[[gnu::used]]
++#endif
+ inline ListReader *StructReader::ReadList(ListReader *out, Field *field) const
+ {
+     ReadListField(*out, *this, field);

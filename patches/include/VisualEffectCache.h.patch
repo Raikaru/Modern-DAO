@@ -1,0 +1,12 @@
+diff --git a/include/VisualEffectCache.h b/include/VisualEffectCache.h
+index 28eadfd2254767b7e414ee9a6e7f6b325e722064..b1c0ab3076f7b58e903abcd6a5a04544702945db 100644
+--- a/include/VisualEffectCache.h
++++ b/include/VisualEffectCache.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ // slot 0 CreateEntry 0x007EAE20; its entries are
+ // VisualEffectCache::VisualEffectEntry
+-#include <windows.h>
+ 
+ #include "TwoDimArrayCache.h"
+ #include "WStringArray.h"

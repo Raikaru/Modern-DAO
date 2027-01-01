@@ -1,0 +1,175 @@
+diff --git a/src/Resources/ErfSource.cpp b/src/Resources/ErfSource.cpp
+index 0256bafecc6ac7c2d92b7d70c825b9ad87a23d1f..36f1d82c80b72c5cf8235a23f4cd923231664200 100644
+--- a/src/Resources/ErfSource.cpp
++++ b/src/Resources/ErfSource.cpp
+@@ -1,4 +1,8 @@
+ #include "PCH/ResourcesPCH.h"
++#include "Port/Utf16.h"
++#ifdef DAO_LINUX_ENGINE
++#include "Port/CampaignLookups.h"
++#endif
+ #include "ECBase/AssignCursor.h"
+ #include "CBWCBlowFish.h"
+ #include "ECResMan/ErfSource.h"
+@@ -30,7 +34,7 @@ static inline void SetFileSize(Resource *r, unsigned int n)
+ // The ERF V2.0 and V2.2 file headers: the 16-byte UTF-16 signature, then the fields ReadHeader reads after it.
+ struct ErfHeaderV20
+ {
+-    wchar_t signature[8];
++    char16_t signature[8];
+     unsigned int fileCount;
+     unsigned int year;
+     unsigned int day;
+@@ -39,7 +43,7 @@ struct ErfHeaderV20
+ 
+ struct ErfHeaderV22
+ {
+-    wchar_t signature[8];
++    char16_t signature[8];
+     unsigned int fileCount;
+     unsigned int year;
+     unsigned int day;
+@@ -52,7 +56,7 @@ struct ErfHeaderV22
+ // FUNCTION: 0x004D03D0
+ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUnused, unsigned short *outFlags)
+ {
+-    wchar_t magic[8];
++    char16_t magic[8];
+     ErfHeaderV20 h20;
+     ErfHeaderV22 h22;
+     bool result = false;
+@@ -65,7 +69,7 @@ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUn
+         {
+             if (file->Read(magic, 0x10, 1) == 0x10)
+             {
+-                if (wcsncmp(magic, L"ERF V2.0", 8) == 0)
++                if (memcmp(magic, u"ERF V2.0", sizeof(magic)) == 0)
+                 {
+                     if (file->Read(&h20.fileCount, 0x10, 1) == 0x10)
+                     {
+@@ -83,7 +87,7 @@ bool ECResMan::ErfSource::ReadHeader(unsigned int *outCount, unsigned int *outUn
+                         result = true;
+                     }
+                 }
+-                else if (wcsncmp(magic, L"ERF V2.2", 8) == 0)
++                else if (memcmp(magic, u"ERF V2.2", sizeof(magic)) == 0)
+                 {
+                     if (file->Read(&h22.fileCount, 0x28, 1) == 0x28)
+                     {
+@@ -162,7 +166,7 @@ bool ECResMan::ErfSource::OpenFile()
+         file = new ECFileAccess::FileAccess(path, kFileAccessRead, kFileOpenExisting, disposition);
+     }
+     ECFileAccess::FileAccess *f = file;
+-    return f != 0 && f->handle != INVALID_HANDLE_VALUE;
++    return f != 0 && f->isOpen();
+ }
+ 
+ // FUNCTION: 0x004D0930
+@@ -243,6 +247,13 @@ ECResMan::ErfSource::~ErfSource()
+ // FUNCTION: 0x004D0D70
+ bool ECResMan::ErfSource::Empty(bool a, bool b)
+ {
++#ifdef DAO_LINUX_ENGINE
++    // SweepClosedSources holds the manager lock, which also serializes
++    // ReleaseSourceRef and Close. Only a closed archive can have work
++    // here. Keep the source lock below for every map access.
++    if (dao::port::campaignLookups().archives && !closed)
++        return true;
++#endif
+     bool all = true;
+     if (!Lock(true))
+         return true;
+@@ -281,6 +292,9 @@ bool ECResMan::ErfSource::Empty(bool a, bool b)
+ void ECResMan::ErfSource::Close()
+ {
+     closed = true;
++#ifdef DAO_LINUX_ENGINE
++    directory.clear();
++#endif
+     bool all = true;
+ 
+     ResourceMap::Cursor it;
+@@ -318,14 +332,14 @@ void ECResMan::ErfSource::Close()
+ 
+ struct ErfRow20
+ {
+-    wchar_t name[32];
++    char16_t name[32];
+     unsigned int offset;
+     unsigned int storedSize;
+ };
+ 
+ struct ErfRow22
+ {
+-    wchar_t name[32];
++    char16_t name[32];
+     unsigned int offset;
+     unsigned int storedSize;
+     unsigned int unpackedSize;
+@@ -344,6 +358,10 @@ static inline void WriteOffset(Resource *resource, unsigned int value)
+ // FUNCTION: 0x004D1040
+ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *entries)
+ {
++#ifdef DAO_LINUX_ENGINE
++    directory.clear();
++    const bool fresh = map.empty();
++#endif
+     bool ok = false;
+     ResMan *manager = Manager();
+     switch (formatVersion)
+@@ -360,7 +378,7 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
+                 const ErfRow20 *cursor = rows;
+                 for (unsigned int i = 0; i < count; ++i, ++cursor)
+                 {
+-                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
++                    ECBase::ECString name = ECBase::ECString(dao::port::text::fromUtf16(cursor->name, 32).c_str()).ToLowerAscii();
+                     resources.GetOrDefault(i)->SetName(&name);
+                     WriteOffset(resources.GetOrDefault(i), cursor->offset);
+                     SetLength(resources.GetOrDefault(i), cursor->storedSize);
+@@ -391,7 +409,7 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
+                 const ErfRow22 *cursor = rows;
+                 for (unsigned int i = 0; i < count; ++i, ++cursor)
+                 {
+-                    ECBase::ECString name = ECBase::ECString(cursor->name, 32).ToLowerAscii();
++                    ECBase::ECString name = ECBase::ECString(dao::port::text::fromUtf16(cursor->name, 32).c_str()).ToLowerAscii();
+                     resources.GetOrDefault(i)->SetName(&name);
+                     WriteOffset(resources.GetOrDefault(i), cursor->offset);
+                     SetLength(resources.GetOrDefault(i), cursor->unpackedSize);
+@@ -411,9 +429,27 @@ bool ECResMan::ErfSource::ReadDirectory(unsigned int count, ECBase::ECString *en
+         break;
+     }
+     }
++#ifdef DAO_LINUX_ENGINE
++    // Duplicate names or a partial load can leave rows out of the map.
++    // Keep using that map whenever there is no one-to-one correspondence.
++    if (fresh && ok && map.size() == count)
++        directory.build(resources);
++#endif
+     return ok;
+ }
+ 
++#ifdef DAO_LINUX_ENGINE
++Resource *ECResMan::ErfSource::Find(ECBase::ECString *name)
++{
++    if (closed || !open)
++        return nullptr;
++    if (directory.empty() || map.size() != resources.size())
++        return ResourceSource::Find(name);
++    Resource *result = directory.find(resources, *name);
++    return result && result->length ? result : nullptr;
++}
++#endif
++
+ // FUNCTION: 0x004D16B0
+ bool ECResMan::ErfSource::LoadDirectory()
+ {
+@@ -456,6 +492,9 @@ bool ECResMan::ErfSource::Add(ECBase::ECString *inputName, unsigned int size)
+             Resource *resource = Manager()->FindResourceInSource(inputName, &name, kReadPriorityLow, 0);
+             if (resource != 0)
+             {
++#ifdef DAO_LINUX_ENGINE
++                directory.clear();
++#endif
+                 result = true;
+                 ECBase::ECString lowered = inputName->ToLowerAscii();
+                 Resource *found = *map.Find(&lowered);

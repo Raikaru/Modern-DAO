@@ -1,0 +1,15 @@
+diff --git a/src/Game/AI.cpp b/src/Game/AI.cpp
+index 9753231652fd52f258e657e10bdb791cb1979f62..7ca147ffdfc27f96418f9f8daba310c2ed425241 100644
+--- a/src/Game/AI.cpp
++++ b/src/Game/AI.cpp
+@@ -1,10 +1,6 @@
+ // The original translation unit of the object 0x007C4970..0x007C4C30 (tools/tu_map.py), functions in exe order
+ // (tools/tu_restore.py).
+ 
+-#ifndef NOMINMAX
+-#define NOMINMAX
+-#endif
+-
+ #include "PCH/GamePCH.h"
+ #include "AI.h"
+ #include "GameModes.h"

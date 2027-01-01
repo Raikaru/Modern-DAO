@@ -1,0 +1,40 @@
+diff --git a/include/Eclipse/IGraphics.h b/include/Eclipse/IGraphics.h
+index 82db1b675997d69206c7c6c99456cc2e2ad31689..cd17768b37afc26ccc3ef43719675d0ab0045565 100644
+--- a/include/Eclipse/IGraphics.h
++++ b/include/Eclipse/IGraphics.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "Port/Window.h"
+ 
+ // The engine's graphics interface: the base of Eclipse::IGraphicsInternal (the
+ // object g_graphics points to). One declaration for the whole program; all 65
+@@ -11,7 +12,7 @@
+ #include <vector>
+ 
+ class GFxMovieView;
+-struct HWND__;
++
+ class IExternalDeviceCaps;
+ class IGameRenderOperation;
+ 
+@@ -56,9 +57,9 @@ class IGraphics
+ {
+   public:
+     virtual void EnableGameRendering() = 0;
+-    virtual bool StartRenderer(HWND__ *window, unsigned int width, unsigned int height, bool fullscreen, bool useHAL,
++    virtual bool StartRenderer(::dao::port::window::Surface window, unsigned int width, unsigned int height, bool fullscreen, bool useHAL,
+                                int) = 0;
+-    virtual bool ChangeDisplayMode(HWND__ *hwnd, int height, int width, bool fullscreen) = 0;
++    virtual bool ChangeDisplayMode(::dao::port::window::Surface hwnd, int height, int width, bool fullscreen) = 0;
+     virtual bool StopRenderer() = 0;
+     virtual bool DestroyRegisteredObjects() = 0;
+     virtual void ApplyLightQuality() = 0;
+@@ -79,7 +80,7 @@ class IGraphics
+     virtual void UpdateFrame(bool stepWorld) = 0;
+     virtual void RenderFrame(bool present) = 0;
+     virtual void EndFrame(bool present) = 0;
+-    virtual void PresentRect(int a, int b, int c, int d, HWND__ *e) = 0;
++    virtual void PresentRect(int a, int b, int c, int d, ::dao::port::window::Surface e) = 0;
+     virtual Renderer::Renderer *GetRenderer() = 0;
+     virtual void AdvanceApplicationTime(float dt) = 0;
+     virtual void SetSceneTime(double time) = 0;

@@ -1,0 +1,13 @@
+diff --git a/src/Animation/AnimModelLod.cpp b/src/Animation/AnimModelLod.cpp
+index 2c702cf5ecd094f9b26c80678ae7c277768b120c..86c6d1ca040fbe7499125026c6e955264ff0c0c5 100644
+--- a/src/Animation/AnimModelLod.cpp
++++ b/src/Animation/AnimModelLod.cpp
+@@ -124,7 +124,7 @@ void AnimModelLod::Entry::RequestResources()
+             {
+                 const wchar_t *s = Gff4::ReadStringPtrAt(found.data, found.offset + 4 + i * 4);
+                 s_fileName.Assign(s);
+-                unsigned int dot = s_fileName.find(L'.', 0);
++                ECBase::ECString::size_type dot = s_fileName.find(L'.', 0);
+                 if (dot != ECBase::ECString::npos)
+                 {
+                     s_extension = s_fileName.CheckedSubstring(dot + 1, ECBase::ECString::npos);
