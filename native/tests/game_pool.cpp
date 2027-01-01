@@ -1,5 +1,6 @@
 // Exercise the Linux game's actual arena and lock code without a game install.
 #include "ECPrivate/MemoryManager.h"
+#include "ECPrivate/Overflow.h"
 #include "ECMemory/PoolScope.h"
 
 #include <algorithm>
@@ -121,5 +122,25 @@ int main()
     validate(pool);
     check(pool.GetLargestFreeBlock() == pool.usableSize, "arena coalescing");
     check(pool.TakeFreeBlock(1) == pool.firstBlock && !pool.TakeFreeBlock(1), "empty list lookup");
+
+    // Extra arenas appear as they fill, and also for a request above one step.
+    static ECPrivate::Overflow more(1u << 20);
+    std::vector<unsigned char *> held;
+    for (int i = 0; i < 12; ++i) {
+        auto *p = static_cast<unsigned char *>(more.Allocate(300000, 4));
+        check(p && more.FindContaining(p) && more.FindContaining(p)->GetRequestedSize(p) == 300000, "overflow block");
+        std::memset(p, i, 300000);
+        held.push_back(p);
+    }
+    check(more.Count() == 4, "three blocks fit each arena");
+    void *big = more.Allocate(3u << 20, 4);
+    check(big && more.Count() == 5, "oversized request");
+    check(!more.Allocate(0x7fffffffu, 4) && more.Count() == 5, "impossible request");
+    check(!more.FindContaining(arena.data()), "foreign address");
+    for (int i = 0; i < 12; ++i) {
+        check(held[i][0] == i && held[i][299999] == i, "overflow payload");
+        more.FindContaining(held[i])->Free(held[i]);
+    }
+    check(more.Allocate(900000, 4) && more.Count() == 5, "freed space is reused");
     std::puts("Pool classes, alignment, growth, payloads and coalescing passed");
 }
