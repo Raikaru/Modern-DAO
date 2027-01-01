@@ -16,6 +16,9 @@
 #include "ECInput/RawInput.h"
 #include "Input/DeviceStates.h"
 #include "Eclipse/IPlatform.h"
+#include "Eclipse/IGraphicsInternal.h"
+#include "Graphics/GraphicsDriver.h"
+#include "Graphics/ISceneInstance.h"
 #include "EclipseGame.h"
 #include "Multithreading/ThreadManager.h"
 #include "Physics/PhysicsManager.h"
@@ -34,6 +37,7 @@ namespace dao::bench { int physicsBindingCheck(); }
 #endif
 
 extern CClientOptions *g_ClientOptions;
+extern Eclipse::IGraphicsInternal *g_graphics;
 float DAT_00c1d3d8 = std::numeric_limits<float>::infinity();
 double DAT_00c1d3d0 = std::numeric_limits<double>::infinity();
 
@@ -510,6 +514,18 @@ class LinuxPlatform final : public Eclipse::IPlatform
         display().restoreStyle(handle, windowed, 0);
         if (windowed)
             display().resize(handle, pendingW, pendingH);
+        // As in the original: rebuild the game's screen at the new size, or it
+        // keeps drawing the old one while the mouse follows the new one.
+        g_graphics->GetCurrentScene()->umbraScene->renderingSuspended = true;
+        while (Graphics::GetCurrentDriver()->IsInScene())
+            SDL_Delay(10);
+        fprintf(stderr, "Changing display mode to %dx%d %s\n", pendingW, pendingH, windowed ? "windowed" : "full screen");
+        if (!g_graphics->ChangeDisplayMode(handle, pendingH, pendingW, !windowed))
+        {
+            fprintf(stderr, "Display mode change failed\n");
+            g_graphics->ChangeDisplayMode(handle, -1, -1, false);
+        }
+        g_graphics->GetCurrentScene()->umbraScene->renderingSuspended = false;
         pendingW = pendingH = 0;
     }
     Rect GetClientRect() override
