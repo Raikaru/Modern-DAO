@@ -1,5 +1,5 @@
 diff --git a/src/Rendering/PhysicsSpriteParticle.cpp b/src/Rendering/PhysicsSpriteParticle.cpp
-index b6a4c1d1ffdafc93017299135992d99d25d0ae0c..a6a28e292b61cab3273fc1253d2ff5027a55162e 100644
+index b6a4c1d1ffdafc93017299135992d99d25d0ae0c..324b6cfffab3de3ebec25d7cb97cd919f4d061cc 100644
 --- a/src/Rendering/PhysicsSpriteParticle.cpp
 +++ b/src/Rendering/PhysicsSpriteParticle.cpp
 @@ -1,5 +1,5 @@
@@ -9,6 +9,15 @@ index b6a4c1d1ffdafc93017299135992d99d25d0ae0c..a6a28e292b61cab3273fc1253d2ff502
  #include "Math/Matrix4x4f.h"
  #include "Physics/ShapePrototype.h"
  #include "Physics/SphereShapePrototype.h"
+@@ -93,7 +93,7 @@ void GraphicsStructures::PhysicsSpriteParticle::CreatePhysicsActor(Physics::Phys
+     body.bodyType = 0;
+     Physics::PhysicsParticleActor *particleActor = new Physics::PhysicsParticleActor(physicsScene);
+     const float gravity = emitter->params.gravityMultiplier;
+-    particleActor->Create(position.xyzw, &velocity.x, gravity, &body, this, actorType);
++    particleActor->Create(&position.xyzw.x, &velocity.x, gravity, &body, this, actorType);
+     actor = particleActor;
+ }
+ 
 @@ -110,7 +110,8 @@ void GraphicsStructures::PhysicsSpriteParticle::UpdateFromPhysics(EmitterUpdateC
  }
  

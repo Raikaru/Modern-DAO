@@ -1,5 +1,5 @@
 diff --git a/include/gfx/GTLTypes.h b/include/gfx/GTLTypes.h
-index f29c512a3a7176c221c6eea4fa23fe198b6331e9..d9788ec852ad737f3cd7b96a4274bff97e58fc65 100644
+index f29c512a3a7176c221c6eea4fa23fe198b6331e9..7b0f59ed30ebcb497415b0869b2f965b244fab0c 100644
 --- a/include/gfx/GTLTypes.h
 +++ b/include/gfx/GTLTypes.h
 @@ -331,7 +331,7 @@ template <class C, class Base> class garray_base
@@ -7,7 +7,7 @@ index f29c512a3a7176c221c6eea4fa23fe198b6331e9..d9788ec852ad737f3cd7b96a4274bff9
      iterator End()
      {
 -        return end();
-+        return this->end();
++        return iterator(this, int(this->size()));
      }
      iterator Last()
      {
@@ -16,7 +16,7 @@ index f29c512a3a7176c221c6eea4fa23fe198b6331e9..d9788ec852ad737f3cd7b96a4274bff9
      const_iterator End() const
      {
 -        return end();
-+        return this->end();
++        return const_iterator(this, int(this->size()));
      }
      const_iterator Last() const
      {

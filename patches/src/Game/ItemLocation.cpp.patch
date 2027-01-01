@@ -1,5 +1,5 @@
 diff --git a/src/Game/ItemLocation.cpp b/src/Game/ItemLocation.cpp
-index bbd8721e42a77af30d541494191a76479f148ec7..3a63c23cdf11fd8f78bea8d8563d12eb7aedf80d 100644
+index bbd8721e42a77af30d541494191a76479f148ec7..f6492dcdc34817477d8c0026288ac7651a028807 100644
 --- a/src/Game/ItemLocation.cpp
 +++ b/src/Game/ItemLocation.cpp
 @@ -1,6 +1,9 @@
@@ -28,7 +28,7 @@ index bbd8721e42a77af30d541494191a76479f148ec7..3a63c23cdf11fd8f78bea8d8563d12eb
                              else
                              {
 +#ifdef DAO_LINUX_ENGINE
-+                                fprintf(stderr, "Items: no template %ls, item %08x dropped\n", name.c_str(), itemId);
++                                fprintf(stderr, "Items: no template %ls, item %08x dropped\n", templateName.c_str(), itemId);
 +#endif
                                  delete item;
                                  item = 0;

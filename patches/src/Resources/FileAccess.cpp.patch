@@ -1,5 +1,5 @@
 diff --git a/src/Resources/FileAccess.cpp b/src/Resources/FileAccess.cpp
-index 110f1e632cf28443d71b7842bba528cbbb66eaa8..1ee847cb21cfde2d185983a46ae931f3df9bb74e 100644
+index 110f1e632cf28443d71b7842bba528cbbb66eaa8..cc3e9e0a4ac3ef07c2ff42498d283b0867a29d8b 100644
 --- a/src/Resources/FileAccess.cpp
 +++ b/src/Resources/FileAccess.cpp
 @@ -1,7 +1,10 @@
@@ -348,9 +348,9 @@ index 110f1e632cf28443d71b7842bba528cbbb66eaa8..1ee847cb21cfde2d185983a46ae931f3
 -        events[1] = INVALID_HANDLE_VALUE;
 -        handle = INVALID_HANDLE_VALUE;
 -        return;
-+        const auto pos = path.rfind(L"\\");
-+        if (pos < path.size())
-+            ECFileAccess::CreateDirectory(path.CheckedSubstring(0, pos + 1), true);
++        const auto pos = filePath.rfind(L"\\");
++        if (pos < filePath.size())
++            ECFileAccess::CreateDirectory(filePath.CheckedSubstring(0, pos + 1), true);
      }
 -    events[0] = INVALID_HANDLE_VALUE;
 -    events[1] = INVALID_HANDLE_VALUE;
@@ -383,7 +383,7 @@ index 110f1e632cf28443d71b7842bba528cbbb66eaa8..1ee847cb21cfde2d185983a46ae931f3
 -    }
 -    const wchar_t *name = filePath.c_str();
 -    handle = CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0);
-+    openFile(path.c_str(), request);
++    openFile(filePath.c_str(), request);
  }
  
  // FUNCTION: 0x004C9300
