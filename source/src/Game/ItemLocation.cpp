@@ -1,6 +1,9 @@
 // The original translation unit of the object 0x00761170..0x00763020 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#ifdef DAO_LINUX_ENGINE
+#include <cstdio>
+#endif
 #include "CCParty.h"
 #include "InventoryFlagsGuard.h"
 #include "Math/Vector3f.h"
@@ -561,6 +564,10 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
                     unsigned int defItemId = -1;
                     unsigned int itemId = entry.GetRawDword(Gff4::FieldId::ObjectID, defItemId);
                     CCItem *item = g_clientExoApp->GetItemById(itemId);
+#ifdef DAO_LINUX_ENGINE
+                    if (item != 0)
+                        fprintf(stderr, "Items: save id %08x already used by %ls\n", itemId, item->wsD.c_str());
+#endif
                     if (item == 0)
                     {
                         ECBase::ECString name = entry.GetStringById(Gff4::FieldId::TemplateResRef,
@@ -578,6 +585,9 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
                             }
                             else
                             {
+#ifdef DAO_LINUX_ENGINE
+                                fprintf(stderr, "Items: no template %ls, item %08x dropped\n", name.c_str(), itemId);
+#endif
                                 delete item;
                                 item = 0;
                                 if (g_clientExoApp->GetGameMode() == ScriptConst::GM_CHARGEN)
@@ -593,6 +603,11 @@ void ItemLocation::LoadItemList(Gff4::BlockRef *structReader, unsigned int listI
                         Math::VectorXYZ4f p(item->position);
                         ItemLocationKey key = PositionToLocation(&p);
                         ItemMove move = Add(item, key);
+#ifdef DAO_LINUX_ENGINE
+                        if (!move.success || !move.displaced.IsEmpty())
+                            fprintf(stderr, "Items: %ls %s while loading\n", item->wsD.c_str(),
+                                    move.success ? "displaced another item" : "could not be added");
+#endif
                         if (!move.displaced.IsEmpty())
                         {
                             move.DestroyDisplacedItems();

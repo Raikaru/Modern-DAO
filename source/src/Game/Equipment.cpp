@@ -1,6 +1,9 @@
 // The original translation unit of the object 0x007970D0..0x00798DB0 (tools/tu_map.py), functions in exe order
 // (tools/tu_restore.py).
 
+#ifdef DAO_LINUX_ENGINE
+#include <cstdio>
+#endif
 #include "PCH/GamePCH.h"
 #include "InventoryFlagsGuard.h"
 
@@ -324,6 +327,10 @@ void Equipment::OnItemAdded(ItemMove *move)
 // FUNCTION: 0x00797E20
 inline void Equipment::OnItemRemoved(ItemMove *move)
 {
+#ifdef DAO_LINUX_ENGINE
+    if (move->item != 0)
+        fprintf(stderr, "Items: %ls taken off\n", move->item->wsD.c_str());
+#endif
     if (owner != 0)
     {
         unsigned int set = move->key.set;
