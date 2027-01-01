@@ -127,6 +127,18 @@ add_custom_command(OUTPUT "${dao_dlc_keys}"
             --source-root "${root}" ${_dao_dlc_key_args} "${dao_dlc_keys}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_dlc_keys.py"
             "${root}/source/src/Online/OnlineFeatures.cpp" ${_dao_dlc_key_deps} VERBATIM)
+# The icon and version details also come from the user's own original exe.
+set(dao_exe_resources "")
+if(WIN32 AND DAO_ORIGINAL_EXE)
+    find_program(DAO_WINDRES NAMES windres llvm-windres REQUIRED)
+    set(dao_exe_resources "${CMAKE_CURRENT_BINARY_DIR}/original_resources.o")
+    add_custom_command(OUTPUT "${dao_exe_resources}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_exe_resources.py"
+                "${DAO_ORIGINAL_EXE}" "${CMAKE_CURRENT_BINARY_DIR}/original_resources.res"
+        COMMAND "${DAO_WINDRES}" -J res -O coff
+                "${CMAKE_CURRENT_BINARY_DIR}/original_resources.res" "${dao_exe_resources}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/extract_exe_resources.py" "${DAO_ORIGINAL_EXE}" VERBATIM)
+endif()
 if(WIN32)
     # Real sound through the user's FMOD Ex 4.24 SDK: headers in fmod, the
     # x64 import libraries in fmod/lib. Its DLLs go next to the game.
@@ -163,7 +175,7 @@ list(FILTER game EXCLUDE REGEX "/ThirdParty_DirtySDK/(DirtyLibWin|DirtyNet|Dirty
 list(LENGTH game game_count)
 message(STATUS "Building ${game_count} engine translation units for Linux")
 
-add_executable(dao_game ${game} ${dao_dlc_keys} ${audio_sources} linuxmain.cpp platform_shared.cpp
+add_executable(dao_game ${game} ${dao_dlc_keys} ${audio_sources} ${dao_exe_resources} linuxmain.cpp platform_shared.cpp
     threads.cpp delete.cpp offline.cpp visibility.cpp shader.cpp d3dx.cpp movie.cpp)
 set_property(SOURCE "${dao_dlc_keys}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
 target_compile_features(dao_game PRIVATE cxx_std_17)
